@@ -4861,6 +4861,23 @@ class AzureWriterCredentialTestCase(_BackupTestCase):
             with self.assertRaisesRegex(backup.AzureError, r"^Azure Blob transport failed\.$"):
                 backup._blob_container_client().delete_blob("old", retry_total=0)
 
+    def test_sas_transport_matches_blob_sdk_defaults(self):
+        self._configure_sas_writer()
+        initialize = backup.RequestsTransport.__init__
+        configs = []
+
+        def capture_config(transport, **kwargs):
+            initialize(transport, **kwargs)
+            config = transport.connection_config
+            configs.append((config.timeout, config.read_timeout, config.data_block_size))
+
+        with patch.object(backup.RequestsTransport, "__init__", capture_config):
+            backup._blob_container_client()
+            backup.ContainerClient(self.endpoint, "hriv")
+
+        writer_config, default_config = configs
+        self.assertEqual(writer_config, default_config)
+
     def test_legacy_account_key_still_creates_container_client(self):
         self._reload(
             {

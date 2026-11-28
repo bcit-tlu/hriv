@@ -1424,7 +1424,12 @@ def _blob_container_client() -> ContainerClient:
         field.partition("=")[0].upper() == "SHAREDACCESSSIGNATURE"
         for field in AZURE_STORAGE_CONNECTION_STRING.split(";")
     ):
-        options["transport"] = _SasWriterTransport()
+        # A custom transport bypasses the Blob SDK's transport defaults.
+        options["transport"] = _SasWriterTransport(
+            connection_timeout=20,
+            read_timeout=60,
+            connection_data_block_size=256 * 1024,
+        )
     try:
         service = BlobServiceClient.from_connection_string(
             AZURE_STORAGE_CONNECTION_STRING, **options
