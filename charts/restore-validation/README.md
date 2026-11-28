@@ -17,6 +17,13 @@ Externally provision these validation-local, read-only Secrets:
 - `hriv-restore-validation-azure-read`, key `azureReadSasUrl`, containing the backup child's fixed `AZURE_READ_SAS_URL` for the reviewed container/prefix.
 - `hriv-restore-validation-barman-read`, keys `storage_account_name` and `storage_sas_token`. The ObjectStore maps these to `storageAccount` and `storageSasToken`. Account keys, connection strings, and write credentials are forbidden.
 
+The backup child's `azureReadSasUrl` accepts an HTTPS container service SAS
+signed with the storage account key, with exactly read/list permissions
+(`sp=rl`) and no stored access policy. It also continues to accept the existing
+read-only SAS format. Keep the Secret and the reviewed backup source profile
+and proxy host aligned when moving the archive; the CNPG ObjectStore and its
+credential are a separate input. Never use the writer SAS here.
+
 Database/consistency children mount the fresh CNPG-generated `rv-<suffix>-pg-superuser` Secret. The controller never reads any Secret API.
 
 ## Fixed children
