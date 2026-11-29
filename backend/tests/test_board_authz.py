@@ -37,6 +37,30 @@ def test_board_visibility_matrix(role, visibility, programs, groups, owner):
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+@pytest.mark.parametrize("visibility", ["private", "public", "restricted"])
+@pytest.mark.parametrize("hidden", [False, True])
+@pytest.mark.parametrize("owner", [False, True])
+def test_context_board_gate_honours_hidden(role, visibility, hidden, owner):
+    """epic #1975: a hidden Board drops out for students who do not own it;
+    owners keep access. Non-students are unaffected. Private is never
+    hidden (CHECK), so hidden+private rows collapse to private anyway."""
+    caller = user(role)
+    ctx = BoardViewerContext(caller, set() if role == "student" else None)
+    board = NS(
+        owners=[caller] if owner else [], visibility=visibility,
+        hidden=hidden, programs=[], groups=[],
+    )
+    base = (
+        role != "student" or owner or visibility == "public"
+        or visibility == "restricted"
+    )
+    expected = base and (
+        not hidden or visibility == "private" or role != "student" or owner
+    )
+    assert ctx.can_view_board(board) == expected
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
 @pytest.mark.parametrize("owners", [[], [1], [1, 2], [2]])
 @pytest.mark.parametrize("program", [None, 10, 99])
 def test_board_write_authority(role, owners, program):
@@ -96,11 +120,14 @@ def test_source_precedence_and_unlabelled_private_student_content():
     caller = user("staff")
     ctx = BoardViewerContext(caller, None)
     item = NS(owners=[])
-    public = NS(visibility="public", owner_program_id=None, owners=[NS(role="student")])
-    instructor = NS(visibility="private", owner_program_id=None, owners=[NS(role="instructor")])
-    program = NS(visibility="private", owner_program_id=10, owners=[])
-    private = NS(visibility="private", owner_program_id=None, owners=[NS(role="student")])
+    public = NS(visibility="public", hidden=False, owner_program_id=None, owners=[NS(role="student")])
+    hidden = NS(visibility="public", hidden=True, owner_program_id=None, owners=[NS(role="student")])
+    instructor = NS(visibility="private", hidden=False, owner_program_id=None, owners=[NS(role="instructor")])
+    program = NS(visibility="private", hidden=False, owner_program_id=10, owners=[])
+    private = NS(visibility="private", hidden=False, owner_program_id=None, owners=[NS(role="student")])
     assert ctx.source(item, [private]) is None
+    # A hidden Board never labels a marker "public" (epic #1975).
+    assert ctx.source(item, [hidden]) is None
     assert ctx.source(item, [public]) == "public"
     assert ctx.source(item, [public, instructor]) == "instructor"
     assert ctx.source(item, [program]) == "instructor"

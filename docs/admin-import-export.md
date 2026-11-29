@@ -103,6 +103,21 @@ that creator as the sole owner. Links to rebuild-fixture images are dropped
 because those images are not part of the export. See
 [Collections](collections.md).
 
+**Access-model marker (`access_model`, epic #1975).** New archives carry a
+top-level `access_model` key stamped by `export_saved_views` recording the
+access model they were written under (`"access_levels"`). A dump without
+the marker predates the unified access levels (collections and Boards
+under `0051_access_levels`): after its rows are loaded the importer
+replays the epic section-12 conversion — the same SQL statements the
+migration executed, shared via `app.access_levels`. Because inserts run
+before the replay, legacy collection combinations the access-level CHECKs
+reject (`private` + filed, `private` + `hidden`) are coerced at insert
+time without changing the outcome: every private+filed row maps to Hidden
+(public + `hidden`) regardless of ownership, and the flag on a private row
+never affects the conversion. `boards.hidden` is absent from such dumps
+and takes its server default (`false`) on insert, the same
+missing-column-default pattern used for other columns.
+
 Each exported **group** carries `name`, `description`, `created_by_user_id`,
 `member_ids`, and `instructor_ids`.
 
@@ -555,7 +570,11 @@ Collection slots export and import regardless of the Markers runtime flag.
 Saved views on omitted rebuild-fixture images and their association rows are omitted.
 Older archives without the new table keys remain valid and restore no saved views.
 Legacy `board_sections` rows and membership `section_id` values are ignored on import;
-Board membership and order are retained.
+Board membership and order are retained. Since `0051_access_levels` (epic
+#1975) archives also carry the top-level `access_model` marker described
+above; dumps without it get the section-12 access conversion replayed
+after loading, including `boards` (whose `hidden` column defaults to
+`false` when absent from the dump).
 Restore remains one transaction, and the new numeric ID sequences are reset.
 
 **Exception to the source-only filesystem policy above:** exact positive-ID JPEGs

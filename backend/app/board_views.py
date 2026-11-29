@@ -19,8 +19,9 @@ from .auth import auth_settings
 from .authz import (
     can_change_board_scope, can_delete_board, can_delete_marker,
     can_edit_board, can_edit_marker, can_transfer_board, can_view_board,
-    is_marker_owner,
+    is_board_owner, is_marker_owner,
 )
+from .access_levels import access_level
 from .collection_views import _owners_out
 from .models import Board, BoardMarker, Image, Marker, User
 from .schemas import (
@@ -48,6 +49,15 @@ class BoardViewerContext:
         return cls(user, excluded)
 
     def can_view_board(self, board: Board) -> bool:
+        # A hidden Board drops out for students who do not own it —
+        # mirrors ``_ViewerContext.can_view`` for collections (epic
+        # #1975). ``excluded_category_ids`` is None for non-students.
+        if (
+            board.hidden
+            and self.excluded_category_ids is not None
+            and not is_board_owner(self.user, board)
+        ):
+            return False
         return can_view_board(self.user, board, self.program_ids, self.group_ids)
 
     def can_view_image(self, image: Image) -> bool:
@@ -79,7 +89,7 @@ class BoardViewerContext:
             for b in boards
         ):
             return "instructor"
-        if any(b.visibility == "public" for b in boards):
+        if any(access_level(b.visibility, b.hidden) == "public" for b in boards):
             return "public"
         return None
 
@@ -180,7 +190,9 @@ def board_summary_out(ctx: BoardViewerContext, board: Board) -> BoardSummaryOut:
     cover_link = pinned or (visible[0] if visible else None)
     return BoardSummaryOut(
         id=board.id, name=board.name, description=board.description,
-        visibility=board.visibility, owners=_owners_out(board),
+        visibility=board.visibility, hidden=board.hidden,
+        access_level=access_level(board.visibility, board.hidden),
+        owners=_owners_out(board),
         owner_program_id=board.owner_program_id,
         program_ids=sorted(p.id for p in board.programs),
         group_ids=sorted(g.id for g in board.groups),

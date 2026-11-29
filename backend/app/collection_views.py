@@ -20,6 +20,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .access_levels import access_level
 from .authz import (
     is_collection_owner,
     can_change_collection_scope,
@@ -209,6 +210,7 @@ def _summary_fields(
         "type": collection.type,
         "visibility": collection.visibility,
         "hidden": collection.hidden,
+        "access_level": access_level(collection.visibility, collection.hidden),
         "owners": _owners_out(collection),
         "student_curated": is_student_curated(collection),
         "image_count": len(images),

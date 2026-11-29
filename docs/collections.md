@@ -116,7 +116,15 @@ Migration `0030_collections` (`backend/app/models.py`: `Collection`,
 `0031_collection_categories` adds `collections.category_id` +
 `collections.sort_order` so collections file into the Browse hierarchy;
 migration `0032_collection_owners` adds `collection_owners` so several users
-can co-manage one collection (#1531).
+can co-manage one collection (#1531). Migration `0051_access_levels` (epic
+#1975) adds two CHECKs holding the unified access model — a private
+collection is never `hidden` (`ck_collections_private_not_hidden`) and is
+never filed (`ck_collections_private_unfiled`, `category_id IS NULL`) —
+and converts existing rows to the epic's four access levels (see
+[Markers and Boards](markers-and-boards.md) for the shared model). The
+derived, read-only `access_level` on `CollectionSummaryOut` flattens the
+pair: `private` when `visibility='private'`, else `hidden` when the flag
+is set, else the `visibility` value.
 
 | Table                 | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

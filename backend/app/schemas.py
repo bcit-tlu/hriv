@@ -905,6 +905,10 @@ class CollectionSummaryOut(BaseModel):
     # Curatorial hide (#1559): hidden collections are invisible to students
     # who don't own them; owners keep access.
     hidden: bool = False
+    # Derived read-only access level (epic #1975): ``private`` when
+    # ``visibility='private'``, else ``hidden`` when the flag is set, else
+    # the ``visibility`` value. ``hidden`` is never set on a private row.
+    access_level: Literal["private", "hidden", "restricted", "public"]
     # Co-owners (#1531): one entry per ``collection_owners`` row, plus an
     # entry for the owning program when set. Empty = orphaned (admin-managed).
     owners: list[CollectionOwnerOut] = []
@@ -1752,6 +1756,13 @@ class BoardSummaryOut(BaseModel):
     name: str
     description: str | None = None
     visibility: Literal["private", "public", "restricted"]
+    # Curatorial hide (epic #1975): a hidden Board drops out for students
+    # who do not own it; owners keep access. Never set on a private row.
+    hidden: bool = False
+    # Derived read-only access level: ``private`` when
+    # ``visibility='private'``, else ``hidden`` when the flag is set, else
+    # the ``visibility`` value.
+    access_level: Literal["private", "hidden", "restricted", "public"]
     owners: list[CollectionOwnerOut]
     owner_program_id: int | None = None
     program_ids: list[int]
