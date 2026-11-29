@@ -67,8 +67,13 @@ the same level ladder, not stored-audience sorting. See the access-cue entry in
 `docs/agent-test-matrix.md` for unit, story and server-sort checks.
 
 `GET /api/features` exposes `access_levels`, mapped by `useFeatures` to
-`Features.accessLevels` (false until loaded/enabled). It currently gates
-curators choosing Private collections, not all access-level validation.
+`Features.accessLevels` (false until loaded/enabled). Besides curators choosing
+Private collections, it enables owners-only Private reads for every role,
+including admins; program ownership is not user ownership. The API applies
+Marker ownership-or-visible-Board reads to every role, returns only visible
+`board_ids`, and omits `public`-source rows from student drawers. Invisible
+Board memberships survive assignment PATCHes; never infer removal from absent
+`board_ids`. These are backend gates, not AccessCue presentation rules.
 Clients must omit locked scope fields during hidden-item content edits;
 `permissions.can_change_scope` is false for callers without hide authority.
 See `docs/access-levels.md` and the flag/write tests in the test matrix.

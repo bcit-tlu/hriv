@@ -221,8 +221,14 @@ See [Markers and Boards](../../docs/markers-and-boards.md).
 The independent access-level rollout flag is `accessLevels.enabled` (default
 `false`), rendered as `ACCESS_LEVELS_ENABLED` on the API pod.
 `GET /api/features` exposes `access_levels`, mapped by the SPA to
-`accessLevels`. Currently the flag allows admin/instructor collection writes
-to Private; it does not gate Board hiding, validation, filters or sorting.
+`accessLevels`. The flag allows admin/instructor collection writes to Private
+and makes Private collections/Boards readable only by user owners for every
+role, including admins (program ownership is insufficient). It also applies
+the Marker owner-or-visible-Board read rule to every role and omits
+`public`-source rows from student drawers. Flagged Private writes cannot leave
+an empty user-owner set (collections return `private_no_owners`; Boards return
+a 422 explanation). Board hiding, level validation,
+stored-field filters and sorting remain active with the flag off.
 Local Compose defaults it to true. See [Access levels](../../docs/access-levels.md)
 before enabling it; this is not a switch that disables the whole access model.
 

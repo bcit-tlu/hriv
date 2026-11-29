@@ -44,12 +44,28 @@ fail, in stories marked `a11y.test: 'todo'`).
 - Flag mapping and client scope omission: `npx vitest run --config vite.config.ts tests/useFeatures.test.ts tests/useCollectionsData.test.ts tests/components/CollectionEditDialog.test.tsx`.
   Verify `access_levels` in `/api/features` maps to `Features.accessLevels`,
   backend default/env parsing, and curator Private collection writes with
-  the flag both off and on. Board rules are not gated by this scaffold.
+  the flag both off and on. Board hide/level rules remain unflagged; Private
+  reads and user-owner guards now depend on the flag (see #1983 below).
 - Chart wiring: `bash scripts/test-helm-chart-regressions.sh` (including
   `accessLevels.enabled` → `ACCESS_LEVELS_ENABLED`); see
   [Access levels](access-levels.md). PostgreSQL persistence tests need
   `TEST_DATABASE_URL`; program-deletion fixtures also use
   `REORDER_FIXTURE_DATABASE_URL` as described below.
+
+### Changed owners-only Private reads or Marker visibility (#1983)
+
+- Backend: `poetry run pytest tests/test_authz.py tests/test_board_authz.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_categories.py tests/test_board_reads.py tests/test_board_writes.py tests/test_collection_slots.py`.
+- Test flag off/on for every role, including admins: user owners/co-owners
+  retain Private access; non-owners get missing-equivalent 404s, never program
+  ownership access. Cover list/detail, graphs, owner facets, category embeds,
+  image membership, orphaned rows, move/bulk/write payloads and saved-view
+  seeding. Flag changes must invalidate collection list ETags.
+- Include Private writes that would remove all user owners or transfer to a
+  program (422; collections use `private_no_owners`), Marker ownership with
+  no visible Board, visible-only `board_ids`, invisible assignment retention,
+  student drawer omission of `public` sources, and unchanged image gates.
+  Persistence suites require `TEST_DATABASE_URL`; see
+  [Access levels](access-levels.md) for the flag contract and rollout limits.
 
 ### Changed shared access cues or collection Scope sorting (#1979)
 

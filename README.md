@@ -104,7 +104,8 @@ when visibility is private, otherwise `hidden` when the hidden flag is set,
 otherwise `restricted` or `public`. Private items cannot be hidden, and private
 collections cannot be filed in categories. With `MARKERS_ENABLED=true`, Board
 read capabilities follow the same role rule: admins, instructors and staff see
-all Boards; students see owned Boards, or non-hidden public/restricted Boards
+all Boards with `ACCESS_LEVELS_ENABLED=false`; with it enabled, Private
+Boards are user-owners-only for every role. Students see owned Boards, or non-hidden public/restricted Boards
 whose audience admits them. See [docs/markers-and-boards.md](docs/markers-and-boards.md).
 
 ‖ Collections support multiple user co-owners plus, or instead of, a program
@@ -117,7 +118,8 @@ staff share one rule —
 they may edit collections they co-own, but may change scope or delete only
 when they are the sole user owner and no program owns the collection (`*`
 on the student delete cell; staff follow the same rule). Staff also see
-every collection like instructors, and create collections like students.
+every non-Private collection like instructors (Private is user-owners-only
+when `ACCESS_LEVELS_ENABLED=true`), and create collections like students.
 While a collection is hidden, callers without curatorial hide authority
 cannot change scope even as sole owners; content edits and deletion retain
 their existing authority rules. See [access-level write rules](docs/access-levels.md).

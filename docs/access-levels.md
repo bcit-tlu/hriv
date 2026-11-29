@@ -73,6 +73,15 @@ accept `private` from every role, as before, and students/staff are
 unaffected by the write gate — their own items are Private by design.
 Later issues of the epic put the rest of the rollout behind the flag.
 
+The owners-only rollout also guards writes against stranding a Private item:
+with the flag on, changing a program-only item to Private, removing its last
+user owner, or transferring a Private item to a program returns **422**.
+Collections return `detail.code = 'private_no_owners'`; Boards return an
+explanatory string. Choose a non-Private level before a program transfer.
+See the ownership APIs in [Collections](collections.md) and
+[Markers and Boards](markers-and-boards.md). Existing program-only Private
+rows remain unreadable under the flag, including to admins.
+
 Omitted `visibility` on collection create keeps the schema default
 `private` — **except** a curator's collection is created Hidden
 (`visibility='public'`, `hidden=true`): curators file what they publish,

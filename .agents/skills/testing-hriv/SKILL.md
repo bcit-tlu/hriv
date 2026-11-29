@@ -145,10 +145,24 @@ Local Compose enables `ACCESS_LEVELS_ENABLED` by default; to test both states,
 set it to `true` or `false` in the Compose environment and recreate the API
 (`docker compose up -d --force-recreate api`), then reload the SPA.
 `GET /api/features` reports `access_levels`; `useFeatures` maps it to
-`accessLevels`. The backend/Helm default is false. Currently only a curator
-choosing Private for a collection is gated; Board hide/write validation and
-list filters remain active with the flag off. See
+`accessLevels`. The backend/Helm default is false. The flag gates curator
+Private collection writes, owners-only Private reads for every role and
+associated Marker rules; Board hide/level validation and list filters remain
+active with the flag off. See
 [Access levels](../../../docs/access-levels.md) for the rollout contract.
+
+With the flag on, create Private collections/Boards with a user owner and
+co-owner. Check each role (including admin): owners can read; unrelated users
+get 404 on detail, writes and saved-view seeding, and no rows in list/search,
+category embeds or graph. Program membership alone must not grant Private
+access. With the flag off, non-students retain legacy discovery. Private writes
+that remove the last user owner or transfer to a program return 422
+(`private_no_owners` for collections; an explanatory string for Boards).
+For Markers, check owner-with-no-visible-Board access,
+non-owner denial when all Boards are invisible, visible-only `board_ids`,
+retention of invisible memberships on assignment PATCH, and student drawers
+omitting `public` sources (still discoverable via All Boards). Use the
+flag-on regression suites in the test matrix, not cue rendering as proof.
 
 Set `MARKERS_ENABLED=true` on the API and recreate it when changing the flag;
 reload the SPA so `/api/features` refreshes. Local compose already defaults it to

@@ -74,7 +74,8 @@ For collection/Board access, `access_levels.py` derives `access_level` from
 cannot be filed. `BoardViewerContext.can_view_board` rejects hidden Boards
 for non-owner students before the audience gate; do not replace it with the
 low-level `authz.can_view_board` helper. Non-students and student owners retain
-read access. Run `test_migration_access_levels.py` with `TEST_DATABASE_URL`
+access to hidden Boards; the flagged Private user-owner gate still applies
+to every role. Run `test_migration_access_levels.py` with `TEST_DATABASE_URL`
 alongside the collection/Marker suites in the test matrix when changing this
 mapping or its shared legacy-import conversion.
 

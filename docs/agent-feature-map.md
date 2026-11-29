@@ -100,6 +100,16 @@ item switches and collection close.
   without the marker. `BoardViewerContext` in `board_views.py` enforces hidden
   Board filtering for non-owner students. See [collections.md](collections.md)
   and [markers-and-boards.md](markers-and-boards.md).
+- **Owners-only Private reads** (#1983): `authz.can_view_collection` (and
+  delegated Board authorization) checks user ownership before role when
+  `ACCESS_LEVELS_ENABLED` is on, including for admins; program ownership does
+  not grant Private access. `collection_views.py`/`board_views.py` apply the
+  gate across reads and writes; `routers/collections.py` also conceals move
+  and bulk payloads. `BoardViewerContext.can_view_marker` applies owner-or-visible-
+  Board reads to every role, `routers/markers.py` omits student drawer public
+  sources, and `board_writes.py` retains invisible memberships. Private writes
+  cannot leave zero user owners. See [Access levels](access-levels.md) and the
+  owners-only regression entry in [the test matrix](agent-test-matrix.md).
 - **Shared access cues** (#1979): `frontend/src/accessLevel.ts` owns
   `deriveAccessLevel`, `canSeeAccessCue`, `accessCueRenders` and display labels;
   `components/AccessCue.tsx` replaces per-site visibility chips on collection

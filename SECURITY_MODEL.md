@@ -44,9 +44,11 @@ Boundaries, in order of importance:
 - **Board visibility** (`MARKERS_ENABLED`): `BoardViewerContext.can_view_board`
   in `board_views.py` rejects hidden Boards for students who do not own them
   before applying `authz.can_view_board`'s owner/public/restricted dual gate.
-  Admins, instructors and staff can read all Boards; student owners retain
-  access to hidden Boards. Marker reads still require image visibility and,
-  for students, Marker ownership or a visible Board. The low-level authz
+  Admins, instructors and staff can read all Boards with the access-level
+  flag off; with `ACCESS_LEVELS_ENABLED`, Private requires user ownership
+  for every role, including admins. Student owners retain access to hidden
+  Boards. Marker reads still require image visibility and Marker ownership
+  or a visible Board (students always; every role with the flag on). The low-level authz
   helper alone does not enforce the hidden flag.
   Hidden Boards contribute no instructor/public Marker drawer source, even
   for curators; this does not revoke direct read access to an otherwise

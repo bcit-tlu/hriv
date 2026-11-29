@@ -74,9 +74,11 @@ full model lives in [Access levels](access-levels.md):
 - Every role may create/patch `private` and `public`; `restricted` and
   `hidden` are curator-only (admin/instructor) — a student or staff caller
   gets **403** on `restricted` and on supplying `hidden` at all, even as a
-  no-op. Boards keep accepting `private` from every role and ignore
-  `ACCESS_LEVELS_ENABLED` (the flag currently gates only curators setting
-  a **collection** to Private).
+  no-op. Boards keep accepting `private` from every role without the
+  curator-to-Private collection write gate. `ACCESS_LEVELS_ENABLED` does
+  affect Board reads and writes: Private requires user ownership for every
+  role, and writes cannot leave a Private Board without user owners (422).
+  Program ownership alone is insufficient; see the ownership endpoints below.
 - `restricted` with no `program_ids` and no `group_ids` is **422** on
   create and on any PATCH that touches scope (§6 — Restricted needs a
   target); deleting a program or group demotes emptied Restricted Boards
