@@ -61,7 +61,7 @@ import DriveFileMove from '@mui/icons-material/DriveFileMove'
 import Block from '@mui/icons-material/Block'
 import ViewModule from '@mui/icons-material/ViewModule'
 import TableRows from '@mui/icons-material/TableRows'
-import { CollectionVisibilityChip } from './CollectionCard'
+import AccessCue from './AccessCue'
 import { graphToggleSx } from '../collectionsGraph/toggleStyles'
 import Add from '@mui/icons-material/Add'
 import Edit from '@mui/icons-material/Edit'
@@ -133,6 +133,8 @@ import { resolveReorderedKeys } from './columnVisibilityUtils'
 
 interface BoardsPageProps {
   collectionsEnabled?: boolean
+  /** `accessLevels` deployment flag (#1981), threaded to the collection editors. */
+  accessLevelsEnabled?: boolean
   categories?: Category[]
   onOpenCollection?: (id: number) => void
   enabled: boolean
@@ -550,6 +552,7 @@ function SaveToDialog({
 export default function BoardsPage({
   enabled,
   collectionsEnabled = true,
+  accessLevelsEnabled,
   categories = [],
   onOpenCollection,
   currentUser,
@@ -1601,6 +1604,7 @@ export default function BoardsPage({
         groups={groups}
         categories={categories}
         typesAtLimit={studentTypesAtCap(editableCollections.collections, currentUser)}
+        accessLevelsEnabled={accessLevelsEnabled}
         onSave={createSeededCollection}
       />
       <AddToCollectionDialog
@@ -1615,6 +1619,7 @@ export default function BoardsPage({
         programs={programs}
         groups={groups}
         categories={categories}
+        accessLevelsEnabled={accessLevelsEnabled}
         onCreate={createSeededCollection}
         onAdd={async (collection) => {
           if (!collectionSource) return false
@@ -1831,6 +1836,7 @@ export default function BoardsPage({
               >
                 <BoardCard
                   board={row}
+                  currentUser={currentUser}
                   titleHeadingLevel="h2"
                   onOpen={(board) => onSelectBoard(board.id)}
                   coverAction={
@@ -1978,7 +1984,11 @@ export default function BoardsPage({
                     mt: 1,
                   }}
                 >
-                  <CollectionVisibilityChip visibility={boardSummary.visibility} />
+                  <AccessCue
+                    visibility={boardSummary.visibility}
+                    viewer={currentUser}
+                    owned={boardSummary.owners.some((o) => o.user_id === currentUser?.id)}
+                  />
                   <Box
                     sx={{ flex: '1 1 240px', minWidth: 0, display: 'flex', alignItems: 'center' }}
                   >

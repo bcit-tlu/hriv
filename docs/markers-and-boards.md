@@ -41,6 +41,56 @@ Marker or see at least one of its Boards. Non-students can view all
 Markers. The read API enforces these rules; the thumbnail generator itself
 does not perform authorization or create endpoints.
 
+With `ACCESS_LEVELS_ENABLED` (epic #1975 §5/§7) both sentences tighten:
+a Private Board is visible only to its user owners — for every role,
+admins included (the admin view-all path is the later epic issue), and
+program ownership never grants Private access — and the Marker's
+owner-or-visible-Board rule applies to every role, so a Marker reachable
+only through another owner's Private Board is invisible to admins too.
+The flag-off behaviour above is unchanged otherwise.
+
+### Unified access levels (epic #1975, `0051_access_levels`)
+
+Boards store the same two access fields as collections: `visibility`
+(private/public/restricted, CHECK) and `hidden` (boolean, default
+`false`), with CHECK `ck_boards_private_not_hidden` holding the invariant
+that a private Board is never hidden. A hidden Board drops out of student
+view unless the student owns it — `BoardViewerContext.can_view_board`
+mirrors the collection gate. `BoardSummaryOut` carries `hidden` and the
+derived `access_level` (`private` when `visibility='private'`, else
+`hidden` when the flag is set, else the `visibility` value); the same
+derived level rides on `CollectionSummaryOut`. Migration
+`0051_access_levels` converts existing rows per the epic's section-12
+mapping (owner roles read at migration time), and the admin archive import
+replays the same statements on pre-change dumps that lack the
+`access_model` marker — see
+[Admin import/export](admin-import-export.md).
+
+#### Levels by role on write (#1981)
+
+Board writes enforce the same role × level rules as collections — the
+full model lives in [Access levels](access-levels.md):
+
+- Every role may create/patch `private` and `public`; `restricted` and
+  `hidden` are curator-only (admin/instructor) — a student or staff caller
+  gets **403** on `restricted` and on supplying `hidden` at all, even as a
+  no-op. Boards keep accepting `private` from every role and ignore
+  `ACCESS_LEVELS_ENABLED` (the flag currently gates only curators setting
+  a **collection** to Private).
+- `restricted` with no `program_ids` and no `group_ids` is **422** on
+  create and on any PATCH that touches scope (§6 — Restricted needs a
+  target); deleting a program or group demotes emptied Restricted Boards
+  to Hidden rather than silently opening them to every student.
+- `private` + `hidden` is **422** (§4): hiding a Private Board must name
+  the audience the hide keeps (e.g. `visibility='public'`).
+- `permissions.can_hide` in Board responses reflects `can_hide_board`
+  (any admin/instructor). A `hidden`-only PATCH follows the collection
+  carve-out: it needs hide authority, not edit authority, so a curator
+  can hide a Board they cannot edit — and that hide locks the level:
+  while the Board is `hidden`, callers without hide authority get **403**
+  on scope fields (`visibility`, `program_ids`, `group_ids`) but keep
+  content edits.
+
 ## Viewport thumbnails
 
 `app.marker_thumbs.generate_marker_thumbnail(image, marker_id, x, y, zoom,
@@ -105,20 +155,28 @@ because it lives outside those middleware path prefixes. Flag-off returns
 | `GET /api/markers`             | Visible Markers, with owners, permissions, source tag and only their visible `board_ids`                |
 | `GET /api/images/{id}/markers` | Drawer items tagged `mine`, `instructor`, or `public`, once each                                        |
 
-Admins, instructors and staff see all Boards, including private Boards.
-Students see Boards they own/co-own, public Boards, and restricted Boards
-passing **both** the program and group gates; empty restrictions on a
-dimension mean unrestricted. An invisible or nonexistent Board detail
-(or explicit `board_id` filter) is 404, never 403.
+Admins, instructors and staff see all Boards, including private Boards —
+with `ACCESS_LEVELS_ENABLED`, a private Board is visible only to its user
+owners for every role (admins included; program ownership never grants
+Private access). Students see Boards they own/co-own, public Boards, and
+restricted Boards passing **both** the program and group gates; empty
+restrictions on a dimension mean unrestricted. An invisible or nonexistent
+Board detail (or explicit `board_id` filter) is 404, never 403.
 
 Markers require an **active image for students only**, matching image reads.
 Students also pass the image category's inherited program/group/hidden-subtree gates,
 even when they own the Marker or it is on a public Board. With that image
 gate satisfied, students need ownership of the Marker or a visible Board
-containing it; non-students need no further gate. This owner exception
+containing it; non-students need no further gate — **with
+`ACCESS_LEVELS_ENABLED` the same owner-or-visible-Board rule applies to
+every role**, so a Marker reachable only through another owner's private
+Board is 404 for admins too. This owner exception
 permits an owner to retain access even if all its Boards are private to
-someone else. `board_ids` never discloses those private Boards.
-The drawer returns 404 for an invisible or nonexistent image.
+someone else. `board_ids` never discloses those private Boards — it lists
+caller-visible Boards only.
+The drawer returns 404 for an invisible or nonexistent image, and with the
+flag on a student's drawer omits `public`-source rows entirely (another
+user's Marker on a public Board stays discoverable through All Boards).
 
 Source tags have strict precedence:
 
@@ -136,9 +194,16 @@ Marker `sort_order`, then id.
 ### Filtering, ordering and conditional requests
 
 Board list search `q` is a case-insensitive literal substring of name,
-description or owner label. `visibility` may be repeated. Board sorts:
+description or owner label. `visibility` may be repeated (stored
+audience); `hidden` filters the stored flag (#1981). The owner facets
+mirror `GET /api/collections` (#1984): `owner_user_id` matches
+`board_owners` membership, `owner_program_id` the program owner, and
+`orphaned=true` (Boards with no user-owner rows and no program owner) is
+admin-only — other roles get **403**. Board sorts:
 `id`, `name`, `description`, `visibility`, `owner`, `marker_count`,
-`sort_order`, `created_at`, `updated_at`.
+`sort_order`, `created_at`, `updated_at`. `sort=visibility` orders by
+the derived access level — Private, Hidden, Restricted, Public (epic
+#1975 §10).
 
 Marker list filters: `board_id`, `image_id`, `favourite`,
 and `scope=mine|instructor|public` (using the same precedence as drawer tags).
@@ -172,7 +237,9 @@ Board predicates reuse Collections' rules: admins manage all; instructors
 edit/change scope/delete/transfer when owners/co-owners or members of the
 owning program. Students/staff edit their own/co-owned Boards, but may
 change scope/delete only as sole user-owner with no program owner, and
-cannot transfer. Marker edit/delete is granted to admins or any user-owner
+cannot transfer. `can_hide_board` (any admin/instructor) is the
+curatorial-global hide predicate, serialized as `permissions.can_hide`
+(see [Levels by role on write](#levels-by-role-on-write-1981)). Marker edit/delete is granted to admins or any user-owner
 (including co-owners); merely viewing an instructor/public Board does not
 grant edit authority over someone else's Markers. Permissions in read
 responses are UX hints, not a substitute for checking future mutations.
@@ -196,7 +263,7 @@ and permission fields are reused in write responses.
 
 | Endpoint                                      | Body / result                                                                                                                    |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/boards`                            | `name`, optional `description`, `visibility`, `program_ids`, `group_ids`; 201 Board detail                                       |
+| `POST /api/boards`                            | `name`, optional `description`, `visibility`, `hidden` (curator-only), `program_ids`, `group_ids`; 201 Board detail              |
 | `PATCH /api/boards/{id}`                      | Same editable fields plus concurrency token; Board detail                                                                        |
 | `DELETE /api/boards/{id}`                     | Concurrency header; 204, deletes orphaned Markers and derived files                                                              |
 | `PUT /api/boards/order`                       | `items: [{board_id, version}]`; ordered Board details                                                                            |
@@ -226,9 +293,13 @@ Board must be visible and editable.
 Create checks image visibility using the same context as the drawer.
 Coordinates/rotation must be finite; zoom must be positive.
 
-A Marker editor's assignment PATCH replaces **only editable-Board links**.
-Uneditable-Board links retain their order unchanged, even if
-omitted. An empty replacement is accepted only if such retained links keep
+A Marker editor's assignment PATCH replaces **only visible-and-editable
+Board links**. Links on Boards the caller cannot edit retain their order
+unchanged, even if omitted — and with `ACCESS_LEVELS_ENABLED` links on
+Boards the caller cannot _see_ (another owner's private Board) are retained
+exactly the same way, so rebuilding assignments from caller-visible
+`board_ids` never drops a membership the caller could not have named.
+An empty replacement is accepted only if such retained links keep
 the Marker on at least one Board; otherwise it is 422. Explicitly submitting
 an uneditable Board is 403 (404 if invisible). Board editors can reorder or
 remove someone else's Marker from their own Board without gaining edit
@@ -264,6 +335,11 @@ may be retained/narrowed like Collections. Leaving restricted clears scope.
 Board owners PUT uses Collections' transfer authority and active-user
 validation; an empty owner set requires an owning program. Program transfer
 clears user owners; clearing program ownership requires user owners to remain.
+Under `ACCESS_LEVELS_ENABLED` a Private Board additionally must keep a user
+owner — program ownership never grants Private access, so PATCHes to
+`visibility='private'`, owners PUTs and program transfers that would leave
+no user owner are **422** `private_no_owners` (a Private Board must take a
+non-Private level before it can be program-transferred).
 Marker owners PUT requires Marker edit authority and cannot remove all
 owners. Students may own at most 10 Boards and 200 Markers, including
 co-ownership and owner additions; excess ownership is 422. Other roles have
@@ -544,9 +620,19 @@ The overview has one horizontally scrolling row of Board cards, starting with
 CategoryTile/CollectionCard style (#1978): a full-width 140px cover (the pinned
 cover, else a renewing member thumbnail, else the filled Boards icon on brand red),
 the outlined Boards icon beside a brand-red title clamped to two lines, the Marker
-count and the shared scope pill. Cards have no border and no selected state; like
+count and the shared access cue. Cards have no border and no selected state; like
 category cards, the whole face is a `CardActionArea` with MUI's click ripple and
-hover/focus highlight. Editable Boards keep **Set cover image** on the cover. The
+hover/focus highlight. Editable Boards keep **Set cover image** on the cover. The cue is the
+unified `AccessCue` (#1979): a grey lock chip for Private, nothing for
+Public — no chip means the item has no restriction of its own, the same
+rule category tiles follow — and nothing for Restricted when program/group
+chips carry the scope (an unscoped restricted Board keeps the fallback
+cue). Boards have no `hidden` field yet, so the level derives from
+`visibility` alone until the backend adds it. Students see the cue only on
+Boards they own (a user owner-row). The same compact cue — the icon variant
+with a tooltip and an accessible name — marks the Board rows of the Marker
+form's **Save to** picker.
+The
 **My Boards** heading shares Collections' unpadded flex header.
 Admins, instructors and staff have an outlined **All Boards** button at its
 right, above the Board row; students never see All Boards.
@@ -562,8 +648,8 @@ Each card shows the
 image's parent category below its title (`category_name`, null if unfiled).
 The heading uses the same h5/h1 typography as Collections. Marker cards are 234px
 wide (20% wider than the previous 195px), with proportionally scaled 96px covers,
-including inside Board dialogs. Marker cards no longer carry scope pills — the
-shared scope-pill component lives on the Board tiles instead, leaving Marker
+including inside Board dialogs. Marker cards carry no access cue — the
+shared `AccessCue` component lives on the Board tiles instead, leaving Marker
 tiles correspondingly shorter.
 The pin replaces the collection icon; category replaces the image count, with
 Uncategorized as the fallback. Top-right actions are Favourite (Star/StarBorder,
@@ -594,7 +680,8 @@ Created hidden by default, a per-user **Choose columns** chooser and rows-per-pa
 preference, and paging. The name cell is plain text and the whole row opens the
 Board (click, Enter or Space), so it still works with Name hidden. Any filter
 change returns the table to its first page. Covers come from the Board summary;
-`BoardCover` only fetches members when the summary has no thumbnail.
+`BoardCover` only fetches members when the summary has no thumbnail. Cards show the
+shared access cue, and the Scope column its compact icon variant (#1979).
 Selecting a card or name closes the list and opens the existing
 Board dialog; overview filters do not narrow this discovery list. Program-owned
 Boards retain the existing program-membership ownership rules. Backend visibility
@@ -610,7 +697,7 @@ chips and a Clear filters action. Select sits at the right of the collage toolba
 Opening a Board shows all authorized members, independent of overview filters,
 in a large dialog, full-screen on mobile. Its fixed heading keeps the title,
 editable-only pencil, count and Select visible while members scroll. The exact
-Collections scope pill sits beside the Managed by owner line; its transfer icon
+Collections access cue sits beside the Managed by owner line; its transfer icon
 opens owner management for users with `can_transfer`. An outlined Create Sequence
 Collection button sits immediately left of Close, disabled for an empty Board.
 There is no Board overflow menu. Delete Board is at the bottom of Edit Board, like

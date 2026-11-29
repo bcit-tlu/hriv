@@ -27,7 +27,7 @@ card calls `onOpen(board)`.
   and collection cards. It shows the pinned cover, else the first member Marker's thumbnail, else
   the filled Boards icon on brand red — the same no-cover treatment as a category's folder.
 - The outlined Boards icon sits left of the brand-red title (clamped to two lines), like the
-  category folder icon. The scope chip is the shared `CollectionVisibilityChip`.
+  category folder icon. The access cue is the shared `AccessCue` (none for Public Boards).
 - The whole face is a `CardActionArea`, so the card gets MUI's ripple on press and the
   hover/focus highlight category cards use. There is no border and no persistent selected state.
 - `coverAction` places an overlay control on the cover — My Boards passes its **Set cover image**

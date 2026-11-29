@@ -6,12 +6,15 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import SpaceDashboardOutlined from '@mui/icons-material/SpaceDashboardOutlined'
 import type { ReactNode } from 'react'
-import type { ApiBoardSummary } from '../types'
+import { accessCueRenders } from '../accessLevel'
+import type { ApiBoardSummary, User } from '../types'
+import AccessCue from './AccessCue'
 import BoardCover from './BoardCover'
-import { CollectionVisibilityChip } from './CollectionCard'
 
 export interface BoardCardProps {
   board: ApiBoardSummary
+  /** Signed-in viewer — decides whether the access cue shows (students: own Boards only). */
+  currentUser: User | null
   onOpen: (board: ApiBoardSummary) => void
   /** Overlay control on the cover (e.g. My Boards' "Set cover image"), kept outside the
    *  action area so it isn't an interactive element nested in a button. */
@@ -22,17 +25,25 @@ export interface BoardCardProps {
 
 /**
  * Board card in the CategoryTile/CollectionCard style (#1978): full-width
- * cover, Boards icon + brand-red title, Marker count and scope chip. The whole
+ * cover, Boards icon + brand-red title, Marker count and access cue. The whole
  * face is a `CardActionArea`, so it gets the same ripple and hover/focus
  * highlight as category cards — there is no persistent selected state.
  */
 export default function BoardCard({
   board,
+  currentUser,
   onOpen,
   coverAction,
   titleHeadingLevel = 'h3',
 }: BoardCardProps) {
   const markerCount = `${board.marker_count} ${board.marker_count === 1 ? 'Marker' : 'Markers'}`
+  // Boards have no `hidden` field yet, so the level derives from `visibility`
+  // alone; students see it only on Boards they own (user owner-row, #1979).
+  const cueProps = {
+    visibility: board.visibility,
+    viewer: currentUser,
+    owned: board.owners.some((o) => o.user_id === currentUser?.id),
+  }
   return (
     <Card data-testid="board-card" elevation={2} sx={{ height: '100%', position: 'relative' }}>
       {coverAction}
@@ -83,9 +94,12 @@ export default function BoardCard({
           <Typography variant="body2" color="text.secondary">
             {markerCount}
           </Typography>
-          <Box sx={{ display: 'flex', mt: 0.5 }}>
-            <CollectionVisibilityChip visibility={board.visibility} />
-          </Box>
+          {/* Gate the row too: an empty wrapper would still add a gap (#1567). */}
+          {accessCueRenders(cueProps) && (
+            <Box sx={{ display: 'flex', mt: 0.5 }}>
+              <AccessCue {...cueProps} />
+            </Box>
+          )}
         </CardContent>
       </CardActionArea>
     </Card>

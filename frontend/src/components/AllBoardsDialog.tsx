@@ -33,7 +33,7 @@ import type { ApiBoardSummary, ApiMarker, BoardVisibility, User } from '../types
 import { ROWS_PER_PAGE_OPTIONS, useRowsPerPagePreference } from '../useRowsPerPagePreference'
 import { useTableColumnPreferences } from '../useTableColumnPreferences'
 import BoardCard from './BoardCard'
-import { CollectionVisibilityChip } from './CollectionCard'
+import AccessCue from './AccessCue'
 import ColumnVisibilityDialog, { type ColumnVisibilityOption } from './ColumnVisibilityDialog'
 import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
@@ -399,7 +399,7 @@ export default function AllBoardsDialog({
             <Box data-testid="all-boards-grid" sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
               {matches.map((row) => (
                 <Box key={row.id} sx={{ width: 300, maxWidth: '100%' }}>
-                  <BoardCard board={row} onOpen={openBoard} />
+                  <BoardCard board={row} currentUser={currentUser} onOpen={openBoard} />
                 </Box>
               ))}
             </Box>
@@ -435,7 +435,12 @@ export default function AllBoardsDialog({
                       markers: <TableCell>{row.marker_count}</TableCell>,
                       scope: (
                         <TableCell>
-                          <CollectionVisibilityChip visibility={row.visibility} />
+                          <AccessCue
+                            variant="icon"
+                            visibility={row.visibility}
+                            viewer={currentUser}
+                            owned={row.owners.some((o) => o.user_id === currentUser?.id)}
+                          />
                         </TableCell>
                       ),
                       owners: <TableCell>{boardOwnersText(row) ?? 'No owner'}</TableCell>,

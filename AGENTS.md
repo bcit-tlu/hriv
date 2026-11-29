@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Tooling: run this repo's CLIs via `nix-shell --run` (or `direnv exec .` after `direnv allow`) before concluding a tool is missing. Use the repo's `shell.nix` first and provision any tools it does not provide separately.
+
 HRIV is a monorepo: React/Vite frontend, FastAPI backend, backup service,
 restore-validation orchestrator, Helm charts. Component detail lives in
 per-directory `AGENTS.md` files that load when you work under them:
@@ -8,7 +10,7 @@ per-directory `AGENTS.md` files that load when you work under them:
 
 ## Setup Commands
 
-- **If a required executable is not on `PATH`, use `nix-shell -p <executable>`** to run it in the project environment instead of assuming the tool is unavailable.
+- For an executable not listed in `shell.nix`, use `nix-shell -p <executable>`.
 - Frontend (from `frontend/`): `npm ci`, `npm run dev`, `npm test`, `npm run build`, `npm run format:check` / `npm run format:staged`.
 - Backend (from `backend/`): `poetry install --with dev`, `poetry run uvicorn app.main:app --reload`, `poetry run pytest` (80% coverage gate via `addopts` in `pyproject.toml`).
 - Backup (from `backup/`): `poetry install --no-root`, `poetry run pytest`.
@@ -75,6 +77,7 @@ to the deeper doc that explains the behaviour.
 - **Do not hand-edit the schema without an Alembic migration.** Alembic is the sole source of truth. See `backend/README.md` and [`docs/domain-model.md`](docs/domain-model.md).
 - **`metadata_` (Python) is the DB column `metadata`.** Don't rename one without the other; misusing JSONB writes can silently destroy unrelated metadata fields (e.g. overwriting annotations when only updating measurement scale).
 - **Do not assume image-level program restrictions exist.** Visibility is category/program/group based only (image-level program associations were deprecated in PR #385).
+- **Private items are owners-only under `ACCESS_LEVELS_ENABLED` — for every role.** `can_view_collection` (`can_view_board` delegates to it) returns `is_collection_owner` for `visibility='private'` rows before any role check; admins get 404 like any non-owner (the admin view-all path is the later epic issue) and program ownership never grants Private access. Do not add role-based carve-outs or per-endpoint Private filters — the gate lives in the shared `_ViewerContext`/`BoardViewerContext` checks every read/write surface already uses. See [`docs/access-levels.md`](docs/access-levels.md).
 - **Do not change drag-and-drop collision logic** without updating [`docs/drag-and-drop.md`](docs/drag-and-drop.md) and performing a human feel-test before merge.
 
 See the [agent feature map](docs/agent-feature-map.md) for where each feature
@@ -82,12 +85,14 @@ lives, and the [domain model](docs/domain-model.md) for schema details.
 
 ## Development Workflow
 
+- Default PR loop (no need to be asked): after every push, wait for all applicable checks — including Devin Review and github-code-quality when configured — to finish. Fix valid findings (≤3 rounds), explain false positives, and resolve every thread. Report success or admin-merge only once all applicable checks pass and all threads are resolved. If checks still fail or threads stay open after three rounds, stop and summarize the blocker for the user instead of merging. An instruction to "admin-merge" never skips this wait.
 - Create feature branches from `main`; open PRs for review; squash-merge.
 - Update documentation for new features in the same PR — see the **Documentation & Skill Files** checklist above.
 - Do issue/PR work in a git worktree, not the main checkout: `git fetch origin && git worktree add .worktrees/<name> -b <type>/<issue>-<slug> origin/main` (`.worktrees/` is gitignored).
 - Keep the main checkout on a clean, up-to-date `main`; after the PR merges, `git worktree remove .worktrees/<name>` (`git worktree prune` clears stale registrations).
-- If the session's configured workspace directory is missing or empty, locate the real checkout before running commands (on Kyle's machine this repo lives at `~/projects/github/apps/hriv`).
+- If the session's configured workspace directory is missing or empty, locate the real checkout before running commands.
 - Worktree tooling: the pre-commit hook runs the frontend `format:staged` script and fails without `frontend/node_modules` in the worktree — `npm ci` there, or `cp -al` the main checkout's `node_modules` (a symlink is enough for docs-only commits but breaks the Storybook vitest config). `poetry`/`npm` come from the nix shell (`direnv allow` once per worktree, or `nix-shell -p poetry --run "..."`). The hook also prints a non-blocking warning when staged in-app images (`frontend/public/`, `frontend/guide/images/`; 512 KiB budget) are oversized — compress rather than bypass it.
+- Follow the [local-review skill](.agents/skills/local-review/SKILL.md) before handing a branch off for local review.
 - Frontend unit tests: `npx vitest run --config vite.config.ts <files>` (the default vitest config is Storybook-only); `npm run build` is the type check.
 - Backend formatting: the backend is not `ruff format`-ed — never run `ruff format` (it reflows unrelated lines even on single files); follow the surrounding style by hand.
 - Stacked PRs: `ci.yaml` runs only for PRs targeting `main`, so a PR based on another branch gets no CI — run the suites locally, and retarget it to `main` before the base PR merges (merging the base with branch deletion auto-closes its children).
@@ -107,5 +112,5 @@ lives, and the [domain model](docs/domain-model.md) for schema details.
 
 ## Deployment
 
-- Deployed to Kubernetes via Flux CD (see `bcit-tlu/flux-fleet`); Vault provides dynamic PostgreSQL credentials and Kubernetes auth.
-- `latest` overlay → cluster03 (staging), `stable` overlay → cluster04 (production).
+- Deployed to Kubernetes via Flux CD. See [Deployment](deploy/README.md) for the TLU target and the legacy LTC mapping.
+- `latest` is staging; `stable` is production. The TLU target uses separate Talos clusters for these environments and OpenBao on Flatcar for secrets.

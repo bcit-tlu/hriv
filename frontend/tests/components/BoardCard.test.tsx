@@ -2,7 +2,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
 import BoardCard from '../../src/components/BoardCard'
+import { BOARD_USER } from '../../src/components/boardsFixtures'
 import { BOARD_FIXTURE } from '../../src/components/markerFixtures'
+
+// Instructor viewer: sees the access cue on every non-Public Board (#1979).
+const STAFF = BOARD_USER
 
 vi.mock('../../src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
@@ -16,14 +20,14 @@ describe('BoardCard (#1978)', () => {
     vi.mocked(api.fetchMarkers).mockReset().mockResolvedValue([])
   })
 
-  it('shows the name, Marker count and scope chip, and opens on click', async () => {
+  it('shows the name, Marker count and access cue, and opens on click', async () => {
     const onOpen = vi.fn()
     const board = { ...BOARD_FIXTURE, name: 'Histology week 3', marker_count: 12 }
-    render(<BoardCard board={board} onOpen={onOpen} />)
+    render(<BoardCard board={board} currentUser={STAFF} onOpen={onOpen} />)
 
     expect(screen.getByRole('heading', { name: 'Histology week 3' })).toBeInTheDocument()
     expect(screen.getByText('12 Markers')).toBeInTheDocument()
-    expect(screen.getByTestId('collection-visibility-chip')).toHaveTextContent('Private')
+    expect(screen.getByTestId('access-cue')).toHaveTextContent('Private')
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Board: Histology week 3' }))
     expect(onOpen).toHaveBeenCalledWith(board)
@@ -31,14 +35,24 @@ describe('BoardCard (#1978)', () => {
   })
 
   it('uses the singular for one Marker', async () => {
-    render(<BoardCard board={{ ...BOARD_FIXTURE, marker_count: 1 }} onOpen={vi.fn()} />)
+    render(
+      <BoardCard
+        board={{ ...BOARD_FIXTURE, marker_count: 1 }}
+        currentUser={STAFF}
+        onOpen={vi.fn()}
+      />,
+    )
     expect(screen.getByText('1 Marker')).toBeInTheDocument()
     await waitFor(() => expect(api.fetchMarkers).toHaveBeenCalled())
   })
 
   it('shows the summary cover full width without fetching members', () => {
     const { container } = render(
-      <BoardCard board={{ ...BOARD_FIXTURE, cover_thumb: '/thumb/cover.jpg' }} onOpen={vi.fn()} />,
+      <BoardCard
+        board={{ ...BOARD_FIXTURE, cover_thumb: '/thumb/cover.jpg' }}
+        currentUser={STAFF}
+        onOpen={vi.fn()}
+      />,
     )
     expect(container.querySelector('img')).toHaveAttribute('src', '/thumb/cover.jpg')
     expect(api.fetchMarkers).not.toHaveBeenCalled()
@@ -46,7 +60,11 @@ describe('BoardCard (#1978)', () => {
 
   it('falls back to the filled Boards icon on a brand cover when there is no cover', () => {
     const { container } = render(
-      <BoardCard board={{ ...BOARD_FIXTURE, cover_blank: true }} onOpen={vi.fn()} />,
+      <BoardCard
+        board={{ ...BOARD_FIXTURE, cover_blank: true }}
+        currentUser={STAFF}
+        onOpen={vi.fn()}
+      />,
     )
     expect(container.querySelector('img')).toBeNull()
     expect(container.querySelector('[data-testid="SpaceDashboardIcon"]')).not.toBeNull()
@@ -54,12 +72,30 @@ describe('BoardCard (#1978)', () => {
     expect(container.querySelector('[data-testid="SpaceDashboardOutlinedIcon"]')).not.toBeNull()
   })
 
-  it.each([
-    ['public', 'Public'],
-    ['restricted', 'Restricted'],
-  ] as const)('shows the %s scope chip', async (visibility, label) => {
-    render(<BoardCard board={{ ...BOARD_FIXTURE, visibility }} onOpen={vi.fn()} />)
-    expect(screen.getByTestId('collection-visibility-chip')).toHaveTextContent(label)
+  it('shows the Restricted cue', async () => {
+    render(
+      <BoardCard
+        board={{ ...BOARD_FIXTURE, visibility: 'restricted' }}
+        currentUser={STAFF}
+        onOpen={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('access-cue')).toHaveTextContent('Restricted')
+    await waitFor(() => expect(api.fetchMarkers).toHaveBeenCalled())
+  })
+
+  it('shows no cue on a Public Board, or to a student who does not own it', async () => {
+    const student = { ...BOARD_USER, id: 77, role: 'student' as const }
+    const { rerender } = render(
+      <BoardCard
+        board={{ ...BOARD_FIXTURE, visibility: 'public' }}
+        currentUser={STAFF}
+        onOpen={vi.fn()}
+      />,
+    )
+    expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
+    rerender(<BoardCard board={BOARD_FIXTURE} currentUser={student} onOpen={vi.fn()} />)
+    expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
     await waitFor(() => expect(api.fetchMarkers).toHaveBeenCalled())
   })
 
@@ -69,6 +105,7 @@ describe('BoardCard (#1978)', () => {
     render(
       <BoardCard
         board={BOARD_FIXTURE}
+        currentUser={STAFF}
         onOpen={onOpen}
         titleHeadingLevel="h2"
         coverAction={<button onClick={onCover}>Set cover</button>}

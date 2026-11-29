@@ -80,6 +80,7 @@ function renderDialog(
         collection={props.collection}
         defaultType={props.defaultType}
         typesAtLimit={props.typesAtLimit}
+        accessLevelsEnabled={props.accessLevelsEnabled}
         programs={props.programs ?? PROGRAMS}
         groups={props.groups ?? GROUPS}
         onDelete={props.onDelete}
@@ -100,7 +101,9 @@ async function waitForDialogEntryFocus() {
 }
 
 describe('CollectionEditDialog', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
 
   describe('create mode', () => {
     it('renders the New Collection title with type radios and defaults', () => {
@@ -108,8 +111,40 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByText('New Collection')).toBeInTheDocument()
       expect(screen.getByRole('radio', { name: /Sequence/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /Synchronized/ })).not.toBeChecked()
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
+      // A curator's create defaults to Public (#1981); Private is the
+      // flag-gated choice, disabled while accessLevels is off.
+      expect(screen.getByRole('radio', { name: /^Public/ })).toBeChecked()
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+    })
+
+    it('defaults a student create to Private, always offered', () => {
+      renderDialog({}, makeAuth('student'))
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
+    })
+
+    it('offers Private to a curator while the access-levels flag is on', () => {
+      renderDialog({ accessLevelsEnabled: true })
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
+    })
+
+    it('keeps a Private create unfiled — no picker, null categoryId (#1981)', async () => {
+      const user = userEvent.setup()
+      const { onSave } = renderDialog({
+        accessLevelsEnabled: true,
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+      // Picking a category first, then switching to Private, must not let a
+      // filing slip through — the API would reject private_collection_filed.
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      await user.click(screen.getByRole('option', { name: /^Histology/ }))
+      await user.click(screen.getByRole('radio', { name: /^Private/ }))
+      expect(screen.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
+      await user.type(screen.getByLabelText('Collection name'), 'Mine only')
+      await user.click(screen.getByRole('button', { name: 'Create' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+      expect(onSave.mock.calls[0][0]).toMatchObject({ visibility: 'private', categoryId: null })
     })
 
     it('seeds the type radio from defaultType (#1554 type pages)', () => {

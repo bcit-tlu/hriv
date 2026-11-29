@@ -1555,8 +1555,8 @@ describe('CollectionsPage', () => {
           ],
         }),
       })
-      // The badge trails the scope cluster — right of the visibility pill.
-      const pill = screen.getByTestId('collection-visibility-chip')
+      // The badge trails the scope cluster — right of the access cue.
+      const pill = screen.getByTestId('access-cue')
       const badge = screen.getByLabelText('Student-curated collection')
       expect(badge.compareDocumentPosition(pill)).toBe(Node.DOCUMENT_POSITION_PRECEDING)
     })
@@ -1572,13 +1572,13 @@ describe('CollectionsPage', () => {
           studentCurated: true,
         }),
       })
-      // The pill suppresses itself on a scoped restricted collection, so
-      // the badge drops into the pill slot — after the type chip, before
+      // The cue suppresses itself on a scoped restricted collection, so
+      // the badge drops into the cue slot — after the type chip, before
       // the "Managed by" line (never beside the breadcrumb scope chips).
       // The badge wrapper must also be the type chip's direct sibling: an
-      // empty pill wrapper would still count as a flex item and double
+      // empty cue wrapper would still count as a flex item and double
       // the row gap.
-      expect(screen.queryByTestId('collection-visibility-chip')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
       const badge = screen.getByLabelText('Student-curated collection')
       const typeChip = screen.getByTestId('collection-type-chip')
       expect(typeChip.compareDocumentPosition(badge)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
@@ -1918,16 +1918,16 @@ describe('CollectionsPage', () => {
     it('keeps the actions on the breadcrumb row and the pills above the description (#1564)', () => {
       renderPage({
         selectedCollectionId: 9,
-        detail: makeCollection({ id: 9, visibility: 'public', description: 'Two views' }),
+        detail: makeCollection({ id: 9, visibility: 'private', description: 'Two views' }),
       })
       const crumb = screen.getByTestId('collection-breadcrumb')
       const manage = screen.getByRole('button', { name: 'Manage Images' })
       // Breadcrumb precedes the action buttons in the shared top row…
       expect(crumb.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       const typeChip = screen.getByText('Synchronized')
-      const visChip = screen.getByTestId('collection-visibility-chip')
+      const visChip = screen.getByTestId('access-cue')
       const description = screen.getByText('Two views')
-      // …and the pills row sits between them: type, then visibility, then
+      // …and the pills row sits between them: type, then access cue, then
       // the description below.
       expect(
         typeChip.compareDocumentPosition(visChip) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1940,18 +1940,30 @@ describe('CollectionsPage', () => {
       ).toBeTruthy()
     })
 
-    it('desaturates a hidden collection without a Hidden chip (#1566/#1567)', () => {
+    it('renders no access cue on a public collection detail — no restriction of its own (#1979)', () => {
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, visibility: 'public' }),
+      })
+      expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
+    })
+
+    it('desaturates a hidden collection and cues it with the grey eye-off chip (#1566/#1979)', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
           id: 9,
           type: 'sequence',
+          // Hidden is stored over the audience (Public or Restricted) —
+          // a private row is never hidden (epic #1975 §11).
+          visibility: 'public',
           hidden: true,
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
       })
-      // Hidden state reads through the greyscale alone — no chip (#1567).
-      expect(screen.queryByTestId('collection-hidden-chip')).not.toBeInTheDocument()
+      // Hidden is a level in the unified model: the header shows the grey
+      // eye-off cue beside the type chip, inside the same greyscale row.
+      expect(screen.getByTestId('access-cue')).toHaveTextContent('Hidden')
       expect(screen.getByRole('button', { name: 'Show collection' })).toBeInTheDocument()
       // The action buttons greyscale like the hidden image view's controls.
       expect(screen.getByRole('button', { name: 'Manage Images' })).toHaveStyle({

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import Box from '@mui/material/Box'
 import BoardCard from './BoardCard'
-import { installBoardsFetch } from './boardsFixtures'
+import { BOARD_USER, installBoardsFetch } from './boardsFixtures'
 import { BOARD_FIXTURE } from './markerFixtures'
 
 // Deterministic inline cover — no photo asset, no network.
@@ -24,6 +24,8 @@ const meta = {
       visibility: 'public',
       cover_thumb: COVER,
     },
+    // Staff viewer: sees the access cue on every non-Public Board.
+    currentUser: { ...BOARD_USER, role: 'admin' },
     onOpen: fn(),
   },
   decorators: [

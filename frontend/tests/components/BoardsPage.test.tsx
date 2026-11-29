@@ -333,10 +333,10 @@ describe('BoardsPage', () => {
       gridTemplateColumns: 'repeat(auto-fill, 234px)',
     })
     expect(card.querySelector('img')).toHaveStyle({ height: '96px' })
-    expect(within(card).queryByTestId('collection-visibility-chip')).not.toBeInTheDocument()
+    expect(within(card).queryByTestId('access-cue')).not.toBeInTheDocument()
     expect(
       within(screen.getByRole('group', { name: 'Architecture inspiration' })).getByTestId(
-        'collection-visibility-chip',
+        'access-cue',
       ),
     ).toHaveTextContent('Private')
     expect(within(card).getByTestId('StarIcon')).toBeInTheDocument()
@@ -1250,18 +1250,16 @@ describe('BoardsPage', () => {
         name: 'Open Board: Shared discoveries',
       })
       expect(within(publicTile).getByRole('heading', { name: 'Shared discoveries' })).toBeVisible()
-      // Category/Collection-style card (#1978): count + scope chip, no owner line.
+      // Category/Collection-style card (#1978): count + access cue, no owner line.
       expect(within(publicTile).getByText(/^\d+ Markers?$/)).toBeVisible()
       expect(within(publicTile).queryByText(/^Managed by/)).not.toBeInTheDocument()
-      expect(within(publicTile).getByTestId('collection-visibility-chip')).toHaveTextContent(
-        'Public',
-      )
+      // #1979: a Public Board renders no access cue — no chip means no
+      // restriction of its own (the category "no chip" rule).
+      expect(within(publicTile).queryByTestId('access-cue')).not.toBeInTheDocument()
       const restrictedTile = within(all).getByRole('button', {
         name: `Open Board: ${restrictedBoard.name}`,
       })
-      expect(within(restrictedTile).getByTestId('collection-visibility-chip')).toHaveTextContent(
-        'Restricted',
-      )
+      expect(within(restrictedTile).getByTestId('access-cue')).toHaveTextContent('Restricted')
       // Chip filters sit under the title and narrow the grid in place.
       fireEvent.click(showChip('Public & Shared'))
       expect(tiles()).toHaveLength(5)
@@ -1292,9 +1290,7 @@ describe('BoardsPage', () => {
       const privateTile = within(all).getByRole('button', {
         name: `Open Board: ${privateBoard.name}`,
       })
-      expect(within(privateTile).getByTestId('collection-visibility-chip')).toHaveTextContent(
-        'Private',
-      )
+      expect(within(privateTile).getByTestId('access-cue')).toHaveTextContent('Private')
       fireEvent.click(privateTile)
       expect(view.onSelectBoard).toHaveBeenCalledWith(privateBoard.id)
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -1362,7 +1358,7 @@ describe('BoardsPage', () => {
     const dialog = screen.getByRole('dialog', { name: 'Architecture inspiration Board' })
     const scope = within(
       within(dialog).getByRole('group', { name: 'Board scope and owners' }),
-    ).getByTestId('collection-visibility-chip')
+    ).getByTestId('access-cue')
     expect(scope).toHaveTextContent('Private')
     expect(scope.querySelector('svg')).not.toBeNull()
     expect(scope.parentElement).toHaveTextContent('Managed by Alex, Morgan')
