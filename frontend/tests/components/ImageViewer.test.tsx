@@ -389,6 +389,7 @@ vi.mock('../../src/components/CanvasOverlay', () => ({
 
 import ImageViewer from '../../src/components/ImageViewer'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from '../../src/components/markerFixtures'
+import { ApiError } from '../../src/api'
 import type { MarkerFormDialogProps } from '../../src/components/MarkerFormDialog'
 const CREATED_MARKER = { ...MARKER_FIXTURE, id: 99, title: 'New saved view' }
 vi.mock('../../src/components/MarkerFormDialog', async (importOriginal) => ({
@@ -699,6 +700,26 @@ describe('Marker viewer tool', () => {
     const list = within(await screen.findByRole('complementary'))
     expect(
       list.queryByRole('button', { name: 'View Marker: Hidden board pick' }),
+    ).not.toBeInTheDocument()
+    // A reload that finds the marker deleted (404) drops it from canvas and card.
+    apiMocks.fetchMarker.mockRejectedValue(new ApiError(404, 'Marker not found'))
+    rendered.rerender(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer
+          tileSources="/test.dzi"
+          imageId={42}
+          markersEnabled
+          viewerPanel={false}
+          markersReloadSignal={2}
+          markerFocus={{ id: 9, imageId: 42 }}
+        />
+      </AuthContext.Provider>,
+    )
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="9"] button')).toBeNull(),
+    )
+    expect(
+      within(viewer().container).queryByRole('heading', { name: 'Hidden board pick' }),
     ).not.toBeInTheDocument()
   })
   it('selects and reveals a focused marker without re-centring when navigate=false', async () => {
