@@ -2,6 +2,9 @@
 
 from types import SimpleNamespace
 
+import pytest
+from fastapi import HTTPException
+
 from app.authz import (
     can_attach_group_to_category,
     can_attach_group_to_collection,
@@ -170,6 +173,65 @@ def test_can_view_collection_private_is_owners_only_with_flag(monkeypatch) -> No
             _user(role, id=7, programs=[3]), program_owned, set(), set()
         ) is False
         assert can_view_collection(_user(role, id=1), orphaned, set(), set()) is False
+
+
+def test_can_view_collection_admin_access_opt_in(monkeypatch) -> None:
+    """Epic #1975 §8 (#1984): with the flag on, ``admin_access=True``
+    admits a non-owner admin to a Private item. Other roles passing it
+    stay denied (the dependency already 403s them — this is the
+    defence-in-depth recheck), and an admin without the opt-in is still
+    treated as a non-owner. With the flag off the gate ignores the
+    parameter and falls through to the legacy rules."""
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    private = _collection("private", owner_ids=[10])
+    assert can_view_collection(
+        _user("admin", id=99), private, set(), set(), admin_access=True
+    ) is True
+    assert can_view_collection(
+        _user("admin", id=99), private, set(), set()
+    ) is False
+    for role in ("instructor", "staff", "student"):
+        assert can_view_collection(
+            _user(role, id=99), private, set(), set(), admin_access=True
+        ) is False
+
+    monkeypatch.setattr(settings, "access_levels_enabled", False)
+    # Flag off: legacy behaviour — admins already see everything.
+    assert can_view_collection(
+        _user("admin", id=99), private, set(), set(), admin_access=True
+    ) is True
+
+
+async def test_admin_access_opt_in_dependency(monkeypatch) -> None:
+    """The shared dependency (#1984) admits only an explicit admin opt-in
+    under ``ACCESS_LEVELS_ENABLED``: flag-off 404s like any absent
+    feature, non-admins get 403, and an absent parameter resolves False
+    for every role without touching the flag."""
+    from app.auth import admin_access_opt_in
+    from app.database import settings
+
+    admin = _user("admin", id=1)
+    instructor = _user("instructor", id=2)
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    assert await admin_access_opt_in(admin, True) is True
+    assert await admin_access_opt_in(admin, False) is False
+    assert await admin_access_opt_in(instructor, False) is False
+    with pytest.raises(HTTPException) as exc:
+        await admin_access_opt_in(instructor, True)
+    assert exc.value.status_code == 403
+    with pytest.raises(HTTPException) as exc:
+        await admin_access_opt_in(_user("student", id=3), True)
+    assert exc.value.status_code == 403
+
+    monkeypatch.setattr(settings, "access_levels_enabled", False)
+    with pytest.raises(HTTPException) as exc:
+        await admin_access_opt_in(admin, True)
+    assert exc.value.status_code == 404
+    # An absent parameter short-circuits before the flag check.
+    assert await admin_access_opt_in(admin, False) is False
 
 
 def test_can_view_collection_private_non_owner_matrix_when_flag_on(monkeypatch) -> None:

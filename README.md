@@ -133,8 +133,10 @@ at least one program or group. See
 [docs/access-levels.md](docs/access-levels.md).
 
 ¹ With `ACCESS_LEVELS_ENABLED`, a private Board or collection is visible
-only to its user owners — for every role, admins included (the admin
-view-all path is a later epic issue; program ownership never grants
+only to its user owners — for every role, admins included, unless the
+admin passes `admin_access=true` on the request (the opt-in admits
+Private items and applies the usual admin write authority; 403 for
+non-admins, 404 while the flag is off; program ownership never grants
 Private access). With the flag off, admins/instructors/staff keep
 discovering all Boards and all collections as before.
 

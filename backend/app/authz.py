@@ -28,8 +28,16 @@ def is_board_owner(user, board) -> bool:
     return is_collection_owner(user, board)
 
 
-def can_view_board(user, board, user_program_ids: set[int], user_group_ids: set[int]) -> bool:
-    return can_view_collection(user, board, user_program_ids, user_group_ids)
+def can_view_board(
+    user,
+    board,
+    user_program_ids: set[int],
+    user_group_ids: set[int],
+    admin_access: bool = False,
+) -> bool:
+    return can_view_collection(
+        user, board, user_program_ids, user_group_ids, admin_access
+    )
 
 
 def can_edit_board(user, board) -> bool:
@@ -151,6 +159,7 @@ def can_view_collection(
     collection,
     user_program_ids: set[int],
     user_group_ids: set[int],
+    admin_access: bool = False,
 ) -> bool:
     """Return True when *user* may read *collection*.
 
@@ -163,13 +172,17 @@ def can_view_collection(
 
     Owners-only Private (epic #1975 §5, behind ``ACCESS_LEVELS_ENABLED``):
     with the flag on, a ``private`` item is visible to its user owners —
-    sole or co-owners — for *every* role, admins included; the admin
-    view-all path is a separate later epic issue. Program ownership never
-    grants Private access (epic decision 2). With the flag off the gate
-    is identical to the legacy rules below.
+    sole or co-owners — for *every* role, admins included; the only
+    exception is the explicit admin opt-in (epic §8, #1984):
+    ``admin_access=True`` admits a Private item to an admin who passed the
+    ``admin_access`` query parameter. Program ownership never grants
+    Private access (epic decision 2). With the flag off the gate is
+    identical to the legacy rules below.
     """
     if settings.access_levels_enabled and collection.visibility == "private":
-        return is_collection_owner(user, collection)
+        return is_collection_owner(user, collection) or (
+            admin_access and user.role == "admin"
+        )
     if user.role in ("admin", "instructor", "staff"):
         return True
     if is_collection_owner(user, collection):

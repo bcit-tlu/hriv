@@ -4385,6 +4385,9 @@ async def test_list_collections_etag_varies_by_query() -> None:
     user = _user("admin")
     base = await _list_etag_of(user)
     assert await _list_etag_of(user, mine=True) != base
+    # ``admin_access`` is part of the fingerprint (#1984): an opted-in
+    # admin's list never shares the default response's ETag.
+    assert await _list_etag_of(user, admin_access=True) != base
     assert await _list_etag_of(user, page=2, page_size=5) != base
     assert await _list_etag_of(user, q=" Foo ") != base
     # ``q`` is normalized (strip + casefold) into the hash.

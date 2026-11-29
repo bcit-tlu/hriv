@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..auth import get_current_user
+from ..auth import admin_access_opt_in, get_current_user
 from ..authz import (
     can_attach_program_to_collection, can_change_board_scope,
     can_delete_board, can_edit_board, can_hide_board, can_transfer_board,
@@ -50,18 +50,36 @@ async def list_boards(
     # Filters follow the stored fields (epic #1975 §10): ``visibility``
     # selects the stored audience, ``hidden`` the stored flag.
     hidden: bool | None = None,
+    owner_user_id: int | None = None,
+    owner_program_id: int | None = None,
+    orphaned: bool = False,
     sort: str = "updated_at", order: str | None = None, direction: str | None = None,
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     page: Annotated[int | None, Query(ge=1)] = None,
     page_size: Annotated[int | None, Query(ge=1, le=200)] = None,
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> list[BoardSummaryOut] | Response:
-    ctx = await BoardViewerContext.build(db, user)
+    # ``orphaned`` mirrors ``GET /api/collections``: Boards with no
+    # user-owner rows and no program owner (admin-only filter).
+    if orphaned and user.role != "admin":
+        raise HTTPException(
+            status_code=403, detail="Only admins may list orphaned Boards"
+        )
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     stmt = select(Board).options(*board_load_options())
     if visibility:
         stmt = stmt.where(Board.visibility.in_(visibility))
     if hidden is not None:
         stmt = stmt.where(Board.hidden.is_(hidden))
+    if owner_user_id is not None:
+        stmt = stmt.where(Board.owners.any(User.id == owner_user_id))
+    if owner_program_id is not None:
+        stmt = stmt.where(Board.owner_program_id == owner_program_id)
+    if orphaned:
+        stmt = stmt.where(
+            ~Board.owners.any(), Board.owner_program_id.is_(None)
+        )
     boards = (await db.execute(stmt)).scalars().unique().all()
     rows = [board_summary_out(ctx, b) for b in boards if ctx.can_view_board(b)]
     needle = (q or "").strip().casefold()
@@ -84,6 +102,7 @@ async def create_board(
     body: BoardCreate, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> BoardOut:
     owners = await owner_targets(db, [user.id])
     await enforce_cap(db, owners, set(), "board")
@@ -127,7 +146,7 @@ async def create_board(
     await db.flush()
     board_id = board.id
     await commit_write(db, user, "board.created", board_id)
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     result = await board_projection(db, ctx, board_id)
     response.headers["ETag"] = f'"{result.version}"'
     return result
@@ -138,8 +157,9 @@ async def reorder_boards(
     body: BoardOrderUpdate, request: Request,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> list[BoardOut]:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     locked = await lock_boards(db, (item.board_id for item in body.items))
     for position, item in enumerate(body.items):
         board = editable_board(ctx, locked, item.board_id)
@@ -154,8 +174,9 @@ async def get_board(
     board_id: int, request: Request, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> BoardOut | Response:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     board = await get_visible_board(db, ctx, board_id)
     memberships = await load_memberships(db, (link.marker_id for link in board.marker_links))
     return read_response(request, response, user, board_out(ctx, board, memberships))
@@ -166,8 +187,9 @@ async def update_board(
     board_id: int, body: BoardUpdate, request: Request, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> BoardOut:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     boards = await lock_boards(db, [board_id])
     board = boards.get(board_id)
     if board is None or not ctx.can_view_board(board):
@@ -295,8 +317,9 @@ async def delete_board(
     board_id: int, request: Request,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> Response:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     locked = await lock_boards(db, [board_id])
     board = locked.get(board_id)
     if board is None or not ctx.can_view_board(board):
@@ -318,8 +341,9 @@ async def replace_board_owners(
     board_id: int, body: BoardOwnersUpdate, request: Request, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> BoardOut:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     board = await get_visible_board(db, ctx, board_id)
     if not can_transfer_board(user, board):
         raise HTTPException(403, "You may not manage this Board's owners")
@@ -357,8 +381,9 @@ async def transfer_board(
     board_id: int, body: BoardTransfer, request: Request, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> BoardOut:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     board = editable_board(ctx, await lock_boards(db, [board_id]), board_id)
     if not can_transfer_board(user, board):
         raise HTTPException(403, "You may not transfer this Board")
@@ -399,8 +424,9 @@ async def reorder_board_markers(
     board_id: int, body: BoardMarkersOrder, request: Request, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> BoardOut:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     board = editable_board(ctx, await lock_boards(db, [board_id]), board_id)
     await bump_board(db, ctx, board, expected_version(request, body.version))
     visible = {link.marker_id: link for link in board.marker_links if ctx.can_view_image(link.marker.image)}
@@ -424,8 +450,9 @@ async def remove_board_marker(
     board_id: int, marker_id: int, request: Request, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> BoardOut:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     board = editable_board(ctx, await lock_boards(db, [board_id]), board_id)
     items = await lock_markers(db, [marker_id])
     if not items or not ctx.can_view_image(items[0].image):

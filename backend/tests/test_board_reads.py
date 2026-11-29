@@ -124,6 +124,10 @@ async def world(monkeypatch):
                 # through the p1 gate.
                 "program": Board(name="Program owned", visibility="restricted", owner_program=p1, owners=[], programs=[p1]),
                 "private_instructor": Board(name="Private instructor", visibility="private", owners=[users["instructor"]]),
+                # Curator-hidden: admins may view it, but it supplies no
+                # drawer source — a marker kept only here must stay out of
+                # the drawer even under the admin opt-in.
+                "hidden_board": Board(name="Hidden board", visibility="public", hidden=True, owners=[other]),
             }
             db.add_all([*imgs.values(), *bs.values()])
             await db.flush()
@@ -145,6 +149,7 @@ async def world(monkeypatch):
             add("public", on=("public", "private_instructor"))
             add("restricted", on=("restricted",))
             add("private", on=("private",))
+            add("hidden_only", on=("hidden_board",))
             add("owner_only", owner=users["student"], on=("private",))
             for key in ("inactive", "hidden", "program", "group"):
                 add(f"image_{key}", image=key, owner=users["student"])
@@ -263,7 +268,7 @@ async def test_board_list_visibility_and_image_gate(world, role):
             world.boards[key]
             for key in (
                 "private", "wrong_program", "wrong_group",
-                "private_instructor", "empty_scope",
+                "private_instructor", "empty_scope", "hidden_board",
             )
         }
     assert ids == expected
@@ -363,6 +368,118 @@ async def test_flag_on_private_boards_are_owners_only(world, monkeypatch, role):
         f"/api/markers?board_id={world.boards['private']}"
     )
     assert filtered.status_code == 404
+
+
+async def test_admin_access_opt_in_boards(world, monkeypatch):
+    """Epic #1975 §8 (#1984): ``admin_access=true`` lets an admin see
+    Private items they do not own — on the boards list, board detail,
+    and the marker surface — while the flag is on. Without the parameter
+    the admin is a non-owner; any other role passing it gets 403, and
+    the parameter 404s while ``ACCESS_LEVELS_ENABLED`` is off."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    world.caller["role"] = "admin"
+    rows = await world.client.get("/api/boards?admin_access=true")
+    ids = {row["id"] for row in rows.json()}
+    assert world.boards["private"] in ids
+    assert world.boards["private_instructor"] in ids
+    detail = await world.client.get(
+        f"/api/boards/{world.boards['private']}?admin_access=true"
+    )
+    assert detail.status_code == 200
+    # Marker reachable only through ``other``'s private Board.
+    markers = await world.client.get(
+        f"/api/markers?board_id={world.boards['private']}&admin_access=true"
+    )
+    assert markers.status_code == 200
+    assert {row["title"] for row in markers.json()} == {
+        "mine", "owner_only", "private",
+    }
+    marker = await world.client.get(
+        f"/api/markers/{world.items['private']}?admin_access=true"
+    )
+    assert marker.status_code == 200
+    # The image drawer keeps a Marker another user holds only on a
+    # Private Board for an opted-in admin — its detail already 200s.
+    drawer = await world.client.get(
+        f"/api/images/{world.images['visible']}/markers?admin_access=true"
+    )
+    drawer_titles = by_title(drawer)
+    assert "private" in drawer_titles
+    # A marker kept only on a curator-hidden or Restricted Board still
+    # contributes no drawer source — the opt-in admits Private Boards only.
+    assert "hidden_only" not in drawer_titles
+    assert "restricted" not in drawer_titles
+    assert "private" not in by_title(
+        await world.client.get(f"/api/images/{world.images['visible']}/markers")
+    )
+    # Without the opt-in the admin remains a non-owner.
+    assert (
+        await world.client.get(f"/api/boards/{world.boards['private']}")
+    ).status_code == 404
+    assert world.boards["private"] not in {
+        row["id"] for row in (await world.client.get("/api/boards")).json()
+    }
+
+
+@pytest.mark.parametrize("role", ["instructor", "staff", "student"])
+async def test_admin_access_opt_in_rejects_non_admins(world, monkeypatch, role):
+    """The opt-in parameter is admin-only: 403 for every other role."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    world.caller["role"] = role
+    assert (
+        await world.client.get("/api/boards?admin_access=true")
+    ).status_code == 403
+    assert (
+        await world.client.get(f"/api/markers?admin_access=true")
+    ).status_code == 403
+
+
+async def test_admin_access_opt_in_flag_off_is_404(world, monkeypatch):
+    """With ``ACCESS_LEVELS_ENABLED`` off the parameter is rejected like
+    any absent feature — 404, even for an admin."""
+    monkeypatch.setattr(settings, "access_levels_enabled", False)
+    world.caller["role"] = "admin"
+    assert (
+        await world.client.get("/api/boards?admin_access=true")
+    ).status_code == 404
+    assert (
+        await world.client.get(
+            f"/api/markers/{world.items['public']}?admin_access=true"
+        )
+    ).status_code == 404
+
+
+async def test_board_owner_filters(world, monkeypatch):
+    """``GET /api/boards`` gains the collections owner facets (#1984):
+    ``owner_user_id`` / ``owner_program_id`` / ``orphaned`` — the last
+    admin-only."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    world.caller["role"] = "admin"
+    rows = {
+        row["name"]: row
+        for row in (await world.client.get("/api/boards?admin_access=true")).json()
+    }
+    instructor_id = rows["Instructor"]["owners"][0]["user_id"]
+    program_id = rows["Program owned"]["owner_program_id"]
+    # The private row joins the owner filter only under the opt-in.
+    by_owner = await world.client.get(
+        f"/api/boards?owner_user_id={instructor_id}&admin_access=true"
+    )
+    assert {row["name"] for row in by_owner.json()} == {
+        "Instructor", "Private instructor",
+    }
+    by_owner = await world.client.get(f"/api/boards?owner_user_id={instructor_id}")
+    assert {row["name"] for row in by_owner.json()} == {"Instructor"}
+    by_program = await world.client.get(
+        f"/api/boards?owner_program_id={program_id}"
+    )
+    assert {row["name"] for row in by_program.json()} == {"Program owned"}
+    orphaned = await world.client.get("/api/boards?orphaned=true")
+    assert {row["name"] for row in orphaned.json()} == {"Empty scope"}
+    world.caller["role"] = "instructor"
+    assert (
+        await world.client.get("/api/boards?orphaned=true")
+    ).status_code == 403
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])

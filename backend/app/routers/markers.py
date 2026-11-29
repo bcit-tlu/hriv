@@ -6,9 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..auth import get_current_user
+from ..auth import admin_access_opt_in, get_current_user
 from ..authz import can_delete_marker, can_edit_marker
 from ..board_memberships import bump_board_membership_versions
+from ..access_levels import access_level
 from ..board_views import (
     BoardViewerContext, get_visible_board, marker_load_options, marker_out,
     load_memberships, page_rows, read_response,
@@ -64,7 +65,22 @@ async def visible_markers(
             continue
         source = ctx.source(item, boards)
         if drawer and (
-            source is None
+            # A Marker another user keeps solely on a Private Board yields
+            # no drawer source — it stays out of the drawer for everyone
+            # but an explicitly opted-in admin (its detail already 200s).
+            # Hidden and Restricted Boards deliberately contribute no source
+            # either; the opt-in must not smuggle them into the drawer, so
+            # the exception applies only when a Private Board is present.
+            (
+                source is None
+                and not (
+                    ctx.admin_access
+                    and any(
+                        access_level(b.visibility, b.hidden) == "private"
+                        for b in boards
+                    )
+                )
+            )
             or (
                 # Epic #1975 §7: a student's drawer carries only their own
                 # and instructor-curated Markers — another user's Marker on
@@ -94,8 +110,9 @@ async def list_markers(
     page: Annotated[int | None, Query(ge=1)] = None,
     page_size: Annotated[int | None, Query(ge=1, le=200)] = None,
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> list[MarkerOut] | Response:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     if board_id is not None:
         await get_visible_board(db, ctx, board_id)
     rows = await visible_markers(
@@ -117,8 +134,9 @@ async def get_marker(
     marker_id: int, request: Request, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> MarkerOut | Response:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     item = (await db.execute(
         select(Marker).where(Marker.id == marker_id).options(*marker_load_options())
     )).scalars().unique().one_or_none()
@@ -136,10 +154,11 @@ async def create_marker(
     body: MarkerCreate, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> MarkerOut:
     owners = await owner_targets(db, [user.id])
     await enforce_cap(db, owners, set(), "marker")
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     image = await lock_image_geometry(db, body.image_id)
     if image is None or not ctx.can_view_image(image):
         raise HTTPException(404, "Image not found")
@@ -167,8 +186,9 @@ async def reorder_markers(
     body: MarkerOrderUpdate, request: Request,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> list[MarkerOut]:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     _, items, _ = await lock_marker_graph(db, ctx, (item.marker_id for item in body.items))
     for position, entry in enumerate(body.items):
         item = items[entry.marker_id]
@@ -185,8 +205,9 @@ async def update_marker(
     marker_id: int, body: MarkerUpdate, request: Request, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> MarkerOut:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     if body.model_fields_set & {"x", "y", "zoom", "rotation"}:
         image_id = await db.scalar(select(Marker.image_id).where(Marker.id == marker_id))
         if image_id is None:
@@ -239,8 +260,9 @@ async def delete_marker(
     marker_id: int, request: Request,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> Response:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     _, items, _ = await lock_marker_graph(db, ctx, [marker_id])
     item = items[marker_id]
     if not can_delete_marker(user, item):
@@ -259,8 +281,9 @@ async def replace_marker_owners(
     marker_id: int, body: BoardOwnersUpdate, request: Request, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> MarkerOut:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     item = (await db.execute(
         select(Marker).where(Marker.id == marker_id).options(*marker_load_options())
     )).scalars().unique().one_or_none()
@@ -291,11 +314,12 @@ async def image_markers(
     image_id: int, request: Request, response: Response,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> list[MarkerOut] | Response:
-    ctx = await BoardViewerContext.build(db, user)
+    ctx = await BoardViewerContext.build(db, user, admin_access)
     image = await db.get(Image, image_id)
     if image is None or not ctx.can_view_image(image):
         raise HTTPException(status_code=404, detail="Image not found")
     rows = await visible_markers(db, ctx, image_id=image_id, drawer=True)
-    rows.sort(key=lambda row: ({"mine": 0, "instructor": 1, "public": 2}[row.source], row.sort_order, row.id))
+    rows.sort(key=lambda row: ({"mine": 0, "instructor": 1, "public": 2}.get(row.source, 3), row.sort_order, row.id))
     return read_response(request, response, user, rows, total=len(rows))
