@@ -338,9 +338,15 @@ export default function ImageViewer({
     let cancelled = false
     fetchMarker(markerFocus.id).then(
       (marker) => {
-        if (!cancelled && marker.image_id === markerFocus.imageId) setExternalFocusMarker(marker)
+        if (!cancelled)
+          setExternalFocusMarker(marker.image_id === markerFocus.imageId ? marker : null)
       },
-      () => {},
+      (error) => {
+        // A 404 means the marker was deleted — drop the cached row so the
+        // canvas anchor and info card disappear instead of lingering.
+        if (!cancelled && error instanceof ApiError && error.status === 404)
+          setExternalFocusMarker(null)
+      },
     )
     return () => {
       cancelled = true
