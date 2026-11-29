@@ -338,6 +338,25 @@ async def test_drawer_source_precedence_and_visible_board_ids(world):
     assert "owner_only" not in rows
 
 
+def test_hidden_board_contributes_no_marker_source():
+    """Epic #1975 §8: a Hidden Board contributes nothing to the drawer —
+    curators can *view* it (so it reaches ``ctx.source``) but it supplies
+    neither an ``instructor`` nor a ``public`` tag."""
+    curator = User(id=1, name="Cur", email="c@x", role="instructor")
+    marker_owner = User(id=2, name="M", email="m@x", role="student")
+    viewer = User(id=3, name="V", email="v@x", role="staff")
+    marker = Marker(image_id=1, title="t", x=0.0, y=0.0, zoom=1.0)
+    marker.owners = [marker_owner]
+    hidden_board = Board(
+        name="b", visibility="public", hidden=True, owner_program_id=1,
+    )
+    hidden_board.owners = [curator]
+    ctx = board_views.BoardViewerContext(viewer, None)
+    assert ctx.source(marker, [hidden_board]) is None
+    hidden_board.hidden = False
+    assert ctx.source(marker, [hidden_board]) == "instructor"
+
+
 @pytest.mark.parametrize("key", ["inactive", "hidden", "program", "group"])
 async def test_image_restrictions_hide_owned_public_markers_and_drawer(world, key):
     rows = by_title(await world.client.get("/api/markers"))

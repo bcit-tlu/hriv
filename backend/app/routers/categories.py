@@ -165,7 +165,7 @@ def _viewer_etag_fragment(
     programs = ",".join(str(i) for i in sorted(user_program_ids or ()))
     groups = ",".join(str(i) for i in sorted(user_group_ids or ()))
     collections_enabled = settings.collections_enabled and collections_accessible_to(user)
-    return hashlib.md5(
+    return hashlib.sha256(
         # ``user.id`` keeps private-item membership per-caller (epic
         # #1975 §11): two students with the same role/programs/groups see
         # different unfiled Private items in the tree.

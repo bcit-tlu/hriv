@@ -28,7 +28,10 @@ specified in detail.
     and Public are open to every role. A curator may set a _collection_ to
     Private only with `ACCESS_LEVELS_ENABLED` (Boards accept `private`
     from every role), and a curator-created collection defaults to Hidden,
-    not Private.
+    not Private. In the edit dialog the flag-gated Private option is
+    disabled for curators while the flag is off, and a curator's create
+    defaults to Public — Private on create clears the category pick so the
+    new collection stays unfiled.
   - **A curator's hide overrides an owner on Boards too:** hide authority
     (`can_hide_collection`/`can_hide_board`) is any admin or instructor —
     never ownership-bound — and while an item is `hidden`, callers without

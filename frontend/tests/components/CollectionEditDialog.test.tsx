@@ -9,6 +9,17 @@ import { ApiError } from '../../src/api'
 import type { Category, Group, Program, Role } from '../../src/types'
 import { makeApiCollection, makeCategory, makeCollection } from '../helpers/fixtures'
 
+const useFeaturesMock = vi.hoisted(() => vi.fn())
+vi.mock('../../src/useFeatures', () => ({ useFeatures: () => useFeaturesMock() }))
+
+const FEATURES_OFF = {
+  markers: false,
+  collections: true,
+  collectionsStudentAccess: true,
+  collectionsHomeShelf: false,
+  accessLevels: false,
+}
+
 function makeAuth(role: Role, overrides: { id?: number; program_ids?: number[] } = {}) {
   return {
     currentUser: {
@@ -100,7 +111,10 @@ async function waitForDialogEntryFocus() {
 }
 
 describe('CollectionEditDialog', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useFeaturesMock.mockReturnValue(FEATURES_OFF)
+  })
 
   describe('create mode', () => {
     it('renders the New Collection title with type radios and defaults', () => {
@@ -108,8 +122,23 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByText('New Collection')).toBeInTheDocument()
       expect(screen.getByRole('radio', { name: /Sequence/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /Synchronized/ })).not.toBeChecked()
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
+      // A curator's create defaults to Public (#1981); Private is the
+      // flag-gated choice, disabled while accessLevels is off.
+      expect(screen.getByRole('radio', { name: /^Public/ })).toBeChecked()
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+    })
+
+    it('defaults a student create to Private, always offered', () => {
+      renderDialog({}, makeAuth('student'))
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
+    })
+
+    it('offers Private to a curator while the access-levels flag is on', () => {
+      useFeaturesMock.mockReturnValue({ ...FEATURES_OFF, accessLevels: true })
+      renderDialog()
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
     })
 
     it('seeds the type radio from defaultType (#1554 type pages)', () => {

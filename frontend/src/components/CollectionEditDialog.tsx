@@ -31,6 +31,7 @@ import { getAttachableProgramIds } from '../programAttach'
 import { getVisibilityColors } from '../theme'
 import { isCategoryHiddenInTree } from '../treeUtils'
 import { useColorMode } from '../useColorMode'
+import { useFeatures } from '../useFeatures'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import { CollectionTypeChip } from './CollectionCard'
 import type {
@@ -157,6 +158,11 @@ export default function CollectionEditDialog({
   // Filing into a category is curatorial (admin/instructor), matching the
   // move endpoint's authority — owners of other roles get no picker (#1566).
   const canFile = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
+  // A curator may choose Private only while the access-levels flag is on
+  // (#1981); students/staff always may. Until the flag response arrives it
+  // reads as off, matching the backend default.
+  const features = useFeatures()
+  const curatorPrivateDisabled = canFile && features?.accessLevels !== true
   // Metadata writes are owner-scoped (#1567): a curator opening the dialog
   // only to refile/hide gets the picker and the hide link, not the fields a
   // PATCH would 403 on.
@@ -198,7 +204,10 @@ export default function CollectionEditDialog({
           : 'sequence'
         : defaultType)
     setType(initialType)
-    setVisibility(source?.visibility ?? 'private')
+    // Create default: 'private' for students/staff; curators get 'public'
+    // — their API default when visibility is omitted is Hidden, and the
+    // flag-gated Private level is an explicit choice (#1981).
+    setVisibility(source?.visibility ?? (canFile ? 'public' : 'private'))
     setCategoryId(source ? source.categoryId : defaultCategoryId)
     setHidden(source?.hidden ?? false)
     setSelectedProgramIds(new Set(source?.programIds ?? []))
@@ -295,7 +304,10 @@ export default function CollectionEditDialog({
   const canSubmit =
     name.trim().length > 0 &&
     !scopeMissing &&
-    (isEdit || !canFile || categoryId != null) &&
+    // On create a curator's Private collection stays unfiled (epic #1975
+    // §5), so the category requirement is waived for it. On edit the API's
+    // machine-readable 422 explains a filed→Private move.
+    (isEdit || !canFile || visibility === 'private' || categoryId != null) &&
     !saving &&
     !deleting &&
     (isEdit || (!bothTypesAtLimit && !selectedTypeAtLimit))
@@ -567,13 +579,20 @@ export default function CollectionEditDialog({
           <RadioGroup
             aria-label="Visibility"
             value={visibility}
-            onChange={(e) => setVisibility(e.target.value as CollectionVisibility)}
+            onChange={(e) => {
+              const next = e.target.value as CollectionVisibility
+              setVisibility(next)
+              // A Private collection is never in Browse (epic #1975 §5):
+              // creating one clears the pick rather than 422ing on a filed
+              // Private create.
+              if (!isEdit && next === 'private') setCategoryId(null)
+            }}
           >
             <FormControlLabel
               value="private"
               control={<Radio size="small" />}
               label={`${COLLECTION_VISIBILITY_LABELS.private} — only you`}
-              disabled={!canEditMeta || !canChangeScope}
+              disabled={!canEditMeta || !canChangeScope || curatorPrivateDisabled}
             />
             <FormControlLabel
               value="public"

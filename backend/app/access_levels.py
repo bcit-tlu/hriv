@@ -169,14 +169,19 @@ async def demote_emptied_restricted(
 
     for model in (Collection, Board):
         if program_id is not None:
-            # Every attached program is the one being deleted (a missing
-            # program row counts as empty) and no groups remain.
-            emptied = ~model.programs.any(Program.id != program_id) & (
-                ~model.groups.any()
+            # The deleted program must be attached (otherwise the item's
+            # level is unrelated to this delete), every attached program
+            # must be the doomed one, and no groups remain.
+            emptied = (
+                model.programs.any(Program.id == program_id)
+                & ~model.programs.any(Program.id != program_id)
+                & ~model.groups.any()
             )
         else:
-            emptied = ~model.groups.any(Group.id != group_id) & (
-                ~model.programs.any()
+            emptied = (
+                model.groups.any(Group.id == group_id)
+                & ~model.groups.any(Group.id != group_id)
+                & ~model.programs.any()
             )
         await session.execute(
             update(model)

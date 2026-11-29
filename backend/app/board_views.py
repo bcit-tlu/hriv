@@ -83,13 +83,20 @@ class BoardViewerContext:
     def source(self, marker: Marker, boards: list[Board]) -> str | None:
         if is_marker_owner(self.user, marker):
             return "mine"
+        # A Hidden Board contributes nothing to the drawer (epic #1975 §8):
+        # curators can still *view* it, so ``boards`` may contain one, but
+        # it supplies neither an instructor nor a public source.
+        contributing = [
+            b for b in boards
+            if access_level(b.visibility, b.hidden) != "hidden"
+        ]
         if any(
             b.owner_program_id is not None
             or any(o.role in ("admin", "instructor") for o in b.owners)
-            for b in boards
+            for b in contributing
         ):
             return "instructor"
-        if any(access_level(b.visibility, b.hidden) == "public" for b in boards):
+        if any(access_level(b.visibility, b.hidden) == "public" for b in contributing):
             return "public"
         return None
 
@@ -205,7 +212,12 @@ def board_summary_out(ctx: BoardViewerContext, board: Board) -> BoardSummaryOut:
         sort_order=board.sort_order, version=board.version,
         permissions=BoardPermissionsOut(
             can_edit=can_edit_board(ctx.user, board),
-            can_change_scope=can_change_board_scope(ctx.user, board),
+            # The hidden level-lock (epic #1975 §4) enforced in
+            # ``update_board`` must be reported here too, or clients send
+            # the scope fields a hidden Board would 403 on.
+            can_change_scope=can_change_board_scope(ctx.user, board) and not (
+                board.hidden and not can_hide_board(ctx.user, board)
+            ),
             can_delete=can_delete_board(ctx.user, board),
             can_transfer=can_transfer_board(ctx.user, board),
             can_hide=can_hide_board(ctx.user, board),

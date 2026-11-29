@@ -264,10 +264,17 @@ async def test_delete_program_orphans_owned_collections_and_drops_scope(
             visibility="public",
             owner_program_id=survivor.id,
         )
-        session.add_all([program_owned, user_owned, other_owned])
+        already_empty = Collection(
+            name="restricted, already target-less",
+            description=ORPHAN_TEST_TAG,
+            type="sequence",
+            visibility="restricted",
+            user_id=owner.id,
+        )
+        session.add_all([program_owned, user_owned, other_owned, already_empty])
         await session.commit()
         doomed_id, survivor_id, owner_id = doomed.id, survivor.id, owner.id
-        ids = (program_owned.id, user_owned.id, other_owned.id)
+        ids = (program_owned.id, user_owned.id, other_owned.id, already_empty.id)
 
     async with db_factory() as session:
         await delete_program(doomed_id, MagicMock(), session)
@@ -281,13 +288,17 @@ async def test_delete_program_orphans_owned_collections_and_drops_scope(
             ).scalars()
         }
         assert set(rows) == set(ids), "collections must survive their program"
-        orphan, scoped, other = (rows[i] for i in ids)
+        orphan, scoped, other, untouched = (rows[i] for i in ids)
         assert orphan.owner_program_id is None and orphan.user_id is None
         # §6 demotion, not an emptied unrestricted row.
         assert orphan.visibility == "public" and orphan.hidden is True
         assert scoped.user_id == owner_id and scoped.owner_program_id is None
         assert scoped.visibility == "restricted" and scoped.hidden is False
         assert other.owner_program_id == survivor_id
+        # An already target-less Restricted row has no link to the deleted
+        # program — the demote must not rewrite it (its level predates and
+        # is unrelated to this delete).
+        assert untouched.visibility == "restricted" and untouched.hidden is False
 
         scope_rows = (
             await session.execute(

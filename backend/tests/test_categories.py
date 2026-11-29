@@ -385,7 +385,7 @@ def _expected_browse_etag(
     collections_enabled = categories_router.settings.collections_enabled and (
         role != "student" or categories_router.settings.collections_student_access
     )
-    fragment = hashlib.md5(
+    fragment = hashlib.sha256(
         f"{user_id}|{role}|{programs_str}|{groups_str}|{collections_enabled}".encode()
     ).hexdigest()
     return f'W/"browse-{revision}-{fragment}"'

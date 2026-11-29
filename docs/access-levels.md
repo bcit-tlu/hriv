@@ -78,10 +78,11 @@ they cannot edit. Supplying `hidden` at all without that authority is
 **A curator's hide locks the level.** While an item is `hidden`, callers
 without hide authority get **403** on any scope field (`visibility`,
 `program_ids`, `group_ids`) — a curator's hide cannot be unwound by an
-owner. Content edits (name, description, covers, members) and delete
-authority are unaffected; the owner's view access is unaffected too
-(hiding never locks an owner out of their own item). A curator's unhide
-releases the lock.
+owner, and the item's `permissions.can_change_scope` reports `false` for
+them so clients do not offer (or resend) the locked fields. Content edits
+(name, description, covers, members) and delete authority are unaffected;
+the owner's view access is unaffected too (hiding never locks an owner out
+of their own item). A curator's unhide releases the lock.
 
 ## Private is never hidden
 
