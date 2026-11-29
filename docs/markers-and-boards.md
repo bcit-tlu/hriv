@@ -687,7 +687,7 @@ toolbar, so screen readers announce the hint when Multi-select turns on, and the
 rather than overflowing narrow or zoomed dialogs.
 Opening a Board shows all authorized members, independent of overview filters,
 in a large dialog, full-screen on mobile. Its fixed heading keeps the title,
-editable-only pencil, count and Select visible while members scroll. The exact
+editable-only pencil, count and Multi-select visible while members scroll. The exact
 Collections access cue sits beside the Managed by owner line; its transfer icon
 opens owner management for users with `can_transfer`. An outlined Create Sequence
 Collection button sits immediately left of Close, disabled for an empty Board.
