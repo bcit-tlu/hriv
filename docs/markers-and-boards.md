@@ -331,6 +331,11 @@ may be retained/narrowed like Collections. Leaving restricted clears scope.
 Board owners PUT uses Collections' transfer authority and active-user
 validation; an empty owner set requires an owning program. Program transfer
 clears user owners; clearing program ownership requires user owners to remain.
+Under `ACCESS_LEVELS_ENABLED` a Private Board additionally must keep a user
+owner — program ownership never grants Private access, so PATCHes to
+`visibility='private'`, owners PUTs and program transfers that would leave
+no user owner are **422** `private_no_owners` (a Private Board must take a
+non-Private level before it can be program-transferred).
 Marker owners PUT requires Marker edit authority and cannot remove all
 owners. Students may own at most 10 Boards and 200 Markers, including
 co-ownership and owner additions; excess ownership is 422. Other roles have
