@@ -126,9 +126,10 @@ async def _load_stats(
     """
     if not announcements:
         return {}
+    # Active readers only, matching the head-counts below, so N never exceeds M.
     seen_result = await db.execute(
         select(User.id, User.metadata_["announcement_seen"]).where(
-            User.metadata_["announcement_seen"].is_not(None)
+            User.active.is_(True), User.metadata_["announcement_seen"].is_not(None)
         )
     )
     seen_rows = [(row[0], row[1]) for row in seen_result.all()]

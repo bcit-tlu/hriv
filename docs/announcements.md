@@ -113,8 +113,9 @@ in the Inbox (quieter styling); nothing is ever dismissed/deleted for a reader.
 
 ### Seen counts (staff only)
 
-Admin, instructor and staff callers receive `seen_count` (readers whose marker
-matches the current version) and `audience_size` (distinct users the post can
+Admin, instructor and staff callers receive `seen_count` (active readers whose
+marker matches the current version; a deactivated reader drops out, as they do
+from the head-counts) and `audience_size` (distinct users the post can
 reach: active head-count of every role for `everyone` (#1935; signed-in users
 only, so anonymous views of the login banner are not counted), active
 head-count of the matching role(s) for `staff` / `admins` / `instructors` / `staff_only`, the

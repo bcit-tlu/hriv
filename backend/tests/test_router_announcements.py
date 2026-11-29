@@ -620,6 +620,7 @@ async def test_load_stats_queries_counts_without_identities() -> None:
     assert stats[3] == rules.SeenStats(seen_count=1, audience_size=5)
     assert stats[4] == rules.SeenStats(seen_count=0, audience_size=2)
     assert len(calls) == 3  # one head-count query serves every role audience
+    assert "users.active IS true" in calls[0]  # deactivated readers drop out of N
     assert "users.active IS true" in calls[1]  # deactivated accounts aren't reach
     union_sql = calls[2]
     for table in ("announcement_programs", "user_programs", "group_members", "group_instructors"):
