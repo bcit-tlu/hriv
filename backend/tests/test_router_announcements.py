@@ -594,7 +594,10 @@ async def test_load_stats_queries_counts_without_identities() -> None:
     staff = _ann(id=2, audience="staff", notified_at=NOW)
     targeted = _ann(id=3, audience="targeted", notified_at=NOW)
     admins = _ann(id=4, audience="admins", notified_at=NOW)
-    seen_rows = [(1, {"1": NOW.isoformat(), "3": NOW.isoformat()}), (2, {"2": NOW.isoformat()})]
+    seen_rows = [
+        (1, "student", {"1": NOW.isoformat(), "3": NOW.isoformat()}),
+        (2, "staff", {"2": NOW.isoformat()}),
+    ]
     calls = []
 
     async def _exec(stmt, *_a, **_k):
@@ -606,7 +609,7 @@ async def test_load_stats_queries_counts_without_identities() -> None:
         elif "GROUP BY users.role" in sql:
             result.all.return_value = [("admin", 2), ("instructor", 4), ("staff", 6), ("student", 90)]
         else:
-            result.all.return_value = [(3, 5)]
+            result.all.return_value = [(3, uid) for uid in (1, 6, 7, 8, 9)]
         return result
 
     db = AsyncMock()
@@ -627,7 +630,6 @@ async def test_load_stats_queries_counts_without_identities() -> None:
     for table in ("announcement_programs", "user_programs", "group_members", "group_instructors"):
         assert table in union_sql
     assert "announcements.author_id" in union_sql  # the author is part of the reach
-    assert "count(DISTINCT" in union_sql
     assert await _load_stats(db, []) == {}
 
 
@@ -639,7 +641,7 @@ async def test_load_stats_counts_everyone_without_role_audiences() -> None:
         sql = str(stmt.compile(compile_kwargs={"literal_binds": True}))
         result = MagicMock()
         if "announcement_seen" in sql:
-            result.all.return_value = [(1, {"1": NOW.isoformat()})]
+            result.all.return_value = [(1, "student", {"1": NOW.isoformat()})]
         else:
             assert "GROUP BY users.role" in sql
             assert "users.active IS true" in sql
@@ -653,6 +655,34 @@ async def test_load_stats_counts_everyone_without_role_audiences() -> None:
 
     assert stats[1] == rules.SeenStats(seen_count=1, audience_size=31)
     assert db.execute.await_count == 2
+
+
+async def test_load_stats_counts_only_readers_in_the_current_audience() -> None:
+    # Retargeting without "notify again" keeps old markers; they must not count (#1935).
+    targeted = _ann(id=1, audience="targeted", notified_at=NOW)
+    admins = _ann(id=2, audience="admins", notified_at=NOW)
+    seen = {"1": NOW.isoformat(), "2": NOW.isoformat()}
+    seen_rows = [(1, "student", seen), (2, "student", seen), (3, "admin", seen)]
+
+    async def _exec(stmt, *_a, **_k):
+        sql = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        result = MagicMock()
+        if "announcement_seen" in sql:
+            result.all.return_value = seen_rows
+        elif "GROUP BY users.role" in sql:
+            result.all.return_value = [("admin", 1), ("student", 2)]
+        else:
+            result.all.return_value = [(1, 3)]  # retargeted: only user 3 is in reach now
+        return result
+
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=_exec)
+
+    stats = await _load_stats(db, [targeted, admins])
+
+    # Students 1 and 2 read both posts before they were moved away from them.
+    assert stats[1] == rules.SeenStats(seen_count=1, audience_size=1)
+    assert stats[2] == rules.SeenStats(seen_count=1, audience_size=1)
 
 
 # ── reactions ─────────────────────────────────────────────────

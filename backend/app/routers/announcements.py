@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import distinct, func, select, union
+from sqlalchemy import func, select, union
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -118,21 +118,21 @@ async def _load_stats(
 ) -> dict[int, rules.SeenStats]:
     """Aggregate seen counts and audience sizes for staff callers.
 
-    Two or three queries for the whole page: every user's seen map, the
-    active head-count per role (if any role or ``everyone`` audience is
+    Two or three queries for the whole page: every active user's seen map,
+    the active head-count per role (if any role or ``everyone`` audience is
     present) and one ``UNION`` over the program/group junctions for the
-    targeted ones.
+    targeted ones. A reader only counts toward N while they are in the post's
+    current audience, so retargeting or deactivation can't push N above M.
     Identities never leave this function — only counts.
     """
     if not announcements:
         return {}
-    # Active readers only, matching the audience sizes below, so N never exceeds M.
     seen_result = await db.execute(
-        select(User.id, User.metadata_["announcement_seen"]).where(
+        select(User.id, User.role, User.metadata_["announcement_seen"]).where(
             User.active.is_(True), User.metadata_["announcement_seen"].is_not(None)
         )
     )
-    seen_rows = [(row[0], row[1]) for row in seen_result.all()]
+    seen_rows = [(row[0], row[1], row[2]) for row in seen_result.all()]
 
     role_sizes: dict[str, int] = {}
     everyone_size = 0
@@ -152,7 +152,7 @@ async def _load_stats(
         # Signed-in reach only: the pre-login banner's anonymous views can't be counted.
         everyone_size = sum(per_role.values())
 
-    targeted_sizes: dict[int, int] = {}
+    targeted_reach: dict[int, set[int]] = {}
     targeted_ids = [a.id for a in announcements if a.audience == "targeted"]
     if targeted_ids:
         by_program = (
@@ -187,24 +187,31 @@ async def _load_stats(
             Announcement.id.label("announcement_id"), Announcement.author_id.label("user_id")
         ).where(Announcement.id.in_(targeted_ids), Announcement.author_id.is_not(None))
         reach = union(by_program, by_member, by_instructor, by_author).subquery("reach")
-        size_result = await db.execute(
-            select(reach.c.announcement_id, func.count(distinct(reach.c.user_id)))
+        # shortcut: loads one row per active recipient, so N can be limited to the current
+        # reach; move the seen-marker check into SQL if pages of large audiences get slow.
+        reach_result = await db.execute(
+            select(reach.c.announcement_id, reach.c.user_id)
             .join(User, User.id == reach.c.user_id)
             .where(User.active.is_(True))
-            .group_by(reach.c.announcement_id)
         )
-        targeted_sizes = {row[0]: row[1] for row in size_result.all()}
+        for announcement_id, user_id in reach_result.all():
+            targeted_reach.setdefault(announcement_id, set()).add(user_id)
 
     stats: dict[int, rules.SeenStats] = {}
     for ann in announcements:
         if ann.audience == "everyone":
             size = everyone_size
+            readers = [(uid, seen) for uid, _role, seen in seen_rows]
         elif ann.audience in rules.ROLE_AUDIENCES:
             size = role_sizes.get(ann.audience, 0)
+            roles = rules.ROLE_AUDIENCES[ann.audience]
+            readers = [(uid, seen) for uid, role, seen in seen_rows if role in roles]
         else:
-            size = targeted_sizes.get(ann.id, 0)
+            ids = targeted_reach.get(ann.id, set())
+            size = len(ids)
+            readers = [(uid, seen) for uid, _role, seen in seen_rows if uid in ids]
         stats[ann.id] = rules.SeenStats(
-            seen_count=rules.seen_count_from_rows(ann, seen_rows), audience_size=size
+            seen_count=rules.seen_count_from_rows(ann, readers), audience_size=size
         )
     return stats
 
