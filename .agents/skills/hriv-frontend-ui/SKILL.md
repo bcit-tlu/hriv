@@ -85,8 +85,10 @@ Run focused Vitest targets for touched components or hooks:
 
 Image text is `description` plus `instructor_note` (#1925), not `note`.
 Keep instructor notes out of captions and the Description dialog in all three
-viewers, even for curators; display them only in image details' separate locked
-section below metadata. Students have no instructor-note field/filter/column;
+viewers, even for curators; within viewers, display them in image details'
+separate locked section below metadata. Manage also has an Instructor note
+column with sorting/filtering, and Search has an Instructor note scope.
+Students have no instructor-note field/filter/column;
 staff can read but not edit it. Reuse `InstructorNoteField` for editable forms
 and preserve Edit Details order: Name, Description, Category, Instructor note,
 Copyright. Both fields have a 500-character limit. See
