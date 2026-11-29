@@ -15,7 +15,10 @@ changes.
    visibility contract.
 3. Read `../../../docs/groups.md` for group ownership, membership, API, and UI
    rules.
-4. Read `../../../docs/OIDC_SETUP.md` when changing OIDC, group mapping, or
+4. Read `../../../docs/access-levels.md` for the unified collection/Board
+   access model (Private / Hidden / Restricted / Public), its role × level
+   write rules, and the `ACCESS_LEVELS_ENABLED` flag.
+5. Read `../../../docs/OIDC_SETUP.md` when changing OIDC, group mapping, or
    role provisioning.
 
 ## Critical Invariants
@@ -41,6 +44,18 @@ changes.
   thumbnail-only tile token (`purpose="thumb"` in `tile_tokens.py`); the raw
   `card_image_id` is scrubbed from student `metadata_extra`. Do not route it
   back through the filtered tree or issue it a full `tile` token (#1609).
+- Access levels (epic #1975): collections and Boards store `visibility` +
+  `hidden`, derive `access_level`, and enforce role × level on write —
+  Hidden and Restricted are curator-only, Private/Public are open, and a
+  curator's `private` collection needs `ACCESS_LEVELS_ENABLED`. Hide
+  authority is curatorial (`can_hide_collection`/`can_hide_board`), a
+  `hidden`-only PATCH is a carve-out needing hide (not edit) authority, and
+  a curator's hide locks scope fields for other callers. Private is never
+  hidden (422 `private_hidden`) and a Private collection is never filed in
+  Browse (422 `private_collection_filed`). Restricted needs ≥1
+  program/group target; program/group deletion demotes emptied Restricted
+  items to Hidden (`demote_emptied_restricted`). List filters read stored
+  fields; `sort=visibility` follows the derived-level ladder.
 
 ## Validation
 
@@ -66,6 +81,9 @@ Use the test matrix, then usually run targeted backend and frontend tests around
 - `backend/tests/test_router_groups.py`
 - `backend/tests/test_router_images.py`
 - `backend/tests/test_router_users.py`
+- Access-level work additionally: `test_authz.py`, `test_board_authz.py`,
+  `test_router_collections.py`, `test_board_writes.py`,
+  `test_board_reads.py`, `test_router_programs.py`
 - `frontend/tests/**/*categoryUtils*`
 - relevant dialog/component tests for restriction chips or category editing
 

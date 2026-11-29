@@ -158,7 +158,9 @@ def test_can_view_collection_student_restricted_dual_gate() -> None:
     # Empty scope on a dimension is unrestricted on that dimension.
     assert can_view_collection(student, _collection("restricted", programs=[1]), {1}, set()) is True
     assert can_view_collection(student, _collection("restricted", groups=[5]), set(), {5}) is True
-    assert can_view_collection(student, _collection("restricted"), set(), set()) is True
+    # Restricted needs a target (epic #1975 §6): a scopeless Restricted row
+    # should not exist — the backstop admits no student if one ever does.
+    assert can_view_collection(student, _collection("restricted"), set(), set()) is False
 
 
 def test_can_edit_and_delete_collection() -> None:

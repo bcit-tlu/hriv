@@ -2720,6 +2720,7 @@ export default function App() {
               currentUser={currentUser}
               programs={programs}
               groups={groups}
+              accessLevelsEnabled={features?.accessLevels === true}
               boardId={boardLocation.boardId}
               onOpenMarker={handleOpenBoardMarker}
               collectionsEnabled={collectionsEnabled}
@@ -2765,6 +2766,7 @@ export default function App() {
           ) : page === 'collections' && !collectionsEnabled ? null : page === 'collections' ? (
             <CollectionsPage
               markersEnabled={features?.markers === true}
+              accessLevelsEnabled={features?.accessLevels === true}
               currentUser={currentUser}
               programs={programs}
               groups={groups}
@@ -3715,6 +3717,7 @@ export default function App() {
         onClose={() => setCollEditorOpen(false)}
         collection={collEditing}
         defaultCategoryId={collEditing == null ? collCreateCategoryId : null}
+        accessLevelsEnabled={features?.accessLevels === true}
         programs={programs}
         groups={groups}
         onSave={handleBrowseCollectionSave}
@@ -4024,6 +4027,7 @@ export default function App() {
           programs={programs}
           groups={groups}
           categories={categories}
+          accessLevelsEnabled={features?.accessLevels === true}
           onAddCategory={addCategoryInline}
           onEditCategory={editCategoryInline}
           onToggleVisibility={toggleCategoryVisibility}
@@ -4039,6 +4043,7 @@ export default function App() {
           collection={null}
           defaultType="sequence"
           typesAtLimit={myCollectionsTypesAtLimit}
+          accessLevelsEnabled={features?.accessLevels === true}
           programs={programs}
           groups={groups}
           categories={categories}

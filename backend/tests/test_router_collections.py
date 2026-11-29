@@ -426,11 +426,11 @@ async def test_list_student_filters_private_and_dual_gate() -> None:
         _collection(4, "restricted", user_id=10, programs=[1], groups=[5]),  # pass
         _collection(5, "restricted", user_id=10, programs=[1], groups=[6]),  # group fails
         _collection(6, "restricted", user_id=10, programs=[9], groups=[5]),  # program fails
-        _collection(7, "restricted", user_id=10),  # unrestricted on both dims
+        _collection(7, "restricted", user_id=10),  # no target — §6 admits none
     ]
     student = _user("student", id=2, programs=[1], groups=[5])
     out = await list_collections(student, db=_mock_db(cols))
-    assert [c.id for c in out] == [2, 3, 4, 7]
+    assert [c.id for c in out] == [2, 3, 4]
 
 
 async def test_list_summary_fields_and_permissions_for_owner() -> None:
@@ -827,7 +827,10 @@ async def test_get_collection_skips_dangling_links() -> None:
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
-async def test_create_private_collection_any_role_owner_is_caller(role: str) -> None:
+async def test_create_visibility_omitted_role_default(role: str) -> None:
+    """Epic #1975 §3: a curator's visibility-omitted collection is created
+    Hidden (``hidden=true``, public audience); every other new collection
+    is Private. The caller is always the first owner."""
     curator = role in {"admin", "instructor"}
     db = _write_db(
         images=[_image(1), _image(2)],
@@ -846,7 +849,12 @@ async def test_create_private_collection_any_role_owner_is_caller(role: str) -> 
     assert [o.id for o in created.owners] == [42]
     assert created.name == "Mine"
     assert created.category_id == body.category_id
-    assert created.visibility == "private"
+    if curator:
+        assert created.visibility == "public" and created.hidden is True
+        assert out.access_level == "hidden"
+    else:
+        assert created.visibility == "private" and created.hidden is False
+        assert out.access_level == "private"
     assert created.version == 1
     assert created.viewport_state == {}
     assert _links(created) == [(2, 0), (1, 1)]
@@ -1068,6 +1076,318 @@ async def test_create_non_student_may_add_inactive_image(role: str) -> None:
     )
     await create_collection(body, _user(role, id=3), db=db)
     assert _links(db.add.call_args.args[0]) == [(3, 0)]
+
+
+# ── access levels: role × level rules (epic #1975 / #1981) ──────────
+
+
+@pytest.mark.parametrize("role", ["staff", "student"])
+async def test_create_hidden_field_non_curator_is_403(role: str) -> None:
+    """``hidden`` is curatorial on create too — supplying a value at all
+    needs hide authority (mirrors the hidden-only PATCH gate)."""
+    for hidden in (True, False):
+        with pytest.raises(HTTPException) as exc:
+            await create_collection(
+                CollectionCreate(name="C", type="sequence", hidden=hidden),
+                _user(role, id=3),
+                db=_write_db(),
+            )
+        assert exc.value.status_code == 403
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor"])
+async def test_create_curator_hidden_without_visibility_stays_hidden(
+    role: str,
+) -> None:
+    """A curator's ``hidden=true`` create keeps the role default: Hidden
+    with a public audience, filed as usual."""
+    db = _write_db(categories=[Category(id=1, label="C1")])
+    out = await create_collection(
+        CollectionCreate(
+            name="C", type="sequence", hidden=True, category_id=1,
+        ),
+        _user(role),
+        db=db,
+    )
+    created = db.add.call_args.args[0]
+    assert created.visibility == "public" and created.hidden is True
+    assert out.access_level == "hidden"
+
+
+@pytest.mark.parametrize("flag_on", [False, True])
+async def test_create_curator_private_gated_by_access_levels_flag(
+    monkeypatch: pytest.MonkeyPatch, flag_on: bool,
+) -> None:
+    """#1981: a curator may create a Private collection only while
+    ``ACCESS_LEVELS_ENABLED`` is on — and it stays unfiled (§5)."""
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", flag_on
+    )
+    body = CollectionCreate(name="C", type="sequence", visibility="private")
+    db = _write_db(categories=[Category(id=1, label="C1")])
+    if flag_on:
+        out = await create_collection(body, _user("admin"), db=db)
+        created = db.add.call_args.args[0]
+        assert created.visibility == "private" and created.category_id is None
+        assert out.access_level == "private"
+    else:
+        with pytest.raises(HTTPException) as exc:
+            await create_collection(body, _user("admin"), db=db)
+        assert exc.value.status_code == 403
+        assert "ACCESS_LEVELS_ENABLED" in exc.value.detail
+        assert db.add.call_count == 0
+
+
+@pytest.mark.parametrize("role", ["staff", "student"])
+async def test_create_private_open_to_non_curators_without_flag(
+    role: str,
+) -> None:
+    """The flag gates curators only — students/staff create Private
+    collections freely, flag on or off."""
+    out = await create_collection(
+        CollectionCreate(name="C", type="sequence", visibility="private"),
+        _user(role, id=3),
+        db=_write_db(),
+    )
+    assert out.access_level == "private"
+
+
+async def test_create_private_with_category_is_422_private_filed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Epic #1975 §5: a Private collection is never in Browse — the 422
+    carries a machine-readable ``code``."""
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", True
+    )
+    with pytest.raises(HTTPException) as exc:
+        await create_collection(
+            CollectionCreate(
+                name="C", type="sequence", visibility="private",
+                category_id=1,
+            ),
+            _user("admin"),
+            db=_write_db(categories=[Category(id=1, label="C1")]),
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail["code"] == "private_collection_filed"
+    assert exc.value.detail["category_id"] == 1
+
+
+async def test_create_private_hidden_is_422(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Epic #1975 §4: a Private item is never hidden — the CHECK's API-side
+    rejection is a machine-readable 422."""
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", True
+    )
+    body = CollectionCreate(
+        name="C", type="sequence", visibility="private", hidden=True,
+    )
+    with pytest.raises(HTTPException) as exc:
+        await create_collection(body, _user("admin"), db=_write_db())
+    assert exc.value.status_code == 422
+    assert exc.value.detail["code"] == "private_hidden"
+
+
+async def test_create_restricted_without_target_is_422() -> None:
+    """Epic #1975 §6: Restricted needs a target."""
+    body = CollectionCreate(
+        name="R", type="sequence", visibility="restricted", category_id=1,
+    )
+    with pytest.raises(HTTPException) as exc:
+        await create_collection(
+            body,
+            _user("admin"),
+            db=_write_db(categories=[Category(id=1, label="C1")]),
+        )
+    assert exc.value.status_code == 422
+    assert "at least one program or group" in exc.value.detail
+
+
+async def test_update_filed_to_private_is_422_machine_readable() -> None:
+    """§5: PATCHing a filed collection to ``private`` is rejected — the
+    caller must unfile it via ``POST …/move`` first."""
+    col = _collection(1, "public", user_id=2, category_id=7)
+    with pytest.raises(HTTPException) as exc:
+        await update_collection(
+            1,
+            _patch(visibility="private"),
+            _user("student", id=2),
+            db=_write_db(get=col),
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail["code"] == "private_collection_filed"
+    assert exc.value.detail["category_id"] == 7
+
+
+async def test_update_curator_to_private_gated_by_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1981: the flag gates curator-set Private on PATCH too. An unfiled
+    public collection is the target (a filed one is §5's separate 422)."""
+    col = _collection(1, "public", user_id=2)
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", False
+    )
+    with pytest.raises(HTTPException) as exc:
+        await update_collection(
+            1,
+            _patch(visibility="private"),
+            _user("admin"),
+            db=_write_db(get=col),
+        )
+    assert exc.value.status_code == 403
+    assert "ACCESS_LEVELS_ENABLED" in exc.value.detail
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", True
+    )
+    out = await update_collection(
+        1,
+        _patch(visibility="private"),
+        _user("admin"),
+        db=_write_db(get=col),
+    )
+    assert out.visibility == "private" and out.access_level == "private"
+
+
+async def test_update_student_to_private_always_allowed() -> None:
+    """The flag gates curator-set Private only — a student sole owner may
+    set private regardless (Boards and collections take private from
+    every role for non-curators)."""
+    col = _collection(1, "public", user_id=2)
+    out = await update_collection(
+        1,
+        _patch(visibility="private"),
+        _user("student", id=2),
+        db=_write_db(get=col),
+    )
+    assert out.visibility == "private"
+
+
+async def test_update_hidden_collection_scope_fields_locked_for_owner() -> None:
+    """Epic #1975 §4: a curator's hide locks the level — the non-curator
+    sole owner can still edit content but cannot touch scope fields."""
+    col = _collection(1, "public", user_id=2, hidden=True)
+    owner = _user("student", id=2)
+    out = await update_collection(
+        1, _patch(name="still fine"), owner, db=_write_db(get=col)
+    )
+    assert out.name == "still fine"
+    version = out.version
+    for scope_body in (
+        {"visibility": "private"},
+        {"visibility": "restricted", "program_ids": [1]},
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await update_collection(
+                1,
+                _patch(version=version, **scope_body),
+                owner,
+                db=_write_db(get=col),
+            )
+        assert exc.value.status_code == 403
+        assert "hidden" in exc.value.detail
+    # A curator's unhide releases the lock.
+    out = await update_collection(
+        1,
+        _patch(version=version, hidden=False),
+        _user("instructor", id=7),
+        db=_write_db(get=col),
+    )
+    assert out.hidden is False
+
+
+async def test_update_restricted_scope_empty_is_422() -> None:
+    """§6: a scope write that would leave both dimensions empty is
+    rejected — whether switching in or emptying the lists."""
+    col = _collection(1, "public", user_id=10)
+    with pytest.raises(HTTPException) as exc:
+        await update_collection(
+            1,
+            _patch(visibility="restricted"),
+            _user("admin"),
+            db=_write_db(get=col),
+        )
+    assert exc.value.status_code == 422
+    assert "at least one program or group" in exc.value.detail
+    col2 = _collection(2, "restricted", user_id=10, programs=[1])
+    with pytest.raises(HTTPException) as exc:
+        await update_collection(
+            2,
+            _patch(program_ids=[]),
+            _user("admin"),
+            db=_write_db(get=col2),
+        )
+    assert exc.value.status_code == 422
+
+
+async def test_list_hidden_filter_selects_flagged_rows() -> None:
+    """The ``hidden`` query param filters on the stored flag (§10)."""
+    cols = [
+        _collection(1, "public", user_id=10, hidden=True),
+        _collection(2, "public", user_id=10),
+        _collection(3, "private", user_id=10),
+    ]
+    out = await list_collections(
+        _user("admin"), db=_db_by_entity(collections=cols), hidden=True
+    )
+    assert [c.id for c in out] == [1]
+    out = await list_collections(
+        _user("admin"), db=_db_by_entity(collections=cols), hidden=False
+    )
+    assert [c.id for c in out] == [2, 3]
+
+
+async def test_move_private_collection_to_category_is_422() -> None:
+    """§5 on the move path: a Private collection is never in Browse."""
+    col = _collection(1, "private", user_id=10)
+    with pytest.raises(HTTPException) as exc:
+        await move_collection(
+            1,
+            CollectionMove(category_id=7, version=3),
+            _user("admin"),
+            db=_write_db(get=col),
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail["code"] == "private_collection_filed"
+    assert exc.value.detail["category_id"] == 7
+    # Unfiling stays legal.
+    out = await move_collection(
+        1,
+        CollectionMove(category_id=None, version=3),
+        _user("admin"),
+        db=_write_db(get=col),
+    )
+    assert out.category_id is None
+
+
+async def test_bulk_update_rejects_filing_private() -> None:
+    cols = [_collection(1, "private", user_id=10)]
+    db = _bulk_db(cols, category=SimpleNamespace(id=7))
+    with pytest.raises(HTTPException) as exc:
+        await bulk_update_collections(
+            CollectionBulkUpdate(collection_ids=[1], category_id=7),
+            _user("admin"),
+            db=db,
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail["code"] == "private_collection_filed"
+    assert exc.value.detail["collection_ids"] == [1]
+
+
+async def test_bulk_update_rejects_hiding_private() -> None:
+    cols = [_collection(1, "private", user_id=10)]
+    with pytest.raises(HTTPException) as exc:
+        await bulk_update_collections(
+            CollectionBulkUpdate(collection_ids=[1], hidden=True),
+            _user("admin"),
+            db=_bulk_db(cols),
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail["code"] == "private_hidden"
+    assert exc.value.detail["collection_ids"] == [1]
 
 
 # ── edit / delete authority matrix ────────────────────────
@@ -1362,7 +1682,7 @@ async def test_get_hidden_collection_is_404_for_nonowner_student() -> None:
 
 
 async def test_get_hidden_collection_visible_to_owning_student() -> None:
-    col = _collection(1, "private", user_id=2, hidden=True)
+    col = _collection(1, "public", user_id=2, hidden=True)
     out = await get_collection(1, _user("student", id=2), db=_mock_db(get=col))
     assert out.hidden is True
 
@@ -1371,7 +1691,7 @@ async def test_get_hidden_collection_visible_to_owning_student() -> None:
 async def test_update_hidden_curators_may_hide_any_collection(role: str) -> None:
     """Hide is curatorial and global — a non-owning instructor may hide a
     collection via a hidden-only PATCH; the owner-edit gate does not apply."""
-    col = _collection(1, "private", user_id=10)
+    col = _collection(1, "public", user_id=10)
     out = await update_collection(
         1, _patch(hidden=True), _user(role, id=7), db=_write_db(get=col)
     )
@@ -1379,11 +1699,31 @@ async def test_update_hidden_curators_may_hide_any_collection(role: str) -> None
     assert out.hidden is True
 
 
+async def test_update_hidden_private_collection_needs_audience_422() -> None:
+    """Epic #1975 §4: a Private collection is never hidden — hiding one
+    requires the audience the hide keeps in the same PATCH."""
+    col = _collection(1, "private", user_id=10)
+    with pytest.raises(HTTPException) as exc:
+        await update_collection(
+            1, _patch(hidden=True), _user("admin", id=7), db=_write_db(get=col)
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail["code"] == "private_hidden"
+    # Supplying the audience alongside the hide is the sanctioned path.
+    out = await update_collection(
+        1,
+        _patch(hidden=True, visibility="public"),
+        _user("admin", id=7),
+        db=_write_db(get=col),
+    )
+    assert out.hidden is True and out.visibility == "public"
+
+
 async def test_update_hidden_noop_repeat_still_allowed_for_curator() -> None:
     """A hidden-only PATCH whose value matches the current flag is still a
     curator action — the gate keys on the field being supplied, not on the
     value changing (Devin Review on #1560)."""
-    col = _collection(1, "private", user_id=10, hidden=True)
+    col = _collection(1, "public", user_id=10, hidden=True)
     out = await update_collection(
         1, _patch(hidden=True), _user("instructor", id=7), db=_write_db(get=col)
     )
@@ -1405,7 +1745,7 @@ async def test_update_hidden_noncurator_owner_is_403(role: str) -> None:
 async def test_update_hidden_noop_value_from_owner_is_403() -> None:
     """An owner supplying `hidden` — even the current value — is still a
     hide/show request and requires curatorial rights."""
-    col = _collection(1, "private", user_id=2, hidden=True)
+    col = _collection(1, "public", user_id=2, hidden=True)
     with pytest.raises(HTTPException) as exc:
         await update_collection(
             1, _patch(hidden=True), _user("student", id=2), db=_write_db(get=col)
@@ -1414,7 +1754,7 @@ async def test_update_hidden_noop_value_from_owner_is_403() -> None:
 
 
 async def test_update_hidden_owner_cannot_unhide() -> None:
-    col = _collection(1, "private", user_id=2, hidden=True)
+    col = _collection(1, "public", user_id=2, hidden=True)
     with pytest.raises(HTTPException) as exc:
         await update_collection(
             1, _patch(hidden=False), _user("student", id=2), db=_write_db(get=col)
@@ -2359,19 +2699,20 @@ async def test_orphan_private_collection_hidden_from_students() -> None:
 
 
 async def test_orphan_restricted_scope_still_gates_students() -> None:
-    """A deleted program's ``collection_programs`` rows disappear (FK cascade),
-    so an orphan restricted only to that program becomes unrestricted on the
-    program dimension; a surviving group scope row still gates students."""
-    unrestricted = _orphan(1, "restricted")  # scope rows gone with the program
+    """Restricted needs a target (epic #1975 §6): a program/group delete
+    demotes an emptied Restricted item to Hidden *before* the FK cascade
+    can empty its scope, so it never becomes student-visible; a surviving
+    scope row keeps gating students."""
+    demoted = _orphan(1, "public", hidden=True)  # the post-demote shape
     gated = _orphan(2, "restricted", groups=[8])
     listed = await list_collections(
-        _user("student", id=2), db=_mock_db([unrestricted, gated])
+        _user("student", id=2), db=_mock_db([demoted, gated])
     )
-    assert [c.id for c in listed] == [1]
+    assert [c.id for c in listed] == []
     listed = await list_collections(
-        _user("student", id=2, groups=[8]), db=_mock_db([unrestricted, gated])
+        _user("student", id=2, groups=[8]), db=_mock_db([demoted, gated])
     )
-    assert [c.id for c in listed] == [1, 2]
+    assert [c.id for c in listed] == [2]
 
 
 async def test_orphan_admin_list_filter_and_permissions() -> None:
@@ -2825,9 +3166,12 @@ async def test_list_sort_scalar_columns() -> None:
     # type: "sequence" < "synchronized".
     out = await list_collections(admin, db=_mock_db(cols), sort="type")
     assert [c.id for c in out] == [2, 3, 1]
-    # visibility: private < public < restricted.
+    # visibility: the derived-level ladder (epic #1975 §10) — private(2)
+    # < hidden(1: restricted + hidden flag) < public(3).
+    cols[0].hidden = True
+    cols[1].visibility = "private"
     out = await list_collections(admin, db=_mock_db(cols), sort="visibility")
-    assert [c.id for c in out] == [2, 3, 1]
+    assert [c.id for c in out] == [2, 1, 3]
     # owner label is a casefolded string ("user10" < "user3" < "user42").
     cols[1].owners = [SimpleNamespace(id=42, name="user42", role="instructor")]
     out = await list_collections(admin, db=_mock_db(cols), sort="owner")
@@ -2884,10 +3228,11 @@ async def test_list_sort_hidden_includes_hidden_category_ancestors() -> None:
 
 async def test_list_sort_access_level_uses_derived_level() -> None:
     # The Scope column displays the derived level, so it sorts by it
-    # (#1979): "hidden" < "private" < "public" < "restricted" — a hidden
-    # restricted row sorts beside a hidden public one instead of
+    # (#1979): the epic §10 ladder Private < Hidden < Restricted < Public —
+    # a hidden restricted row sorts beside a hidden public one instead of
     # straddling the visible restricted rows the stored visibility would
-    # interleave.
+    # interleave. ``sort=access_level`` and ``sort=visibility`` share the
+    # ladder (#1981).
     cols = [
         _collection(1, "private", user_id=10),
         _collection(2, "public", user_id=10, hidden=True),
@@ -2897,15 +3242,15 @@ async def test_list_sort_access_level_uses_derived_level() -> None:
     ]
     admin = _user("admin")
     asc = await list_collections(admin, db=_mock_db(cols), sort="access_level")
-    assert [c.id for c in asc] == [2, 5, 1, 4, 3]
+    assert [c.id for c in asc] == [1, 2, 5, 3, 4]
     desc = await list_collections(
         admin, db=_mock_db(cols), sort="access_level", direction="desc"
     )
-    assert [c.id for c in desc] == [3, 4, 1, 5, 2]
+    assert [c.id for c in desc] == [4, 3, 5, 2, 1]
     # A private row is never "hidden" — the flag cannot flip its level.
     cols[0].hidden = True
     out = await list_collections(admin, db=_mock_db(cols), sort="access_level")
-    assert [c.id for c in out] == [2, 5, 1, 4, 3]
+    assert [c.id for c in out] == [1, 2, 5, 3, 4]
 
 
 async def test_list_sort_image_count_uses_grouped_count() -> None:
@@ -3148,7 +3493,10 @@ async def test_bulk_update_hidden_and_category() -> None:
 
 
 async def test_bulk_update_hidden_only_bumps_browse_not_scopes() -> None:
-    cols = [_collection(1, hidden=False), _collection(2, hidden=False)]
+    cols = [
+        _collection(1, "public", hidden=False),
+        _collection(2, "public", hidden=False),
+    ]
     db = _bulk_db(cols)
     await bulk_update_collections(
         CollectionBulkUpdate(collection_ids=[1, 2], hidden=True),
@@ -3166,8 +3514,8 @@ async def test_bulk_update_noop_skips_versions_and_bumps() -> None:
     """Echoing current values must not advance versions or revisions —
     mirrors PATCH /images/bulk so a no-op bulk edit stays a no-op."""
     cols = [
-        _collection(1, category_id=7, hidden=True),
-        _collection(2, category_id=7, hidden=True),
+        _collection(1, "public", category_id=7, hidden=True),
+        _collection(2, "public", category_id=7, hidden=True),
     ]
     db = _bulk_db(cols, category=SimpleNamespace(id=7))
     out = await bulk_update_collections(
@@ -3185,8 +3533,8 @@ async def test_bulk_update_noop_skips_versions_and_bumps() -> None:
 async def test_bulk_update_partial_move_bumps_only_moved_sources() -> None:
     """Only collections actually changing category contribute source scopes."""
     cols = [
-        _collection(1, category_id=7),
-        _collection(2, category_id=3),
+        _collection(1, "public", category_id=7),
+        _collection(2, "public", category_id=3),
     ]
     db = _bulk_db(cols, category=SimpleNamespace(id=7))
     await bulk_update_collections(
@@ -3200,7 +3548,7 @@ async def test_bulk_update_partial_move_bumps_only_moved_sources() -> None:
 
 
 async def test_bulk_update_unfiles_to_null_without_root_scope_bump() -> None:
-    cols = [_collection(1, category_id=7)]
+    cols = [_collection(1, "public", category_id=7)]
     db = _bulk_db(cols)
     await bulk_update_collections(
         CollectionBulkUpdate(collection_ids=[1], category_id=None),
@@ -3351,8 +3699,8 @@ async def test_bulk_update_concurrent_move_is_409() -> None:
     """A collection refiled between the unlocked read and the row lock
     leaves its real source scope unbumped — 409 lets the caller retry
     rather than silently skipping the tile-order invalidation."""
-    cols = [_collection(1, category_id=7)]
-    drifted = _collection(1, category_id=8)
+    cols = [_collection(1, "public", category_id=7)]
+    drifted = _collection(1, "public", category_id=8)
     db = _bulk_db(cols, category=SimpleNamespace(id=9), locked=[drifted])
     with pytest.raises(HTTPException) as exc:
         await bulk_update_collections(
@@ -3384,7 +3732,10 @@ async def test_bulk_update_missing_at_lock_is_409() -> None:
 async def test_bulk_update_refreshes_changed_rows_for_updated_at() -> None:
     """``updated_at`` is SQL-generated — only changed rows are refreshed
     post-commit so summaries carry the committed modification time."""
-    cols = [_collection(1, hidden=False), _collection(2, hidden=True)]
+    cols = [
+        _collection(1, "public", hidden=False),
+        _collection(2, "public", hidden=True),
+    ]
     db = _bulk_db(cols)
     await bulk_update_collections(
         CollectionBulkUpdate(collection_ids=[1, 2], hidden=True),

@@ -2,17 +2,18 @@
 
 ## Backend Files
 
-| Concern                            | Files                                                             |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| JWT, current user, role dependency | `backend/app/auth.py`                                             |
-| Scoped authorization predicates    | `backend/app/authz.py`                                            |
-| Student category visibility        | `backend/app/visibility.py`                                       |
-| Category restriction attachment    | `backend/app/routers/categories.py`                               |
-| Image visibility enforcement       | `backend/app/routers/images.py`                                   |
-| Group CRUD and roster rules        | `backend/app/routers/groups.py`                                   |
-| User/program membership            | `backend/app/routers/users.py`, `backend/app/routers/programs.py` |
-| OIDC provisioning                  | `backend/app/routers/oidc.py`                                     |
-| Models and junctions               | `backend/app/models.py`                                           |
+| Concern                            | Files                                                                                                                                                                  |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JWT, current user, role dependency | `backend/app/auth.py`                                                                                                                                                  |
+| Scoped authorization predicates    | `backend/app/authz.py`                                                                                                                                                 |
+| Student category visibility        | `backend/app/visibility.py`                                                                                                                                            |
+| Category restriction attachment    | `backend/app/routers/categories.py`                                                                                                                                    |
+| Image visibility enforcement       | `backend/app/routers/images.py`                                                                                                                                        |
+| Group CRUD and roster rules        | `backend/app/routers/groups.py`                                                                                                                                        |
+| User/program membership            | `backend/app/routers/users.py`, `backend/app/routers/programs.py`                                                                                                      |
+| Access levels (collections/Boards) | `backend/app/access_levels.py`, `backend/app/routers/collections.py`, `backend/app/routers/boards.py`, `backend/app/collection_views.py`, `backend/app/board_views.py` |
+| OIDC provisioning                  | `backend/app/routers/oidc.py`                                                                                                                                          |
+| Models and junctions               | `backend/app/models.py`                                                                                                                                                |
 
 ## Frontend Files
 
@@ -47,6 +48,28 @@ AND
 
 Then apply hidden-subtree and ancestor-cascade exclusions. Images inherit
 category visibility; do not add image-level program visibility.
+
+## Access Levels (collections and Boards, epic #1975)
+
+Item-level access is two stored fields — `visibility`
+(`private | restricted | public`) plus `hidden` — derived into
+`access_level` (`private` / `hidden` / `restricted` / `public`; see
+`../../../../docs/access-levels.md`). Write rules:
+
+- Hidden and Restricted are curator-only levels; Private and Public are
+  open to every role. A curator's `private` **collection** additionally
+  needs `ACCESS_LEVELS_ENABLED` (Boards ignore the flag).
+- `can_hide_collection` / `can_hide_board` is any admin or instructor
+  (curatorial, not ownership-bound); a `hidden`-only PATCH needs hide
+  authority, not edit authority; while hidden, scope fields are locked for
+  callers without it.
+- Private is never `hidden` (422 `private_hidden`) and a Private
+  collection is never filed (422 `private_collection_filed`, checked on
+  create/PATCH/move/bulk).
+- Restricted requires ≥1 program or group target (422 on write); deleting
+  a program/group demotes emptied Restricted items to Hidden
+  (`demote_emptied_restricted` in `access_levels.py`); the read predicates
+  backstop empty-scope Restricted as no-student.
 
 ## Backend And Frontend Enforcement
 
@@ -136,6 +159,8 @@ accounts and must never be reused outside local development.
 
 - Read `../../../../docs/category-visibility-and-programs.md`.
 - Read `../../../../docs/groups.md`.
+- Read `../../../../docs/access-levels.md` for the collection/Board level
+  model and write rules.
 - Read `../../../../docs/OIDC_SETUP.md` for IdP group and role mapping.
 - Read `oidc-vault-idp.md` (in this folder) for the Vault→Azure AD OIDC chain,
   issuer/redirect requirements, and troubleshooting.
