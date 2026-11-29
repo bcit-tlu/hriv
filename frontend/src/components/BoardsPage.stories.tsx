@@ -255,15 +255,30 @@ export const PublicSharedBoards: Story = {
     ).not.toBeInTheDocument()
   },
 }
-export const StudentNoDiscovery: Story = {
+export const StudentDiscovery: Story = {
   args: { role: 'student', discoveryFixtures: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await canvas.findByRole('button', { name: 'Open Board: Architecture inspiration' })
-    await expect(canvas.queryByRole('button', { name: 'All Boards' })).not.toBeInTheDocument()
+    // Epic #1975 §7: All Boards is a discovery surface for every role —
+    // the server withholds what the student may not see (the fetch mock
+    // drops Morgan's private Board).
+    await userEvent.click(await canvas.findByRole('button', { name: 'All Boards' }))
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {
+      name: 'All Boards',
+    })
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('button', { name: 'Open Board: Studio reference library' }),
+      ).toBeVisible(),
+    )
     await expect(
-      canvas.queryByRole('button', { name: 'Public & shared Boards' }),
+      within(dialog).queryByRole('button', { name: 'Open Board: Morgan’s private studies' }),
     ).not.toBeInTheDocument()
+    await expect(within(dialog).getAllByRole('button', { name: /^Open Board:/ })).toHaveLength(4)
+    // Students see the cue only on Boards they own (#1979): the two
+    // Alex-owned Private Boards carry it; Morgan's public Board and the
+    // program-owned restricted one do not.
+    await expect(within(dialog).getAllByTestId('access-cue')).toHaveLength(2)
   },
 }
 export const AllBoards: Story = {
