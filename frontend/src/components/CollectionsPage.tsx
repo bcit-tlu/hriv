@@ -109,6 +109,8 @@ import type { CanvasDraftHandle } from '../useCanvasAnnotations'
 
 export interface CollectionsPageProps {
   markersEnabled?: boolean
+  /** `accessLevels` deployment flag (#1981), threaded to the collection editor. */
+  accessLevelsEnabled?: boolean
   currentUser: User | null
   programs: Program[]
   groups: Group[]
@@ -685,6 +687,7 @@ function CollectionDetailHeader({
 
 export default function CollectionsPage({
   markersEnabled = false,
+  accessLevelsEnabled,
   currentUser,
   programs,
   groups,
@@ -1931,6 +1934,7 @@ export default function CollectionsPage({
         collection={editing}
         defaultType={filters.type === 'all' ? 'sequence' : filters.type}
         typesAtLimit={typesAtLimit}
+        accessLevelsEnabled={accessLevelsEnabled}
         programs={programs}
         groups={groups}
         onSave={handleSave}

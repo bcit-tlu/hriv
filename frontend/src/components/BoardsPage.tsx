@@ -132,6 +132,8 @@ import { resolveReorderedKeys } from './columnVisibilityUtils'
 
 interface BoardsPageProps {
   collectionsEnabled?: boolean
+  /** `accessLevels` deployment flag (#1981), threaded to the collection editors. */
+  accessLevelsEnabled?: boolean
   categories?: Category[]
   onOpenCollection?: (id: number) => void
   enabled: boolean
@@ -545,6 +547,7 @@ function SaveToDialog({
 export default function BoardsPage({
   enabled,
   collectionsEnabled = true,
+  accessLevelsEnabled,
   categories = [],
   onOpenCollection,
   currentUser,
@@ -1608,6 +1611,7 @@ export default function BoardsPage({
         groups={groups}
         categories={categories}
         typesAtLimit={studentTypesAtCap(editableCollections.collections, currentUser)}
+        accessLevelsEnabled={accessLevelsEnabled}
         onSave={createSeededCollection}
       />
       <AddToCollectionDialog
@@ -1622,6 +1626,7 @@ export default function BoardsPage({
         programs={programs}
         groups={groups}
         categories={categories}
+        accessLevelsEnabled={accessLevelsEnabled}
         onCreate={createSeededCollection}
         onAdd={async (collection) => {
           if (!collectionSource) return false
