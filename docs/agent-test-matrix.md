@@ -35,13 +35,30 @@ fail, in stories marked `a11y.test: 'todo'`).
 - Keep hidden non-owner student filtering, derived summary `access_level`,
   and marked versus unmarked archive import regressions covered.
 
+### Changed access-level writes, list filters or rollout flag (#1981)
+
+- Backend: `poetry run pytest tests/test_authz.py tests/test_board_authz.py tests/test_board_writes.py tests/test_board_reads.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_router_programs.py tests/test_router_groups.py tests/test_categories.py tests/test_database.py tests/test_main.py`.
+- Cover role × level writes, hidden-only PATCH authority, hidden scope locks,
+  private-hidden/private-filed 422s, Restricted target validation, deletion
+  demotion, stored-field filters, the sort ladder and per-user ETags.
+- Flag mapping and client scope omission: `npx vitest run --config vite.config.ts tests/useFeatures.test.ts tests/useCollectionsData.test.ts tests/components/CollectionEditDialog.test.tsx`.
+  Verify `access_levels` in `/api/features` maps to `Features.accessLevels`,
+  backend default/env parsing, and curator Private collection writes with
+  the flag both off and on. Board rules are not gated by this scaffold.
+- Chart wiring: `bash scripts/test-helm-chart-regressions.sh` (including
+  `accessLevels.enabled` → `ACCESS_LEVELS_ENABLED`); see
+  [Access levels](access-levels.md). PostgreSQL persistence tests need
+  `TEST_DATABASE_URL`; program-deletion fixtures also use
+  `REORDER_FIXTURE_DATABASE_URL` as described below.
+
 ### Changed shared access cues or collection Scope sorting (#1979)
 
 - Frontend: `npx vitest run --config vite.config.ts tests/components/AccessCue.test.tsx tests/components/CollectionCard.test.tsx tests/components/CollectionsPage.test.tsx tests/CollectionsTable.test.tsx tests/components/BoardsPage.test.tsx tests/useCollectionsData.test.ts`.
 - Browser stories: `npm run test:storybook -- --run src/components/AccessCue.stories.tsx src/components/CollectionCard.stories.tsx src/components/CollectionsTable.stories.tsx src/components/BoardsPage.stories.tsx`.
 - Backend: `poetry run pytest tests/test_router_collections.py -k sort`.
   Verify Scope maps to `sort=access_level`, hidden public/restricted rows
-  sort together, and `sort=visibility` retains stored-audience ordering.
+  sort together, and `sort=visibility` uses the same derived-level ladder
+  (Private → Hidden → Restricted → Public), not stored-audience ordering.
 - Check Private lock, Hidden eye-off, absent Public cue, Restricted scope-chip
   suppression and fallback, student owner-only cues, and no empty flex gaps.
   Use AccessCue's light/dark stories for visual checks; hidden collection tiles

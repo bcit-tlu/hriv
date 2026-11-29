@@ -166,6 +166,11 @@ missed deliveries — it is not the rollout path.
   Markers and Boards similarly use `markers.enabled` →
   `MARKERS_ENABLED` (default false); see
   [Markers and Boards](markers-and-boards.md).
+  Unified access levels use `accessLevels.enabled` → `ACCESS_LEVELS_ENABLED`
+  (backend/Helm default false; Compose default true), exposed as `access_levels`
+  by `/api/features` and mapped to SPA `accessLevels`. This scaffold currently
+  gates only curator Private collection writes; other access validations ship
+  unflagged. See [Access levels](access-levels.md) before changing rollout values.
   Work that spans more than one release (e.g. the collections epic,
   `collections.enabled` → `COLLECTIONS_ENABLED`, see
   [collections.md](collections.md)) merges to `main` in small PRs behind a

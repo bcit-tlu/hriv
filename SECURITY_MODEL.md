@@ -47,6 +47,9 @@ Boundaries, in order of importance:
   access to hidden Boards. Marker reads still require image visibility and,
   for students, Marker ownership or a visible Board. The low-level authz
   helper alone does not enforce the hidden flag.
+  Hidden Boards contribute no instructor/public Marker drawer source, even
+  for curators; this does not revoke direct read access to an otherwise
+  visible Marker. See [access levels](docs/access-levels.md).
 
 - Public: `POST /api/auth/login` (Redis rate limit per IP+email and per email), OIDC login/callback, `GET /api/auth/oidc/enabled`, password-setup redemption (purpose-scoped token in body), `/version`, `/runtime-config.js`, health/liveness. `POST /api/telemetry/synthetic-result` takes a static `X-Synthetic-Ingest-Token` or synthetic-account JWT.
 - Signed-credential: `/api/tiles/**` (`tile_token` query string), admin task download (`download-token` cookie).

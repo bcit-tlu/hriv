@@ -117,6 +117,9 @@ they may edit collections they co-own, but may change scope or delete only
 when they are the sole user owner and no program owns the collection (`*`
 on the student delete cell; staff follow the same rule). Staff also see
 every collection like instructors, and create collections like students.
+While a collection is hidden, callers without curatorial hide authority
+cannot change scope even as sole owners; content edits and deletion retain
+their existing authority rules. See [access-level write rules](docs/access-levels.md).
 Instructor authority is program-bound (the `*` rows):
 an instructor may restrict a collection to programs/groups only when they
 belong to the program or manage the group, and may manage owners only for a

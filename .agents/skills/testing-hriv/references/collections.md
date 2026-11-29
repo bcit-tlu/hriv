@@ -111,7 +111,9 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
   the network log; sorting a column re-issues the request with
   `sort`/`direction` (Programs and Groups headers are not sortable).
   Scope specifically sends `sort=access_level` (derived from audience and
-  hidden flag); `sort=visibility` remains the stored-audience API sort.
+  hidden flag); `sort=visibility` uses the same Private → Hidden → Restricted
+  → Public ladder. The `visibility=` filter still matches the stored audience;
+  `hidden=true/false` independently filters the stored hidden flag.
   Changing a filter, sort or page size resets to page 1; a bulk selection
   survives page changes. The Graph view re-requests the list unpaged and
   uses the facets for highlight only.

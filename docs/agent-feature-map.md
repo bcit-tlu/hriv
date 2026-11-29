@@ -109,7 +109,9 @@ item switches and collection close.
   only `visibility` (not `hidden`/`access_level`), so hidden Boards show no
   eye-off cue yet. `useCollectionsData.ts` maps
   the table Scope sort to `sort=access_level` in `routers/collections.py`;
-  `sort=visibility` still sorts the stored audience.
+  `sort=visibility` now uses the same Private → Hidden → Restricted → Public
+  ladder; visibility filters still select the stored audience. See
+  [Access levels](access-levels.md) for write rules and rollout semantics.
 - **Programs are admin-managed only** (since cohorts were removed in
   [#601](https://github.com/bcit-tlu/hriv/pull/601)). Groups are the
   instructor-managed visibility dimension — see [`docs/groups.md`](groups.md).

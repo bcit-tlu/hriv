@@ -141,6 +141,15 @@ item may still appear without a cue. Verify the Collections table Scope sort
 requests `sort=access_level`. Collection tiles retain the hidden eye-off by
 the name instead of duplicating it in the metadata row.
 
+Local Compose enables `ACCESS_LEVELS_ENABLED` by default; to test both states,
+set it to `true` or `false` in the Compose environment and recreate the API
+(`docker compose up -d --force-recreate api`), then reload the SPA.
+`GET /api/features` reports `access_levels`; `useFeatures` maps it to
+`accessLevels`. The backend/Helm default is false. Currently only a curator
+choosing Private for a collection is gated; Board hide/write validation and
+list filters remain active with the flag off. See
+[Access levels](../../../docs/access-levels.md) for the rollout contract.
+
 Set `MARKERS_ENABLED=true` on the API and recreate it when changing the flag;
 reload the SPA so `/api/features` refreshes. Local compose already defaults it to
 true; Helm's `markers.enabled` and the backend default remain false. Do not remove
@@ -154,9 +163,11 @@ that student owners retain access to hidden Boards, while image visibility
 still filters their Markers. To make the hidden Board fixture, follow
 [Hidden Boards in TESTING.md](../../../docs/TESTING.md#hidden-boards-1980):
 create a public Board as the student (students cannot create restricted Boards;
-`create_board` returns 403) and set `boards.hidden` directly
-in the local test database; `BoardCreate` and `BoardUpdate` do not yet accept
-`hidden`. From Collection
+`create_board` returns 403), then as an admin/instructor send
+`PATCH /api/boards/{id}` with `hidden: true` and the current `version`.
+`BoardCreate` and `BoardUpdate` accept `hidden`; supplying it requires
+curatorial hide authority, even for a no-op. A hidden-only PATCH does not
+require edit ownership. From Collection
 Manage's search picker, stage a Board and an individual Marker, then save and check
 independent same-image slots. Run SearchModalSavedViews and existing SearchModal/
 CollectionManageDialog tests; the SavedViews story is a deterministic screenshot target.

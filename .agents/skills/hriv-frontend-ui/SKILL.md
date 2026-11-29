@@ -62,8 +62,16 @@ Pass viewer/ownership context at role-aware call sites; an absent viewer is
 treated as non-student. Board call sites currently pass only `visibility`,
 so hidden Boards get no eye-off cue until they pass `hidden`/`accessLevel`. Collection tiles avoid duplicating their hidden
 eye-off-by-name treatment. Table Scope sorting uses `sort=access_level` via
-`useCollectionsData.ts`, not stored `visibility`. See the access-cue entry in
+`useCollectionsData.ts`; the server's `sort=visibility` is now an alias for
+the same level ladder, not stored-audience sorting. See the access-cue entry in
 `docs/agent-test-matrix.md` for unit, story and server-sort checks.
+
+`GET /api/features` exposes `access_levels`, mapped by `useFeatures` to
+`Features.accessLevels` (false until loaded/enabled). It currently gates
+curators choosing Private collections, not all access-level validation.
+Clients must omit locked scope fields during hidden-item content edits;
+`permissions.can_change_scope` is false for callers without hide authority.
+See `docs/access-levels.md` and the flag/write tests in the test matrix.
 
 Run focused Vitest targets for touched components or hooks:
 

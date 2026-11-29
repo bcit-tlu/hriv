@@ -1242,8 +1242,10 @@ access**: a student who owns (or co-owns) the Board still sees it.
 
 Manual check: seed or create a **public** (or restricted) Board owned by a
 student — a Private Board cannot be hidden (`ck_boards_private_not_hidden`) —
-then set `boards.hidden` on it (Board PATCH gains `hidden` in #1981; until then
-a direct `UPDATE boards SET hidden = true` is the toggle). As the student, open
+then, as an admin/instructor, send `PATCH /api/boards/{id}` with
+`{"hidden": true, "version": <current version>}`. The hidden-only carve-out
+needs hide authority, not edit ownership; students cannot supply `hidden`
+even as a no-op. As the student, open
 the Board URL — it loads (owner exception) and still appears in the student's
 Boards list. As a second student who does not own it, the URL answers
 `404 Not Found` and the Board is absent from their lists. Automated coverage:

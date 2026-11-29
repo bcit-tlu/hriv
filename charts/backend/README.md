@@ -218,6 +218,14 @@ See [Markers and Boards](../../docs/markers-and-boards.md).
 
 ## Collections feature flag (`collections.enabled`)
 
+The independent access-level rollout flag is `accessLevels.enabled` (default
+`false`), rendered as `ACCESS_LEVELS_ENABLED` on the API pod.
+`GET /api/features` exposes `access_levels`, mapped by the SPA to
+`accessLevels`. Currently the flag allows admin/instructor collection writes
+to Private; it does not gate Board hiding, validation, filters or sorting.
+Local Compose defaults it to true. See [Access levels](../../docs/access-levels.md)
+before enabling it; this is not a switch that disables the whole access model.
+
 `collections.enabled` renders `COLLECTIONS_ENABLED` on the API pod and
 defaults to `false`. The collections epic
 ([hriv#1409](https://github.com/bcit-tlu/hriv/issues/1409)) is dark-launched
