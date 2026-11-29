@@ -46,7 +46,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Collections-page card showing the cover thumbnail, name, image count, owner and visibility chip. The type chip, Move and Owners actions sit in a top-right cover overlay (CategoryTile scrim convention, #1554); Edit sits in the metadata area, permission-gated. Delete is not a card action — it lives inside the edit dialog.',
+          'Collections-page card showing the cover thumbnail, name, image count, owner and access cue. The type chip, Move and Owners actions sit in a top-right cover overlay (CategoryTile scrim convention, #1554); Edit sits in the metadata area, permission-gated. Delete is not a card action — it lives inside the edit dialog.',
       },
     },
   },
@@ -102,7 +102,7 @@ export const StudentCurated: Story = {
     docs: {
       description: {
         story:
-          "Student-curated collection — the marble badge rides the scope cluster (right of the visibility pill; left of the top-most program chip on a restricted tile): the same marker the table's Scope cell and the graph legend carry.",
+          "Student-curated collection — the marble badge rides the scope cluster (right of the access cue; left of the top-most program chip on a restricted tile): the same marker the table's Scope cell and the graph legend carry.",
       },
     },
     a11y: { test: 'todo' },
@@ -137,7 +137,7 @@ export const Restricted: Story = {
     }),
   },
   parameters: {
-    // Restricted chip reuses the group-chip palette — known contrast debt, see #1345.
+    // Restricted cue reuses the group-chip palette — known contrast debt, see #1345.
     a11y: { test: 'todo' },
   },
 }
