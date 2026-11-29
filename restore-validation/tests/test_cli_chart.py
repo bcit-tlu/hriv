@@ -84,17 +84,51 @@ class ChartTests(unittest.TestCase):
         parsed_profile = SourceProfile.parse(profile_raw); parsed = Templates.parse(raw, parsed_profile)
         self.assertEqual("40Gi", parsed.source_pvc["spec"]["resources"]["requests"]["storage"])
 
-    def test_operational_cronjobs_proxy_and_fixed_policy(self):
+    @staticmethod
+    def _operational_values():
         digest = "1" * 64
-        values = {
-            "images": {"orchestrator": f"registry.example/controller@sha256:{digest}", "backupChild": f"registry.example/backup@sha256:{digest}", "postgresql": f"registry.example/postgres:17@sha256:{digest}"},
+        return {
+            "images": {"orchestrator": f"registry.example/controller:0.2.1@sha256:{digest}", "backupChild": f"registry.example/backup:0.17.2@sha256:{digest}", "postgresql": f"registry.example/postgres:17@sha256:{digest}"},
             "objectStore": {"enabled": True, "destinationPath": "https://storage.blob.core.windows.net/barman"},
             "controller": {"maxRuntimeSeconds": 28800},
             "operational": {"enabled": True, "schedule": "0 11 * * 0", "egressProxy": {"image": "envoyproxy/envoy:v1.39.1@sha256:57e14a549d7bd43c8d3f6d03e8cfa653e037d4b38e133acd9b54f38c524401b4", "allowedConnectHosts": ["storageacct.blob.core.windows.net:443"]}},
         }
+    def _render_operational(self, values):
         with tempfile.NamedTemporaryFile("w", suffix=".yaml") as source:
             yaml.safe_dump(values, source); source.flush()
-            rendered = subprocess.check_output(["helm", "template", "test", str(CHART), "--namespace", "hriv-restore-validation", "-f", source.name], text=True)
+            return subprocess.run(["helm", "template", "test", str(CHART), "--namespace", "hriv-restore-validation", "-f", source.name], capture_output=True, text=True)
+
+    def test_operational_rejects_incompatible_images(self):
+        digest = "1" * 64
+        for key, tag, error in (
+            ("orchestrator", "0.1.11", "must be 0.2.1 or newer"),
+            ("orchestrator", "0.2.0", "must be 0.2.1 or newer"),
+            ("orchestrator", "0.2.1-rc.20261108235900.gabcdef0", "must be 0.2.1 or newer"),
+            ("backupChild", "0.16.6", "must be 0.17.2 or newer"),
+            ("backupChild", "0.17.1", "must be 0.17.2 or newer"),
+            ("backupChild", "latest", "must use an HRIV release or RC version tag"),
+            ("backupChild", "", "must use a tag plus sha256 digest"),
+        ):
+            with self.subTest(key=key, tag=tag):
+                values = self._operational_values()
+                tag_suffix = f":{tag}" if tag else ""
+                values["images"][key] = f"registry.example:5000/workload{tag_suffix}@sha256:{digest}"
+                result = self._render_operational(values)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(f"images.{key} {error}", result.stderr)
+
+    def test_operational_accepts_newer_release_candidate(self):
+        values = self._operational_values()
+        image = f"registry.example:5000/controller:0.2.2-rc.20261108235900.gabcdef0@sha256:{'1' * 64}"
+        values["images"]["orchestrator"] = image
+        result = self._render_operational(values)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn(image, result.stdout)
+
+    def test_operational_cronjobs_proxy_and_fixed_policy(self):
+        result = self._render_operational(self._operational_values())
+        self.assertEqual(0, result.returncode, result.stderr)
+        rendered = result.stdout
         docs = [item for item in yaml.safe_load_all(rendered) if item]
         cronjobs = {item["metadata"]["name"]: item for item in docs if item.get("kind") == "CronJob"}
         self.assertEqual({"hriv-restore-validation-weekly", "hriv-restore-validation-on-demand", "hriv-restore-validation-cleanup"}, set(cronjobs))
