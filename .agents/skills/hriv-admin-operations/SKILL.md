@@ -19,6 +19,14 @@ Use this skill for administrator-facing operations and long-running task flows.
 
 ## Fragile Contracts
 
+- Image/source-image JSON exports write `description` and `instructor_note`
+  (#1925). Import prefers an explicit `description` (including null) and falls
+  back to legacy `note` only when absent; missing instructor notes remain null.
+  New dumps are not readable by older HRIV versions. Resumed pre-split bulk
+  jobs also retain a legacy `note` fallback. Cover both formats with
+  `test_admin_ops.py` / `test_bulk_import_jobs.py`; see
+  `docs/admin-import-export.md` before changing archive compatibility.
+
 - `AdminTask` active statuses block another task of the same type.
 - Filesystem import starts in `uploading`; the upload endpoint atomically moves
   it to `pending` so cancellation remains race-safe. Small archives use a single

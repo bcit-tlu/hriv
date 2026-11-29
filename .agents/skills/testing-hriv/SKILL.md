@@ -81,6 +81,14 @@ docker compose up -d --build frontend   # or backend, worker, etc.
 
 ## Object counting (epic #1661)
 
+For image text changes (#1925), follow TESTING case 9d and the image-text
+entry in `docs/agent-test-matrix.md`: exercise Description and Instructor note
+on upload, single edit, bulk edit, replacement and import. Check blank-to-null,
+500-character rejection and student `instructor_note: null` in API responses
+including collection images. As staff, confirm read-only details access; as a
+curator, confirm the note never enters captions or Description dialogs in any
+viewer. Use `--description` / `--instructor-note` for CLI uploads; `--note` fails.
+
 Backend API, counting worker (#1665: classical cells + InstanSeg nuclei, built from the `counting-worker` Docker target) and the viewer UI
 (Count objects pop-up, progress snackbar, report modal) are all available.
 Start the dedicated worker via the `counting` compose profile:

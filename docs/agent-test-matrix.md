@@ -24,6 +24,18 @@ fail, in stories marked `a11y.test: 'todo'`).
 
 ## Matrix
 
+### Changed image Description / Instructor note (#1925)
+
+- Backend: `poetry run pytest tests/test_router_images.py tests/test_images.py tests/test_schemas.py tests/test_router_upload.py tests/test_router_bulk_import.py tests/test_bulk_import_jobs.py tests/test_processing.py tests/test_admin_ops.py tests/test_router_collections.py tests/test_router_collections_db.py`.
+- Frontend: `npx vitest run --config vite.config.ts tests/components/InstructorNoteField.test.tsx tests/components/EditImageModal.test.tsx tests/components/UploadImageModal.test.tsx tests/components/BulkEditImagesModal.test.tsx tests/components/ImageDetailsDrawer.test.tsx tests/components/ImageCaptionRow.test.tsx tests/components/ImageViewerInfoBar.test.tsx tests/components/SequenceCollectionViewer.test.tsx tests/components/SynchronizedCollectionViewer.test.tsx tests/components/ManagePage.test.tsx tests/components/SearchModal.test.tsx tests/useImageActions.test.ts`.
+- Check trim/blank-to-null/500-character validation, both fields' update and
+  replacement behavior, student scrubbing (direct and nested), staff read-only
+  access, and legacy `note` import/resumed jobs. Captions and Description
+  dialogs must never show instructor notes for any role. Use the
+  `InstructorNoteField`, `ImageDetailsDrawer`, `ImageViewerInfoBar` and
+  collection-viewer stories for visual checks; see
+  [image metadata](image-metadata-and-versioning.md) and TESTING case 9d.
+
 ### Changed unified access levels or legacy access conversion
 
 - Backend: `poetry run pytest tests/test_migration_access_levels.py tests/test_collections_model.py tests/test_markers.py tests/test_markers_db.py tests/test_board_reads.py tests/test_board_authz.py tests/test_router_collections.py tests/test_schemas.py tests/test_admin_ops.py`.

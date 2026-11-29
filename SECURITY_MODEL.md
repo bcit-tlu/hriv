@@ -41,6 +41,14 @@ Boundaries, in order of importance:
 
 ## Entry points and who can reach them
 
+- **Image instructor notes**: `description` is public image text (the former
+  `note` column); `instructor_note` is readable by admin/instructor/staff and
+  editable, like description, only by admin/instructor. Student image payloads
+  receive `instructor_note: null` server-side via `collection_views.image_out`,
+  including nested collection images; hiding UI fields alone is insufficient.
+  Captions and description dialogs never display instructor notes, even for
+  curators sharing a screen. See [image metadata](docs/image-metadata-and-versioning.md).
+
 - **Board visibility** (`MARKERS_ENABLED`): `BoardViewerContext.can_view_board`
   in `board_views.py` rejects hidden Boards for students who do not own them
   before applying `authz.can_view_board`'s owner/public/restricted dual gate.
