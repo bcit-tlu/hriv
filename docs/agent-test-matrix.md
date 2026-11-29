@@ -26,7 +26,7 @@ fail, in stories marked `a11y.test: 'todo'`).
 
 ### Changed image Description / Instructor note (#1925)
 
-- Backend: `poetry run pytest tests/test_router_images.py tests/test_images.py tests/test_schemas.py tests/test_router_upload.py tests/test_router_bulk_import.py tests/test_bulk_import_jobs.py tests/test_processing.py tests/test_admin_ops.py tests/test_router_collections.py tests/test_router_collections_db.py`.
+- Backend: `poetry run pytest tests/test_router_images.py tests/test_images.py tests/test_schemas.py tests/test_router_upload.py tests/test_router_bulk_import.py tests/test_bulk_import_jobs.py tests/test_processing.py tests/test_admin_ops.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_categories.py`.
 - Frontend: `npx vitest run --config vite.config.ts tests/components/InstructorNoteField.test.tsx tests/components/EditImageModal.test.tsx tests/components/UploadImageModal.test.tsx tests/components/BulkEditImagesModal.test.tsx tests/components/ImageDetailsDrawer.test.tsx tests/components/ImageCaptionRow.test.tsx tests/components/ImageViewerInfoBar.test.tsx tests/components/SequenceCollectionViewer.test.tsx tests/components/SynchronizedCollectionViewer.test.tsx tests/components/ManagePage.test.tsx tests/components/SearchModal.test.tsx tests/useImageActions.test.ts`.
 - Check trim/blank-to-null/500-character validation, both fields' update and
   replacement behavior, student scrubbing (direct and nested), staff read-only
