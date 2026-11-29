@@ -111,5 +111,5 @@ lives, and the [domain model](docs/domain-model.md) for schema details.
 
 ## Deployment
 
-- Deployed to Kubernetes via Flux CD (see `bcit-tlu/flux-fleet`); Vault provides dynamic PostgreSQL credentials and Kubernetes auth.
-- `latest` overlay → cluster03 (staging), `stable` overlay → cluster04 (production).
+- Deployed to Kubernetes via Flux CD. See [Deployment](deploy/README.md) for the TLU target and the legacy LTC mapping.
+- `latest` is staging; `stable` is production. The TLU target uses separate Talos clusters for these environments and OpenBao on Flatcar for secrets.

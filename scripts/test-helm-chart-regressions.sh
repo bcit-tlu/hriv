@@ -945,8 +945,8 @@ assert_not_contains "$backend_seed_admin_override_job" "registry.example/cnpg:17
 # These are schema-valid representative reviewed values; operational mode is tested separately.
 restore_validation_helm_args=(
   --namespace hriv-restore-validation
-  --set-string images.orchestrator=registry.example/hriv-restore-validation@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-  --set-string images.backupChild=registry.example/hriv-backup@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  --set-string images.orchestrator=registry.example/hriv-restore-validation:0.2.1@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  --set-string images.backupChild=registry.example/hriv-backup:0.17.2@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
   --set-string images.postgresql=registry.example/postgresql:17@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
   --set-string sourceArchive.container=hriv-backup
   --set-string sourceArchive.prefix=published/
@@ -960,7 +960,7 @@ restore_validation_helm_args=(
   --set sourceStatePolicy.orphanCount=3
   --set-string sourceStatePolicy.sha256=958b1dc2dca298c56fd96dd80b6c694144905e22c00c4b3ca9d2c59c3b666083
   --set objectStore.enabled=true
-  --set-string objectStore.destinationPath=https://example.invalid/hriv-backup
+  --set-string objectStore.destinationPath=https://restoretest.blob.core.windows.net/hriv-backup
 )
 
 # Lint with both defaults and a complete schema-valid reviewed profile.
@@ -1010,7 +1010,7 @@ ruby -ryaml -rjson -e '
   target = templates.dig("cnpg_cluster", "spec", "bootstrap", "recovery", "recoveryTarget")
   raise "CNPG target drift" unless target == {"backupID" => "CONTROLLER_BOUND_BACKUP_ID", "targetLSN" => "CONTROLLER_BOUND_TARGET_LSN", "targetTLI" => "CONTROLLER_BOUND_TARGET_TLI"}
   selection_env = templates.dig("selection_job", "spec", "template", "spec", "containers", 0, "env").to_h { |e| [e["name"], e] }
-  raise "selection barman env drift" unless selection_env["BARMAN_DESTINATION_PATH"] == {"name" => "BARMAN_DESTINATION_PATH", "value" => "https://example.invalid/hriv-backup"} && selection_env["BARMAN_SERVER_NAME"] == {"name" => "BARMAN_SERVER_NAME", "value" => "pg-core"} && selection_env.dig("BARMAN_ACCOUNT_NAME", "valueFrom", "secretKeyRef") == {"name" => "hriv-restore-validation-barman-read", "key" => "storage_account_name"} && selection_env.dig("BARMAN_SAS_TOKEN", "valueFrom", "secretKeyRef") == {"name" => "hriv-restore-validation-barman-read", "key" => "storage_sas_token"}
+  raise "selection barman env drift" unless selection_env["BARMAN_DESTINATION_PATH"] == {"name" => "BARMAN_DESTINATION_PATH", "value" => "https://restoretest.blob.core.windows.net/hriv-backup"} && selection_env["BARMAN_SERVER_NAME"] == {"name" => "BARMAN_SERVER_NAME", "value" => "pg-core"} && selection_env.dig("BARMAN_ACCOUNT_NAME", "valueFrom", "secretKeyRef") == {"name" => "hriv-restore-validation-barman-read", "key" => "storage_account_name"} && selection_env.dig("BARMAN_SAS_TOKEN", "valueFrom", "secretKeyRef") == {"name" => "hriv-restore-validation-barman-read", "key" => "storage_sas_token"}
   restore_env = templates.dig("source_restore_job", "spec", "template", "spec", "containers", 0, "env").map { |e| e["name"] }
   raise "restore child must not mount barman credentials" if (restore_env & ["BARMAN_DESTINATION_PATH", "BARMAN_SERVER_NAME", "BARMAN_ACCOUNT_NAME", "BARMAN_SAS_TOKEN"]).any?
   inherited = templates.dig("cnpg_cluster", "spec", "inheritedMetadata", "labels")
@@ -1025,7 +1025,7 @@ if [[ -x restore-validation/.venv/bin/python ]] && \
 import sys, yaml
 from hriv_restore_validation.models import SourcePolicy, SourceProfile, Templates
 docs = [item for item in yaml.safe_load_all(sys.stdin.read()) if item]
-config_maps = {item["metadata"]["name"]: item["data"] for item in docs if item.get("kind") == "ConfigMap"}
+config_maps = {item["metadata"]["name"]: item.get("data", {}) for item in docs if item.get("kind") == "ConfigMap"}
 profile = SourceProfile.parse(config_maps["hriv-restore-validation-source-profile-v9"]["profile.json"])
 SourcePolicy.parse(config_maps["hriv-restore-validation-source-state-policy-v9"]["policy.json"])
 Templates.parse(config_maps["hriv-restore-validation-child-templates-v9"]["templates.yaml"], profile)
