@@ -143,7 +143,11 @@ description, use both new chips, open the Board and reopen a Marker's coordinate
 As a non-owner student, check that private and hidden Boards stay absent and
 restricted Boards appear only when both program and group gates pass. Check
 that student owners retain access to hidden Boards, while image visibility
-still filters their Markers. From Collection
+still filters their Markers. To make the hidden Board fixture, follow
+[Hidden Boards in TESTING.md](../../../docs/TESTING.md#hidden-boards-1980):
+create a public/restricted student-owned Board and set `boards.hidden` directly
+in the local test database; `BoardCreate` and `BoardUpdate` do not yet accept
+`hidden`. From Collection
 Manage's search picker, stage a Board and an individual Marker, then save and check
 independent same-image slots. Run SearchModalSavedViews and existing SearchModal/
 CollectionManageDialog tests; the SavedViews story is a deterministic screenshot target.
