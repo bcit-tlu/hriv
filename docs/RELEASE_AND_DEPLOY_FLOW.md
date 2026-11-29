@@ -99,10 +99,11 @@ at the merge boundary for human PRs.
 
 Full title rules and rationale: [.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md#pr-titles-must-be-conventional-commits).
 
-## flux-fleet side
+## Downstream deployment overlays
 
-Both environments in a downstream FluxCD repo (for example, `bcit-tlu/flux-fleet`)
-share the same objects from `apps/base/`: one `OCIRepository` per component
+See [Deployment](../deploy/README.md#flux-gitops) for the 2026 TLU target and
+the legacy LTC mapping. The artifact contract uses shared base objects for
+both environment overlays: one `OCIRepository` per component
 pointing at `oci://ghcr.io/bcit-tlu/hriv/charts/hriv-<component>`, and a
 `HelmRelease` whose `chartRef` points at that OCIRepository. For the three
 chart-deployed components the templates use `.Values.image.tag | default
@@ -115,11 +116,11 @@ without its images changing.)
 ### `latest` (staging)
 
 ```
-GitHub webhook (push + package) ──► Receiver (components/notifications-hriv)
+GitHub webhook (push + package) ──► Flux Receiver
                                           │  package/published fires seconds
                                           ▼  after `helm push`
 OCIRepository            semver ">= 0.0.x-0", semverFilter "^.*-rc.*$"
-  url ghcr.io/…/charts/hriv-frontend      (patched in clusters/cluster03/latest)
+  url ghcr.io/…/charts/hriv-frontend      (patched by the latest overlay)
                 │
                 ▼  source-controller pulls the new rc chart
 HelmRelease
@@ -138,10 +139,10 @@ matching image) and moves only on release.
 
 ### Triggering: webhook vs polling
 
-A GitHub webhook on this repo fires to both `flux.latest.ltc.bcit.ca` and
-`flux.ltc.bcit.ca`. The Flux `Receiver` (defined in
-`flux-fleet/components/notifications-hriv`) authorises `push` and `package`
-events. The `package`/`published` event for the chart package arrives
+A GitHub webhook on this repo targets the Flux receiver for each environment.
+Check the downstream configuration for the receiver endpoints. The Flux
+`Receiver` authorises `push` and `package` events.
+The `package`/`published` event for the chart package arrives
 seconds after `helm push` and makes source-controller pull the new chart
 immediately. The `push` event also reaches the receiver but lands several
 minutes before the chart exists, so it is effectively a no-op for chart

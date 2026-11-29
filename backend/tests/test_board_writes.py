@@ -358,6 +358,114 @@ async def test_assignment_validation_last_board_and_preservation(world):
         ]
 
 
+async def test_flag_on_private_board_and_marker_write_surfaces_are_404(
+    world, monkeypatch,
+):
+    """Epic #1975 §5/§7: with ``ACCESS_LEVELS_ENABLED`` another owner's
+    Private Board — and a Marker reachable only through it — is 404 on
+    every write surface too, admins included (never 403)."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    world.caller["role"] = "other"
+    item = await world.create(
+        assignments=[{"board_id": world.boards["private"]}],
+    )
+    world.caller["role"] = "admin"
+    board_id = world.boards["private"]
+    base = f"/api/boards/{board_id}"
+    for method, url, kwargs in [
+        ("PATCH", base, {"json": {"version": 1, "name": "x"}}),
+        ("DELETE", base, {"headers": {"If-Match": "1"}}),
+        ("PUT", "/api/boards/order", {"json": {"items": [{"board_id": board_id, "version": 1}]}}),
+        ("PUT", f"{base}/owners", {"json": {"version": 1, "user_ids": [world.users["admin"]]}}),
+        ("POST", f"{base}/transfer", {"json": {"program_id": world.programs[0], "version": 1}}),
+        ("PUT", f"{base}/markers/order", {"json": {"version": 1, "items": []}}),
+        ("DELETE", f"{base}/markers/{item['id']}", {"headers": {"If-Match": "1"}}),
+    ]:
+        result = await world.client.request(method, url, **kwargs)
+        assert result.status_code == 404, (method, url, result.status_code, result.text)
+    path = f"/api/markers/{item['id']}"
+    for method, url, kwargs in [
+        ("PATCH", path, {"json": {"version": 1, "title": "x"}}),
+        ("DELETE", path, {"headers": {"If-Match": "1"}}),
+        ("PUT", "/api/markers/order", {"json": {"items": [{"marker_id": item["id"], "version": 1}]}}),
+        ("PUT", f"{path}/owners", {"json": {"version": 1, "user_ids": [world.users["other"]]}}),
+    ]:
+        result = await world.client.request(method, url, **kwargs)
+        assert result.status_code == 404, (method, url, result.status_code, result.text)
+
+
+async def test_flag_on_invisible_board_links_are_retained(world, monkeypatch):
+    """Epic #1975 §7: a link to a Board the caller cannot *see* is
+    retained like an uneditable one — an admin and a co-owner each save
+    a Marker that is also on another owner's Private Board without
+    dropping that membership, and invisible links count toward the
+    at-least-one-Board rule."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    world.caller["role"] = "other"
+    item = await world.create(assignments=[
+        {"board_id": world.boards["private"]},
+        {"board_id": world.boards["shared"]},
+    ])
+    path = f"/api/markers/{item['id']}"
+    # The admin sees and edits the Marker through ``shared``; the private
+    # Board's link is invisible to them — naming it is 404, not 403.
+    world.caller["role"] = "admin"
+    detail = await world.client.get(path)
+    assert detail.status_code == 200
+    assert detail.json()["board_ids"] == [world.boards["shared"]]
+    probe = await world.client.patch(path, json={
+        "version": detail.json()["version"],
+        "board_assignments": [{"board_id": world.boards["private"]}],
+    })
+    assert probe.status_code == 404
+    saved = await world.client.patch(path, json={
+        "version": detail.json()["version"],
+        "board_assignments": [{"board_id": world.boards["shared"]}],
+    })
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["board_ids"] == [world.boards["shared"]]
+    # An empty assignment list is allowed while an invisible link keeps
+    # the Marker on ≥1 Board — the survivor is the private membership.
+    saved = await world.client.patch(path, json={
+        "version": saved.json()["version"], "board_assignments": [],
+    })
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["board_ids"] == []
+    async with world.sessions() as db:
+        links = (await db.execute(
+            select(BoardMarker).where(BoardMarker.marker_id == item["id"])
+        )).scalars().all()
+        assert [link.board_id for link in links] == [world.boards["private"]]
+    # A marker co-owner who cannot see the private Board gets the same
+    # retention on their own save.
+    world.caller["role"] = "other"
+    detail = await world.client.get(path)
+    assert detail.status_code == 200, detail.text
+    owners = await world.client.put(f"{path}/owners", json={
+        "version": detail.json()["version"],
+        "user_ids": [world.users["other"], world.users["student"]],
+    })
+    assert owners.status_code == 200, owners.text
+    world.caller["role"] = "student"
+    detail = await world.client.get(path)
+    assert detail.status_code == 200
+    # The Marker is only on the invisible private Board now — the
+    # co-owner sees it through ownership with an empty board_ids.
+    assert detail.json()["board_ids"] == []
+    saved = await world.client.patch(path, json={
+        "version": detail.json()["version"],
+        "board_assignments": [{"board_id": world.boards["shared"]}],
+    })
+    assert saved.status_code == 200, saved.text
+    async with world.sessions() as db:
+        links = (await db.execute(
+            select(BoardMarker).where(BoardMarker.marker_id == item["id"])
+        )).scalars().all()
+        assert sorted(link.board_id for link in links) == sorted(
+            [world.boards["private"], world.boards["shared"]]
+        )
+
+
 async def test_board_editor_can_reorder_and_remove_others_items(world):
     item = await world.create(assignments=[{"board_id": world.boards["student"]}])
     world.caller["role"] = "admin"
@@ -652,3 +760,241 @@ async def test_replace_deletes_rows_links_and_old_files(world, monkeypatch):
         f"/api/boards/{after['id']}", json={"version": before["version"], "name": "Stale"},
     )
     assert result.status_code == 409 and result.json()["detail"]["version"] == after["version"]
+
+
+# ── access levels: role × level rules (epic #1975 / #1981) ──────────
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_board_create_level_by_role(world, role):
+    """Every role may create private/public Boards; ``restricted`` and
+    ``hidden`` are curator-only (epic #1975 §3)."""
+    world.caller["role"] = role
+    curator = role in ("admin", "instructor")
+    for visibility in ("private", "public"):
+        result = await world.client.post(
+            "/api/boards",
+            json={"name": f"{visibility} board", "visibility": visibility},
+        )
+        assert result.status_code == 201, result.text
+        assert result.json()["visibility"] == visibility
+    # Restricted without a target is a 422 for curators (§6), a 403 for
+    # everyone else (they may not use the level at all).
+    result = await world.client.post(
+        "/api/boards", json={"name": "empty restricted", "visibility": "restricted"}
+    )
+    assert result.status_code == (422 if curator else 403), result.text
+    if curator:
+        result = await world.client.post(
+            "/api/boards",
+            json={
+                "name": "scoped restricted", "visibility": "restricted",
+                "program_ids": [world.programs[0]],
+            },
+        )
+        assert result.status_code == 201, result.text
+    # ``hidden`` is curatorial — supplying it at all needs hide authority.
+    result = await world.client.post(
+        "/api/boards",
+        json={"name": "hidden", "visibility": "public", "hidden": True},
+    )
+    assert result.status_code == (201 if curator else 403), result.text
+    if curator:
+        assert result.json()["hidden"] is True
+        assert result.json()["access_level"] == "hidden"
+
+
+async def test_board_create_private_hidden_is_422(world):
+    """Epic #1975 §4: a Private Board is never hidden."""
+    world.caller["role"] = "admin"
+    result = await world.client.post(
+        "/api/boards",
+        json={"name": "bad", "visibility": "private", "hidden": True},
+    )
+    assert result.status_code == 422, result.text
+
+
+async def test_board_patch_hidden_carve_out_and_level_lock(world):
+    """A hidden-only PATCH needs hide authority (the carve-out), and a
+    curator's hide locks scope fields for callers without it (§4)."""
+    # The student owns a public Board.
+    world.caller["role"] = "student"
+    board = await world.board("student")
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "hidden": True},
+    )
+    assert result.status_code == 403, result.text
+    # A curator's hidden-only PATCH hides it — no owner-edit needed.
+    world.caller["role"] = "instructor"
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "hidden": True},
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["hidden"] is True
+    assert result.json()["access_level"] == "hidden"
+    # The owner keeps access and can still edit content…
+    world.caller["role"] = "student"
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": result.json()["version"], "name": "content edit"},
+    )
+    assert result.status_code == 200, result.text
+    version = result.json()["version"]
+    # …but not touch the level while it stays hidden (§4 lock).
+    for body in ({"visibility": "private"}, {"program_ids": world.programs}):
+        result = await world.client.patch(
+            f"/api/boards/{board['id']}",
+            json={"version": version, **body},
+        )
+        assert result.status_code == 403, result.text
+    # A curator's unhide releases the lock.
+    world.caller["role"] = "instructor"
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": version, "hidden": False},
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["hidden"] is False
+
+
+async def test_board_patch_private_needs_audience_to_hide(world):
+    """Hiding a private Board must name the audience the hide keeps (§4)."""
+    world.caller["role"] = "other"
+    board = await world.board("private")
+    # The owner may not hide at all — hide is curatorial.
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "hidden": True},
+    )
+    assert result.status_code == 403, result.text
+    world.caller["role"] = "admin"
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "hidden": True},
+    )
+    assert result.status_code == 422, result.text
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={
+            "version": board["version"], "hidden": True,
+            "visibility": "public",
+        },
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["hidden"] is True
+    assert result.json()["access_level"] == "hidden"
+
+
+async def test_board_patch_restricted_needs_target(world):
+    """§6: a scope write that leaves both dimensions empty is rejected."""
+    world.caller["role"] = "admin"
+    board = await world.board("admin")
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "visibility": "restricted"},
+    )
+    assert result.status_code == 422, result.text
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={
+            "version": board["version"], "visibility": "restricted",
+            "group_ids": [world.groups[0]],
+        },
+    )
+    assert result.status_code == 200, result.text
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_board_permissions_can_hide_by_role(world, role):
+    """``permissions.can_hide`` serializes hide authority per role."""
+    world.caller["role"] = role
+    board = await world.board("shared")
+    assert board["permissions"]["can_hide"] is (role in ("admin", "instructor"))
+
+
+async def test_board_list_hidden_filter_and_visibility_ladder(world):
+    """``?hidden=`` filters the stored flag; ``sort=visibility`` follows
+    the derived-level ladder Private < Hidden < Restricted < Public."""
+    world.caller["role"] = "admin"
+    board = await world.board("shared")
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "hidden": True},
+    )
+    assert result.status_code == 200, result.text
+    hidden_rows = (await world.client.get("/api/boards?hidden=true")).json()
+    assert {row["id"] for row in hidden_rows} == {board["id"]}
+    shown = (await world.client.get("/api/boards?hidden=false")).json()
+    assert board["id"] not in {row["id"] for row in shown}
+    rows = (
+        await world.client.get("/api/boards?sort=visibility&order=asc")
+    ).json()
+    order = {"private": 0, "hidden": 1, "restricted": 2, "public": 3}
+    levels = [row["access_level"] for row in rows]
+    assert levels == sorted(levels, key=order.__getitem__)
+
+
+async def test_flag_on_private_board_needs_a_user_owner(world, monkeypatch):
+    """Epic #1975 §3: under ACCESS_LEVELS_ENABLED no write may strand a
+    Private Board with zero user owners — a program transfer, an owner
+    replacement emptying the set, or a scope write flipping a
+    program-only Board to Private all 422 (program ownership never
+    grants Private access). The flag-off behaviour is unchanged."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    async with world.sessions() as db:
+        instructor = await db.get(User, world.users["instructor"])
+        private_board = Board(
+            name="private-guard", owners=[instructor], visibility="private",
+        )
+        program_board = Board(
+            name="program-board", owners=[], visibility="public",
+            owner_program_id=world.programs[0],
+        )
+        shared_private = Board(
+            name="shared-private", owners=[instructor],
+            visibility="private", owner_program_id=world.programs[1],
+        )
+        db.add_all([private_board, program_board, shared_private])
+        await db.commit()
+        private_id, program_id, shared_id = (
+            private_board.id, program_board.id, shared_private.id,
+        )
+    world.caller["role"] = "instructor"
+    # Transfer to a program clears every user owner → 422.
+    result = await world.client.post(
+        f"/api/boards/{private_id}/transfer",
+        json={"program_id": world.programs[0], "version": 1},
+    )
+    assert result.status_code == 422
+    assert "user owner" in result.json()["detail"]
+    # Emptying the user-owner set leaves only the program owner → 422.
+    result = await world.client.put(
+        f"/api/boards/{shared_id}/owners",
+        json={"user_ids": [], "version": 1},
+    )
+    assert result.status_code == 422
+    # A program-only Board going Private would be ownerless → 422.
+    result = await world.client.patch(
+        f"/api/boards/{program_id}",
+        json={"visibility": "private", "version": 1},
+    )
+    assert result.status_code == 422
+    # Flag off the same writes behave exactly as before.
+    monkeypatch.setattr(settings, "access_levels_enabled", False)
+    result = await world.client.post(
+        f"/api/boards/{private_id}/transfer",
+        json={"program_id": world.programs[0], "version": 1},
+    )
+    assert result.status_code == 200, result.text
+    result = await world.client.put(
+        f"/api/boards/{shared_id}/owners",
+        json={"user_ids": [], "version": 1},
+    )
+    assert result.status_code == 200, result.text
+    result = await world.client.patch(
+        f"/api/boards/{program_id}",
+        json={"visibility": "private", "version": 1},
+    )
+    assert result.status_code == 200, result.text

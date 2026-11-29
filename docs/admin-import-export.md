@@ -103,6 +103,21 @@ that creator as the sole owner. Links to rebuild-fixture images are dropped
 because those images are not part of the export. See
 [Collections](collections.md).
 
+**Access-model marker (`access_model`, epic #1975).** New archives carry a
+top-level `access_model` key stamped by `export_saved_views` recording the
+access model they were written under (`"access_levels"`). A dump without
+the marker predates the unified access levels (collections and Boards
+under `0051_access_levels`): after its rows are loaded the importer
+replays the epic section-12 conversion — the same SQL statements the
+migration executed, shared via `app.access_levels`. Because inserts run
+before the replay, legacy collection combinations the access-level CHECKs
+reject (`private` + filed, `private` + `hidden`) are coerced at insert
+time without changing the outcome: every private+filed row maps to Hidden
+(public + `hidden`) regardless of ownership, and the flag on a private row
+never affects the conversion. `boards.hidden` is absent from such dumps
+and takes its server default (`false`) on insert, the same
+missing-column-default pattern used for other columns.
+
 Each exported **group** carries `name`, `description`, `created_by_user_id`,
 `member_ids`, and `instructor_ids`.
 
@@ -110,6 +125,19 @@ Each exported **source image** carries `uploaded_by` (the original uploader's
 `users.id`), restored on import. Because `source_images` references both
 `images` (via `image_id`) and `users` (via `uploaded_by`), import inserts
 `source_images` after `users` and `images`.
+
+Each exported **image** and **source image** carries its public
+`description` and its staff-only `instructor_note` (visible to admin,
+instructor and staff, never students). Import restores both. `description` is
+read from the `description` key, falling back to the legacy `note` key that
+dumps written before #1781 use (images also fall back to the older `origin`
+key); `instructor_note` is restored as-is. Reading old dumps is supported, but
+not the reverse: an older HRIV importing a newer dump only reads `note`, so
+descriptions would import empty. Dumps written before migration
+`0052_image_description_split` have no `instructor_note`, so it imports as
+`NULL`. Because the archive includes `instructor_note`, treat exported dumps as
+staff-only content. See
+[Image metadata and versioning](image-metadata-and-versioning.md#description-and-instructor-note).
 
 **Import** (`run_db_import`) clears existing data and re-inserts it. Order
 matters because of foreign keys.
@@ -555,7 +583,11 @@ Collection slots export and import regardless of the Markers runtime flag.
 Saved views on omitted rebuild-fixture images and their association rows are omitted.
 Older archives without the new table keys remain valid and restore no saved views.
 Legacy `board_sections` rows and membership `section_id` values are ignored on import;
-Board membership and order are retained.
+Board membership and order are retained. Since `0051_access_levels` (epic
+#1975) archives also carry the top-level `access_model` marker described
+above; dumps without it get the section-12 access conversion replayed
+after loading, including `boards` (whose `hidden` column defaults to
+`false` when absent from the dump).
 Restore remains one transaction, and the new numeric ID sequences are reset.
 
 **Exception to the source-only filesystem policy above:** exact positive-ID JPEGs

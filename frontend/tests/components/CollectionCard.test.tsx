@@ -3,9 +3,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import CollectionCard, {
   CollectionTypeChip,
   CollectionTypeIcon,
-  CollectionVisibilityChip,
 } from '../../src/components/CollectionCard'
-import { makeCollectionSummary } from '../helpers/fixtures'
+import { makeCollectionSummary, makeUser } from '../helpers/fixtures'
 
 describe('CollectionCard', () => {
   it('renders name, image count, type icon and visibility chip', () => {
@@ -24,7 +23,7 @@ describe('CollectionCard', () => {
     expect(within(titleRow).getByRole('img', { name: 'Sequence' })).toBeInTheDocument()
     expect(screen.queryByTestId('collection-type-chip')).not.toBeInTheDocument()
     expect(screen.queryByText(/Ada Lovelace/)).not.toBeInTheDocument()
-    expect(screen.getByTestId('collection-visibility-chip')).toHaveTextContent('Private')
+    expect(screen.getByTestId('access-cue')).toHaveTextContent('Private')
     expect(screen.getByRole('img', { name: 'Skull comparison' })).toHaveAttribute(
       'src',
       '/thumbs/skull.jpg?token=abc',
@@ -78,7 +77,7 @@ describe('CollectionCard', () => {
     expect(screen.queryByRole('img', { name: 'Skull comparison' })).not.toBeInTheDocument()
   })
 
-  it('badges student-curated collections right of the visibility chip', () => {
+  it('badges student-curated collections on the cluster row even without a cue (#1979)', () => {
     render(
       <CollectionCard
         collection={makeCollectionSummary({
@@ -89,11 +88,11 @@ describe('CollectionCard', () => {
         onOpen={vi.fn()}
       />,
     )
-    // Same marker the table Scope cell and the graph legend carry — it
-    // trails the scope cluster, and still never prints owner names (#1567).
-    const badge = screen.getByTestId('student-curated-badge')
-    const pill = screen.getByTestId('collection-visibility-chip')
-    expect(badge.compareDocumentPosition(pill)).toBe(Node.DOCUMENT_POSITION_PRECEDING)
+    // A Public tile renders no cue — no chip means no restriction of its
+    // own — but the badge still mounts in the scope cluster, and still
+    // never prints owner names (#1567).
+    expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
+    expect(screen.getByTestId('student-curated-badge')).toBeInTheDocument()
     expect(screen.queryByText(/Sam Student/)).not.toBeInTheDocument()
   })
 
@@ -109,9 +108,9 @@ describe('CollectionCard', () => {
         programs={[{ id: 1, name: 'Radiography' }]}
       />,
     )
-    // The scope pill suppresses itself once chips carry the restriction,
+    // The access cue suppresses itself once chips carry the restriction,
     // so the badge leads the program chips instead.
-    expect(screen.queryByTestId('collection-visibility-chip')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
     const badge = screen.getByTestId('student-curated-badge')
     const chip = screen.getByTestId('program-chip')
     expect(badge.compareDocumentPosition(chip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
@@ -394,38 +393,101 @@ describe('CollectionCard', () => {
   })
 })
 
-describe('CollectionVisibilityChip', () => {
-  it.each([
-    ['private', 'Private'],
-    ['public', 'Public'],
-  ] as const)('labels %s as %s', (visibility, label) => {
-    render(<CollectionVisibilityChip visibility={visibility} />)
-    expect(screen.getByTestId('collection-visibility-chip')).toHaveTextContent(label)
+describe('AccessCue on tiles (#1979)', () => {
+  it('renders the grey lock cue on a private tile', () => {
+    render(
+      <CollectionCard
+        collection={makeCollectionSummary({ visibility: 'private' })}
+        onOpen={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('access-cue')).toHaveTextContent('Private')
   })
 
-  it('renders no pill for restricted when scope chips carry it (#1567)', () => {
-    const { container } = render(<CollectionVisibilityChip visibility="restricted" hasScopeChips />)
-    expect(container).toBeEmptyDOMElement()
+  it('renders no cue for a public tile — no restriction of its own', () => {
+    render(
+      <CollectionCard
+        collection={makeCollectionSummary({ visibility: 'public' })}
+        onOpen={vi.fn()}
+      />,
+    )
+    expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
   })
 
-  it('still labels an unscoped restricted collection (#1567)', () => {
-    // A restricted collection with no program/group ids has no scope chips
-    // to carry the restriction — the pill must not leave it label-less.
-    render(<CollectionVisibilityChip visibility="restricted" />)
-    expect(screen.getByTestId('collection-visibility-chip')).toHaveTextContent('Restricted')
+  it('keeps only the eye-off marker on a hidden tile — the cue does not duplicate it', () => {
+    render(
+      <CollectionCard
+        collection={makeCollectionSummary({ hidden: true, visibility: 'public' })}
+        onOpen={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('img', { name: 'Visibility: Hidden' })).toBeInTheDocument()
+    expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
   })
 
-  it.each(['private', 'public'] as const)(
-    'sizes the %s icon at the 14px convention (#1567)',
-    (v) => {
-      render(<CollectionVisibilityChip visibility={v} />)
-      // `.MuiChip-icon` owns the icon size — the chip-level sx sets it to the
-      // 14px lock convention used beside category titles.
-      const icon = screen.getByTestId('collection-visibility-chip').querySelector('.MuiChip-icon')
-      expect(icon).not.toBeNull()
-      expect(getComputedStyle(icon as Element).fontSize).toBe('14px')
-    },
-  )
+  it('still shows the lock on a hidden private tile — the eye-off marker only covers the hidden level', () => {
+    render(
+      <CollectionCard
+        collection={makeCollectionSummary({ hidden: true, visibility: 'private' })}
+        onOpen={vi.fn()}
+      />,
+    )
+    // Both cues render: the eye-off name marker says "hidden", the lock
+    // chip says "private" — matching the table icon and detail header,
+    // where deriveAccessLevel ranks private over hidden (#1979).
+    expect(screen.getByRole('img', { name: 'Visibility: Hidden' })).toBeInTheDocument()
+    expect(screen.getByTestId('access-cue')).toHaveTextContent('Private')
+  })
+
+  it('renders the fallback Restricted cue when no scope chips carry the restriction', () => {
+    render(
+      <CollectionCard
+        collection={makeCollectionSummary({
+          visibility: 'restricted',
+          programIds: [],
+          groupIds: [],
+        })}
+        onOpen={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('access-cue')).toHaveTextContent('Restricted')
+  })
+
+  it('shows the lock to a student on their own private collection', () => {
+    render(
+      <CollectionCard
+        collection={makeCollectionSummary({
+          visibility: 'private',
+          owners: [{ kind: 'user', userId: 9, name: 'Sam Student', role: 'student' }],
+        })}
+        onOpen={vi.fn()}
+        currentUser={makeUser({ id: 9, role: 'student' })}
+      />,
+    )
+    expect(screen.getByTestId('access-cue')).toHaveTextContent('Private')
+  })
+
+  it('renders no cue for a student on collections they do not own', () => {
+    render(
+      <CollectionCard
+        collection={makeCollectionSummary({ visibility: 'private' })}
+        onOpen={vi.fn()}
+        currentUser={makeUser({ id: 9, role: 'student' })}
+      />,
+    )
+    expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
+  })
+
+  it('still shows the cue to non-student viewers on collections they do not own', () => {
+    render(
+      <CollectionCard
+        collection={makeCollectionSummary({ visibility: 'private' })}
+        onOpen={vi.fn()}
+        currentUser={makeUser({ id: 2, role: 'instructor' })}
+      />,
+    )
+    expect(screen.getByTestId('access-cue')).toHaveTextContent('Private')
+  })
 })
 
 describe('CollectionTypeChip / CollectionTypeIcon', () => {

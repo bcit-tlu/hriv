@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from .database import settings
+
 
 ADMIN_PROGRAM_NAME = "Admin"
 
@@ -26,8 +28,16 @@ def is_board_owner(user, board) -> bool:
     return is_collection_owner(user, board)
 
 
-def can_view_board(user, board, user_program_ids: set[int], user_group_ids: set[int]) -> bool:
-    return can_view_collection(user, board, user_program_ids, user_group_ids)
+def can_view_board(
+    user,
+    board,
+    user_program_ids: set[int],
+    user_group_ids: set[int],
+    admin_access: bool = False,
+) -> bool:
+    return can_view_collection(
+        user, board, user_program_ids, user_group_ids, admin_access
+    )
 
 
 def can_edit_board(user, board) -> bool:
@@ -44,6 +54,15 @@ def can_delete_board(user, board) -> bool:
 
 def can_transfer_board(user, board) -> bool:
     return can_transfer_collection(user, board)
+
+
+def can_hide_board(user, board) -> bool:
+    """Hide/unhide a Board (epic #1975): curatorial — admins and
+    instructors may hide or show any Board they can see, mirroring
+    ``can_hide_collection``. Owners cannot unhide their own Board: a
+    curator's hide is a deliberate content decision.
+    """
+    return user.role in ("admin", "instructor")
 
 
 def is_marker_owner(user, marker) -> bool:
@@ -140,15 +159,30 @@ def can_view_collection(
     collection,
     user_program_ids: set[int],
     user_group_ids: set[int],
+    admin_access: bool = False,
 ) -> bool:
     """Return True when *user* may read *collection*.
 
     Non-students see everything. Students pass when they own or co-own the
     collection, when it is ``public``, or when it is ``restricted`` and both
     the program gate and the group gate admit them (an empty scope on a
-    dimension is unrestricted on that dimension). ``private`` collections
-    are owner-only.
+    dimension is unrestricted on that dimension — but a ``restricted``
+    collection whose scope is empty on *both* dimensions admits no
+    student; epic #1975 §6). ``private`` collections are owner-only.
+
+    Owners-only Private (epic #1975 §5, behind ``ACCESS_LEVELS_ENABLED``):
+    with the flag on, a ``private`` item is visible to its user owners —
+    sole or co-owners — for *every* role, admins included; the only
+    exception is the explicit admin opt-in (epic §8, #1984):
+    ``admin_access=True`` admits a Private item to an admin who passed the
+    ``admin_access`` query parameter. Program ownership never grants
+    Private access (epic decision 2). With the flag off the gate is
+    identical to the legacy rules below.
     """
+    if settings.access_levels_enabled and collection.visibility == "private":
+        return is_collection_owner(user, collection) or (
+            admin_access and user.role == "admin"
+        )
     if user.role in ("admin", "instructor", "staff"):
         return True
     if is_collection_owner(user, collection):
@@ -158,9 +192,15 @@ def can_view_collection(
     if collection.visibility != "restricted":
         return False
     program_ids = {p.id for p in collection.programs}
+    group_ids = {g.id for g in collection.groups}
+    # Restricted needs a target (epic #1975 §6): writes reject an empty
+    # scope and program/group deletion demotes emptied items to Hidden,
+    # so a scopeless Restricted row should not exist — this backstop
+    # admits no student if one ever does.
+    if not program_ids and not group_ids:
+        return False
     if program_ids and not program_ids & user_program_ids:
         return False
-    group_ids = {g.id for g in collection.groups}
     if group_ids and not group_ids & user_group_ids:
         return False
     return True

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.3](https://github.com/bcit-tlu/hriv/compare/restore-validation-v0.2.2...restore-validation-v0.2.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **restore-validation:** pin Barman recovery sidecar resources ([#2009](https://github.com/bcit-tlu/hriv/issues/2009)) ([56b2f06](https://github.com/bcit-tlu/hriv/commit/56b2f06158c87c53ba5430274a4e6f70c473a3b7))
+* **restore-validation:** reject incompatible operational image pins ([#2006](https://github.com/bcit-tlu/hriv/issues/2006)) ([88f1ced](https://github.com/bcit-tlu/hriv/commit/88f1ced380ff156f9981377a500c548dccf57e51))
+
 ## [0.2.2](https://github.com/bcit-tlu/hriv/compare/restore-validation-v0.2.1...restore-validation-v0.2.2) (2026-11-11)
 
 

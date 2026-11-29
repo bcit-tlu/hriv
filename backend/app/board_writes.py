@@ -220,10 +220,21 @@ async def replace_assignments(
     assignments: list[BoardAssignment],
 ) -> None:
     validate_assignments(ctx, boards, assignments)
-    retained = [link for link in links if not can_edit_board(ctx.user, link.board)]
+    # A link is replaceable only when its Board is both visible and
+    # editable to the caller (epic #1975 §7). Links on Boards the caller
+    # cannot see — another owner's Private Board under
+    # ``ACCESS_LEVELS_ENABLED`` — are retained like links on Boards they
+    # can see but not edit, and count toward the at-least-one-Board rule:
+    # rebuilding assignments from caller-visible ``board_ids`` must never
+    # drop a membership the caller could not have named.
+    editable = {
+        link.board_id: link
+        for link in links
+        if ctx.can_view_board(link.board) and can_edit_board(ctx.user, link.board)
+    }
+    retained = [link for link in links if link.board_id not in editable]
     if not retained and not assignments:
         raise HTTPException(422, "A Marker must belong to at least one Board")
-    editable = {link.board_id: link for link in links if can_edit_board(ctx.user, link.board)}
     requested = {assignment.board_id for assignment in assignments}
     for board_id, link in editable.items():
         if board_id not in requested:

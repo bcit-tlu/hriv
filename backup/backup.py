@@ -54,10 +54,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from azure.core import MatchConditions
 from azure.core.exceptions import (
+    AzureError,
     ResourceExistsError,
     ResourceModifiedError,
     ResourceNotFoundError,
 )
+from azure.core.pipeline.transport import RequestsTransport
 from azure.storage.blob import BlobServiceClient, ContainerClient
 from croniter import croniter
 
@@ -1407,9 +1409,33 @@ def _pg_env(db: dict[str, str]) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
+class _SasWriterTransport(RequestsTransport):
+    def send(self, request, **kwargs):
+        try:
+            return super().send(request, **kwargs)
+        except AzureError as exc:
+            raise type(exc)("Azure Blob transport failed.") from None
+
+
 def _blob_container_client() -> ContainerClient:
-    """Create an Azure Blob Storage container client from env config."""
-    service = BlobServiceClient.from_connection_string(AZURE_STORAGE_CONNECTION_STRING)
+    """Create a writer from a service SAS or legacy account-key connection string."""
+    options = {}
+    if any(
+        field.partition("=")[0].upper() == "SHAREDACCESSSIGNATURE"
+        for field in AZURE_STORAGE_CONNECTION_STRING.split(";")
+    ):
+        # A custom transport bypasses the Blob SDK's transport defaults.
+        options["transport"] = _SasWriterTransport(
+            connection_timeout=20,
+            read_timeout=60,
+            connection_data_block_size=256 * 1024,
+        )
+    try:
+        service = BlobServiceClient.from_connection_string(
+            AZURE_STORAGE_CONNECTION_STRING, **options
+        )
+    except ValueError:
+        raise ValueError("Invalid Azure Blob Storage connection string.") from None
     return service.get_container_client(AZURE_STORAGE_CONTAINER)
 
 
@@ -1549,8 +1575,12 @@ def _validate_read_sas_url(
         AZURE_STORAGE_CONTAINER if expected_container is None else expected_container
     )
     try:
+        if re.search(r"[\x00-\x1f\x7f]|%(?![0-9A-Fa-f]{2})", sas_url):
+            raise ValueError
         parsed = urlparse(sas_url)
-        query = parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True)
+        query = parse_qs(
+            parsed.query, keep_blank_values=True, strict_parsing=True, errors="strict"
+        )
         port = parsed.port
     except (TypeError, ValueError):
         raise ValidationFailure("READ_SAS_MALFORMED", "configuration") from None
@@ -1578,6 +1608,7 @@ def _validate_read_sas_url(
         raise ValidationFailure("READ_SAS_FIELDS_INVALID", "configuration")
     if any(
         not values[0]
+        or not values[0].isprintable()
         or len(values[0].encode("utf-8")) > _MAX_READ_SAS_FIELD_BYTES
         for values in query.values()
     ):
