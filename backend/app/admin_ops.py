@@ -38,6 +38,7 @@ from .backup_access import (
     BackupSnapshotCancelledError,
     restore_snapshot_file,
 )
+from .access_levels import apply_legacy_access_model, sanitize_legacy_collection_access
 from .browse_state import bump_browse_revision
 from .board_archives import (
     SAVED_VIEW_ID_TABLES, clear_saved_views, export_saved_views, import_saved_views,
@@ -1650,6 +1651,11 @@ async def run_db_import(task_id: int) -> None:
                     if key not in dump:
                         raise ValueError(f"Missing required key: {key}")
 
+                # Archives written before the unified access model (epic
+                # #1975) lack this marker; their rows get the section-12
+                # conversion applied once everything is loaded.
+                legacy_access_model = dump.get("access_model") is None
+
                 # Clear existing data in dependency order
                 await _update_task(status_session, task, log_line="Clearing existing data…", progress=10)
 
@@ -1931,14 +1937,25 @@ async def run_db_import(task_id: int) -> None:
                         "(SELECT last_value FROM collection_images_id_seq), :maximum), true)"
                     ), {"maximum": max(thumbnail_ids)})
                 for c in dump.get("collections", []):
+                    visibility = c.get("visibility", "private")
+                    # Older dumps predate curatorial hide (#1559).
+                    hidden = c.get("hidden", False)
+                    if legacy_access_model:
+                        # Legacy rows can hold combinations the access-level
+                        # CHECK constraints reject at insert time
+                        # (private+filed, private+hidden). Coerce them without
+                        # changing the section-12 outcome, which the post-load
+                        # conversion below produces (epic #1975).
+                        visibility, hidden = sanitize_legacy_collection_access(
+                            visibility, hidden, c.get("category_id"),
+                        )
                     collection = Collection(
                         id=c["id"],
                         name=c["name"],
                         description=c.get("description"),
                         type=c["type"],
-                        visibility=c.get("visibility", "private"),
-                        # Older dumps predate curatorial hide (#1559).
-                        hidden=c.get("hidden", False),
+                        visibility=visibility,
+                        hidden=hidden,
                         user_id=c.get("user_id"),
                         owner_program_id=c.get("owner_program_id"),
                         category_id=c.get("category_id"),
@@ -2077,6 +2094,13 @@ async def run_db_import(task_id: int) -> None:
 
                 # Reset sequences
                 await import_saved_views(data_session, dump)
+                if legacy_access_model:
+                    # Pre-#1980 archive: replay the epic section-12 data
+                    # conversion now that every row it reads (collections,
+                    # Boards, their owner/scope junctions and users) is
+                    # loaded — the same statements migration
+                    # ``0051_access_levels`` executed.
+                    await apply_legacy_access_model(data_session)
                 await _update_task(status_session, task, log_line="Resetting sequences…", progress=85)
                 for tbl in ("programs", "groups", "categories", "images", "users", "announcements", "announcement_reactions", "content_media", "source_images", "collections", "collection_images", "measurement_findings", *SAVED_VIEW_ID_TABLES):
                     await data_session.execute(

@@ -349,6 +349,9 @@ async def test_instructor_collection_count_is_not_capped(session_factory) -> Non
             CollectionCreate(
                 name=f"{TEST_PREFIX}instructor-eleventh",
                 type="sequence",
+                # Filed rows must not be private
+                # (ck_collections_private_unfiled).
+                visibility="public",
                 category_id=category_id,
             ),
             instructor,
@@ -650,10 +653,14 @@ async def test_update_persists_and_clears_restricted_scope(session_factory) -> N
 
 
 async def test_update_persists_hidden_flag(session_factory) -> None:
-    """``hidden`` round-trips through a real session (#1559)."""
+    """``hidden`` round-trips through a real session (#1559). Private rows
+    are never hidden (ck_collections_private_not_hidden), so the fixture is
+    public."""
     async with session_factory() as session:
         admin_id = await _new_admin(session, "hid")
-        collection_id = await _new_collection(session, "sequence", [], owner_id=admin_id)
+        collection_id = await _new_collection(
+            session, "sequence", [], owner_id=admin_id, visibility="public"
+        )
 
     async with session_factory() as session:
         admin = await _get_user(session, admin_id)
@@ -830,7 +837,13 @@ async def test_create_collection_files_category_and_invalidates_browse(session_f
         ).scalar_one_or_none() or 0
 
         out = await create_collection(
-            CollectionCreate(name=f"{TEST_PREFIX}filed", type="sequence", category_id=category_id),
+            CollectionCreate(
+                name=f"{TEST_PREFIX}filed", type="sequence",
+                # Filed rows must not be private
+                # (ck_collections_private_unfiled).
+                visibility="public",
+                category_id=category_id,
+            ),
             admin,
             session,
         )
@@ -936,7 +949,10 @@ async def test_list_limit_applies_after_student_visibility_filter(
             .values(status="hidden")
         )
         hidden_collection_id = await _new_collection(
-            session, "sequence", [], owner_id=student_id
+            session, "sequence", [], owner_id=student_id,
+            # Filed rows must not be private
+            # (ck_collections_private_unfiled).
+            visibility="public",
         )
         await session.execute(
             update(Collection)
@@ -963,7 +979,7 @@ async def test_move_collection_persists_category_and_bumps_version(
         admin_id = await _new_admin(session, "move")
         category_id = await _new_category(session, "dst")
         collection_id = await _new_collection(
-            session, "sequence", [], owner_id=admin_id
+            session, "sequence", [], owner_id=admin_id, visibility="public"
         )
         admin = await _get_user(session, admin_id)
 
@@ -985,7 +1001,7 @@ async def test_move_collection_to_root_via_null(session_factory) -> None:
         admin_id = await _new_admin(session, "root")
         category_id = await _new_category(session, "src")
         collection_id = await _new_collection(
-            session, "sequence", [], owner_id=admin_id
+            session, "sequence", [], owner_id=admin_id, visibility="public"
         )
         root_before = await session.scalar(
             select(TileOrderRevision.revision).where(
@@ -1078,7 +1094,7 @@ async def test_delete_category_unfiles_collection_via_set_null(
         admin_id = await _new_admin(session, "cas")
         category_id = await _new_category(session, "victim")
         collection_id = await _new_collection(
-            session, "sequence", [], owner_id=admin_id
+            session, "sequence", [], owner_id=admin_id, visibility="public"
         )
         await session.execute(
             update(Collection)
@@ -1115,7 +1131,8 @@ async def test_image_ids_in_collections_real_pg(session_factory) -> None:
         await session.commit()
 
         filed_id = await _new_collection(
-            session, "sequence", [img_filed], owner_id=admin_id
+            session, "sequence", [img_filed], owner_id=admin_id,
+            visibility="public",
         )
         await session.execute(
             update(Collection)
@@ -1369,6 +1386,9 @@ async def test_list_etag_changes_after_each_collection_mutation(
         created = await create_collection(
             CollectionCreate(
                 name=f"{TEST_PREFIX}etag", type="sequence",
+                # Filed rows must not be private
+                # (ck_collections_private_unfiled).
+                visibility="public",
                 category_id=category_id,
             ),
             admin,

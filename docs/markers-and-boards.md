@@ -41,6 +41,23 @@ Marker or see at least one of its Boards. Non-students can view all
 Markers. The read API enforces these rules; the thumbnail generator itself
 does not perform authorization or create endpoints.
 
+### Unified access levels (epic #1975, `0051_access_levels`)
+
+Boards store the same two access fields as collections: `visibility`
+(private/public/restricted, CHECK) and `hidden` (boolean, default
+`false`), with CHECK `ck_boards_private_not_hidden` holding the invariant
+that a private Board is never hidden. A hidden Board drops out of student
+view unless the student owns it — `BoardViewerContext.can_view_board`
+mirrors the collection gate. `BoardSummaryOut` carries `hidden` and the
+derived `access_level` (`private` when `visibility='private'`, else
+`hidden` when the flag is set, else the `visibility` value); the same
+derived level rides on `CollectionSummaryOut`. Migration
+`0051_access_levels` converts existing rows per the epic's section-12
+mapping (owner roles read at migration time), and the admin archive import
+replays the same statements on pre-change dumps that lack the
+`access_model` marker — see
+[Admin import/export](admin-import-export.md).
+
 ## Viewport thumbnails
 
 `app.marker_thumbs.generate_marker_thumbnail(image, marker_id, x, y, zoom,

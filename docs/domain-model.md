@@ -7,7 +7,7 @@ the schema** — change the model _and_ generate a migration in the same PR (see
 
 ## Entities
 
-### Marker and Board _(added in `0046_inuksuks_and_boards`)_
+### Marker and Board _(added in `0046_inuksuks_and_boards`; `boards.hidden` in `0051_access_levels`)_
 
 - **Marker** (`markers`): a bookmark on one image, with required `title`
   (255 characters), `x`, `y`, and `zoom`; `rotation` defaults to zero.
@@ -16,8 +16,12 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   (optimistic concurrency). `image_id` is indexed and **CASCADE** on image
   deletion. `created_by_user_id` is nullable creator audit (**SET NULL**).
 - **Board** (`boards`): required `name` (255 characters), optional
-  `description`, `visibility` (CHECK: private/public/restricted, default
-  private), `sort_order` (zero), and OCC `version` (one).
+  `description`, `visibility` (CHECK `ck_boards_visibility`:
+  private/public/restricted, default private), `hidden` (boolean, default
+  `false` — curatorial hide, epic #1975; a hidden Board drops out of
+  student view unless the student owns it, mirroring
+  `collections.hidden`; CHECK `ck_boards_private_not_hidden`: a private
+  Board is never hidden), `sort_order` (zero), and OCC `version` (one).
   `created_by_user_id` and optional `owner_program_id` are **SET NULL** FKs.
   Both entities have timezone-aware `created_at` / `updated_at` timestamps.
 - **Ownership and scope:** `marker_owners(marker_id, user_id)`,
@@ -102,7 +106,13 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   `restricted`, CHECK `ck_collections_visibility`, default `private`);
   `hidden` (boolean, default `false` — curatorial hide/show, #1559; hides
   the collection from students except its owners, unlike `Image.active`
-  which hides from all students);
+  which hides from all students). Under the unified access model (epic
+  #1975) `visibility` and `hidden` together derive a read-only
+  `access_level` — `private` when `visibility='private'`, else `hidden`
+  when the flag is set, else the `visibility` value — and two CHECKs hold
+  the invariant: `ck_collections_private_not_hidden` (a private row is
+  never hidden) and `ck_collections_private_unfiled` (a private row has
+  `category_id IS NULL`, i.e. is never filed into Browse);
   `user_id` (FK to User, **SET NULL** — #1531; creator-audit only, not an
   ownership edge); `owner_program_id` (FK to Program,
   **SET NULL**); `category_id` (FK to Category, **SET NULL** — #1527, files

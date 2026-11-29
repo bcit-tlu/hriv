@@ -260,6 +260,39 @@ async def test_board_list_visibility_and_image_gate(world, role):
     assert public["marker_count"] == (3 if role == "student" else 7)
 
 
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_hidden_board_drops_out_for_students(world, role):
+    """epic #1975: a hidden Board drops out of student view unless the
+    student owns it — mirrors the collection hidden gate. ``hidden`` and
+    the derived ``access_level`` ride on the summary payload."""
+    world.caller["role"] = role
+    student = (await world.db.execute(
+        select(User).where(User.email.like("%-student@example.test"))
+    )).scalar_one()
+    hidden_owned = Board(
+        name="Hidden owned", visibility="public", hidden=True,
+        owners=[student],
+    )
+    hidden_other = Board(
+        name="Hidden other", visibility="restricted", hidden=True,
+        programs=[], groups=[], owners=[],
+    )
+    world.db.add_all([hidden_owned, hidden_other])
+    await world.db.flush()
+    world.db.expunge_all()
+
+    response = await world.client.get("/api/boards")
+    assert response.status_code == 200, response.text
+    rows = {row["id"]: row for row in response.json()}
+    assert hidden_other.id in rows if role != "student" else hidden_other.id not in rows
+    assert hidden_owned.id in rows
+    if hidden_owned.id in rows:
+        assert rows[hidden_owned.id]["hidden"] is True
+        assert rows[hidden_owned.id]["access_level"] == "hidden"
+    detail = await world.client.get(f"/api/boards/{hidden_other.id}")
+    assert detail.status_code == (200 if role != "student" else 404)
+
+
 async def test_invisible_board_404_and_visible_detail_order(world):
     hidden = await world.client.get(f"/api/boards/{world.boards['private']}")
     assert hidden.status_code == 404

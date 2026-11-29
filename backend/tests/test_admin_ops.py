@@ -20,6 +20,7 @@ import pytest
 from sqlalchemy.sql.dml import Update
 
 from app import admin_ops
+from app.board_archives import export_saved_views
 from app.admin_ops import (
     FILES_EXPORT_FORMAT_VERSION,
     FILES_EXPORT_MANIFEST_NAME,
@@ -1774,6 +1775,97 @@ async def test_run_db_import_happy_path(tmp_path, monkeypatch, slots_enabled, sl
     assert any("collections_id_seq" in sql for sql in executed_sql)
     # The importer unlinks the uploaded file on the `finally` branch.
     assert not input_file.exists()
+
+
+async def test_run_db_import_legacy_archive_replays_access_mapping(tmp_path) -> None:
+    """A dump without the ``access_model`` marker (epic #1975) gets the
+    section-12 conversion replayed after its rows are loaded, and legacy
+    combinations the access-level CHECKs reject are coerced at insert
+    time without changing the outcome."""
+    dump = {
+        "users": [{"id": 1, "name": "U", "email": "u@e.com", "role": "admin"}],
+        "categories": [{"id": 1, "label": "root", "parent_id": None}],
+        "images": [],
+        "collections": [
+            # private + filed fails ck_collections_private_unfiled at
+            # insert time; the importer stores the section-12 outcome
+            # (Hidden = public + hidden) directly.
+            {"id": 1, "name": "Filed", "type": "sequence",
+             "visibility": "private", "category_id": 1, "image_ids": []},
+            # private + hidden fails ck_collections_private_not_hidden;
+            # the flag clears early — the post-load replay decides.
+            {"id": 2, "name": "Hidden", "type": "sequence",
+             "visibility": "private", "hidden": True, "image_ids": []},
+        ],
+    }
+    input_file = tmp_path / "legacy.json"
+    input_file.write_text(json.dumps(dump))
+    task = _make_import_task(str(input_file))
+    mock_session, factory = _make_import_session(task)
+
+    with (
+        patch("app.admin_ops.get_async_session", return_value=factory),
+        patch("app.admin_ops.apply_legacy_access_model", new=AsyncMock()) as replay,
+    ):
+        await run_db_import(1)
+
+    assert task.status == "completed"
+    replay.assert_awaited_once_with(mock_session)
+    added = {
+        obj.id: obj for obj in
+        (c.args[0] for c in mock_session.add.call_args_list)
+        if type(obj).__name__ == "Collection"
+    }
+    assert (added[1].visibility, added[1].hidden, added[1].category_id) == ("public", True, 1)
+    assert (added[2].visibility, added[2].hidden) == ("private", False)
+
+
+async def test_run_db_import_marked_archive_skips_access_mapping(tmp_path) -> None:
+    """A dump written under the access model carries ``access_model`` and
+    round-trips unchanged — no conversion is replayed."""
+    dump = {
+        "access_model": "access_levels",
+        "users": [{"id": 1, "name": "U", "email": "u@e.com", "role": "admin"}],
+        "categories": [{"id": 1, "label": "root", "parent_id": None}],
+        "images": [],
+        "collections": [
+            {"id": 1, "name": "Hidden", "type": "sequence",
+             "visibility": "public", "hidden": True, "image_ids": []},
+        ],
+    }
+    input_file = tmp_path / "marked.json"
+    input_file.write_text(json.dumps(dump))
+    task = _make_import_task(str(input_file))
+    mock_session, factory = _make_import_session(task)
+
+    with (
+        patch("app.admin_ops.get_async_session", return_value=factory),
+        patch("app.admin_ops.apply_legacy_access_model", new=AsyncMock()) as replay,
+    ):
+        await run_db_import(1)
+
+    assert task.status == "completed"
+    replay.assert_not_awaited()
+    added = [
+        obj for obj in (c.args[0] for c in mock_session.add.call_args_list)
+        if type(obj).__name__ == "Collection"
+    ]
+    assert (added[0].visibility, added[0].hidden) == ("public", True)
+
+
+async def test_export_archive_stamps_access_model() -> None:
+    """New archives carry the ``access_model`` marker (epic #1975)."""
+    result = MagicMock()
+    result.mappings.return_value.all.return_value = []
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=result)
+    assert await export_saved_views(db, set()) == {
+        "access_model": "access_levels",
+        **{name: [] for name in (
+            "boards", "markers", "board_owners", "board_programs",
+            "board_groups", "marker_owners", "board_markers",
+        )},
+    }
 
 
 async def test_run_db_import_without_optional_sections(tmp_path) -> None:
