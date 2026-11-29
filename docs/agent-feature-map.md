@@ -104,7 +104,9 @@ item switches and collection close.
   `components/AccessCue.tsx` replaces per-site visibility chips on collection
   and Board surfaces. Private uses a lock, Hidden an eye-off, Public no cue;
   Restricted yields to scope chips (fallback when absent). Student cues are
-  owner-only when viewer context is supplied. `useCollectionsData.ts` maps
+  owner-only when viewer context is supplied. Board call sites currently pass
+  only `visibility` (not `hidden`/`access_level`), so hidden Boards show no
+  eye-off cue yet. `useCollectionsData.ts` maps
   the table Scope sort to `sort=access_level` in `routers/collections.py`;
   `sort=visibility` still sorts the stored audience.
 - **Programs are admin-managed only** (since cohorts were removed in

@@ -59,7 +59,8 @@ stored visibility), gates student cues to user-owned items, and exposes
 not local visibility chips: Private lock, Hidden eye-off, no Public cue;
 Restricted has no cue beside scope chips but retains a fallback without them.
 Pass viewer/ownership context at role-aware call sites; an absent viewer is
-treated as non-student. Collection tiles avoid duplicating their hidden
+treated as non-student. Board call sites currently pass only `visibility`,
+so hidden Boards get no eye-off cue until they pass `hidden`/`accessLevel`. Collection tiles avoid duplicating their hidden
 eye-off-by-name treatment. Table Scope sorting uses `sort=access_level` via
 `useCollectionsData.ts`, not stored `visibility`. See the access-cue entry in
 `docs/agent-test-matrix.md` for unit, story and server-sort checks.
