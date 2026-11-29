@@ -76,7 +76,9 @@ Later issues of the epic put the rest of the rollout behind the flag.
 The owners-only rollout also guards writes against stranding a Private item:
 with the flag on, changing a program-only item to Private, removing its last
 user owner, or transferring a Private item to a program returns **422**.
-Collections return `detail.code = 'private_no_owners'`; Boards return an
+Collections return `detail.code = 'private_no_owners'` for the flagged
+Private guard; owner replacement with no owning program hits the general
+orphan guard first and returns a plain-string 422. Boards return an
 explanatory string. Choose a non-Private level before a program transfer.
 See the ownership APIs in [Collections](collections.md) and
 [Markers and Boards](markers-and-boards.md). Existing program-only Private

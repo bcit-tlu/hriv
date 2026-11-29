@@ -157,7 +157,9 @@ get 404 on detail, writes and saved-view seeding, and no rows in list/search,
 category embeds or graph. Program membership alone must not grant Private
 access. With the flag off, non-students retain legacy discovery. Private writes
 that remove the last user owner or transfer to a program return 422
-(`private_no_owners` for collections; an explanatory string for Boards).
+(`private_no_owners` for the collection Private guard; owner replacement with
+no owning program hits the plain-string orphan guard first; Boards also use
+an explanatory string).
 For Markers, check owner-with-no-visible-Board access,
 non-owner denial when all Boards are invisible, visible-only `board_ids`,
 retention of invisible memberships on assignment PATCH, and student drawers

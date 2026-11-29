@@ -226,8 +226,9 @@ and makes Private collections/Boards readable only by user owners for every
 role, including admins (program ownership is insufficient). It also applies
 the Marker owner-or-visible-Board read rule to every role and omits
 `public`-source rows from student drawers. Flagged Private writes cannot leave
-an empty user-owner set (collections return `private_no_owners`; Boards return
-a 422 explanation). Board hiding, level validation,
+an empty user-owner set (422; collections use `private_no_owners` except owner
+replacement without an owning program, which hits a plain-string orphan guard
+first; Boards return a string explanation). Board hiding, level validation,
 stored-field filters and sorting remain active with the flag off.
 Local Compose defaults it to true. See [Access levels](../../docs/access-levels.md)
 before enabling it; this is not a switch that disables the whole access model.

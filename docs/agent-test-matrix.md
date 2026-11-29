@@ -63,7 +63,9 @@ fail, in stories marked `a11y.test: 'todo'`).
   image membership, orphaned rows, move/bulk/write payloads and saved-view
   seeding. Flag changes must invalidate collection list ETags.
 - Include Private writes that would remove all user owners or transfer to a
-  program (422; collections use `private_no_owners`), Marker ownership with
+  program (422; collections use `private_no_owners` except owner replacement
+  without an owning program, which hits the plain-string orphan guard first),
+  Marker ownership with
   no visible Board, visible-only `board_ids`, invisible assignment retention,
   student drawer omission of `public` sources, and unchanged image gates.
   Persistence suites require `TEST_DATABASE_URL`; see
