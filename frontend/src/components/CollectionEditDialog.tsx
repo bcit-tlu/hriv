@@ -31,7 +31,6 @@ import { getAttachableProgramIds } from '../programAttach'
 import { getVisibilityColors } from '../theme'
 import { isCategoryHiddenInTree } from '../treeUtils'
 import { useColorMode } from '../useColorMode'
-import { useFeatures } from '../useFeatures'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import { CollectionTypeChip } from './CollectionCard'
 import type {
@@ -87,6 +86,12 @@ export interface CollectionEditDialogProps {
   defaultCategoryId?: number | null
   /** Collection types at the student's create limit. */
   typesAtLimit?: ReadonlySet<CollectionType>
+  /**
+   * `accessLevels` deployment flag (#1981): curators may choose Private
+   * only while it is on. Threaded from the App-level `useFeatures` — the
+   * dialog never refetches it.
+   */
+  accessLevelsEnabled?: boolean
   programs?: Program[]
   groups?: Group[]
   /**
@@ -141,6 +146,7 @@ export default function CollectionEditDialog({
   defaultType = 'sequence',
   defaultCategoryId = null,
   typesAtLimit,
+  accessLevelsEnabled,
   programs = EMPTY_PROGRAMS,
   groups = EMPTY_GROUPS,
   onSave,
@@ -159,10 +165,9 @@ export default function CollectionEditDialog({
   // move endpoint's authority — owners of other roles get no picker (#1566).
   const canFile = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
   // A curator may choose Private only while the access-levels flag is on
-  // (#1981); students/staff always may. Until the flag response arrives it
-  // reads as off, matching the backend default.
-  const features = useFeatures()
-  const curatorPrivateDisabled = canFile && features?.accessLevels !== true
+  // (#1981); students/staff always may. Reads as off until the flag
+  // response arrives, matching the backend default.
+  const curatorPrivateDisabled = canFile && accessLevelsEnabled !== true
   // Metadata writes are owner-scoped (#1567): a curator opening the dialog
   // only to refile/hide gets the picker and the hide link, not the fields a
   // PATCH would 403 on.

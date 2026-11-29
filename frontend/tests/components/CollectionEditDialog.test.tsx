@@ -9,17 +9,6 @@ import { ApiError } from '../../src/api'
 import type { Category, Group, Program, Role } from '../../src/types'
 import { makeApiCollection, makeCategory, makeCollection } from '../helpers/fixtures'
 
-const useFeaturesMock = vi.hoisted(() => vi.fn())
-vi.mock('../../src/useFeatures', () => ({ useFeatures: () => useFeaturesMock() }))
-
-const FEATURES_OFF = {
-  markers: false,
-  collections: true,
-  collectionsStudentAccess: true,
-  collectionsHomeShelf: false,
-  accessLevels: false,
-}
-
 function makeAuth(role: Role, overrides: { id?: number; program_ids?: number[] } = {}) {
   return {
     currentUser: {
@@ -91,6 +80,7 @@ function renderDialog(
         collection={props.collection}
         defaultType={props.defaultType}
         typesAtLimit={props.typesAtLimit}
+        accessLevelsEnabled={props.accessLevelsEnabled}
         programs={props.programs ?? PROGRAMS}
         groups={props.groups ?? GROUPS}
         onDelete={props.onDelete}
@@ -113,7 +103,6 @@ async function waitForDialogEntryFocus() {
 describe('CollectionEditDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useFeaturesMock.mockReturnValue(FEATURES_OFF)
   })
 
   describe('create mode', () => {
@@ -136,8 +125,7 @@ describe('CollectionEditDialog', () => {
     })
 
     it('offers Private to a curator while the access-levels flag is on', () => {
-      useFeaturesMock.mockReturnValue({ ...FEATURES_OFF, accessLevels: true })
-      renderDialog()
+      renderDialog({ accessLevelsEnabled: true })
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
     })
 

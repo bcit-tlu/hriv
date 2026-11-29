@@ -3715,6 +3715,7 @@ export default function App() {
         onClose={() => setCollEditorOpen(false)}
         collection={collEditing}
         defaultCategoryId={collEditing == null ? collCreateCategoryId : null}
+        accessLevelsEnabled={features?.accessLevels === true}
         programs={programs}
         groups={groups}
         onSave={handleBrowseCollectionSave}
@@ -4039,6 +4040,7 @@ export default function App() {
           collection={null}
           defaultType="sequence"
           typesAtLimit={myCollectionsTypesAtLimit}
+          accessLevelsEnabled={features?.accessLevels === true}
           programs={programs}
           groups={groups}
           categories={categories}
