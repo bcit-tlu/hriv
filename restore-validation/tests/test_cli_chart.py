@@ -125,6 +125,16 @@ class ChartTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn(image, result.stdout)
 
+    def test_recovery_object_store_pins_barman_sidecar_resources(self):
+        result = self._render_operational(self._operational_values())
+        self.assertEqual(0, result.returncode, result.stderr)
+        store = next(item for item in yaml.safe_load_all(result.stdout) if item and item.get("kind") == "ObjectStore")
+        self.assertEqual("hriv-restore-validation-pg-core", store["metadata"]["name"])
+        self.assertEqual(
+            {"requests": {"cpu": "25m", "memory": "96Mi"}, "limits": {"cpu": "1", "memory": "1Gi"}},
+            store["spec"]["instanceSidecarConfiguration"]["resources"],
+        )
+
     def test_operational_cronjobs_proxy_and_fixed_policy(self):
         result = self._render_operational(self._operational_values())
         self.assertEqual(0, result.returncode, result.stderr)
