@@ -8,6 +8,9 @@ OIDC-managed) and **groups** (instructor-managed), combined with **AND**.
 
 - Programs: see [README → Programs](../README.md#programs).
 - Groups: see [Groups](groups.md) for the groups-specific model, authz, and API.
+- Collections and Boards share a separate unified model — Private / Hidden /
+  Restricted / Public — that reuses this same dual gate for its Restricted
+  level: see [Access levels](access-levels.md).
 
 > **Security note.** Frontend filtering is presentation only. Student visibility
 > **must** be enforced in the backend (`backend/app/visibility.py`,
@@ -159,7 +162,11 @@ modifying the category/image models, keep this flat-query assembly working.
 
 The tree endpoint also supports **conditional requests**:
 
-- A weak `ETag` is computed as the MD5 of the serialised response body.
+- The weak `ETag` is `W/"browse-<revision>-<viewer hash>"` — the global
+  browse revision plus an MD5 fragment of the caller's visibility context
+  (`_viewer_etag_fragment`): role, program ids, group ids, the effective
+  collections flag, **and the user id** (epic #1975 §9, so two viewers who
+  differ only in private-item ownership never share a cached tree).
 - `Cache-Control: private, no-cache` is set (always revalidate, but avoid
   re-downloading unchanged data).
 - If the client's `If-None-Match` matches (or is `*`), the endpoint returns
@@ -207,6 +214,16 @@ emphasis rules:
   and `ManageCategoriesDialog`, should pass the **effective** hidden state
   (direct hidden or hidden by ancestor) to shared stateful affordances so child
   rows hidden by a parent do not render as active categories.
+- The category "no chip" rule now applies to collections and Boards too
+  (#1979): a Public item renders no access cue — no chip means the item has
+  no restriction of its own. The shared `AccessCue` component
+  (`frontend/src/components/AccessCue.tsx`, level derived by
+  `frontend/src/accessLevel.ts`) renders a grey lock cue for Private, a
+  grey eye-off cue for Hidden, nothing for Public, and nothing for
+  Restricted when program/group chips render beside it (an unscoped
+  restricted item keeps the fallback cue). Dense list rows (the
+  Collections table Scope cell, the Marker-form Board picker) use the
+  compact icon variant, and students see cues only on items they own.
 
 In the Add/Edit category dialogs, program chips also respect the current
 instructor's membership: chips outside the instructor's programs are disabled,

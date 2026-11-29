@@ -246,7 +246,7 @@ describe('toCollectionApiFilters', () => {
 
   it('paged mode maps the UI sort keys to API keys and default directions (#1631)', () => {
     for (const [key, apiKey] of [
-      ['scope', 'visibility'],
+      ['scope', 'access_level'],
       ['images', 'image_count'],
       ['visibility', 'hidden'],
       ['created', 'created_at'],
@@ -1380,7 +1380,7 @@ describe('useCollectionsData', () => {
       act(() => result.current.setSort({ key: 'scope', direction: 'desc' }))
       await waitFor(() =>
         expect(fetchCollectionsPagedMock).toHaveBeenLastCalledWith(
-          expect.objectContaining({ sort: 'visibility', direction: 'desc' }),
+          expect.objectContaining({ sort: 'access_level', direction: 'desc' }),
         ),
       )
     })
@@ -1872,7 +1872,7 @@ describe('useCollectionsData', () => {
         tile_sources: '/image.dzi',
         category_id: 1,
         copyright: null,
-        note: null,
+        description: null,
         sort_order: 0,
         version: 1,
         created_at: null,

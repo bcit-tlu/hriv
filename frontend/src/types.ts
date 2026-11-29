@@ -5,7 +5,9 @@ export interface ImageItem {
   tileSources: string
   categoryId?: number | null
   copyright?: string | null
-  note?: string | null
+  description?: string | null
+  /** Staff-only; the API sends null to students. */
+  instructorNote?: string | null
   active: boolean
   sortOrder: number
   version: number
@@ -98,6 +100,8 @@ export interface Features {
   collectionsStudentAccess: boolean
   /** My collections drawer on Browse (#1583). */
   collectionsHomeShelf: boolean
+  /** Unified access levels (epic #1975); gates the access *changes* (#1981). */
+  accessLevels: boolean
 }
 
 export const DEFAULT_FEATURES: Features = {
@@ -105,6 +109,7 @@ export const DEFAULT_FEATURES: Features = {
   collections: false,
   collectionsStudentAccess: true,
   collectionsHomeShelf: false,
+  accessLevels: false,
 }
 
 // ── Collections (docs/collections.md) ─────────────────────
