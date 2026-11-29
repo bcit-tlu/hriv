@@ -13,7 +13,7 @@ from opentelemetry import trace
 from sqlalchemy import select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..auth import get_current_user, require_role
+from ..auth import admin_access_opt_in, get_current_user, require_role
 from ..auth_events import actor_log_fields
 from ..browse_state import bump_browse_revision
 from ..collection_views import (
@@ -104,6 +104,7 @@ async def list_images(
 async def image_collections_map(
     _user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Per-image collection membership for the Manage images table's
     Collections column — ``{image_id: [{id, name}]}`` covering every
@@ -127,7 +128,7 @@ async def image_collections_map(
     )
     rows = (await db.execute(stmt)).all()
 
-    ctx = await _ViewerContext.build(db, _user)
+    ctx = await _ViewerContext.build(db, _user, admin_access)
     result: dict[int, list[CollectionRefOut]] = {}
     for image_id, img, collection in rows:
         if not ctx.can_view_image(img) or not ctx.can_view(collection):
@@ -178,6 +179,7 @@ async def list_image_collections(
     image_id: int,
     _user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Collections the given image belongs to that the caller may view (#1586).
 
@@ -202,7 +204,7 @@ async def list_image_collections(
     )
     collections = (await db.execute(stmt)).scalars().unique().all()
 
-    ctx = await _ViewerContext.build(db, _user)
+    ctx = await _ViewerContext.build(db, _user, admin_access)
     visible = [c for c in collections if ctx.can_view(c)]
     return [collection_summary_out(ctx, c) for c in visible]
 

@@ -1797,6 +1797,15 @@ async def test_admin_access_opt_in_collections(
             admin, None, session, admin_access=True
         )
         assert owner_id in {o.user_id for o in owners}
+        # The image-membership surfaces honor the opt-in too.
+        refs = await list_image_collections(
+            image_id, admin, session, admin_access=True
+        )
+        assert private_id in {r.id for r in refs}
+        by_image = await image_collections_map(
+            admin, session, admin_access=True
+        )
+        assert private_id in {r.id for r in by_image.get(image_id, [])}
         # The write surface applies the usual admin authority: an admin
         # may PATCH and delete a Private collection they do not own.
         renamed = await update_collection(

@@ -46,7 +46,9 @@ like a missing one. With the flag off, Private keeps the legacy
 
 **Admin view-all opt-in (`admin_access=true`).** Every collection, Board
 and Marker read/write endpoint accepts an `admin_access` boolean query
-parameter (#1984). It resolves through the `admin_access_opt_in`
+parameter, as do the two image-collection membership surfaces
+(`GET /api/images/{id}/collections` and `GET /api/images/collections-map`)
+(#1984). It resolves through the `admin_access_opt_in`
 dependency in `backend/app/auth.py`: any caller passing it while
 `ACCESS_LEVELS_ENABLED` is off gets **404** (like any absent feature), a
 non-admin passing it gets **403**, and only an admin with

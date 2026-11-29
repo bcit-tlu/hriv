@@ -64,7 +64,10 @@ async def visible_markers(
             continue
         source = ctx.source(item, boards)
         if drawer and (
-            source is None
+            # A Marker another user keeps solely on a Private Board yields
+            # no drawer source — it stays out of the drawer for everyone
+            # but an explicitly opted-in admin (its detail already 200s).
+            (source is None and not ctx.admin_access)
             or (
                 # Epic #1975 §7: a student's drawer carries only their own
                 # and instructor-curated Markers — another user's Marker on
@@ -305,5 +308,5 @@ async def image_markers(
     if image is None or not ctx.can_view_image(image):
         raise HTTPException(status_code=404, detail="Image not found")
     rows = await visible_markers(db, ctx, image_id=image_id, drawer=True)
-    rows.sort(key=lambda row: ({"mine": 0, "instructor": 1, "public": 2}[row.source], row.sort_order, row.id))
+    rows.sort(key=lambda row: ({"mine": 0, "instructor": 1, "public": 2}.get(row.source, 3), row.sort_order, row.id))
     return read_response(request, response, user, rows, total=len(rows))

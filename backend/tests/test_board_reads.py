@@ -393,6 +393,15 @@ async def test_admin_access_opt_in_boards(world, monkeypatch):
         f"/api/markers/{world.items['private']}?admin_access=true"
     )
     assert marker.status_code == 200
+    # The image drawer keeps a Marker another user holds only on a
+    # Private Board for an opted-in admin — its detail already 200s.
+    drawer = await world.client.get(
+        f"/api/images/{world.images['visible']}/markers?admin_access=true"
+    )
+    assert "private" in by_title(drawer)
+    assert "private" not in by_title(
+        await world.client.get(f"/api/images/{world.images['visible']}/markers")
+    )
     # Without the opt-in the admin remains a non-owner.
     assert (
         await world.client.get(f"/api/boards/{world.boards['private']}")
