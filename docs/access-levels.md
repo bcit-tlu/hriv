@@ -13,8 +13,8 @@ this page owns the item-level model, its write rules, and the
 
 Every collection and Board stores:
 
-- **`visibility`** — the *audience*: `private | restricted | public` (CHECK).
-- **`hidden`** — a flag *over* that audience meaning "staff only, never
+- **`visibility`** — the _audience_: `private | restricted | public` (CHECK).
+- **`hidden`** — a flag _over_ that audience meaning "staff only, never
   students".
 
 The read-only **`access_level`** flattens the pair for API responses
@@ -24,12 +24,12 @@ else `hidden` when the flag is set, else the `visibility` value. Both
 `hidden` and `access_level`; filters and the ETag work off the stored
 fields.
 
-| Derived level | Stored                        | Meaning                                                |
-| ------------- | ----------------------------- | ------------------------------------------------------ |
-| `private`     | `visibility='private'`        | Owners (and program-instructor owners) only            |
-| `hidden`      | `hidden=true`, non-private    | Staff view; owners keep access; students never see it  |
-| `restricted`  | `visibility='restricted'`     | Students passing **both** program and group gates      |
-| `public`      | `visibility='public'`         | Everyone                                               |
+| Derived level | Stored                     | Meaning                                               |
+| ------------- | -------------------------- | ----------------------------------------------------- |
+| `private`     | `visibility='private'`     | Owners (and program-instructor owners) only           |
+| `hidden`      | `hidden=true`, non-private | Staff view; owners keep access; students never see it |
+| `restricted`  | `visibility='restricted'`  | Students passing **both** program and group gates     |
+| `public`      | `visibility='public'`      | Everyone                                              |
 
 Two CHECK constraints hold the model (migration `0051_access_levels`):
 `ck_*_private_not_hidden` — a private item is never `hidden` — and
@@ -46,12 +46,12 @@ Write authority is per-level, on every path that sets the level
 (`POST`/`PATCH` on collections and Boards, and for collections the bulk
 refile path):
 
-| Level       | admin / instructor           | student / staff |
-| ----------- | ---------------------------- | --------------- |
-| `private`   | yes, with the flag¹          | yes             |
-| `hidden`    | yes (`can_hide_*`)           | no              |
-| `restricted`| yes (needs a target)         | no              |
-| `public`    | yes                          | yes             |
+| Level        | admin / instructor   | student / staff |
+| ------------ | -------------------- | --------------- |
+| `private`    | yes, with the flag¹  | yes             |
+| `hidden`     | yes (`can_hide_*`)   | no              |
+| `restricted` | yes (needs a target) | no              |
+| `public`     | yes                  | yes             |
 
 ¹ **`ACCESS_LEVELS_ENABLED` gates only one thing today:** a curator
 setting a **collection** to `private` gets **403** while the flag is off.
@@ -120,7 +120,7 @@ requires at least one target:
   `DELETE /api/programs/{id}` or `DELETE /api/groups/{id}` cascades scope
   rows away, `demote_emptied_restricted` (in
   `backend/app/access_levels.py`) flips any Restricted collection or Board
-  whose *entire* scope was the deleted row to Hidden
+  whose _entire_ scope was the deleted row to Hidden
   (`visibility='public'`, `hidden=true`, `version` bumped) — it stays out
   of student view instead of becoming public-by-emptiness. The browse
   revision bumps alongside the delete. A Restricted item with surviving
@@ -168,16 +168,16 @@ the closing issue.
 
 ## Where this lives
 
-| Concern                                   | Files                                                                                                                |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Derived level, sort ladder, §12/§6 SQL    | `backend/app/access_levels.py`                                                                                        |
-| Collection write rules + list filters     | `backend/app/routers/collections.py`                                                                                  |
-| Board write rules + list filters          | `backend/app/routers/boards.py`, `backend/app/board_views.py`                                                         |
-| View + capability predicates              | `backend/app/authz.py` (`can_view_collection`, `can_view_board`, `can_hide_collection`, `can_hide_board`)             |
-| Program/group delete demote               | `backend/app/routers/programs.py`, `backend/app/routers/groups.py` (`demote_emptied_restricted`)                      |
-| Tree ETag viewer fragment                 | `backend/app/routers/categories.py` (`_viewer_etag_fragment`)                                                         |
-| Flag                                      | `backend/app/database.py`, `backend/app/main.py` (`/api/features`), `charts/backend`, `docker-compose.yml`           |
-| Schema (fields, CHECKs, conversion)       | `backend/app/models.py`, migration `0051_access_levels`                                                               |
+| Concern                                | Files                                                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Derived level, sort ladder, §12/§6 SQL | `backend/app/access_levels.py`                                                                             |
+| Collection write rules + list filters  | `backend/app/routers/collections.py`                                                                       |
+| Board write rules + list filters       | `backend/app/routers/boards.py`, `backend/app/board_views.py`                                              |
+| View + capability predicates           | `backend/app/authz.py` (`can_view_collection`, `can_view_board`, `can_hide_collection`, `can_hide_board`)  |
+| Program/group delete demote            | `backend/app/routers/programs.py`, `backend/app/routers/groups.py` (`demote_emptied_restricted`)           |
+| Tree ETag viewer fragment              | `backend/app/routers/categories.py` (`_viewer_etag_fragment`)                                              |
+| Flag                                   | `backend/app/database.py`, `backend/app/main.py` (`/api/features`), `charts/backend`, `docker-compose.yml` |
+| Schema (fields, CHECKs, conversion)    | `backend/app/models.py`, migration `0051_access_levels`                                                    |
 
 ## Tests
 

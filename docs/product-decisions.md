@@ -25,7 +25,7 @@ specified in detail.
   derived into `access_level`. The rulings behind the write rules (epic
   #1975 / #1981):
   - **Levels by role:** Hidden and Restricted are curator-only; Private
-    and Public are open to every role. A curator may set a *collection* to
+    and Public are open to every role. A curator may set a _collection_ to
     Private only with `ACCESS_LEVELS_ENABLED` (Boards accept `private`
     from every role), and a curator-created collection defaults to Hidden,
     not Private.
@@ -43,7 +43,7 @@ specified in detail.
     Hidden instead of silently opening them to every student.
   - **List filters read stored fields** (`visibility`, `hidden`), never
     the derived level; `sort=visibility` orders by the derived level.
-  See [`access-levels.md`](access-levels.md).
+    See [`access-levels.md`](access-levels.md).
 
 ## Collections
 

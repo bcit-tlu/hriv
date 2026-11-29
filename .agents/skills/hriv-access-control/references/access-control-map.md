@@ -2,18 +2,18 @@
 
 ## Backend Files
 
-| Concern                            | Files                                                             |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| JWT, current user, role dependency | `backend/app/auth.py`                                             |
-| Scoped authorization predicates    | `backend/app/authz.py`                                            |
-| Student category visibility        | `backend/app/visibility.py`                                       |
-| Category restriction attachment    | `backend/app/routers/categories.py`                               |
-| Image visibility enforcement       | `backend/app/routers/images.py`                                   |
-| Group CRUD and roster rules        | `backend/app/routers/groups.py`                                   |
-| User/program membership            | `backend/app/routers/users.py`, `backend/app/routers/programs.py` |
+| Concern                            | Files                                                                                                                                                                  |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JWT, current user, role dependency | `backend/app/auth.py`                                                                                                                                                  |
+| Scoped authorization predicates    | `backend/app/authz.py`                                                                                                                                                 |
+| Student category visibility        | `backend/app/visibility.py`                                                                                                                                            |
+| Category restriction attachment    | `backend/app/routers/categories.py`                                                                                                                                    |
+| Image visibility enforcement       | `backend/app/routers/images.py`                                                                                                                                        |
+| Group CRUD and roster rules        | `backend/app/routers/groups.py`                                                                                                                                        |
+| User/program membership            | `backend/app/routers/users.py`, `backend/app/routers/programs.py`                                                                                                      |
 | Access levels (collections/Boards) | `backend/app/access_levels.py`, `backend/app/routers/collections.py`, `backend/app/routers/boards.py`, `backend/app/collection_views.py`, `backend/app/board_views.py` |
-| OIDC provisioning                  | `backend/app/routers/oidc.py`                                     |
-| Models and junctions               | `backend/app/models.py`                                           |
+| OIDC provisioning                  | `backend/app/routers/oidc.py`                                                                                                                                          |
+| Models and junctions               | `backend/app/models.py`                                                                                                                                                |
 
 ## Frontend Files
 
