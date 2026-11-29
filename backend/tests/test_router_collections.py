@@ -2882,6 +2882,32 @@ async def test_list_sort_hidden_includes_hidden_category_ancestors() -> None:
     assert [c.id for c in desc] == [2, 1, 4, 3]
 
 
+async def test_list_sort_access_level_uses_derived_level() -> None:
+    # The Scope column displays the derived level, so it sorts by it
+    # (#1979): "hidden" < "private" < "public" < "restricted" — a hidden
+    # restricted row sorts beside a hidden public one instead of
+    # straddling the visible restricted rows the stored visibility would
+    # interleave.
+    cols = [
+        _collection(1, "private", user_id=10),
+        _collection(2, "public", user_id=10, hidden=True),
+        _collection(3, "restricted", user_id=10),
+        _collection(4, "public", user_id=10),
+        _collection(5, "restricted", user_id=10, hidden=True),
+    ]
+    admin = _user("admin")
+    asc = await list_collections(admin, db=_mock_db(cols), sort="access_level")
+    assert [c.id for c in asc] == [2, 5, 1, 4, 3]
+    desc = await list_collections(
+        admin, db=_mock_db(cols), sort="access_level", direction="desc"
+    )
+    assert [c.id for c in desc] == [3, 4, 1, 5, 2]
+    # A private row is never "hidden" — the flag cannot flip its level.
+    cols[0].hidden = True
+    out = await list_collections(admin, db=_mock_db(cols), sort="access_level")
+    assert [c.id for c in out] == [2, 5, 1, 4, 3]
+
+
 async def test_list_sort_image_count_uses_grouped_count() -> None:
     cols = [_collection(i, "public", user_id=10) for i in (1, 2, 3)]
     db = _db_by_entity(collections=cols, counts=[(1, 5), (3, 2)])

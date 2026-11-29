@@ -19,7 +19,7 @@ import type { SortableDisabled } from '@dnd-kit/dom/sortable'
 import type { Draggable } from '@dnd-kit/abstract'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
 
-import type { Category, CollectionSummary, Group, ImageItem, Program } from '../types'
+import type { Category, CollectionSummary, Group, ImageItem, Program, User } from '../types'
 import type { ApiImage, TileOrderItemRef } from '../api'
 import type { ReorderDragContext } from '../tileOrdering'
 import { DndMonitor, logDrag, recordTileRender } from '../dndInstrumentation'
@@ -354,6 +354,12 @@ export interface SortableTileGridProps {
 
   /** Called when a tile drag starts or ends so the app can pause refreshes. */
   onDragActiveChange?: (active: boolean) => void
+
+  /**
+   * Signed-in viewer — forwarded to collection tiles so the access cue
+   * shows to students only on items they own (#1979).
+   */
+  currentUser?: User | null
 }
 
 export default function SortableTileGrid({
@@ -388,6 +394,7 @@ export default function SortableTileGrid({
   onGridDrop,
   tileOrdering,
   onDragActiveChange,
+  currentUser,
 }: SortableTileGridProps) {
   const visibleImages = useMemo(
     () => (path.length === 0 ? [...uncategorizedImages, ...currentImages] : currentImages),
@@ -741,6 +748,7 @@ export default function SortableTileGrid({
           groups={groups}
           inheritedGroupIds={inheritedGroupIds}
           categoryHidden={pathHiddenState.hidden}
+          currentUser={currentUser}
         />
       )
       if (!collection.permissions.canEdit) return tile
@@ -767,6 +775,7 @@ export default function SortableTileGrid({
       inheritedProgramIds,
       inheritedGroupIds,
       pathHiddenState,
+      currentUser,
     ],
   )
 

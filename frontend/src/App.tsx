@@ -3637,6 +3637,7 @@ export default function App() {
                 }
                 tileOrdering={browseTileOrderingProp}
                 onDragActiveChange={handleBrowseDragActiveChange}
+                currentUser={currentUser}
               />
 
               {categoriesLoading ? (

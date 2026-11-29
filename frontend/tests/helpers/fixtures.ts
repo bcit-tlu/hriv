@@ -7,7 +7,22 @@
  */
 
 import type { ApiCollection, ApiCollectionSummary } from '../../src/api'
-import type { Category, Collection, CollectionSummary, ImageItem } from '../../src/types'
+import type { Category, Collection, CollectionSummary, ImageItem, User } from '../../src/types'
+
+export function makeUser(overrides: Partial<User> = {}): User {
+  return {
+    id: 1,
+    name: 'Casey Curator',
+    email: 'casey@example.com',
+    role: 'instructor',
+    active: true,
+    program_ids: [],
+    program_names: [],
+    group_ids: [],
+    group_names: [],
+    ...overrides,
+  }
+}
 
 export function makeCategory(overrides: Partial<Category> = {}): Category {
   return {

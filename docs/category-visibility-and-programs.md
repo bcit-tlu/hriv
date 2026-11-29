@@ -207,6 +207,16 @@ emphasis rules:
   and `ManageCategoriesDialog`, should pass the **effective** hidden state
   (direct hidden or hidden by ancestor) to shared stateful affordances so child
   rows hidden by a parent do not render as active categories.
+- The category "no chip" rule now applies to collections and Boards too
+  (#1979): a Public item renders no access cue — no chip means the item has
+  no restriction of its own. The shared `AccessCue` component
+  (`frontend/src/components/AccessCue.tsx`, level derived by
+  `frontend/src/accessLevel.ts`) renders a grey lock cue for Private, a
+  grey eye-off cue for Hidden, nothing for Public, and nothing for
+  Restricted when program/group chips render beside it (an unscoped
+  restricted item keeps the fallback cue). Dense list rows (the
+  Collections table Scope cell, the Marker-form Board picker) use the
+  compact icon variant, and students see cues only on items they own.
 
 In the Add/Edit category dialogs, program chips also respect the current
 instructor's membership: chips outside the instructor's programs are disabled,
