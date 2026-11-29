@@ -178,7 +178,8 @@ someone else. `board_ids` never discloses those private Boards — it lists
 caller-visible Boards only.
 The drawer returns 404 for an invisible or nonexistent image, and with the
 flag on a student's drawer omits `public`-source rows entirely (another
-user's Marker on a public Board stays discoverable through All Boards).
+user's Marker on a public Board stays readable through visible Board detail;
+students cannot open the All Boards UI).
 
 Source tags have strict precedence:
 
