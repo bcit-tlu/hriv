@@ -43,10 +43,12 @@ does not perform authorization or create endpoints.
 
 With `ACCESS_LEVELS_ENABLED` (epic #1975 §5/§7) both sentences tighten:
 a Private Board is visible only to its user owners — for every role,
-admins included (the admin view-all path is the later epic issue), and
+admins included by default (an admin may opt in with `admin_access=true`), and
 program ownership never grants Private access — and the Marker's
 owner-or-visible-Board rule applies to every role, so a Marker reachable
-only through another owner's Private Board is invisible to admins too.
+only through another owner's Private Board is invisible to admins too unless
+they explicitly opt in. True is 403 for non-admins and 404 while the flag is
+off; false/omitted does not elevate.
 The flag-off behaviour above is unchanged otherwise.
 
 ### Unified access levels (epic #1975, `0051_access_levels`)
@@ -159,7 +161,7 @@ because it lives outside those middleware path prefixes. Flag-off returns
 
 Admins, instructors and staff see all Boards, including private Boards —
 with `ACCESS_LEVELS_ENABLED`, a private Board is visible only to its user
-owners for every role (admins included; program ownership never grants
+owners for every role (admins included unless using `admin_access=true`; program ownership never grants
 Private access). Students see Boards they own/co-own, public Boards, and
 restricted Boards passing **both** the program and group gates; empty
 restrictions on a dimension mean unrestricted. An invisible or nonexistent

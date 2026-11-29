@@ -78,11 +78,14 @@ Read rules (the same `can_view_collection`/`can_view_board` predicates in
   public, and dual-gated restricted items.
 - Flag on (`ACCESS_LEVELS_ENABLED`): `visibility='private'` short-circuits
   to `is_collection_owner` for **every role** — a non-owner gets 404 like a
-  missing row, admins included (view-all is the later epic issue), and
+  missing row, admins included unless they opt in with `admin_access=true`, and
   `owner_program_id` never grants Private access. Every surface —
   list/detail/graphs/owner facet/Browse embed/image membership/
   `orphaned=true`/writes — already routes through the contexts, so no
-  per-endpoint filters are needed or allowed.
+  per-endpoint filters are needed or allowed. `auth.admin_access_opt_in`
+  authorizes true only for admins with the flag on (404 flag-off, 403 other
+  roles); false/omitted does not elevate. Once visible, usual admin writes
+  apply. Collection ETags distinguish the opt-in.
 - Markers: flag on applies "image visible AND (owner OR ≥1 caller-visible
   Board)" to every role (`BoardViewerContext.can_view_marker`);
   `board_ids` lists caller-visible Boards only; the student drawer omits

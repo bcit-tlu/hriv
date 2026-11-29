@@ -112,6 +112,15 @@ item switches and collection close.
   sources, and `board_writes.py` retains invisible memberships. Private writes
   cannot leave zero user owners. See [Access levels](access-levels.md) and the
   owners-only regression entry in [the test matrix](agent-test-matrix.md).
+- **Admin Private opt-in** (#1984): `auth.admin_access_opt_in` authorizes
+  `admin_access=true` only for admins with `ACCESS_LEVELS_ENABLED` on (404
+  flag-off, 403 non-admin). Both viewer contexts carry the request-scoped
+  boolean into shared authorization; `routers/images.py` threads it into
+  collection membership reads. Collections list ETags fingerprint it;
+  Board/Marker reads already fingerprint query strings. Board lists add
+  `owner_user_id`, `owner_program_id`, admin-only `orphaned`. Opted-in drawers
+  may include source-less Private-linked Markers, not Hidden/Restricted-only
+  ones. No frontend client opt-in yet. See [Access levels](access-levels.md).
 - **Shared access cues** (#1979): `frontend/src/accessLevel.ts` owns
   `deriveAccessLevel`, `canSeeAccessCue`, `accessCueRenders` and display labels;
   `components/AccessCue.tsx` replaces per-site visibility chips on collection

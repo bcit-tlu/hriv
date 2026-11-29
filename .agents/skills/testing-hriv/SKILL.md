@@ -163,7 +163,14 @@ With the flag on, create Private collections/Boards with a user owner and
 co-owner. Check each role (including admin): owners can read; unrelated users
 get 404 on detail, writes and saved-view seeding, and no rows in list/search,
 category embeds or graph. Program membership alone must not grant Private
-access. With the flag off, non-students retain legacy discovery. Private writes
+access. Repeat as admin with `admin_access=true` on collection/Board/Marker
+reads and writes and image-collection membership requests: others' Private
+items become visible and normal admin write authority applies. Check true
+returns 403 for non-admins with the flag on, 404 for any role with it off;
+false/omitted must not elevate. Verify distinct collection ETags, Board owner
+facets (`owner_user_id`, `owner_program_id`, admin-only `orphaned`), and that
+source-less Hidden/Restricted-only Markers stay out of the elevated drawer.
+With the flag off, non-students retain legacy discovery. Private writes
 that remove the last user owner or transfer to a program return 422
 (`private_no_owners` for the collection Private guard; owner replacement with
 no owning program hits the plain-string orphan guard first; Boards also use

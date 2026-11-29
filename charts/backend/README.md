@@ -223,7 +223,11 @@ The independent access-level rollout flag is `accessLevels.enabled` (default
 `GET /api/features` exposes `access_levels`, mapped by the SPA to
 `accessLevels`. The flag allows admin/instructor collection writes to Private
 and makes Private collections/Boards readable only by user owners for every
-role, including admins (program ownership is insufficient). It also applies
+role by default, including admins (program ownership is insufficient).
+With the flag on, admins may explicitly pass `admin_access=true` on supported
+collection/Board/Marker and image-membership requests to admit others' Private
+items; true is 403 for non-admins and 404 with the flag off. False/omitted is
+not elevated. This per-request opt-in is not a separate Helm setting. It also applies
 the Marker owner-or-visible-Board read rule to every role and omits
 `public`-source rows from student drawers. Flagged Private writes cannot leave
 an empty user-owner set (422; collections use `private_no_owners` except owner

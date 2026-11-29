@@ -49,11 +49,12 @@ and Marker read/write endpoint accepts an `admin_access` boolean query
 parameter, as do the two image-collection membership surfaces
 (`GET /api/images/{id}/collections` and `GET /api/images/collections-map`)
 (#1984). It resolves through the `admin_access_opt_in`
-dependency in `backend/app/auth.py`: any caller passing it while
+dependency in `backend/app/auth.py`: any caller passing true while
 `ACCESS_LEVELS_ENABLED` is off gets **404** (like any absent feature), a
-non-admin passing it gets **403**, and only an admin with
+non-admin passing true with the flag on gets **403**, and only an admin with
 `admin_access=true` is admitted to Private items they do not own — on
-that request only. Once the item is visible the usual admin authority
+that request only. False/omitted does not elevate or require the flag.
+Once the item is visible the usual admin authority
 applies on the write surface (edit, level change, owners, transfer,
 delete). The opt-in is part of the `GET /api/collections` list-ETag
 fingerprint, so an admin's opted-in list never shares a cached response
@@ -100,7 +101,8 @@ orphan guard first and returns a plain-string 422. Boards return an
 explanatory string. Choose a non-Private level before a program transfer.
 See the ownership APIs in [Collections](collections.md) and
 [Markers and Boards](markers-and-boards.md). Existing program-only Private
-rows remain unreadable under the flag, including to admins.
+rows remain unreadable by default under the flag; admins can recover them
+using the explicit opt-in.
 
 Omitted `visibility` on collection create keeps the schema default
 `private` — **except** a curator's collection is created Hidden
@@ -193,7 +195,9 @@ With `ACCESS_LEVELS_ENABLED` the Marker read gate itself tightens (epic
 #1975 §7): a Marker is visible only when its image is visible **and** the
 caller owns it or sees ≥1 of its Boards — for every role, so a Marker
 reachable only through another owner's Private Board is 404 for admins
-too. `board_ids` on Marker payloads lists caller-visible Boards only, a
+too unless they use `admin_access=true`. An opted-in admin's drawer can
+include source-less Markers with a Private Board link, but not source-less
+Hidden/Restricted-only Markers. `board_ids` on Marker payloads lists caller-visible Boards only, a
 Board the caller cannot see never contributes a `source` tag, and the
 image Marker drawer omits `public`-source rows for students (they stay
 readable through visible Board detail; the All Boards UI is non-student-only).
@@ -232,7 +236,7 @@ closing issue.
 | Collection write rules + list filters  | `backend/app/routers/collections.py`                                                                       |
 | Board write rules + list filters       | `backend/app/routers/boards.py`, `backend/app/board_views.py`                                              |
 | View + capability predicates           | `backend/app/authz.py` (`can_view_collection`, `can_view_board`, `can_hide_collection`, `can_hide_board`)  |
-| Admin opt-in dependency                | `backend/app/auth.py` (`admin_access_opt_in`)                                                            |
+| Admin opt-in dependency                | `backend/app/auth.py` (`admin_access_opt_in`)                                                              |
 | Program/group delete demote            | `backend/app/routers/programs.py`, `backend/app/routers/groups.py` (`demote_emptied_restricted`)           |
 | Tree ETag viewer fragment              | `backend/app/routers/categories.py` (`_viewer_etag_fragment`)                                              |
 | Flag                                   | `backend/app/database.py`, `backend/app/main.py` (`/api/features`), `charts/backend`, `docker-compose.yml` |

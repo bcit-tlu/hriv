@@ -107,7 +107,8 @@ otherwise `restricted` or `public`. Private items cannot be hidden, and private
 collections cannot be filed in categories. With `MARKERS_ENABLED=true`, Board
 read capabilities follow the same role rule: admins, instructors and staff see
 all Boards with `ACCESS_LEVELS_ENABLED=false`; with it enabled, Private
-Boards are user-owners-only for every role. Students see owned Boards, or non-hidden public/restricted Boards
+Boards are user-owners-only by default; admins can opt in per request with
+`admin_access=true` (see ¹). Students see owned Boards, or non-hidden public/restricted Boards
 whose audience admits them. See [docs/markers-and-boards.md](docs/markers-and-boards.md).
 
 ‖ Collections support multiple user co-owners plus, or instead of, a program

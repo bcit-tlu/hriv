@@ -68,7 +68,7 @@ fail, in stories marked `a11y.test: 'todo'`).
 
 - Backend: `poetry run pytest tests/test_authz.py tests/test_board_authz.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_categories.py tests/test_board_reads.py tests/test_board_writes.py tests/test_collection_slots.py`.
 - Test flag off/on for every role, including admins. With the flag on, user
-  owners/co-owners retain Private access; non-owners get missing-equivalent
+  owners/co-owners retain Private access; non-owners without admin opt-in get missing-equivalent
   404s, never program ownership access. With it off, admins/instructors/staff
   retain legacy Private discovery; students remain owner-gated.
   Cover list/detail, graphs, owner facets, category embeds,
@@ -82,6 +82,19 @@ fail, in stories marked `a11y.test: 'todo'`).
   student drawer omission of `public` sources, and unchanged image gates.
   Persistence suites require `TEST_DATABASE_URL`; see
   [Access levels](access-levels.md) for the flag contract and rollout limits.
+
+### Changed admin opt-in Private access (#1984)
+
+- Backend: `poetry run pytest tests/test_authz.py tests/test_board_reads.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_board_writes.py tests/test_board_authz.py tests/test_collection_slots.py tests/test_remove_board_sections.py`.
+- Check absent/false/true: only true from an admin with
+  `ACCESS_LEVELS_ENABLED` on elevates; true with flag off is 404, true from
+  non-admins with flag on is 403. Compare list/detail/graph/owner facets,
+  writes and both image-collection membership surfaces with default reads.
+- Verify collection list ETags differ by opt-in; Board owner filters and
+  admin-only orphan facets work; opted-in drawers include Private-linked
+  source-less Markers but exclude Hidden/Restricted-only source-less rows.
+  Persistence coverage needs `TEST_DATABASE_URL`; see
+  [Access levels](access-levels.md). No SPA opt-in is implemented yet.
 
 ### Changed shared access cues or collection Scope sorting (#1979)
 

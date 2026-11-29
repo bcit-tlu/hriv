@@ -69,7 +69,10 @@ the same level ladder, not stored-audience sorting. See the access-cue entry in
 `GET /api/features` exposes `access_levels`, mapped by `useFeatures` to
 `Features.accessLevels` (false until loaded/enabled). Besides curators choosing
 Private collections, it enables owners-only Private reads for every role,
-including admins; program ownership is not user ownership. The API applies
+including admins by default; `admin_access=true` is an explicit per-request
+admin API opt-in, not an AccessCue or SPA feature toggle (no client wiring yet).
+True is 404 with the flag off and 403 for other roles; false/omitted is not
+elevated. Program ownership is not user ownership. The API applies
 Marker ownership-or-visible-Board reads to every role, returns only visible
 `board_ids`, and omits `public`-source rows from student drawers. Invisible
 Board memberships survive assignment PATCHes; never infer removal from absent

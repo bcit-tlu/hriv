@@ -20,8 +20,8 @@ Use this skill for administrator-facing operations and long-running task flows.
 ## Fragile Contracts
 
 - Image/source-image JSON exports write `description` and `instructor_note`
-  (#1925). Import prefers an explicit `description` (including null) and falls
-  back to legacy `note` only when absent; missing instructor notes remain null.
+  (#1925). Import falls back from empty `description` to legacy `note`;
+  images additionally fall back to `origin`. Missing instructor notes stay null.
   New dumps are not readable by older HRIV versions. Resumed pre-split bulk
   jobs also retain a legacy `note` fallback. Cover both formats with
   `test_admin_ops.py` / `test_bulk_import_jobs.py`; see

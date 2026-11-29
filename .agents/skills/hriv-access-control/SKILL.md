@@ -59,8 +59,9 @@ changes.
 - Owners-only Private (`ACCESS_LEVELS_ENABLED`, epic #1975 §5/§7):
   `can_view_collection` returns `is_collection_owner` for
   `visibility='private'` before any role check, so a non-owner's Private
-  collection or Board is 404 for every role — admins included (view-all is
-  the later epic issue) — and program ownership never grants access. The
+  collection or Board is 404 by default for every role. Admins can opt in
+  per request with `admin_access=true` (404 if flag off, 403 for non-admins);
+  false/omitted preserves default behavior. Program ownership never grants access. The
   same flag applies the Marker's owner-or-visible-Board read rule to every
   role, drops `public`-source rows from the student drawer, and keeps
   links to invisible Boards on assignment PATCHes. The gate lives in
