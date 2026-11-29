@@ -172,6 +172,35 @@ def test_can_view_collection_private_is_owners_only_with_flag(monkeypatch) -> No
         assert can_view_collection(_user(role, id=1), orphaned, set(), set()) is False
 
 
+def test_can_view_collection_admin_access_opt_in(monkeypatch) -> None:
+    """Epic #1975 §8 (#1984): with the flag on, ``admin_access=True``
+    admits a non-owner admin to a Private item. Other roles passing it
+    stay denied (the dependency already 403s them — this is the
+    defence-in-depth recheck), and an admin without the opt-in is still
+    treated as a non-owner. With the flag off the gate ignores the
+    parameter and falls through to the legacy rules."""
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    private = _collection("private", owner_ids=[10])
+    assert can_view_collection(
+        _user("admin", id=99), private, set(), set(), admin_access=True
+    ) is True
+    assert can_view_collection(
+        _user("admin", id=99), private, set(), set()
+    ) is False
+    for role in ("instructor", "staff", "student"):
+        assert can_view_collection(
+            _user(role, id=99), private, set(), set(), admin_access=True
+        ) is False
+
+    monkeypatch.setattr(settings, "access_levels_enabled", False)
+    # Flag off: legacy behaviour — admins already see everything.
+    assert can_view_collection(
+        _user("admin", id=99), private, set(), set(), admin_access=True
+    ) is True
+
+
 def test_can_view_collection_private_non_owner_matrix_when_flag_on(monkeypatch) -> None:
     """Flag-on public/restricted rules are unchanged for non-students —
     only ``private`` switches to owners-only."""

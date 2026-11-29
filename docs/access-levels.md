@@ -35,7 +35,7 @@ fields.
 `can_view_collection`/`can_view_board` short-circuit on
 `visibility='private'`: an item is visible to its **user owners** — sole
 or co-owners — and nobody else, for every role. Admins get 404 like any
-non-owner (the admin view-all path is the later epic issue), and
+non-owner unless they pass the explicit opt-in below, and
 _program_ ownership never grants Private access — a program-owned
 Private item is unreachable even for that program's instructors. The
 gate sits inside the shared viewer contexts, so it covers the list,
@@ -43,6 +43,22 @@ detail, graph, owner-facet, Browse-embed, image-membership, orphaned,
 and every write surface uniformly; a non-owner's Private row answers 404
 like a missing one. With the flag off, Private keeps the legacy
 "non-students see all" behaviour below.
+
+**Admin view-all opt-in (`admin_access=true`).** Every collection, Board
+and Marker read/write endpoint accepts an `admin_access` boolean query
+parameter (#1984). It resolves through the `admin_access_opt_in`
+dependency in `backend/app/auth.py`: any caller passing it while
+`ACCESS_LEVELS_ENABLED` is off gets **404** (like any absent feature), a
+non-admin passing it gets **403**, and only an admin with
+`admin_access=true` is admitted to Private items they do not own — on
+that request only. Once the item is visible the usual admin authority
+applies on the write surface (edit, level change, owners, transfer,
+delete). The opt-in is part of the `GET /api/collections` list-ETag
+fingerprint, so an admin's opted-in list never shares a cached response
+with the default one; Board/Marker conditional reads fingerprint the
+raw query string already. `GET /api/boards` also gained the
+collections-style owner facets — `owner_user_id`, `owner_program_id`
+and `orphaned` (admin-only) — in the same change.
 
 Two CHECK constraints hold the model (migration `0051_access_levels`):
 `ck_*_private_not_hidden` — a private item is never `hidden` — and
@@ -189,10 +205,10 @@ with identical scope never share a cached tree.
 (as for Markers), and `GET /api/features` exposes it as
 `access_levels: bool` for the SPA (`useFeatures` →
 `Features.accessLevels`). The flag now covers the curator-to-Private
-collection write rule and the owners-only Private read gate (this
-issue); the epic's remaining issues extend what it covers — the admin
-view-all path among them — enable it in the `latest` overlay, and remove
-it in the closing issue.
+collection write rule, the owners-only Private read gate, and the
+`admin_access` opt-in; the epic's remaining issues extend what it
+covers — enable it in the `latest` overlay, and remove it in the
+closing issue.
 
 ## Where this lives
 
@@ -202,6 +218,7 @@ it in the closing issue.
 | Collection write rules + list filters  | `backend/app/routers/collections.py`                                                                       |
 | Board write rules + list filters       | `backend/app/routers/boards.py`, `backend/app/board_views.py`                                              |
 | View + capability predicates           | `backend/app/authz.py` (`can_view_collection`, `can_view_board`, `can_hide_collection`, `can_hide_board`)  |
+| Admin opt-in dependency                | `backend/app/auth.py` (`admin_access_opt_in`)                                                            |
 | Program/group delete demote            | `backend/app/routers/programs.py`, `backend/app/routers/groups.py` (`demote_emptied_restricted`)           |
 | Tree ETag viewer fragment              | `backend/app/routers/categories.py` (`_viewer_etag_fragment`)                                              |
 | Flag                                   | `backend/app/database.py`, `backend/app/main.py` (`/api/features`), `charts/backend`, `docker-compose.yml` |

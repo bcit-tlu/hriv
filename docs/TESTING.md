@@ -765,12 +765,16 @@ themes. See [password management](password-setup.md#frontend-password-management
 **`ACCESS_LEVELS_ENABLED` changes several rows below uniformly (epic #1975
 §5/§7):** with the flag on, a `visibility='private'` collection or Board is
 visible only to its user owners for _every_ role — admins get **404** like
-any non-owner on reads and writes alike (the admin view-all path is the
-later epic issue; program ownership never grants Private access), and a
+any non-owner on reads and writes alike (program ownership never grants
+Private access), and a
 Marker reachable only through another owner's private Board is likewise
 404 for every non-owner role. `board_ids` on Marker payloads list
 caller-visible Boards only, and a student's image drawer omits
-`public`-source rows. With the flag off the table reads as written.
+`public`-source rows. **Admin opt-in (#1984):** every collection, Board
+and Marker read/write endpoint accepts `?admin_access=true` — under the
+flag it admits an admin to Private items they do not own and lets the
+usual admin write authority apply (403 for non-admins, 404 while the
+flag is off). With the flag off the table reads as written.
 
 | Method | Endpoint                                                                                                  | Auth Required | Minimum Role                                                                                                                                                                                                                                                                                                           |
 | ------ | --------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -795,7 +799,7 @@ caller-visible Boards only, and a student's image drawer omits
 | GET    | /api/images/{id}                                                                                          | Yes           | student                                                                                                                                                                                                                                                                                                                |
 | GET    | /api/images/{id}/source-info                                                                              | Yes           | student (uploaded_by_name is admin/instructor-only)                                                                                                                                                                                                                                                                    |
 | GET    | /api/images/{id}/markers                                                                                  | Yes           | student (image visibility plus source-tagged Markers; 404 when image invisible or `MARKERS_ENABLED=false`)                                                                                                                                                                                                             |
-| GET    | /api/boards                                                                                               | Yes           | student (visible Boards only; q/visibility/hidden/sort/order/paging — `sort=visibility` orders Private, Hidden, Restricted, Public; all Board/Marker reads require `MARKERS_ENABLED=true`)                                                                                                                             |
+| GET    | /api/boards                                                                                               | Yes           | student (visible Boards only; q/visibility/hidden/owner_user_id/owner_program_id/orphaned/sort/order/paging — `sort=visibility` orders Private, Hidden, Restricted, Public; `orphaned=true` is admin-only → 403; all Board/Marker reads require `MARKERS_ENABLED=true`)                                                 |
 | GET    | /api/boards/{id}                                                                                          | Yes           | student (404 when invisible; only visible Markers in Board order)                                                                                                                                                                                                                                                      |
 | GET    | /api/markers                                                                                              | Yes           | student (image + ownership/Board visibility; board/image/favourite/scope filters)                                                                                                                                                                                                                                      |
 | GET    | /api/markers/{id}                                                                                         | Yes           | student (404 when missing, image invisible, or neither owned nor on a visible Board; renewing thumbnail and conditional ETag)                                                                                                                                                                                          |

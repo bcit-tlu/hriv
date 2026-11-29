@@ -60,7 +60,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload, selectinload
 
 from ..access_levels import ACCESS_LEVEL_SORT_ORDER, access_level
-from ..auth import get_current_user, require_role
+from ..auth import admin_access_opt_in, get_current_user, require_role
 from ..authz import (
     can_attach_group_to_collection,
     can_attach_program_to_collection,
@@ -373,6 +373,7 @@ async def list_collections(
     request: Request = None,  # type: ignore[assignment]
     response: Response = None,  # type: ignore[assignment]
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """List collections visible to the caller (server-side filtered).
 
@@ -470,6 +471,7 @@ async def list_collections(
     query_fragment = "|".join(
         [
             str(type),
+            str(admin_access),
             str(mine),
             str(owner_user_id),
             str(owner_program_id),
@@ -525,7 +527,7 @@ async def list_collections(
     stmt = stmt.order_by(Collection.updated_at.desc(), Collection.id.desc())
 
     collections = (await db.execute(stmt)).scalars().unique().all()
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     visible = [c for c in collections if ctx.can_view(c)]
 
     needle = (q or "").strip().casefold()
@@ -691,6 +693,7 @@ async def collections_graph(
     user: Annotated[User, Depends(get_current_user)],
     order: Annotated[int, Query(ge=1, le=3)] = 1,
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Structural graph for the Collections page.
 
@@ -713,7 +716,7 @@ async def collections_graph(
         .unique()
         .all()
     )
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     visible = [c for c in collections if ctx.can_view(c)]
 
     images: list[CollectionGraphImageOut] = []
@@ -745,6 +748,7 @@ async def list_collection_owners(
     user: Annotated[User, Depends(get_current_user)],
     type: str | None = None,
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Distinct owners across the collections the caller may see (#1631).
 
@@ -764,7 +768,7 @@ async def list_collection_owners(
     if type is not None:
         stmt = stmt.where(Collection.type == type)
     collections = (await db.execute(stmt)).scalars().unique().all()
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     seen: set[tuple[int | None, int | None]] = set()
     owners: list[CollectionOwnerOut] = []
     for collection in collections:
@@ -790,8 +794,9 @@ async def get_collection(
     collection_id: int,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     return collection_out(ctx, collection)
 
 
@@ -801,6 +806,7 @@ async def collection_graph(
     user: Annotated[User, Depends(get_current_user)],
     order: Annotated[int, Query(ge=1, le=3)] = 1,
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Graph from one collection's perspective (the dialog view).
 
@@ -813,9 +819,7 @@ async def collection_graph(
     members (this view stays local — uncovered categories are a main-page
     concern).
     """
-    ctx, collection = await get_visible_collection_or_404(
-        db, user, collection_id
-    )
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     hub_images = list({image.id: image for image in ctx.visible_images(collection)}.values())
     hub_image_ids = {image.id for image in hub_images}
     members: dict[int, list[int]] = {
@@ -871,11 +875,13 @@ async def collection_graph(
 
 
 async def get_editable_collection_or_error(
-    db: AsyncSession, user: User, collection_id: int
+    db: AsyncSession, user: User, collection_id: int, admin_access: bool = False
 ) -> tuple[_ViewerContext, Collection]:
     """404 when the caller cannot view the collection, 403 when they can
     view it but may not edit it."""
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(
+        db, user, collection_id, admin_access
+    )
     if not can_edit_collection(user, collection):
         raise HTTPException(
             status_code=403, detail="You may not edit this collection"
@@ -1150,6 +1156,7 @@ async def create_collection(
     body: CollectionCreate,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Create a collection owned by the caller.
 
@@ -1251,7 +1258,7 @@ async def create_collection(
         retained=0,
         existing_ids=set(),
     )
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     progs: list[Program] = []
     grps: list[Group] = []
     if visibility == "restricted":
@@ -1381,6 +1388,7 @@ async def bulk_update_collections(
     body: CollectionBulkUpdate,
     user: Annotated[User, Depends(require_role("admin", "instructor"))],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Bulk-update curatorial fields for multiple collections (#1578).
 
@@ -1403,7 +1411,7 @@ async def bulk_update_collections(
     write, and a no-op edit advances nothing.
     """
     collections = await _select_collections_or_404(db, body.collection_ids)
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     for c in collections:
         if not ctx.can_view(c):
             # Same 404 gate as the single-row writes and the bulk DELETE:
@@ -1503,6 +1511,7 @@ async def bulk_delete_collections(
     body: CollectionBulkDelete,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Bulk-delete collections (#1578).
 
@@ -1514,7 +1523,7 @@ async def bulk_delete_collections(
     read and the row lock is a 409 rather than a missed scope bump.
     """
     collections = await _select_collections_or_404(db, body.collection_ids)
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     for c in collections:
         if not ctx.can_view(c):
             raise HTTPException(404, "One or more collections not found")
@@ -1549,6 +1558,7 @@ async def update_collection(
     body: CollectionUpdate,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Update name / description / visibility / scope. ``type`` is immutable.
 
@@ -1563,7 +1573,7 @@ async def update_collection(
     non-empty scope for a non-restricted collection is 422. Newly attached
     programs/groups re-check attach authority (403).
     """
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     fields = body.model_dump(exclude_unset=True)
     scope_touched = (
         body.visibility is not None
@@ -1734,8 +1744,9 @@ async def delete_collection(
     collection_id: int,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     if not can_delete_collection(user, collection):
         raise HTTPException(
             status_code=403, detail="You may not delete this collection"
@@ -1761,6 +1772,7 @@ async def replace_collection_images(
     body: CollectionImagesUpdate,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Replace the ordered image list (add / remove / reorder in one call).
 
@@ -1768,7 +1780,7 @@ async def replace_collection_images(
     and naming one is 422); they are retained after the submitted list rather
     than dropped, and still count toward the synchronized cap.
     """
-    ctx, collection = await get_editable_collection_or_error(db, user, collection_id)
+    ctx, collection = await get_editable_collection_or_error(db, user, collection_id, admin_access)
     unseen = _unseen_links(ctx, collection)
     existing_ids = {link.image_id for link in collection.image_links}
     _enforce_student_sequence_cap(
@@ -1825,10 +1837,11 @@ async def replace_collection_viewport(
     body: CollectionViewportUpdate,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Replace ``viewport_state`` wholesale — the stored JSONB is overwritten,
     never merged key-by-key."""
-    ctx, collection = await get_editable_collection_or_error(db, user, collection_id)
+    ctx, collection = await get_editable_collection_or_error(db, user, collection_id, admin_access)
     by_id = {link.id: link for link in collection.image_links} if body.slot_viewports else {}
     for slot_id in body.slot_viewports or {}:
         if slot_id not in by_id or not ctx.can_view_image(by_id[slot_id].image):
@@ -1867,6 +1880,7 @@ async def move_collection(
     body: CollectionMove,
     user: Annotated[User, Depends(require_role("admin", "instructor"))],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """File the collection into a category; ``category_id=null`` unfiles it
     and removes its tile from Browse.
@@ -1887,7 +1901,7 @@ async def move_collection(
     the list ETag covers, so the browse bump is not skipped (#1619).
     """
     collection = await db.get(Collection, collection_id)
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     if collection is None or not ctx.can_view(collection):
         # Curatorial filing is global, but the visibility gate precedes it
         # (epic #1975 §5): with ACCESS_LEVELS_ENABLED a non-owner's Private
@@ -1960,6 +1974,7 @@ async def replace_collection_owners(
     body: CollectionOwnersUpdate,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Replace the user-owner set wholesale (add/remove co-owners).
 
@@ -1969,7 +1984,7 @@ async def replace_collection_owners(
     program owns the collection (would orphan). ``version`` advances under
     the same optimistic-concurrency rule as PATCH.
     """
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     if not can_transfer_collection(user, collection):
         raise HTTPException(
             status_code=403, detail="You may not manage this collection's owners"
@@ -2005,6 +2020,7 @@ async def transfer_collection(
     body: CollectionTransfer,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Reassign *program* ownership; user ownership moved to ``PUT /owners``.
 
@@ -2020,7 +2036,7 @@ async def transfer_collection(
     orphaned collections are admin-only). ``version`` advances under the
     same optimistic-concurrency rule as PATCH.
     """
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     if not can_transfer_collection(user, collection):
         raise HTTPException(
             status_code=403, detail="You may not transfer this collection"

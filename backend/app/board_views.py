@@ -34,20 +34,30 @@ from .visibility import get_student_excluded_category_ids
 
 
 class BoardViewerContext:
-    def __init__(self, user: User, excluded_category_ids: set[int] | None) -> None:
+    def __init__(
+        self,
+        user: User,
+        excluded_category_ids: set[int] | None,
+        admin_access: bool = False,
+    ) -> None:
         self.user = user
         self.program_ids = {p.id for p in user.programs}
         self.group_ids = {g.id for g in user.groups}
         self.excluded_category_ids = excluded_category_ids
+        # The explicit admin view-all opt-in (#1984): admits Private items
+        # on this request only — already role/flag-authorized upstream.
+        self.admin_access = admin_access
 
     @classmethod
-    async def build(cls, db: AsyncSession, user: User) -> "BoardViewerContext":
+    async def build(
+        cls, db: AsyncSession, user: User, admin_access: bool = False
+    ) -> "BoardViewerContext":
         excluded = None
         if user.role == "student":
             excluded = await get_student_excluded_category_ids(
                 db, {p.id for p in user.programs}, {g.id for g in user.groups},
             )
-        return cls(user, excluded)
+        return cls(user, excluded, admin_access)
 
     def can_view_board(self, board: Board) -> bool:
         # A hidden Board drops out for students who do not own it —
@@ -59,7 +69,9 @@ class BoardViewerContext:
             and not is_board_owner(self.user, board)
         ):
             return False
-        return can_view_board(self.user, board, self.program_ids, self.group_ids)
+        return can_view_board(
+            self.user, board, self.program_ids, self.group_ids, self.admin_access
+        )
 
     def can_view_image(self, image: Image) -> bool:
         if self.excluded_category_ids is None:
