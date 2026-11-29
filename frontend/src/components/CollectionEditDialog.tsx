@@ -349,7 +349,8 @@ export default function CollectionEditDialog({
       visibility,
       programIds: restricted ? Array.from(selectedProgramIds) : [],
       groupIds: restricted ? Array.from(selectedGroupIds) : [],
-      categoryId,
+      // Private creates are unfiled (epic #1975 §5) — never send a category.
+      categoryId: visibility === 'private' && !isEdit ? null : categoryId,
       hidden,
     }
     setSaving(true)
@@ -553,8 +554,10 @@ export default function CollectionEditDialog({
 
         {/* Category filing renders below Type (#1567) and only for roles the
             move endpoint allows (#1566). The picker's inline add/rename/hide
-            affordances match the shared move dialog's. */}
-        {canFile && (
+            affordances match the shared move dialog's. Private collections
+            stay unfiled (epic #1975 §5), so a create in Private mode hides
+            the picker entirely — a picked category would 422 the create. */}
+        {canFile && !(visibility === 'private' && !isEdit) && (
           <Box sx={{ mt: 2 }}>
             <CategoryPickerSelect
               categories={categories}

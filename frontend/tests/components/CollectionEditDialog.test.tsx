@@ -129,6 +129,24 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
     })
 
+    it('keeps a Private create unfiled — no picker, null categoryId (#1981)', async () => {
+      const user = userEvent.setup()
+      const { onSave } = renderDialog({
+        accessLevelsEnabled: true,
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+      // Picking a category first, then switching to Private, must not let a
+      // filing slip through — the API would reject private_collection_filed.
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      await user.click(screen.getByRole('option', { name: /^Histology/ }))
+      await user.click(screen.getByRole('radio', { name: /^Private/ }))
+      expect(screen.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
+      await user.type(screen.getByLabelText('Collection name'), 'Mine only')
+      await user.click(screen.getByRole('button', { name: 'Create' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+      expect(onSave.mock.calls[0][0]).toMatchObject({ visibility: 'private', categoryId: null })
+    })
+
     it('seeds the type radio from defaultType (#1554 type pages)', () => {
       renderDialog({ defaultType: 'synchronized' })
       expect(screen.getByRole('radio', { name: /Synchronized/ })).toBeChecked()

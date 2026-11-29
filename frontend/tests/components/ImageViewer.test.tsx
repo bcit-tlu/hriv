@@ -142,6 +142,7 @@ const apiMocks = vi.hoisted(() => ({
   getCount: vi.fn(),
   cancelCount: vi.fn(),
   deleteMarker: vi.fn(),
+  fetchMarker: vi.fn(),
 }))
 
 vi.mock('../../src/observability', () => observabilityMocks)
@@ -158,6 +159,7 @@ vi.mock('../../src/api', async (importOriginal) => {
     getCount: apiMocks.getCount,
     cancelCount: apiMocks.cancelCount,
     deleteMarker: apiMocks.deleteMarker,
+    fetchMarker: apiMocks.fetchMarker,
   }
 })
 
@@ -471,6 +473,7 @@ beforeEach(() => {
   apiMocks.fetchImageMarkers.mockReset().mockResolvedValue([])
   apiMocks.fetchBoards.mockReset().mockResolvedValue([BOARD_FIXTURE])
   apiMocks.deleteMarker.mockReset().mockResolvedValue(undefined)
+  apiMocks.fetchMarker.mockReset()
 })
 
 afterEach(() => {
@@ -657,6 +660,47 @@ describe('Marker viewer tool', () => {
       )
     },
   )
+  it('resolves a focused marker missing from the drawer list via fetchMarker (#1981)', async () => {
+    // A marker whose only Board is Hidden contributes no source, so the
+    // image-markers endpoint drops it; the explicit focus must still work.
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    apiMocks.fetchMarker.mockResolvedValue({
+      ...MARKER_FIXTURE,
+      id: 9,
+      image_id: 42,
+      title: 'Hidden board pick',
+      source: null,
+      board_ids: [4],
+      permissions: { can_edit: false, can_delete: false },
+    })
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer
+          tileSources="/test.dzi"
+          imageId={42}
+          markersEnabled
+          viewerPanel={false}
+          markerFocus={{ id: 9, imageId: 42 }}
+        />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    await waitFor(() => expect(apiMocks.fetchMarker).toHaveBeenCalledWith(9))
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="9"] button')).not.toBeNull(),
+    )
+    expect(viewer().viewport.panTo).toHaveBeenCalled()
+    // The info card opens even though the marker never entered the drawer list.
+    expect(
+      await within(viewer().container).findByRole('heading', { name: 'Hidden board pick' }),
+    ).toBeInTheDocument()
+    // And the drawer still lists only the sourced marker.
+    fireEvent.click(await within(viewer().container).findByRole('button', { name: 'Markers (1)' }))
+    const list = within(await screen.findByRole('complementary'))
+    expect(
+      list.queryByRole('button', { name: 'View Marker: Hidden board pick' }),
+    ).not.toBeInTheDocument()
+  })
   it('selects and reveals a focused marker without re-centring when navigate=false', async () => {
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
     const rendered = render(
