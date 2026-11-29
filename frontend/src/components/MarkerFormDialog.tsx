@@ -34,6 +34,7 @@ import Room from '@mui/icons-material/Room'
 import * as api from '../api'
 import { apiGroupToGroup } from '../groupUtils'
 import { BoardFields } from './BoardEditDialog'
+import AccessCue from './AccessCue'
 import BoardCover from './BoardCover'
 import type {
   ApiBoard,
@@ -219,6 +220,10 @@ function BoardPicker({
                 slotProps={{ primary: { noWrap: true } }}
                 sx={{ minWidth: 0 }}
               />
+              {/* Compact access cue (#1979): the icon variant keeps the
+                  dense row single-line; Boards have no `hidden` field yet,
+                  so the level derives from `visibility` alone. */}
+              <AccessCue variant="icon" visibility={board.visibility} iconSize={16} />
               {selected ? (
                 <CheckCircle color="primary" fontSize="small" />
               ) : (

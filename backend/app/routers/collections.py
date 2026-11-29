@@ -184,6 +184,7 @@ _LIST_SORT_KEYS = frozenset({
     "name",
     "type",
     "visibility",
+    "access_level",
     "description",
     "category",
     "image_count",
@@ -238,6 +239,17 @@ def _category_hidden(
     return False
 
 
+def _access_level(collection: Collection) -> str:
+    """Derived access level — mirrors the frontend ``deriveAccessLevel``
+    (#1975, #1979): a private row is never "hidden", otherwise the
+    ``hidden`` flag wins, otherwise the stored visibility."""
+    if collection.visibility == "private":
+        return "private"
+    if collection.hidden:
+        return "hidden"
+    return collection.visibility
+
+
 def _list_sort_key(
     collection: Collection,
     sort: str,
@@ -251,6 +263,11 @@ def _list_sort_key(
         return collection.type
     if sort == "visibility":
         return collection.visibility
+    if sort == "access_level":
+        # The Scope column displays the derived level, so it sorts by it —
+        # a hidden restricted and a hidden public row sort adjacently
+        # instead of straddling the visible restricted rows (#1979).
+        return _access_level(collection)
     if sort == "description":
         return (collection.description or "").casefold()
     if sort == "owner":
@@ -379,6 +396,9 @@ async def list_collections(
       or a co-owner is a student (the marker the UI badges); ``false``
       keeps the rest.
     * ``sort`` — one of ``id``, ``name``, ``type``, ``visibility``,
+      ``access_level`` (the derived cue level — ``private`` wins over
+      ``hidden``, which wins over the stored ``visibility`` — so it
+      matches what the Scope cue displays),
       ``description``, ``category`` (``›``-joined label path, unfiled sorts
       as "Unfiled"), ``image_count`` (caller-visible members), ``owner``,
       ``hidden`` (collection flag or a hidden ancestor category),

@@ -559,7 +559,17 @@ Frontend telemetry preserves `boards` in both page and from-page dimensions.
 The overview has one short, horizontally scrolling row of outlined, rounded Board chips,
 starting with **New Board**. Owned Boards share that row, with a flush-left square
 Board cover (or a renewing member thumbnail, then the themed placeholder), a
-single-line name and the shared scope pill below it, on a taller tile. The
+single-line name and the shared access cue below it, on a taller tile. The cue is the
+unified `AccessCue` (#1979): a grey lock chip for Private, nothing for
+Public — no chip means the item has no restriction of its own, the same
+rule category tiles follow — and nothing for Restricted when program/group
+chips carry the scope (an unscoped restricted Board keeps the fallback
+cue). Boards have no `hidden` field yet, so the level derives from
+`visibility` alone until the backend adds it. Students see the cue only on
+Boards they own (a user owner-row). The same compact cue — the icon variant
+with a tooltip and an accessible name — marks the Board rows of the Marker
+form's **Save to** picker.
+The
 **My Boards** heading shares Collections' unpadded flex header.
 Admins, instructors and staff have an outlined **All Boards** button at its
 right, above the Board row; students never see All Boards.
@@ -575,8 +585,8 @@ Each card shows the
 image's parent category below its title (`category_name`, null if unfiled).
 The heading uses the same h5/h1 typography as Collections. Marker cards are 234px
 wide (20% wider than the previous 195px), with proportionally scaled 96px covers,
-including inside Board dialogs. Marker cards no longer carry scope pills — the
-shared scope-pill component lives on the Board tiles instead, leaving Marker
+including inside Board dialogs. Marker cards carry no access cue — the
+shared `AccessCue` component lives on the Board tiles instead, leaving Marker
 tiles correspondingly shorter.
 The pin replaces the collection icon; category replaces the image count, with
 Uncategorized as the fallback. Top-right actions are Favourite (Star/StarBorder,
@@ -597,7 +607,7 @@ and **Instructor Boards** narrows to program-owned Boards or Boards owned by
 admin/instructor users. Chips toggle independently and combine; with none
 active the complete list shows, and a filter that excludes everything reports
 “No matching Boards.” while an empty list reports “No Boards available.”. The dialog renders clickable
-tiles with title, the shared scope pill and the Collections-style **Managed by** owner
+tiles with title, the shared access cue and the Collections-style **Managed by** owner
 line (program names, co-owner names, or No owner), using the existing API owner data.
 Selecting a tile closes the list and opens the existing
 Board dialog; overview filters do not narrow this discovery list. Program-owned
@@ -614,7 +624,7 @@ chips and a Clear filters action. Select sits at the right of the collage toolba
 Opening a Board shows all authorized members, independent of overview filters,
 in a large dialog, full-screen on mobile. Its fixed heading keeps the title,
 editable-only pencil, count and Select visible while members scroll. The exact
-Collections scope pill sits beside the Managed by owner line; its transfer icon
+Collections access cue sits beside the Managed by owner line; its transfer icon
 opens owner management for users with `can_transfer`. An outlined Create Sequence
 Collection button sits immediately left of Close, disabled for an empty Board.
 There is no Board overflow menu. Delete Board is at the bottom of Edit Board, like
