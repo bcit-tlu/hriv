@@ -405,9 +405,10 @@ async def test_admin_access_opt_in_boards(world, monkeypatch):
     )
     drawer_titles = by_title(drawer)
     assert "private" in drawer_titles
-    # A marker kept only on a curator-hidden Board still contributes no
-    # drawer source — the opt-in admits Private Boards, not Hidden ones.
+    # A marker kept only on a curator-hidden or Restricted Board still
+    # contributes no drawer source — the opt-in admits Private Boards only.
     assert "hidden_only" not in drawer_titles
+    assert "restricted" not in drawer_titles
     assert "private" not in by_title(
         await world.client.get(f"/api/images/{world.images['visible']}/markers")
     )
