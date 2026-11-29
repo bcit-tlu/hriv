@@ -220,7 +220,7 @@ closing issue.
 | Collection write rules + list filters  | `backend/app/routers/collections.py`                                                                       |
 | Board write rules + list filters       | `backend/app/routers/boards.py`, `backend/app/board_views.py`                                              |
 | View + capability predicates           | `backend/app/authz.py` (`can_view_collection`, `can_view_board`, `can_hide_collection`, `can_hide_board`)  |
-| Admin opt-in dependency                | `backend/app/auth.py` (`admin_access_opt_in`)                                                            |
+| Admin opt-in dependency                | `backend/app/auth.py` (`admin_access_opt_in`)                                                              |
 | Program/group delete demote            | `backend/app/routers/programs.py`, `backend/app/routers/groups.py` (`demote_emptied_restricted`)           |
 | Tree ETag viewer fragment              | `backend/app/routers/categories.py` (`_viewer_etag_fragment`)                                              |
 | Flag                                   | `backend/app/database.py`, `backend/app/main.py` (`/api/features`), `charts/backend`, `docker-compose.yml` |
