@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from .database import settings
+
 
 ADMIN_PROGRAM_NAME = "Admin"
 
@@ -158,7 +160,16 @@ def can_view_collection(
     dimension is unrestricted on that dimension — but a ``restricted``
     collection whose scope is empty on *both* dimensions admits no
     student; epic #1975 §6). ``private`` collections are owner-only.
+
+    Owners-only Private (epic #1975 §5, behind ``ACCESS_LEVELS_ENABLED``):
+    with the flag on, a ``private`` item is visible to its user owners —
+    sole or co-owners — for *every* role, admins included; the admin
+    view-all path is a separate later epic issue. Program ownership never
+    grants Private access (epic decision 2). With the flag off the gate
+    is identical to the legacy rules below.
     """
+    if settings.access_levels_enabled and collection.visibility == "private":
+        return is_collection_owner(user, collection)
     if user.role in ("admin", "instructor", "staff"):
         return True
     if is_collection_owner(user, collection):

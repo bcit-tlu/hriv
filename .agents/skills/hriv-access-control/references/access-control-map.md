@@ -71,6 +71,25 @@ Item-level access is two stored fields — `visibility`
   (`demote_emptied_restricted` in `access_levels.py`); the read predicates
   backstop empty-scope Restricted as no-student.
 
+Read rules (the same `can_view_collection`/`can_view_board` predicates in
+`authz.py`, reached through `_ViewerContext` and `BoardViewerContext`):
+
+- Flag off: admin/instructor/staff see every item; students see owned,
+  public, and dual-gated restricted items.
+- Flag on (`ACCESS_LEVELS_ENABLED`): `visibility='private'` short-circuits
+  to `is_collection_owner` for **every role** — a non-owner gets 404 like a
+  missing row, admins included (view-all is the later epic issue), and
+  `owner_program_id` never grants Private access. Every surface —
+  list/detail/graphs/owner facet/Browse embed/image membership/
+  `orphaned=true`/writes — already routes through the contexts, so no
+  per-endpoint filters are needed or allowed.
+- Markers: flag on applies "image visible AND (owner OR ≥1 caller-visible
+  Board)" to every role (`BoardViewerContext.can_view_marker`);
+  `board_ids` lists caller-visible Boards only; the student drawer omits
+  `public`-source rows; assignment PATCHes retain links to invisible
+  Boards (they count toward the ≥1-Board rule; naming an invisible Board
+  is 404).
+
 ## Backend And Frontend Enforcement
 
 - `require_role(*allowed_roles)` in `backend/app/auth.py` returns FastAPI
