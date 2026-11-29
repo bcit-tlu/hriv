@@ -380,7 +380,7 @@ below answers `404` while `COLLECTIONS_ENABLED` is off, or for a student while
 
 | Method | Endpoint                         | Min role                                                             | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------ | -------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/collections`               | student                                                              | Visible collections as `CollectionSummaryOut[]`. Query: `type`, `mine`, `owner_user_id`, `owner_program_id`, `orphaned` (**admin only**, others **403**), `uncategorized=true` (unfiled queue, not on Browse), plus search/sort/paging (#1631): `q` (case-insensitive substring over name, description and owner label; `%`/`_` literal), `visibility` (repeatable; private/public/restricted, else **422**), `category_id` (repeatable, ancestor-aware — matches descendants, unfiled never matches), `student_curated` (`true` = only student-curated rows — the badge marker; `false` = every other curator kind), `sort` (`id`/`name`/`type`/`visibility`/`description`/`category`/`image_count`/`owner`/`hidden`/`created_at`/`updated_at`, else **422**), `direction` (`asc`/`desc`, else **422**; default `desc` for `id`/`image_count`/`created_at`/`updated_at`, `asc` otherwise; ties break on `id` in the same direction), `page`/`page_size` (**422** for `page` without `page_size`, or combined with `limit`; `page_size` alone = page 1; `X-Total-Count` header = filtered pre-slice count). Default order `updated_at` desc. |
+| GET    | `/api/collections`               | student                                                              | Visible collections as `CollectionSummaryOut[]`. Query: `type`, `mine`, `owner_user_id`, `owner_program_id`, `orphaned` (**admin only**, others **403**), `uncategorized=true` (unfiled queue, not on Browse), plus search/sort/paging (#1631): `q` (case-insensitive substring over name, description and owner label; `%`/`_` literal), `visibility` (repeatable; private/public/restricted, else **422**), `category_id` (repeatable, ancestor-aware — matches descendants, unfiled never matches), `student_curated` (`true` = only student-curated rows — the badge marker; `false` = every other curator kind), `sort` (`id`/`name`/`type`/`visibility`/`access_level` (the derived cue level — `private` wins over `hidden`, which wins over stored `visibility`; the Scope column sorts by it, #1979)/`description`/`category`/`image_count`/`owner`/`hidden`/`created_at`/`updated_at`, else **422**), `direction` (`asc`/`desc`, else **422**; default `desc` for `id`/`image_count`/`created_at`/`updated_at`, `asc` otherwise; ties break on `id` in the same direction), `page`/`page_size` (**422** for `page` without `page_size`, or combined with `limit`; `page_size` alone = page 1; `X-Total-Count` header = filtered pre-slice count). Default order `updated_at` desc. |
 | GET    | `/api/collections/owners`        | student                                                              | Distinct owners (user owners + owning programs, `CollectionOwnerOut[]`) across the caller-visible collections — backs the Owner facet now that the list is paged (#1631). Optional `type` query (**422** on unknown type). Sorted by (name, kind, id).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | GET    | `/api/collections/{id}`          | student                                                              | `CollectionOut` (summary + ordered `images: ImageOut[]`, `program_ids`, `group_ids`, `viewport_state`). **404** when missing _or_ not visible (no existence leak).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | GET    | `/api/collections/graph`         | student                                                              | Graph hub view (#1628). Query `order` = 1, 2 or 3 (default 1, other values **422**). `collections` = the same visibility-filtered set an unfiltered `GET /api/collections` returns, same ordering; `image_count` is visible-members-only. `order≥2` adds `images`: each caller-visible member image once, `collection_ids` listing every _visible_ collection containing it plus `category_id` (edges implied). `order=3` adds `categories`: every caller-visible category with ≥1 visible image (#1633)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -723,13 +723,16 @@ followed by `PUT …/owners` or `POST …/transfer`.
 `saveCollectionViewport`, `collectionConflictCurrent`), `types.ts`
 (`Collection`, `CollectionSummary`, `CollectionType`, `CollectionVisibility`,
 `CollectionOwner`, `CollectionPermissions`),
-`collectionUtils.ts` (mapping,
+`accessLevel.ts` (the unified `AccessLevel` model + `deriveAccessLevel`,
+#1979), `collectionUtils.ts` (mapping,
 labels, `canUseRestrictedVisibility`, `parseCollectionIdParam`),
 `useCollectionsData.ts` (list/detail state + mutations),
 `useCollectionsViewPreference.ts` (persisted order/shared-only — the view
 itself is intentionally not persisted; the page always loads on Cards),
 `components/CollectionsPage.tsx`, `CollectionCard.tsx`,
 `CollectionsTable.tsx`, `CollectionEditDialog.tsx`,
+`components/AccessCue.tsx` (the shared access cue on tiles, table rows and
+the detail header, #1979),
 `collectionsGraph/` (`buildModel.ts`, `simulation.ts`, `renderer.ts`,
 `CollectionsGraph.tsx` — the Graph view, #1629),
 plus `navigation.ts`, `AppShell.tsx`,
@@ -783,8 +786,8 @@ Invalid stored values fall back to defaults:
   FilterBar's **Choose columns** button (table view only) opens
   `ColumnVisibilityDialog` with per-user persisted visibility and drag
   order (`useTableColumnPreferences`, `tableKey: 'collections'`). Columns:
-  Cover, ID, Name, Type, Scope (the `CollectionVisibilityChip` — the
-  student-curated badge trails the pill on `student_curated` rows,
+  Cover, ID, Name, Type, Scope (the compact `AccessCue` icon — the
+  student-curated badge trails the cue on `student_curated` rows,
   matching the tile's scope cluster), Description
   (truncated at 280px, full text on hover), Category, Images, Owner,
   Programs, Groups (restricted-scope names), Created, Updated; default
@@ -792,7 +795,8 @@ Invalid stored values fall back to defaults:
 updated`.
   Every column except Cover, Programs and Groups sorts
   server-side
-  (`COLLECTION_SORT_API_KEYS`: `scope`→`visibility`, `images`→`image_count`,
+  (`COLLECTION_SORT_API_KEYS`: `scope`→`access_level` — the derived cue
+  level the column displays, #1979 — `images`→`image_count`,
   `visibility`→`hidden`, `created`→`created_at`, `updated`→`updated_at`,
   the rest identity); ID/Images/Created/Updated open descending.
 - **Graph** — `src/collectionsGraph/` (`buildModel.ts`, `simulation.ts`,
@@ -942,16 +946,21 @@ shows the
 cover (`RenewingThumbnail` with a collection-scoped renewer that refreshes the
 token via `GET /api/collections/{id}`; a renewed cover that loads and later
 expires again is renewed once more, while a cover that never loads is renewed
-only once), name, image count, and a visibility chip that
-reuses the category restriction palette. Tiles render no owner reference at
+only once), name, image count, and the shared `AccessCue` — the unified
+access cue (#1979, derived in `src/accessLevel.ts`): a grey lock chip for
+Private, a grey eye-off chip for Hidden, nothing for Public (no chip means
+no restriction of its own — the category rule), and nothing for Restricted
+when program/group chips render beside it (an unscoped restricted tile
+keeps the fallback cue). Tiles render no owner reference at
 all (#1567) — neither program nor user names appear on the card — and the
 collection type shows as a bare icon left of the title, the same spot the
 category tile's folder glyph occupies (`titleAccess` names it for screen
 readers). A student-curated collection (`student_curated` on the summary)
 additionally rides the scope cluster with the shared marble-disc
-`StudentCollectionBadge` (`#5B7A8A`) — right of the visibility pill, or
+`StudentCollectionBadge` (`#5B7A8A`) — right of the access cue (alone on
+the cluster row for a public tile), or
 left of the top-most program/group chip when a restricted collection's
-own scope chips replace the pill (`minimal` tiles never render it — the
+own scope chips replace the cue (`minimal` tiles never render it — the
 drawer's title-only look). The badge sits inside the card's click target, so it
 never swallows the open click; it carries only a tooltip, still no owner
 name on the card. **Move** stays in the
@@ -1096,22 +1105,23 @@ breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
 `canEdit` or filing rights (`canFile`), and the owners affordance is the
 transfer-horizontal (`SwapHoriz`) icon beside the
 "Managed by …" line (`canTransfer`) — a student-curated collection rides
-the pill row with the marble-disc badge: right of the visibility pill, or
-in the pill's slot between the type chip and the owner line when a
-restricted collection's scope chips suppress the pill. Filing moved into the edit dialog's
+the pill row with the marble-disc badge: right of the access cue, or
+in the cue's slot between the type chip and the owner line when a
+restricted collection's scope chips suppress the cue. Filing moved into the edit dialog's
 **Category** picker —
 the header carries no **Move** button (#1566). Below the top row, the **type
 pill** — the shared `CollectionTypeChip` with the type's icon
-(Synchronized / Sequence, #1567) — and the **visibility chip**
-(Public/Private — restricted renders no pill when program/group scope
-chips carry the restriction; an unscoped restricted collection still
-gets the pill so it is never label-less; #1567) sit to the
+(Synchronized / Sequence, #1567) — and the **access cue** (`AccessCue`,
+#1979: a grey lock chip for Private, a grey eye-off chip for Hidden —
+restricted renders no cue when program/group scope chips carry the
+restriction, an unscoped restricted collection still gets the fallback
+cue, and public renders no cue at all) sit to the
 left of the owner line; the description renders below the pills,
 left-aligned (#1567) — for `synchronized` collections the viewer's
 **Restore/Set as default view** controls sit beside the description on the
 same wrapping row via a portal into the header (#1683). Hidden state shows
-through greyscale alone — no
-`Hidden` chip — and the same desaturation (chips, pills, action buttons,
+through greyscale plus the grey eye-off cue — and the same desaturation
+(chips, pills, action buttons,
 sequence filmstrip) applies when the collection sits under a hidden
 category. No Delete (#1554).
 `sequence` collections mount the sequence viewer (#1416, below) and
@@ -1157,9 +1167,10 @@ Browse, hidden-subtree rows get the eye icon). Columns (#1567): Cover
 (`RenewingThumbnail`), ID, Name (with a `VisibilityOff` marker on
 curatorially hidden rows, #1559), Type (the shared `CollectionTypeChip`
 pill), Scope
-(`CollectionVisibilityChip` — a Public/Private pill; restricted shows no
-pill when scope chips render, but an unscoped restricted collection keeps
-the Restricted label, #1567), Owners
+(the compact `AccessCue` icon variant, #1979 — a lock icon for Private, an
+eye-off icon for Hidden, nothing for Public, and the fallback Restricted
+icon only when no scope chips carry the restriction; students see the cue
+only on collections they own), Owners
 (`describeCollectionOwners`), image count, Programs and Groups (own scope
 solid plus the filed category's scope at inherited opacity), Category,
 **Visibility** (a per-row show/hide `Switch` gated on `permissions.canHide`,
@@ -1859,10 +1870,10 @@ the shared group-chip palette.
   is a real tab navigating via `onTabChange`; drawer Collections items),
   `CollectionsPage.test.tsx` (`Home`/category
   breadcrumb navigation, name + `(N images)` count as the breadcrumb's
-  trailing item, actions share the breadcrumb row, type/visibility pills
+  trailing item, actions share the breadcrumb row, type chip + access cue
   above the description, Manage Images button wiring for editable detail,
   Hidden
-  chip + Hide/Show link on
+  cue + Hide/Show link on
   `canHide`, `onToggleHidden` call + error surface),
   `CollectionManageDialog.test.tsx` (member grid, drag reorder, no-target
   drop no-op, add/remove callbacks, selection-mode bulk removal),

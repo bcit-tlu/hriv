@@ -364,7 +364,7 @@ returned by the API (UX only — the backend re-checks).
   `GET /api/collections?type=` resolves, **Then** a fixed-width flex-wrap card grid
   (300px tiles, matching the Browse tile grid) renders one
   `CollectionCard` per summary of that type (cover, name, image count, owners,
-  visibility chip); an empty result shows the empty state (whose
+  access cue); an empty result shows the empty state (whose
   **Create a collection** link opens the create dialog when no filters are
   active) and a failed request shows a plain error `Alert` with no action.
 - **Given** the user switches to a type not yet cached, **When** its list
@@ -492,21 +492,36 @@ returned by the API (UX only — the backend re-checks).
   **Owners** action appears in its card overlay, a pencil beside the detail
   header's owner name, and its manage-table row; **Given**
   it is false, **Then** none of the affordances render.
+- **Access cue (#1979).** The shared `AccessCue` component renders the
+  access level on every collection and Board tile, list row and detail
+  header, extending the category "no chip" rule: a **Private** item shows a
+  grey lock cue, a **Hidden** item a grey eye-off cue, a **Restricted**
+  item shows no cue of its own when program/group chips render beside it
+  (an unscoped restricted row keeps the fallback cue), and a **Public**
+  item shows no cue at all — no chip means the item has no restriction of
+  its own. Dense rows (the table's Scope cell, the Marker-form Board
+  picker rows) use the compact icon variant with a tooltip and an
+  accessible name; tiles keep their own hidden treatment (greyscale + the
+  eye-off marker by the name) so a tile suppresses the cue only when the
+  derived level is Hidden itself — a hidden private tile still shows the
+  lock (private ranks over hidden), matching table and detail.
+  Students see cues only on items they own (a user owner-row).
 - **Given** a collection created or co-owned by a student
   (`student_curated` in the API payload), **Then** the marble-disc badge
   (`#5B7A8A`, `StudentCollectionBadge`) rides its scope cluster wherever
-  scope chips render — right of the Public/Private pill on collection
-  tiles (or left of the top-most program/group chip when a restricted
-  collection's scope chips replace the pill), at the end of the table's
-  Scope cell, and right of the detail header's visibility pill (the pill
+  scope chips render — right of the access cue on collection tiles (or
+  left of the top-most program/group chip when a restricted
+  collection's scope chips replace the cue — on a public tile it mounts
+  the cluster row alone), at the end of the table's
+  Scope cell, and right of the detail header's access cue (the cue
   slot between the type chip and the owner line when a restricted
-  collection's scope chips suppress the pill) — so student-curated work
+  collection's scope chips suppress the cue) — so student-curated work
   reads at a glance without naming the owner. `minimal` tiles (the My
   Collections drawer) drop every metadata row, so they never render it.
 - **Given** any user opens the Collections tab's **Table** view, **Then** a
   table of every API-visible collection renders (cover, ID, name, type,
-  scope pill — the student-curated badge trails it on `student_curated`
-  rows — description, category breadcrumb, image count, owner with a
+  compact access cue — the student-curated badge trails it on
+  `student_curated` rows — description, category breadcrumb, image count, owner with a
   "You" chip, programs, groups, visibility switch,
   created, updated, actions) filtered by the shared filter bar, with
   sortable columns,
@@ -582,7 +597,9 @@ returned by the API (UX only — the backend re-checks).
   below the pills, left-aligned. **Edit** is a pencil on the final
   breadcrumb item, like Edit Category — there is no right-side Edit button
   (#1567). Hidden state shows through greyscale
-  alone — no `Hidden` chip (#1567).
+  plus the **Hidden** access cue — the header is a detail surface, so the
+  grey eye-off cue renders there even though a tile would rely on its
+  eye-off name marker alone (#1979).
 - **Given** a collection detail is open (#1559, #1564), **Then** the header
   mirrors the image view's top container — no `<h1>` title; the
   `MuiBreadcrumbs` of its filed location (Home icon + category ancestors +
@@ -1450,7 +1467,7 @@ selection MouseTracker ignores their presses.
   dark, the Marker blue), a flush-left square cover/placeholder, a larger
   single-line h6 name in the Image-tile title colour that truncates with an
   ellipsis, and a metadata row showing the Marker count left-aligned with
-  the shared scope pill right-aligned; the row hugs the marker grid closely
+  the shared access cue right-aligned; the row hugs the marker grid closely
   below.
   Editable chips reorder by surface drag without grip icons; clicking still opens a Board. Read-only
   owned/program Boards are discoverable through the All Boards dialog's Public & Shared
@@ -1467,7 +1484,7 @@ selection MouseTracker ignores their presses.
   Chips toggle independently and combine; no active chip restores the full
   list, a filter that excludes everything reports “No matching Boards.”, and an
   empty list reports “No Boards available.”.
-  Tiles carry title, shared scope pill and Collections-style Managed by
+  Tiles carry title, shared access cue and Collections-style Managed by
   owner/program names (No owner for orphans). The list is independent of overview filters;
   choosing a tile closes discovery and opens the existing Board dialog. UX filtering
   does not change backend visibility or establish a security boundary.
@@ -1492,7 +1509,7 @@ selection MouseTracker ignores their presses.
   Both views show only personally owned Markers, fetched in pages of 200. Cards
   show the image's parent category below the title, or Uncategorized when absent.
   Cards are 234px wide with proportionally scaled 96px covers, including in Board dialogs.
-  Marker cards carry no scope pill — the reused Collections scope pill lives on
+  Marker cards carry no access cue — the shared Collections access cue lives on
   Board tiles instead, leaving Marker tiles correspondingly shorter.
   Pin and title-row edit pencil follow Collection cards; the pin and the h6
   title render in the Marker accent blue (#4A78A7 light / #2196F3 dark) and the
@@ -1541,7 +1558,7 @@ selection MouseTracker ignores their presses.
   Failures retain data and show the error. Browse collision logic is unchanged.
 - A Board opens in a large dialog, full-screen below the small breakpoint. Its
   fixed heading holds title, authorized edit pencil, count and Select. The exact
-  Collections scope pill sits beside Managed by and the permitted owner-management
+  Collections access cue sits beside Managed by and the permitted owner-management
   transfer icon. The title uses Collections-style h6 typography; its count uses
   smaller secondary body2 text. Create Collection is a right-aligned outlined button
   immediately left of Close, disabled for empty Boards. There is no Board overflow.

@@ -28,7 +28,7 @@ import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
 import { ApiError, fetchBoard, fetchMarker, updateMarker, userMessage } from '../api'
 import type { ApiBoard, ApiMarker, Group, Program, User } from '../types'
 import { boardManagerText } from '../boardUtils'
-import { CollectionVisibilityChip } from './CollectionCard'
+import AccessCue from './AccessCue'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
 import MarkerFormDialog from './MarkerFormDialog'
@@ -365,7 +365,15 @@ export default function BoardDialog({
                   mt: 1,
                 }}
               >
-                <CollectionVisibilityChip visibility={board.visibility} />
+                {/* Boards have no `hidden` field yet — the level derives
+                    from `visibility` alone until the backend adds it
+                    (#1979). Students see the cue only on Boards they own
+                    (a user owner-row, never program ownership). */}
+                <AccessCue
+                  visibility={board.visibility}
+                  viewer={currentUser}
+                  owned={board.owners.some((o) => o.user_id === currentUser?.id)}
+                />
                 <Box sx={{ flex: '1 1 240px', minWidth: 0, display: 'flex', alignItems: 'center' }}>
                   <Typography variant="body2" color="text.secondary">
                     {boardManagerText(board)}

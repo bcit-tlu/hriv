@@ -9,6 +9,7 @@
 | API client and type mapping       | `frontend/src/api.ts`, `frontend/src/types.ts`                                                                                  |
 | Shell, tabs, theme                | `components/AppShell.tsx`, `ThemeContext.tsx`, `theme.ts`                                                                       |
 | Browse/category data              | `useBrowseData.ts`, `treeUtils.ts`, `CategoryTile.tsx`                                                                          |
+| Unified access cue (#1979)        | `accessLevel.ts` (`AccessLevel`, `deriveAccessLevel`, `canSeeAccessCue`), `components/AccessCue.tsx`                            |
 | Category editing and picking      | `AddCategoryDialog.tsx`, `EditCategoryDialog.tsx`, `CategoryPickerSelect.tsx`, `ManageCategoriesDialog.tsx`, `categoryUtils.ts` |
 | Image table/manage workflows      | `ManagePage.tsx`, `EditImageModal.tsx`, `UploadImageModal.tsx`, `BulkEditImagesModal.tsx`, `MoveImageDialog.tsx`                |
 | Viewer                            | `ImageViewer.tsx`, `CanvasOverlay.tsx`, `imageViewerUtils.ts`, `useShareableImageState.ts`                                      |
