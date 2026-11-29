@@ -22,7 +22,8 @@ Use this skill for administrator-facing operations and long-running task flows.
 - Image/source-image JSON exports write `description` and `instructor_note`
   (#1925). Import falls back from empty `description` to legacy `note`;
   images additionally fall back to `origin`. Missing instructor notes stay null.
-  New dumps are not readable by older HRIV versions. Resumed pre-split bulk
+  Older HRIV versions can import new dumps but silently omit both image text
+  fields rather than rejecting the archive. Resumed pre-split bulk
   jobs also retain a legacy `note` fallback. Cover both formats with
   `test_admin_ops.py` / `test_bulk_import_jobs.py`; see
   `docs/admin-import-export.md` before changing archive compatibility.
