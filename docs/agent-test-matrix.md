@@ -55,9 +55,11 @@ fail, in stories marked `a11y.test: 'todo'`).
 ### Changed owners-only Private reads or Marker visibility (#1983)
 
 - Backend: `poetry run pytest tests/test_authz.py tests/test_board_authz.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_categories.py tests/test_board_reads.py tests/test_board_writes.py tests/test_collection_slots.py`.
-- Test flag off/on for every role, including admins: user owners/co-owners
-  retain Private access; non-owners get missing-equivalent 404s, never program
-  ownership access. Cover list/detail, graphs, owner facets, category embeds,
+- Test flag off/on for every role, including admins. With the flag on, user
+  owners/co-owners retain Private access; non-owners get missing-equivalent
+  404s, never program ownership access. With it off, admins/instructors/staff
+  retain legacy Private discovery; students remain owner-gated.
+  Cover list/detail, graphs, owner facets, category embeds,
   image membership, orphaned rows, move/bulk/write payloads and saved-view
   seeding. Flag changes must invalidate collection list ETags.
 - Include Private writes that would remove all user owners or transfer to a
