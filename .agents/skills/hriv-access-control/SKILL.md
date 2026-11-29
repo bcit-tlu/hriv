@@ -56,6 +56,16 @@ changes.
   program/group target; program/group deletion demotes emptied Restricted
   items to Hidden (`demote_emptied_restricted`). List filters read stored
   fields; `sort=visibility` follows the derived-level ladder.
+- Owners-only Private (`ACCESS_LEVELS_ENABLED`, epic #1975 §5/§7):
+  `can_view_collection` returns `is_collection_owner` for
+  `visibility='private'` before any role check, so a non-owner's Private
+  collection or Board is 404 for every role — admins included (view-all is
+  the later epic issue) — and program ownership never grants access. The
+  same flag applies the Marker's owner-or-visible-Board read rule to every
+  role, drops `public`-source rows from the student drawer, and keeps
+  links to invisible Boards on assignment PATCHes. The gate lives in
+  `authz.py` + the shared viewer contexts; never add per-endpoint Private
+  filters.
 
 ## Validation
 

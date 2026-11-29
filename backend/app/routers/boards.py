@@ -15,7 +15,7 @@ from ..board_views import (
     BoardViewerContext, board_load_options, board_out, board_summary_out,
     get_visible_board, load_memberships, page_rows, read_response,
 )
-from ..database import get_db
+from ..database import get_db, settings
 from ..board_writes import (
     board_projection, bump_board, cleanup_thumbnails, commit_write,
     delete_orphans, editable_board, enforce_cap, expected_version,
@@ -215,6 +215,21 @@ async def update_board(
                 "the hide keeps (e.g. visibility='public')"
             ),
         )
+    # A Private item keeps at least one user owner (epic #1975 §3):
+    # program ownership never grants Private access, so a program-only
+    # Board going Private would strand it for everyone.
+    if (
+        settings.access_levels_enabled
+        and visibility == "private"
+        and not board.owners
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "A private Board must keep at least one user owner — "
+                "a program transfer requires a non-Private level"
+            ),
+        )
     programs, groups = None, None
     if visibility == "restricted":
         if scope_touched:
@@ -314,6 +329,20 @@ async def replace_board_owners(
         raise HTTPException(403, "You may not manage this Board's owners")
     if not owners and board.owner_program_id is None:
         raise HTTPException(422, "A Board must have at least one user owner or owning program")
+    # A Private item keeps at least one user owner (epic #1975 §3) — the
+    # program owner alone never grants Private access.
+    if (
+        settings.access_levels_enabled
+        and board.visibility == "private"
+        and not owners
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "A private Board must keep at least one user owner — "
+                "a program transfer requires a non-Private level"
+            ),
+        )
     await enforce_cap(db, owners, {owner.id for owner in board.owners}, "board")
     await bump_board(db, ctx, board, expected_version(request, body.version))
     board.owners = owners
@@ -338,6 +367,17 @@ async def transfer_board(
         if not board.owners:
             raise HTTPException(422, "Cannot clear the program owner without user owners")
     else:
+        # Transfer removes every user owner — a Private item keeps at
+        # least one (epic #1975 §3), so a program transfer requires a
+        # non-Private level.
+        if settings.access_levels_enabled and board.visibility == "private":
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "A private Board must keep at least one user owner — "
+                    "a program transfer requires a non-Private level"
+                ),
+            )
         program = await db.get(Program, body.program_id)
         if program is None:
             raise HTTPException(422, "Invalid program ID")

@@ -134,10 +134,55 @@ def _collection(
     )
 
 
-def test_can_view_collection_non_students_see_all() -> None:
+def test_can_view_collection_non_students_see_all(monkeypatch) -> None:
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", False)
     private = _collection("private", user_id=10)
     for role in ("admin", "instructor", "staff"):
         assert can_view_collection(_user(role, id=1), private, set(), set()) is True
+
+
+def test_can_view_collection_private_is_owners_only_with_flag(monkeypatch) -> None:
+    """Epic #1975 §5: with ``ACCESS_LEVELS_ENABLED`` a ``private``
+    collection is visible only to its user owners — sole or co-owners —
+    for *every* role, admins included (the admin view-all path is the
+    later epic issue). Program ownership never grants Private access
+    (epic decision 2), and an owner-less Private row is unreachable."""
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    private = _collection("private", owner_ids=[10])
+    co_owned = _collection("private", owner_ids=[10, 11])
+    program_owned = _collection(
+        "private", user_id=None, owner_ids=[], owner_program_id=3
+    )
+    orphaned = _collection(
+        "private", user_id=None, owner_ids=[], owner_program_id=None
+    )
+    for role in ("admin", "instructor", "staff", "student"):
+        assert can_view_collection(_user(role, id=10), private, set(), set()) is True
+        assert can_view_collection(_user(role, id=11), co_owned, set(), set()) is True
+        for probe in (private, co_owned):
+            assert can_view_collection(_user(role, id=99), probe, set(), set()) is False
+        # Program membership never stands in for a user-owner row.
+        assert can_view_collection(
+            _user(role, id=7, programs=[3]), program_owned, set(), set()
+        ) is False
+        assert can_view_collection(_user(role, id=1), orphaned, set(), set()) is False
+
+
+def test_can_view_collection_private_non_owner_matrix_when_flag_on(monkeypatch) -> None:
+    """Flag-on public/restricted rules are unchanged for non-students —
+    only ``private`` switches to owners-only."""
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    public = _collection("public", user_id=10)
+    restricted = _collection("restricted", user_id=10, programs=[1])
+    for role in ("admin", "instructor", "staff"):
+        assert can_view_collection(_user(role, id=99), public, set(), set()) is True
+        assert can_view_collection(_user(role, id=99), restricted, set(), set()) is True
 
 
 def test_can_view_collection_student_owner_and_public() -> None:

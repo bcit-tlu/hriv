@@ -23,6 +23,7 @@ from .authz import (
 )
 from .access_levels import ACCESS_LEVEL_SORT_ORDER, access_level
 from .collection_views import _owners_out
+from .database import settings
 from .models import Board, BoardMarker, Image, Marker, User
 from .schemas import (
     BoardOut, BoardPermissionsOut,
@@ -74,7 +75,15 @@ class BoardViewerContext:
         )
 
     def can_view_marker(self, marker: Marker, boards: list[Board]) -> bool:
-        return self.can_view_image(marker.image) and (
+        if not self.can_view_image(marker.image):
+            return False
+        if settings.access_levels_enabled:
+            # Epic #1975 §7: a Marker is visible through ownership or at
+            # least one caller-visible Board — for every role. A Marker
+            # reachable only via another user's Private Board is 404 for
+            # admins too; the admin view-all path is a later epic issue.
+            return is_marker_owner(self.user, marker) or bool(boards)
+        return (
             self.user.role != "student"
             or is_marker_owner(self.user, marker)
             or bool(boards)
