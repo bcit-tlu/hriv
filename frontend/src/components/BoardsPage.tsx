@@ -69,6 +69,7 @@ import Close from '@mui/icons-material/Close'
 import SwapHoriz from '@mui/icons-material/SwapHoriz'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import VisibilityIcon from '@mui/icons-material/Visibility'
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import DeleteIcon from '@mui/icons-material/Delete'
 import ViewCarousel from '@mui/icons-material/ViewCarousel'
 import ViewColumn from '@mui/icons-material/ViewColumn'
@@ -126,6 +127,7 @@ import RenewingThumbnail from './RenewingThumbnail'
 import BoardCover from './BoardCover'
 import BoardCoverPickerModal from './BoardCoverPickerModal'
 import ColumnVisibilityDialog, { type ColumnVisibilityOption } from './ColumnVisibilityDialog'
+import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { useTableColumnPreferences } from '../useTableColumnPreferences'
 import { ROWS_PER_PAGE_OPTIONS, useRowsPerPagePreference } from '../useRowsPerPagePreference'
 import { resolveReorderedKeys } from './columnVisibilityUtils'
@@ -661,6 +663,9 @@ export default function BoardsPage({
   const mobile = useMediaQuery(theme.breakpoints.down('sm'))
   const [query, setQuery] = useState('')
   const [scopes, setScopes] = useState<string[]>([])
+  // Standalone Hidden facet (#1982): a server-side `hidden` query param —
+  // true keeps only hidden Boards, false only shown ones, null no filter.
+  const [hiddenFilter, setHiddenFilter] = useState<boolean | null>(null)
   const [owner, setOwner] = useState('any')
   const [discovery, setDiscovery] = useState<'all' | null>(null)
   const [discoveryFilters, setDiscoveryFilters] = useState<('shared' | 'instructor')[]>([])
@@ -675,7 +680,7 @@ export default function BoardsPage({
     undo?: NoticeUndo,
   ) => setNotice({ message, severity, undo })
   const [favourites, setFavourites] = useState(false)
-  const data = useBoardsData(boardId, favourites, enabled)
+  const data = useBoardsData(boardId, favourites, enabled, hiddenFilter)
   const board = data.board
   // Seed the open-Board chrome from the overview summary — the dialog's
   // title, count, scope and description render instantly while the full
@@ -684,6 +689,7 @@ export default function BoardsPage({
     board ?? (boardId != null ? data.boards.find((row) => row.id === boardId) : undefined) ?? null
   const [edit, setEdit] = useState<'new' | 'edit' | null>(null)
   const [owners, setOwners] = useState(false)
+  const [showBoardConfirm, setShowBoardConfirm] = useState(false)
   const [savingItem, setSavingItem] = useState<ApiMarker | null>(null)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [menuItem, setMenuItem] = useState<ApiMarker | null>(null)
@@ -705,6 +711,7 @@ export default function BoardsPage({
     setAppliedBoardId(boardId)
     setEdit(null)
     setOwners(false)
+    setShowBoardConfirm(false)
     setSavingItem(null)
     setRemovingItem(null)
     setEditingItem(null)
@@ -744,11 +751,15 @@ export default function BoardsPage({
       .filter((row) => !scopes.length || scopes.includes(row.visibility))
       .map((row) => row.id),
   )
+  // The Hidden facet is applied server-side to `data.boards`; board-scoped
+  // marker narrowing kicks in whenever either facet is active so Markers
+  // that only live on filtered-out Boards drop too.
+  const boardScoped = scopes.length > 0 || hiddenFilter != null
   const filteredItems = data.recent.filter(
     (item) =>
       item.owners.some((o) => o.user_id === currentUser?.id) &&
       (!needle || `${item.title} ${item.description ?? ''}`.toLocaleLowerCase().includes(needle)) &&
-      (!scopes.length || item.board_ids.some((id) => scopeIds.has(id))) &&
+      (!boardScoped || item.board_ids.some((id) => scopeIds.has(id))) &&
       ownerMatches(item) &&
       (!favourites || item.favourite),
   )
@@ -767,8 +778,9 @@ export default function BoardsPage({
         .map((o) => [o.user_id != null ? `user:${o.user_id}` : `program:${o.program_id}`, o.name]),
     ).entries(),
   ).map(([value, label]) => ({ value, label }))
-  const filtered = !!needle || scopes.length > 0 || owner !== 'any' || favourites
-  const selectionScope = `${boardId}:${query}:${scopes.join(',')}:${owner}:${favourites}`
+  const filtered =
+    !!needle || scopes.length > 0 || hiddenFilter != null || owner !== 'any' || favourites
+  const selectionScope = `${boardId}:${query}:${scopes.join(',')}:${hiddenFilter}:${owner}:${favourites}`
   const [appliedSelectionScope, setAppliedSelectionScope] = useState(selectionScope)
   if (selectionScope !== appliedSelectionScope) {
     setAppliedSelectionScope(selectionScope)
@@ -868,6 +880,20 @@ export default function BoardsPage({
     } finally {
       if (activeBoardId.current === boardId) setBusy(false)
     }
+  }
+  // Hide stays one-click; Show names the audience it restores before it
+  // commits (epic #1975 §4, #1982). The fetched detail carries the freshest
+  // version; the summary fallback covers the still-loading window.
+  const hideTarget = board ?? boardSummary
+  const toggleBoardHidden = () => {
+    if (!hideTarget) return
+    if (hideTarget.hidden) setShowBoardConfirm(true)
+    else void run(() => updateBoard(hideTarget.id, { hidden: true, version: hideTarget.version }))
+  }
+  const confirmShowBoard = () => {
+    if (!hideTarget) return
+    setShowBoardConfirm(false)
+    void run(() => updateBoard(hideTarget.id, { hidden: false, version: hideTarget.version }))
   }
   const dragEnd = (event: DragEndEvent) => {
     const { source, target } = event.operation
@@ -1678,6 +1704,7 @@ export default function BoardsPage({
                 onClick={() => {
                   setQuery('')
                   setScopes([])
+                  setHiddenFilter(null)
                   setOwner('any')
                   setFavourites(false)
                 }}
@@ -1694,6 +1721,7 @@ export default function BoardsPage({
                 onClick={() => {
                   setQuery('')
                   setScopes([])
+                  setHiddenFilter(null)
                   setOwner('any')
                   setFavourites(false)
                 }}
@@ -1716,6 +1744,13 @@ export default function BoardsPage({
                     onDelete={() => setScopes(scopes.filter((s) => s !== scope))}
                   />
                 ))}
+                {hiddenFilter != null && (
+                  <Chip
+                    size="small"
+                    label={hiddenFilter ? 'Hidden only' : 'Shown only'}
+                    onDelete={() => setHiddenFilter(null)}
+                  />
+                )}
                 {owner !== 'any' && (
                   <Chip
                     size="small"
@@ -1768,6 +1803,27 @@ export default function BoardsPage({
               )
             })}
           </Box>
+          {/* Hidden is its own filter (#1982) — a curatorial flag sent as
+              the `hidden` query param, not part of the Scope list. */}
+          <FilterPopoverButton
+            label="Hidden"
+            activeCount={hiddenFilter != null ? 1 : 0}
+            sx={{ color: 'text.primary' }}
+          >
+            <FilterOptionPanel
+              multiple={false}
+              options={[
+                { value: 'hidden', label: 'Hidden only' },
+                { value: 'shown', label: 'Shown only' },
+              ]}
+              selectedValues={hiddenFilter == null ? [] : [hiddenFilter ? 'hidden' : 'shown']}
+              onChange={(values) =>
+                setHiddenFilter(
+                  values[0] === 'hidden' ? true : values[0] === 'shown' ? false : null,
+                )
+              }
+            />
+          </FilterPopoverButton>
           <FilterPopoverButton
             label="Owner"
             activeCount={owner === 'any' ? 0 : 1}
@@ -1918,12 +1974,13 @@ export default function BoardsPage({
                         <Typography variant="body2" color="text.secondary">
                           {`${row.marker_count} ${row.marker_count === 1 ? 'Marker' : 'Markers'}`}
                         </Typography>
-                        {/* Compact cue (#1979): Boards have no `hidden`
-                            field yet, so the level derives from
-                            `visibility` alone; students see it only on
-                            Boards they own (user owner-row). */}
+                        {/* Compact cue (#1979): the level rides the server
+                            `access_level` when present; students see it
+                            only on Boards they own (user owner-row). */}
                         <AccessCue
                           visibility={row.visibility}
+                          hidden={row.hidden}
+                          accessLevel={row.access_level}
                           viewer={currentUser}
                           owned={row.owners.some((o) => o.user_id === currentUser?.id)}
                         />
@@ -2007,6 +2064,8 @@ export default function BoardsPage({
                           </Typography>
                           <AccessCue
                             visibility={row.visibility}
+                            hidden={row.hidden}
+                            accessLevel={row.access_level}
                             viewer={currentUser}
                             owned={row.owners.some((o) => o.user_id === currentUser?.id)}
                           />
@@ -2092,6 +2151,18 @@ export default function BoardsPage({
                   </IconButton>
                 )}
               </Box>
+              {boardSummary?.permissions.can_hide && (
+                <Button
+                  variant="text"
+                  size="small"
+                  startIcon={boardSummary.hidden ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                  disabled={busy || conflict}
+                  onClick={toggleBoardHidden}
+                  sx={boardSummary.hidden ? { color: 'text.secondary' } : undefined}
+                >
+                  {boardSummary.hidden ? 'Show Board' : 'Hide Board'}
+                </Button>
+              )}
               {collectionsEnabled && board && !selecting && (
                 <Button
                   variant="outlined"
@@ -2127,6 +2198,8 @@ export default function BoardsPage({
                 >
                   <AccessCue
                     visibility={boardSummary.visibility}
+                    hidden={boardSummary.hidden}
+                    accessLevel={boardSummary.access_level}
                     viewer={currentUser}
                     owned={boardSummary.owners.some((o) => o.user_id === currentUser?.id)}
                   />
@@ -2278,6 +2351,20 @@ export default function BoardsPage({
           onSaved={() => {
             void data.reload()
           }}
+        />
+      )}
+      {boardSummary && (
+        <ShowItemConfirmDialog
+          open={showBoardConfirm}
+          item="board"
+          visibility={boardSummary.visibility}
+          programIds={boardSummary.program_ids}
+          groupIds={boardSummary.group_ids}
+          programs={programs}
+          groups={groups}
+          busy={busy}
+          onConfirm={confirmShowBoard}
+          onCancel={() => setShowBoardConfirm(false)}
         />
       )}
       {editingItem && (

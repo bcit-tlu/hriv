@@ -221,9 +221,15 @@ function BoardPicker({
                 sx={{ minWidth: 0 }}
               />
               {/* Compact access cue (#1979): the icon variant keeps the
-                  dense row single-line; Boards have no `hidden` field yet,
-                  so the level derives from `visibility` alone. */}
-              <AccessCue variant="icon" visibility={board.visibility} iconSize={16} />
+                  dense row single-line; the level rides the server
+                  `access_level` when present (#1982). */}
+              <AccessCue
+                variant="icon"
+                visibility={board.visibility}
+                hidden={board.hidden}
+                accessLevel={board.access_level}
+                iconSize={16}
+              />
               {selected ? (
                 <CheckCircle color="primary" fontSize="small" />
               ) : (
@@ -336,6 +342,7 @@ export default function MarkerFormDialog({
   const [boardName, setBoardName] = useState('')
   const [boardDescription, setBoardDescription] = useState('')
   const [boardVisibility, setBoardVisibility] = useState<BoardVisibility>('private')
+  const [boardHidden, setBoardHidden] = useState(false)
   const [boardProgramIds, setBoardProgramIds] = useState<number[]>([])
   const [boardGroupIds, setBoardGroupIds] = useState<number[]>([])
   const [boardScope, setBoardScope] = useState<{ programs: Program[]; groups: Group[] } | null>(
@@ -440,6 +447,7 @@ export default function MarkerFormDialog({
     setBoardName('')
     setBoardDescription('')
     setBoardVisibility('private')
+    setBoardHidden(false)
     setBoardProgramIds([])
     setBoardGroupIds([])
     setBoardError(null)
@@ -454,6 +462,9 @@ export default function MarkerFormDialog({
         name: boardName.trim(),
         description: boardDescription.trim() || null,
         visibility: boardVisibility,
+        // Curatorial hide (#1982): omitted when false — the backend 403s on
+        // the key for callers without hide authority, even a no-op.
+        ...(boardHidden ? { hidden: true } : {}),
         program_ids: boardVisibility === 'restricted' ? boardProgramIds : [],
         group_ids: boardVisibility === 'restricted' ? boardGroupIds : [],
       })
@@ -880,6 +891,8 @@ export default function MarkerFormDialog({
               onDescriptionChange={setBoardDescription}
               visibility={boardVisibility}
               onVisibilityChange={setBoardVisibility}
+              hidden={boardHidden}
+              onHiddenChange={setBoardHidden}
               programIds={boardProgramIds}
               onProgramIdsChange={setBoardProgramIds}
               groupIds={boardGroupIds}

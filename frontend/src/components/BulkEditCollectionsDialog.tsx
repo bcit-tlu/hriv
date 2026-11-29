@@ -42,12 +42,14 @@ interface BulkEditCollectionsDialogProps {
     parentId: number | null,
     programIds?: number[],
     groupIds?: number[],
+    status?: 'active' | 'hidden',
   ) => Promise<number | void>
   onEditCategory?: (
     categoryId: number,
     newLabel: string,
     programIds?: number[],
     groupIds?: number[],
+    status?: 'active' | 'hidden',
   ) => Promise<void>
   onToggleVisibility?: (categoryId: number) => Promise<void>
 }
@@ -199,8 +201,10 @@ export default function BulkEditCollectionsDialog({
               }
               label={
                 visibilityDisabled
-                  ? 'Visibility (hidden by category)'
-                  : 'Visibility (visible to students)'
+                  ? 'Hidden (hidden by category)'
+                  : visible
+                    ? 'Shown — visible to students'
+                    : 'Hidden — staff only, not students'
               }
             />
           </>

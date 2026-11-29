@@ -937,7 +937,7 @@ graph, the dialog passes `fitOnRebuild` so an order change refits
 transform, and without the refit the hub can drift out of frame.
 
 **Filters.** The shared `FilterBar` (the `ManagePage` pattern) sits above
-all three views and carries six popover facets plus a Clear-all action and
+all three views and carries seven popover facets plus a Clear-all action and
 deletable summary chips:
 
 - **Name** — a `FilterTextPanel` bound to `filters.q` (never persisted):
@@ -959,7 +959,13 @@ deletable summary chips:
 - **Visibility** — multi-select Private/Public/Restricted (never
   persisted): server-side (`visibility=` repeated) in Cards/Table; in
   the graph it joins the search dimming (`filterActive`), so
-  visibility-only filtering also dims non-matches.
+  visibility-only filtering also dims non-matches. Hidden stays a
+  stored flag rather than a visibility value, so it is its own facet
+  (#1982), below.
+- **Hidden** — single-select Hidden only / Shown only (never persisted;
+  #1982): maps to the `hidden=` query param (`true`/`false`), server-side
+  in Cards/Table and part of the same dimming/`filterActive` set in the
+  graph.
 - **Scope** — multi-select Student-curated/Instructor-admin-curated
   (never persisted): splits the student-curated marker from every other
   curator kind — the rows that carry the scope-cluster badge vs the rows
@@ -975,8 +981,8 @@ deletable summary chips:
 
 **Clear all** appears whenever any facet is active and resets the
 filters to `DEFAULT_COLLECTION_FILTERS` (which covers the `q`,
-Visibility, Scope and Category facets). Summary chips (`Type: …`, `Owner: …`,
-`Name: …`, `Visibility: …`, `Scope: …`, `Category: …`) delete a single facet. The **Choose columns** action
+Visibility, Hidden, Scope and Category facets). Summary chips (`Type: …`, `Owner: …`,
+`Name: …`, `Visibility: …`, `Hidden: …`, `Scope: …`, `Category: …`) delete a single facet. The **Choose columns** action
 renders only in Table view.
 
 **Paging (#1631).** Cards and Table share one server-side page state in
@@ -1082,14 +1088,23 @@ visible list also polls every 30 seconds; detail views do not.
 
 **Create / edit (`CollectionEditDialog`).** Name (required), description,
 type (radio on create; read-only chip on edit — the API rejects type changes
-with 422), visibility. `restricted` is only offered to admins and instructors
-(`canUseRestrictedVisibility`); students/staff see Private / Public. When
-restricted, program and group chip pickers reuse the Add/EditCategoryDialog
-attach logic: instructors can only select programs they belong to
+with 422), and the unified **Visible to** ladder — `AccessLevelField`
+(epic #1975 §10, #1982): one radio group offering **Private** (only
+you / only owners), **Hidden** (staff only, not students), **Restricted**
+(specific programs and groups) and **Public** (everyone). The level maps to
+stored fields on save: Hidden sets `hidden` over a non-private audience —
+a Private one flips to Public, since the flag never pairs with private —
+and every other level clears `hidden`. `restricted` is only offered to
+admins and instructors; students/staff see Private / Public. A curator is
+offered Private on a collection only while `access_levels` is on
+(`useFeatures` — fetched lazily when the always-mounted dialog opens).
+Restricted reveals the program and group chip pickers with the shared
+attach rules: instructors can only select programs they belong to
 (`getAttachableProgramIds`) and groups they manage; already-attached scope
-stays enabled so it can be removed. At least one program or group is required
-for `restricted`; `program_ids` / `group_ids` are sent as `[]` for any other
-visibility. Create from a Collections page posts `image_ids: []`; create from
+stays enabled so it can be removed. At least one program or group is
+required for `restricted`; `program_ids` / `group_ids` are sent as `[]`
+for any other audience. Create from a Collections page posts `image_ids: []`;
+create from
 the image view (#1415, below) posts the selected image id(s); create from
 the Browse toolbar's **New collection** button (between **Add Category**
 and **Add Images**, `canEditContent` + the collections flag — the same
@@ -1103,18 +1118,26 @@ re-seeds the form from the authoritative `CollectionOut` in `detail`.
 On an existing collection the dialog also honours
 `permissions.can_change_scope` (#1531): when it is false (e.g. a student or
 staff co-owner, or any editor on a program-owned collection they don't direct)
-the visibility radio and the program/group pickers render read-only while
-name and description stay editable; the backend field-level split enforces
+the audience options disable — only **Hidden** stays clickable when the
+caller also has `can_hide`, the curatorial carve-out (#1981: a hidden-only
+PATCH needs hide authority, not scope authority) — while name and
+description stay editable; the backend field-level split enforces
 the same boundary regardless.
 
 On edits the dialog is the wider variant (same width as the Edit Image and
-Manage Categories dialogs) so two additions fit (#1566): a **Category**
-picker (`CategoryPickerSelect`, admins/instructors only — filing stays
-curatorial) that turns a changed filing into a move call after the PATCH,
-and a **Hide Collection** / **Show Collection** link in the title row
-(`canHide`), which toggles local hidden state that the PATCH commits —
-"Hidden by Category" disables it when the filing category is hidden, the
-same contract as Edit Image.
+Manage Categories dialogs) so the **Category** picker fits (#1566 —
+`CategoryPickerSelect`, admins/instructors only — filing stays
+curatorial): a changed filing turns into a move call after the PATCH. The
+former title-row **Hide Collection** / **Show Collection** link is gone
+(#1982) — the **Visible to** ladder is the dialog's one place to set access,
+and hide authority appears as the offered **Hidden** level (`can_hide` on
+edit; the curator roles on create). The same rules shape both controls:
+the **Hidden** option disables with the "Already hidden by its category."
+caption when the filing category is hidden (the Edit Image contract), and
+a **Private** collection is never in Browse (epic #1975 §5), so the
+**Private** option disables on a filed edit with the "remove it from the
+category" caption while the picker itself locks whenever the level is
+Private — on create the pick is cleared on the way in.
 
 **Delete.** Lives inside `CollectionEditDialog` only (#1554 — the
 `EditImageModal` convention; there is no card or detail-header delete):
@@ -1146,7 +1169,11 @@ program/group chips sit right after the breadcrumb, where the image view
 renders them. The actions are **Hide collection** / **Show collection**
 (`canHide` — curatorial; PATCHes `hidden` via `useCollectionsData.setHidden`
 with the OCC version and 409 merge; the same text-button + eye-icon spot the
-image viewer's Hide/Show Image control occupies) — replaced by a disabled
+image viewer's Hide/Show Image control occupies). Hide stays one-click;
+**Show** opens `ShowItemConfirmDialog` first — the confirmation names the
+audience the show restores ("…visible to **everyone** again" /
+"…to the listed programs and groups again", epic #1975 §4, #1982) — the
+control is replaced by a disabled
 **Hidden by Category** button when the filed category (or an ancestor) is
 hidden, the same locked state the image view and edit dialog render — **Manage Images**
 (`canEdit` — opens `CollectionManageDialog`, the mini-Browse member
@@ -1272,7 +1299,10 @@ single delete. The header checkbox selects/deselects the current page;
 a **Bulk Edit (N selected)** button appears once anything is selected and
 opens `BulkEditCollectionsDialog` (mirroring `BulkEditImagesModal`): a
 **Category** picker (files all selected into a category or the Browse
-root) and a **Visible to students** switch, both curator-gated on the
+root) and a show/hide `Switch` whose label follows the state —
+**Shown — visible to students** / **Hidden — staff only, not students**,
+and **Hidden (hidden by category)** while the switch is locked (#1982) —
+both curator-gated on the
 frontend and enshrined server-side by the admin/instructor dependency on
 `PATCH /collections/bulk`; plus a two-step **Delete selected** arm that
 requires `canDelete` on every selected row. Saving calls

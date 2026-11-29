@@ -202,6 +202,7 @@ export function useCategoryActions({
       parentId: number | null,
       programIds?: number[],
       groupIds?: number[],
+      status?: CategoryStatusUpdate,
     ): Promise<number | void> => {
       const body: Parameters<typeof apiCreateCategory>[0] = {
         label,
@@ -209,6 +210,7 @@ export function useCategoryActions({
       }
       if (programIds !== undefined) body.program_ids = programIds
       if (groupIds !== undefined) body.group_ids = groupIds
+      if (status !== undefined) body.status = status
       const created = await apiCreateCategory(body)
       emitEvent({
         event: 'category.created',

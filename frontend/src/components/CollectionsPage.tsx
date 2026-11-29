@@ -69,6 +69,7 @@ import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
+import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { buildCategoryPaths } from './CategoryBreadcrumb'
 import { narrowGroupIds, narrowProgramIds } from '../categoryUtils'
 import { getCategoryHiddenStateFromPath } from '../treeUtils'
@@ -390,6 +391,7 @@ function CollectionDetailHeader({
   const cueProps = {
     visibility: collection.visibility,
     hidden: collection.hidden,
+    accessLevel: collection.accessLevel,
     hasScopeChips,
     viewer: currentUser,
     owned: ownedByViewer,
@@ -801,12 +803,26 @@ export default function CollectionsPage({
     [detailCategoryPath],
   )
 
-  const handleToggleHidden = () => {
-    if (!detail || togglingHidden) return
+  const [showConfirm, setShowConfirm] = useState<CollectionSummary | null>(null)
+  const applyToggleHidden = (target: CollectionSummary): Promise<unknown> => {
+    if (togglingHidden) return Promise.resolve()
     setTogglingHidden(true)
-    void onToggleHidden(detail)
+    return onToggleHidden(target)
       .catch((err: unknown) => onViewerError(userMessage(err, 'Failed to update the collection.')))
       .finally(() => setTogglingHidden(false))
+  }
+  // Hide stays one-click; Show names the audience it restores before it
+  // commits (epic #1975 §4, #1982) — from the detail header and the
+  // table's visibility toggle alike.
+  const handleToggleHidden = (target: CollectionSummary): Promise<unknown> => {
+    if (target.hidden) {
+      setShowConfirm(target)
+      return Promise.resolve()
+    }
+    return applyToggleHidden(target)
+  }
+  const toggleDetailHidden = () => {
+    if (detail) void handleToggleHidden(detail)
   }
 
   const isAdmin = currentUser?.role === 'admin'
@@ -1254,7 +1270,7 @@ export default function CollectionsPage({
               onManage={() => setManageOpen(true)}
               onOpenGraph={() => setGraphDialogOpen(true)}
               togglingHidden={togglingHidden}
-              onToggleHidden={handleToggleHidden}
+              onToggleHidden={toggleDetailHidden}
               categoryHidden={detailCategoryHidden}
               currentUser={currentUser}
             />
@@ -1293,7 +1309,7 @@ export default function CollectionsPage({
               onManage={() => setManageOpen(true)}
               onOpenGraph={() => setGraphDialogOpen(true)}
               togglingHidden={togglingHidden}
-              onToggleHidden={handleToggleHidden}
+              onToggleHidden={toggleDetailHidden}
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
               currentUser={currentUser}
@@ -1331,6 +1347,7 @@ export default function CollectionsPage({
     const categoryFacet = new Set<number>(filters.categoryIds)
     const matchesClientFilters = (c: CollectionSummary): boolean => {
       if (visibilityFacet.size > 0 && !visibilityFacet.has(c.visibility)) return false
+      if (filters.hidden != null && c.hidden !== filters.hidden) return false
       if (categoryFacet.size > 0) {
         const seg = c.categoryId != null ? categoryPaths.get(c.categoryId) : undefined
         if (!seg) return false
@@ -1356,6 +1373,7 @@ export default function CollectionsPage({
       filters.owner !== 'any' ||
       filters.q.trim() !== '' ||
       filters.visibility.length > 0 ||
+      filters.hidden != null ||
       filters.categoryIds.length > 0 ||
       filters.scope.length > 0
     const clearAllFilters = () => {
@@ -1551,6 +1569,15 @@ export default function CollectionsPage({
                     }
                   />
                 ))}
+                {filters.hidden != null && (
+                  <Chip
+                    key="hidden"
+                    data-testid="filter-chip"
+                    label={`Hidden: ${filters.hidden ? 'Hidden only' : 'Shown only'}`}
+                    size="small"
+                    onDelete={() => onFiltersChange({ ...filters, hidden: null })}
+                  />
+                )}
                 {filters.scope.map((s) => (
                   <Chip
                     key={`scope:${s}`}
@@ -1649,6 +1676,25 @@ export default function CollectionsPage({
                 onFiltersChange({
                   ...filters,
                   visibility: (values as CollectionVisibility[]).sort(),
+                })
+              }
+            />
+          </FilterPopoverButton>
+          {/* The Hidden facet is its own filter (#1982) — hidden is a
+              curatorial flag, not a visibility value, and the API reads it
+              as the `hidden` query param rather than part of `visibility`. */}
+          <FilterPopoverButton label="Hidden" activeCount={filters.hidden != null ? 1 : 0}>
+            <FilterOptionPanel
+              multiple={false}
+              options={[
+                { value: 'hidden', label: 'Hidden only' },
+                { value: 'shown', label: 'Shown only' },
+              ]}
+              selectedValues={filters.hidden == null ? [] : [filters.hidden ? 'hidden' : 'shown']}
+              onChange={(values) =>
+                onFiltersChange({
+                  ...filters,
+                  hidden: values[0] === 'hidden' ? true : values[0] === 'shown' ? false : null,
                 })
               }
             />
@@ -1784,7 +1830,7 @@ export default function CollectionsPage({
                   onNavigateCategory={onNavigateCategory}
                   onEdit={(c) => void openEdit(c)}
                   onManageOwners={setTransferTarget}
-                  onToggleHidden={onToggleHidden}
+                  onToggleHidden={handleToggleHidden}
                   onError={onViewerError}
                   selected={selectedIds}
                   onSelectedChange={onBulkUpdate || onBulkDelete ? mergeSelected : undefined}
@@ -2056,6 +2102,23 @@ export default function CollectionsPage({
         programs={programs}
         onSaveOwners={onSaveOwners}
         onTransfer={onTransfer}
+      />
+
+      <ShowItemConfirmDialog
+        open={showConfirm != null}
+        item="collection"
+        visibility={showConfirm?.visibility ?? 'public'}
+        programIds={showConfirm?.programIds ?? []}
+        groupIds={showConfirm?.groupIds ?? []}
+        programs={programs}
+        groups={groups}
+        busy={togglingHidden}
+        onConfirm={() => {
+          const target = showConfirm
+          setShowConfirm(null)
+          if (target) void applyToggleHidden(target)
+        }}
+        onCancel={() => setShowConfirm(null)}
       />
     </Box>
   )

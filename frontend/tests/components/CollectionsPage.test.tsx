@@ -2080,6 +2080,9 @@ describe('CollectionsPage', () => {
         id: 9,
         name: 'Lab 2',
         categoryId: 10,
+        // A filed collection can't be Private — and Private would lock the
+        // category picker (#1982). File it as Public.
+        visibility: 'public',
         permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
       })
       renderPage({
@@ -2114,6 +2117,7 @@ describe('CollectionsPage', () => {
         detail: makeCollection({
           id: 9,
           categoryId: 10,
+          visibility: 'public',
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
         categories: [
@@ -2144,7 +2148,9 @@ describe('CollectionsPage', () => {
       const detail = makeCollection({
         id: 9,
         categoryId: 10,
-        // canEdit is owner-scoped; an instructor may still file it.
+        // canEdit is owner-scoped; an instructor may still file it. Public so
+        // the picker isn't locked behind the Private level (#1982).
+        visibility: 'public',
         permissions: { canEdit: false, canDelete: false, canTransfer: false, canHide: true },
       })
       renderPage({
@@ -2184,7 +2190,15 @@ describe('CollectionsPage', () => {
       // PATCH bumps the version server-side; the first move then fails. On
       // retry the editor must not resend the PATCH at the old version — its
       // baseline advances to the saved record, so only the move replays.
-      const patched = makeCollection({ id: 9, name: 'Renamed', categoryId: 10, version: 5 })
+      const patched = makeCollection({
+        id: 9,
+        name: 'Renamed',
+        categoryId: 10,
+        version: 5,
+        // Match the dialog's seeded audience — a stale 'private' default
+        // would diff as a second PATCH on retry (#1982).
+        visibility: 'public',
+      })
       const onUpdate = vi.fn().mockResolvedValue(patched)
       const onMoveCollectionToCategory = vi
         .fn()
@@ -2195,7 +2209,13 @@ describe('CollectionsPage', () => {
         .mockResolvedValue(makeCollection({ id: 9, name: 'Renamed', categoryId: 20, version: 6 }))
       renderPage({
         selectedCollectionId: 9,
-        detail: makeCollection({ id: 9, name: 'Old name', categoryId: 10, version: 4 }),
+        detail: makeCollection({
+          id: 9,
+          name: 'Old name',
+          categoryId: 10,
+          version: 4,
+          visibility: 'public',
+        }),
         categories: [
           makeCategory({ id: 10, label: 'Histology' }),
           makeCategory({ id: 20, label: 'Epithelium', parentId: 10 }),
@@ -2239,6 +2259,9 @@ describe('CollectionsPage', () => {
         detail: makeCollection({
           id: 9,
           categoryId: 10,
+          // Public keeps this a hidden-only diff — hiding a Private one
+          // flips its audience to Public too (#1982).
+          visibility: 'public',
           hidden: false,
           permissions: { canEdit: false, canDelete: false, canTransfer: false, canHide: true },
         }),
@@ -2247,7 +2270,9 @@ describe('CollectionsPage', () => {
         onMoveCollectionToCategory,
       })
       await user.click(screen.getByRole('button', { name: 'Edit collection' }))
-      await user.click(await screen.findByRole('button', { name: 'Visibility: Hide collection' }))
+      // The dialog-header Hide link is gone — the Hidden level is the
+      // curatorial carve-out, clickable without scope authority (#1982).
+      await user.click(await screen.findByRole('radio', { name: /^Hidden/ }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       // {hidden, version} rides the backend's curatorial hidden-only path.

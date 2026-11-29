@@ -456,13 +456,22 @@ returned by the API (UX only — the backend re-checks).
   (orphaned)_ (`orphaned=true`); **Given** any other role, **Then** that option
   is absent and `orphaned` is never sent.
 - **Given** the user clicks **New collection**, **When** they enter a name,
-  pick a type and visibility and press **Create**, **Then**
+  pick a type and a **Visible to** level and press **Create**, **Then**
   `POST /api/collections` is sent with `image_ids: []` and the new card
   appears in the list.
+- **Given** the create/edit dialog, **Then** access is one **Visible to**
+  radio group — `AccessLevelField` (#1982, epic #1975 §10): **Private**
+  (only you / only owners), **Hidden** (staff only, not students),
+  **Restricted** (specific programs and groups) and **Public** (everyone).
+  Hidden maps to `hidden=true` over a non-private audience on save; any
+  other level clears `hidden`. The unified group replaces both the old
+  visibility radio and the dialog title row's Hide/Show link.
 - **Given** a student or staff user in the dialog, **Then** the **Restricted**
-  visibility option is not offered; **Given** an admin or instructor,
+  and **Hidden** options are not offered; **Given** an admin or instructor,
   **When** they choose **Restricted**, **Then** program and group chip pickers
   appear and **Create**/**Save** stays disabled until at least one is selected.
+  A curator is offered **Private** only while `access_levels` is on —
+  otherwise the create default is Hidden (staff-only).
 - **Given** an instructor in the restricted pickers, **Then** only programs
   they belong to and groups they manage are selectable (others are disabled),
   except scope already attached to the collection, which stays removable.
@@ -470,6 +479,17 @@ returned by the API (UX only — the backend re-checks).
   clicks **Edit**, **Then** the dialog opens pre-filled with the full record
   and the type is shown as a read-only chip; **Save** sends `PATCH` with the
   current `version` in the body.
+- **Given** the caller lacks `can_change_scope`, **Then** the audience
+  options disable — **Hidden** stays clickable when the caller also has
+  `can_hide` (the hidden-only curatorial carve-out) — with a caption naming
+  the roles that can change it.
+- **Given** a filed collection's edit dialog, **Then** the **Private**
+  option disables (a Private item never enters Browse) with the caption
+  pointing at the **Category** picker, and picking **Private** on an
+  unfiled one locks the picker itself.
+- **Given** a collection filed under a hidden category, **Then** the
+  **Hidden** option disables with the "Already hidden by its category."
+  caption — the image edit dialog's locked-state contract.
 - **Given** the edit `PATCH` returns **409**, **Then** the dialog shows the
   "modified by another user" message with a **Reload** action that re-seeds
   the form from the current record in the error `detail`.
@@ -610,7 +630,10 @@ returned by the API (UX only — the backend re-checks).
   Browse to that spot. **Then**
   the actions order: **Hide
   collection** / **Show collection** (`canHide` — admins and instructors
-  only; PATCHes `hidden` with the OCC version), **Manage** (`canEdit` —
+  only; PATCHes `hidden` with the OCC version). Hide applies on click;
+  **Show** opens `ShowItemConfirmDialog` first, naming the audience the
+  show restores ("…visible to **everyone** again" or "…to the listed
+  programs and groups again", #1982). Then **Manage** (`canEdit` —
   opens `CollectionManageDialog` for reorder/add/remove, #1566),
   **Edit** (`canEdit`), and an owners pencil beside the owner name
   (`canTransfer`). The header no longer
@@ -701,21 +724,24 @@ returned by the API (UX only — the backend re-checks).
   category such as **Featured** is the way to feature a collection near the
   top of Browse.
 - **Given** a private collection is filed into a non-null category, **Then**
-  the filing dialog shows a warning (not a block):
-  “This collection is private. Students will not be able to see the images in
-  this collection.”
-  The warning also appears in Edit Collection when the current edit state is
-  private and filed, and in Bulk Edit when a changed non-null destination
+  the filing dialog shows a warning (not a block — the backend itself
+  refuses with 422 `private_collection_filed`):
+  “This collection is Private — only its owners can see it, and it cannot be
+  filed in a category. Remove the category or choose a different level.”
+  The warning also appears in Bulk Edit when a changed non-null destination
   includes private selections. Public collections and an unfiled destination
-  show no warning.
+  show no warning. (The Edit Collection dialog no longer needs it — its
+  **Private** level disables on a filed record and picking it on an
+  unfiled one locks the **Category** picker, #1982.)
 - **Given** a collection filing picker, **Then** its null option reads
   **None. Access in Collections.** in Move, Edit, and Bulk Edit;
   the shared picker default remains **None (root level)**. The Move dialog says:
   “File “<name>” into a Browse category. Collections that aren't filed don't
   appear on Browse.”
 - **Given** a private selection is filed in Bulk Edit, **Then** the warning
-  reads “${privateCount} of the ${total} selected collections are private.
-  Students will not be able to see the images in these collections.”
+  reads “${privateCount} of the ${total} selected collections are Private.
+  Private collections are only visible to their owners and can't be filed
+  in a category.”
 - **Given** a collection is unfiled, **Then** **Add to Collection** remains
   available for adding images; students no longer have the former root-tile
   drag-add path onto their own collections.
@@ -1062,7 +1088,7 @@ Category and image visibility status is surfaced in a consistent 3-state pattern
 across all editor surfaces. Visibility toggles are **deferred** (local state
 committed on Save) in the edit modals.
 
-#### Category visibility — 3-state button (breadcrumb bar, EditCategoryDialog)
+#### Category visibility — 3-state button (breadcrumb bar) and the Visible to ladder (dialogs)
 
 | State                 | Button                      | Behaviour                  |
 | --------------------- | --------------------------- | -------------------------- |
@@ -1080,8 +1106,17 @@ committed on Save) in the edit modals.
   Images" last); clicking it opens
   `CollectionEditDialog` in create mode with the current Browse category
   pre-filed (`defaultCategoryId`).
-- **EditCategoryDialog** visibility button uses local state; the actual
-  `status` change is committed only when Save is pressed.
+- **Add/EditCategoryDialog** (#1982) carry the same `AccessLevelField`
+  "Visible to" ladder as the collection dialogs — minus **Private**, which
+  categories never offer: **Hidden — staff only, not students** maps to
+  `status='hidden'`, **Restricted — specific programs and groups** to the
+  program/group picks, **Public — everyone** to neither. The ladder is
+  curator-only (admin/instructor); Hidden rides `status` while the picks
+  grey underneath, so a hidden restricted category keeps its audience and a
+  show restores it unchanged. The dialogs commit locally — the `status`
+  change and picks save only when Save is pressed (`onSave`'s fourth arg);
+  an ancestor-hidden category disables the **Hidden** option with the
+  "Already hidden by its parent category." caption.
 
 #### Image visibility — 3-state button (EditImageModal, Image Viewer header)
 
@@ -1536,7 +1571,8 @@ selection MouseTracker ignores their presses.
   Program-owned Boards retain program-membership ownership semantics in the main row.
 - The Collections filter bar components provide title/description search and
   owner/Mine popovers plus visible toggle chips for Private/Restricted/Public
-  scope (multi-select) and Favourites — styled like the Search dialog's chips,
+  scope (multi-select), Hidden (single-select Hidden only/Shown only, its
+  own `hidden` facet — #1982) and Favourites — styled like the Search dialog's chips,
   outlined by default and filled/primary with `aria-pressed` when active — on
   both the Board row and overview collage. Scope uses any visible Board
   membership; Favourite Boards are those holding a favourite Marker. Active chips
@@ -1560,7 +1596,12 @@ selection MouseTracker ignores their presses.
   fixed heading holds title, authorized edit pencil, count and Select. The exact
   Collections access cue sits beside Managed by and the permitted owner-management
   transfer icon. The title uses Collections-style h6 typography; its count uses
-  smaller secondary body2 text. Create Collection is a right-aligned outlined button
+  smaller secondary body2 text. A **Hide Board** / **Show Board** text button with
+  the eye icon (the collections detail-header convention) renders for
+  `permissions.can_hide` — Hide applies on click, Show opens
+  `ShowItemConfirmDialog` first, naming the audience the show restores
+  ("everyone" or the listed programs and groups, #1982); the PATCH sends
+  `{hidden, version}`. Create Collection is a right-aligned outlined button
   immediately left of Close, disabled for empty Boards. There is no Board overflow.
   Delete is in Edit Board, with a second confirmation and orphan-Marker warning;
   version conflicts block mutations until an explicit reload. Its ordered collage
@@ -1608,7 +1649,9 @@ selection MouseTracker ignores their presses.
   Choose a Board row when empty). The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
-  set (name, description, visibility and restricted Program/Group chips); a top-left
+  set (name, description, and the `AccessLevelField` "Visible to" ladder —
+  Private/Hidden/Restricted/Public — with the restricted Program/Group
+  chips, #1982); a top-left
   back arrow or Escape returns with the draft preserved. Creation selects the new
   Board; empty names and incomplete restricted scopes disable creation.
 - The title-only drawer leaves the bottom toolbar visible. Drawer and panel lists

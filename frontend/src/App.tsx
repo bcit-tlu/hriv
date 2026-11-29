@@ -3921,12 +3921,13 @@ export default function App() {
       <AddCategoryDialog
         open={addCatOpen}
         onClose={() => setAddCatOpen(false)}
-        onAdd={async (label, programIds, groupIds) => {
+        onAdd={async (label, programIds, groupIds, status) => {
           await addCategoryInline(
             label,
             path.length > 0 ? path[path.length - 1].id : null,
             programIds,
             groupIds,
+            status,
           )
         }}
         parentLabel={path.length > 0 ? path[path.length - 1].label : undefined}
@@ -3970,7 +3971,6 @@ export default function App() {
         inheritedGroupIds={editCategoryContext.inheritedGroupIds}
         categoryStatus={editNameCategory?.status}
         ancestorHidden={isCategoryHiddenInTree(categories, editNameCategory?.parentId)}
-        categoryId={editNameCategory?.id}
         childCategories={editCategoryContext.freshChildren}
       />
 

@@ -2,7 +2,6 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import Chip from '@mui/material/Chip'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -14,23 +13,18 @@ import RadioGroup from '@mui/material/RadioGroup'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Collections from '@mui/icons-material/Collections'
-import Visibility from '@mui/icons-material/Visibility'
-import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import { collectionConflictCurrent, userMessage } from '../api'
 import { AuthContext } from '../authContextValue'
+import type { AccessLevel } from '../accessLevel'
 import {
   COLLECTION_TYPE_LABELS,
-  COLLECTION_VISIBILITY_LABELS,
   STUDENT_MAX_COLLECTIONS_PER_TYPE,
   SYNCHRONIZED_MAX_IMAGES,
   apiCollectionToCollection,
-  canUseRestrictedVisibility,
-  privateFilingWarning,
 } from '../collectionUtils'
 import { getAttachableProgramIds } from '../programAttach'
-import { getVisibilityColors } from '../theme'
 import { isCategoryHiddenInTree } from '../treeUtils'
-import { useColorMode } from '../useColorMode'
+import AccessLevelField from './AccessLevelField'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import { CollectionTypeChip } from './CollectionCard'
 import type {
@@ -160,26 +154,21 @@ export default function CollectionEditDialog({
   const isEdit = collection != null
   const auth = useContext(AuthContext)
   const currentUser = auth?.currentUser ?? null
-  const canRestrict = canUseRestrictedVisibility(currentUser?.role)
   // Filing into a category is curatorial (admin/instructor), matching the
   // move endpoint's authority — owners of other roles get no picker (#1566).
   const canFile = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
   // A curator may choose Private only while the access-levels flag is on
-  // (#1981); students/staff always may. Reads as off until the flag
-  // response arrives, matching the backend default.
-  const curatorPrivateDisabled = canFile && accessLevelsEnabled !== true
+  // (#1981); students/staff always may. `accessLevelsEnabled` is threaded
+  // from the App-level features — the dialog never refetches it.
   // Metadata writes are owner-scoped (#1567): a curator opening the dialog
-  // only to refile/hide gets the picker and the hide link, not the fields a
-  // PATCH would 403 on.
+  // only to refile/hide gets the picker and the hide option, not the fields
+  // a PATCH would 403 on.
   const canEditMeta = !isEdit || (collection?.permissions.canEdit ?? false)
   // Field-level authz (#1531): editing metadata is owner/editor-level, but
   // changing visibility scope requires `can_change_scope`. On create the
   // creator always sets the initial scope.
   const canChangeScope = !isEdit || (collection?.permissions.canChangeScope ?? false)
   const attachableProgramIds = getAttachableProgramIds(currentUser)
-
-  const { mode } = useColorMode()
-  const visColors = getVisibilityColors(mode)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [type, setType] = useState<CollectionType>('sequence')
@@ -209,12 +198,11 @@ export default function CollectionEditDialog({
           : 'sequence'
         : defaultType)
     setType(initialType)
-    // Create default: 'private' for students/staff; curators get 'public'
-    // — their API default when visibility is omitted is Hidden, and the
-    // flag-gated Private level is an explicit choice (#1981).
+    // Create default (epic #1975 §3): 'private' for students/staff; curators
+    // get Hidden — stored as `visibility='public'` with the `hidden` flag set.
     setVisibility(source?.visibility ?? (canFile ? 'public' : 'private'))
     setCategoryId(source ? source.categoryId : defaultCategoryId)
-    setHidden(source?.hidden ?? false)
+    setHidden(source?.hidden ?? (source == null && canFile))
     setSelectedProgramIds(new Set(source?.programIds ?? []))
     setSelectedGroupIds(new Set(source?.groupIds ?? []))
     setVersion(source?.version ?? null)
@@ -282,25 +270,26 @@ export default function CollectionEditDialog({
     })
   }
 
+  // The "Visible to" level → stored fields (epic #1975 §11): Hidden keeps the
+  // audience (a Private one becomes Public — the flag never pairs with
+  // private); every other level clears the flag. Picking Private on create
+  // clears the filing rather than 422ing on a filed Private create.
+  const applyLevel = (next: AccessLevel) => {
+    if (next === 'hidden') {
+      setHidden(true)
+      setVisibility((v) => (v === 'private' ? 'public' : v))
+      return
+    }
+    setHidden(false)
+    setVisibility(next)
+    if (!isEdit && next === 'private') setCategoryId(null)
+  }
+
   // Attach authority mirrors the category dialogs: instructors may only add
   // programs they belong to and groups they manage; anything already attached
   // stays toggleable so any editor can narrow or drop scope.
   const currentProgramIds = baseline?.programIds ?? []
   const currentGroupIds = baseline?.groupIds ?? []
-  const isProgramDisabled = (programId: number) =>
-    !canEditMeta ||
-    !canChangeScope ||
-    (attachableProgramIds != null &&
-      !attachableProgramIds.includes(programId) &&
-      !currentProgramIds.includes(programId))
-  const isGroupDisabled = (group: Group) =>
-    !canEditMeta ||
-    !canChangeScope ||
-    (currentUser?.role === 'instructor' &&
-      !group.instructorIds.includes(currentUser.id) &&
-      !currentGroupIds.includes(group.id))
-  const membershipRestrictedProgram = programs.some((p) => isProgramDisabled(p.id))
-  const managementRestrictedGroup = groups.some((g) => isGroupDisabled(g))
 
   const restricted = visibility === 'restricted'
   const scopeMissing = restricted && selectedProgramIds.size === 0 && selectedGroupIds.size === 0
@@ -328,10 +317,10 @@ export default function CollectionEditDialog({
       hidden !== baseline.hidden ||
       !sameIds(selectedProgramIds, baseline.programIds) ||
       !sameIds(selectedGroupIds, baseline.groupIds))
-  // A collection filed inside a hidden category is hidden by ancestry, so its
-  // own hide control is disabled — the EditImageModal convention (#1566).
+  // A collection filed inside a hidden category is hidden by ancestry, so
+  // picking Hidden itself is redundant — the option disables with the reason,
+  // the EditImageModal "Hidden by category" convention (#1566).
   const categoryHidden = isEdit && isCategoryHiddenInTree(categories, categoryId)
-  const showHideControl = isEdit && collection?.permissions.canHide
 
   const handleViewCollection = () => {
     if (!onViewCollection) return
@@ -410,62 +399,18 @@ export default function CollectionEditDialog({
     >
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {isEdit ? (canEditMeta ? 'Edit Collection' : 'File Collection') : 'New Collection'}
-        {/* Curatorial hide/show as a form field (#1566) — the EditImageModal /
-            EditCategoryDialog title-link convention: it toggles local state
-            and persists on Save. "Hidden by Category" mirrors the image
-            modal's disabled state when the filing category is hidden. */}
-        {(showHideControl || (isEdit && onViewCollection)) && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            {showHideControl &&
-              (categoryHidden ? (
-                <Button
-                  variant="text"
-                  size="small"
-                  startIcon={<VisibilityOff />}
-                  disabled
-                  aria-label="Visibility: Hidden by category"
-                  sx={{
-                    '&.Mui-disabled': { color: visColors.inactive },
-                    filter: 'grayscale(100%)',
-                  }}
-                >
-                  Hidden by Category
-                </Button>
-              ) : hidden ? (
-                <Button
-                  variant="text"
-                  size="small"
-                  startIcon={<VisibilityOff />}
-                  onClick={() => setHidden(false)}
-                  aria-label="Visibility: Show collection"
-                  sx={{ color: visColors.inactive, filter: 'grayscale(100%)' }}
-                >
-                  Show Collection
-                </Button>
-              ) : (
-                <Button
-                  variant="text"
-                  size="small"
-                  startIcon={<Visibility />}
-                  onClick={() => setHidden(true)}
-                  aria-label="Visibility: Hide collection"
-                  color="primary"
-                >
-                  Hide Collection
-                </Button>
-              ))}
-            {isEdit && onViewCollection && (
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<Collections />}
-                onClick={handleViewCollection}
-                disabled={saving || deleting}
-              >
-                View Collection
-              </Button>
-            )}
-          </Box>
+        {/* The dialog-header Show/Hide shortcut went away (#1982): the
+            "Visible to" group below is the one place the dialog sets access. */}
+        {isEdit && onViewCollection && (
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<Collections />}
+            onClick={handleViewCollection}
+            disabled={saving || deleting}
+          >
+            View Collection
+          </Button>
         )}
       </DialogTitle>
       <DialogContent>
@@ -554,10 +499,10 @@ export default function CollectionEditDialog({
 
         {/* Category filing renders below Type (#1567) and only for roles the
             move endpoint allows (#1566). The picker's inline add/rename/hide
-            affordances match the shared move dialog's. Private collections
-            stay unfiled (epic #1975 §5), so a create in Private mode hides
-            the picker entirely — a picked category would 422 the create. */}
-        {canFile && !(visibility === 'private' && !isEdit) && (
+            affordances match the shared move dialog's. A Private collection
+            is never in Browse (epic #1975 §5): the picker disables while the
+            level is Private — on create the pick is cleared on the way in. */}
+        {canFile && (
           <Box sx={{ mt: 2 }}>
             <CategoryPickerSelect
               categories={categories}
@@ -566,6 +511,7 @@ export default function CollectionEditDialog({
               includeRoot={isEdit}
               rootLabel="None. Access in Collections."
               placeholder={isEdit ? undefined : 'Select a category'}
+              disabled={visibility === 'private'}
               onAddCategory={onAddCategory}
               onEditCategory={onEditCategory}
               onToggleVisibility={onToggleVisibility}
@@ -574,133 +520,35 @@ export default function CollectionEditDialog({
             />
           </Box>
         )}
-        {canFile && categoryId != null && visibility === 'private' && (
-          <Alert severity="warning" sx={{ mt: 2 }}>
-            {privateFilingWarning()}
-          </Alert>
-        )}
 
         <Box sx={{ mt: 2 }}>
-          <Typography variant="subtitle2" component="p" gutterBottom>
-            Visible to
-          </Typography>
-          <RadioGroup
-            aria-label="Visibility"
-            value={visibility}
-            onChange={(e) => {
-              const next = e.target.value as CollectionVisibility
-              setVisibility(next)
-              // A Private collection is never in Browse (epic #1975 §5):
-              // creating one clears the pick rather than 422ing on a filed
-              // Private create.
-              if (!isEdit && next === 'private') setCategoryId(null)
-            }}
-          >
-            <FormControlLabel
-              value="private"
-              control={<Radio size="small" />}
-              label={`${COLLECTION_VISIBILITY_LABELS.private} — only you`}
-              disabled={!canEditMeta || !canChangeScope || curatorPrivateDisabled}
-            />
-            <FormControlLabel
-              value="public"
-              control={<Radio size="small" />}
-              label={`${COLLECTION_VISIBILITY_LABELS.public} — everyone who can sign in`}
-              disabled={!canEditMeta || !canChangeScope}
-            />
-            {canRestrict && (
-              <FormControlLabel
-                value="restricted"
-                control={<Radio size="small" />}
-                label={`${COLLECTION_VISIBILITY_LABELS.restricted} — specific programs and/or groups`}
-                disabled={!canEditMeta || !canChangeScope}
-              />
-            )}
-          </RadioGroup>
-          {!canChangeScope && (
-            <Typography variant="caption" color="text.secondary">
-              Only an owner can change who this collection is visible to.
-            </Typography>
-          )}
+          <AccessLevelField
+            item="collection"
+            audience={visibility}
+            hidden={hidden}
+            onLevelChange={applyLevel}
+            role={currentUser?.role}
+            userId={currentUser?.id}
+            accessLevelsEnabled={accessLevelsEnabled === true}
+            canChangeScope={canEditMeta && canChangeScope}
+            canHide={isEdit ? (collection?.permissions.canHide ?? false) : canFile}
+            hiddenDisabledReason={categoryHidden ? 'Already hidden by its category.' : null}
+            hasCoOwners={(collection?.owners.length ?? 0) > 1}
+            // On edit a filed collection can't go Private until it's
+            // unfiled; on create the pick is cleared instead (the create
+            // picker offers no 'None' to un-pick with).
+            filed={isEdit && categoryId != null}
+            programs={programs}
+            groups={groups}
+            selectedProgramIds={selectedProgramIds}
+            selectedGroupIds={selectedGroupIds}
+            onProgramToggle={toggleProgram}
+            onGroupToggle={toggleGroup}
+            attachableProgramIds={attachableProgramIds}
+            currentProgramIds={currentProgramIds}
+            currentGroupIds={currentGroupIds}
+          />
         </Box>
-
-        {restricted && canRestrict && (
-          <>
-            {programs.length > 0 && (
-              <Box sx={{ mt: 2 }}>
-                <Typography variant="subtitle2" component="p" gutterBottom>
-                  Programs
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                  {programs.map((p) => {
-                    const disabled = isProgramDisabled(p.id)
-                    const selected = selectedProgramIds.has(p.id)
-                    return (
-                      <Chip
-                        key={p.id}
-                        data-testid="program-chip"
-                        label={p.name}
-                        size="small"
-                        color={selected ? 'primary' : 'default'}
-                        variant={selected ? 'filled' : 'outlined'}
-                        onClick={disabled ? undefined : () => toggleProgram(p.id)}
-                        disabled={disabled}
-                      />
-                    )
-                  })}
-                </Box>
-                {membershipRestrictedProgram && (
-                  <Typography variant="caption" color="text.secondary">
-                    You can only restrict to programs you belong to.
-                  </Typography>
-                )}
-              </Box>
-            )}
-            {groups.length > 0 && (
-              <Box sx={{ mt: 2 }}>
-                <Typography variant="subtitle2" component="p" gutterBottom>
-                  Groups
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                  {groups.map((g) => {
-                    const disabled = isGroupDisabled(g)
-                    const selected = selectedGroupIds.has(g.id)
-                    return (
-                      <Chip
-                        key={g.id}
-                        data-testid="group-chip"
-                        label={g.name}
-                        size="small"
-                        color={selected ? 'secondary' : undefined}
-                        variant={selected ? 'filled' : 'outlined'}
-                        onClick={disabled ? undefined : () => toggleGroup(g.id)}
-                        disabled={disabled}
-                      />
-                    )
-                  })}
-                </Box>
-                {managementRestrictedGroup && (
-                  <Typography variant="caption" color="text.secondary">
-                    You can only restrict to groups you manage.
-                  </Typography>
-                )}
-              </Box>
-            )}
-            {scopeMissing ? (
-              <Alert severity="info" sx={{ mt: 2 }}>
-                Select at least one program or group, or choose Public instead.
-              </Alert>
-            ) : (
-              selectedProgramIds.size > 0 &&
-              selectedGroupIds.size > 0 && (
-                <Alert severity="info" sx={{ mt: 2 }}>
-                  A student must be in a listed program <strong>and</strong> a listed group to see
-                  this collection.
-                </Alert>
-              )
-            )}
-          </>
-        )}
 
         {error && (
           <Alert

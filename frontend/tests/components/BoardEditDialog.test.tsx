@@ -113,12 +113,21 @@ describe('BoardEditDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Engineering' }))
     expect(screen.getByRole('button', { name: 'Save Board' })).toBeDisabled()
   })
-  it('hides scope controls when forbidden', () => {
+  it('disables scope controls when forbidden', () => {
     setup({
       ...BOARDS_FIXTURES[0],
       permissions: { ...BOARDS_FIXTURES[0].permissions, can_change_scope: false },
     })
-    expect(screen.queryByRole('radiogroup', { name: 'Visibility' })).not.toBeInTheDocument()
+    // The "Visible to" ladder stays visible but the audience options are
+    // inert (#1982) — only Hidden stays clickable for a caller with hide
+    // authority (the curatorial carve-out: show/hide rides `hidden` alone).
+    expect(screen.getByRole('radio', { name: /private/i })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /restricted/i })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /public/i })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /hidden/i })).toBeEnabled()
+    expect(
+      screen.getByText('Only an owner can change who this Board is visible to.'),
+    ).toBeInTheDocument()
   })
   it('does not submit scope fields when only metadata editing is allowed', async () => {
     setup({

@@ -105,6 +105,9 @@ export interface CollectionListFilters {
   /** Server-side Scope facet — the student-curated marker vs every other
    *  curator kind; kept sorted for stable cache keys. */
   scope: CollectionScopeKind[]
+  /** Standalone Hidden facet (#1982) — the `hidden` query param: true keeps
+   *  only hidden rows, false only shown ones, null is no constraint. */
+  hidden: boolean | null
 }
 
 export const DEFAULT_COLLECTION_FILTERS: CollectionListFilters = {
@@ -115,6 +118,7 @@ export const DEFAULT_COLLECTION_FILTERS: CollectionListFilters = {
   visibility: [],
   categoryIds: [],
   scope: [],
+  hidden: null,
 }
 
 export const COLLECTION_NOT_FOUND_MESSAGE =
@@ -200,6 +204,7 @@ export function toCollectionApiFilters(
     // The two scope buckets cover the universe, so a single selection is a
     // real filter while both (or none) serializes to no constraint.
     if (filters.scope.length === 1) api.student_curated = filters.scope[0] === 'student'
+    if (filters.hidden != null) api.hidden = filters.hidden
     const sortKey = options.sort ?? 'updated'
     api.sort = COLLECTION_SORT_API_KEYS[sortKey]
     api.direction = options.direction ?? collectionSortDefaultDirection(sortKey)
@@ -233,6 +238,9 @@ export function toCollectionPatch(
       name: values.name,
       description: values.description,
       visibility: values.visibility,
+      // Only a set flag is sent — the `hidden` key itself requires hide
+      // authority (the backend 403s even on a no-op false, #1982).
+      ...(values.hidden ? { hidden: true } : {}),
       ...(restricted ? { program_ids: values.programIds, group_ids: values.groupIds } : {}),
       version,
     }
@@ -279,6 +287,7 @@ export function matchesCollectionFilters(
     return false
   if (filters.visibility.length > 0 && !filters.visibility.includes(row.visibility)) return false
   if (filters.scope.length > 0 && !filters.scope.includes(collectionScopeKind(row))) return false
+  if (filters.hidden != null && row.hidden !== filters.hidden) return false
   // Owner filters match membership in the co-owner set (#1531); orphaned
   // means no user owners and no program owner (an empty owners list).
   if (filters.mine) return row.owners.some((o) => o.kind === 'user' && o.userId === user?.id)
@@ -762,6 +771,10 @@ export function useCollectionsData({
           visibility: values.visibility,
           ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
           image_ids: [],
+          // `hidden` is sent only when the flag is set — the key itself
+          // requires hide authority (403 otherwise), and callers without it
+          // can never produce a true value (#1982).
+          ...(values.hidden ? { hidden: true } : {}),
           ...(values.visibility === 'restricted'
             ? { program_ids: values.programIds, group_ids: values.groupIds }
             : {}),
