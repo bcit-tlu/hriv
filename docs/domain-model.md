@@ -7,7 +7,7 @@ the schema** — change the model _and_ generate a migration in the same PR (see
 
 ## Entities
 
-### Marker and Board _(added in `0046_inuksuks_and_boards`)_
+### Marker and Board _(added in `0046_inuksuks_and_boards`; `boards.hidden` in `0051_access_levels`)_
 
 - **Marker** (`markers`): a bookmark on one image, with required `title`
   (255 characters), `x`, `y`, and `zoom`; `rotation` defaults to zero.
@@ -16,9 +16,17 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   (optimistic concurrency). `image_id` is indexed and **CASCADE** on image
   deletion. `created_by_user_id` is nullable creator audit (**SET NULL**).
 - **Board** (`boards`): required `name` (255 characters), optional
-  `description`, `visibility` (CHECK: private/public/restricted, default
-  private), `sort_order` (zero), and OCC `version` (one).
+  `description`, `visibility` (CHECK `ck_boards_visibility`:
+  private/public/restricted, default private), `hidden` (boolean, default
+  `false` — curatorial hide, epic #1975; a hidden Board drops out of
+  student view unless the student owns it, mirroring
+  `collections.hidden`; CHECK `ck_boards_private_not_hidden`: a private
+  Board is never hidden), `sort_order` (zero), and OCC `version` (one).
   `created_by_user_id` and optional `owner_program_id` are **SET NULL** FKs.
+  Tile cover (`0050_board_cover_pin`): optional `cover_marker_id` (**SET
+  NULL** FK to `markers`) pins a member marker's thumbnail, and `cover_blank`
+  (default false) picks the Board-icon placeholder; pinning a marker clears
+  `cover_blank`, and setting `cover_blank` true clears the pin.
   Both entities have timezone-aware `created_at` / `updated_at` timestamps.
 - **Ownership and scope:** `marker_owners(marker_id, user_id)`,
   `board_owners(board_id, user_id)`, `board_programs(board_id, program_id)`,
@@ -102,7 +110,13 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   `restricted`, CHECK `ck_collections_visibility`, default `private`);
   `hidden` (boolean, default `false` — curatorial hide/show, #1559; hides
   the collection from students except its owners, unlike `Image.active`
-  which hides from all students);
+  which hides from all students). Under the unified access model (epic
+  #1975) `visibility` and `hidden` together derive a read-only
+  `access_level` — `private` when `visibility='private'`, else `hidden`
+  when the flag is set, else the `visibility` value — and two CHECKs hold
+  the invariant: `ck_collections_private_not_hidden` (a private row is
+  never hidden) and `ck_collections_private_unfiled` (a private row has
+  `category_id IS NULL`, i.e. is never filed into Browse);
   `user_id` (FK to User, **SET NULL** — #1531; creator-audit only, not an
   ownership edge); `owner_program_id` (FK to Program,
   **SET NULL**); `category_id` (FK to Category, **SET NULL** — #1527, files
@@ -170,7 +184,9 @@ the schema** — change the model _and_ generate a migration in the same PR (see
 
 - **Purpose:** a processed, viewable image served via deep-zoom tiles.
 - **Key fields:** `name`; `thumb`; `tile_sources` (DZI path); `category_id`
-  (nullable FK, `SET NULL`); `copyright`; `note`; `active` (boolean — inactive
+  (nullable FK, `SET NULL`); `copyright`; `description` (public, all roles);
+  `instructor_note` (admin/instructor/staff only — scrubbed from student
+  payloads); `active` (boolean — inactive
   images are hidden from students); `metadata_` (JSONB, DB column `metadata` —
   stores `canvas_annotations`, `locked_overlays`, `measurement_scale`,
   `measurement_unit`, `detection_params` — approved DetectionTuning);
@@ -202,7 +218,8 @@ the schema** — change the model _and_ generate a migration in the same PR (see
 - **Purpose:** original uploaded file before tiling/processing.
 - **Key fields:** `original_filename`; `stored_path`; `status` (`pending` /
   `processing` / `completed` / `failed`); `progress`; `error_message`;
-  `status_message`; `name`; `category_id` (`SET NULL`); `copyright`; `note`;
+  `status_message`; `name`; `category_id` (`SET NULL`); `copyright`;
+  `description`; `instructor_note`;
   `active`; `image_id` (FK to Image, `SET NULL` — linked after processing);
   `file_size` (BigInteger); `uploaded_by` (FK to User, `SET NULL` — audit only,
   resolved at processing time rather than snapshotting role/synthetic metadata);

@@ -18,10 +18,12 @@ from sqlalchemy.orm import lazyload, selectinload
 from .auth import auth_settings
 from .authz import (
     can_change_board_scope, can_delete_board, can_delete_marker,
-    can_edit_board, can_edit_marker, can_transfer_board, can_view_board,
-    is_marker_owner,
+    can_edit_board, can_edit_marker, can_hide_board, can_transfer_board,
+    can_view_board, is_board_owner, is_marker_owner,
 )
+from .access_levels import ACCESS_LEVEL_SORT_ORDER, access_level
 from .collection_views import _owners_out
+from .database import settings
 from .models import Board, BoardMarker, Image, Marker, User
 from .schemas import (
     BoardOut, BoardPermissionsOut,
@@ -32,23 +34,44 @@ from .visibility import get_student_excluded_category_ids
 
 
 class BoardViewerContext:
-    def __init__(self, user: User, excluded_category_ids: set[int] | None) -> None:
+    def __init__(
+        self,
+        user: User,
+        excluded_category_ids: set[int] | None,
+        admin_access: bool = False,
+    ) -> None:
         self.user = user
         self.program_ids = {p.id for p in user.programs}
         self.group_ids = {g.id for g in user.groups}
         self.excluded_category_ids = excluded_category_ids
+        # The explicit admin view-all opt-in (#1984): admits Private items
+        # on this request only — already role/flag-authorized upstream.
+        self.admin_access = admin_access
 
     @classmethod
-    async def build(cls, db: AsyncSession, user: User) -> "BoardViewerContext":
+    async def build(
+        cls, db: AsyncSession, user: User, admin_access: bool = False
+    ) -> "BoardViewerContext":
         excluded = None
         if user.role == "student":
             excluded = await get_student_excluded_category_ids(
                 db, {p.id for p in user.programs}, {g.id for g in user.groups},
             )
-        return cls(user, excluded)
+        return cls(user, excluded, admin_access)
 
     def can_view_board(self, board: Board) -> bool:
-        return can_view_board(self.user, board, self.program_ids, self.group_ids)
+        # A hidden Board drops out for students who do not own it —
+        # mirrors ``_ViewerContext.can_view`` for collections (epic
+        # #1975). ``excluded_category_ids`` is None for non-students.
+        if (
+            board.hidden
+            and self.excluded_category_ids is not None
+            and not is_board_owner(self.user, board)
+        ):
+            return False
+        return can_view_board(
+            self.user, board, self.program_ids, self.group_ids, self.admin_access
+        )
 
     def can_view_image(self, image: Image) -> bool:
         if self.excluded_category_ids is None:
@@ -64,7 +87,15 @@ class BoardViewerContext:
         )
 
     def can_view_marker(self, marker: Marker, boards: list[Board]) -> bool:
-        return self.can_view_image(marker.image) and (
+        if not self.can_view_image(marker.image):
+            return False
+        if settings.access_levels_enabled:
+            # Epic #1975 §7: a Marker is visible through ownership or at
+            # least one caller-visible Board — for every role. A Marker
+            # reachable only via another user's Private Board is 404 for
+            # admins too; the admin view-all path is a later epic issue.
+            return is_marker_owner(self.user, marker) or bool(boards)
+        return (
             self.user.role != "student"
             or is_marker_owner(self.user, marker)
             or bool(boards)
@@ -73,13 +104,20 @@ class BoardViewerContext:
     def source(self, marker: Marker, boards: list[Board]) -> str | None:
         if is_marker_owner(self.user, marker):
             return "mine"
+        # A Hidden Board contributes nothing to the drawer (epic #1975 §8):
+        # curators can still *view* it, so ``boards`` may contain one, but
+        # it supplies neither an instructor nor a public source.
+        contributing = [
+            b for b in boards
+            if access_level(b.visibility, b.hidden) != "hidden"
+        ]
         if any(
             b.owner_program_id is not None
             or any(o.role in ("admin", "instructor") for o in b.owners)
-            for b in boards
+            for b in contributing
         ):
             return "instructor"
-        if any(b.visibility == "public" for b in boards):
+        if any(access_level(b.visibility, b.hidden) == "public" for b in contributing):
             return "public"
         return None
 
@@ -180,7 +218,9 @@ def board_summary_out(ctx: BoardViewerContext, board: Board) -> BoardSummaryOut:
     cover_link = pinned or (visible[0] if visible else None)
     return BoardSummaryOut(
         id=board.id, name=board.name, description=board.description,
-        visibility=board.visibility, owners=_owners_out(board),
+        visibility=board.visibility, hidden=board.hidden,
+        access_level=access_level(board.visibility, board.hidden),
+        owners=_owners_out(board),
         owner_program_id=board.owner_program_id,
         program_ids=sorted(p.id for p in board.programs),
         group_ids=sorted(g.id for g in board.groups),
@@ -193,9 +233,15 @@ def board_summary_out(ctx: BoardViewerContext, board: Board) -> BoardSummaryOut:
         sort_order=board.sort_order, version=board.version,
         permissions=BoardPermissionsOut(
             can_edit=can_edit_board(ctx.user, board),
-            can_change_scope=can_change_board_scope(ctx.user, board),
+            # The hidden level-lock (epic #1975 §4) enforced in
+            # ``update_board`` must be reported here too, or clients send
+            # the scope fields a hidden Board would 403 on.
+            can_change_scope=can_change_board_scope(ctx.user, board) and not (
+                board.hidden and not can_hide_board(ctx.user, board)
+            ),
             can_delete=can_delete_board(ctx.user, board),
             can_transfer=can_transfer_board(ctx.user, board),
+            can_hide=can_hide_board(ctx.user, board),
         ),
         created_at=board.created_at, updated_at=board.updated_at,
     )
@@ -225,7 +271,9 @@ _BOARD_SORT_ACCESSORS: dict[str, Callable[[BoardSummaryOut], SortValue]] = {
     "id": lambda row: row.id,
     "name": lambda row: row.name,
     "description": lambda row: row.description,
-    "visibility": lambda row: row.visibility,
+    # ``sort=visibility`` follows the derived access-level ladder
+    # (epic #1975 §10): Private, Hidden, Restricted, Public.
+    "visibility": lambda row: ACCESS_LEVEL_SORT_ORDER[row.access_level],
     "owner": lambda row: ", ".join(owner.name for owner in row.owners),
     "marker_count": lambda row: row.marker_count,
     "sort_order": lambda row: row.sort_order,

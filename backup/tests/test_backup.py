@@ -23,6 +23,10 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
+
+from requests import Response, Session
+from requests.exceptions import ConnectionError
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -4792,6 +4796,101 @@ class _ReadBlobPropertiesFake:
         self.metadata = metadata
 
 
+class AzureWriterCredentialTestCase(_BackupTestCase):
+    endpoint = "https://example.blob.core.windows.net"
+    signature = "synthetic/signature+test="
+    sas = "sv=2023-11-03&sr=c&sp=rcwdl&spr=https&se=2099-01-01T00:00:00Z&sig=synthetic/signature%2Btest%3D"
+
+    def _configure_sas_writer(self):
+        self._reload(
+            {
+                "AZURE_STORAGE_CONNECTION_STRING": (
+                    f"BlobEndpoint={self.endpoint};SharedAccessSignature={self.sas}"
+                ),
+                "AZURE_STORAGE_CONTAINER": "hriv",
+                "BACKUP_RETENTION_COUNT": "1",
+            }
+        )
+
+    def test_sas_signs_upload_and_retention_list_and_delete_requests(self):
+        self._configure_sas_writer()
+        old = "hriv-backup-20260101-000000.tar.gz"
+        new = "hriv-backup-20260202-000000.tar.gz"
+        properties = "<Properties><BlobType>BlockBlob</BlobType></Properties>"
+        listed = (
+            f'<EnumerationResults ServiceEndpoint="{self.endpoint}/" ContainerName="hriv">'
+            f"<Blobs><Blob><Name>hriv-backups/{old}</Name>{properties}</Blob>"
+            f"<Blob><Name>hriv-backups/{new}</Name>{properties}</Blob></Blobs>"
+            "<NextMarker /></EnumerationResults>"
+        ).encode()
+        requests = []
+
+        def respond(method, url, **kwargs):
+            parsed = urlsplit(url)
+            query = parse_qs(parsed.query)
+            self.assertEqual(parsed.netloc, "example.blob.core.windows.net")
+            self.assertEqual(query.get("sig"), [self.signature])
+            self.assertEqual(query.get("sp"), ["rcwdl"])
+            self.assertNotIn("Authorization", kwargs["headers"])
+            requests.append((method, parsed.path, query.get("comp", [])))
+            response = Response()
+            response.raw = io.BytesIO()
+            response._content = listed if method == "GET" else b""
+            response._content_consumed = True
+            response.headers["Content-Type"] = "application/xml"
+            response.status_code = {"PUT": 201, "GET": 200, "DELETE": 202}[method]
+            return response
+
+        with patch.object(Session, "request", side_effect=respond):
+            container = backup._blob_container_client()
+            container.upload_blob("current", b"test")
+            backup._enforce_retention(container)
+
+        self.assertIn(("PUT", "/hriv/current", []), requests)
+        self.assertIn(("GET", "/hriv", ["list"]), requests)
+        self.assertEqual(
+            [path for method, path, _ in requests if method == "DELETE"],
+            [f"/hriv/hriv-backups/{old}", f"/hriv/{backup._manifest_sidecar_blob_name(old)}"],
+        )
+
+    def test_sas_transport_error_does_not_expose_request_query(self):
+        self._configure_sas_writer()
+        with patch.object(
+            Session, "request", side_effect=ConnectionError(f"failed: {self.sas}")
+        ):
+            with self.assertRaisesRegex(backup.AzureError, r"^Azure Blob transport failed\.$"):
+                backup._blob_container_client().delete_blob("old", retry_total=0)
+
+    def test_sas_transport_matches_blob_sdk_defaults(self):
+        self._configure_sas_writer()
+        initialize = backup.RequestsTransport.__init__
+        configs = []
+
+        def capture_config(transport, **kwargs):
+            initialize(transport, **kwargs)
+            config = transport.connection_config
+            configs.append((config.timeout, config.read_timeout, config.data_block_size))
+
+        with patch.object(backup.RequestsTransport, "__init__", capture_config):
+            backup._blob_container_client()
+            backup.ContainerClient(self.endpoint, "hriv")
+
+        writer_config, default_config = configs
+        self.assertEqual(writer_config, default_config)
+
+    def test_legacy_account_key_still_creates_container_client(self):
+        self._reload(
+            {
+                "AZURE_STORAGE_CONNECTION_STRING": (
+                    "DefaultEndpointsProtocol=https;AccountName=example;"
+                    "AccountKey=c3ludGhldGlj;EndpointSuffix=core.windows.net"
+                ),
+                "AZURE_STORAGE_CONTAINER": "backups",
+            }
+        )
+        self.assertEqual(backup._blob_container_client().url, f"{self.endpoint}/backups")
+
+
 class ReadOnlyValidationTestCase(_BackupTestCase):
     def _sas(self, **overrides):
         values = {
@@ -4833,6 +4932,10 @@ class ReadOnlyValidationTestCase(_BackupTestCase):
             ("READ_SAS_PERMISSIONS_INVALID", self._sas(sp="rrll")),
             ("READ_SAS_PERMISSIONS_INVALID", self._sas(sp="rlw")),
             ("READ_SAS_MALFORMED", self._sas() + "&sp=rl"),
+            ("READ_SAS_MALFORMED", self._sas(sig="bad%ZZ")),
+            ("READ_SAS_MALFORMED", self._sas(sig="bad%FF")),
+            ("READ_SAS_FIELDS_INVALID", self._sas(sig="bad%0A")),
+            ("READ_SAS_FIELDS_INVALID", self._sas(si="policy")),
             ("READ_SAS_FIELDS_INVALID", self._sas(unknown="value")),
             ("READ_SAS_FIELDS_INVALID", self._sas(ss="b", srt="co")),
             ("READ_SAS_FIELDS_INVALID", self._sas(spr="https,http")),
@@ -4866,6 +4969,15 @@ class ReadOnlyValidationTestCase(_BackupTestCase):
             suoid="33333333-3333-3333-3333-333333333333",
         )
         self.assertEqual(backup._validate_read_sas_url(user_delegation), user_delegation)
+
+    def test_operator_minted_read_sas_builds_hriv_container_client(self):
+        value = self._sas(spr="https", sig="synthetic/signature%2Btest%3D").replace(
+            "/backups?", "/hriv?"
+        )
+        self._reload({"AZURE_READ_SAS_URL": value, "AZURE_STORAGE_CONTAINER": "hriv"})
+        parsed = urlsplit(backup._read_blob_container_client().url)
+        self.assertEqual(parsed.path, "/hriv")
+        self.assertEqual(parse_qs(parsed.query)["sp"], ["rl"])
 
     def test_read_sas_requires_enough_remaining_restore_time(self):
         with self.assertRaises(backup.ValidationFailure) as raised:

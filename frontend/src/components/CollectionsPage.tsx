@@ -37,13 +37,13 @@ import {
   apiCollectionSummaryToSummary,
   COLLECTION_SCOPE_LABELS,
   COLLECTION_TYPE_LABELS,
-  COLLECTION_VISIBILITY_LABELS,
   COLLECTIONS_AT_CAP_TOOLTIP,
   collectionScopeKind,
   describeCollectionOwner,
   describeCollectionOwners,
   studentTypesAtCap,
 } from '../collectionUtils'
+import { ACCESS_LEVEL_LABELS } from '../accessLevel'
 import { getVisibilityColors } from '../theme'
 import { useColorMode } from '../useColorMode'
 import {
@@ -95,7 +95,9 @@ import type {
   Program,
   User,
 } from '../types'
-import CollectionCard, { CollectionTypeChip, CollectionVisibilityChip } from './CollectionCard'
+import CollectionCard, { CollectionTypeChip } from './CollectionCard'
+import AccessCue from './AccessCue'
+import { accessCueRenders } from '../accessLevel'
 import StudentCollectionBadge, { STUDENT_CURATED_BADGE_LABEL } from './StudentCollectionBadge'
 import CollectionEditDialog, { type CollectionFormValues } from './CollectionEditDialog'
 import CollectionGraphDialog from './CollectionGraphDialog'
@@ -107,6 +109,8 @@ import type { CanvasDraftHandle } from '../useCanvasAnnotations'
 
 export interface CollectionsPageProps {
   markersEnabled?: boolean
+  /** `accessLevels` deployment flag (#1981), threaded to the collection editor. */
+  accessLevelsEnabled?: boolean
   currentUser: User | null
   programs: Program[]
   groups: Group[]
@@ -308,10 +312,14 @@ function CollectionDetailHeader({
   canFile,
   categoryHidden,
   syncActionsRef,
+  currentUser,
 }: {
   collection: Collection
   programs: Program[]
   groups: Group[]
+  /** Signed-in viewer — the access cue shows to students only on items
+   *  they own (a user owner-row). */
+  currentUser?: User | null
   categoryPath: Category[]
   onNavigateCategory: (categoryPath: Category[]) => void
   /** Admin/instructor filing right (#1567) — opens the edit dialog for the
@@ -368,11 +376,25 @@ function CollectionDetailHeader({
       .filter((id) => !ownGroupSet.has(id))
       .map((id) => ({ id, inherited: true })),
   ]
-  // When the scope chips carry the restriction the pill suppresses
-  // itself — and its empty wrapper would still count as a flex item,
-  // doubling the gap beside the student badge, so skip it too.
+  // When the scope chips carry the restriction — or the level renders no
+  // cue at all (public; hidden state reads through the greyscale; a
+  // non-owner student) — the cue suppresses itself, and its empty wrapper
+  // would still count as a flex item, doubling the gap beside the student
+  // badge, so skip it too (#1979).
   const hasScopeChips = programChips.length > 0 || groupChips.length > 0
-  const visibilityPillSuppressed = collection.visibility === 'restricted' && hasScopeChips
+  // Ownership for the student cue rule: a user owner-row only — program
+  // ownership never grants ownership to a student (epic #1975 §1).
+  const ownedByViewer =
+    currentUser != null &&
+    collection.owners.some((o) => o.kind === 'user' && o.userId === currentUser.id)
+  const cueProps = {
+    visibility: collection.visibility,
+    hidden: collection.hidden,
+    hasScopeChips,
+    viewer: currentUser,
+    owned: ownedByViewer,
+  }
+  const visibilityPillSuppressed = !accessCueRenders(cueProps)
   return (
     <>
       {/* Top container mirrors the image view header (#1564): breadcrumb +
@@ -557,9 +579,10 @@ function CollectionDetailHeader({
         </Box>
       </Box>
 
-      {/* Second row (#1564): type + visibility pills to the left of the
-          owner line, all vertically centered (#1567). Hidden state shows
-          through the greyscale alone — no chip (#1567). */}
+      {/* Second row (#1564): type chip + access cue to the left of the
+          owner line, all vertically centered (#1567). Public items render
+          no cue (#1979); a hidden collection's grey eye-off chip rides
+          the same greyscale treatment as the rest of the header. */}
       <Box
         sx={{
           display: 'flex',
@@ -574,10 +597,7 @@ function CollectionDetailHeader({
         <CollectionTypeChip type={collection.type} sx={hiddenSx} />
         {!visibilityPillSuppressed && (
           <Box sx={hiddenSx}>
-            <CollectionVisibilityChip
-              visibility={collection.visibility}
-              hasScopeChips={hasScopeChips}
-            />
+            <AccessCue {...cueProps} />
           </Box>
         )}
         {/* Student-curated marker trails the pill slot — the same badge
@@ -667,6 +687,7 @@ function CollectionDetailHeader({
 
 export default function CollectionsPage({
   markersEnabled = false,
+  accessLevelsEnabled,
   currentUser,
   programs,
   groups,
@@ -1235,6 +1256,7 @@ export default function CollectionsPage({
               togglingHidden={togglingHidden}
               onToggleHidden={handleToggleHidden}
               categoryHidden={detailCategoryHidden}
+              currentUser={currentUser}
             />
           </Box>
           <SequenceCollectionViewer
@@ -1274,6 +1296,7 @@ export default function CollectionsPage({
               onToggleHidden={handleToggleHidden}
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
+              currentUser={currentUser}
             />
           </Box>
           <SynchronizedCollectionViewer
@@ -1518,7 +1541,7 @@ export default function CollectionsPage({
                   <Chip
                     key={`vis:${v}`}
                     data-testid="filter-chip"
-                    label={`Visibility: ${COLLECTION_VISIBILITY_LABELS[v]}`}
+                    label={`Visibility: ${ACCESS_LEVEL_LABELS[v]}`}
                     size="small"
                     onDelete={() =>
                       onFiltersChange({
@@ -1617,7 +1640,7 @@ export default function CollectionsPage({
             <FilterOptionPanel
               options={(['private', 'public', 'restricted'] as const).map((v) => ({
                 value: v,
-                label: COLLECTION_VISIBILITY_LABELS[v],
+                label: ACCESS_LEVEL_LABELS[v],
               }))}
               selectedValues={[...filters.visibility]}
               onChange={(values) =>
@@ -1723,6 +1746,7 @@ export default function CollectionsPage({
                         groups={groups}
                         inheritedGroupIds={narrowGroupIds(catPath)}
                         categoryHidden={getCategoryHiddenStateFromPath(catPath).hidden}
+                        currentUser={currentUser}
                       />
                     </Box>
                   )
@@ -1910,6 +1934,7 @@ export default function CollectionsPage({
         collection={editing}
         defaultType={filters.type === 'all' ? 'sequence' : filters.type}
         typesAtLimit={typesAtLimit}
+        accessLevelsEnabled={accessLevelsEnabled}
         programs={programs}
         groups={groups}
         onSave={handleSave}

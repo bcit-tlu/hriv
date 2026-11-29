@@ -108,6 +108,13 @@ for i in $(seq 1 15); do docker compose exec db pg_isready -U hriv && break; sle
 ### Test 4: Production recovery archive
 
 Use fake or isolated Azure storage and a representative source-image inventory.
+For SAS integration testing, use a disposable container with blob versioning
+and soft delete enabled. Supply its `rcwdl` container service SAS as the
+connection string and an independent `rl` container SAS URL to the validation
+child. With retention set to one, publish two snapshots and verify that
+the old archive and sidecar leave the active listing but are recoverable via
+version history or soft delete; verify the validation reader can select the
+current snapshot. Never use production backup history for this check.
 
 1. Set `BACKUP_MODE=production`, `CNPG_CLUSTER_NAME=pg-core`, and Azure settings.
 2. Run `backup` and confirm no `pg_dump` command executes.
