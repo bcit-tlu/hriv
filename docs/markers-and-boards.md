@@ -198,7 +198,11 @@ Marker `sort_order`, then id.
 
 Board list search `q` is a case-insensitive literal substring of name,
 description or owner label. `visibility` may be repeated (stored
-audience); `hidden` filters the stored flag (#1981). Board sorts:
+audience); `hidden` filters the stored flag (#1981). The owner facets
+mirror `GET /api/collections` (#1984): `owner_user_id` matches
+`board_owners` membership, `owner_program_id` the program owner, and
+`orphaned=true` (Boards with no user-owner rows and no program owner) is
+admin-only — other roles get **403**. Board sorts:
 `id`, `name`, `description`, `visibility`, `owner`, `marker_count`,
 `sort_order`, `created_at`, `updated_at`. `sort=visibility` orders by
 the derived access level — Private, Hidden, Restricted, Public (epic

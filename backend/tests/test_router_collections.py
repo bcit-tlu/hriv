@@ -75,7 +75,7 @@ def _image(id: int, category_id: int | None = None, active: bool = True) -> Simp
         tile_sources=f"/tiles/{id}.dzi",
         category_id=category_id,
         copyright=None,
-        note=None,
+        description=None,
         active=active,
         sort_order=0,
         metadata_=None,
@@ -4385,6 +4385,9 @@ async def test_list_collections_etag_varies_by_query() -> None:
     user = _user("admin")
     base = await _list_etag_of(user)
     assert await _list_etag_of(user, mine=True) != base
+    # ``admin_access`` is part of the fingerprint (#1984): an opted-in
+    # admin's list never shares the default response's ETag.
+    assert await _list_etag_of(user, admin_access=True) != base
     assert await _list_etag_of(user, page=2, page_size=5) != base
     assert await _list_etag_of(user, q=" Foo ") != base
     # ``q`` is normalized (strip + casefold) into the hash.
@@ -4481,3 +4484,21 @@ async def test_list_collections_304_on_strong_if_none_match(
 
     assert result.status_code == 304
     db.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("role", "expected"),
+    [("student", None), ("staff", "staff only"), ("instructor", "staff only"), ("admin", "staff only")],
+)
+def test_collection_out_scrubs_instructor_note_for_students(role, expected) -> None:
+    from app.collection_views import collection_out
+
+    img = _image(1)
+    img.description = "public"
+    img.instructor_note = "staff only"
+    col = _collection(1, "public", user_id=10, images=[img])
+    ctx = _ViewerContext(_user(role, id=2), set() if role == "student" else None)
+
+    out = collection_out(ctx, col)
+
+    assert [(m.description, m.instructor_note) for m in out.images] == [("public", expected)]
