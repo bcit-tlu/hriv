@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..auth import admin_access_opt_in, get_current_user
 from ..authz import can_delete_marker, can_edit_marker
 from ..board_memberships import bump_board_membership_versions
+from ..access_levels import access_level
 from ..board_views import (
     BoardViewerContext, get_visible_board, marker_load_options, marker_out,
     load_memberships, page_rows, read_response,
@@ -67,7 +68,19 @@ async def visible_markers(
             # A Marker another user keeps solely on a Private Board yields
             # no drawer source — it stays out of the drawer for everyone
             # but an explicitly opted-in admin (its detail already 200s).
-            (source is None and not ctx.admin_access)
+            # Hidden and Restricted Boards deliberately contribute no source
+            # either; the opt-in must not smuggle them into the drawer, so
+            # the exception applies only when a Private Board is present.
+            (
+                source is None
+                and not (
+                    ctx.admin_access
+                    and any(
+                        access_level(b.visibility, b.hidden) == "private"
+                        for b in boards
+                    )
+                )
+            )
             or (
                 # Epic #1975 §7: a student's drawer carries only their own
                 # and instructor-curated Markers — another user's Marker on

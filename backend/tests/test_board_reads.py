@@ -124,6 +124,10 @@ async def world(monkeypatch):
                 # through the p1 gate.
                 "program": Board(name="Program owned", visibility="restricted", owner_program=p1, owners=[], programs=[p1]),
                 "private_instructor": Board(name="Private instructor", visibility="private", owners=[users["instructor"]]),
+                # Curator-hidden: admins may view it, but it supplies no
+                # drawer source — a marker kept only here must stay out of
+                # the drawer even under the admin opt-in.
+                "hidden_board": Board(name="Hidden board", visibility="public", hidden=True, owners=[other]),
             }
             db.add_all([*imgs.values(), *bs.values()])
             await db.flush()
@@ -145,6 +149,7 @@ async def world(monkeypatch):
             add("public", on=("public", "private_instructor"))
             add("restricted", on=("restricted",))
             add("private", on=("private",))
+            add("hidden_only", on=("hidden_board",))
             add("owner_only", owner=users["student"], on=("private",))
             for key in ("inactive", "hidden", "program", "group"):
                 add(f"image_{key}", image=key, owner=users["student"])
@@ -263,7 +268,7 @@ async def test_board_list_visibility_and_image_gate(world, role):
             world.boards[key]
             for key in (
                 "private", "wrong_program", "wrong_group",
-                "private_instructor", "empty_scope",
+                "private_instructor", "empty_scope", "hidden_board",
             )
         }
     assert ids == expected
@@ -398,7 +403,11 @@ async def test_admin_access_opt_in_boards(world, monkeypatch):
     drawer = await world.client.get(
         f"/api/images/{world.images['visible']}/markers?admin_access=true"
     )
-    assert "private" in by_title(drawer)
+    drawer_titles = by_title(drawer)
+    assert "private" in drawer_titles
+    # A marker kept only on a curator-hidden Board still contributes no
+    # drawer source — the opt-in admits Private Boards, not Hidden ones.
+    assert "hidden_only" not in drawer_titles
     assert "private" not in by_title(
         await world.client.get(f"/api/images/{world.images['visible']}/markers")
     )
