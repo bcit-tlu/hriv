@@ -26,7 +26,7 @@ fail, in stories marked `a11y.test: 'todo'`).
 
 ### Changed unified access levels or legacy access conversion
 
-- Backend: `poetry run pytest tests/test_migration_access_levels.py tests/test_collections_model.py tests/test_markers.py tests/test_markers_db.py tests/test_router_collections.py tests/test_schemas.py tests/test_admin_ops.py`.
+- Backend: `poetry run pytest tests/test_migration_access_levels.py tests/test_collections_model.py tests/test_markers.py tests/test_markers_db.py tests/test_board_reads.py tests/test_board_authz.py tests/test_router_collections.py tests/test_schemas.py tests/test_admin_ops.py`.
 - Set `TEST_DATABASE_URL` to a migrated PostgreSQL database: the migration
   suite otherwise skips. It exercises real `0051_access_levels` upgrade and
   downgrade, CHECK constraints, version bumps, and the same section-12 fixture
