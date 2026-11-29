@@ -2138,6 +2138,71 @@ describe('CollectionsPage', () => {
       expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
     })
 
+    it('hides before unfiling when one save makes a filed collection Private (#1982)', async () => {
+      const user = userEvent.setup()
+      // Shield order (review): hidden gates the same students the category
+      // gate did, so it must precede the unfile — no intermediate state is
+      // Public, unfiled and ungated. The move snackbar is suppressed: its
+      // category-only Undo could never refile a Private collection.
+      const baseline = makeCollection({
+        id: 9,
+        categoryId: 10,
+        visibility: 'public',
+        hidden: false,
+        version: 3,
+        permissions: {
+          canEdit: true,
+          canDelete: true,
+          canTransfer: true,
+          canHide: true,
+          canChangeScope: true,
+        },
+      })
+      const shielded = { ...baseline, hidden: true, version: 4 }
+      const moved = { ...shielded, categoryId: null, version: 5 }
+      const unhid = { ...moved, visibility: 'private' as const, hidden: false, version: 6 }
+      const onUpdate = vi.fn().mockResolvedValueOnce(shielded).mockResolvedValueOnce(unhid)
+      const onMoveCollectionToCategory = vi.fn().mockResolvedValue(moved)
+      renderPage({
+        selectedCollectionId: 9,
+        detail: baseline,
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+        onUpdate,
+        onMoveCollectionToCategory,
+        accessLevelsEnabled: true,
+      })
+      await user.click(screen.getByRole('button', { name: 'Edit collection' }))
+      await user.click(await screen.findByRole('combobox', { name: 'Category' }))
+      await user.click(await screen.findByRole('option', { name: /None\. Access in Collections/ }))
+      await user.click(await screen.findByRole('radio', { name: /^Private/ }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+
+      await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(2))
+      // 1. Shield: hidden while still Public + filed (metadata rides along).
+      expect(onUpdate.mock.calls[0][1]).toMatchObject({
+        hidden: true,
+        visibility: 'public',
+      })
+      // 2. Silent unfile — no snackbar whose Undo would 422 on refile.
+      expect(onMoveCollectionToCategory).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 9 }),
+        null,
+        { snackbar: false },
+      )
+      // 3. Private + unhide on the moved record's fresh version.
+      expect(onUpdate.mock.calls[1][1]).toMatchObject({
+        visibility: 'private',
+        hidden: false,
+      })
+      expect(onUpdate.mock.calls[1][2]).toBe(5)
+      expect(
+        onUpdate.mock.invocationCallOrder[0] <
+          onMoveCollectionToCategory.mock.invocationCallOrder[0] &&
+          onMoveCollectionToCategory.mock.invocationCallOrder[0] <
+            onUpdate.mock.invocationCallOrder[1],
+      ).toBe(true)
+    })
+
     it('lets a filing-only curator refile a collection they cannot edit (#1567)', async () => {
       const user = userEvent.setup()
       const onUpdate = vi.fn()

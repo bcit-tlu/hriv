@@ -279,6 +279,20 @@ export const StudentDiscovery: Story = {
     // Alex-owned Private Boards carry it; Morgan's public Board and the
     // program-owned restricted one do not.
     await expect(within(dialog).getAllByTestId('access-cue')).toHaveLength(2)
+    const tile = (name: string) =>
+      within(within(dialog).getByRole('button', { name: `Open Board: ${name}` }))
+    await expect(tile('Architecture inspiration').getByTestId('access-cue')).toHaveAttribute(
+      'data-access-level',
+      'private',
+    )
+    await expect(tile('Next studio project').getByTestId('access-cue')).toHaveAttribute(
+      'data-access-level',
+      'private',
+    )
+    await expect(tile('Shared discoveries').queryByTestId('access-cue')).not.toBeInTheDocument()
+    await expect(
+      tile('Studio reference library').queryByTestId('access-cue'),
+    ).not.toBeInTheDocument()
   },
 }
 export const AllBoards: Story = {

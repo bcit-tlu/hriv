@@ -227,6 +227,7 @@ export interface CollectionsPageProps {
   onMoveCollectionToCategory?: (
     collection: CollectionSummary,
     categoryId: number | null,
+    options?: { snackbar?: boolean },
   ) => Promise<Collection | Error | undefined>
   /**
    * Manage dialog "+" affordance (#1566): opens the global search modal so
@@ -1139,14 +1140,38 @@ export default function CollectionsPage({
       // the moved record's fresh version (#1982).
       let record: Collection = baseline ?? editing
       let patchVersion = version
+      let patchBaseline: Collection | null = baseline
       let pendingMove: number | null | undefined =
         values.categoryId !== (baseline?.categoryId ?? null) ? values.categoryId : undefined
       if (pendingMove === null && values.visibility === 'private') {
-        const moved = await onMoveCollectionToCategory?.(record, null)
+        // Shield the ungated window: a category gate only ever withholds a
+        // collection from students, and `hidden` withholds it from the same
+        // population, so hide BEFORE unfile — no intermediate state is
+        // Public, unfiled and ungated. The visibility PATCH clears the flag
+        // again; a failed save leaves the collection hidden rather than
+        // exposed (#1982 review).
+        const shielded: CollectionFormValues = {
+          ...values,
+          hidden: true,
+          visibility: record.visibility,
+        }
+        if (
+          Object.keys(toCollectionPatch(shielded, patchBaseline, patchVersion)).some(
+            (k) => k !== 'version',
+          )
+        ) {
+          record = await onUpdate(editing.id, shielded, patchVersion, patchBaseline)
+          patchVersion = record.version
+          patchBaseline = record
+        }
+        // The move snackbar's category-only Undo cannot refile a Private
+        // collection (the move endpoint 422s), so it is suppressed here.
+        const moved = await onMoveCollectionToCategory?.(record, null, { snackbar: false })
         if (moved instanceof Error) throw moved
         if (moved) {
           record = moved
           patchVersion = moved.version
+          patchBaseline = moved
         }
         pendingMove = undefined
       }
@@ -1154,10 +1179,10 @@ export default function CollectionsPage({
       // content write the backend 403s for filing-only curators (and a no-op
       // bump for everyone else). A hidden-only diff still PATCHes — hide is
       // curatorial, not owner-scoped.
-      const updated = Object.keys(toCollectionPatch(values, baseline, patchVersion)).some(
+      const updated = Object.keys(toCollectionPatch(values, patchBaseline, patchVersion)).some(
         (k) => k !== 'version',
       )
-        ? await onUpdate(editing.id, values, patchVersion, baseline)
+        ? await onUpdate(editing.id, values, patchVersion, patchBaseline)
         : record
       // Advance the record the dialog is seeded from (#1567): if the chained
       // move below fails, the editor stays open with baseline/version already
