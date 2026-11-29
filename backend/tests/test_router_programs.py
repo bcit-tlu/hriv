@@ -177,15 +177,19 @@ async def test_delete_program_not_found() -> None:
 
 
 async def test_delete_program_does_not_guard_on_owned_collections() -> None:
-    """The route never inspects collections: owned / scoped collections are
-    left to the FK actions (``SET NULL`` owner, ``CASCADE`` scope rows)."""
+    """The route never reads or blocks on collections: owned / scoped
+    collections are left to the FK actions (``SET NULL`` owner,
+    ``CASCADE`` scope rows). Its only writes are the two §6 demotion
+    UPDATEs — collections and Boards whose whole scope is the deleted
+    program drop Restricted→Hidden first."""
     prog = SimpleNamespace(id=1, name="WithCollections")
     db = AsyncMock()
     db.get = AsyncMock(return_value=prog)
 
     await delete_program(1, MagicMock(), db)
     db.get.assert_awaited_once_with(Program, 1)
-    db.execute.assert_not_awaited()
+    # One UPDATE per item model (Collection, Board) — no reads.
+    assert db.execute.await_count == 2
     db.delete.assert_awaited_once_with(prog)
     db.commit.assert_awaited_once()
 
@@ -222,9 +226,11 @@ async def test_delete_program_orphans_owned_collections_and_drops_scope(
 ) -> None:
     """Deleting a program through the real route leaves its collections in
     place with ``owner_program_id = NULL`` (FK ``SET NULL``) and removes the
-    program's ``collection_programs`` rows (FK ``CASCADE``), so a collection
-    restricted only to that program becomes unrestricted on the program
-    dimension. Collections owned by users / other programs are untouched."""
+    program's ``collection_programs`` rows (FK ``CASCADE``). A collection
+    restricted only to that program demotes to Hidden *before* the cascade
+    can empty its scope (epic #1975 §6) rather than becoming
+    student-visible; a collection with a surviving target stays Restricted.
+    Collections owned by users / other programs are otherwise untouched."""
     async with db_factory() as session:
         doomed = Program(name=f"{ORPHAN_TEST_TAG}-doomed")
         survivor = Program(name=f"{ORPHAN_TEST_TAG}-survivor")
@@ -258,10 +264,17 @@ async def test_delete_program_orphans_owned_collections_and_drops_scope(
             visibility="public",
             owner_program_id=survivor.id,
         )
-        session.add_all([program_owned, user_owned, other_owned])
+        already_empty = Collection(
+            name="restricted, already target-less",
+            description=ORPHAN_TEST_TAG,
+            type="sequence",
+            visibility="restricted",
+            user_id=owner.id,
+        )
+        session.add_all([program_owned, user_owned, other_owned, already_empty])
         await session.commit()
         doomed_id, survivor_id, owner_id = doomed.id, survivor.id, owner.id
-        ids = (program_owned.id, user_owned.id, other_owned.id)
+        ids = (program_owned.id, user_owned.id, other_owned.id, already_empty.id)
 
     async with db_factory() as session:
         await delete_program(doomed_id, MagicMock(), session)
@@ -275,11 +288,17 @@ async def test_delete_program_orphans_owned_collections_and_drops_scope(
             ).scalars()
         }
         assert set(rows) == set(ids), "collections must survive their program"
-        orphan, scoped, other = (rows[i] for i in ids)
+        orphan, scoped, other, untouched = (rows[i] for i in ids)
         assert orphan.owner_program_id is None and orphan.user_id is None
-        assert orphan.visibility == "restricted"
+        # §6 demotion, not an emptied unrestricted row.
+        assert orphan.visibility == "public" and orphan.hidden is True
         assert scoped.user_id == owner_id and scoped.owner_program_id is None
+        assert scoped.visibility == "restricted" and scoped.hidden is False
         assert other.owner_program_id == survivor_id
+        # An already target-less Restricted row has no link to the deleted
+        # program — the demote must not rewrite it (its level predates and
+        # is unrelated to this delete).
+        assert untouched.visibility == "restricted" and untouched.hidden is False
 
         scope_rows = (
             await session.execute(

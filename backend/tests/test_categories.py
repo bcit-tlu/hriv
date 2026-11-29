@@ -168,7 +168,7 @@ def _make_image(
         tile_sources="/tiles/img",
         category_id=category_id,
         copyright=None,
-        note=None,
+        description=None,
         active=active,
         sort_order=sort_order,
         metadata_=None,
@@ -378,14 +378,15 @@ def _expected_browse_etag(
     role: str,
     programs: list[int] | None = None,
     groups: list[int] | None = None,
+    user_id: int = 1,
 ) -> str:
     programs_str = ",".join(str(i) for i in sorted(programs or []))
     groups_str = ",".join(str(i) for i in sorted(groups or []))
     collections_enabled = categories_router.settings.collections_enabled and (
         role != "student" or categories_router.settings.collections_student_access
     )
-    fragment = hashlib.md5(
-        f"{role}|{programs_str}|{groups_str}|{collections_enabled}".encode()
+    fragment = hashlib.sha256(
+        f"{user_id}|{role}|{programs_str}|{groups_str}|{collections_enabled}".encode()
     ).hexdigest()
     return f'W/"browse-{revision}-{fragment}"'
 
@@ -1455,6 +1456,28 @@ async def test_category_tree_etag_changes_when_student_access_enabled(monkeypatc
     assert [c.id for c in tree[0].collections] == [10]
 
 
+async def test_category_tree_etag_varies_per_user(monkeypatch):
+    """Epic #1975 §9: the ETag fragment includes the user id so two
+    same-role viewers never share a cached tree (per-user content differs
+    once Private ownership lands)."""
+    monkeypatch.setattr(
+        categories_router, "get_browse_revision", AsyncMock(return_value=7)
+    )
+    monkeypatch.setattr(categories_router, "_load_tree", AsyncMock(return_value=[]))
+    etags = []
+    for user_id in (1, 2):
+        user = _make_user("admin")
+        user.id = user_id
+        request = MagicMock()
+        request.headers = {}
+        response = Response()
+        await get_category_tree(request, response, user, AsyncMock())
+        etags.append(response.headers["ETag"])
+    assert etags[0] != etags[1]
+    assert etags[0] == _expected_browse_etag(7, "admin", user_id=1)
+    assert etags[1] == _expected_browse_etag(7, "admin", user_id=2)
+
+
 async def test_load_tree_student_collection_visibility(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1484,6 +1507,61 @@ async def test_load_tree_student_collection_visibility(
     assert [c.id for c in tree[0].collections] == [11, 12, 13]
     perms = tree[0].collections[0].permissions
     assert perms.can_edit is True and perms.can_transfer is False
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_load_tree_flag_on_private_collections_owners_only(
+    monkeypatch: pytest.MonkeyPatch, role: str,
+) -> None:
+    """Epic #1975 §5: with ``ACCESS_LEVELS_ENABLED`` a Private collection
+    is owners-only in the Browse embed for every role, admins included —
+    the embed honours the gate even though a filed Private row cannot
+    exist in the DB."""
+    monkeypatch.setattr(
+        categories_router.settings, "collections_enabled", True
+    )
+    monkeypatch.setattr(
+        categories_router.settings, "collections_student_access", True
+    )
+    monkeypatch.setattr(
+        categories_router.settings, "access_levels_enabled", True
+    )
+    cats = [_make_category(1, "Alpha")]
+    colls = [
+        _make_collection(10, 1, "private", user_id=99),
+        _make_collection(11, 1, "private", user_id=7),
+        _make_collection(12, 1, "public", user_id=99),
+    ]
+    viewer = _make_user(role)
+    viewer.id = 7
+    db = _mock_db3(cats, [], colls)
+    tree = await _load_tree(db, None, user=viewer, user_role=role)
+    assert [c.id for c in tree[0].collections] == [11, 12]
+
+
+async def test_load_tree_flag_on_private_collection_owner_sees(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The owner still sees their own Private row in the embed."""
+    monkeypatch.setattr(
+        categories_router.settings, "collections_enabled", True
+    )
+    monkeypatch.setattr(
+        categories_router.settings, "collections_student_access", True
+    )
+    monkeypatch.setattr(
+        categories_router.settings, "access_levels_enabled", True
+    )
+    cats = [_make_category(1, "Alpha")]
+    colls = [
+        _make_collection(10, 1, "private", user_id=99),
+        _make_collection(12, 1, "public", user_id=7),
+    ]
+    owner = _make_user("student")
+    owner.id = 99
+    db = _mock_db3(cats, [], colls)
+    tree = await _load_tree(db, None, user=owner, user_role="student")
+    assert [c.id for c in tree[0].collections] == [10, 12]
 
 
 async def test_load_tree_student_collection_member_filtering(
@@ -1846,3 +1924,18 @@ async def test_create_category_null_pin_allowed() -> None:
     assert result._card_image_id is None
     assert result._card_thumb is None
     db.add.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("role", "expected"),
+    [("student", None), ("staff", "staff only"), ("instructor", "staff only"), ("admin", "staff only")],
+)
+async def test_load_tree_scrubs_instructor_note_for_students(role, expected) -> None:
+    img = _make_image(10, "img", category_id=1)
+    img.description = "public"
+    img.instructor_note = "staff only"
+    db = _mock_db([_make_category(1, "Cat")], [img])
+
+    tree = await _load_tree(db, None, user_role=role)
+
+    assert (tree[0].images[0].description, tree[0].images[0].instructor_note) == ("public", expected)

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..access_levels import demote_emptied_restricted
 from ..auth import require_role
 from ..authz import can_manage_group, user_has_admin_program
 from ..browse_state import bump_browse_revision
@@ -183,6 +184,10 @@ async def delete_group(
                 ],
             },
         )
+    # Restricted needs a target (epic #1975 §6): a Restricted collection
+    # or Board whose whole scope this delete would cascade away demotes
+    # to Hidden rather than silently going visible to every student.
+    await demote_emptied_restricted(db, group_id=group.id)
     await db.delete(group)
     # Deleting cascades ``collection_groups`` rows: ``group_ids`` in
     # ``CollectionSummaryOut`` changes and a formerly restricted collection

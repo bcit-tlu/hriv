@@ -61,6 +61,11 @@ credential. An empty container selects local-PVC-only mode and renders no Azure
 Secret reference, so backup-free frontend/backend installs and non-Azure backup
 installs remain supported.
 
+That key holds either an account-key connection string or a scoped writer
+`BlobEndpoint=...;SharedAccessSignature=...` form using an HTTPS-only `rcwdl`
+container SAS; restore validation keeps its own `rl` read SAS. See
+[the backup README](../backup/README.md) for both formats.
+
 A vault-disabled upgrade may encounter a Secret owned by the previous chart,
 including one whose original placeholder was replaced by an operator. Helm
 `lookup` detects only an object annotated as owned by the same release and keeps

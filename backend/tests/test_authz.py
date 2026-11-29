@@ -2,6 +2,9 @@
 
 from types import SimpleNamespace
 
+import pytest
+from fastapi import HTTPException
+
 from app.authz import (
     can_attach_group_to_category,
     can_attach_group_to_collection,
@@ -134,10 +137,114 @@ def _collection(
     )
 
 
-def test_can_view_collection_non_students_see_all() -> None:
+def test_can_view_collection_non_students_see_all(monkeypatch) -> None:
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", False)
     private = _collection("private", user_id=10)
     for role in ("admin", "instructor", "staff"):
         assert can_view_collection(_user(role, id=1), private, set(), set()) is True
+
+
+def test_can_view_collection_private_is_owners_only_with_flag(monkeypatch) -> None:
+    """Epic #1975 §5: with ``ACCESS_LEVELS_ENABLED`` a ``private``
+    collection is visible only to its user owners — sole or co-owners —
+    for *every* role, admins included (the admin view-all path is the
+    later epic issue). Program ownership never grants Private access
+    (epic decision 2), and an owner-less Private row is unreachable."""
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    private = _collection("private", owner_ids=[10])
+    co_owned = _collection("private", owner_ids=[10, 11])
+    program_owned = _collection(
+        "private", user_id=None, owner_ids=[], owner_program_id=3
+    )
+    orphaned = _collection(
+        "private", user_id=None, owner_ids=[], owner_program_id=None
+    )
+    for role in ("admin", "instructor", "staff", "student"):
+        assert can_view_collection(_user(role, id=10), private, set(), set()) is True
+        assert can_view_collection(_user(role, id=11), co_owned, set(), set()) is True
+        for probe in (private, co_owned):
+            assert can_view_collection(_user(role, id=99), probe, set(), set()) is False
+        # Program membership never stands in for a user-owner row.
+        assert can_view_collection(
+            _user(role, id=7, programs=[3]), program_owned, set(), set()
+        ) is False
+        assert can_view_collection(_user(role, id=1), orphaned, set(), set()) is False
+
+
+def test_can_view_collection_admin_access_opt_in(monkeypatch) -> None:
+    """Epic #1975 §8 (#1984): with the flag on, ``admin_access=True``
+    admits a non-owner admin to a Private item. Other roles passing it
+    stay denied (the dependency already 403s them — this is the
+    defence-in-depth recheck), and an admin without the opt-in is still
+    treated as a non-owner. With the flag off the gate ignores the
+    parameter and falls through to the legacy rules."""
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    private = _collection("private", owner_ids=[10])
+    assert can_view_collection(
+        _user("admin", id=99), private, set(), set(), admin_access=True
+    ) is True
+    assert can_view_collection(
+        _user("admin", id=99), private, set(), set()
+    ) is False
+    for role in ("instructor", "staff", "student"):
+        assert can_view_collection(
+            _user(role, id=99), private, set(), set(), admin_access=True
+        ) is False
+
+    monkeypatch.setattr(settings, "access_levels_enabled", False)
+    # Flag off: legacy behaviour — admins already see everything.
+    assert can_view_collection(
+        _user("admin", id=99), private, set(), set(), admin_access=True
+    ) is True
+
+
+async def test_admin_access_opt_in_dependency(monkeypatch) -> None:
+    """The shared dependency (#1984) admits only an explicit admin opt-in
+    under ``ACCESS_LEVELS_ENABLED``: flag-off 404s like any absent
+    feature, non-admins get 403, and an absent parameter resolves False
+    for every role without touching the flag."""
+    from app.auth import admin_access_opt_in
+    from app.database import settings
+
+    admin = _user("admin", id=1)
+    instructor = _user("instructor", id=2)
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    assert await admin_access_opt_in(admin, True) is True
+    assert await admin_access_opt_in(admin, False) is False
+    assert await admin_access_opt_in(instructor, False) is False
+    with pytest.raises(HTTPException) as exc:
+        await admin_access_opt_in(instructor, True)
+    assert exc.value.status_code == 403
+    with pytest.raises(HTTPException) as exc:
+        await admin_access_opt_in(_user("student", id=3), True)
+    assert exc.value.status_code == 403
+
+    monkeypatch.setattr(settings, "access_levels_enabled", False)
+    with pytest.raises(HTTPException) as exc:
+        await admin_access_opt_in(admin, True)
+    assert exc.value.status_code == 404
+    # An absent parameter short-circuits before the flag check.
+    assert await admin_access_opt_in(admin, False) is False
+
+
+def test_can_view_collection_private_non_owner_matrix_when_flag_on(monkeypatch) -> None:
+    """Flag-on public/restricted rules are unchanged for non-students —
+    only ``private`` switches to owners-only."""
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    public = _collection("public", user_id=10)
+    restricted = _collection("restricted", user_id=10, programs=[1])
+    for role in ("admin", "instructor", "staff"):
+        assert can_view_collection(_user(role, id=99), public, set(), set()) is True
+        assert can_view_collection(_user(role, id=99), restricted, set(), set()) is True
 
 
 def test_can_view_collection_student_owner_and_public() -> None:
@@ -158,7 +265,9 @@ def test_can_view_collection_student_restricted_dual_gate() -> None:
     # Empty scope on a dimension is unrestricted on that dimension.
     assert can_view_collection(student, _collection("restricted", programs=[1]), {1}, set()) is True
     assert can_view_collection(student, _collection("restricted", groups=[5]), set(), {5}) is True
-    assert can_view_collection(student, _collection("restricted"), set(), set()) is True
+    # Restricted needs a target (epic #1975 §6): a scopeless Restricted row
+    # should not exist — the backstop admits no student if one ever does.
+    assert can_view_collection(student, _collection("restricted"), set(), set()) is False
 
 
 def test_can_edit_and_delete_collection() -> None:

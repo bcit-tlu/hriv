@@ -200,7 +200,7 @@ async def resolve_slots(
     existing = list(collection.image_links) if collection is not None else []
     used: set[int] = set()
     plans: list[SlotPlan] = []
-    board_ctx = await BoardViewerContext.build(db, ctx.user)
+    board_ctx = await BoardViewerContext.build(db, ctx.user, ctx.admin_access)
 
     async def visible_marker(item_id: int, explicit: bool = True) -> Marker | None:
         item = (await db.execute(

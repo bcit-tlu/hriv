@@ -2720,6 +2720,7 @@ export default function App() {
               currentUser={currentUser}
               programs={programs}
               groups={groups}
+              accessLevelsEnabled={features?.accessLevels === true}
               boardId={boardLocation.boardId}
               onOpenMarker={handleOpenBoardMarker}
               collectionsEnabled={collectionsEnabled}
@@ -2765,6 +2766,7 @@ export default function App() {
           ) : page === 'collections' && !collectionsEnabled ? null : page === 'collections' ? (
             <CollectionsPage
               markersEnabled={features?.markers === true}
+              accessLevelsEnabled={features?.accessLevels === true}
               currentUser={currentUser}
               programs={programs}
               groups={groups}
@@ -2878,7 +2880,8 @@ export default function App() {
                     tileSources: img.tile_sources,
                     categoryId: img.category_id,
                     copyright: img.copyright,
-                    note: img.note,
+                    description: img.description,
+                    instructorNote: img.instructor_note,
                     active: img.active,
                     sortOrder: img.sort_order,
                     version: img.version,
@@ -3264,9 +3267,10 @@ export default function App() {
                       )}
                       <ViewportDialog
                         open={viewerDialog === 'note'}
-                        title="Notes"
+                        title="Description"
                         onClose={() => setViewerDialog(null)}
                       >
+                        {/* Over the shared viewport, so never the instructor note. */}
                         <Box
                           sx={{
                             typography: 'body2',
@@ -3274,7 +3278,7 @@ export default function App() {
                             overflowWrap: 'anywhere',
                           }}
                         >
-                          {selectedImage.note}
+                          {selectedImage.description}
                         </Box>
                       </ViewportDialog>
                       <ViewportDialog
@@ -3311,7 +3315,7 @@ export default function App() {
                 imageId={selectedImage.id}
                 name={selectedImage.name}
                 active={selectedImage.active}
-                note={selectedImage.note}
+                description={selectedImage.description}
                 collections={selectedImageCollections}
                 onOpenCollection={handleOpenCollection}
                 hrefForCollection={(id) => `${window.location.pathname}?collection=${id}`}
@@ -3637,6 +3641,7 @@ export default function App() {
                 }
                 tileOrdering={browseTileOrderingProp}
                 onDragActiveChange={handleBrowseDragActiveChange}
+                currentUser={currentUser}
               />
 
               {categoriesLoading ? (
@@ -3714,6 +3719,7 @@ export default function App() {
         onClose={() => setCollEditorOpen(false)}
         collection={collEditing}
         defaultCategoryId={collEditing == null ? collCreateCategoryId : null}
+        accessLevelsEnabled={features?.accessLevels === true}
         programs={programs}
         groups={groups}
         onSave={handleBrowseCollectionSave}
@@ -4023,6 +4029,7 @@ export default function App() {
           programs={programs}
           groups={groups}
           categories={categories}
+          accessLevelsEnabled={features?.accessLevels === true}
           onAddCategory={addCategoryInline}
           onEditCategory={editCategoryInline}
           onToggleVisibility={toggleCategoryVisibility}
@@ -4038,6 +4045,7 @@ export default function App() {
           collection={null}
           defaultType="sequence"
           typesAtLimit={myCollectionsTypesAtLimit}
+          accessLevelsEnabled={features?.accessLevels === true}
           programs={programs}
           groups={groups}
           categories={categories}

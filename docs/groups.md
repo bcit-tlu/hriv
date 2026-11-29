@@ -53,6 +53,13 @@ Relationships added to existing models:
 - **A group attached to one or more categories cannot be deleted** → **409**
   (the response lists the blocking `category_ids`). Detach it from every
   category first.
+- **Deleting a group demotes emptied Restricted items to Hidden.** Before the
+  delete cascades `collection_groups` / `board_groups` rows away, any Restricted
+  collection or Board whose whole scope is the deleted group (no surviving
+  programs or groups) becomes Hidden — `visibility='public'`, `hidden=true` —
+  rather than silently opening to every student (`access_levels.py`'s
+  `demote_emptied_restricted`, epic #1975 §6). The demoted row's `version` and
+  the browse revision bump. See [Access levels](access-levels.md).
 - **Role changes after membership are not retroactively reconciled.** If a
   student who is a group member is later promoted to instructor, the stale
   `group_members` row is left untouched. This is harmless: instructors bypass
@@ -84,23 +91,23 @@ _mutations_ additionally require manage authority on that specific group.
 Base path `/api/groups` (router `backend/app/routers/groups.py`,
 `prefix="/groups"`). All endpoints require a JWT bearer token.
 
-| Method | Endpoint                                 | Min role            | Notes                                                                                                                                     |
-| ------ | ---------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/groups/`                           | instructor          | List all groups. `GroupOut.member_ids` / `instructor_ids` hide users in the special `Admin` program from non-admin callers.               |
-| POST   | `/api/groups/`                           | instructor          | Create. **409** on duplicate name. Creator (if instructor) becomes initial instructor.                                                    |
-| GET    | `/api/groups/{id}`                       | instructor          | Fetch one. **404** if missing. `GroupOut.member_ids` / `instructor_ids` hide users in the special `Admin` program from non-admin callers. |
-| PATCH  | `/api/groups/{id}`                       | instructor + manage | Rename / edit description. **409** on duplicate name.                                                                                     |
-| DELETE | `/api/groups/{id}`                       | instructor + manage | **409** if attached to any category.                                                                                                      |
-| GET    | `/api/groups/{id}/members`               | instructor          | List member students (minimal fields). Users in the special `Admin` program are hidden from non-admin callers.                            |
-| POST   | `/api/groups/{id}/members/bulk`          | instructor + manage | Add many students in one call. **422** on non-student / unknown id.                                                                       |
-| DELETE | `/api/groups/{id}/members/bulk`          | instructor + manage | Remove many students in one call.                                                                                                         |
-| POST   | `/api/groups/{id}/members/{user_id}`     | instructor + manage | Add one student.                                                                                                                          |
-| DELETE | `/api/groups/{id}/members/{user_id}`     | instructor + manage | Remove one student.                                                                                                                       |
-| GET    | `/api/groups/{id}/instructors`           | instructor          | List co-owner instructors (minimal fields). Users in the special `Admin` program are hidden from non-admin callers.                       |
-| POST   | `/api/groups/{id}/instructors/bulk`      | instructor + manage | Add many co-owners in one call.                                                                                                           |
-| DELETE | `/api/groups/{id}/instructors/bulk`      | instructor + manage | Remove many co-owners. **409** if it would remove the last instructor.                                                                    |
-| POST   | `/api/groups/{id}/instructors/{user_id}` | instructor + manage | Add one co-owner.                                                                                                                         |
-| DELETE | `/api/groups/{id}/instructors/{user_id}` | instructor + manage | Remove one co-owner. **409** if last instructor.                                                                                          |
+| Method | Endpoint                                 | Min role            | Notes                                                                                                                                            |
+| ------ | ---------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/api/groups/`                           | instructor          | List all groups. `GroupOut.member_ids` / `instructor_ids` hide users in the special `Admin` program from non-admin callers.                      |
+| POST   | `/api/groups/`                           | instructor          | Create. **409** on duplicate name. Creator (if instructor) becomes initial instructor.                                                           |
+| GET    | `/api/groups/{id}`                       | instructor          | Fetch one. **404** if missing. `GroupOut.member_ids` / `instructor_ids` hide users in the special `Admin` program from non-admin callers.        |
+| PATCH  | `/api/groups/{id}`                       | instructor + manage | Rename / edit description. **409** on duplicate name.                                                                                            |
+| DELETE | `/api/groups/{id}`                       | instructor + manage | **409** if attached to any category. Demotes emptied Restricted collections/Boards to Hidden ([§6](access-levels.md#restricted-needs-a-target)). |
+| GET    | `/api/groups/{id}/members`               | instructor          | List member students (minimal fields). Users in the special `Admin` program are hidden from non-admin callers.                                   |
+| POST   | `/api/groups/{id}/members/bulk`          | instructor + manage | Add many students in one call. **422** on non-student / unknown id.                                                                              |
+| DELETE | `/api/groups/{id}/members/bulk`          | instructor + manage | Remove many students in one call.                                                                                                                |
+| POST   | `/api/groups/{id}/members/{user_id}`     | instructor + manage | Add one student.                                                                                                                                 |
+| DELETE | `/api/groups/{id}/members/{user_id}`     | instructor + manage | Remove one student.                                                                                                                              |
+| GET    | `/api/groups/{id}/instructors`           | instructor          | List co-owner instructors (minimal fields). Users in the special `Admin` program are hidden from non-admin callers.                              |
+| POST   | `/api/groups/{id}/instructors/bulk`      | instructor + manage | Add many co-owners in one call.                                                                                                                  |
+| DELETE | `/api/groups/{id}/instructors/bulk`      | instructor + manage | Remove many co-owners. **409** if it would remove the last instructor.                                                                           |
+| POST   | `/api/groups/{id}/instructors/{user_id}` | instructor + manage | Add one co-owner.                                                                                                                                |
+| DELETE | `/api/groups/{id}/instructors/{user_id}` | instructor + manage | Remove one co-owner. **409** if last instructor.                                                                                                 |
 
 Mutating endpoints return the full updated `GroupOut` (with refreshed
 `member_ids` / `instructor_ids`) so the client can sync local state from the
