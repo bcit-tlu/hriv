@@ -95,6 +95,14 @@ capabilities additionally require `COLLECTIONS_STUDENT_ACCESS=true` (default).
 The stable overlay pins student access off: students receive 404 even for
 owned collections and see no collections UI; other roles are unchanged.
 
+Collection and Board summaries expose a read-only `access_level`: `private`
+when visibility is private, otherwise `hidden` when the hidden flag is set,
+otherwise `restricted` or `public`. Private items cannot be hidden, and private
+collections cannot be filed in categories. With `MARKERS_ENABLED=true`, Board
+read capabilities follow the same role rule: admins, instructors and staff see
+all Boards; students see owned Boards, or non-hidden public/restricted Boards
+whose audience admits them. See [docs/markers-and-boards.md](docs/markers-and-boards.md).
+
 ‖ Collections support multiple user co-owners plus, or instead of, a program
 owner. Every role may create collections (the creator becomes the first user
 owner). Students may own at most 10 collections of each type and may add at

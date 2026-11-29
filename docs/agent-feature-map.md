@@ -91,6 +91,14 @@ item switches and collection close.
 
 ## Notes
 
+- **Unified collection/Board access levels**: `backend/app/access_levels.py`
+  derives the read-only `access_level` from `visibility` and `hidden`, and owns
+  `LEGACY_ACCESS_UPDATE_STATEMENTS`, shared by migration `0051_access_levels`
+  and admin import's `apply_legacy_access_model`. `board_archives.py` stamps
+  `access_model` into exports; `admin_ops.py` replays the conversion for dumps
+  without the marker. `BoardViewerContext` in `board_views.py` enforces hidden
+  Board filtering for non-owner students. See [collections.md](collections.md)
+  and [markers-and-boards.md](markers-and-boards.md).
 - **Programs are admin-managed only** (since cohorts were removed in
   [#601](https://github.com/bcit-tlu/hriv/pull/601)). Groups are the
   instructor-managed visibility dimension — see [`docs/groups.md`](groups.md).

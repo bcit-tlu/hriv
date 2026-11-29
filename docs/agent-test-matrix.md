@@ -24,6 +24,17 @@ fail, in stories marked `a11y.test: 'todo'`).
 
 ## Matrix
 
+### Changed unified access levels or legacy access conversion
+
+- Backend: `poetry run pytest tests/test_migration_access_levels.py tests/test_collections_model.py tests/test_markers.py tests/test_markers_db.py tests/test_router_collections.py tests/test_schemas.py tests/test_admin_ops.py`.
+- Set `TEST_DATABASE_URL` to a migrated PostgreSQL database: the migration
+  suite otherwise skips. It exercises real `0051_access_levels` upgrade and
+  downgrade, CHECK constraints, version bumps, and the same section-12 fixture
+  through `apply_legacy_access_model` for legacy imports. Downgrade restores
+  schema, not the original data; hidden Boards become private.
+- Keep hidden non-owner student filtering, derived summary `access_level`,
+  and marked versus unmarked archive import regressions covered.
+
 ### Changed Marker/Board schema or feature gating
 
 - Backend: `poetry run pytest tests/test_markers.py tests/test_markers_db.py tests/test_main.py tests/test_router_users.py tests/test_migrations_bootstrap.py`.

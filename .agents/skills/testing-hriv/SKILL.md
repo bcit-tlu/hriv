@@ -140,7 +140,10 @@ the flag or change defaults as part of close-out work.
 
 Create a Board with two saved views on one image. Search by title and
 description, use both new chips, open the Board and reopen a Marker's coordinates.
-As a student, check that private/restricted results stay absent. From Collection
+As a non-owner student, check that private and hidden Boards stay absent and
+restricted Boards appear only when both program and group gates pass. Check
+that student owners retain access to hidden Boards, while image visibility
+still filters their Markers. From Collection
 Manage's search picker, stage a Board and an individual Marker, then save and check
 independent same-image slots. Run SearchModalSavedViews and existing SearchModal/
 CollectionManageDialog tests; the SavedViews story is a deterministic screenshot target.

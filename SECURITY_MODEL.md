@@ -40,6 +40,14 @@ Boundaries, in order of importance:
 
 ## Entry points and who can reach them
 
+- **Board visibility** (`MARKERS_ENABLED`): `BoardViewerContext.can_view_board`
+  in `board_views.py` rejects hidden Boards for students who do not own them
+  before applying `authz.can_view_board`'s owner/public/restricted dual gate.
+  Admins, instructors and staff can read all Boards; student owners retain
+  access to hidden Boards. Marker reads still require image visibility and,
+  for students, Marker ownership or a visible Board. The low-level authz
+  helper alone does not enforce the hidden flag.
+
 - Public: `POST /api/auth/login` (Redis rate limit per IP+email and per email), OIDC login/callback, `GET /api/auth/oidc/enabled`, password-setup redemption (purpose-scoped token in body), `/version`, `/runtime-config.js`, health/liveness. `POST /api/telemetry/synthetic-result` takes a static `X-Synthetic-Ingest-Token` or synthetic-account JWT.
 - Signed-credential: `/api/tiles/**` (`tile_token` query string), admin task download (`download-token` cookie).
 - Any authenticated user: browse tree, images, collections (student access gated by `COLLECTIONS_STUDENT_ACCESS`, a deployment-configurable switch), issue reports, telemetry events, profile/password change.

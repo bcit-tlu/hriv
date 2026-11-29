@@ -44,6 +44,15 @@ changes.
 
 ## Validation
 
+For collection/Board access, `access_levels.py` derives `access_level` from
+`visibility` and `hidden`; Private is never hidden and private collections
+cannot be filed. `BoardViewerContext.can_view_board` rejects hidden Boards
+for non-owner students before the audience gate; do not replace it with the
+low-level `authz.can_view_board` helper. Non-students and student owners retain
+read access. Run `test_migration_access_levels.py` with `TEST_DATABASE_URL`
+alongside the collection/Marker suites in the test matrix when changing this
+mapping or its shared legacy-import conversion.
+
 Use the test matrix, then usually run targeted backend and frontend tests around:
 
 - `backend/tests/test_visibility.py`
