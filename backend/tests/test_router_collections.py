@@ -1266,6 +1266,44 @@ async def test_update_student_to_private_always_allowed() -> None:
     assert out.visibility == "private"
 
 
+async def test_update_program_only_collection_to_private_is_422(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Epic #1975 §3: program ownership never grants Private access — a
+    program-only collection going Private would strand it, so the write
+    is rejected under the flag (and allowed without it)."""
+    col = _collection(
+        1, "public", user_id=None, owner_ids=[], owner_program_id=3
+    )
+    instructor = _user("instructor", id=7, programs=[3])
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", True
+    )
+    with pytest.raises(HTTPException) as exc:
+        await update_collection(
+            1,
+            _patch(visibility="private"),
+            instructor,
+            db=_write_db(get=col),
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail["code"] == "private_no_owners"
+    # Flag off the #1981 curator gate fires first — a program-only
+    # collection has no sole owner, so nothing reaches the new check.
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", False
+    )
+    with pytest.raises(HTTPException) as exc:
+        await update_collection(
+            1,
+            _patch(visibility="private"),
+            _user("admin"),
+            db=_write_db(get=col),
+        )
+    assert exc.value.status_code == 403
+    assert "ACCESS_LEVELS_ENABLED" in exc.value.detail
+
+
 async def test_update_hidden_collection_scope_fields_locked_for_owner() -> None:
     """Epic #1975 §4: a curator's hide locks the level — the non-curator
     sole owner can still edit content but cannot touch scope fields."""
@@ -2369,6 +2407,26 @@ async def test_owners_empty_set_orphan_guard() -> None:
     assert program_owned.owners == [] and out.owners[0].program_id == 3
 
 
+async def test_owners_empty_set_on_private_under_flag_is_422(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Epic #1975 §3: even with an owning program, a Private collection
+    keeps ≥1 user owner — emptying the set would strand it (the owning
+    instructor calls, since only an owner can see the row)."""
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", True
+    )
+    col = _collection(1, "private", user_id=10, owner_program_id=3)
+    owner = _user("instructor", id=10, programs=[3])
+    with pytest.raises(HTTPException) as exc:
+        await replace_collection_owners(
+            1, _owners_body([]), owner, db=_transfer_db(col)
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail["code"] == "private_no_owners"
+    assert [o.id for o in col.owners] == [10]
+
+
 async def test_owners_instructor_manages_own_and_program_collections() -> None:
     own = _collection(1, "private", user_id=7)
     instructor = _user("instructor", id=7, programs=[3])
@@ -2461,6 +2519,30 @@ async def test_transfer_admin_to_program_sets_program_and_clears_user_owners() -
         {"user_id": None, "program_id": 5, "name": "P5", "role": None}
     ]
     assert out.version == 4
+
+
+async def test_transfer_private_to_program_is_422_under_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Epic #1975 §3: a program transfer clears every user owner, which
+    would strand a Private collection (program ownership never grants
+    Private access) — under the flag the transfer needs a non-Private
+    level first. The flag-off path stays allowed (existing tests)."""
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", True
+    )
+    col = _collection(1, "private", user_id=7)
+    instructor = _user("instructor", id=7, programs=[3])
+    with pytest.raises(HTTPException) as exc:
+        await transfer_collection(
+            1,
+            _to_program(3),
+            instructor,
+            db=_transfer_db(col, programs=[_program(3)]),
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail["code"] == "private_no_owners"
+    assert [o.id for o in col.owners] == [7] and col.owner_program_id is None
 
 
 async def test_transfer_clear_program_keeps_user_owners() -> None:
@@ -2929,6 +3011,28 @@ async def test_move_stale_version_is_409_with_current_collection() -> None:
     assert exc.value.status_code == 409
     assert exc.value.detail["id"] == 1 and exc.value.detail["version"] == 3
     assert col.category_id == 7
+
+
+async def test_move_stale_version_after_private_flip_is_404(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ACCESS_LEVELS_ENABLED: a collection that went Private between the
+    visibility check and the version CAS must not echo its refreshed
+    state through the 409 detail — it reports like a missing row."""
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", True
+    )
+    col = _collection(1, "public", user_id=10, category_id=7)
+    db = _move_db(collection=col, category=SimpleNamespace(id=3), cas_rowcount=0)
+
+    async def _refresh(obj, *args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        # The winning write turned the row Private.
+        obj.visibility = "private"
+
+    db.refresh = AsyncMock(side_effect=_refresh)
+    with pytest.raises(HTTPException) as exc:
+        await move_collection(1, _move(3, version=1), _user("admin"), db=db)
+    assert exc.value.status_code == 404
 
 
 async def test_move_body_rejects_missing_version() -> None:
@@ -3571,6 +3675,59 @@ async def test_bulk_update_missing_collection_is_404() -> None:
         )
     assert exc.value.status_code == 404
     db.commit.assert_not_awaited()
+
+
+async def test_bulk_update_invisible_and_missing_share_404_detail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Existence-probe guard: under ACCESS_LEVELS_ENABLED a non-owner's
+    Private collection reports the same 404 body as a missing id on the
+    unlocked read — and on the post-lock re-read when the row went
+    Private between them."""
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", True
+    )
+    invisible = _collection(1, "private", user_id=10)
+    missing = _bulk_db([_collection(2, "public", user_id=10)])
+    for db, ids in (
+        (_bulk_db([invisible]), [1]),
+        (missing, [2, 99]),
+        (_bulk_db([_collection(1, "public", user_id=10)], locked=[invisible]), [1]),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await bulk_update_collections(
+                CollectionBulkUpdate(collection_ids=ids, hidden=True),
+                _user("admin"),
+                db=db,
+            )
+        assert exc.value.status_code == 404
+        assert exc.value.detail == "One or more collections not found"
+    missing.commit.assert_not_awaited()
+
+
+async def test_bulk_delete_invisible_and_missing_share_404_detail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The bulk DELETE answers the same way — a Private row turning
+    invisible before or during the lock is indistinguishable from a
+    missing id."""
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", True
+    )
+    invisible = _collection(1, "private", user_id=10)
+    for db, ids in (
+        (_bulk_db([invisible]), [1]),
+        (_bulk_db([_collection(2, "public", user_id=10)]), [2, 99]),
+        (_bulk_db([_collection(1, "public", user_id=10)], locked=[invisible]), [1]),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await bulk_delete_collections(
+                CollectionBulkDelete(collection_ids=ids),
+                _user("admin"),
+                db=db,
+            )
+        assert exc.value.status_code == 404
+        assert exc.value.detail == "One or more collections not found"
 
 
 async def test_bulk_update_unknown_category_is_422() -> None:
@@ -4255,6 +4412,34 @@ async def test_list_collections_etag_varies_by_viewer() -> None:
         await _list_etag_of(_user("student", id=1, groups=[2]))
         != await _list_etag_of(_user("student", id=1))
     )
+
+
+async def test_list_collections_etag_varies_by_access_levels_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The ETag viewer fragment covers ACCESS_LEVELS_ENABLED: flipping the
+    flag re-scopes Private rows, so a cached list must never 304 across
+    the flip."""
+    collections_router.get_browse_revision.return_value = 7
+    user = _user("admin")
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", False
+    )
+    etag_off = await _list_etag_of(user)
+    monkeypatch.setattr(
+        collections_router.settings, "access_levels_enabled", True
+    )
+    etag_on = await _list_etag_of(user)
+    assert etag_off != etag_on
+    # And a stale tag no longer short-circuits: the request after the flip
+    # re-runs the query instead of returning a 304 Response.
+    result = await list_collections(
+        user,
+        request=_list_request(etag_off),
+        response=Response(),
+        db=_mock_db([]),
+    )
+    assert not isinstance(result, Response)
 
 
 def test_etag_matches_uses_weak_comparison() -> None:

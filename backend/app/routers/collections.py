@@ -325,11 +325,16 @@ def _list_etag(user: User, browse_revision: int, query_fragment: str) -> str:
     The viewer fragment covers id, role, program and group membership for
     every role — not just students — because ``permissions.can_transfer``
     depends on instructor program membership and ``mine``/owner permissions
-    depend on the user id (#1619).
+    depend on the user id (#1619). ``ACCESS_LEVELS_ENABLED`` is folded in
+    too: flipping it re-scopes Private rows, so a cached list must never
+    304 across the flag flip.
     """
     programs = ",".join(str(i) for i in sorted({p.id for p in user.programs}))
     groups = ",".join(str(i) for i in sorted({g.id for g in user.groups}))
-    viewer = f"{user.id}|{user.role}|{programs}|{groups}"
+    viewer = (
+        f"{user.id}|{user.role}|{programs}|{groups}"
+        f"|al{int(settings.access_levels_enabled)}"
+    )
     digest = hashlib.sha256(f"{viewer}\n{query_fragment}".encode()).hexdigest()[:32]
     return f'W/"collections-{browse_revision}-{digest}"'
 
@@ -913,6 +918,22 @@ def _private_hidden_detail(**context: object) -> dict:
     }
 
 
+def _private_no_owners_detail(**context: object) -> dict:
+    """Machine-readable 422 detail for "a Private item keeps at least one
+    user owner" (epic #1975 §3): program ownership never grants Private
+    access, so a program-only item going Private — or a transfer/owner
+    replacement emptying the user-owner set — would strand the row with
+    no one able to reach it."""
+    return {
+        "code": "private_no_owners",
+        "message": (
+            "A private collection must keep at least one user owner — "
+            "a program transfer requires a non-Private level"
+        ),
+        **context,
+    }
+
+
 async def _resolve_programs(
     db: AsyncSession, user: User, program_ids: list[int], existing_ids: set[int],
 ) -> list[Program]:
@@ -1092,7 +1113,8 @@ async def _bump_version_or_409(
     *expected_version* via ``UPDATE … WHERE version = :expected``; if no row
     matches, another client wrote first and the caller receives 409 with the
     current ``CollectionOut`` in ``detail`` (same shape as a fresh GET), or
-    404 if that client deleted the collection meanwhile.
+    404 if that client deleted it — or made it Private, under
+    ``ACCESS_LEVELS_ENABLED`` — meanwhile.
     """
     if collection.version == expected_version:
         cas = await db.execute(
@@ -1109,6 +1131,10 @@ async def _bump_version_or_409(
     try:
         await db.refresh(collection)
     except InvalidRequestError:
+        raise HTTPException(status_code=404, detail="Collection not found")
+    if not ctx.can_view(collection):
+        # The winning write may have made the collection Private — echoing
+        # its refreshed state in the 409 detail would disclose it.
         raise HTTPException(status_code=404, detail="Collection not found")
     raise HTTPException(
         status_code=409,
@@ -1311,6 +1337,7 @@ async def _select_collections_or_404(
 
 async def _lock_and_verify_unchanged(
     db: AsyncSession,
+    ctx: _ViewerContext,
     collection_ids: list[int],
     snapshot: dict[int, int | None],
 ) -> list[Collection]:
@@ -1322,7 +1349,10 @@ async def _lock_and_verify_unchanged(
     moved or deleted a row — its real source scope would then be missing
     from the bumped set, so ``populate_existing`` refreshes the rows under
     the lock and any drift is a 409 for the caller to retry with fresh
-    state rather than a silently skipped tile-order invalidation.
+    state rather than a silently skipped tile-order invalidation. A row
+    that turned Private meanwhile fails the same ``can_view`` gate as the
+    unlocked read — reported with the missing-id detail so a newly
+    invisible row is indistinguishable from a deleted one.
     """
     locked = (
         await db.execute(
@@ -1340,6 +1370,9 @@ async def _lock_and_verify_unchanged(
             "One or more selected collections changed during the bulk "
             "operation — refresh and retry",
         )
+    for c in locked:
+        if not ctx.can_view(c):
+            raise HTTPException(404, "One or more collections not found")
     return locked
 
 
@@ -1370,6 +1403,15 @@ async def bulk_update_collections(
     write, and a no-op edit advances nothing.
     """
     collections = await _select_collections_or_404(db, body.collection_ids)
+    ctx = await _ViewerContext.build(db, user)
+    for c in collections:
+        if not ctx.can_view(c):
+            # Same 404 gate as the single-row writes and the bulk DELETE:
+            # a non-owner's Private collection (ACCESS_LEVELS_ENABLED) is
+            # indistinguishable from a missing one — including the detail
+            # text, so bulk ids cannot be probed for existence — and the
+            # response below can never disclose it.
+            raise HTTPException(404, "One or more collections not found")
     provided = body.model_fields_set
     category_provided = "category_id" in provided
     hidden_provided = "hidden" in provided
@@ -1397,7 +1439,7 @@ async def bulk_update_collections(
                 await bump_scopes(db, affected)
 
     locked = await _lock_and_verify_unchanged(
-        db, body.collection_ids, snapshot
+        db, ctx, body.collection_ids, snapshot
     )
 
     # Epic #1975 invariants hold on the bulk path too: a Private collection
@@ -1449,7 +1491,6 @@ async def bulk_update_collections(
     # carries the committed modification time.
     for c in changed:
         await db.refresh(c)
-    ctx = await _ViewerContext.build(db, user)
     by_id = {c.id: c for c in collections}
     return [
         collection_summary_out(ctx, by_id[cid])
@@ -1476,7 +1517,7 @@ async def bulk_delete_collections(
     ctx = await _ViewerContext.build(db, user)
     for c in collections:
         if not ctx.can_view(c):
-            raise HTTPException(404, "Collection not found")
+            raise HTTPException(404, "One or more collections not found")
     for c in collections:
         if not can_delete_collection(user, c):
             raise HTTPException(
@@ -1491,7 +1532,7 @@ async def bulk_delete_collections(
     if affected:
         await bump_scopes(db, affected)
     locked = await _lock_and_verify_unchanged(
-        db, body.collection_ids, snapshot
+        db, ctx, body.collection_ids, snapshot
     )
     removed = [link.thumb for c in locked for link in c.image_links]
     for c in locked:
@@ -1592,6 +1633,15 @@ async def update_collection(
             status_code=422,
             detail=_private_filed_detail(category_id=collection.category_id),
         )
+    # A Private item keeps at least one user owner (epic #1975 §3):
+    # program ownership never grants Private access, so a program-only
+    # collection going Private would strand the row for everyone.
+    if (
+        settings.access_levels_enabled
+        and visibility == "private"
+        and not collection.owners
+    ):
+        raise HTTPException(status_code=422, detail=_private_no_owners_detail())
 
     new_programs: list[Program] | None = None
     new_groups: list[Group] | None = None
@@ -1837,7 +1887,12 @@ async def move_collection(
     the list ETag covers, so the browse bump is not skipped (#1619).
     """
     collection = await db.get(Collection, collection_id)
-    if collection is None:
+    ctx = await _ViewerContext.build(db, user)
+    if collection is None or not ctx.can_view(collection):
+        # Curatorial filing is global, but the visibility gate precedes it
+        # (epic #1975 §5): with ACCESS_LEVELS_ENABLED a non-owner's Private
+        # collection is 404 here like everywhere else — and the response
+        # payload below can never disclose it.
         raise HTTPException(status_code=404, detail="Collection not found")
     # A Private collection is never in Browse (epic #1975 §5).
     if collection.visibility == "private" and body.category_id is not None:
@@ -1858,7 +1913,6 @@ async def move_collection(
         )
         if affected:
             await bump_scopes(db, affected)
-    ctx = await _ViewerContext.build(db, user)
     await _bump_version_or_409(db, ctx, collection, body.version)
     # Unconditional (#1619): even a no-op move runs the CAS, which advances
     # ``version``/``updated_at`` — both surface in the collections list.
@@ -1927,6 +1981,15 @@ async def replace_collection_owners(
             detail="A collection must have at least one user owner or an "
             "owning program",
         )
+    # A Private item keeps at least one user owner (epic #1975 §3) — the
+    # program owner alone never grants Private access, so emptying the
+    # user-owner set here would strand the row.
+    if (
+        settings.access_levels_enabled
+        and collection.visibility == "private"
+        and not owners
+    ):
+        raise HTTPException(status_code=422, detail=_private_no_owners_detail())
     await _bump_version_or_409(db, ctx, collection, body.version)
     collection.owners = owners
     # The owner name/chip is rendered on the Browse tile.
@@ -1971,6 +2034,16 @@ async def transfer_collection(
             )
         new_program = None
     else:
+        # Transfer removes every user owner — a Private item keeps at
+        # least one (epic #1975 §3), so a program transfer requires a
+        # non-Private level.
+        if (
+            settings.access_levels_enabled
+            and collection.visibility == "private"
+        ):
+            raise HTTPException(
+                status_code=422, detail=_private_no_owners_detail()
+            )
         new_program = await db.get(Program, body.program_id)
         if new_program is None:
             raise HTTPException(422, f"Invalid program ID: {body.program_id}")

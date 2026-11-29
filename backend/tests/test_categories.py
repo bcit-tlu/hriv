@@ -1509,6 +1509,61 @@ async def test_load_tree_student_collection_visibility(
     assert perms.can_edit is True and perms.can_transfer is False
 
 
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_load_tree_flag_on_private_collections_owners_only(
+    monkeypatch: pytest.MonkeyPatch, role: str,
+) -> None:
+    """Epic #1975 §5: with ``ACCESS_LEVELS_ENABLED`` a Private collection
+    is owners-only in the Browse embed for every role, admins included —
+    the embed honours the gate even though a filed Private row cannot
+    exist in the DB."""
+    monkeypatch.setattr(
+        categories_router.settings, "collections_enabled", True
+    )
+    monkeypatch.setattr(
+        categories_router.settings, "collections_student_access", True
+    )
+    monkeypatch.setattr(
+        categories_router.settings, "access_levels_enabled", True
+    )
+    cats = [_make_category(1, "Alpha")]
+    colls = [
+        _make_collection(10, 1, "private", user_id=99),
+        _make_collection(11, 1, "private", user_id=7),
+        _make_collection(12, 1, "public", user_id=99),
+    ]
+    viewer = _make_user(role)
+    viewer.id = 7
+    db = _mock_db3(cats, [], colls)
+    tree = await _load_tree(db, None, user=viewer, user_role=role)
+    assert [c.id for c in tree[0].collections] == [11, 12]
+
+
+async def test_load_tree_flag_on_private_collection_owner_sees(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The owner still sees their own Private row in the embed."""
+    monkeypatch.setattr(
+        categories_router.settings, "collections_enabled", True
+    )
+    monkeypatch.setattr(
+        categories_router.settings, "collections_student_access", True
+    )
+    monkeypatch.setattr(
+        categories_router.settings, "access_levels_enabled", True
+    )
+    cats = [_make_category(1, "Alpha")]
+    colls = [
+        _make_collection(10, 1, "private", user_id=99),
+        _make_collection(12, 1, "public", user_id=7),
+    ]
+    owner = _make_user("student")
+    owner.id = 99
+    db = _mock_db3(cats, [], colls)
+    tree = await _load_tree(db, None, user=owner, user_role="student")
+    assert [c.id for c in tree[0].collections] == [10, 12]
+
+
 async def test_load_tree_student_collection_member_filtering(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -803,6 +803,16 @@ Storybook includes fresh, submitting, and error setup states, the change dialog,
 confirmation mismatch, and the forced screen; check desktop/mobile and both
 themes. See [password management](password-setup.md#frontend-password-management).
 
+**`ACCESS_LEVELS_ENABLED` changes several rows below uniformly (epic #1975
+§5/§7):** with the flag on, a `visibility='private'` collection or Board is
+visible only to its user owners for _every_ role — admins get **404** like
+any non-owner on reads and writes alike (the admin view-all path is the
+later epic issue; program ownership never grants Private access), and a
+Marker reachable only through another owner's private Board is likewise
+404 for every non-owner role. `board_ids` on Marker payloads list
+caller-visible Boards only, and a student's image drawer omits
+`public`-source rows. With the flag off the table reads as written.
+
 | Method | Endpoint                                                                                                  | Auth Required | Minimum Role                                                                                                                                                                                                                                                                                                           |
 | ------ | --------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | POST   | /api/auth/login                                                                                           | No            | —                                                                                                                                                                                                                                                                                                                      |
