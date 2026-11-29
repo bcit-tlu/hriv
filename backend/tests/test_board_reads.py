@@ -13,6 +13,7 @@ from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app import auth, board_views
+from app.access_levels import ACCESS_LEVEL_SORT_ORDER
 from app.database import get_db, settings
 from app.middleware import MarkersFeatureMiddleware
 from app.models import (
@@ -118,7 +119,10 @@ async def world(monkeypatch):
                 "wrong_program": Board(name="Wrong program", visibility="restricted", owners=[other], programs=[p2]),
                 "wrong_group": Board(name="Wrong group", visibility="restricted", owners=[other], programs=[p1], groups=[g2]),
                 "empty_scope": Board(name="Empty scope", visibility="restricted", owners=[]),
-                "program": Board(name="Program owned", visibility="restricted", owner_program=p1, owners=[]),
+                # Program-owned AND program-scoped: Restricted needs a
+                # target (epic #1975 §6), and the student member sees it
+                # through the p1 gate.
+                "program": Board(name="Program owned", visibility="restricted", owner_program=p1, owners=[], programs=[p1]),
                 "private_instructor": Board(name="Private instructor", visibility="private", owners=[users["instructor"]]),
             }
             db.add_all([*imgs.values(), *bs.values()])
@@ -253,7 +257,15 @@ async def test_board_list_visibility_and_image_gate(world, role):
     ids = {row["id"] for row in response.json()}
     expected = set(world.boards.values())
     if role == "student":
-        expected -= {world.boards[key] for key in ("private", "wrong_program", "wrong_group", "private_instructor")}
+        # ``empty_scope`` is Restricted with no scope target: epic #1975
+        # §6 admits no student — the read-path backstop.
+        expected -= {
+            world.boards[key]
+            for key in (
+                "private", "wrong_program", "wrong_group",
+                "private_instructor", "empty_scope",
+            )
+        }
     assert ids == expected
     public = next(row for row in response.json() if row["id"] == world.boards["public"])
     # Inactive/hidden/program/group image gates apply only to students.
@@ -440,10 +452,16 @@ async def test_all_known_sort_accessors_preserve_order(world):
 
         for field in fields:
             def key(row):
-                value = (
-                    ", ".join(owner["name"] for owner in row["owners"])
-                    if field == "owner" else row[field]
-                )
+                if field == "owner":
+                    value = ", ".join(
+                        owner["name"] for owner in row["owners"]
+                    )
+                elif field == "visibility":
+                    # The sort follows the derived access-level ladder
+                    # (epic #1975 §10), not the stored audience string.
+                    value = ACCESS_LEVEL_SORT_ORDER[row["access_level"]]
+                else:
+                    value = row[field]
                 if value is None:
                     value = ""
                 if isinstance(value, str):

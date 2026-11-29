@@ -8,6 +8,9 @@ OIDC-managed) and **groups** (instructor-managed), combined with **AND**.
 
 - Programs: see [README → Programs](../README.md#programs).
 - Groups: see [Groups](groups.md) for the groups-specific model, authz, and API.
+- Collections and Boards share a separate unified model — Private / Hidden /
+  Restricted / Public — that reuses this same dual gate for its Restricted
+  level: see [Access levels](access-levels.md).
 
 > **Security note.** Frontend filtering is presentation only. Student visibility
 > **must** be enforced in the backend (`backend/app/visibility.py`,
@@ -159,7 +162,11 @@ modifying the category/image models, keep this flat-query assembly working.
 
 The tree endpoint also supports **conditional requests**:
 
-- A weak `ETag` is computed as the MD5 of the serialised response body.
+- The weak `ETag` is `W/"browse-<revision>-<viewer hash>"` — the global
+  browse revision plus an MD5 fragment of the caller's visibility context
+  (`_viewer_etag_fragment`): role, program ids, group ids, the effective
+  collections flag, **and the user id** (epic #1975 §9, so two viewers who
+  differ only in private-item ownership never share a cached tree).
 - `Cache-Control: private, no-cache` is set (always revalidate, but avoid
   re-downloading unchanged data).
 - If the client's `If-None-Match` matches (or is `*`), the endpoint returns

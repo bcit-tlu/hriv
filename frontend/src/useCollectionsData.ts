@@ -75,8 +75,8 @@ export const COLLECTION_SORT_API_KEYS: Record<CollectionSortKey, string> = {
   type: 'type',
   // Scope sorts by the derived access level — the level the cue displays —
   // not the stored visibility, so hidden rows don't straddle the visible
-  // restricted ones (#1979). `sort=visibility` stays available for callers
-  // that need the underlying audience.
+  // restricted ones (#1979). `sort=visibility` is an alias for the same
+  // epic §10 ladder (#1981).
   scope: 'access_level',
   description: 'description',
   category: 'category',

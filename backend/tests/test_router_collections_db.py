@@ -40,6 +40,7 @@ from app.models import (
     collection_groups,
     collection_owners,
     collection_programs,
+    group_members,
 )
 from app.routers.categories import delete_category
 from app.routers.collections import (
@@ -1047,8 +1048,10 @@ async def test_move_collection_stale_version_is_409(session_factory) -> None:
     async with session_factory() as session:
         admin_id = await _new_admin(session, "occ")
         category_id = await _new_category(session, "dst")
+        # A Private collection is never filed (epic #1975 §5) — the stale
+        # version must be exercised on a fileable row.
         collection_id = await _new_collection(
-            session, "sequence", [], owner_id=admin_id
+            session, "sequence", [], owner_id=admin_id, visibility="public"
         )
         admin = await _get_user(session, admin_id)
         with pytest.raises(HTTPException) as exc:
@@ -1069,7 +1072,7 @@ async def test_move_collection_unknown_category_is_422(session_factory) -> None:
     async with session_factory() as session:
         admin_id = await _new_admin(session, "bad")
         collection_id = await _new_collection(
-            session, "sequence", [], owner_id=admin_id
+            session, "sequence", [], owner_id=admin_id, visibility="public"
         )
         admin = await _get_user(session, admin_id)
         with pytest.raises(HTTPException) as exc:
@@ -1525,13 +1528,13 @@ async def test_list_etag_delete_sole_owner_of_unfiled_collection_bumps(
         assert after != before
 
 
-async def test_list_etag_delete_group_lifts_collection_gate(
+async def test_list_etag_delete_group_demotes_collection_gate(
     session_factory,
 ) -> None:
     """Deleting group G cascades its ``collection_groups`` rows: a
-    collection restricted to G becomes visible to a student outside G, so
-    the same conditional request must return 200 with a different ETag —
-    the viewer's hash inputs do not change (#1619)."""
+    collection restricted only to G demotes to Hidden (epic #1975 §6)
+    rather than going student-visible, so a member's same conditional
+    request must still return 200 with a different ETag (#1619)."""
     async with session_factory() as session:
         admin_id = await _new_admin(session, "etag-grp")
         student_id = await _new_student(session, "etag-grp")
@@ -1549,14 +1552,23 @@ async def test_list_etag_delete_group_lifts_collection_gate(
             admin,
             session,
         )
+        # The student belongs to the scope group: restricted admits them.
+        await session.execute(
+            group_members.insert(),
+            [{"group_id": group_id, "user_id": student_id}],
+        )
+        await session.refresh(student, ["groups"])
 
         rows = await list_collections(student, db=session)
-        assert collection_id not in [c.id for c in rows]
+        assert collection_id in [c.id for c in rows]
         before = await _list_etag(session, student)
 
         await delete_group(group_id, admin, session)
 
+        # Emptied Restricted → Hidden: the row drops out, it does not open up.
+        row = await session.get(Collection, collection_id)
+        assert row.visibility == "public" and row.hidden is True
         rows = await list_collections(student, db=session)
-        assert collection_id in [c.id for c in rows]
+        assert collection_id not in [c.id for c in rows]
         after = await _list_etag(session, student)
         assert after != before

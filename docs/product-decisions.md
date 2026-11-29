@@ -20,6 +20,30 @@ specified in detail.
   [`groups.md`](groups.md) and [`OIDC_SETUP.md`](OIDC_SETUP.md).
 - Instructor-set collection visibility overrides student scope.
   See [`collections.md`](collections.md).
+- Collections and Boards share one access-level vocabulary — Private,
+  Hidden, Restricted, Public — stored as `visibility` + `hidden` and
+  derived into `access_level`. The rulings behind the write rules (epic
+  #1975 / #1981):
+  - **Levels by role:** Hidden and Restricted are curator-only; Private
+    and Public are open to every role. A curator may set a *collection* to
+    Private only with `ACCESS_LEVELS_ENABLED` (Boards accept `private`
+    from every role), and a curator-created collection defaults to Hidden,
+    not Private.
+  - **A curator's hide overrides an owner on Boards too:** hide authority
+    (`can_hide_collection`/`can_hide_board`) is any admin or instructor —
+    never ownership-bound — and while an item is `hidden`, callers without
+    it get 403 on scope fields (content edits stay open).
+  - **Private is never in Browse:** a Private collection never has a
+    `category_id` (curator-created Private collections are exempt from
+    the curators-must-file rule and stay unfiled), and every path that
+    would file one — create, PATCH, move, bulk — is 422
+    `private_collection_filed`.
+  - **Restricted needs a target:** at least one program or group at all
+    times; deleting a program/group demotes emptied Restricted items to
+    Hidden instead of silently opening them to every student.
+  - **List filters read stored fields** (`visibility`, `hidden`), never
+    the derived level; `sort=visibility` orders by the derived level.
+  See [`access-levels.md`](access-levels.md).
 
 ## Collections
 

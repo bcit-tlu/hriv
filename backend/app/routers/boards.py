@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..auth import get_current_user
 from ..authz import (
     can_attach_program_to_collection, can_change_board_scope,
-    can_delete_board, can_transfer_board,
+    can_delete_board, can_edit_board, can_hide_board, can_transfer_board,
 )
 from ..board_views import (
     BoardViewerContext, board_load_options, board_out, board_summary_out,
@@ -47,6 +47,9 @@ async def list_boards(
     user: Annotated[User, Depends(get_current_user)],
     q: str | None = None,
     visibility: Annotated[list[Literal["private", "public", "restricted"]] | None, Query()] = None,
+    # Filters follow the stored fields (epic #1975 §10): ``visibility``
+    # selects the stored audience, ``hidden`` the stored flag.
+    hidden: bool | None = None,
     sort: str = "updated_at", order: str | None = None, direction: str | None = None,
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     page: Annotated[int | None, Query(ge=1)] = None,
@@ -57,6 +60,8 @@ async def list_boards(
     stmt = select(Board).options(*board_load_options())
     if visibility:
         stmt = stmt.where(Board.visibility.in_(visibility))
+    if hidden is not None:
+        stmt = stmt.where(Board.hidden.is_(hidden))
     boards = (await db.execute(stmt)).scalars().unique().all()
     rows = [board_summary_out(ctx, b) for b in boards if ctx.can_view_board(b)]
     needle = (q or "").strip().casefold()
@@ -82,13 +87,40 @@ async def create_board(
 ) -> BoardOut:
     owners = await owner_targets(db, [user.id])
     await enforce_cap(db, owners, set(), "board")
+    # ``hidden`` is curatorial on every write path (mirrors collections):
+    # supplying it at all needs hide authority, even a no-op value.
+    if body.hidden is not None and not can_hide_board(user, None):
+        raise HTTPException(
+            status_code=403,
+            detail="Only admins and instructors may hide Boards",
+        )
+    hidden = bool(body.hidden)
+    # A Private item is never hidden (epic #1975 §4).
+    if body.visibility == "private" and hidden:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "A private Board cannot be hidden — supply the audience "
+                "the hide keeps (e.g. visibility='public')"
+            ),
+        )
     programs, groups = [], []
     if body.visibility == "restricted":
         _require_restricted_authority(user)
         programs = await _resolve_programs(db, user, body.program_ids, set())
         groups = await _resolve_groups(db, user, body.group_ids, set())
+        # Restricted needs a target (epic #1975 §6).
+        if not programs and not groups:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Restricted visibility requires at least one "
+                    "program or group"
+                ),
+            )
     board = Board(
         name=body.name, description=body.description, visibility=body.visibility,
+        hidden=hidden,
         owners=owners, programs=programs, groups=groups, created_by_user_id=user.id,
     )
     db.add(board)
@@ -136,11 +168,53 @@ async def update_board(
     db: AsyncSession = Depends(get_db),
 ) -> BoardOut:
     ctx = await BoardViewerContext.build(db, user)
-    board = editable_board(ctx, await lock_boards(db, [board_id]), board_id)
+    boards = await lock_boards(db, [board_id])
+    board = boards.get(board_id)
+    if board is None or not ctx.can_view_board(board):
+        raise HTTPException(404, "Board not found")
+    fields = body.model_fields_set
+    # Hide is curatorial (epic #1975 §4): a hidden-only PATCH needs hide
+    # authority rather than edit authority — the same carve-out
+    # collections have — keyed on whether the field was supplied so a
+    # curator's repeat/no-op hide succeeds too.
+    hidden_supplied = body.hidden is not None
+    hidden_only = set(fields) <= {"hidden", "version"}
+    if hidden_supplied and not can_hide_board(user, board):
+        raise HTTPException(
+            status_code=403,
+            detail="Only admins and instructors may hide Boards",
+        )
     scope_touched = any(value is not None for value in (body.visibility, body.program_ids, body.group_ids))
-    if scope_touched and not can_change_board_scope(user, board):
-        raise HTTPException(403, "You may not change this Board's scope")
+    if scope_touched:
+        if not can_change_board_scope(user, board):
+            raise HTTPException(403, "You may not change this Board's scope")
+        # A curator's hide locks the level (epic #1975 §4): while the
+        # Board is hidden, callers without hide authority can still edit
+        # content but cannot touch scope fields.
+        if board.hidden and not can_hide_board(user, board):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "This Board is hidden — only admins and "
+                    "instructors may change its scope"
+                ),
+            )
+    elif not can_edit_board(user, board) and not (
+        hidden_supplied and hidden_only
+    ):
+        raise HTTPException(403, "You may not edit this Board")
     visibility = body.visibility or board.visibility
+    hidden = body.hidden if body.hidden is not None else board.hidden
+    # A Private item is never hidden (epic #1975 §4): hiding a private
+    # Board must also supply the audience the hide keeps.
+    if visibility == "private" and hidden:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "A private Board cannot be hidden — supply the audience "
+                "the hide keeps (e.g. visibility='public')"
+            ),
+        )
     programs, groups = None, None
     if visibility == "restricted":
         if scope_touched:
@@ -149,11 +223,23 @@ async def update_board(
             programs = await _resolve_programs(db, user, body.program_ids, {p.id for p in board.programs})
         if body.group_ids is not None:
             groups = await _resolve_groups(db, user, body.group_ids, {g.id for g in board.groups})
+        if scope_touched:
+            # Restricted needs a target (epic #1975 §6): reject a scope
+            # write that would leave both dimensions empty.
+            effective_programs = programs if programs is not None else board.programs
+            effective_groups = groups if groups is not None else board.groups
+            if not effective_programs and not effective_groups:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        "Restricted visibility requires at least one "
+                        "program or group"
+                    ),
+                )
     else:
         if body.program_ids or body.group_ids:
             raise HTTPException(422, "program_ids/group_ids require restricted visibility")
         programs, groups = [], []
-    fields = body.model_fields_set
     if "cover_marker_id" in fields and body.cover_marker_id is not None:
         # The pinned cover must be a member the caller can actually view —
         # a cover the picker could not show would silently fall back to the
@@ -171,6 +257,7 @@ async def update_board(
     if "description" in fields:
         board.description = body.description
     board.visibility = visibility
+    board.hidden = hidden
     if programs is not None:
         board.programs = programs
     if groups is not None:

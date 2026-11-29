@@ -378,6 +378,7 @@ def _expected_browse_etag(
     role: str,
     programs: list[int] | None = None,
     groups: list[int] | None = None,
+    user_id: int = 1,
 ) -> str:
     programs_str = ",".join(str(i) for i in sorted(programs or []))
     groups_str = ",".join(str(i) for i in sorted(groups or []))
@@ -385,7 +386,7 @@ def _expected_browse_etag(
         role != "student" or categories_router.settings.collections_student_access
     )
     fragment = hashlib.md5(
-        f"{role}|{programs_str}|{groups_str}|{collections_enabled}".encode()
+        f"{user_id}|{role}|{programs_str}|{groups_str}|{collections_enabled}".encode()
     ).hexdigest()
     return f'W/"browse-{revision}-{fragment}"'
 
@@ -1453,6 +1454,28 @@ async def test_category_tree_etag_changes_when_student_access_enabled(monkeypatc
     assert response.status_code == 200
     assert response.headers["ETag"] != gated_etag
     assert [c.id for c in tree[0].collections] == [10]
+
+
+async def test_category_tree_etag_varies_per_user(monkeypatch):
+    """Epic #1975 §9: the ETag fragment includes the user id so two
+    same-role viewers never share a cached tree (per-user content differs
+    once Private ownership lands)."""
+    monkeypatch.setattr(
+        categories_router, "get_browse_revision", AsyncMock(return_value=7)
+    )
+    monkeypatch.setattr(categories_router, "_load_tree", AsyncMock(return_value=[]))
+    etags = []
+    for user_id in (1, 2):
+        user = _make_user("admin")
+        user.id = user_id
+        request = MagicMock()
+        request.headers = {}
+        response = Response()
+        await get_category_tree(request, response, user, AsyncMock())
+        etags.append(response.headers["ETag"])
+    assert etags[0] != etags[1]
+    assert etags[0] == _expected_browse_etag(7, "admin", user_id=1)
+    assert etags[1] == _expected_browse_etag(7, "admin", user_id=2)
 
 
 async def test_load_tree_student_collection_visibility(

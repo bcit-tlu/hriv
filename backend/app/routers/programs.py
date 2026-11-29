@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..access_levels import demote_emptied_restricted
 from ..auth import get_current_user, require_role
 from ..browse_state import bump_browse_revision
 from ..database import get_db
@@ -120,6 +121,10 @@ async def delete_program(
     program = await db.get(Program, program_id)
     if not program:
         raise HTTPException(status_code=404, detail="Program not found")
+    # Restricted needs a target (epic #1975 §6): a Restricted collection
+    # or Board whose whole scope this delete would cascade away demotes
+    # to Hidden rather than silently going visible to every student.
+    await demote_emptied_restricted(db, program_id=program.id)
     await db.delete(program)
     await bump_browse_revision(db)
     await db.commit()

@@ -59,6 +59,7 @@ from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload, selectinload
 
+from ..access_levels import ACCESS_LEVEL_SORT_ORDER, access_level
 from ..auth import get_current_user, require_role
 from ..authz import (
     can_attach_group_to_collection,
@@ -239,17 +240,6 @@ def _category_hidden(
     return False
 
 
-def _access_level(collection: Collection) -> str:
-    """Derived access level — mirrors the frontend ``deriveAccessLevel``
-    (#1975, #1979): a private row is never "hidden", otherwise the
-    ``hidden`` flag wins, otherwise the stored visibility."""
-    if collection.visibility == "private":
-        return "private"
-    if collection.hidden:
-        return "hidden"
-    return collection.visibility
-
-
 def _list_sort_key(
     collection: Collection,
     sort: str,
@@ -261,13 +251,16 @@ def _list_sort_key(
         return collection.name.casefold()
     if sort == "type":
         return collection.type
-    if sort == "visibility":
-        return collection.visibility
-    if sort == "access_level":
-        # The Scope column displays the derived level, so it sorts by it —
-        # a hidden restricted and a hidden public row sort adjacently
-        # instead of straddling the visible restricted rows (#1979).
-        return _access_level(collection)
+    if sort == "visibility" or sort == "access_level":
+        # The access-level ladder (epic #1975 §10): Private, Hidden,
+        # Restricted, Public — ordered on the derived level, not the
+        # stored audience alone. ``access_level`` (#1979) is the Scope
+        # column's explicit key for the same ordering — a hidden
+        # restricted and a hidden public row sort adjacently instead of
+        # straddling the visible restricted rows.
+        return ACCESS_LEVEL_SORT_ORDER[
+            access_level(collection.visibility, collection.hidden)
+        ]
     if sort == "description":
         return (collection.description or "").casefold()
     if sort == "owner":
@@ -364,6 +357,7 @@ async def list_collections(
     uncategorized: bool = False,
     q: str | None = None,
     visibility: Annotated[list[str] | None, Query()] = None,
+    hidden: bool | None = None,
     category_id: Annotated[list[int] | None, Query()] = None,
     student_curated: bool | None = None,
     sort: str = "updated_at",
@@ -389,16 +383,19 @@ async def list_collections(
     * ``q`` — case-insensitive substring over name, description and the
       owner label; ``%``/``_`` are literal, blank values are ignored.
     * ``visibility`` — repeatable; each value must be private, public or
-      restricted (**422** otherwise).
+      restricted (**422** otherwise). It filters on the *stored* audience;
+      ``hidden`` is a separate boolean filter on the stored flag (epic
+      #1975 §10 — filters follow the stored fields).
     * ``category_id`` — repeatable, ancestor-aware: matches collections
       filed in a listed category or any descendant; unfiled never matches.
     * ``student_curated`` — ``true`` keeps only collections whose creator
       or a co-owner is a student (the marker the UI badges); ``false``
       keeps the rest.
-    * ``sort`` — one of ``id``, ``name``, ``type``, ``visibility``,
-      ``access_level`` (the derived cue level — ``private`` wins over
-      ``hidden``, which wins over the stored ``visibility`` — so it
-      matches what the Scope cue displays),
+    * ``sort`` — one of ``id``, ``name``, ``type``, ``visibility``
+      (the derived access-level ladder: Private, Hidden, Restricted,
+      Public — ``private`` wins over ``hidden``, which wins over the
+      stored ``visibility``, so it matches what the Scope cue displays;
+      ``access_level`` is an explicit alias for the same ordering),
       ``description``, ``category`` (``›``-joined label path, unfiled sorts
       as "Unfiled"), ``image_count`` (caller-visible members), ``owner``,
       ``hidden`` (collection flag or a hidden ancestor category),
@@ -475,6 +472,7 @@ async def list_collections(
             str(uncategorized),
             (q or "").strip().casefold(),
             ",".join(sorted(visibility or [])),
+            str(hidden),
             ",".join(str(i) for i in sorted(category_id or [])),
             str(student_curated),
             str(sort),
@@ -537,6 +535,8 @@ async def list_collections(
     if visibility:
         wanted = set(visibility)
         visible = [c for c in visible if c.visibility in wanted]
+    if hidden is not None:
+        visible = [c for c in visible if bool(c.hidden) == hidden]
     if student_curated is not None:
         visible = [c for c in visible if is_student_curated(c) == student_curated]
 
@@ -886,6 +886,33 @@ def _require_restricted_authority(user: User) -> None:
         )
 
 
+def _private_filed_detail(**context: object) -> dict:
+    """Machine-readable 422 detail for "a Private collection is never in
+    Browse" (epic #1975 §5): the UI keys on ``code`` to explain that the
+    collection must be removed from its category first."""
+    return {
+        "code": "private_collection_filed",
+        "message": (
+            "A private collection cannot be filed in Browse — "
+            "remove it from its category first"
+        ),
+        **context,
+    }
+
+
+def _private_hidden_detail(**context: object) -> dict:
+    """Machine-readable 422 detail for "a Private item is never hidden"
+    (epic #1975 §4, CHECK ``ck_*_private_not_hidden``)."""
+    return {
+        "code": "private_hidden",
+        "message": (
+            "A private collection cannot be hidden — "
+            "supply the audience the hide keeps (e.g. visibility='public')"
+        ),
+        **context,
+    }
+
+
 async def _resolve_programs(
     db: AsyncSession, user: User, program_ids: list[int], existing_ids: set[int],
 ) -> list[Program]:
@@ -1100,23 +1127,70 @@ async def create_collection(
 ):
     """Create a collection owned by the caller.
 
-    Admins and instructors must file new collections into an existing Browse
-    category. Other authenticated roles may create only unfiled collections.
-    The caller becomes the first user owner and is recorded as creator
-    (``collections.user_id`` audit). ``restricted`` visibility additionally
-    needs attach authority over every program/group id.
+    Levels by role (epic #1975 §3): students and staff may create Private or
+    Public collections; ``restricted`` and ``hidden`` stay curator-only. A
+    curator may set ``private`` only while ``ACCESS_LEVELS_ENABLED`` is on
+    (#1981). With ``visibility`` omitted a curator's collection is created
+    Hidden (``hidden=true``, public audience); every other new collection
+    is Private.
+
+    Admins and instructors must file new collections into an existing
+    Browse category — except a Private collection, which is never in
+    Browse and must stay unfiled. Other authenticated roles may create
+    only unfiled collections. The caller becomes the first user owner and
+    is recorded as creator (``collections.user_id`` audit). ``restricted``
+    visibility additionally needs attach authority over every
+    program/group id and at least one target (epic #1975 §6).
     """
-    if user.role in {"admin", "instructor"}:
+    fields = body.model_fields_set
+    is_curator = user.role in ("admin", "instructor")
+    # ``hidden`` is curatorial on every write path (mirrors PATCH):
+    # supplying a value at all needs hide authority, even a no-op one.
+    if body.hidden is not None and not can_hide_collection(user, None):
+        raise HTTPException(
+            status_code=403,
+            detail="Only admins and instructors may hide collections",
+        )
+    visibility = body.visibility
+    hidden = bool(body.hidden)
+    if is_curator and "visibility" not in fields:
+        # A curator's visibility-omitted collection is created Hidden; the
+        # stored audience defaults to public.
+        visibility = "public"
+        hidden = True if body.hidden is None else body.hidden
+    if visibility == "restricted":
+        _require_restricted_authority(user)
+    if (
+        visibility == "private"
+        and is_curator
+        and not settings.access_levels_enabled
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Private collections require ACCESS_LEVELS_ENABLED",
+        )
+    if visibility == "private" and hidden:
+        raise HTTPException(status_code=422, detail=_private_hidden_detail())
+    if is_curator:
         if body.category_id is None:
-            raise HTTPException(
-                status_code=422,
-                detail="A category is required when creating a collection",
-            )
-        if await db.get(Category, body.category_id) is None:
-            raise HTTPException(
-                status_code=422,
-                detail=f"Invalid category ID: {body.category_id}",
-            )
+            # A Private collection is never in Browse (epic #1975 §5), so
+            # it stays unfiled; every other level requires a category.
+            if visibility != "private":
+                raise HTTPException(
+                    status_code=422,
+                    detail="A category is required when creating a collection",
+                )
+        else:
+            if visibility == "private":
+                raise HTTPException(
+                    status_code=422,
+                    detail=_private_filed_detail(category_id=body.category_id),
+                )
+            if await db.get(Category, body.category_id) is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Invalid category ID: {body.category_id}",
+                )
     elif body.category_id is not None:
         raise HTTPException(
             status_code=403,
@@ -1151,14 +1225,21 @@ async def create_collection(
         retained=0,
         existing_ids=set(),
     )
-    if body.visibility == "restricted":
-        _require_restricted_authority(user)
     ctx = await _ViewerContext.build(db, user)
     progs: list[Program] = []
     grps: list[Group] = []
-    if body.visibility == "restricted":
+    if visibility == "restricted":
         progs = await _resolve_programs(db, user, body.program_ids, set())
         grps = await _resolve_groups(db, user, body.group_ids, set())
+        # Restricted needs a target (epic #1975 §6).
+        if not progs and not grps:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Restricted visibility requires at least one "
+                    "program or group"
+                ),
+            )
     if body.category_id is not None:
         await bump_scopes(db, collection_scope_keys({body.category_id}))
     plans = (
@@ -1180,7 +1261,8 @@ async def create_collection(
         name=body.name,
         description=body.description,
         type=body.type,
-        visibility=body.visibility,
+        visibility=visibility,
+        hidden=hidden,
         category_id=body.category_id,
         # user_id is the creator audit column (#1531); ownership is the
         # ``owners`` row added below.
@@ -1318,6 +1400,31 @@ async def bulk_update_collections(
         db, body.collection_ids, snapshot
     )
 
+    # Epic #1975 invariants hold on the bulk path too: a Private collection
+    # is never filed in Browse (§5) and never hidden (§4). Validated on the
+    # locked rows — between the unlocked read and the lock a row could have
+    # changed level.
+    if category_provided and new_category is not None:
+        private_ids = sorted(
+            c.id for c in locked if c.visibility == "private"
+        )
+        if private_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=_private_filed_detail(
+                    category_id=new_category, collection_ids=private_ids,
+                ),
+            )
+    if hidden_provided and body.hidden:
+        private_ids = sorted(
+            c.id for c in locked if c.visibility == "private"
+        )
+        if private_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=_private_hidden_detail(collection_ids=private_ids),
+            )
+
     changed = [
         c
         for c in locked
@@ -1441,6 +1548,17 @@ async def update_collection(
                 status_code=403,
                 detail="You may not change this collection's scope",
             )
+        # A curator's hide locks the level (epic #1975 §4): while the
+        # collection is hidden, callers without hide authority can still
+        # edit content but cannot touch scope fields.
+        if collection.hidden and not can_hide_collection(user, collection):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "This collection is hidden — only admins and "
+                    "instructors may change its scope"
+                ),
+            )
     elif not can_edit_collection(user, collection) and not (
         hidden_supplied and hidden_only
     ):
@@ -1451,6 +1569,29 @@ async def update_collection(
         raise HTTPException(422, "Collection type is immutable")
 
     visibility = body.visibility or collection.visibility
+    hidden = body.hidden if body.hidden is not None else collection.hidden
+    # A curator may set a collection to ``private`` only while the
+    # access-levels flag is on (#1981); students/staff always may.
+    if (
+        body.visibility == "private"
+        and user.role in ("admin", "instructor")
+        and not settings.access_levels_enabled
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Private collections require ACCESS_LEVELS_ENABLED",
+        )
+    # A Private item is never hidden (epic #1975 §4): hiding a private
+    # collection must also supply the audience the hide keeps.
+    if visibility == "private" and hidden:
+        raise HTTPException(status_code=422, detail=_private_hidden_detail())
+    # A Private collection is never in Browse (epic #1975 §5): the caller
+    # must have it unfiled first — ``POST …/move`` is curator-only.
+    if visibility == "private" and collection.category_id is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=_private_filed_detail(category_id=collection.category_id),
+        )
 
     new_programs: list[Program] | None = None
     new_groups: list[Group] | None = None
@@ -1476,6 +1617,23 @@ async def update_collection(
                 "program_ids/group_ids may only be set when visibility is 'restricted'",
             )
         new_programs, new_groups = [], []
+    if visibility == "restricted" and scope_touched:
+        # Restricted needs a target (epic #1975 §6): reject a scope write
+        # that would leave both dimensions empty.
+        effective_programs = (
+            new_programs if new_programs is not None else collection.programs
+        )
+        effective_groups = (
+            new_groups if new_groups is not None else collection.groups
+        )
+        if not effective_programs and not effective_groups:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Restricted visibility requires at least one "
+                    "program or group"
+                ),
+            )
 
     if "cover_image_id" in fields and body.cover_image_id is not None:
         # The pinned cover must be a member the caller can actually view —
@@ -1681,6 +1839,12 @@ async def move_collection(
     collection = await db.get(Collection, collection_id)
     if collection is None:
         raise HTTPException(status_code=404, detail="Collection not found")
+    # A Private collection is never in Browse (epic #1975 §5).
+    if collection.visibility == "private" and body.category_id is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=_private_filed_detail(category_id=body.category_id),
+        )
     if body.category_id is not None:
         if await db.get(Category, body.category_id) is None:
             raise HTTPException(
