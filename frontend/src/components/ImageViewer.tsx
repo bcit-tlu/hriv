@@ -321,8 +321,12 @@ export default function ImageViewer({
   // single-marker endpoint instead; the result feeds selection, the info
   // card and navigation but is never added to the drawer.
   const [externalFocusMarker, setExternalFocusMarker] = useState<ApiMarker | null>(null)
-  useEffect(() => {
+  const [externalFocusFor, setExternalFocusFor] = useState(markerFocus)
+  if (markerFocus !== externalFocusFor) {
+    setExternalFocusFor(markerFocus)
     setExternalFocusMarker(null)
+  }
+  useEffect(() => {
     // Wait until the drawer list has actually loaded for this image — items
     // is empty while the fetch is in flight, which is not "absent".
     if (
