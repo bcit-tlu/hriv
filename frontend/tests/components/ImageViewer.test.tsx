@@ -150,6 +150,7 @@ const apiMocks = vi.hoisted(() => ({
   getCount: vi.fn(),
   cancelCount: vi.fn(),
   deleteMarker: vi.fn(),
+  fetchMarker: vi.fn(),
 }))
 
 vi.mock('../../src/observability', () => observabilityMocks)
@@ -166,6 +167,7 @@ vi.mock('../../src/api', async (importOriginal) => {
     getCount: apiMocks.getCount,
     cancelCount: apiMocks.cancelCount,
     deleteMarker: apiMocks.deleteMarker,
+    fetchMarker: apiMocks.fetchMarker,
   }
 })
 
@@ -414,6 +416,7 @@ vi.mock('../../src/components/CanvasOverlay', () => ({
 
 import ImageViewer from '../../src/components/ImageViewer'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from '../../src/components/markerFixtures'
+import { ApiError } from '../../src/api'
 import type { MarkerFormDialogProps } from '../../src/components/MarkerFormDialog'
 const CREATED_MARKER = { ...MARKER_FIXTURE, id: 99, title: 'New saved view' }
 vi.mock('../../src/components/MarkerFormDialog', async (importOriginal) => ({
@@ -516,6 +519,7 @@ beforeEach(() => {
   apiMocks.fetchImageMarkers.mockReset().mockResolvedValue([])
   apiMocks.fetchBoards.mockReset().mockResolvedValue([BOARD_FIXTURE])
   apiMocks.deleteMarker.mockReset().mockResolvedValue(undefined)
+  apiMocks.fetchMarker.mockReset()
 })
 
 afterEach(() => {
@@ -707,6 +711,67 @@ describe('Marker viewer tool', () => {
       )
     },
   )
+  it('resolves a focused marker missing from the drawer list via fetchMarker (#1981)', async () => {
+    // A marker whose only Board is Hidden contributes no source, so the
+    // image-markers endpoint drops it; the explicit focus must still work.
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    apiMocks.fetchMarker.mockResolvedValue({
+      ...MARKER_FIXTURE,
+      id: 9,
+      image_id: 42,
+      title: 'Hidden board pick',
+      source: null,
+      board_ids: [4],
+      permissions: { can_edit: false, can_delete: false },
+    })
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer
+          tileSources="/test.dzi"
+          imageId={42}
+          markersEnabled
+          viewerPanel={false}
+          markerFocus={{ id: 9, imageId: 42 }}
+        />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    await waitFor(() => expect(apiMocks.fetchMarker).toHaveBeenCalledWith(9))
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="9"] button')).not.toBeNull(),
+    )
+    expect(viewer().viewport.panTo).toHaveBeenCalled()
+    // The info card opens even though the marker never entered the drawer list.
+    expect(
+      await within(viewer().container).findByRole('heading', { name: 'Hidden board pick' }),
+    ).toBeInTheDocument()
+    // And the drawer still lists only the sourced marker.
+    fireEvent.click(await within(viewer().container).findByRole('button', { name: 'Markers (1)' }))
+    const list = within(await screen.findByRole('complementary'))
+    expect(
+      list.queryByRole('button', { name: 'View Marker: Hidden board pick' }),
+    ).not.toBeInTheDocument()
+    // A reload that finds the marker deleted (404) drops it from canvas and card.
+    apiMocks.fetchMarker.mockRejectedValue(new ApiError(404, 'Marker not found'))
+    rendered.rerender(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer
+          tileSources="/test.dzi"
+          imageId={42}
+          markersEnabled
+          viewerPanel={false}
+          markersReloadSignal={2}
+          markerFocus={{ id: 9, imageId: 42 }}
+        />
+      </AuthContext.Provider>,
+    )
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="9"] button')).toBeNull(),
+    )
+    expect(
+      within(viewer().container).queryByRole('heading', { name: 'Hidden board pick' }),
+    ).not.toBeInTheDocument()
+  })
   it('selects and reveals a focused marker without re-centring when navigate=false', async () => {
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
     const rendered = render(
@@ -2000,7 +2065,7 @@ describe('ImageViewer lifecycle telemetry', () => {
       tile_sources: '/tiles.dzi?tile_token=fresh',
       category_id: 3,
       copyright: null,
-      note: null,
+      description: null,
       active: true,
       sort_order: 0,
       metadata_extra: null,
@@ -2115,7 +2180,7 @@ describe('ImageViewer lifecycle telemetry', () => {
       tile_sources: '/tiles.dzi?tile_token=fresh',
       category_id: 3,
       copyright: null,
-      note: null,
+      description: null,
       active: true,
       sort_order: 0,
       metadata_extra: null,
@@ -2233,7 +2298,7 @@ describe('ImageViewer lifecycle telemetry', () => {
         tile_sources: '/image-a.dzi?tile_token=fresh',
         category_id: null,
         copyright: null,
-        note: null,
+        description: null,
         active: true,
         sort_order: 0,
         metadata_extra: null,
@@ -2257,7 +2322,7 @@ describe('ImageViewer lifecycle telemetry', () => {
         tile_sources: '/image-b.dzi?tile_token=fresh',
         category_id: null,
         copyright: null,
-        note: null,
+        description: null,
         active: true,
         sort_order: 0,
         metadata_extra: null,
@@ -2313,7 +2378,7 @@ describe('ImageViewer selection rectangles', () => {
       tile_sources: '/tiles.dzi?tile_token=fresh',
       category_id: null,
       copyright: null,
-      note: null,
+      description: null,
       active: true,
       sort_order: 0,
       metadata_extra: null,

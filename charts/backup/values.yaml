@@ -20,8 +20,9 @@ versionConfigMap:
 postgresSecretName: postgres-db-credentials
 
 # Name of a pre-existing Kubernetes Secret containing the Azure Storage connection
-# string under key AZURE_STORAGE_CONNECTION_STRING. Required only when
-# env.AZURE_STORAGE_CONTAINER enables Azure-backed mode. The chart never creates
+# string under key AZURE_STORAGE_CONNECTION_STRING (account-key or container
+# service SAS). Required only when env.AZURE_STORAGE_CONTAINER enables
+# Azure-backed mode. The chart never creates
 # credentials. Vault-enabled Flux installs should use the Vault Secrets Operator
 # target name; standalone Azure installs must precreate it.
 azureSecretName: azure-storage-credentials

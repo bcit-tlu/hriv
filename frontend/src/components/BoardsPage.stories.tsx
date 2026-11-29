@@ -148,9 +148,7 @@ export const SelectedBoard: Story = {
     const dialog = await canvas.findByRole('dialog', { name: 'Architecture inspiration Board' })
     await waitFor(() => expect(dialog).toBeVisible())
     const metadata = within(dialog).getByRole('group', { name: 'Board scope and owners' })
-    await expect(within(metadata).getByTestId('collection-visibility-chip')).toHaveTextContent(
-      'Private',
-    )
+    await expect(within(metadata).getByTestId('access-cue')).toHaveTextContent('Private')
     await expect(within(metadata).getByText('Managed by Alex')).toBeVisible()
     await expect(within(metadata).getByRole('button', { name: 'Manage owners' })).toBeVisible()
     await expect(

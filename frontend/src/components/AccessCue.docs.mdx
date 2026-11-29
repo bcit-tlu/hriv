@@ -1,0 +1,69 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as AccessCueStories from './AccessCue.stories'
+
+<Meta of={AccessCueStories} />
+
+<Title />
+
+<Subtitle>
+  One cue for the unified four-level access model — private, hidden, restricted, public — on
+  collection and Board tiles, table rows and picker rows.
+</Subtitle>
+
+## When to use
+
+`AccessCue` is the single access indicator every shareable item renders (#1975, #1979). It
+replaces the old `CollectionVisibilityChip` and drops the Public chip entirely: **no cue
+means the item has no restriction of its own** — the same rule category tiles already
+followed.
+
+| Level        | `variant="chip"`                                                     | `variant="icon"` (compact)  |
+| ------------ | -------------------------------------------------------------------- | --------------------------- |
+| `private`    | Grey lock chip `Private`                                             | Grey lock icon + tooltip    |
+| `hidden`     | Grey eye-off chip `Hidden`                                           | Grey eye-off icon + tooltip |
+| `restricted` | Nothing when `hasScopeChips`, else a group-palette `Restricted` chip | Same states as icons        |
+| `public`     | Nothing                                                              | Nothing                     |
+
+The level is derived by `deriveAccessLevel` (`src/accessLevel.ts`): the server's
+`access_level` wins when present, otherwise `private` when `visibility` is private, else
+`hidden` when the flag is set, else the `visibility` value. Boards have no `hidden`
+column yet — omit the flag and the level derives from `visibility` alone.
+
+- `variant="chip"` is the tile/header form (collection cards, detail header, Board
+  tiles, All Boards cards, Board dialog header).
+- `variant="icon"` is the compact form for dense lists — the Collections table Scope
+  cell and the Marker-form Board picker rows — an icon with a tooltip and an accessible
+  name on a `role="img"` span (the informational-icon convention; query via
+  `getByLabelText`, not `getByTitle`).
+- `hasScopeChips` mirrors the old `CollectionVisibilityChip` contract: when the
+  program/group chips render beside the cue they already name the restriction, so a
+  Restricted item shows no cue of its own. An unscoped Restricted row keeps the
+  fallback cue.
+- `viewer` + `owned` apply the student rule: students see cues only on items they own
+  (a user owner-row — program ownership never counts). Other roles always see cues.
+- Tiles keep their own hidden treatment (greyscale + the eye-off marker by the name);
+  call sites suppress the cue only when the derived level is `hidden` itself, so the
+  cue never duplicates the marker — a hidden _private_ item still shows its lock
+  (private ranks over hidden), matching the table and detail header.
+- `accessCueRenders(props)` (exported from `src/accessLevel.ts`, next to
+  `deriveAccessLevel`) lets callers gate a flex row on the cue's presence — an
+  empty wrapper still counts as a flex item and adds a phantom gap.
+
+All colours come from theme tokens (`getVisibilityColors`, `getGroupChipColors`,
+`common.white`); the old chip hard-coded `#fff`.
+
+## Interactive example
+
+<Primary />
+
+<Controls />
+
+<Stories />

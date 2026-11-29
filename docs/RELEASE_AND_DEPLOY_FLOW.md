@@ -99,10 +99,11 @@ at the merge boundary for human PRs.
 
 Full title rules and rationale: [.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md#pr-titles-must-be-conventional-commits).
 
-## flux-fleet side
+## Downstream deployment overlays
 
-Both environments in a downstream FluxCD repo (for example, `bcit-tlu/flux-fleet`)
-share the same objects from `apps/base/`: one `OCIRepository` per component
+See [Deployment](../deploy/README.md#flux-gitops) for the 2026 TLU target and
+the legacy LTC mapping. The artifact contract uses shared base objects for
+both environment overlays: one `OCIRepository` per component
 pointing at `oci://ghcr.io/bcit-tlu/hriv/charts/hriv-<component>`, and a
 `HelmRelease` whose `chartRef` points at that OCIRepository. For the three
 chart-deployed components the templates use `.Values.image.tag | default
@@ -115,11 +116,11 @@ without its images changing.)
 ### `latest` (staging)
 
 ```
-GitHub webhook (push + package) ──► Receiver (components/notifications-hriv)
+GitHub webhook (push + package) ──► Flux Receiver
                                           │  package/published fires seconds
                                           ▼  after `helm push`
 OCIRepository            semver ">= 0.0.x-0", semverFilter "^.*-rc.*$"
-  url ghcr.io/…/charts/hriv-frontend      (patched in clusters/cluster03/latest)
+  url ghcr.io/…/charts/hriv-frontend      (patched by the latest overlay)
                 │
                 ▼  source-controller pulls the new rc chart
 HelmRelease
@@ -138,10 +139,10 @@ matching image) and moves only on release.
 
 ### Triggering: webhook vs polling
 
-A GitHub webhook on this repo fires to both `flux.latest.ltc.bcit.ca` and
-`flux.ltc.bcit.ca`. The Flux `Receiver` (defined in
-`flux-fleet/components/notifications-hriv`) authorises `push` and `package`
-events. The `package`/`published` event for the chart package arrives
+A GitHub webhook on this repo targets the Flux receiver for each environment.
+Check the downstream configuration for the receiver endpoints. The Flux
+`Receiver` authorises `push` and `package` events.
+The `package`/`published` event for the chart package arrives
 seconds after `helm push` and makes source-controller pull the new chart
 immediately. The `push` event also reaches the receiver but lands several
 minutes before the chart exists, so it is effectively a no-op for chart
@@ -215,10 +216,34 @@ missed deliveries — it is not the rollout path.
   job summary and as an annotation, not as a PR comment. On
   `pull_request` the workflow file comes from the PR branch, so changes to
   it are reviewed like any other code.
+- **rc versions and release PRs can disagree before 1.0.** `ci.yaml`'s
+  version step (from the shared `oci-build` workflow) always treats
+  `!:`/`BREAKING CHANGE:` as a major bump, while release-please applies
+  `bump-minor-pre-major: true` and makes it a minor bump for a `0.x`
+  component. A breaking change to a component still below 1.0 (today
+  `backup` and `restore-validation`) therefore stamps rc images with a
+  higher version than its release PR proposes. Example: the `refactor!:`
+  inuksuk → marker rename (#1941) deployed `1.0.0-rc.*` frontend and
+  backend images to `latest` while release-please proposed 0.70.0 and
+  0.71.0. Releasing those lower versions would leave the `1.0.0-rc.*`
+  builds as the highest semver, so `latest` would stop picking up new rc
+  charts. The upstream fix is tracked in
+  [bcit-tlu/.github#33](https://github.com/bcit-tlu/.github/issues/33);
+  until it lands, align the release with `release-as` (next bullet).
 - **`release-as` is a one-shot override, not a pinning mechanism.** If
   you use it to unstick release-please, remove it once the manifest
   catches up — the staleness guard in `release-please.yaml` will fail
-  the next main-push workflow until you do.
+  the next main-push workflow until you do. The full sequence, as used
+  for the 1.0.0 release:
+  1. Add `"release-as": "<X.Y.Z>"` to the component's entry in
+     `release-please-config.json`, using the rc's base version without
+     `-rc.*` (e.g. `1.0.0` for `1.0.0-rc.<ts>.g<short>`; the release
+     workflows only accept `X.Y.Z` tags), and merge it (#1947);
+     release-please retitles the open release PR to that version.
+  2. Merge the release PR (#1902 backend, #1907 frontend), so
+     `.release-please-manifest.json` reaches that version.
+  3. Remove the `release-as` entry in a follow-up PR (#1954) and check
+     that the next main-push `release-please` run passes.
 
 ## Where to look when something breaks
 
@@ -226,6 +251,7 @@ missed deliveries — it is not the rollout path.
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | No release PR opened after merging a `feat:`/`fix:`                     | release-please logs on the main-push workflow; check that the component path was touched                                                                                                                                                                                             |
 | `release-please` workflow failing with "Stale `release-as`"             | `release-please-config.json` — remove the `release-as` field for the named package                                                                                                                                                                                                   |
+| Release PR proposes a version below the rc already on `latest`          | pre-1.0 breaking change; see "rc versions and release PRs can disagree before 1.0" above and pin the release with `release-as`                                                                                                                                                       |
 | `latest` env not picking up a new main push                             | GitHub repo Settings → Webhooks → Recent Deliveries (`package`/`published` for `hriv/charts/hriv-<component>` should be HTTP 200); `kubectl -n hriv get ocirepository` revision vs GHCR; notification-controller logs; fallback `flux reconcile source oci hriv-<component> -n hriv` |
 | `stable` env running stale chart logic                                  | no release has been cut since the chart edit; cut one                                                                                                                                                                                                                                |
 | Image retag didn't happen after release                                 | `release-retag.yaml` run for the release; it waits up to 30 min for the rc image, then times out                                                                                                                                                                                     |

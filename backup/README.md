@@ -236,6 +236,18 @@ managed Secrets. Do not put a connection string in Helm values: Azure-backed
 rendering with an empty `azureSecretName` fails with instructions to provide the
 external Secret.
 
+The same Secret key accepts an existing account-key connection string or
+`BlobEndpoint=https://<account>.blob.core.windows.net;SharedAccessSignature=<sas>`.
+For a scoped writer, use an HTTPS-only container service SAS for the container
+named by `env.AZURE_STORAGE_CONTAINER`. The writer uses read for publication
+state and verification, create/write for archives and state, and list/delete
+for recovery and retention (`rcwdl`). Enable Azure blob soft delete and
+versioning to protect retained backup history from accidental deletion.
+Provision the validation reader separately with an `rl` SAS URL; never give
+validation the writer connection string. Existing deployments can leave their
+account-key Secret in place until their deployment overlay changes the
+container and credential together.
+
 When `env.AZURE_STORAGE_CONTAINER` is empty, the chart uses local-PVC-only mode
 and neither requires nor references an Azure Secret. This keeps the backup chart
 usable without Azure; frontend/backend-only installs remain independent of the
@@ -447,7 +459,8 @@ Uncomment and configure the Azure variables in `docker-compose.yml` to enable of
 
 1. An Azure Storage Account
 2. A Blob container within that account
-3. A connection string (found in the Azure Portal under Storage Account → Access keys)
+3. A connection string (scoped SAS as above, or an account-key string from
+   Azure Portal → Storage Account → Access keys)
 
 ## Component-selective restore
 
