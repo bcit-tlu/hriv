@@ -1936,6 +1936,7 @@ async def run_db_import(task_id: int) -> None:
                         "SELECT setval('collection_images_id_seq', GREATEST("
                         "(SELECT last_value FROM collection_images_id_seq), :maximum), true)"
                     ), {"maximum": max(thumbnail_ids)})
+                deferred_hidden_clears: list[int] = []
                 for c in dump.get("collections", []):
                     visibility = c.get("visibility", "private")
                     # Older dumps predate curatorial hide (#1559).
@@ -1950,13 +1951,23 @@ async def run_db_import(task_id: int) -> None:
                         visibility, hidden = sanitize_legacy_collection_access(
                             visibility, hidden, c.get("category_id"),
                         )
-                        # A row the coercion changed is a converted row: bump
-                        # version like the section-12 statements do so the
-                        # stored row never keeps a pre-conversion version.
                         if (visibility, hidden) != (
                             c.get("visibility", "private"), c.get("hidden", False)
                         ):
-                            version += 1
+                            if visibility == "private":
+                                # private+hidden+unfiled → private+unhidden:
+                                # the post-load replay decides the level, so
+                                # it owns the version bump when the row is
+                                # re-converted; bump it after the replay only
+                                # if the row stays private (the rule-3
+                                # outcome), keeping parity with the
+                                # migration's single bump per converted row.
+                                deferred_hidden_clears.append(c["id"])
+                            else:
+                                # private+filed → public+hidden is already
+                                # the final converted state; bump here like
+                                # the section-12 statements do.
+                                version += 1
                     collection = Collection(
                         id=c["id"],
                         name=c["name"],
@@ -2109,6 +2120,19 @@ async def run_db_import(task_id: int) -> None:
                     # loaded — the same statements migration
                     # ``0051_access_levels`` executed.
                     await apply_legacy_access_model(data_session)
+                    if deferred_hidden_clears:
+                        # Rows coerced from private+hidden to private+
+                        # unhidden at insert: bump version only where the
+                        # replay left them private (personal-owner rule 3);
+                        # rows the replay re-converted to hidden already
+                        # took its bump, so no row is counted twice.
+                        await data_session.execute(
+                            text(
+                                "UPDATE collections SET version = version + 1 "
+                                "WHERE id = ANY(:ids) AND visibility = 'private'"
+                            ),
+                            {"ids": deferred_hidden_clears},
+                        )
                 await _update_task(status_session, task, log_line="Resetting sequences…", progress=85)
                 for tbl in ("programs", "groups", "categories", "images", "users", "announcements", "announcement_reactions", "content_media", "source_images", "collections", "collection_images", "measurement_findings", *SAVED_VIEW_ID_TABLES):
                     await data_session.execute(
