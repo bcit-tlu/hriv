@@ -15,4 +15,8 @@ spec:
       storageSasToken:
         name: hriv-restore-validation-barman-read
         key: storage_sas_token
+  instanceSidecarConfiguration:
+    resources:
+      requests: {cpu: 25m, memory: 96Mi}
+      limits: {cpu: "1", memory: 1Gi}
 {{- end }}

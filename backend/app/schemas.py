@@ -81,7 +81,7 @@ def normalize_note_value(v: str | None) -> str | None:
         return v
     if isinstance(v, str):
         if len(v) > MAX_NOTE_LENGTH:
-            raise ValueError(f"note must be {MAX_NOTE_LENGTH} characters or fewer")
+            raise ValueError(f"must be {MAX_NOTE_LENGTH} characters or fewer")
         return v or None
     return v
 
@@ -550,7 +550,8 @@ class ImageBase(BaseModel):
     tile_sources: str
     category_id: int | None = None
     copyright: str | None = None
-    note: str | None = None
+    description: str | None = None
+    instructor_note: str | None = None
     active: bool = True
     sort_order: int = 0
     metadata_extra: Annotated[dict | None, Field(validation_alias="metadata_")] = None
@@ -560,7 +561,7 @@ class ImageBase(BaseModel):
 
 
 class ImageCreate(ImageBase):
-    _validate_note = field_validator("note", mode="before")(normalize_note_value)
+    _validate_note = field_validator("description", "instructor_note", mode="before")(normalize_note_value)
 
 
 class ImageUpdate(BaseModel):
@@ -569,13 +570,14 @@ class ImageUpdate(BaseModel):
     tile_sources: str | None = None
     category_id: int | None = None
     copyright: str | None = None
-    note: str | None = None
+    description: str | None = None
+    instructor_note: str | None = None
     active: bool | None = None
     sort_order: int | None = None
     metadata_extra: dict | None = None
     metadata_extra_merge: dict | None = None
 
-    _validate_note = field_validator("note", mode="before")(normalize_note_value)
+    _validate_note = field_validator("description", "instructor_note", mode="before")(normalize_note_value)
 
     @model_validator(mode="after")
     def validate_overlay_shapes(self) -> "ImageUpdate":
@@ -633,7 +635,8 @@ class SourceImageOut(BaseModel):
     name: str | None = None
     category_id: int | None = None
     copyright: str | None = None
-    note: str | None = None
+    description: str | None = None
+    instructor_note: str | None = None
     active: bool = True
     image_id: int | None = None
     file_size: int | None = None
@@ -829,10 +832,11 @@ class ImageBulkUpdate(BaseModel):
     image_ids: list[int]
     category_id: int | None = None
     copyright: str | None = None
-    note: str | None = None
+    description: str | None = None
+    instructor_note: str | None = None
     active: bool | None = None
 
-    _validate_note = field_validator("note", mode="before")(normalize_note_value)
+    _validate_note = field_validator("description", "instructor_note", mode="before")(normalize_note_value)
 
 
 class ImageBulkDelete(BaseModel):
@@ -905,6 +909,10 @@ class CollectionSummaryOut(BaseModel):
     # Curatorial hide (#1559): hidden collections are invisible to students
     # who don't own them; owners keep access.
     hidden: bool = False
+    # Derived read-only access level (epic #1975): ``private`` when
+    # ``visibility='private'``, else ``hidden`` when the flag is set, else
+    # the ``visibility`` value. ``hidden`` is never set on a private row.
+    access_level: Literal["private", "hidden", "restricted", "public"]
     # Co-owners (#1531): one entry per ``collection_owners`` row, plus an
     # entry for the owning program when set. Empty = orphaned (admin-managed).
     owners: list[CollectionOwnerOut] = []
@@ -1145,6 +1153,11 @@ class CollectionCreate(CollectionSlotSources):
     description: str | None = None
     type: CollectionType
     visibility: CollectionVisibility = "private"
+    # Curatorial hide (epic #1975): supplying the field at all needs hide
+    # authority — ``None`` applies the role default (a curator's
+    # ``visibility``-omitted create lands Hidden; everything else lands
+    # unhidden).
+    hidden: bool | None = None
     category_id: int | None = None
     image_ids: list[int] = []
     program_ids: list[int] = []
@@ -1567,6 +1580,9 @@ class BoardCreate(BaseModel):
     name: str = Field(max_length=255)
     description: str | None = None
     visibility: Literal["private", "public", "restricted"] = "private"
+    # Curatorial hide (epic #1975): supplying the field at all needs hide
+    # authority — a new Board defaults to unhidden.
+    hidden: bool | None = None
     program_ids: list[int] = []
     group_ids: list[int] = []
 
@@ -1586,6 +1602,9 @@ class BoardUpdate(BaseModel):
     visibility: Literal["private", "public", "restricted"] | None = None
     program_ids: list[int] | None = None
     group_ids: list[int] | None = None
+    # Curatorial hide (epic #1975): a hidden-only PATCH needs hide
+    # authority, not edit authority — the same carve-out collections have.
+    hidden: bool | None = None
     # Pinned tile cover member; ``null`` clears the pin (first-member
     # fallback). Distinguished from "unset" via ``model_fields_set``.
     cover_marker_id: int | None = None
@@ -1718,6 +1737,9 @@ class BoardPermissionsOut(BaseModel):
     can_change_scope: bool
     can_delete: bool
     can_transfer: bool
+    # Curatorial hide authority (epic #1975): any admin or instructor may
+    # hide/show a Board they can see — mirrors ``can_hide`` on collections.
+    can_hide: bool = False
 
 
 class MarkerPermissionsOut(BaseModel):
@@ -1752,6 +1774,13 @@ class BoardSummaryOut(BaseModel):
     name: str
     description: str | None = None
     visibility: Literal["private", "public", "restricted"]
+    # Curatorial hide (epic #1975): a hidden Board drops out for students
+    # who do not own it; owners keep access. Never set on a private row.
+    hidden: bool = False
+    # Derived read-only access level: ``private`` when
+    # ``visibility='private'``, else ``hidden`` when the flag is set, else
+    # the ``visibility`` value.
+    access_level: Literal["private", "hidden", "restricted", "public"]
     owners: list[CollectionOwnerOut]
     owner_program_id: int | None = None
     program_ids: list[int]
@@ -1786,6 +1815,10 @@ class FeaturesOut(BaseModel):
     markers: bool
     collections_student_access: bool
     collections_home_shelf: bool
+    # Unified access levels (epic #1975): while off, Private keeps its
+    # legacy meaning (staff can see it) and curators cannot set a
+    # collection to Private.
+    access_levels: bool
     # Always true; kept for one release so SPAs built before the gate's
     # removal (which hide the counting UI unless this is true) keep rendering
     # it. Object counting is now always on (#1859).

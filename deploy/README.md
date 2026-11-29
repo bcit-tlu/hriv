@@ -2,14 +2,16 @@
 
 ## Flux GitOps
 
-Flux deployment manifests for hriv have moved to the dedicated fleet repository:
+Flux deployment manifests for HRIV live in the downstream deployment overlays,
+which are the source of truth for running configuration and rollout status.
 
-**[bcit-tlu/flux-fleet](https://github.com/bcit-tlu/flux-fleet)**
+**2026 TLU target:** The main TLU domain routes through Flatcar HAProxy
+gateways to separate Talos clusters for `latest` (staging) and `stable`
+(production). The target secrets service is OpenBao on Flatcar.
 
-The fleet repo is the single source of truth for what runs on our Kubernetes clusters. It manages deployments for all applications in the org, including hriv.
-
-- **Manifests:** `flux-fleet/apps/base/` (shared objects) + `flux-fleet/apps/overlays/{latest,stable}/hriv/` (environment overlays)
-- **Cluster entrypoints:** `flux-fleet/clusters/cluster03/` (latest), `cluster04/` (stable)
+The LTC cluster03 (`latest`) and cluster04 (`stable`) mappings and the LTC
+Vault service belong to the legacy deployment, not the TLU target. Check the
+deployment overlays to confirm which environment is active before operating it.
 
 Rollout is triggered by this repo's GitHub webhook (`package` event on chart
 publish) reaching the Flux receivers — see

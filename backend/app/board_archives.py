@@ -6,6 +6,7 @@ import re
 from sqlalchemy import DateTime, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .access_levels import ACCESS_MODEL
 from .models import (
     Board, BoardMarker, Marker,
     board_groups, board_owners, board_programs, marker_owners,
@@ -30,8 +31,11 @@ LEGACY_COLUMN_KEYS = {"inuksuk_id": "marker_id"}
 LEGACY_THUMB_URL = re.compile(r"^(/api/tiles/[0-9]+/)inuksuks(/[1-9][0-9]*\.jpg)$")
 
 
-async def export_saved_views(db: AsyncSession, image_ids: set[int]) -> dict[str, list[dict]]:
-    result = {}
+async def export_saved_views(db: AsyncSession, image_ids: set[int]) -> dict:
+    # ``access_model`` stamps the archive with the access model it was
+    # written under (epic #1975); dumps without it are legacy and get the
+    # section-12 conversion applied after their rows are loaded.
+    result: dict = {"access_model": ACCESS_MODEL}
     for table in SAVED_VIEW_TABLES:
         rows = (await db.execute(select(table).order_by(*table.primary_key.columns))).mappings().all()
         result[table.name] = [
@@ -52,6 +56,10 @@ async def clear_saved_views(db: AsyncSession) -> None:
 
 
 async def import_saved_views(db: AsyncSession, dump: dict) -> None:
+    # Columns present in the model but absent from a dump (``boards.hidden``
+    # in pre-#1980 archives) take their server default on insert; the
+    # section-12 conversion runs afterwards for dumps lacking
+    # ``access_model``.
     for table in SAVED_VIEW_TABLES:
         dump_rows = dump.get(table.name)
         if dump_rows is None:

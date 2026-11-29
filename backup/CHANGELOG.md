@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/bcit-tlu/hriv/compare/backup-v0.17.4...backup-v0.18.0) (2026-11-28)
+
+
+### Features
+
+* **backup:** support scoped Azure SAS credentials ([#2002](https://github.com/bcit-tlu/hriv/issues/2002)) ([3853b0b](https://github.com/bcit-tlu/hriv/commit/3853b0b06128ad5eb09fff7805a433bde9020e68))
+
 ## [0.17.4](https://github.com/bcit-tlu/hriv/compare/backup-v0.17.3...backup-v0.17.4) (2026-11-11)
 
 

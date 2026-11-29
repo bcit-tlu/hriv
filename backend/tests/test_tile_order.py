@@ -345,10 +345,15 @@ async def _scope_order(db_session, parent_id):
 
 
 async def _filed_collection(db_session, parent_id, sort_order):
-    """Insert a minimal collection filed into `parent_id`'s scope (#1528)."""
+    """Insert a minimal collection filed into `parent_id`'s scope (#1528).
+
+    ``visibility='public'``: under the unified access model (epic #1975) a
+    filed collection cannot be ``private`` (``ck_collections_private_unfiled``).
+    """
     col = Collection(
         name="scope-member-collection",
         type="sequence",
+        visibility="public",
         category_id=parent_id,
         sort_order=sort_order,
     )
@@ -721,7 +726,7 @@ async def test_entity_patch_noop_metadata_edit_does_not_bump_revision(db_session
     await update_image(
         imgs[0],
         ImageUpdate(
-            note="new note",
+            description="new note",
             category_id=img.category_id,
             sort_order=img.sort_order,
         ),
