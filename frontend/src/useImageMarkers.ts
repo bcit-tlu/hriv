@@ -56,6 +56,7 @@ export function useImageMarkers(imageId: number | undefined, enabled: boolean) {
   }, [reload])
   return {
     items: enabled && state.imageId === imageId ? state.items : [],
+    loaded: enabled && state.imageId === imageId,
     boards: enabled ? state.boards : null,
     error: enabled && state.imageId === imageId ? state.error : null,
     reload,

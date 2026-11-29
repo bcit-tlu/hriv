@@ -2673,6 +2673,8 @@ export interface ApiFeatures {
   collections_student_access?: boolean
   collections: boolean
   collections_home_shelf: boolean
+  /** Epic #1975 — unified access levels; gates the access *changes* (#1981). */
+  access_levels?: boolean
   /** Epic #1832 — announcements stream, page and bell for all roles. */
 }
 

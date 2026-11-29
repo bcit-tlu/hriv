@@ -46,6 +46,15 @@ def can_transfer_board(user, board) -> bool:
     return can_transfer_collection(user, board)
 
 
+def can_hide_board(user, board) -> bool:
+    """Hide/unhide a Board (epic #1975): curatorial — admins and
+    instructors may hide or show any Board they can see, mirroring
+    ``can_hide_collection``. Owners cannot unhide their own Board: a
+    curator's hide is a deliberate content decision.
+    """
+    return user.role in ("admin", "instructor")
+
+
 def is_marker_owner(user, marker) -> bool:
     return any(owner.id == user.id for owner in marker.owners)
 
@@ -146,8 +155,9 @@ def can_view_collection(
     Non-students see everything. Students pass when they own or co-own the
     collection, when it is ``public``, or when it is ``restricted`` and both
     the program gate and the group gate admit them (an empty scope on a
-    dimension is unrestricted on that dimension). ``private`` collections
-    are owner-only.
+    dimension is unrestricted on that dimension — but a ``restricted``
+    collection whose scope is empty on *both* dimensions admits no
+    student; epic #1975 §6). ``private`` collections are owner-only.
     """
     if user.role in ("admin", "instructor", "staff"):
         return True
@@ -158,9 +168,15 @@ def can_view_collection(
     if collection.visibility != "restricted":
         return False
     program_ids = {p.id for p in collection.programs}
+    group_ids = {g.id for g in collection.groups}
+    # Restricted needs a target (epic #1975 §6): writes reject an empty
+    # scope and program/group deletion demotes emptied items to Hidden,
+    # so a scopeless Restricted row should not exist — this backstop
+    # admits no student if one ever does.
+    if not program_ids and not group_ids:
+        return False
     if program_ids and not program_ids & user_program_ids:
         return False
-    group_ids = {g.id for g in collection.groups}
     if group_ids and not group_ids & user_group_ids:
         return False
     return True

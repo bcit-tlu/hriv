@@ -58,6 +58,31 @@ replays the same statements on pre-change dumps that lack the
 `access_model` marker — see
 [Admin import/export](admin-import-export.md).
 
+#### Levels by role on write (#1981)
+
+Board writes enforce the same role × level rules as collections — the
+full model lives in [Access levels](access-levels.md):
+
+- Every role may create/patch `private` and `public`; `restricted` and
+  `hidden` are curator-only (admin/instructor) — a student or staff caller
+  gets **403** on `restricted` and on supplying `hidden` at all, even as a
+  no-op. Boards keep accepting `private` from every role and ignore
+  `ACCESS_LEVELS_ENABLED` (the flag currently gates only curators setting
+  a **collection** to Private).
+- `restricted` with no `program_ids` and no `group_ids` is **422** on
+  create and on any PATCH that touches scope (§6 — Restricted needs a
+  target); deleting a program or group demotes emptied Restricted Boards
+  to Hidden rather than silently opening them to every student.
+- `private` + `hidden` is **422** (§4): hiding a Private Board must name
+  the audience the hide keeps (e.g. `visibility='public'`).
+- `permissions.can_hide` in Board responses reflects `can_hide_board`
+  (any admin/instructor). A `hidden`-only PATCH follows the collection
+  carve-out: it needs hide authority, not edit authority, so a curator
+  can hide a Board they cannot edit — and that hide locks the level:
+  while the Board is `hidden`, callers without hide authority get **403**
+  on scope fields (`visibility`, `program_ids`, `group_ids`) but keep
+  content edits.
+
 ## Viewport thumbnails
 
 `app.marker_thumbs.generate_marker_thumbnail(image, marker_id, x, y, zoom,
@@ -153,9 +178,12 @@ Marker `sort_order`, then id.
 ### Filtering, ordering and conditional requests
 
 Board list search `q` is a case-insensitive literal substring of name,
-description or owner label. `visibility` may be repeated. Board sorts:
+description or owner label. `visibility` may be repeated (stored
+audience); `hidden` filters the stored flag (#1981). Board sorts:
 `id`, `name`, `description`, `visibility`, `owner`, `marker_count`,
-`sort_order`, `created_at`, `updated_at`.
+`sort_order`, `created_at`, `updated_at`. `sort=visibility` orders by
+the derived access level — Private, Hidden, Restricted, Public (epic
+#1975 §10).
 
 Marker list filters: `board_id`, `image_id`, `favourite`,
 and `scope=mine|instructor|public` (using the same precedence as drawer tags).
@@ -189,7 +217,9 @@ Board predicates reuse Collections' rules: admins manage all; instructors
 edit/change scope/delete/transfer when owners/co-owners or members of the
 owning program. Students/staff edit their own/co-owned Boards, but may
 change scope/delete only as sole user-owner with no program owner, and
-cannot transfer. Marker edit/delete is granted to admins or any user-owner
+cannot transfer. `can_hide_board` (any admin/instructor) is the
+curatorial-global hide predicate, serialized as `permissions.can_hide`
+(see [Levels by role on write](#levels-by-role-on-write-1981)). Marker edit/delete is granted to admins or any user-owner
 (including co-owners); merely viewing an instructor/public Board does not
 grant edit authority over someone else's Markers. Permissions in read
 responses are UX hints, not a substitute for checking future mutations.
@@ -213,7 +243,7 @@ and permission fields are reused in write responses.
 
 | Endpoint                                      | Body / result                                                                                                                    |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/boards`                            | `name`, optional `description`, `visibility`, `program_ids`, `group_ids`; 201 Board detail                                       |
+| `POST /api/boards`                            | `name`, optional `description`, `visibility`, `hidden` (curator-only), `program_ids`, `group_ids`; 201 Board detail              |
 | `PATCH /api/boards/{id}`                      | Same editable fields plus concurrency token; Board detail                                                                        |
 | `DELETE /api/boards/{id}`                     | Concurrency header; 204, deletes orphaned Markers and derived files                                                              |
 | `PUT /api/boards/order`                       | `items: [{board_id, version}]`; ordered Board details                                                                            |

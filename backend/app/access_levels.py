@@ -18,7 +18,7 @@ reads owner roles at execution time, and bumps ``version`` on every row
 whose stored fields change.
 """
 
-from sqlalchemy import text
+from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Top-level dump key marking that an admin database archive was written
@@ -26,6 +26,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # new archives; ``run_db_import`` applies ``LEGACY_ACCESS_UPDATE_STATEMENTS``
 # to dumps that lack it.
 ACCESS_MODEL = "access_levels"
+
+# Derived-level ladder for ``sort=visibility`` on the collection and Board
+# lists (epic #1975 §10): least to most visible — Private, Hidden,
+# Restricted, Public. Keyed by the derived ``access_level``.
+ACCESS_LEVEL_SORT_ORDER: dict[str, int] = {
+    "private": 0,
+    "hidden": 1,
+    "restricted": 2,
+    "public": 3,
+}
 
 # Role sets used by the conversion: curators are admins and instructors;
 # students and staff-role users keep Private for their own unfiled items.
@@ -135,6 +145,53 @@ async def apply_legacy_access_model(session: AsyncSession) -> None:
     """
     for statement in LEGACY_ACCESS_UPDATE_STATEMENTS:
         await session.execute(text(statement))
+
+
+async def demote_emptied_restricted(
+    session: AsyncSession,
+    *,
+    program_id: int | None = None,
+    group_id: int | None = None,
+) -> None:
+    """Section-6 rule of the epic: Restricted needs a target.
+
+    Call immediately before deleting a program or a group. Any Restricted
+    collection or Board whose whole scope is the rows the delete cascades
+    away would be left with no programs and no groups — instead of
+    silently becoming visible to every student it is demoted to Hidden
+    (``visibility='public'``, ``hidden=true``). ``version`` bumps on every
+    demoted row so list/tree ETags and optimistic-concurrency clients see
+    the write; the caller bumps the browse revision alongside its delete.
+    """
+    if (program_id is None) == (group_id is None):
+        raise ValueError("pass exactly one of program_id / group_id")
+    from .models import Board, Collection, Group, Program
+
+    for model in (Collection, Board):
+        if program_id is not None:
+            # The deleted program must be attached (otherwise the item's
+            # level is unrelated to this delete), every attached program
+            # must be the doomed one, and no groups remain.
+            emptied = (
+                model.programs.any(Program.id == program_id)
+                & ~model.programs.any(Program.id != program_id)
+                & ~model.groups.any()
+            )
+        else:
+            emptied = (
+                model.groups.any(Group.id == group_id)
+                & ~model.groups.any(Group.id != group_id)
+                & ~model.programs.any()
+            )
+        await session.execute(
+            update(model)
+            .where(model.visibility == "restricted", emptied)
+            .values(
+                visibility="public",
+                hidden=True,
+                version=model.version + 1,
+            )
+        )
 
 
 def sanitize_legacy_collection_access(
