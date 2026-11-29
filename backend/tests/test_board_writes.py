@@ -358,6 +358,114 @@ async def test_assignment_validation_last_board_and_preservation(world):
         ]
 
 
+async def test_flag_on_private_board_and_marker_write_surfaces_are_404(
+    world, monkeypatch,
+):
+    """Epic #1975 §5/§7: with ``ACCESS_LEVELS_ENABLED`` another owner's
+    Private Board — and a Marker reachable only through it — is 404 on
+    every write surface too, admins included (never 403)."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    world.caller["role"] = "other"
+    item = await world.create(
+        assignments=[{"board_id": world.boards["private"]}],
+    )
+    world.caller["role"] = "admin"
+    board_id = world.boards["private"]
+    base = f"/api/boards/{board_id}"
+    for method, url, kwargs in [
+        ("PATCH", base, {"json": {"version": 1, "name": "x"}}),
+        ("DELETE", base, {"headers": {"If-Match": "1"}}),
+        ("PUT", "/api/boards/order", {"json": {"items": [{"board_id": board_id, "version": 1}]}}),
+        ("PUT", f"{base}/owners", {"json": {"version": 1, "user_ids": [world.users["admin"]]}}),
+        ("POST", f"{base}/transfer", {"json": {"program_id": world.programs[0], "version": 1}}),
+        ("PUT", f"{base}/markers/order", {"json": {"version": 1, "items": []}}),
+        ("DELETE", f"{base}/markers/{item['id']}", {"headers": {"If-Match": "1"}}),
+    ]:
+        result = await world.client.request(method, url, **kwargs)
+        assert result.status_code == 404, (method, url, result.status_code, result.text)
+    path = f"/api/markers/{item['id']}"
+    for method, url, kwargs in [
+        ("PATCH", path, {"json": {"version": 1, "title": "x"}}),
+        ("DELETE", path, {"headers": {"If-Match": "1"}}),
+        ("PUT", "/api/markers/order", {"json": {"items": [{"marker_id": item["id"], "version": 1}]}}),
+        ("PUT", f"{path}/owners", {"json": {"version": 1, "user_ids": [world.users["other"]]}}),
+    ]:
+        result = await world.client.request(method, url, **kwargs)
+        assert result.status_code == 404, (method, url, result.status_code, result.text)
+
+
+async def test_flag_on_invisible_board_links_are_retained(world, monkeypatch):
+    """Epic #1975 §7: a link to a Board the caller cannot *see* is
+    retained like an uneditable one — an admin and a co-owner each save
+    a Marker that is also on another owner's Private Board without
+    dropping that membership, and invisible links count toward the
+    at-least-one-Board rule."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    world.caller["role"] = "other"
+    item = await world.create(assignments=[
+        {"board_id": world.boards["private"]},
+        {"board_id": world.boards["shared"]},
+    ])
+    path = f"/api/markers/{item['id']}"
+    # The admin sees and edits the Marker through ``shared``; the private
+    # Board's link is invisible to them — naming it is 404, not 403.
+    world.caller["role"] = "admin"
+    detail = await world.client.get(path)
+    assert detail.status_code == 200
+    assert detail.json()["board_ids"] == [world.boards["shared"]]
+    probe = await world.client.patch(path, json={
+        "version": detail.json()["version"],
+        "board_assignments": [{"board_id": world.boards["private"]}],
+    })
+    assert probe.status_code == 404
+    saved = await world.client.patch(path, json={
+        "version": detail.json()["version"],
+        "board_assignments": [{"board_id": world.boards["shared"]}],
+    })
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["board_ids"] == [world.boards["shared"]]
+    # An empty assignment list is allowed while an invisible link keeps
+    # the Marker on ≥1 Board — the survivor is the private membership.
+    saved = await world.client.patch(path, json={
+        "version": saved.json()["version"], "board_assignments": [],
+    })
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["board_ids"] == []
+    async with world.sessions() as db:
+        links = (await db.execute(
+            select(BoardMarker).where(BoardMarker.marker_id == item["id"])
+        )).scalars().all()
+        assert [link.board_id for link in links] == [world.boards["private"]]
+    # A marker co-owner who cannot see the private Board gets the same
+    # retention on their own save.
+    world.caller["role"] = "other"
+    detail = await world.client.get(path)
+    assert detail.status_code == 200, detail.text
+    owners = await world.client.put(f"{path}/owners", json={
+        "version": detail.json()["version"],
+        "user_ids": [world.users["other"], world.users["student"]],
+    })
+    assert owners.status_code == 200, owners.text
+    world.caller["role"] = "student"
+    detail = await world.client.get(path)
+    assert detail.status_code == 200
+    # The Marker is only on the invisible private Board now — the
+    # co-owner sees it through ownership with an empty board_ids.
+    assert detail.json()["board_ids"] == []
+    saved = await world.client.patch(path, json={
+        "version": detail.json()["version"],
+        "board_assignments": [{"board_id": world.boards["shared"]}],
+    })
+    assert saved.status_code == 200, saved.text
+    async with world.sessions() as db:
+        links = (await db.execute(
+            select(BoardMarker).where(BoardMarker.marker_id == item["id"])
+        )).scalars().all()
+        assert sorted(link.board_id for link in links) == sorted(
+            [world.boards["private"], world.boards["shared"]]
+        )
+
+
 async def test_board_editor_can_reorder_and_remove_others_items(world):
     item = await world.create(assignments=[{"board_id": world.boards["student"]}])
     world.caller["role"] = "admin"

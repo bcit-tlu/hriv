@@ -448,6 +448,27 @@ async def test_student_filters_slots_and_board_seeds(world):
     assert denied.status_code == 404
 
 
+async def test_flag_on_private_board_sources_are_404_for_non_owners(world, monkeypatch):
+    """Epic #1975 §5/§7: with ``ACCESS_LEVELS_ENABLED`` seeding from
+    another owner's private Board — or from a Marker visible only through
+    it — is 404 for admins too."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    # The world caller is the admin.
+    filing = {"category_id": world.category.id, "visibility": "public"}
+    denied = await world.client.post("/api/collections", json={
+        "name": "bad", "type": "sequence",
+        "source_board_id": world.private_board.id, **filing,
+    })
+    assert denied.status_code == 404
+    denied = await world.client.post("/api/collections", json={
+        "name": "bad", "type": "sequence",
+        "marker_ids": [world.private.id], **filing,
+    })
+    assert denied.status_code == 404
+    result = await create(world, marker_ids=[world.items[0].id])
+    assert result["member_count"] == 1
+
+
 async def test_legacy_matching_explicit_slot_override_and_cleanup(world):
     result = await create(world, marker_ids=[item.id for item in world.items])
     old_slots = [row["slot"] for row in result["images"]]

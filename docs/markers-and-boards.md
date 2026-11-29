@@ -41,6 +41,14 @@ Marker or see at least one of its Boards. Non-students can view all
 Markers. The read API enforces these rules; the thumbnail generator itself
 does not perform authorization or create endpoints.
 
+With `ACCESS_LEVELS_ENABLED` (epic #1975 §5/§7) both sentences tighten:
+a Private Board is visible only to its user owners — for every role,
+admins included (the admin view-all path is the later epic issue), and
+program ownership never grants Private access — and the Marker's
+owner-or-visible-Board rule applies to every role, so a Marker reachable
+only through another owner's Private Board is invisible to admins too.
+The flag-off behaviour above is unchanged otherwise.
+
 ### Unified access levels (epic #1975, `0051_access_levels`)
 
 Boards store the same two access fields as collections: `visibility`
@@ -147,20 +155,28 @@ because it lives outside those middleware path prefixes. Flag-off returns
 | `GET /api/markers`             | Visible Markers, with owners, permissions, source tag and only their visible `board_ids`                |
 | `GET /api/images/{id}/markers` | Drawer items tagged `mine`, `instructor`, or `public`, once each                                        |
 
-Admins, instructors and staff see all Boards, including private Boards.
-Students see Boards they own/co-own, public Boards, and restricted Boards
-passing **both** the program and group gates; empty restrictions on a
-dimension mean unrestricted. An invisible or nonexistent Board detail
-(or explicit `board_id` filter) is 404, never 403.
+Admins, instructors and staff see all Boards, including private Boards —
+with `ACCESS_LEVELS_ENABLED`, a private Board is visible only to its user
+owners for every role (admins included; program ownership never grants
+Private access). Students see Boards they own/co-own, public Boards, and
+restricted Boards passing **both** the program and group gates; empty
+restrictions on a dimension mean unrestricted. An invisible or nonexistent
+Board detail (or explicit `board_id` filter) is 404, never 403.
 
 Markers require an **active image for students only**, matching image reads.
 Students also pass the image category's inherited program/group/hidden-subtree gates,
 even when they own the Marker or it is on a public Board. With that image
 gate satisfied, students need ownership of the Marker or a visible Board
-containing it; non-students need no further gate. This owner exception
+containing it; non-students need no further gate — **with
+`ACCESS_LEVELS_ENABLED` the same owner-or-visible-Board rule applies to
+every role**, so a Marker reachable only through another owner's private
+Board is 404 for admins too. This owner exception
 permits an owner to retain access even if all its Boards are private to
-someone else. `board_ids` never discloses those private Boards.
-The drawer returns 404 for an invisible or nonexistent image.
+someone else. `board_ids` never discloses those private Boards — it lists
+caller-visible Boards only.
+The drawer returns 404 for an invisible or nonexistent image, and with the
+flag on a student's drawer omits `public`-source rows entirely (another
+user's Marker on a public Board stays discoverable through All Boards).
 
 Source tags have strict precedence:
 
@@ -273,9 +289,13 @@ Board must be visible and editable.
 Create checks image visibility using the same context as the drawer.
 Coordinates/rotation must be finite; zoom must be positive.
 
-A Marker editor's assignment PATCH replaces **only editable-Board links**.
-Uneditable-Board links retain their order unchanged, even if
-omitted. An empty replacement is accepted only if such retained links keep
+A Marker editor's assignment PATCH replaces **only visible-and-editable
+Board links**. Links on Boards the caller cannot edit retain their order
+unchanged, even if omitted — and with `ACCESS_LEVELS_ENABLED` links on
+Boards the caller cannot _see_ (another owner's private Board) are retained
+exactly the same way, so rebuilding assignments from caller-visible
+`board_ids` never drops a membership the caller could not have named.
+An empty replacement is accepted only if such retained links keep
 the Marker on at least one Board; otherwise it is 422. Explicitly submitting
 an uneditable Board is 403 (404 if invisible). Board editors can reorder or
 remove someone else's Marker from their own Board without gaining edit

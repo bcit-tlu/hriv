@@ -253,7 +253,7 @@ To feature a collection at the top of Browse, curators can file it into a
 root-level category such as **Featured**. Choosing **None. Access in Collections.** unfiles
 it. Filing a private collection shows a warning that its Browse tile is
 visible only to its owners and to staff, instructors and admins — not to
-other students.
+other students (with `ACCESS_LEVELS_ENABLED`, to its owners only).
 
 Unfiled collections no longer provide a root Browse tile to drag an image
 onto. The **Add to Collection** dialog remains available for adding images
@@ -297,6 +297,21 @@ The student rows assume `COLLECTIONS_STUDENT_ACCESS=true`. When false, all
 student collection reads and writes return 404, including for owners; the
 non-student rows are unchanged. `COLLECTIONS_ENABLED=false` hides the feature
 from every role.
+
+**With `ACCESS_LEVELS_ENABLED` the `private` column becomes owners-only**
+(epic #1975 §5): `can_view_collection` returns `is_collection_owner` for a
+`visibility='private'` row before any role check, so an admin, instructor or
+staff caller who does not hold a `collection_owners` row gets **404** — on
+the list, detail, both graphs, the owner facet, the Browse-tree embed, the
+image-membership endpoints (`/api/images/collections-map`,
+`/api/images/{id}/collections`), `orphaned=true` (an owner-less Private row
+is excluded), and every write surface (`PATCH`, `PUT …/images`,
+`PUT …/viewport`, `PUT …/owners`, `POST …/transfer`, `POST …/move`,
+`DELETE`, both bulk endpoints) — exactly like a collection that does not
+exist. Program ownership never grants Private access: a program-owned
+Private collection is unreachable even for that program's instructors.
+Co-owners keep full access. The admin view-all path is a later epic issue;
+with the flag off the table above is unchanged.
 
 The restricted dual gate mirrors
 [category visibility](category-visibility-and-programs.md): for each dimension

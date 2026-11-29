@@ -13,7 +13,7 @@ from ..board_views import (
     BoardViewerContext, get_visible_board, marker_load_options, marker_out,
     load_memberships, page_rows, read_response,
 )
-from ..database import get_db
+from ..database import get_db, settings
 from ..board_writes import (
     bump_marker, cleanup_thumbnails, commit_write, enforce_cap,
     expected_version, marker_projection, lock_boards, lock_image_geometry, lock_marker_graph,
@@ -63,7 +63,19 @@ async def visible_markers(
         ):
             continue
         source = ctx.source(item, boards)
-        if (drawer and source is None) or (scope is not None and source != scope):
+        if drawer and (
+            source is None
+            or (
+                # Epic #1975 §7: a student's drawer carries only their own
+                # and instructor-curated Markers — another user's Marker on
+                # a public Board stays discoverable through All Boards.
+                settings.access_levels_enabled
+                and ctx.user.role == "student"
+                and source == "public"
+            )
+        ):
+            continue
+        if scope is not None and source != scope:
             continue
         rows.append(marker_out(ctx, item, boards))
     return rows

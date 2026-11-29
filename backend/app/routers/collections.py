@@ -1370,6 +1370,14 @@ async def bulk_update_collections(
     write, and a no-op edit advances nothing.
     """
     collections = await _select_collections_or_404(db, body.collection_ids)
+    ctx = await _ViewerContext.build(db, user)
+    for c in collections:
+        if not ctx.can_view(c):
+            # Same 404 gate as the single-row writes and the bulk DELETE:
+            # a non-owner's Private collection (ACCESS_LEVELS_ENABLED) is
+            # indistinguishable from a missing one, and the response below
+            # can never disclose it.
+            raise HTTPException(404, "Collection not found")
     provided = body.model_fields_set
     category_provided = "category_id" in provided
     hidden_provided = "hidden" in provided
@@ -1449,7 +1457,6 @@ async def bulk_update_collections(
     # carries the committed modification time.
     for c in changed:
         await db.refresh(c)
-    ctx = await _ViewerContext.build(db, user)
     by_id = {c.id: c for c in collections}
     return [
         collection_summary_out(ctx, by_id[cid])
@@ -1837,7 +1844,12 @@ async def move_collection(
     the list ETag covers, so the browse bump is not skipped (#1619).
     """
     collection = await db.get(Collection, collection_id)
-    if collection is None:
+    ctx = await _ViewerContext.build(db, user)
+    if collection is None or not ctx.can_view(collection):
+        # Curatorial filing is global, but the visibility gate precedes it
+        # (epic #1975 §5): with ACCESS_LEVELS_ENABLED a non-owner's Private
+        # collection is 404 here like everywhere else — and the response
+        # payload below can never disclose it.
         raise HTTPException(status_code=404, detail="Collection not found")
     # A Private collection is never in Browse (epic #1975 §5).
     if collection.visibility == "private" and body.category_id is not None:
@@ -1858,7 +1870,6 @@ async def move_collection(
         )
         if affected:
             await bump_scopes(db, affected)
-    ctx = await _ViewerContext.build(db, user)
     await _bump_version_or_409(db, ctx, collection, body.version)
     # Unconditional (#1619): even a no-op move runs the CAS, which advances
     # ``version``/``updated_at`` — both surface in the collections list.

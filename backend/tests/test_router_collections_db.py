@@ -46,8 +46,12 @@ from app.routers.categories import delete_category
 from app.routers.collections import (
     bulk_delete_collections,
     bulk_update_collections,
+    collection_graph,
+    collections_graph,
     create_collection,
     delete_collection,
+    get_collection,
+    list_collection_owners,
     list_collections,
     move_collection,
     replace_collection_images,
@@ -57,7 +61,9 @@ from app.routers.collections import (
     update_collection,
 )
 from app.routers.groups import delete_group
-from app.routers.images import delete_image, update_image
+from app.routers.images import (
+    delete_image, image_collections_map, list_image_collections, update_image,
+)
 from app.routers.tile_order import get_tile_order
 from app.routers.users import delete_user
 from app.schemas import (
@@ -1572,3 +1578,176 @@ async def test_list_etag_delete_group_demotes_collection_gate(
         assert collection_id not in [c.id for c in rows]
         after = await _list_etag(session, student)
         assert after != before
+
+
+async def test_flag_on_private_collection_is_owners_only(
+    session_factory, monkeypatch,
+) -> None:
+    """Epic #1975 §5: with ``ACCESS_LEVELS_ENABLED`` a private collection
+    is visible only to its user owners — on the list, every detail and
+    write surface, both graphs, the owner facet, and the image-membership
+    endpoints — for every role, admins included; non-owners get 404,
+    never 403."""
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    monkeypatch.setattr(settings, "collections_enabled", True)
+    monkeypatch.setattr(settings, "collections_student_access", True)
+    suffix = uuid4().hex[:8]
+    async with session_factory() as session:
+        owner_id = await _new_student(session, f"p-{suffix}-owner")
+        co_owner_id = await _new_student(session, f"p-{suffix}-co")
+        image_id = await _new_image(session, f"p-{suffix}")
+        private_id = await _new_collection(
+            session, "sequence", [image_id],
+            owner_id=owner_id, co_owner_ids=[co_owner_id],
+        )
+        program = Program(name=f"{TEST_PREFIX}p-{suffix}-prog")
+        session.add(program)
+        await session.commit()
+        viewers = {
+            "admin": await _new_user(session, "admin", f"p-{suffix}"),
+            "instructor": await _new_user(session, "instructor", f"p-{suffix}"),
+            "staff": await _new_user(session, "staff", f"p-{suffix}"),
+            "student": await _new_student(session, f"p-{suffix}-stranger"),
+        }
+        for role, uid in viewers.items():
+            user = await _get_user(session, uid)
+            rows = await list_collections(user, db=session)
+            assert private_id not in {c.id for c in rows}, role
+            graph = await collections_graph(user, 1, session)
+            assert private_id not in {n.id for n in graph.collections}, role
+            owners = await list_collection_owners(user, None, session)
+            assert owner_id not in {o.user_id for o in owners}, role
+            refs = await list_image_collections(image_id, user, session)
+            assert private_id not in {r.id for r in refs}, role
+            by_image = await image_collections_map(user, session)
+            assert private_id not in {
+                r.id for r in by_image.get(image_id, [])
+            }, role
+            calls = [
+                lambda: get_collection(private_id, user, session),
+                lambda: collection_graph(private_id, user, 1, session),
+                lambda: update_collection(
+                    private_id,
+                    CollectionUpdate(name="x", version=1),
+                    user, session,
+                ),
+                lambda: delete_collection(private_id, user, session),
+                lambda: replace_collection_images(
+                    private_id,
+                    CollectionImagesUpdate(image_ids=[], version=1),
+                    user, session,
+                ),
+                lambda: replace_collection_viewport(
+                    private_id,
+                    CollectionViewportUpdate(viewport_state={}, version=1),
+                    user, session,
+                ),
+                lambda: replace_collection_owners(
+                    private_id,
+                    CollectionOwnersUpdate(user_ids=[uid], version=1),
+                    user, session,
+                ),
+                lambda: transfer_collection(
+                    private_id,
+                    CollectionTransfer(program_id=program.id, version=1),
+                    user, session,
+                ),
+                lambda: bulk_delete_collections(
+                    CollectionBulkDelete(collection_ids=[private_id]),
+                    user, session,
+                ),
+            ]
+            # ``move`` and the bulk PATCH are curator-only upstream of the
+            # view gate (``require_role`` returns 403 for staff/students).
+            if role in ("admin", "instructor"):
+                calls.extend([
+                    lambda: move_collection(
+                        private_id,
+                        CollectionMove(category_id=None, version=1),
+                        user, session,
+                    ),
+                    lambda: bulk_update_collections(
+                        CollectionBulkUpdate(
+                            collection_ids=[private_id], category_id=None
+                        ),
+                        user, session,
+                    ),
+                ])
+            for call in calls:
+                with pytest.raises(HTTPException) as exc:
+                    await call()
+                assert exc.value.status_code == 404, role
+        # The owners — sole and co- — keep full access.
+        for uid in (owner_id, co_owner_id):
+            user = await _get_user(session, uid)
+            rows = await list_collections(user, db=session)
+            assert private_id in {c.id for c in rows}
+            out = await get_collection(private_id, user, session)
+            assert out.id == private_id
+
+
+async def test_flag_on_private_collection_edge_cases(
+    session_factory, monkeypatch,
+) -> None:
+    """Epic #1975 §5 edges: program ownership never grants Private view
+    (a program member gets 404 like anyone else), and ``orphaned=true``
+    excludes an owner-less Private row while still listing a public
+    orphan."""
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    suffix = uuid4().hex[:8]
+    async with session_factory() as session:
+        admin = await _get_user(
+            session, await _new_user(session, "admin", f"e-{suffix}")
+        )
+        program = Program(name=f"{TEST_PREFIX}e-{suffix}-prog")
+        session.add(program)
+        await session.flush()
+        member = User(
+            name=f"{TEST_PREFIX}e-{suffix}-member-{uuid4().hex[:8]}",
+            email=f"{TEST_PREFIX}e-{suffix}-{uuid4().hex[:8]}@example.test",
+            role="instructor",
+            programs=[program], groups=[],
+        )
+        session.add(member)
+        await session.flush()
+        program_private = Collection(
+            name=f"{TEST_PREFIX}e-{suffix}-prog-priv",
+            type="sequence", visibility="private",
+            owner_program_id=program.id,
+            viewport_state={}, version=1,
+        )
+        orphan_private = Collection(
+            name=f"{TEST_PREFIX}e-{suffix}-orphan-priv",
+            type="sequence", visibility="private",
+            viewport_state={}, version=1,
+        )
+        orphan_public = Collection(
+            name=f"{TEST_PREFIX}e-{suffix}-orphan-pub",
+            type="sequence", visibility="public",
+            viewport_state={}, version=1,
+        )
+        session.add_all([program_private, orphan_private, orphan_public])
+        await session.commit()
+        # Reload so the selectin-loaded ``programs``/``groups`` are
+        # populated like a real request's ``get_current_user``.
+        member = await _get_user(session, member.id)
+
+        for user in (admin, member):
+            rows = await list_collections(user, db=session)
+            assert program_private.id not in {c.id for c in rows}
+            assert orphan_private.id not in {c.id for c in rows}
+            with pytest.raises(HTTPException) as exc:
+                await get_collection(program_private.id, user, session)
+            assert exc.value.status_code == 404
+            with pytest.raises(HTTPException) as exc:
+                await get_collection(orphan_private.id, user, session)
+            assert exc.value.status_code == 404
+        # ``orphaned=true`` still lists public orphans, just not Private.
+        rows = await list_collections(admin, db=session, orphaned=True)
+        ids = {c.id for c in rows}
+        assert orphan_public.id in ids
+        assert orphan_private.id not in ids
