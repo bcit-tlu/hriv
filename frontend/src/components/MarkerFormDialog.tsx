@@ -333,6 +333,7 @@ export default function MarkerFormDialog({
   const [boards, setBoards] = useState<ApiBoardSummary[]>([])
   const [details, setDetails] = useState<Record<number, ApiBoard>>({})
   const [assignments, setAssignments] = useState<BoardAssignment[]>([])
+  const [initialIds, setInitialIds] = useState<Set<number>>(new Set())
   const [loading, setLoading] = useState(true)
   const [boardsLoaded, setBoardsLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -416,6 +417,7 @@ export default function MarkerFormDialog({
             board_id: board.id,
           })),
         )
+        setInitialIds(new Set(loaded.map((board) => board.id)))
         setLoading(false)
         setBoardsLoaded(true)
       })
@@ -509,10 +511,17 @@ export default function MarkerFormDialog({
           title: title.trim(),
           description: description.trim() || null,
           favourite,
-          board_assignments: assignments,
         }
         if (baseline)
-          await services.updateMarker(baseline.id, { ...values, version: baseline.version })
+          await services.updateMarker(baseline.id, {
+            ...values,
+            // The picker replaces only Boards the caller can see and edit;
+            // an untouched picker is not a replacement, so omit the field
+            // unless it changed — otherwise a text edit would rewrite
+            // links to Boards invisible to the caller (#1983).
+            ...(assignmentsDirty ? { board_assignments: assignments } : {}),
+            version: baseline.version,
+          })
         else {
           const { x, y, zoom, rotation } = view
           created = await services.createMarker({
@@ -521,6 +530,7 @@ export default function MarkerFormDialog({
             zoom,
             rotation,
             ...values,
+            board_assignments: assignments,
             image_id: imageId,
           })
         }
@@ -563,6 +573,12 @@ export default function MarkerFormDialog({
   )
   const openPicker = () => setPickerAnchor(boardsButtonRef.current)
   const empty = !loading && assignments.length === 0
+  // On edit the seeded set is the baseline: an untouched picker sends no
+  // board_assignments at all, so Boards invisible to the caller keep their
+  // links. Only create requires a pick — an explicit empty edit is sent and
+  // validated server-side against retained memberships.
+  const assignmentsDirty =
+    selectedIds.size !== initialIds.size || [...selectedIds].some((id) => !initialIds.has(id))
   const missingDetails = assignments.some((link) => !details[link.board_id])
   const canSave =
     editable &&
@@ -572,7 +588,7 @@ export default function MarkerFormDialog({
     !missingDetails &&
     !conflict &&
     !!title.trim() &&
-    assignments.length > 0
+    (baseline != null || assignments.length > 0)
   const canCreateBoard =
     !boardBusy &&
     !!boardName.trim() &&

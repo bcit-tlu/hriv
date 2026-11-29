@@ -650,6 +650,7 @@ export function useCategoryActions({
             }
           },
         })
+        return updated
       } catch (err) {
         console.error('Failed to move collection', err)
         // A 409 carries the authoritative record — refresh the open dialog's
@@ -660,12 +661,12 @@ export function useCategoryActions({
         setErrorSnack(userMessage(err, 'Failed to move collection.'))
         // Edit-dialog filing chains on this (#1567): return the failure as
         // an Error so the caller can rethrow it — the editor stays open with
-        // the real message instead of closing on a partial save. `true |
-        // Error | undefined` keeps the result unambiguous for callers that
-        // ignore it (move dialog, drag handlers).
+        // the real message instead of closing on a partial save. `Collection
+        // | Error | undefined` keeps the result unambiguous for callers that
+        // ignore it (move dialog, drag handlers) while letting the edit
+        // dialog chain the moved record's fresh version (#1982).
         return err instanceof Error ? err : new Error('Failed to move collection.')
       }
-      return true
     },
     [
       categories,

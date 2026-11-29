@@ -221,11 +221,13 @@ export interface CollectionsPageProps {
   /**
    * Category filing saved straight from the Edit dialog's picker (#1566) —
    * routes through the shared move path (POST …/move + snackbar + undo).
+   * Resolves to the moved record so a save can chain its fresh version;
+   * `Error` means the move failed and the save must not close cleanly.
    */
   onMoveCollectionToCategory?: (
     collection: CollectionSummary,
     categoryId: number | null,
-  ) => Promise<unknown>
+  ) => Promise<Collection | Error | undefined>
   /**
    * Manage dialog "+" affordance (#1566): opens the global search modal so
    * picked images land in this collection through the standard add flow.
@@ -1130,15 +1132,33 @@ export default function CollectionsPage({
     baseline: Collection | null,
   ) => {
     if (editing && version != null) {
+      // Order for the one combined transition that can't PATCH first:
+      // staging Private + unfiling in the same save must unfile BEFORE the
+      // visibility PATCH, because the API rejects `private` on a filed
+      // collection (422 private_collection_filed). The PATCH then chains
+      // the moved record's fresh version (#1982).
+      let record: Collection = baseline ?? editing
+      let patchVersion = version
+      let pendingMove: number | null | undefined =
+        values.categoryId !== (baseline?.categoryId ?? null) ? values.categoryId : undefined
+      if (pendingMove === null && values.visibility === 'private') {
+        const moved = await onMoveCollectionToCategory?.(record, null)
+        if (moved instanceof Error) throw moved
+        if (moved) {
+          record = moved
+          patchVersion = moved.version
+        }
+        pendingMove = undefined
+      }
       // PATCH only real field diffs (#1567 review): a version-only body is a
       // content write the backend 403s for filing-only curators (and a no-op
       // bump for everyone else). A hidden-only diff still PATCHes — hide is
       // curatorial, not owner-scoped.
-      const updated = Object.keys(toCollectionPatch(values, baseline, version)).some(
+      const updated = Object.keys(toCollectionPatch(values, baseline, patchVersion)).some(
         (k) => k !== 'version',
       )
-        ? await onUpdate(editing.id, values, version, baseline)
-        : editing
+        ? await onUpdate(editing.id, values, patchVersion, baseline)
+        : record
       // Advance the record the dialog is seeded from (#1567): if the chained
       // move below fails, the editor stays open with baseline/version already
       // at the saved state — a retry diffs clean instead of replaying a
@@ -1149,8 +1169,8 @@ export default function CollectionsPage({
       // move must not read as a successful save: the move op already showed
       // its error snackbar, so rethrow the API error — the dialog stays open
       // with the real message (and its 409 conflict-reload path) (#1567).
-      if (values.categoryId !== (baseline?.categoryId ?? null)) {
-        const moved = await onMoveCollectionToCategory?.(updated, values.categoryId)
+      if (pendingMove !== undefined) {
+        const moved = await onMoveCollectionToCategory?.(updated, pendingMove)
         if (moved instanceof Error) throw moved
         // Filing bypasses `update`, which is what normally refreshes the open
         // detail — refetch so the breadcrumb and the next filing's version

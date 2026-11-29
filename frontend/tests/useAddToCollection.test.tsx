@@ -397,6 +397,42 @@ describe('createCollectionWithImages', () => {
       group_ids: [10],
     })
   })
+
+  it('sends the hide flag on create — a curator Hidden draft must not publish', async () => {
+    apiMocks.createCollection.mockResolvedValue(makeApiCollection({ id: 8 }))
+    await createCollectionWithImages(
+      {
+        name: 'Draft',
+        description: null,
+        type: 'sequence',
+        visibility: 'public',
+        programIds: [],
+        groupIds: [],
+        hidden: true,
+      },
+      [42],
+    )
+    expect(apiMocks.createCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ hidden: true }),
+    )
+    // And stays omitted when unset — the backend treats the key as
+    // authority-scoped even when false.
+    await createCollectionWithImages(
+      {
+        name: 'Open',
+        description: null,
+        type: 'sequence',
+        visibility: 'public',
+        programIds: [],
+        groupIds: [],
+        hidden: false,
+      },
+      [42],
+    )
+    expect(apiMocks.createCollection).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ hidden: expect.anything() }),
+    )
+  })
 })
 
 describe('useVisibleCollections', () => {
@@ -503,6 +539,25 @@ describe('saved-view collection sources', () => {
     )
     expect(result.images.map((image) => image.id)).toEqual([9, 9, 9])
     expect(result.images.map((image) => image.slot?.id)).toEqual([1, 2, 3])
+  })
+  it('sends the hide flag on a saved-view create so a Hidden draft stays hidden', async () => {
+    apiMocks.createCollection.mockResolvedValue(makeApiCollection())
+    await createCollectionFromSources(
+      {
+        name: 'Hidden draft',
+        description: null,
+        type: 'sequence',
+        visibility: 'public',
+        categoryId: null,
+        programIds: [],
+        groupIds: [],
+        hidden: true,
+      },
+      { source_board_id: 7 },
+    )
+    expect(apiMocks.createCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ hidden: true, source_board_id: 7 }),
+    )
   })
   it('appends selected Markers while preserving every existing slot id', async () => {
     apiMocks.fetchCollection.mockResolvedValue(

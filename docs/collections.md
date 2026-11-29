@@ -1097,7 +1097,8 @@ a Private one flips to Public, since the flag never pairs with private —
 and every other level clears `hidden`. `restricted` is only offered to
 admins and instructors; students/staff see Private / Public. A curator is
 offered Private on a collection only while `access_levels` is on
-(`useFeatures` — fetched lazily when the always-mounted dialog opens).
+(`useFeatures` — fetched once at App mount and threaded into the
+always-mounted dialogs as a prop).
 Restricted reveals the program and group chip pickers with the shared
 attach rules: instructors can only select programs they belong to
 (`getAttachableProgramIds`) and groups they manage; already-attached scope

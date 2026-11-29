@@ -2211,24 +2211,43 @@ export default function App() {
   const handleBrowseCollectionSave = useCallback(
     async (values: CollectionFormValues, version: number | null, baseline: Collection | null) => {
       if (collEditing && version != null) {
+        // Staging Private + unfiling in one save must unfile BEFORE the
+        // visibility PATCH — the API rejects `private` on a filed collection
+        // (422 private_collection_filed); the PATCH chains the moved
+        // record's fresh version (#1982).
+        let record: Collection = baseline ?? collEditing
+        let patchVersion = version
+        let pendingMove: number | null | undefined =
+          canEditContent && values.categoryId !== (baseline?.categoryId ?? null)
+            ? values.categoryId
+            : undefined
+        if (pendingMove === null && values.visibility === 'private') {
+          const moved = await moveCollectionTo?.(record, null)
+          if (moved instanceof Error) throw moved
+          if (moved) {
+            record = moved
+            patchVersion = moved.version
+          }
+          pendingMove = undefined
+        }
         // PATCH only real field diffs — a version-only body is a content
         // write the backend 403s for filing-only curators (CollectionsPage's
         // convention). A hidden-only diff still PATCHes.
-        const updated = Object.keys(toCollectionPatch(values, baseline, version)).some(
+        const updated = Object.keys(toCollectionPatch(values, baseline, patchVersion)).some(
           (k) => k !== 'version',
         )
-          ? await updateCollection(collEditing.id, values, version, baseline)
+          ? await updateCollection(collEditing.id, values, patchVersion, baseline)
           : // Filing-only save: the dialog's baseline may have been reloaded
             // past collEditing after a conflict — post the move against the
             // freshest record we have or the move 409s again.
-            (baseline ?? collEditing)
+            record
         setCollEditing(updated)
         // Category filing is a move, not a PATCH (#1566) — apply it after
         // the metadata save so the move posts the just-refreshed version.
         // `canEditContent`-gated like CollectionsPage: a student's filing
         // pick is inert (filing is curatorial, not owner-scoped).
-        if (canEditContent && values.categoryId !== (baseline?.categoryId ?? null)) {
-          const moved = await moveCollectionTo?.(updated, values.categoryId)
+        if (pendingMove !== undefined) {
+          const moved = await moveCollectionTo?.(updated, pendingMove)
           if (moved instanceof Error) throw moved
           void loadCollectionDetail(collEditing.id).catch(() => {})
         }

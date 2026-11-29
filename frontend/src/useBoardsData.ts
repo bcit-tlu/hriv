@@ -2,18 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchBoard, fetchBoards, fetchMarkers, userMessage } from './api'
 import type { ApiBoard, ApiBoardSummary, ApiMarker } from './types'
 
-export function useBoardsData(
-  boardId: number | null,
-  favourites: boolean,
-  enabled = true,
-  /** Standalone Hidden facet (#1982): `true` keeps only hidden Boards,
-   *  `false` only shown ones, `null` is no constraint — sent as the
-   *  `hidden` query param on GET /api/boards. */
-  hidden: boolean | null = null,
-) {
+export function useBoardsData(boardId: number | null, favourites: boolean, enabled = true) {
   const generation = useRef({ value: 0 })
   const boardGeneration = useRef({ value: 0 })
-  const key = `${favourites}:${enabled}:${hidden}`
+  const key = `${favourites}:${enabled}`
   const [state, setState] = useState<{
     key: string
     boards: ApiBoardSummary[]
@@ -37,7 +29,6 @@ export function useBoardsData(
           const batch = await fetchBoards({
             sort: 'sort_order',
             order: 'asc',
-            ...(hidden != null ? { hidden } : {}),
             page,
             page_size: 200,
           })
@@ -70,7 +61,7 @@ export function useBoardsData(
           error: userMessage(error, 'Unable to load Boards.'),
         }))
     }
-  }, [favourites, enabled, hidden, key])
+  }, [favourites, enabled, key])
   const reloadBoard = useCallback(async () => {
     const token = ++boardGeneration.current.value
     if (!enabled || boardId == null) return

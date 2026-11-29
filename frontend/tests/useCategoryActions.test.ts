@@ -1109,7 +1109,9 @@ describe('useCategoryActions', () => {
       await act(async () => {
         ok = await result.current.moveCollectionTo(col, 2)
       })
-      expect(ok).toBe(true)
+      // Success resolves to the moved record so a save can chain its fresh
+      // version (#1982).
+      expect(ok).toMatchObject({ id: 7, categoryId: 2, version: 4 })
 
       await act(async () => {
         ok = await result.current.moveCollectionTo({ ...col, categoryId: 2 }, 1)

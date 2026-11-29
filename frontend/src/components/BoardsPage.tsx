@@ -680,7 +680,7 @@ export default function BoardsPage({
     undo?: NoticeUndo,
   ) => setNotice({ message, severity, undo })
   const [favourites, setFavourites] = useState(false)
-  const data = useBoardsData(boardId, favourites, enabled, hiddenFilter)
+  const data = useBoardsData(boardId, favourites, enabled)
   const board = data.board
   // Seed the open-Board chrome from the overview summary — the dialog's
   // title, count, scope and description render instantly while the full
@@ -719,15 +719,21 @@ export default function BoardsPage({
     setError(null)
     setConflict(false)
   }
-  const own = data.boards.filter((row) => ownsBoard(row, currentUser))
+  // The Hidden facet filters the overview table client-side (#1982) so the
+  // full `data.boards` stays available to discovery (All Boards) and the
+  // marker-assignment pickers regardless of the facet.
+  const overviewBoards =
+    hiddenFilter == null ? data.boards : data.boards.filter((row) => row.hidden === hiddenFilter)
+  const own = overviewBoards.filter((row) => ownsBoard(row, currentUser))
   const isSharedBoard = (row: ApiBoardSummary) =>
     (!ownsBoard(row, currentUser) || !row.permissions.can_edit) &&
     (row.visibility !== 'private' || ownsBoard(row, currentUser))
   const isInstructorBoard = (row: ApiBoardSummary) =>
     row.owner_program_id != null ||
     row.owners.some((owner) => owner.role === 'admin' || owner.role === 'instructor')
-  const canBrowseAllBoards =
-    currentUser != null && ['admin', 'instructor', 'staff'].includes(currentUser.role)
+  // All Boards is a discovery surface for every signed-in role (epic #1975
+  // §7): the server already returns only Boards the caller can view.
+  const canBrowseAllBoards = currentUser != null
   const discoveryBoards = data.boards.filter(
     (row) =>
       discoveryFilters.length === 0 ||
@@ -747,13 +753,12 @@ export default function BoardsPage({
           (o) => `user:${o.user_id}` === owner || `program:${o.program_id}` === owner,
         ))
   const scopeIds = new Set(
-    data.boards
+    overviewBoards
       .filter((row) => !scopes.length || scopes.includes(row.visibility))
       .map((row) => row.id),
   )
-  // The Hidden facet is applied server-side to `data.boards`; board-scoped
-  // marker narrowing kicks in whenever either facet is active so Markers
-  // that only live on filtered-out Boards drop too.
+  // Board-scoped marker narrowing kicks in whenever a facet is active so
+  // Markers that only live on filtered-out Boards drop too.
   const boardScoped = scopes.length > 0 || hiddenFilter != null
   const filteredItems = data.recent.filter(
     (item) =>
