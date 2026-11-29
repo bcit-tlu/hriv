@@ -338,6 +338,125 @@ async def test_drawer_source_precedence_and_visible_board_ids(world):
     assert "owner_only" not in rows
 
 
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_flag_on_private_boards_are_owners_only(world, monkeypatch, role):
+    """Epic #1975 §5: with ``ACCESS_LEVELS_ENABLED`` a Private Board is
+    visible only to its user owners — the list, the detail 404, and the
+    explicit ``board_id`` marker filter all apply to admins too."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    world.caller["role"] = role
+    response = await world.client.get("/api/boards")
+    assert response.status_code == 200, response.text
+    ids = {row["id"] for row in response.json()}
+    # ``private`` is owned by ``other`` — unreachable for every caller.
+    assert world.boards["private"] not in ids
+    assert (world.boards["mine"] in ids) == (role == "student")
+    assert (world.boards["private_instructor"] in ids) == (role == "instructor")
+    owner_role = {
+        "private": None, "mine": "student",
+        "private_instructor": "instructor",
+    }
+    for key, expected_role in owner_role.items():
+        detail = await world.client.get(f"/api/boards/{world.boards[key]}")
+        assert detail.status_code == (200 if role == expected_role else 404)
+    filtered = await world.client.get(
+        f"/api/markers?board_id={world.boards['private']}"
+    )
+    assert filtered.status_code == 404
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_flag_on_marker_gate_is_owner_or_visible_board(
+    world, monkeypatch, role,
+):
+    """Epic #1975 §7: a Marker reachable only through another owner's
+    Private Board is invisible to every other role — absent from the
+    list, 404 on detail — and an owner keeps their Marker even with no
+    visible Board (``board_ids`` is empty rather than 403)."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    world.caller["role"] = role
+    rows = by_title(await world.client.get("/api/markers"))
+    # ``private`` is owned by ``other`` and sits only on ``other``'s
+    # private Board: invisible to every caller in this matrix.
+    assert "private" not in rows
+    detail = await world.client.get(f"/api/markers/{world.items['private']}")
+    assert detail.status_code == 404
+    # ``owner_only`` is owned by the student but sits only on ``other``'s
+    # private Board — owner-or-visible-Board, not both.
+    assert ("owner_only" in rows) == (role == "student")
+    detail = await world.client.get(f"/api/markers/{world.items['owner_only']}")
+    assert detail.status_code == (200 if role == "student" else 404)
+    if role == "student":
+        assert detail.json()["board_ids"] == []
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_flag_on_drawer_and_visible_board_ids(world, monkeypatch, role):
+    """Epic #1975 §7 flag-on drawer (ports superseded #1960): another
+    owner's Private Board contributes neither Marker visibility nor a
+    source tag, ``board_ids`` lists only caller-visible Boards, and a
+    student's drawer omits ``public``-source rows entirely."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    world.caller["role"] = role
+    rows = by_title(
+        await world.client.get(f"/api/images/{world.images['visible']}/markers")
+    )
+    if role == "student":
+        assert {key: row["source"] for key, row in rows.items()} == {
+            "mine": "mine", "owner_only": "mine",
+            "instructor": "instructor", "program": "instructor",
+        }
+        # ``public``-source Markers stay discoverable through All Boards —
+        # only the drawer drops them.
+        all_rows = by_title(await world.client.get("/api/markers"))
+        assert all_rows["public"]["source"] == "public"
+        assert rows["mine"]["board_ids"] == sorted(
+            [world.boards["public"], world.boards["instructor"]]
+        )
+        assert rows["owner_only"]["board_ids"] == []
+    else:
+        expected = {
+            "mine": "instructor", "instructor": "instructor",
+            "program": "instructor",
+            # ``private_instructor`` is invisible to everyone but its
+            # owner — it no longer tags ``public`` "instructor" for
+            # admins/staff, only for the instructor who owns it.
+            "public": "instructor" if role == "instructor" else "public",
+        }
+        assert {key: row["source"] for key, row in rows.items()} == expected
+        assert rows["mine"]["board_ids"] == sorted(
+            [world.boards["public"], world.boards["instructor"]]
+        )
+        expected_ids = [world.boards["public"]]
+        if role == "instructor":
+            expected_ids.append(world.boards["private_instructor"])
+        assert rows["public"]["board_ids"] == expected_ids
+
+
+@pytest.mark.parametrize("key", ["inactive", "hidden", "program", "group"])
+async def test_flag_on_public_board_never_widens_image_access(
+    world, monkeypatch, key,
+):
+    """Epic #1975 §7: a Public Board membership never widens image access
+    — a student outside the image's scope still cannot see its Markers,
+    its contribution to ``marker_count``, or its cover."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    rows = by_title(await world.client.get("/api/markers"))
+    assert f"image_{key}" not in rows
+    result = await world.client.get(f"/api/images/{world.images[key]}/markers")
+    assert result.status_code == 404
+    board = await world.client.get(f"/api/boards/{world.boards['public']}")
+    assert board.status_code == 200
+    assert f"image_{key}" not in {
+        row["title"] for row in board.json()["markers"]
+    }
+    summary = await world.client.get("/api/boards")
+    public = next(
+        row for row in summary.json() if row["id"] == world.boards["public"]
+    )
+    assert public["marker_count"] == 3
+
+
 def test_hidden_board_contributes_no_marker_source():
     """Epic #1975 §8: a Hidden Board contributes nothing to the drawer —
     curators can *view* it (so it reaches ``ctx.source``) but it supplies

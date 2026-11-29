@@ -77,6 +77,7 @@ to the deeper doc that explains the behaviour.
 - **Do not hand-edit the schema without an Alembic migration.** Alembic is the sole source of truth. See `backend/README.md` and [`docs/domain-model.md`](docs/domain-model.md).
 - **`metadata_` (Python) is the DB column `metadata`.** Don't rename one without the other; misusing JSONB writes can silently destroy unrelated metadata fields (e.g. overwriting annotations when only updating measurement scale).
 - **Do not assume image-level program restrictions exist.** Visibility is category/program/group based only (image-level program associations were deprecated in PR #385).
+- **Private items are owners-only under `ACCESS_LEVELS_ENABLED` — for every role.** `can_view_collection` (`can_view_board` delegates to it) returns `is_collection_owner` for `visibility='private'` rows before any role check; admins get 404 like any non-owner (the admin view-all path is the later epic issue) and program ownership never grants Private access. Do not add role-based carve-outs or per-endpoint Private filters — the gate lives in the shared `_ViewerContext`/`BoardViewerContext` checks every read/write surface already uses. See [`docs/access-levels.md`](docs/access-levels.md).
 - **Do not change drag-and-drop collision logic** without updating [`docs/drag-and-drop.md`](docs/drag-and-drop.md) and performing a human feel-test before merge.
 
 See the [agent feature map](docs/agent-feature-map.md) for where each feature

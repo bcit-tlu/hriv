@@ -24,12 +24,25 @@ else `hidden` when the flag is set, else the `visibility` value. Both
 `hidden` and `access_level`; filters and the ETag work off the stored
 fields.
 
-| Derived level | Stored                     | Meaning                                               |
-| ------------- | -------------------------- | ----------------------------------------------------- |
-| `private`     | `visibility='private'`     | Owners (and program-instructor owners) only           |
-| `hidden`      | `hidden=true`, non-private | Staff view; owners keep access; students never see it |
-| `restricted`  | `visibility='restricted'`  | Students passing **both** program and group gates     |
-| `public`      | `visibility='public'`      | Everyone                                              |
+| Derived level | Stored                     | Meaning                                                         |
+| ------------- | -------------------------- | --------------------------------------------------------------- |
+| `private`     | `visibility='private'`     | Owners only (flag on: user owners only — see Owners-only below) |
+| `hidden`      | `hidden=true`, non-private | Staff view; owners keep access; students never see it           |
+| `restricted`  | `visibility='restricted'`  | Students passing **both** program and group gates               |
+| `public`      | `visibility='public'`      | Everyone                                                        |
+
+**Owners-only Private (`ACCESS_LEVELS_ENABLED`).** With the flag on,
+`can_view_collection`/`can_view_board` short-circuit on
+`visibility='private'`: an item is visible to its **user owners** — sole
+or co-owners — and nobody else, for every role. Admins get 404 like any
+non-owner (the admin view-all path is the later epic issue), and
+_program_ ownership never grants Private access — a program-owned
+Private item is unreachable even for that program's instructors. The
+gate sits inside the shared viewer contexts, so it covers the list,
+detail, graph, owner-facet, Browse-embed, image-membership, orphaned,
+and every write surface uniformly; a non-owner's Private row answers 404
+like a missing one. With the flag off, Private keeps the legacy
+"non-students see all" behaviour below.
 
 Two CHECK constraints hold the model (migration `0051_access_levels`):
 `ck_*_private_not_hidden` — a private item is never `hidden` — and
@@ -53,11 +66,12 @@ refile path):
 | `restricted` | yes (needs a target) | no              |
 | `public`     | yes                  | yes             |
 
-¹ **`ACCESS_LEVELS_ENABLED` gates only one thing today:** a curator
-setting a **collection** to `private` gets **403** while the flag is off.
-Boards accept `private` from every role, as before, and students/staff are
-unaffected — their own items are Private by design. Later issues of the
-epic put the rest of the rollout behind the flag.
+¹ **`ACCESS_LEVELS_ENABLED` gates two things today:** a curator setting a
+**collection** to `private` gets **403** while the flag is off, and —
+since this issue — the owners-only Private read gate above. Boards
+accept `private` from every role, as before, and students/staff are
+unaffected by the write gate — their own items are Private by design.
+Later issues of the epic put the rest of the rollout behind the flag.
 
 Omitted `visibility` on collection create keeps the schema default
 `private` — **except** a curator's collection is created Hidden
@@ -146,6 +160,18 @@ Marker `source` tags (`mine` / `instructor` / `public`) read the derived
 level, so a Marker on a Hidden Board is never tagged `public` — a Hidden
 Board contributes nothing to the drawer.
 
+With `ACCESS_LEVELS_ENABLED` the Marker read gate itself tightens (epic
+#1975 §7): a Marker is visible only when its image is visible **and** the
+caller owns it or sees ≥1 of its Boards — for every role, so a Marker
+reachable only through another owner's Private Board is 404 for admins
+too. `board_ids` on Marker payloads lists caller-visible Boards only, a
+Board the caller cannot see never contributes a `source` tag, and the
+image Marker drawer omits `public`-source rows for students (they stay
+discoverable through All Boards). On the write side, a Board membership
+is replaceable only when the Board is _both_ visible and editable —
+links on invisible Boards are retained like uneditable ones and count
+toward the at-least-one-Board rule.
+
 ## Browse tree ETag
 
 `GET /api/categories` embeds collections, and per-user items differ (a
@@ -162,10 +188,11 @@ with identical scope never share a cached tree.
 (`charts/backend`), `docker-compose.yml` enables it for local development
 (as for Markers), and `GET /api/features` exposes it as
 `access_levels: bool` for the SPA (`useFeatures` →
-`Features.accessLevels`). In this issue the flag gates only the
-curator-to-Private collection rule above; the epic's remaining issues
-extend what it covers, enable it in the `latest` overlay, and remove it in
-the closing issue.
+`Features.accessLevels`). The flag now covers the curator-to-Private
+collection write rule and the owners-only Private read gate (this
+issue); the epic's remaining issues extend what it covers — the admin
+view-all path among them — enable it in the `latest` overlay, and remove
+it in the closing issue.
 
 ## Where this lives
 
@@ -183,11 +210,15 @@ the closing issue.
 
 ## Tests
 
-`backend/tests/test_authz.py` (view backstop), `test_board_authz.py`
-(role × visibility matrices), `test_router_collections.py` +
+`backend/tests/test_authz.py` (view backstop, flag-on owners-only
+matrix), `test_board_authz.py` (role × visibility matrices, flag-on
+Marker gate), `test_router_collections.py` +
 `test_router_collections_db.py` (level rules, filing rejections, bulk,
-filters/sorts, demote), `test_board_writes.py` (Board level rules,
-hide/show, lock), `test_board_reads.py` (filters/sorts), `test_categories.py`
-(per-user ETag), `test_router_programs.py` / `test_router_groups.py`
+filters/sorts, demote, flag-on Private surfaces + orphaned), `test_board_writes.py`
+(Board level rules, hide/show, lock, flag-on write 404s and invisible-
+link retention), `test_board_reads.py` (filters/sorts, flag-on drawer and
+`board_ids`), `test_categories.py` (per-user ETag, flag-on embed gate),
+`test_collection_slots.py` (flag-on Board/Marker seed 404s),
+`test_router_programs.py` / `test_router_groups.py`
 (deletion demote), `test_database.py` / `test_main.py` (flag default,
 env parsing, `/api/features`), `test_migration_access_levels.py` (§12).
