@@ -118,11 +118,13 @@ async def _load_stats(
 ) -> dict[int, rules.SeenStats]:
     """Aggregate seen counts and audience sizes for staff callers.
 
-    Two or three queries for the whole page: every active user's seen map,
-    the active head-count per role (if any role or ``everyone`` audience is
-    present) and one ``UNION`` over the program/group junctions for the
-    targeted ones. A reader only counts toward N while they are in the post's
-    current audience, so retargeting or deactivation can't push N above M.
+    Up to four queries for the whole page: every active user's seen map, the
+    active head-count per role (if any role or ``everyone`` audience is
+    present), the role-audience authors' active roles and one ``UNION`` over
+    the program/group junctions for the targeted ones. A reader only counts
+    toward N while they are in the post's current audience (authors always
+    are, as in ``can_view``), so retargeting or deactivation can't push N
+    above M.
     Identities never leave this function — only counts.
     """
     if not announcements:
@@ -151,6 +153,19 @@ async def _load_stats(
         }
         # Signed-in reach only: the pre-login banner's anonymous views can't be counted.
         everyone_size = sum(per_role.values())
+
+    # Authors always reach their own post (can_view), even outside its role audience.
+    author_roles: dict[int, str] = {}
+    role_author_ids = {
+        a.author_id
+        for a in announcements
+        if a.audience in rules.ROLE_AUDIENCES and a.author_id is not None
+    }
+    if role_author_ids:
+        author_result = await db.execute(
+            select(User.id, User.role).where(User.id.in_(role_author_ids), User.active.is_(True))
+        )
+        author_roles = {row[0]: row[1] for row in author_result.all()}
 
     targeted_reach: dict[int, set[int]] = {}
     targeted_ids = [a.id for a in announcements if a.audience == "targeted"]
@@ -203,9 +218,15 @@ async def _load_stats(
             size = everyone_size
             readers = [(uid, seen) for uid, _role, seen in seen_rows]
         elif ann.audience in rules.ROLE_AUDIENCES:
-            size = role_sizes.get(ann.audience, 0)
             roles = rules.ROLE_AUDIENCES[ann.audience]
-            readers = [(uid, seen) for uid, role, seen in seen_rows if role in roles]
+            author_role = author_roles.get(ann.author_id) if ann.author_id is not None else None
+            off_role_author = author_role is not None and author_role not in roles
+            size = role_sizes.get(ann.audience, 0) + (1 if off_role_author else 0)
+            readers = [
+                (uid, seen)
+                for uid, role, seen in seen_rows
+                if role in roles or (off_role_author and uid == ann.author_id)
+            ]
         else:
             ids = targeted_reach.get(ann.id, set())
             size = len(ids)

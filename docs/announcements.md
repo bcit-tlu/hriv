@@ -118,7 +118,9 @@ post's current audience whose marker matches the current version, so readers
 left over from before a retarget without **Notify readers again** drop out) and `audience_size` (distinct users the post can
 reach: active head-count of every role for `everyone` (#1935; signed-in users
 only, so anonymous views of the login banner are not counted), active
-head-count of the matching role(s) for `staff` / `admins` / `instructors` / `staff_only`, the
+head-count of the matching role(s) for `staff` / `admins` / `instructors` / `staff_only`
+(plus the author when their role is not one of them, since authors always see
+their own post), the
 distinct union of active program members, group members, group instructors and
 the author for `targeted`). Both counts skip deactivated accounts, so a reader
 who is later deactivated drops out of each and `seen_count` never exceeds
