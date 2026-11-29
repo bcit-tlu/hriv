@@ -99,6 +99,14 @@ item switches and collection close.
   without the marker. `BoardViewerContext` in `board_views.py` enforces hidden
   Board filtering for non-owner students. See [collections.md](collections.md)
   and [markers-and-boards.md](markers-and-boards.md).
+- **Shared access cues** (#1979): `frontend/src/accessLevel.ts` owns
+  `deriveAccessLevel`, `canSeeAccessCue`, `accessCueRenders` and display labels;
+  `components/AccessCue.tsx` replaces per-site visibility chips on collection
+  and Board surfaces. Private uses a lock, Hidden an eye-off, Public no cue;
+  Restricted yields to scope chips (fallback when absent). Student cues are
+  owner-only when viewer context is supplied. `useCollectionsData.ts` maps
+  the table Scope sort to `sort=access_level` in `routers/collections.py`;
+  `sort=visibility` still sorts the stored audience.
 - **Programs are admin-managed only** (since cohorts were removed in
   [#601](https://github.com/bcit-tlu/hriv/pull/601)). Groups are the
   instructor-managed visibility dimension — see [`docs/groups.md`](groups.md).

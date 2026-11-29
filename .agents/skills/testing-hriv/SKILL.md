@@ -133,6 +133,14 @@ Backup-service S3/Azure testing needs credentials; see `testing-backup-service`.
 
 ## Markers and Boards close-out checks
 
+For collection/Board access presentation (#1979), use the shared `AccessCue`
+stories and test-matrix targets: Private lock, Hidden eye-off, no Public cue,
+and no Restricted cue beside scope chips (fallback otherwise). Check student
+owner-only cues separately from backend visibility: an admitted non-owned
+item may still appear without a cue. Verify the Collections table Scope sort
+requests `sort=access_level`. Collection tiles retain the hidden eye-off by
+the name instead of duplicating it in the metadata row.
+
 Set `MARKERS_ENABLED=true` on the API and recreate it when changing the flag;
 reload the SPA so `/api/features` refreshes. Local compose already defaults it to
 true; Helm's `markers.enabled` and the backend default remain false. Do not remove

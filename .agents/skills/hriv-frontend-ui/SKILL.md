@@ -52,6 +52,18 @@ frontend-facing behavior described in docs.
 
 ## Validation
 
+Collection/Board access presentation is shared: `accessLevel.ts` derives the
+level (server `accessLevel` wins; fallback is Private before Hidden before
+stored visibility), gates student cues to user-owned items, and exposes
+`accessCueRenders` for flex-wrapper gating. Use `components/AccessCue.tsx`,
+not local visibility chips: Private lock, Hidden eye-off, no Public cue;
+Restricted has no cue beside scope chips but retains a fallback without them.
+Pass viewer/ownership context at role-aware call sites; an absent viewer is
+treated as non-student. Collection tiles avoid duplicating their hidden
+eye-off-by-name treatment. Table Scope sorting uses `sort=access_level` via
+`useCollectionsData.ts`, not stored `visibility`. See the access-cue entry in
+`docs/agent-test-matrix.md` for unit, story and server-sort checks.
+
 Run focused Vitest targets for touched components or hooks:
 
 ```bash

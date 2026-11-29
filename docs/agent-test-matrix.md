@@ -35,6 +35,18 @@ fail, in stories marked `a11y.test: 'todo'`).
 - Keep hidden non-owner student filtering, derived summary `access_level`,
   and marked versus unmarked archive import regressions covered.
 
+### Changed shared access cues or collection Scope sorting (#1979)
+
+- Frontend: `npx vitest run --config vite.config.ts tests/components/AccessCue.test.tsx tests/components/CollectionCard.test.tsx tests/components/CollectionsPage.test.tsx tests/CollectionsTable.test.tsx tests/components/BoardsPage.test.tsx tests/useCollectionsData.test.ts`.
+- Browser stories: `npm run test:storybook -- --run src/components/AccessCue.stories.tsx src/components/CollectionCard.stories.tsx src/components/CollectionsTable.stories.tsx src/components/BoardsPage.stories.tsx`.
+- Backend: `poetry run pytest tests/test_router_collections.py -k sort`.
+  Verify Scope maps to `sort=access_level`, hidden public/restricted rows
+  sort together, and `sort=visibility` retains stored-audience ordering.
+- Check Private lock, Hidden eye-off, absent Public cue, Restricted scope-chip
+  suppression and fallback, student owner-only cues, and no empty flex gaps.
+  Use AccessCue's light/dark stories for visual checks; hidden collection tiles
+  keep their existing eye-off-by-name treatment without a duplicate cue.
+
 ### Changed Marker/Board schema or feature gating
 
 - Backend: `poetry run pytest tests/test_markers.py tests/test_markers_db.py tests/test_main.py tests/test_router_users.py tests/test_migrations_bootstrap.py`.

@@ -110,6 +110,8 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
   rows-per-page to 5 and flip pages — watch for `page=2&page_size=5` in
   the network log; sorting a column re-issues the request with
   `sort`/`direction` (Programs and Groups headers are not sortable).
+  Scope specifically sends `sort=access_level` (derived from audience and
+  hidden flag); `sort=visibility` remains the stored-audience API sort.
   Changing a filter, sort or page size resets to page 1; a bulk selection
   survives page changes. The Graph view re-requests the list unpaged and
   uses the facets for highlight only.
@@ -163,9 +165,12 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
   `collections-table-row-{id}` (`data-hidden="true"` on own- or
   category-hidden rows); row menu button `Actions for {name}`; switch
   `Visibility for {name}`; checkboxes `Select {name}`.
-- Detail: `[data-testid="collection-detail"]`, visibility chip
-  `[data-testid="collection-visibility-chip"]`, restricted scope chips
+- Detail: `[data-testid="collection-detail"]`, shared access cue
+  `[data-testid="access-cue"]` with `data-access-level` (Private lock / Hidden
+  eye-off; Public absent, Restricted suppressed beside scope chips), restricted scope chips
   `detail-program-chip` / `detail-group-chip`.
+  Student cues are shown only on user-owned items. Hidden collection tiles
+  keep the eye-off by the name rather than adding a duplicate metadata cue.
 - Owners dialog: `aria-labelledby="collection-owners-title"`; scope tabs
   `aria-label="Owner search scope"`; user picker `owners-select` labelled
   `User owners`; student program filter `owners-program-filter`; program

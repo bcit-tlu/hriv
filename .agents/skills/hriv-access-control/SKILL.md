@@ -53,6 +53,12 @@ read access. Run `test_migration_access_levels.py` with `TEST_DATABASE_URL`
 alongside the collection/Marker suites in the test matrix when changing this
 mapping or its shared legacy-import conversion.
 
+Do not confuse cue visibility with read authorization: `accessLevel.ts`
+(`canSeeAccessCue`) hides cues from students on items they do not user-own;
+it does not hide the item itself. `AccessCue` renders no Public cue and
+suppresses Restricted beside scope chips (fallback otherwise). Backend
+visibility gates still decide which collection/Board rows can be returned.
+
 Use the test matrix, then usually run targeted backend and frontend tests around:
 
 - `backend/tests/test_visibility.py`
