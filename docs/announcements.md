@@ -114,13 +114,14 @@ in the Inbox (quieter styling); nothing is ever dismissed/deleted for a reader.
 ### Seen counts (staff only)
 
 Admin, instructor and staff callers receive `seen_count` (active readers whose
-marker matches the current version; a deactivated reader drops out, as they do
-from the head-counts) and `audience_size` (distinct users the post can
+marker matches the current version) and `audience_size` (distinct users the post can
 reach: active head-count of every role for `everyone` (#1935; signed-in users
 only, so anonymous views of the login banner are not counted), active
 head-count of the matching role(s) for `staff` / `admins` / `instructors` / `staff_only`, the
-distinct union of program members, group members and group instructors for
-`targeted`). Students never receive these fields and no payload ever lists
+distinct union of active program members, group members, group instructors and
+the author for `targeted`). Both counts skip deactivated accounts, so a reader
+who is later deactivated drops out of each and `seen_count` never exceeds
+`audience_size`. Students never receive these fields and no payload ever lists
 _who_ has seen or reacted — only counts and the caller's own reactions.
 
 ### Response shape (`AnnouncementOut`)

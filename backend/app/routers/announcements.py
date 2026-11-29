@@ -126,7 +126,7 @@ async def _load_stats(
     """
     if not announcements:
         return {}
-    # Active readers only, matching the head-counts below, so N never exceeds M.
+    # Active readers only, matching the audience sizes below, so N never exceeds M.
     seen_result = await db.execute(
         select(User.id, User.metadata_["announcement_seen"]).where(
             User.active.is_(True), User.metadata_["announcement_seen"].is_not(None)
@@ -188,9 +188,10 @@ async def _load_stats(
         ).where(Announcement.id.in_(targeted_ids), Announcement.author_id.is_not(None))
         reach = union(by_program, by_member, by_instructor, by_author).subquery("reach")
         size_result = await db.execute(
-            select(reach.c.announcement_id, func.count(distinct(reach.c.user_id))).group_by(
-                reach.c.announcement_id
-            )
+            select(reach.c.announcement_id, func.count(distinct(reach.c.user_id)))
+            .join(User, User.id == reach.c.user_id)
+            .where(User.active.is_(True))
+            .group_by(reach.c.announcement_id)
         )
         targeted_sizes = {row[0]: row[1] for row in size_result.all()}
 

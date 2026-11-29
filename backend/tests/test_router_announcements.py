@@ -623,6 +623,7 @@ async def test_load_stats_queries_counts_without_identities() -> None:
     assert "users.active IS true" in calls[0]  # deactivated readers drop out of N
     assert "users.active IS true" in calls[1]  # deactivated accounts aren't reach
     union_sql = calls[2]
+    assert "users.active IS true" in union_sql  # deactivated targets aren't reach either
     for table in ("announcement_programs", "user_programs", "group_members", "group_instructors"):
         assert table in union_sql
     assert "announcements.author_id" in union_sql  # the author is part of the reach
