@@ -265,7 +265,17 @@ export default function AccessLevelField({
       )}
 
       {picksVisible && (
-        <Box sx={picksGreyed ? { opacity: 0.55 } : undefined}>
+        <Box
+          sx={{
+            // Kept-but-inactive picks must stay legible: MUI's disabled chip
+            // fades the whole chip via opacity (~1.6 : 1) and an opacity
+            // wrapper reads 1.42 : 1 — both fail axe. Restore full opacity so
+            // each chip keeps its own (passing) label/background pair, and
+            // mute via desaturation instead, which preserves luminance.
+            '& .MuiChip-root.Mui-disabled': { opacity: 1, filter: 'grayscale(0.85)' },
+            ...(picksGreyed ? { filter: 'grayscale(1)' } : null),
+          }}
+        >
           {programs.length > 0 && (
             <Box sx={{ mt: 2 }}>
               <Typography variant="subtitle2" component="p" gutterBottom>
