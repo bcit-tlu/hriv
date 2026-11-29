@@ -652,3 +652,177 @@ async def test_replace_deletes_rows_links_and_old_files(world, monkeypatch):
         f"/api/boards/{after['id']}", json={"version": before["version"], "name": "Stale"},
     )
     assert result.status_code == 409 and result.json()["detail"]["version"] == after["version"]
+
+
+# ── access levels: role × level rules (epic #1975 / #1981) ──────────
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_board_create_level_by_role(world, role):
+    """Every role may create private/public Boards; ``restricted`` and
+    ``hidden`` are curator-only (epic #1975 §3)."""
+    world.caller["role"] = role
+    curator = role in ("admin", "instructor")
+    for visibility in ("private", "public"):
+        result = await world.client.post(
+            "/api/boards",
+            json={"name": f"{visibility} board", "visibility": visibility},
+        )
+        assert result.status_code == 201, result.text
+        assert result.json()["visibility"] == visibility
+    # Restricted without a target is a 422 for curators (§6), a 403 for
+    # everyone else (they may not use the level at all).
+    result = await world.client.post(
+        "/api/boards", json={"name": "empty restricted", "visibility": "restricted"}
+    )
+    assert result.status_code == (422 if curator else 403), result.text
+    if curator:
+        result = await world.client.post(
+            "/api/boards",
+            json={
+                "name": "scoped restricted", "visibility": "restricted",
+                "program_ids": [world.programs[0]],
+            },
+        )
+        assert result.status_code == 201, result.text
+    # ``hidden`` is curatorial — supplying it at all needs hide authority.
+    result = await world.client.post(
+        "/api/boards",
+        json={"name": "hidden", "visibility": "public", "hidden": True},
+    )
+    assert result.status_code == (201 if curator else 403), result.text
+    if curator:
+        assert result.json()["hidden"] is True
+        assert result.json()["access_level"] == "hidden"
+
+
+async def test_board_create_private_hidden_is_422(world):
+    """Epic #1975 §4: a Private Board is never hidden."""
+    world.caller["role"] = "admin"
+    result = await world.client.post(
+        "/api/boards",
+        json={"name": "bad", "visibility": "private", "hidden": True},
+    )
+    assert result.status_code == 422, result.text
+
+
+async def test_board_patch_hidden_carve_out_and_level_lock(world):
+    """A hidden-only PATCH needs hide authority (the carve-out), and a
+    curator's hide locks scope fields for callers without it (§4)."""
+    # The student owns a public Board.
+    world.caller["role"] = "student"
+    board = await world.board("student")
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "hidden": True},
+    )
+    assert result.status_code == 403, result.text
+    # A curator's hidden-only PATCH hides it — no owner-edit needed.
+    world.caller["role"] = "instructor"
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "hidden": True},
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["hidden"] is True
+    assert result.json()["access_level"] == "hidden"
+    # The owner keeps access and can still edit content…
+    world.caller["role"] = "student"
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": result.json()["version"], "name": "content edit"},
+    )
+    assert result.status_code == 200, result.text
+    version = result.json()["version"]
+    # …but not touch the level while it stays hidden (§4 lock).
+    for body in ({"visibility": "private"}, {"program_ids": world.programs}):
+        result = await world.client.patch(
+            f"/api/boards/{board['id']}",
+            json={"version": version, **body},
+        )
+        assert result.status_code == 403, result.text
+    # A curator's unhide releases the lock.
+    world.caller["role"] = "instructor"
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": version, "hidden": False},
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["hidden"] is False
+
+
+async def test_board_patch_private_needs_audience_to_hide(world):
+    """Hiding a private Board must name the audience the hide keeps (§4)."""
+    world.caller["role"] = "other"
+    board = await world.board("private")
+    # The owner may not hide at all — hide is curatorial.
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "hidden": True},
+    )
+    assert result.status_code == 403, result.text
+    world.caller["role"] = "admin"
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "hidden": True},
+    )
+    assert result.status_code == 422, result.text
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={
+            "version": board["version"], "hidden": True,
+            "visibility": "public",
+        },
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["hidden"] is True
+    assert result.json()["access_level"] == "hidden"
+
+
+async def test_board_patch_restricted_needs_target(world):
+    """§6: a scope write that leaves both dimensions empty is rejected."""
+    world.caller["role"] = "admin"
+    board = await world.board("admin")
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "visibility": "restricted"},
+    )
+    assert result.status_code == 422, result.text
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={
+            "version": board["version"], "visibility": "restricted",
+            "group_ids": [world.groups[0]],
+        },
+    )
+    assert result.status_code == 200, result.text
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_board_permissions_can_hide_by_role(world, role):
+    """``permissions.can_hide`` serializes hide authority per role."""
+    world.caller["role"] = role
+    board = await world.board("shared")
+    assert board["permissions"]["can_hide"] is (role in ("admin", "instructor"))
+
+
+async def test_board_list_hidden_filter_and_visibility_ladder(world):
+    """``?hidden=`` filters the stored flag; ``sort=visibility`` follows
+    the derived-level ladder Private < Hidden < Restricted < Public."""
+    world.caller["role"] = "admin"
+    board = await world.board("shared")
+    result = await world.client.patch(
+        f"/api/boards/{board['id']}",
+        json={"version": board["version"], "hidden": True},
+    )
+    assert result.status_code == 200, result.text
+    hidden_rows = (await world.client.get("/api/boards?hidden=true")).json()
+    assert {row["id"] for row in hidden_rows} == {board["id"]}
+    shown = (await world.client.get("/api/boards?hidden=false")).json()
+    assert board["id"] not in {row["id"] for row in shown}
+    rows = (
+        await world.client.get("/api/boards?sort=visibility&order=asc")
+    ).json()
+    order = {"private": 0, "hidden": 1, "restricted": 2, "public": 3}
+    levels = [row["access_level"] for row in rows]
+    assert levels == sorted(levels, key=order.__getitem__)

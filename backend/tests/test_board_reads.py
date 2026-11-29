@@ -13,6 +13,7 @@ from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app import auth, board_views
+from app.access_levels import ACCESS_LEVEL_SORT_ORDER
 from app.database import get_db, settings
 from app.middleware import MarkersFeatureMiddleware
 from app.models import (
@@ -118,7 +119,10 @@ async def world(monkeypatch):
                 "wrong_program": Board(name="Wrong program", visibility="restricted", owners=[other], programs=[p2]),
                 "wrong_group": Board(name="Wrong group", visibility="restricted", owners=[other], programs=[p1], groups=[g2]),
                 "empty_scope": Board(name="Empty scope", visibility="restricted", owners=[]),
-                "program": Board(name="Program owned", visibility="restricted", owner_program=p1, owners=[]),
+                # Program-owned AND program-scoped: Restricted needs a
+                # target (epic #1975 §6), and the student member sees it
+                # through the p1 gate.
+                "program": Board(name="Program owned", visibility="restricted", owner_program=p1, owners=[], programs=[p1]),
                 "private_instructor": Board(name="Private instructor", visibility="private", owners=[users["instructor"]]),
             }
             db.add_all([*imgs.values(), *bs.values()])
@@ -253,11 +257,52 @@ async def test_board_list_visibility_and_image_gate(world, role):
     ids = {row["id"] for row in response.json()}
     expected = set(world.boards.values())
     if role == "student":
-        expected -= {world.boards[key] for key in ("private", "wrong_program", "wrong_group", "private_instructor")}
+        # ``empty_scope`` is Restricted with no scope target: epic #1975
+        # §6 admits no student — the read-path backstop.
+        expected -= {
+            world.boards[key]
+            for key in (
+                "private", "wrong_program", "wrong_group",
+                "private_instructor", "empty_scope",
+            )
+        }
     assert ids == expected
     public = next(row for row in response.json() if row["id"] == world.boards["public"])
     # Inactive/hidden/program/group image gates apply only to students.
     assert public["marker_count"] == (3 if role == "student" else 7)
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_hidden_board_drops_out_for_students(world, role):
+    """epic #1975: a hidden Board drops out of student view unless the
+    student owns it — mirrors the collection hidden gate. ``hidden`` and
+    the derived ``access_level`` ride on the summary payload."""
+    world.caller["role"] = role
+    student = (await world.db.execute(
+        select(User).where(User.email.like("%-student@example.test"))
+    )).scalar_one()
+    hidden_owned = Board(
+        name="Hidden owned", visibility="public", hidden=True,
+        owners=[student],
+    )
+    hidden_other = Board(
+        name="Hidden other", visibility="restricted", hidden=True,
+        programs=[], groups=[], owners=[],
+    )
+    world.db.add_all([hidden_owned, hidden_other])
+    await world.db.flush()
+    world.db.expunge_all()
+
+    response = await world.client.get("/api/boards")
+    assert response.status_code == 200, response.text
+    rows = {row["id"]: row for row in response.json()}
+    assert hidden_other.id in rows if role != "student" else hidden_other.id not in rows
+    assert hidden_owned.id in rows
+    if hidden_owned.id in rows:
+        assert rows[hidden_owned.id]["hidden"] is True
+        assert rows[hidden_owned.id]["access_level"] == "hidden"
+    detail = await world.client.get(f"/api/boards/{hidden_other.id}")
+    assert detail.status_code == (200 if role != "student" else 404)
 
 
 async def test_invisible_board_404_and_visible_detail_order(world):
@@ -291,6 +336,25 @@ async def test_drawer_source_precedence_and_visible_board_ids(world):
     assert "private" not in rows and "restricted" not in rows
     assert rows["public"]["source"] == "instructor"
     assert "owner_only" not in rows
+
+
+def test_hidden_board_contributes_no_marker_source():
+    """Epic #1975 §8: a Hidden Board contributes nothing to the drawer —
+    curators can *view* it (so it reaches ``ctx.source``) but it supplies
+    neither an ``instructor`` nor a ``public`` tag."""
+    curator = User(id=1, name="Cur", email="c@x", role="instructor")
+    marker_owner = User(id=2, name="M", email="m@x", role="student")
+    viewer = User(id=3, name="V", email="v@x", role="staff")
+    marker = Marker(image_id=1, title="t", x=0.0, y=0.0, zoom=1.0)
+    marker.owners = [marker_owner]
+    hidden_board = Board(
+        name="b", visibility="public", hidden=True, owner_program_id=1,
+    )
+    hidden_board.owners = [curator]
+    ctx = board_views.BoardViewerContext(viewer, None)
+    assert ctx.source(marker, [hidden_board]) is None
+    hidden_board.hidden = False
+    assert ctx.source(marker, [hidden_board]) == "instructor"
 
 
 @pytest.mark.parametrize("key", ["inactive", "hidden", "program", "group"])
@@ -407,10 +471,16 @@ async def test_all_known_sort_accessors_preserve_order(world):
 
         for field in fields:
             def key(row):
-                value = (
-                    ", ".join(owner["name"] for owner in row["owners"])
-                    if field == "owner" else row[field]
-                )
+                if field == "owner":
+                    value = ", ".join(
+                        owner["name"] for owner in row["owners"]
+                    )
+                elif field == "visibility":
+                    # The sort follows the derived access-level ladder
+                    # (epic #1975 §10), not the stored audience string.
+                    value = ACCESS_LEVEL_SORT_ORDER[row["access_level"]]
+                else:
+                    value = row[field]
                 if value is None:
                     value = ""
                 if isinstance(value, str):

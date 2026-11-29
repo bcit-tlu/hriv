@@ -12,7 +12,7 @@ between its icon block and a regular-weight body2 name); elevated tiles fixed at
 Marker blue), a square cover/renewing thumbnail or placeholder flush left, a
 larger one-line h6 name in the Image-tile title colour that truncates with an
 ellipsis, and a metadata row with the Marker count left-aligned and the shared
-scope pill right-aligned. The row hugs the marker grid closely below.
+access cue right-aligned. The row hugs the marker grid closely below.
 The chip row contains only editable owned Boards; read-only owned/program Boards are
 discoverable through the All Boards dialog's Public & Shared filter for every role, with no
 instructor or admin exemption.
@@ -46,7 +46,7 @@ co-owned/program-member Boards outside the chip row (never other users'
 private Boards), and Instructor Boards keeps program-owned or
 admin/instructor-owned Boards. Chips toggle independently and combine; no
 active chip restores the full list. Tiles carry title, the shared
-scope pill and Collections-style Managed by owner text (No owner when orphaned).
+access cue and Collections-style Managed by owner text (No owner when orphaned).
 Tile selection opens the existing Board dialog. An editable Board tile also
 carries a top-right image-icon overlay opening `BoardCoverPickerModal` — the
 collection-style radio picker (None / Automatic / pinned member) that PATCHes
@@ -103,8 +103,8 @@ otherwise orphaned Markers will be deleted. Board removal instead preserves
 the backend's last-Board guard.
 
 The pin replaces the Collection icon and Category (Uncategorized fallback) replaces
-the item count; Marker cards carry no scope pill — the reused
-CollectionVisibilityChip lives on the Board tiles instead, leaving Marker tiles
+the item count; Marker cards carry no access cue — the shared
+`AccessCue` lives on the Board tiles instead, leaving Marker tiles
 correspondingly shorter.
 Star/StarBorder Favourite and Move/Save sit top-right, in the Collections cover/move
 positions. The pencil beside the title opens the existing editor: Delete stays there

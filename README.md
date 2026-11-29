@@ -48,8 +48,11 @@ API for the [password-management validation flow](docs/password-management.md).
 | Edit co-owned collections‖                                    | Yes   | Yes        | Yes   | Yes     |
 | Delete own collections‖                                       | Yes   | Yes        | Yes\* | Yes\*   |
 | Restrict collections to programs/groups‖                      | Yes   | Yes\*      | No    | No      |
+| Restrict Boards to programs/groups‖                           | Yes   | Yes\*      | No    | No      |
+| Set a collection or Board to Private or Public‖               | Yes   | Yes††      | Yes   | Yes     |
 | Manage collection owners‖                                     | Yes   | Yes\*      | No    | No      |
 | Hide/show collections‖                                        | Yes   | Yes        | No    | No      |
+| Hide/show Boards‖                                             | Yes   | Yes        | No    | No      |
 | Manage any collection (incl. orphaned)‖                       | Yes   | No         | No    | No      |
 | Create/update categories                                      | Yes   | Yes        | No    | No      |
 | Delete categories                                             | Yes   | Yes        | No    | No      |
@@ -116,6 +119,17 @@ assign only a program they belong to. Only admins can reassign collections
 **orphaned** by a program deletion (no user owners and no program owner).
 Staff and students can never manage the owner set, even on their own
 collections. See [docs/collections.md](docs/collections.md).
+
+†† Collections and Boards have one unified access model — **Private,
+Hidden, Restricted, Public** — stored as `visibility` + `hidden` and
+derived into `access_level`. Hidden and Restricted are curator-only
+levels; Private and Public are open to every role (a curator setting a
+**collection** to Private additionally needs `ACCESS_LEVELS_ENABLED`).
+Hide authority is curatorial: any admin or instructor may hide/show any
+collection or Board, and a curator's hide locks the level for owners
+without hide authority. Private never enters Browse; Restricted must name
+at least one program or group. See
+[docs/access-levels.md](docs/access-levels.md).
 
 ‡ Staff are a mostly view-only role for authenticated non-students. They see
 all content (no program/group visibility filter) and get a **read-only**
@@ -188,6 +202,7 @@ reconciliation model for both environments.
 | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
 | [docs/groups.md](docs/groups.md)                                                           | Groups model, authorization, API surface, and frontend behaviour                 |
 | [docs/collections.md](docs/collections.md)                                                 | Collections model, ownership, visibility/authorization rules, and API surface    |
+| [docs/access-levels.md](docs/access-levels.md)                                             | Unified access levels (Private/Hidden/Restricted/Public) for collections+Boards  |
 | [docs/markers-and-boards.md](docs/markers-and-boards.md)                                   | Marker and Board schema, read API, visibility, thumbnails and dark-launch flag   |
 | [docs/announcements.md](docs/announcements.md)                                             | Announcements model, audience union rule, kinds, seen-state, reactions, API      |
 | [docs/object-counting.md](docs/object-counting.md)                                         | Object counting: selection stitching, ephemeral Redis jobs, count-job API        |

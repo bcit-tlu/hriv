@@ -535,6 +535,9 @@ assert_contains "$backend_mode_default_deployment" 'name: COLLECTIONS_ENABLED' \
 backend_default_markers_enabled="$(grep -F -A1 'name: MARKERS_ENABLED' <<<"$backend_mode_default_deployment")"
 assert_contains "$backend_default_markers_enabled" 'value: "false"' \
   "backend deployment should default markers to disabled"
+backend_default_access_levels_enabled="$(grep -F -A1 'name: ACCESS_LEVELS_ENABLED' <<<"$backend_mode_default_deployment")"
+assert_contains "$backend_default_access_levels_enabled" 'value: "false"' \
+  "backend deployment should default access levels to disabled"
 backend_default_collections_enabled="$(grep -F -A1 'name: COLLECTIONS_ENABLED' <<<"$backend_mode_default_deployment")"
 assert_contains "$backend_default_collections_enabled" 'value: "false"' \
   "backend deployment should default collections to disabled"
@@ -602,6 +605,7 @@ backend_required_manifest="$(helm template test charts/backend \
   --set tasks.rebuild.pumpCadenceSeconds=120 \
   --set collections.enabled=true \
   --set markers.enabled=true \
+  --set accessLevels.enabled=true \
   --set collections.studentAccess=false \
   --set collections.homeShelf=true \
   --set redis.enabled=true \
@@ -623,6 +627,9 @@ backend_required_collections_enabled="$(grep -F -A1 'name: COLLECTIONS_ENABLED' 
 backend_required_markers_enabled="$(grep -F -A1 'name: MARKERS_ENABLED' <<<"$backend_required_api")"
 assert_contains "$backend_required_markers_enabled" 'value: "true"' \
   "backend deployment should render MARKERS_ENABLED=true when markers.enabled is set"
+backend_required_access_levels_enabled="$(grep -F -A1 'name: ACCESS_LEVELS_ENABLED' <<<"$backend_required_api")"
+assert_contains "$backend_required_access_levels_enabled" 'value: "true"' \
+  "backend deployment should render ACCESS_LEVELS_ENABLED=true when accessLevels.enabled is set"
 assert_contains "$backend_required_collections_enabled" 'value: "true"' \
   "backend deployment should render COLLECTIONS_ENABLED=true when collections.enabled is set"
 backend_required_home_shelf="$(grep -F -A1 'name: COLLECTIONS_HOME_SHELF' <<<"$backend_required_api")"

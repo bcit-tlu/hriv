@@ -199,6 +199,25 @@ JOIN categories parent ON parent.id = cat.parent_id
 WHERE cat.label = 'Italian' AND parent.label = 'Architecture'
 ON CONFLICT (id) DO NOTHING;
 
+-- One collection per unified access level (epic #1975) for local testing:
+-- the derived level is ``private`` when visibility='private', else
+-- ``hidden`` when the flag is set, else the visibility value. Private is
+-- never hidden and never filed (CHECK constraints).
+INSERT INTO collections (id, name, description, type, visibility, hidden, user_id, category_id, sort_order, viewport_state, version)
+VALUES
+  -- Private: student-owned, unfiled.
+  (2, 'Student Private Set', 'Mira''s private working set', 'sequence', 'private', false, 3, NULL, 0, '{}', 1),
+  -- Hidden: staff-only audience (public + hidden flag), instructor-owned.
+  (3, 'Faculty Working Set', 'Hidden from students while under review', 'sequence', 'public', true, 2, NULL, 0, '{}', 1),
+  -- Restricted: scoped to Digital Design students.
+  (4, 'Digital Design Review', 'Shared with the Digital Design program', 'sequence', 'restricted', false, 2, NULL, 0, '{}', 1)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO collection_programs (collection_id, program_id)
+SELECT c.id, p.id FROM collections c, programs p
+WHERE c.name = 'Digital Design Review' AND p.name = 'Digital Design'
+ON CONFLICT (collection_id, program_id) DO NOTHING;
+
 -- Owner rows: the owning user lives in collection_owners; collections.user_id
 -- is creator-only audit (#1531).
 INSERT INTO collection_owners (collection_id, user_id)

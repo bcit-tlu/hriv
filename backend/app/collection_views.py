@@ -21,6 +21,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .access_levels import access_level
 from .authz import (
     is_collection_owner,
     can_change_collection_scope,
@@ -201,7 +202,12 @@ def owner_label(collection: Collection) -> str:
 def _permissions_for(user: User, collection: Collection) -> CollectionPermissionsOut:
     return CollectionPermissionsOut(
         can_edit=can_edit_collection(user, collection),
-        can_change_scope=can_change_collection_scope(user, collection),
+        # The hidden level-lock (epic #1975 §4) enforced in
+        # ``update_collection`` must be reported here too, or clients send
+        # the scope fields a hidden collection would 403 on.
+        can_change_scope=can_change_collection_scope(user, collection) and not (
+            collection.hidden and not can_hide_collection(user, collection)
+        ),
         can_delete=can_delete_collection(user, collection),
         can_transfer=can_transfer_collection(user, collection),
         can_hide=can_hide_collection(user, collection),
@@ -231,6 +237,7 @@ def _summary_fields(
         "type": collection.type,
         "visibility": collection.visibility,
         "hidden": collection.hidden,
+        "access_level": access_level(collection.visibility, collection.hidden),
         "owners": _owners_out(collection),
         "student_curated": is_student_curated(collection),
         "image_count": len(images),

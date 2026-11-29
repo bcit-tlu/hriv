@@ -50,7 +50,11 @@ async def test_saved_view_archive_round_trip(world, monkeypatch, enabled):
     assert "board_sections" not in original
     assert all(original[name] for name in ("boards", "markers", "board_owners", "board_programs", "board_groups", "marker_owners", "board_markers"))
     await clear_saved_views(world.db)
-    assert all(not rows for rows in (await export_saved_views(world.db, image_ids)).values())
+    assert all(
+        not rows for key, rows in
+        (await export_saved_views(world.db, image_ids)).items()
+        if key != "access_model"
+    )
     legacy = {**original, "board_sections": [{"id": 99, "board_id": world.board.id, "name": "Old"}]}
     legacy["board_markers"] = [{**row, "section_id": 99} for row in original["board_markers"]]
     await import_saved_views(world.db, legacy)
@@ -64,7 +68,11 @@ async def test_saved_view_archive_round_trip(world, monkeypatch, enabled):
 async def test_legacy_archive_without_saved_views(world):
     await clear_saved_views(world.db)
     await import_saved_views(world.db, {"images": [], "users": [], "categories": []})
-    assert all(not rows for rows in (await export_saved_views(world.db, {world.image.id})).values())
+    assert all(
+        not rows for key, rows in
+        (await export_saved_views(world.db, {world.image.id})).items()
+        if key != "access_model"
+    )
 
 
 async def test_legacy_pre_marker_archive_keys(world):
@@ -274,7 +282,8 @@ async def test_membership_response_with_fresh_request_session(world, operation, 
     if operation == "create":
         response = await world.client.post("/api/collections", json={
             "name": "fresh session", "type": "sequence",
-            "category_id": world.category.id, **payload,
+            # Filed rows must not be private (ck_collections_private_unfiled).
+            "category_id": world.category.id, "visibility": "public", **payload,
         })
         assert response.status_code == 201, response.text
     else:
@@ -296,7 +305,11 @@ async def test_membership_response_with_fresh_request_session(world, operation, 
 
 
 async def create(world, **payload):
-    filing = {"category_id": world.category.id} if world.caller["role"] == "admin" else {}
+    # Filed rows must not be private (ck_collections_private_unfiled).
+    filing = (
+        {"category_id": world.category.id, "visibility": "public"}
+        if world.caller["role"] == "admin" else {}
+    )
     result = await world.client.post("/api/collections", json={"name": "slots", "type": "sequence", **filing, **payload})
     assert result.status_code == 201, result.text
     return result.json()
@@ -539,6 +552,7 @@ async def test_replacement_rechecks_blank_slots_after_viewport_save(world, monke
 async def test_synchronized_caps_count_slots(world, count, status, field):
     response = await world.client.post("/api/collections", json={
         "name": "caps", "type": "synchronized", "category_id": world.category.id,
+        "visibility": "public",
         field: ([{"image_id": world.image.id}] if field == "slots" else [world.image.id]) * count,
     })
     assert response.status_code == status, response.text
@@ -569,6 +583,7 @@ async def test_synchronized_seed_minimum_only_applies_on_create(world, source, c
         payload = {"source_board_id": world.board.id}
     response = await world.client.post("/api/collections", json={
         "name": "seeded", "type": "synchronized", "category_id": world.category.id,
+        "visibility": "public",
         **payload,
     })
     assert response.status_code == status, response.text

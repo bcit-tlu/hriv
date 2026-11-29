@@ -28,12 +28,40 @@ def test_board_visibility_matrix(role, visibility, programs, groups, owner):
         programs=[NS(id=p) for p in programs], groups=[NS(id=g) for g in groups],
     )
     gate = (not programs or 10 in programs) and (not groups or 20 in groups)
+    # Restricted needs a target (epic #1975 §6): a scopeless Restricted
+    # board admits no student — the read-path backstop.
+    restricted_visible = bool(programs or groups) and gate
     expected = (
         role != "student" or owner or visibility == "public"
-        or (visibility == "restricted" and gate)
+        or (visibility == "restricted" and restricted_visible)
     )
     assert can_view_board(caller, board, {10}, {20}) == expected
     assert is_board_owner(caller, board) == owner
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+@pytest.mark.parametrize("visibility", ["private", "public", "restricted"])
+@pytest.mark.parametrize("hidden", [False, True])
+@pytest.mark.parametrize("owner", [False, True])
+def test_context_board_gate_honours_hidden(role, visibility, hidden, owner):
+    """epic #1975: a hidden Board drops out for students who do not own it;
+    owners keep access. Non-students are unaffected. Private is never
+    hidden (CHECK), so hidden+private rows collapse to private anyway."""
+    caller = user(role)
+    ctx = BoardViewerContext(caller, set() if role == "student" else None)
+    board = NS(
+        owners=[caller] if owner else [], visibility=visibility,
+        hidden=hidden, programs=[], groups=[],
+    )
+    # Restricted needs a target (epic #1975 §6): this fixture has an empty
+    # scope, so a student never sees it through the restricted gate.
+    base = (
+        role != "student" or owner or visibility == "public"
+    )
+    expected = base and (
+        not hidden or visibility == "private" or role != "student" or owner
+    )
+    assert ctx.can_view_board(board) == expected
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
@@ -96,11 +124,14 @@ def test_source_precedence_and_unlabelled_private_student_content():
     caller = user("staff")
     ctx = BoardViewerContext(caller, None)
     item = NS(owners=[])
-    public = NS(visibility="public", owner_program_id=None, owners=[NS(role="student")])
-    instructor = NS(visibility="private", owner_program_id=None, owners=[NS(role="instructor")])
-    program = NS(visibility="private", owner_program_id=10, owners=[])
-    private = NS(visibility="private", owner_program_id=None, owners=[NS(role="student")])
+    public = NS(visibility="public", hidden=False, owner_program_id=None, owners=[NS(role="student")])
+    hidden = NS(visibility="public", hidden=True, owner_program_id=None, owners=[NS(role="student")])
+    instructor = NS(visibility="private", hidden=False, owner_program_id=None, owners=[NS(role="instructor")])
+    program = NS(visibility="private", hidden=False, owner_program_id=10, owners=[])
+    private = NS(visibility="private", hidden=False, owner_program_id=None, owners=[NS(role="student")])
     assert ctx.source(item, [private]) is None
+    # A hidden Board never labels a marker "public" (epic #1975).
+    assert ctx.source(item, [hidden]) is None
     assert ctx.source(item, [public]) == "public"
     assert ctx.source(item, [public, instructor]) == "instructor"
     assert ctx.source(item, [program]) == "instructor"
