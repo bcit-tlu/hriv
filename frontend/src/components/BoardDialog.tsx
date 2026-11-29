@@ -361,7 +361,9 @@ export default function BoardDialog({
                 </IconButton>
               )}
             </Box>
-            {board?.permissions.can_hide && (
+            {/* A Private Board is never hidden — the API rejects the flag,
+                so the affordance stays off Private entirely. */}
+            {board?.permissions.can_hide && board.visibility !== 'private' && (
               <Button
                 variant="text"
                 size="small"

@@ -2156,7 +2156,9 @@ export default function BoardsPage({
                   </IconButton>
                 )}
               </Box>
-              {boardSummary?.permissions.can_hide && (
+              {/* A Private Board is never hidden — the API rejects the
+                  flag, so the affordance stays off Private entirely. */}
+              {boardSummary?.permissions.can_hide && boardSummary.visibility !== 'private' && (
                 <Button
                   variant="text"
                   size="small"
