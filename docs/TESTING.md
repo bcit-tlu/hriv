@@ -507,6 +507,47 @@ behind. Any role works — presenting is a student activity too.
 
 ---
 
+## Test Case 9d: Image Description and Instructor Note Visibility (#1778)
+
+**Purpose:** Verify the public Description shows to every role and the
+staff-only Instructor note never reaches students — in the UI or the API.
+
+1. As `instructor@example.ca`, open an image and **Edit Details**. Enter a
+   Description and an Instructor note and save. **Assert:** the fields run
+   Name, Description, Category, Instructor note, Copyright, and the
+   Instructor note field shows a lock icon and "Visible to instructors, staff
+   and admins".
+2. In the viewer, **Assert:** the caption row shows **Description:** but no
+   instructor note, and **…more** opens a dialog titled "Description" with
+   the description only — the viewer is shared on projectors. **Image
+   details** (the info icon in the viewer side panel; the **i** button when
+   Markers is off) shows the locked **Instructor note:** in its own section
+   below the metadata, after a divider. Add the image to a sequence
+   collection and open it — **Assert:** the same caption, dialog and Image
+   details.
+3. Open **Manage**, enable the **Description** and **Instructor note**
+   columns in **Choose columns**. **Assert:** both render, sort and filter.
+   Open **Search**, type a word from the instructor note, and click the
+   **Instructor note** chip — **Assert:** the image is the only match.
+4. As `staff@example.ca`, repeat steps 2 and the Search part of 3.
+   **Assert:** the Instructor note shows in Image details and Search as
+   it did for the instructor, and staff have no way to edit it (no Edit Details, no Manage).
+5. As `student@example.ca`, open the same image, its collection and Search.
+   **Assert:** the Description shows; the Instructor note appears nowhere
+   (caption, dialog, Image details, collection viewer), and Search shows no
+   **Instructor note** chip and no match on its words.
+6. As the student, request the image over the API:
+
+   ```bash
+   curl -s -H "Authorization: Bearer $STUDENT_TOKEN" \
+     http://localhost:8000/api/images/<id> | python3 -m json.tool
+   ```
+
+   **Assert:** `"instructor_note": null` while `"description"` carries the
+   text. The same request with the instructor's token returns the note.
+
+---
+
 ## Test Case 10: Collection Orphaned by Program Deletion → Admin Reassign (API)
 
 **Purpose:** Verify that deleting a program leaves its collections in place as
@@ -765,12 +806,16 @@ themes. See [password management](password-setup.md#frontend-password-management
 **`ACCESS_LEVELS_ENABLED` changes several rows below uniformly (epic #1975
 §5/§7):** with the flag on, a `visibility='private'` collection or Board is
 visible only to its user owners for _every_ role — admins get **404** like
-any non-owner on reads and writes alike (the admin view-all path is the
-later epic issue; program ownership never grants Private access), and a
+any non-owner on reads and writes alike (program ownership never grants
+Private access), and a
 Marker reachable only through another owner's private Board is likewise
 404 for every non-owner role. `board_ids` on Marker payloads list
 caller-visible Boards only, and a student's image drawer omits
-`public`-source rows. With the flag off the table reads as written.
+`public`-source rows. **Admin opt-in (#1984):** every collection, Board
+and Marker read/write endpoint accepts `?admin_access=true` — under the
+flag it admits an admin to Private items they do not own and lets the
+usual admin write authority apply (403 for non-admins, 404 while the
+flag is off). With the flag off the table reads as written.
 
 | Method | Endpoint                                                                                                  | Auth Required | Minimum Role                                                                                                                                                                                                                                                                                                           |
 | ------ | --------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -795,7 +840,7 @@ caller-visible Boards only, and a student's image drawer omits
 | GET    | /api/images/{id}                                                                                          | Yes           | student                                                                                                                                                                                                                                                                                                                |
 | GET    | /api/images/{id}/source-info                                                                              | Yes           | student (uploaded_by_name is admin/instructor-only)                                                                                                                                                                                                                                                                    |
 | GET    | /api/images/{id}/markers                                                                                  | Yes           | student (image visibility plus source-tagged Markers; 404 when image invisible or `MARKERS_ENABLED=false`)                                                                                                                                                                                                             |
-| GET    | /api/boards                                                                                               | Yes           | student (visible Boards only; q/visibility/hidden/sort/order/paging — `sort=visibility` orders Private, Hidden, Restricted, Public; all Board/Marker reads require `MARKERS_ENABLED=true`)                                                                                                                             |
+| GET    | /api/boards                                                                                               | Yes           | student (visible Boards only; q/visibility/hidden/owner_user_id/owner_program_id/orphaned/sort/order/paging — `sort=visibility` orders Private, Hidden, Restricted, Public; `orphaned=true` is admin-only → 403; all Board/Marker reads require `MARKERS_ENABLED=true`)                                                 |
 | GET    | /api/boards/{id}                                                                                          | Yes           | student (404 when invisible; only visible Markers in Board order)                                                                                                                                                                                                                                                      |
 | GET    | /api/markers                                                                                              | Yes           | student (image + ownership/Board visibility; board/image/favourite/scope filters)                                                                                                                                                                                                                                      |
 | GET    | /api/markers/{id}                                                                                         | Yes           | student (404 when missing, image invisible, or neither owned nor on a visible Board; renewing thumbnail and conditional ETag)                                                                                                                                                                                          |
@@ -812,8 +857,8 @@ caller-visible Boards only, and a student's image drawer omits
 | PUT    | /api/markers/{id}/owners                                                                                  | Yes           | Marker owner/admin; nonempty active-user owners                                                                                                                                                                                                                                                                        |
 | PUT    | /api/boards/{id}/markers/order                                                                            | Yes           | Board editor (need not own Markers); parent Board version                                                                                                                                                                                                                                                              |
 | DELETE | /api/boards/{id}/markers/{marker_id}                                                                      | Yes           | Board editor; parent If-Match; last-Board removal 422                                                                                                                                                                                                                                                                  |
-| GET    | /api/images/{id}/collections                                                                              | Yes           | student (visibility-filtered; 404 if image invisible, `COLLECTIONS_ENABLED=false`, or student with `COLLECTIONS_STUDENT_ACCESS=false`)                                                                                                                                                                                 |
-| GET    | /api/images/collections-map                                                                               | Yes           | student (bulk membership; collection and image visibility-filtered; 404 when `COLLECTIONS_ENABLED=false`, or student with `COLLECTIONS_STUDENT_ACCESS=false`)                                                                                                                                                          |
+| GET    | /api/images/{id}/collections                                                                              | Yes           | student (visibility-filtered; 404 if image invisible, `COLLECTIONS_ENABLED=false`, or student with `COLLECTIONS_STUDENT_ACCESS=false`; `admin_access=true` admits others' Private memberships for admins, `ACCESS_LEVELS_ENABLED` only)                                                                                  |
+| GET    | /api/images/collections-map                                                                               | Yes           | student (bulk membership; collection and image visibility-filtered; 404 when `COLLECTIONS_ENABLED=false`, or student with `COLLECTIONS_STUDENT_ACCESS=false`; `admin_access=true` admits others' Private memberships for admins, `ACCESS_LEVELS_ENABLED` only)                                                          |
 | PATCH  | /api/images/{id}                                                                                          | Yes           | instructor                                                                                                                                                                                                                                                                                                             |
 | DELETE | /api/images/{id}                                                                                          | Yes           | instructor                                                                                                                                                                                                                                                                                                             |
 | DELETE | /api/images/bulk                                                                                          | Yes           | instructor                                                                                                                                                                                                                                                                                                             |

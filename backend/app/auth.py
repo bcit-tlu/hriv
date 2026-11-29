@@ -7,13 +7,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 import bcrypt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
 import jwt
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .database import Settings, get_db
+from .database import Settings, get_db, settings
 from .models import User
 
 logger = logging.getLogger(__name__)
@@ -212,6 +212,38 @@ async def get_current_user(
     user = await get_user_from_token(token, db)
     require_password_changed(user)
     return user
+
+
+async def admin_access_opt_in(
+    user: Annotated[User, Depends(get_current_user)],
+    admin_access: Annotated[
+        bool,
+        Query(
+            description=(
+                "Admin opt-in (epic #1975 §8): under ACCESS_LEVELS_ENABLED, "
+                "admits Private items the caller does not own on this request. "
+                "Admin-only (403 otherwise); 404 while the flag is off."
+            )
+        ),
+    ] = False,
+) -> bool:
+    """Authorize the admin view-all opt-in (#1984).
+
+    Resolves ``True`` only for an admin who explicitly passed
+    ``admin_access=true`` while ``ACCESS_LEVELS_ENABLED`` is on. The flag
+    being off rejects the parameter with 404, like any absent feature;
+    any other role passing it gets 403. Without the parameter an admin is
+    treated as any other non-owner.
+    """
+    if not admin_access:
+        return False
+    if not settings.access_levels_enabled:
+        raise HTTPException(status_code=404, detail="Not found")
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=403, detail="admin_access requires the admin role"
+        )
+    return True
 
 
 def require_role(*allowed_roles: str):

@@ -15,6 +15,7 @@ passes the student's category subtree exclusion as well.
 """
 
 from collections.abc import Iterable
+from typing import TypeVar
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -39,8 +40,29 @@ from .schemas import (
     CollectionPermissionsOut,
     CollectionSlotOut,
     CollectionSummaryOut,
+    ImageOut,
 )
 from .visibility import get_student_excluded_category_ids
+
+
+_ImageOutT = TypeVar("_ImageOutT", bound=ImageOut)
+
+
+def image_out(
+    img: Image,
+    *,
+    scrub_instructor_note: bool,
+    model: type[_ImageOutT] = ImageOut,
+) -> _ImageOutT:
+    """Serialize an image, clearing ``instructor_note`` for student viewers.
+
+    Clears the Pydantic copy only: nulling the ORM attribute would mark the
+    row dirty and a later commit in the session would persist ``NULL``.
+    """
+    out = model.model_validate(img)
+    if scrub_instructor_note:
+        out.instructor_note = None
+    return out
 
 
 def collections_accessible_to(user: User) -> bool:
@@ -59,14 +81,20 @@ class _ViewerContext:
         self,
         user: User,
         excluded_category_ids: set[int] | None,
+        admin_access: bool = False,
     ) -> None:
         self.user = user
         self.program_ids = {p.id for p in user.programs}
         self.group_ids = {g.id for g in user.groups}
         self.excluded_category_ids = excluded_category_ids
+        # The explicit admin view-all opt-in (#1984): admits Private items
+        # on this request only — already role/flag-authorized upstream.
+        self.admin_access = admin_access
 
     @classmethod
-    async def build(cls, db: AsyncSession, user: User) -> "_ViewerContext":
+    async def build(
+        cls, db: AsyncSession, user: User, admin_access: bool = False
+    ) -> "_ViewerContext":
         excluded: set[int] | None = None
         if user.role == "student":
             excluded = await get_student_excluded_category_ids(
@@ -74,7 +102,7 @@ class _ViewerContext:
                 {p.id for p in user.programs},
                 {g.id for g in user.groups},
             )
-        return cls(user, excluded)
+        return cls(user, excluded, admin_access)
 
     def can_view(self, collection: Collection) -> bool:
         """Both gates AND: the collection's own visibility gate plus the
@@ -98,7 +126,11 @@ class _ViewerContext:
         ):
             return False
         return can_view_collection(
-            self.user, collection, self.program_ids, self.group_ids
+            self.user,
+            collection,
+            self.program_ids,
+            self.group_ids,
+            self.admin_access,
         )
 
     def can_view_image(self, img: Image) -> bool:
@@ -252,7 +284,14 @@ def collection_summary_out(
 
 def collection_out(ctx: _ViewerContext, collection: Collection) -> CollectionOut:
     images = ctx.visible_images(collection)
-    members = [CollectionMemberOut.model_validate(img) for img in images]
+    members = [
+        image_out(
+            img,
+            scrub_instructor_note=ctx.user.role == "student",
+            model=CollectionMemberOut,
+        )
+        for img in images
+    ]
     if settings.markers_enabled:
         links = [
             link for link in collection.image_links
@@ -307,7 +346,10 @@ async def image_ids_in_collections(
 
 
 async def get_visible_collection_or_404(
-    db: AsyncSession, user: User, collection_id: int
+    db: AsyncSession,
+    user: User,
+    collection_id: int,
+    admin_access: bool = False,
 ) -> tuple[_ViewerContext, Collection]:
     """Load a collection the caller may view, or raise 404.
 
@@ -315,7 +357,7 @@ async def get_visible_collection_or_404(
     that private collection ids cannot be probed for existence.
     """
     collection = await db.get(Collection, collection_id)
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     if collection is None or not ctx.can_view(collection):
         raise HTTPException(status_code=404, detail="Collection not found")
     return ctx, collection

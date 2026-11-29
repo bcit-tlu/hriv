@@ -1756,6 +1756,81 @@ async def test_flag_on_private_collection_edge_cases(
         assert orphan_private.id not in ids
 
 
+async def test_admin_access_opt_in_collections(
+    session_factory, monkeypatch,
+) -> None:
+    """Epic #1975 §8 (#1984): ``admin_access=True`` on the request admits
+    an admin to Private collections they do not own — the list, the
+    detail and graph reads, and the write surface (the usual admin
+    authority then applies). Without it the admin stays a non-owner;
+    non-admin callers gain nothing even if they pass it."""
+    from app.database import settings
+
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    monkeypatch.setattr(settings, "collections_enabled", True)
+    monkeypatch.setattr(settings, "collections_student_access", True)
+    suffix = uuid4().hex[:8]
+    async with session_factory() as session:
+        owner_id = await _new_student(session, f"aa-{suffix}-owner")
+        image_id = await _new_image(session, f"aa-{suffix}")
+        private_id = await _new_collection(
+            session, "sequence", [image_id], owner_id=owner_id,
+        )
+        admin = await _get_user(
+            session, await _new_user(session, "admin", f"aa-{suffix}")
+        )
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor", f"aa-{suffix}")
+        )
+        # Opt-in admin: list, detail, graph, owners facet.
+        rows = await list_collections(admin, db=session, admin_access=True)
+        assert private_id in {c.id for c in rows}
+        out = await get_collection(
+            private_id, admin, session, admin_access=True
+        )
+        assert out.id == private_id
+        graph = await collections_graph(
+            admin, 1, session, admin_access=True
+        )
+        assert private_id in {n.id for n in graph.collections}
+        owners = await list_collection_owners(
+            admin, None, session, admin_access=True
+        )
+        assert owner_id in {o.user_id for o in owners}
+        # The image-membership surfaces honor the opt-in too.
+        refs = await list_image_collections(
+            image_id, admin, session, admin_access=True
+        )
+        assert private_id in {r.id for r in refs}
+        by_image = await image_collections_map(
+            admin, session, admin_access=True
+        )
+        assert private_id in {r.id for r in by_image.get(image_id, [])}
+        # The write surface applies the usual admin authority: an admin
+        # may PATCH and delete a Private collection they do not own.
+        renamed = await update_collection(
+            private_id,
+            CollectionUpdate(name=f"{TEST_PREFIX}aa-{suffix}-renamed", version=1),
+            admin, session, admin_access=True,
+        )
+        assert renamed.name.endswith("renamed")
+        # Without the opt-in the same admin remains a non-owner.
+        assert private_id not in {
+            c.id for c in await list_collections(admin, db=session)
+        }
+        with pytest.raises(HTTPException) as exc:
+            await get_collection(private_id, admin, session)
+        assert exc.value.status_code == 404
+        # A non-admin caller gains nothing from the flag on the ctx.
+        assert private_id not in {
+            c.id
+            for c in await list_collections(
+                instructor, db=session, admin_access=True
+            )
+        }
+        await delete_collection(private_id, admin, session, admin_access=True)
+
+
 async def test_lock_and_verify_rechecks_view_after_private_flip(
     session_factory, monkeypatch
 ) -> None:
