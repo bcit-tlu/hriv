@@ -43,7 +43,10 @@ from app.models import (
     group_members,
 )
 from app.routers.categories import delete_category
+from app.collection_views import _ViewerContext
+from app.database import settings
 from app.routers.collections import (
+    _lock_and_verify_unchanged,
     bulk_delete_collections,
     bulk_update_collections,
     collection_graph,
@@ -1751,3 +1754,40 @@ async def test_flag_on_private_collection_edge_cases(
         ids = {c.id for c in rows}
         assert orphan_public.id in ids
         assert orphan_private.id not in ids
+
+
+async def test_lock_and_verify_rechecks_view_after_private_flip(
+    session_factory, monkeypatch
+) -> None:
+    """``_lock_and_verify_unchanged`` re-checks ``can_view`` on the FOR
+    UPDATE re-read — a row that went Private since the unlocked read is
+    reported like a missing id, and the ``populate_existing`` selectin
+    reload must see the committed owner/visibility state."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    async with session_factory() as session:
+        admin_id = await _new_admin(session, "bulklock")
+        owner_id = await _new_user(session, "instructor", "bulklock-own")
+        col_id = await _new_collection(
+            session, "sequence", [], owner_id=owner_id, visibility="public"
+        )
+    async with session_factory() as session:
+        # The winning write already committed: the locked re-read sees a
+        # Private row the non-owner viewer must not get back.
+        col = await session.get(Collection, col_id)
+        col.visibility = "private"
+        await session.commit()
+        viewer = await _get_user(session, admin_id)
+        ctx = await _ViewerContext.build(session, viewer)
+        with pytest.raises(HTTPException) as exc:
+            await _lock_and_verify_unchanged(
+                session, ctx, [col_id], {col_id: None}
+            )
+        assert exc.value.status_code == 404
+        assert exc.value.detail == "One or more collections not found"
+        # The same locked row stays writable for an owner who can see it.
+        owner = await _get_user(session, owner_id)
+        owner_ctx = await _ViewerContext.build(session, owner)
+        locked = await _lock_and_verify_unchanged(
+            session, owner_ctx, [col_id], {col_id: None}
+        )
+        assert [c.id for c in locked] == [col_id]

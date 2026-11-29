@@ -251,9 +251,12 @@ gates _who sees_ a filed tile; placement only gates _where_ it sits.
 
 To feature a collection at the top of Browse, curators can file it into a
 root-level category such as **Featured**. Choosing **None. Access in Collections.** unfiles
-it. Filing a private collection shows a warning that its Browse tile is
-visible only to its owners and to staff, instructors and admins — not to
-other students (with `ACCESS_LEVELS_ENABLED`, to its owners only).
+it. A Private collection can never be filed — `POST …/move` and the bulk
+PATCH reject filing one with 422 `private_collection_filed`; it must be
+unfiled first (or its level changed). A Private collection therefore has
+no Browse tile at all: with `ACCESS_LEVELS_ENABLED` it is visible to its
+user owners only, and to staff/instructors/admins only while the flag is
+off.
 
 Unfiled collections no longer provide a root Browse tile to drag an image
 onto. The **Add to Collection** dialog remains available for adding images

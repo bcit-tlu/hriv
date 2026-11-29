@@ -934,3 +934,67 @@ async def test_board_list_hidden_filter_and_visibility_ladder(world):
     order = {"private": 0, "hidden": 1, "restricted": 2, "public": 3}
     levels = [row["access_level"] for row in rows]
     assert levels == sorted(levels, key=order.__getitem__)
+
+
+async def test_flag_on_private_board_needs_a_user_owner(world, monkeypatch):
+    """Epic #1975 §3: under ACCESS_LEVELS_ENABLED no write may strand a
+    Private Board with zero user owners — a program transfer, an owner
+    replacement emptying the set, or a scope write flipping a
+    program-only Board to Private all 422 (program ownership never
+    grants Private access). The flag-off behaviour is unchanged."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    async with world.sessions() as db:
+        instructor = await db.get(User, world.users["instructor"])
+        private_board = Board(
+            name="private-guard", owners=[instructor], visibility="private",
+        )
+        program_board = Board(
+            name="program-board", owners=[], visibility="public",
+            owner_program_id=world.programs[0],
+        )
+        shared_private = Board(
+            name="shared-private", owners=[instructor],
+            visibility="private", owner_program_id=world.programs[1],
+        )
+        db.add_all([private_board, program_board, shared_private])
+        await db.commit()
+        private_id, program_id, shared_id = (
+            private_board.id, program_board.id, shared_private.id,
+        )
+    world.caller["role"] = "instructor"
+    # Transfer to a program clears every user owner → 422.
+    result = await world.client.post(
+        f"/api/boards/{private_id}/transfer",
+        json={"program_id": world.programs[0], "version": 1},
+    )
+    assert result.status_code == 422
+    assert "user owner" in result.json()["detail"]
+    # Emptying the user-owner set leaves only the program owner → 422.
+    result = await world.client.put(
+        f"/api/boards/{shared_id}/owners",
+        json={"user_ids": [], "version": 1},
+    )
+    assert result.status_code == 422
+    # A program-only Board going Private would be ownerless → 422.
+    result = await world.client.patch(
+        f"/api/boards/{program_id}",
+        json={"visibility": "private", "version": 1},
+    )
+    assert result.status_code == 422
+    # Flag off the same writes behave exactly as before.
+    monkeypatch.setattr(settings, "access_levels_enabled", False)
+    result = await world.client.post(
+        f"/api/boards/{private_id}/transfer",
+        json={"program_id": world.programs[0], "version": 1},
+    )
+    assert result.status_code == 200, result.text
+    result = await world.client.put(
+        f"/api/boards/{shared_id}/owners",
+        json={"user_ids": [], "version": 1},
+    )
+    assert result.status_code == 200, result.text
+    result = await world.client.patch(
+        f"/api/boards/{program_id}",
+        json={"visibility": "private", "version": 1},
+    )
+    assert result.status_code == 200, result.text
