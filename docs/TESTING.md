@@ -1232,3 +1232,17 @@ existing SearchModal and CollectionManageDialog tests; backend
 Round-trip all eight saved-view tables with the flag both on and off; legacy dumps
 without them remain accepted. Filesystem exports include saved-view JPEGs but no DZI
 pyramid. Rebuilding tiles after restore must keep both snapshot namespaces.
+
+### Hidden Boards (#1980)
+
+Boards carry the same `hidden` flag collections got in #1559. A hidden Board
+drops out of a student's view everywhere — board list, detail, marker drawer,
+`board_ids` — exactly like a hidden collection, **except that an owner keeps
+access**: a student who owns (or co-owns) the Board still sees it.
+
+Manual check: as an instructor, hide a Board a student owns (`hidden` column on
+`boards`, via PATCH once #1981 exposes it). As the student, open the Board URL —
+it loads (owner exception) and still appears in the student's Boards list. As a
+second student who does not own it, the URL answers `404 Not Found` and the Board
+is absent from their lists. Automated coverage: the role × ownership matrix in
+`tests/test_board_authz.py` and the hidden reads in `tests/test_board_reads.py`.

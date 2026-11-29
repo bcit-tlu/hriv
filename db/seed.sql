@@ -214,7 +214,8 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO collection_programs (collection_id, program_id)
-SELECT 4, p.id FROM programs p WHERE p.name = 'Digital Design'
+SELECT c.id, p.id FROM collections c, programs p
+WHERE c.name = 'Digital Design Review' AND p.name = 'Digital Design'
 ON CONFLICT (collection_id, program_id) DO NOTHING;
 
 -- Owner rows: the owning user lives in collection_owners; collections.user_id

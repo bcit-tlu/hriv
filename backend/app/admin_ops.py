@@ -1940,6 +1940,7 @@ async def run_db_import(task_id: int) -> None:
                     visibility = c.get("visibility", "private")
                     # Older dumps predate curatorial hide (#1559).
                     hidden = c.get("hidden", False)
+                    version = c.get("version", 1)
                     if legacy_access_model:
                         # Legacy rows can hold combinations the access-level
                         # CHECK constraints reject at insert time
@@ -1949,6 +1950,13 @@ async def run_db_import(task_id: int) -> None:
                         visibility, hidden = sanitize_legacy_collection_access(
                             visibility, hidden, c.get("category_id"),
                         )
+                        # A row the coercion changed is a converted row: bump
+                        # version like the section-12 statements do so the
+                        # stored row never keeps a pre-conversion version.
+                        if (visibility, hidden) != (
+                            c.get("visibility", "private"), c.get("hidden", False)
+                        ):
+                            version += 1
                     collection = Collection(
                         id=c["id"],
                         name=c["name"],
@@ -1961,7 +1969,7 @@ async def run_db_import(task_id: int) -> None:
                         category_id=c.get("category_id"),
                         sort_order=c.get("sort_order", 0),
                         viewport_state=c.get("viewport_state") or {},
-                        version=c.get("version", 1),
+                        version=version,
                         created_at=_parse_dt(c.get("created_at")),
                         updated_at=_parse_dt(c.get("updated_at")),
                     )
