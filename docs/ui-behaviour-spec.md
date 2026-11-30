@@ -471,7 +471,7 @@ returned by the API (UX only — the backend re-checks).
   appears in the list.
 - **Given** the create/edit dialog, **Then** access is one **Visible to**
   radio group — `AccessLevelField` (#1982, epic #1975 §10): **Private**
-  (only you / only owners), **Hidden** (staff only, not students),
+  (only you / only owners), **Hidden** (admins, staff, and instructors only, not students),
   **Restricted** (specific programs and groups) and **Public** (everyone).
   Hidden maps to `hidden=true` over a non-private audience on save; any
   other level clears `hidden`. The unified group replaces both the old
@@ -587,8 +587,8 @@ returned by the API (UX only — the backend re-checks).
   Category** state the image view and edit dialog share; the sequence
   filmstrip desaturates too.
 - **Given** the `accessLevels` flag and an admin on the Collections or
-  Boards & Markers page, **Then** the filter bar shows an **Include
-  others' Private items** toggle (#1985); no other role sees it, the
+  Boards & Markers page, **Then** the filter bar shows an **Admin
+  view** toggle (#1985); no other role sees it, the
   state is session-only, and toggling it puts `admin_access=true` on the
   list fetches while per-row follow-ups (detail, writes, thumbnail
   renewals, the owners facet, bulk operations) carry the flag for
@@ -1142,7 +1142,7 @@ committed on Save) in the edit modals.
   pre-filed (`defaultCategoryId`).
 - **Add/EditCategoryDialog** (#1982) carry the same `AccessLevelField`
   "Visible to" ladder as the collection dialogs — minus **Private**, which
-  categories never offer: **Hidden — staff only, not students** maps to
+  categories never offer: **Hidden — admins, staff, and instructors only, not students** maps to
   `status='hidden'`, **Restricted — specific programs and groups** to the
   program/group picks, **Public — everyone** to neither. The ladder is
   curator-only (admin/instructor); Hidden rides `status` while the picks
