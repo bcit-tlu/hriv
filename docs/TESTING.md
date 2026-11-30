@@ -131,6 +131,14 @@ regardless of source address (see `docs/deployment-proxy-chain.md`).
 7. Logout, login as a student in that group. **Assert:** The bell shows a badge; the peek lists the post; clicking it opens the page focused on the card; the badge clears but the card stays listed (quieter). Add a 👍 reaction. **Assert:** the pill count increments.
 8. Login as `admin@example.ca`. **Assert:** The composer offers `Everyone` / `Admins, Instructors, and Staff` / `Admins` / `Instructors` / `Staff` (picking one clears targets), hides the reserved `Administration` / `Synthetic Monitoring` programs, offers all six kinds, and `Show as banner` / `Pin to top` carry a hint line. Edit the instructor's post straight from the stream (admins can edit any post) → `Notify readers again` → `Save`. **Assert:** The student sees it unseen again.
 9. **Assert:** The post shows `Seen by N of M`; Duplicate prefills with "(copy)" and no schedule; Delete asks for confirmation. Post one to `Everyone`. **Assert:** it also shows `Seen by N of M`, with M the number of active users across all roles (#1935).
+   - Have another active account read the Everyone post, then deactivate that
+     reader and refresh as admin. **Assert:** both N and M drop by one.
+   - Retarget a read post to exclude a former recipient without selecting
+     **Notify readers again**; refresh. **Assert:** the former recipient no
+     longer contributes to N. Use a post authored by an admin for the next check:
+     target **Instructors**, have its admin author read it, then refresh.
+     **Assert:** the off-role author contributes once to both N and M; N ≤ M
+     throughout these checks. Restore the test account when finished.
 10. **Assert:** Documentation and About are in the profile popover; the bell menu has no `What's New`.
 
 ---
