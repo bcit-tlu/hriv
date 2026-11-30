@@ -1,11 +1,17 @@
 import { useState } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import FilterOptionPanel from '../../src/components/FilterOptionPanel'
 import FilterPopoverButton from '../../src/components/FilterPopoverButton'
 
 describe('FilterPopoverButton', () => {
+  // jsdom has no scrollIntoView; tests that stub it get the original (absent) back.
+  const originalScrollIntoView = Element.prototype.scrollIntoView
+  afterEach(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView
+  })
+
   it('opens and closes the menu panel from the trigger button', async () => {
     const user = userEvent.setup()
 
@@ -115,7 +121,28 @@ describe('FilterPopoverButton', () => {
     expect(zoology).toHaveFocus()
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }))
     expect(scrollIntoView.mock.contexts).toContain(zoology)
-    delete (Element.prototype as Partial<Element>).scrollIntoView
+  })
+
+  it("closes on Tab after a click focuses the last option's radio input", async () => {
+    const user = userEvent.setup()
+    render(
+      <FilterPopoverButton label="Hidden">
+        <FilterOptionPanel
+          multiple={false}
+          options={[
+            { value: 'hidden', label: 'Hidden only' },
+            { value: 'shown', label: 'Shown only' },
+          ]}
+          selectedValues={[]}
+          onChange={() => {}}
+        />
+      </FilterPopoverButton>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Hidden' }))
+    const radios = screen.getAllByRole('radio')
+    radios[radios.length - 1].focus()
+    await user.tab()
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
   })
 
   it('leaves focus on the trigger when opened with the pointer', async () => {

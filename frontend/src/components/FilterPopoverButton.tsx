@@ -147,9 +147,18 @@ export default function FilterPopoverButton({
                   // Tab moves between the panel's controls (search field, options);
                   // only Tab past either end leaves it. Forward: back on the trigger,
                   // the browser's Tab moves on from there. Backward: stop on the trigger.
-                  const items = focusables(event.currentTarget)
-                  const edge = event.shiftKey ? items[0] : items[items.length - 1]
-                  if (!edge || document.activeElement === edge) {
+                  // By document position, so a focused element outside the tab order
+                  // (a clicked radio input) still finds its neighbours.
+                  const current = document.activeElement
+                  const side = event.shiftKey
+                    ? Node.DOCUMENT_POSITION_PRECEDING
+                    : Node.DOCUMENT_POSITION_FOLLOWING
+                  const hasNext =
+                    current != null &&
+                    focusables(event.currentTarget).some(
+                      (el) => el !== current && current.compareDocumentPosition(el) & side,
+                    )
+                  if (!hasNext) {
                     if (event.shiftKey) event.preventDefault()
                     closeToTrigger()
                   }
