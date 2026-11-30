@@ -260,11 +260,10 @@ export default function AccessLevelField({
                   <Typography variant="body2">
                     <strong>{ACCESS_LEVEL_LABELS[option.level]}</strong>
                     {LEVEL_ICONS[option.level] && (
-                      <>
+                      <Box component="span" aria-hidden>
                         {' ('}
                         <Box
                           component="span"
-                          aria-hidden
                           sx={{
                             display: 'inline-flex',
                             mx: 0.25,
@@ -274,7 +273,7 @@ export default function AccessLevelField({
                           {LEVEL_ICONS[option.level]}
                         </Box>
                         )
-                      </>
+                      </Box>
                     )}{' '}
                     — {levelDescriptions[option.level]}
                   </Typography>
