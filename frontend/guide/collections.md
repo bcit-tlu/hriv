@@ -114,13 +114,14 @@ Browse tile.
    collections remain unfiled until a curator files them.
 3. Pick the **type** and who it's **visible to**:
    - **Private** – only you.
-   - **Hidden** – admins, staff, and instructors only, not students. Only
-     instructors and admins can choose it (it's their default, since
-     curators file what they publish).
    - **Restricted** – only students in the programs or groups you pick.
      Instructors can choose from the programs they belong to and the groups
      they manage; this option isn't offered to students or staff.
    - **Public** – everyone who can sign in.
+     Instructors and admins also see a **Hide Collection** button next to the
+     title — hidden collections are visible to admins, staff, and instructors
+     only, not students (it's their default, since curators file what they
+     publish).
 4. Click **Create**.
 
 Students can own up to 10 collections of each type. Co-owned collections
@@ -215,8 +216,8 @@ top-level category such as **Featured**.
 ## Hide or show a collection (instructors and admins)
 
 Curators can hide a collection with the **Hide collection** link at the top
-right of the collection page — like hiding an image or a category — or by
-picking the **Hidden** level in the edit dialog's **Visible to** group. A
+right of the collection page — like hiding an image or a category — or the
+**Hide Collection** button beside the edit dialog's title. A
 hidden collection:
 
 - disappears from students' lists, Browse tiles, and search results —
@@ -228,8 +229,8 @@ hidden collection:
 
 Click **Show collection** in the same spot to make it visible again — a
 confirmation first names the audience it returns to ("everyone", or the
-programs and groups a Restricted collection keeps). In the editor, pick the
-audience level it should show with instead. Hiding
+programs and groups a Restricted collection keeps). In the editor, the
+button becomes **Show Collection**. Hiding
 is curatorial, not ownership-bound: any admin or instructor can hide any
 collection, and owners can't hide or unhide their own collections.
 
