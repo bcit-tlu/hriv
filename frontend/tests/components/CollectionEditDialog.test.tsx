@@ -326,6 +326,19 @@ describe('CollectionEditDialog', () => {
       expect(onViewCollection).toHaveBeenCalledOnce()
     })
 
+    it('blocks save on an over-255 name with inline feedback', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn()
+      renderDialog({ onSave, collection: makeCollection({ name: 'Original' }) })
+      const nameField = screen.getByLabelText('Collection name')
+      await user.click(nameField)
+      await user.paste('x'.repeat(256))
+      expect(nameField).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByText('Name must be 255 characters or fewer')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      expect(onSave).not.toHaveBeenCalled()
+    })
+
     it('disables View Collection actions while a save is pending', async () => {
       const user = userEvent.setup()
       let resolveSave: (() => void) | undefined

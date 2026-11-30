@@ -2149,6 +2149,7 @@ describe('CollectionsPage', () => {
       // trip the Restricted 422 (review round 2).
       const baseline = makeCollection({
         id: 9,
+        name: 'Baseline name',
         categoryId: 10,
         visibility: 'restricted',
         programIds: [1],
@@ -2190,15 +2191,20 @@ describe('CollectionsPage', () => {
         accessLevelsEnabled: true,
       })
       await user.click(screen.getByRole('button', { name: 'Edit collection' }))
+      const nameField = await screen.findByRole('textbox', { name: 'Collection name' })
+      await user.clear(nameField)
+      await user.type(nameField, 'Draft rename')
       await user.click(await screen.findByRole('combobox', { name: 'Category' }))
       await user.click(await screen.findByRole('option', { name: /None\. Access in Collections/ }))
       await user.click(await screen.findByRole('radio', { name: /^Private/ }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(2))
-      // 1. Shield: hidden while still Restricted + filed, scope from the
-      // record — not the emptied Private picks (`program_ids: []` 422s).
+      // 1. Shield: hidden while still Restricted + filed, scope and metadata
+      // from the record — not the emptied Private picks (`program_ids: []`
+      // 422s) or draft edits that belong to the final update.
       expect(onUpdate.mock.calls[0][1]).toMatchObject({
+        name: 'Baseline name',
         hidden: true,
         visibility: 'restricted',
         programIds: [1],
@@ -2210,8 +2216,10 @@ describe('CollectionsPage', () => {
         null,
         { snackbar: false },
       )
-      // 3. Private + unhide on the moved record's fresh version.
+      // 3. Private + unhide + the draft rename on the moved record's fresh
+      // version — edits publish here, not in the shield.
       expect(onUpdate.mock.calls[1][1]).toMatchObject({
+        name: 'Draft rename',
         visibility: 'private',
         hidden: false,
       })

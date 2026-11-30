@@ -295,8 +295,13 @@ export default function CollectionEditDialog({
   const scopeMissing = restricted && selectedProgramIds.size === 0 && selectedGroupIds.size === 0
   const bothTypesAtLimit = typesAtLimit?.has('sequence') && typesAtLimit.has('synchronized')
   const selectedTypeAtLimit = !isEdit && (typesAtLimit?.has(type) ?? false)
+  // The API caps names at 255 (CollectionCreate/Update) — validating here
+  // keeps a rejected rename from committing companion saves (unfile/hide)
+  // first (#1982).
+  const nameTooLong = name.trim().length > 255
   const canSubmit =
     name.trim().length > 0 &&
+    !nameTooLong &&
     !scopeMissing &&
     // On create a curator's Private collection stays unfiled (epic #1975
     // §5), so the category requirement is waived for it. On edit the API's
@@ -477,6 +482,8 @@ export default function CollectionEditDialog({
           variant="outlined"
           value={name}
           disabled={!canEditMeta}
+          error={nameTooLong}
+          helperText={nameTooLong ? 'Name must be 255 characters or fewer' : undefined}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
