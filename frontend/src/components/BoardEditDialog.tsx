@@ -27,6 +27,9 @@ export interface BoardEditDialogProps {
   onClose: () => void
   onSaved: (board: ApiBoardSummary) => void
   onDeleted?: () => void
+  /** Admin view-all opt-in (#1985) — rides the edit/delete/reload calls so
+   *  an open elevated Board stays writable. */
+  adminAccess?: boolean
 }
 
 export interface BoardFieldsProps {
@@ -144,6 +147,7 @@ export default function BoardEditDialog({
   onClose,
   onSaved,
   onDeleted,
+  adminAccess = false,
 }: BoardEditDialogProps) {
   const [baseline, setBaseline] = useState(board)
   const [name, setName] = useState(board?.name ?? '')
@@ -164,7 +168,7 @@ export default function BoardEditDialog({
     if (!baseline) return
     setBusy(true)
     try {
-      const fresh = await fetchBoard(baseline.id)
+      const fresh = await fetchBoard(baseline.id, undefined, adminAccess)
       setBaseline(fresh)
       setName(fresh.name)
       setDescription(fresh.description ?? '')
@@ -203,7 +207,7 @@ export default function BoardEditDialog({
         ...hide,
       }
       const saved = baseline
-        ? await updateBoard(baseline.id, { ...values, version: baseline.version })
+        ? await updateBoard(baseline.id, { ...values, version: baseline.version }, adminAccess)
         : await createBoard(values)
       onSaved(saved)
       onClose()
@@ -227,7 +231,7 @@ export default function BoardEditDialog({
     setBusy(true)
     setError(null)
     try {
-      await deleteBoard(baseline.id, baseline.version)
+      await deleteBoard(baseline.id, baseline.version, adminAccess)
       onDeleted()
       onClose()
     } catch (err) {

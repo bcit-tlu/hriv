@@ -62,6 +62,20 @@ raw query string already. `GET /api/boards` also gained the
 collections-style owner facets — `owner_user_id`, `owner_program_id`
 and `orphaned` (admin-only) — in the same change.
 
+**Frontend opt-in (#1985).** With `accessLevels` on, an admin sees an
+"Include others' Private items" toggle in the Collections and
+Boards & Markers filter bars; other roles never see it and the toggle
+state is session-only (never persisted). Switching it on puts
+`admin_access=true` on the list fetches; follow-up requests on rows that
+are themselves elevated (Private and not owned by the admin, via
+`collectionNeedsAdminAccess` / `boardNeedsAdminAccess` in
+`collectionUtils.ts`/`boardUtils.ts`) carry the flag even with the
+toggle off, so an opened item stays readable after toggling back. An
+opened elevated item shows an info banner ("only its owners can see
+it"). Pickers stay isolated — the save-to-board destination list, the
+collection member picker's `useBoardsData`, and the image-viewer marker
+surfaces never emit the flag and never receive elevated rows.
+
 Two CHECK constraints hold the model (migration `0051_access_levels`):
 `ck_*_private_not_hidden` — a private item is never `hidden` — and
 `ck_collections_private_unfiled` — a private collection is never filed in

@@ -148,7 +148,11 @@ describe('MarkerFormDialog', () => {
         screen.getByRole('heading', { name: MARKER_FIXTURE.title }).previousElementSibling,
       ).toHaveAttribute('data-testid', 'RoomIcon')
       await user.click(screen.getByRole('button', { name: 'Save' }))
-      expect(api.updateMarker).toHaveBeenCalledWith(7, expect.objectContaining({ description }))
+      expect(api.updateMarker).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ description }),
+        false,
+      )
     },
   )
   it('cancels secondary delete confirmation without losing the inline draft, and retains deletion errors there', async () => {
@@ -238,6 +242,7 @@ describe('MarkerFormDialog', () => {
         favourite: true,
         board_assignments: [{ board_id: 1 }],
       }),
+      false,
     )
   })
   it.each(['list', 'details'])(
@@ -284,17 +289,20 @@ describe('MarkerFormDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Favourite' }))
     await user.click(screen.getByRole('button', { name: 'Save', exact: true }))
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
-    expect(api.createMarker).toHaveBeenCalledWith({
-      x: 0.46,
-      y: 0.29,
-      zoom: 2.5,
-      rotation: 0,
-      image_id: 42,
-      title: 'Window detail',
-      description: 'A useful view',
-      favourite: true,
-      board_assignments: [{ board_id: 1 }],
-    })
+    expect(api.createMarker).toHaveBeenCalledWith(
+      {
+        x: 0.46,
+        y: 0.29,
+        zoom: 2.5,
+        rotation: 0,
+        image_id: 42,
+        title: 'Window detail',
+        description: 'A useful view',
+        favourite: true,
+        board_assignments: [{ board_id: 1 }],
+      },
+      false,
+    )
     expect(onChanged).toHaveBeenCalledOnce()
     expect(onChanged).toHaveBeenCalledWith(MARKER_FIXTURE)
     expect(localStorage.getItem(RECENT_BOARDS)).toBe('[1]')
@@ -302,7 +310,7 @@ describe('MarkerFormDialog', () => {
   it("defaults to the last editable Board per user and ignores stale or another user's keys", async () => {
     localStorage.setItem(LAST_BOARD, '1')
     const { api } = await setup()
-    await waitFor(() => expect(api.fetchBoard).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(api.fetchBoard).toHaveBeenCalledWith(1, undefined, false))
     expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeInTheDocument()
   })
   it.each(['99', 'not-json', '500'])(
@@ -335,6 +343,7 @@ describe('MarkerFormDialog', () => {
     await waitFor(() =>
       expect(api.createMarker).toHaveBeenCalledWith(
         expect.objectContaining({ board_assignments: [{ board_id: 2 }] }),
+        false,
       ),
     )
   })
@@ -359,6 +368,7 @@ describe('MarkerFormDialog', () => {
           version: 3,
           board_assignments: [{ board_id: 1 }, { board_id: 2 }],
         }),
+        false,
       ),
     )
   })
@@ -387,6 +397,7 @@ describe('MarkerFormDialog', () => {
         expect(api.updateMarker).toHaveBeenLastCalledWith(
           7,
           expect.objectContaining({ title: 'Server title', version: 4 }),
+          false,
         ),
       )
     },
@@ -402,7 +413,7 @@ describe('MarkerFormDialog', () => {
         within(confirmation).getByText(/permanently deleted from all its Boards/),
       ).toBeVisible()
       await user.click(within(confirmation).getByRole('button', { name: 'Delete' }))
-      await waitFor(() => expect(api.deleteMarker).toHaveBeenCalledWith(7, 3))
+      await waitFor(() => expect(api.deleteMarker).toHaveBeenCalledWith(7, 3, false))
       expect(onChanged).toHaveBeenCalledOnce()
     },
   )
@@ -452,6 +463,44 @@ describe('MarkerFormDialog', () => {
       expect(api.updateMarker).toHaveBeenCalledWith(
         7,
         expect.objectContaining({ board_assignments: [] }),
+        false,
+      ),
+    )
+  })
+  it('shows an existing elevated Board membership in Saved to and submits its removal', async () => {
+    // #1985 — an opted-in admin sees the Marker linked to someone else's
+    // Private Board. The destination picker excludes elevated Boards, but
+    // Saved to must still render the link with its remove control.
+    const elevated = {
+      ...BOARD_FIXTURE,
+      id: 5,
+      name: 'Morgan’s private studies',
+      visibility: 'private' as const,
+      permissions: { ...BOARD_FIXTURE.permissions, can_edit: true },
+    }
+    const api = services()
+    api.fetchBoards.mockResolvedValue([BOARD_FIXTURE, elevated])
+    api.fetchBoard.mockImplementation(async (id: number) => (id === 5 ? elevated : BOARD_FIXTURE))
+    const { user } = await setup({
+      services: api,
+      adminAccess: true,
+      boardIsElevated: (board) => board.id === 5,
+      item: { ...MARKER_FIXTURE, board_ids: [1, 5] },
+    })
+    const savedTo = screen.getByRole('region', { name: 'Saved to' })
+    await waitFor(() => expect(within(savedTo).getAllByRole('listitem')).toHaveLength(2))
+    // The elevated Board is not a selectable destination...
+    await openPicker(user)
+    expect(rowNames()).not.toContain('Morgan’s private studies')
+    await closePicker(user)
+    // ...but its existing link renders and can be removed.
+    await user.click(screen.getByRole('button', { name: 'Remove from Morgan’s private studies' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(api.updateMarker).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ board_assignments: [{ board_id: 1 }] }),
+        true,
       ),
     )
   })
@@ -466,6 +515,7 @@ describe('MarkerFormDialog', () => {
       expect(api.updateMarker).toHaveBeenCalledWith(
         7,
         expect.objectContaining({ title: 'Renamed marker', version: 3 }),
+        false,
       ),
     )
     // An untouched picker is not a replacement — links to Boards invisible

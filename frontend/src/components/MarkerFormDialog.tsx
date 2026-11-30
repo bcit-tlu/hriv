@@ -78,9 +78,22 @@ export interface MarkerFormDialogProps {
   onViewMarker?: () => void
   inline?: boolean
   onEscape?: () => void
+  /** Admin view-all opt-in (#1985) — rides the marker write calls and the
+   *  Board fetch (an elevated membership must load to be retained); the
+   *  picker's destination options still exclude elevated Boards. */
+  adminAccess?: boolean
+  /**
+   * Marks Boards the caller reaches only through the opt-in (#1985): they
+   * load so existing memberships survive a save, but are never offered as
+   * new destinations. Defaults to no-op for unflagged callsites.
+   */
+  boardIsElevated?: (board: ApiBoardSummary) => boolean
 }
 const RECENT_BOARDS_LIMIT = 50
 const SEARCH_THRESHOLD = 8
+// Stable default for `boardIsElevated` — an inline `() => false` would
+// recreate the load effect's dependency every render and refetch forever.
+const neverElevated = () => false
 function recentKey(userId: number) {
   return `hrivpref:marker:recentBoards:${userId}`
 }
@@ -325,6 +338,8 @@ export default function MarkerFormDialog({
   onTitleChange,
   inline = false,
   onEscape,
+  adminAccess = false,
+  boardIsElevated = neverElevated,
 }: MarkerFormDialogProps) {
   const [baseline, setBaseline] = useState<api.MarkerConflict | null>(item)
   const [title, setTitle] = useState(item?.title ?? (placement ? 'New Marker' : ''))
@@ -400,17 +415,29 @@ export default function MarkerFormDialog({
   useEffect(() => {
     let cancelled = false
     services
-      .fetchBoards()
+      .fetchBoards(...(adminAccess ? [{ admin_access: true }] : []))
       .then(async (rows) => {
         const editableBoards = rows.filter((board) => board.permissions.can_edit)
+        // Destination options exclude Boards the caller reaches only
+        // through the opt-in (#1985): an elevated fetch can still carry an
+        // existing membership (loaded below so a save retains it), but an
+        // opt-in is never a grant to pin Markers onto others' Private
+        // Boards.
+        const selectableBoards = editableBoards.filter((board) => !boardIsElevated(board))
         const recents = recentBoards(userId)
-        const remembered = recents.find((id) => editableBoards.some((board) => board.id === id))
+        const remembered = recents.find((id) => selectableBoards.some((board) => board.id === id))
         const ids = baseline?.board_ids ?? (remembered == null ? [] : [remembered])
         const selected = editableBoards.filter((board) => ids.includes(board.id))
-        const loaded = await Promise.all(selected.map((board) => services.fetchBoard(board.id)))
+        const loaded = await Promise.all(
+          selected.map((board) => services.fetchBoard(board.id, undefined, adminAccess)),
+        )
         if (cancelled) return
+        // `boards` keeps every editable Board so an existing elevated
+        // membership still renders its name and remove control in Saved to;
+        // `boardOrder` only enumerates selectable Boards, which is what the
+        // destination picker offers.
         setBoards(editableBoards)
-        setBoardOrder(orderBoards(editableBoards, ids, recents))
+        setBoardOrder(orderBoards(selectableBoards, ids, recents))
         setDetails(Object.fromEntries(loaded.map((board) => [board.id, board])))
         setAssignments(
           loaded.map((board) => ({
@@ -431,7 +458,7 @@ export default function MarkerFormDialog({
     return () => {
       cancelled = true
     }
-  }, [services, userId, baseline])
+  }, [services, userId, baseline, adminAccess, boardIsElevated])
 
   const toggleBoard = (board: ApiBoardSummary) => {
     if (assignments.some((link) => link.board_id === board.id)) {
@@ -441,7 +468,7 @@ export default function MarkerFormDialog({
     setAssignments([...assignments, { board_id: board.id }])
     if (details[board.id]) return
     services
-      .fetchBoard(board.id)
+      .fetchBoard(board.id, undefined, adminAccess)
       .then((value) => setDetails((previous) => ({ ...previous, [value.id]: value })))
       .catch((err) => setError(api.userMessage(err, 'Unable to load this Board.')))
   }
@@ -505,7 +532,8 @@ export default function MarkerFormDialog({
     setError(null)
     try {
       let created: ApiMarker | undefined
-      if (deleting && baseline) await services.deleteMarker(baseline.id, baseline.version)
+      if (deleting && baseline)
+        await services.deleteMarker(baseline.id, baseline.version, adminAccess)
       else {
         const values = {
           title: title.trim(),
@@ -513,26 +541,33 @@ export default function MarkerFormDialog({
           favourite,
         }
         if (baseline)
-          await services.updateMarker(baseline.id, {
-            ...values,
-            // The picker replaces only Boards the caller can see and edit;
-            // an untouched picker is not a replacement, so omit the field
-            // unless it changed — otherwise a text edit would rewrite
-            // links to Boards invisible to the caller (#1983).
-            ...(assignmentsDirty ? { board_assignments: assignments } : {}),
-            version: baseline.version,
-          })
+          await services.updateMarker(
+            baseline.id,
+            {
+              ...values,
+              // The picker replaces only Boards the caller can see and edit;
+              // an untouched picker is not a replacement, so omit the field
+              // unless it changed — otherwise a text edit would rewrite
+              // links to Boards invisible to the caller (#1983).
+              ...(assignmentsDirty ? { board_assignments: assignments } : {}),
+              version: baseline.version,
+            },
+            adminAccess,
+          )
         else {
           const { x, y, zoom, rotation } = view
-          created = await services.createMarker({
-            x,
-            y,
-            zoom,
-            rotation,
-            ...values,
-            board_assignments: assignments,
-            image_id: imageId,
-          })
+          created = await services.createMarker(
+            {
+              x,
+              y,
+              zoom,
+              rotation,
+              ...values,
+              board_assignments: assignments,
+              image_id: imageId,
+            },
+            adminAccess,
+          )
         }
         if (userId != null && assignments.length)
           rememberBoards(userId, assignments.map((link) => link.board_id).reverse())

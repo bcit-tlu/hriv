@@ -38,6 +38,7 @@ import {
   COLLECTION_SCOPE_LABELS,
   COLLECTION_TYPE_LABELS,
   COLLECTIONS_AT_CAP_TOOLTIP,
+  collectionNeedsAdminAccess,
   collectionScopeKind,
   describeCollectionOwner,
   describeCollectionOwners,
@@ -317,6 +318,7 @@ function CollectionDetailHeader({
   categoryHidden,
   syncActionsRef,
   currentUser,
+  accessLevelsEnabled,
 }: {
   collection: Collection
   programs: Program[]
@@ -345,6 +347,8 @@ function CollectionDetailHeader({
   /** Ref for the slot beside the description that hosts the synchronized
    *  viewer's Restore/Save controls via portal (#1683). */
   syncActionsRef?: (el: HTMLElement | null) => void
+  /** `accessLevels` deployment flag — gates the admin view-all banner (#1985). */
+  accessLevelsEnabled?: boolean
 }) {
   const { mode } = useColorMode()
   const visColors = getVisibilityColors(mode)
@@ -402,6 +406,13 @@ function CollectionDetailHeader({
   const visibilityPillSuppressed = !accessCueRenders(cueProps)
   return (
     <>
+      {/* Admin view-all (#1985): an elevated row is Private to owners the
+          viewer isn't among — the banner marks why they can see it at all. */}
+      {accessLevelsEnabled === true && collectionNeedsAdminAccess(collection, currentUser) && (
+        <Alert severity="info" sx={{ mb: 1 }}>
+          This collection is Private — only its owners can see it.
+        </Alert>
+      )}
       {/* Top container mirrors the image view header (#1564): breadcrumb +
           image count + restriction chips on the left, actions on the right.
           Segments navigate to the Browse scope; the trailing item carries
@@ -761,6 +772,16 @@ export default function CollectionsPage({
   // Member-management dialog (#1566) — reorder/add/remove live here now that
   // the sequence viewer's inline reorder mode is gone.
   const [manageOpen, setManageOpen] = useState(false)
+  // Per-row admin opt-in (#1985): the flag must gate every elevation
+  // inference — with access levels off the server 404s `admin_access`, and
+  // a Private-not-owned row is then just a normally visible collection.
+  const collectionAccess = (
+    c: Pick<CollectionSummary, 'visibility' | 'owners'> | null | undefined,
+  ) =>
+    c != null &&
+    accessLevelsEnabled === true &&
+    currentUser?.role === 'admin' &&
+    collectionNeedsAdminAccess(c, currentUser)
   const [graphDialogOpen, setGraphDialogOpen] = useState(false)
   const editRequestRef = useRef(0)
   // Render-phase adjustment: close the graph dialog when the detail
@@ -921,7 +942,9 @@ export default function CollectionsPage({
   const pruneMissingSelection = async (err: unknown): Promise<unknown> => {
     if (!(err instanceof ApiError) || err.status !== 404) return err
     const ids = [...selectedRowsMap.keys()]
-    const probes = await Promise.allSettled(ids.map((id) => fetchCollection(id)))
+    const probes = await Promise.allSettled(
+      ids.map((id) => fetchCollection(id, filters.adminAccess)),
+    )
     const missing = new Set<number>()
     probes.forEach((probe, i) => {
       if (
@@ -978,7 +1001,7 @@ export default function CollectionsPage({
     fetchedGraph.current = mine
     let cancelled = false
     let settled = false
-    fetchCollectionsGraph(viewPrefs.order)
+    fetchCollectionsGraph(viewPrefs.order, undefined, filters.adminAccess)
       .then((payload) => {
         settled = true
         if (!cancelled) {
@@ -1000,11 +1023,19 @@ export default function CollectionsPage({
       // and leave the canvas empty forever.
       if (!settled && fetchedGraph.current === mine) fetchedGraph.current = null
     }
-  }, [listMode, viewPrefs.view, viewPrefs.order, collections, selectedCollectionId])
+  }, [
+    listMode,
+    viewPrefs.view,
+    viewPrefs.order,
+    collections,
+    selectedCollectionId,
+    filters.adminAccess,
+  ])
 
   const renewCoverThumb = useMemo(
-    () => (id: number) => fetchCollection(id).then((c) => ({ id: c.id, thumb: c.cover_thumb })),
-    [],
+    () => (id: number) =>
+      fetchCollection(id, filters.adminAccess).then((c) => ({ id: c.id, thumb: c.cover_thumb })),
+    [filters.adminAccess],
   )
 
   // List rows already carry the server-side filters (type / mine / owner) —
@@ -1327,6 +1358,7 @@ export default function CollectionsPage({
               onToggleHidden={toggleDetailHidden}
               categoryHidden={detailCategoryHidden}
               currentUser={currentUser}
+              accessLevelsEnabled={accessLevelsEnabled}
             />
           </Box>
           <SequenceCollectionViewer
@@ -1341,6 +1373,7 @@ export default function CollectionsPage({
             onImageRenewed={(image) => onCollectionImageRenewed(detail.id, image)}
             onError={onViewerError}
             memberInfoNames={memberInfoNames}
+            adminAccess={filters.adminAccess || collectionAccess(detail)}
             hidden={detail.hidden || detailCategoryHidden}
             canEditContent={canAnnotateImages ?? false}
             canvasDraftRef={canvasDraftRef}
@@ -1367,6 +1400,7 @@ export default function CollectionsPage({
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
               currentUser={currentUser}
+              accessLevelsEnabled={accessLevelsEnabled}
             />
           </Box>
           <SynchronizedCollectionViewer
@@ -1786,6 +1820,18 @@ export default function CollectionsPage({
               />
             </Box>
           </FilterPopoverButton>
+          {accessLevelsEnabled === true && currentUser?.role === 'admin' && (
+            <Chip
+              size="small"
+              sx={{ px: 0.5 }}
+              label="Include others' Private items"
+              title="Admin view-all — collections owned privately by others become visible"
+              variant={filters.adminAccess ? 'filled' : 'outlined'}
+              color={filters.adminAccess ? 'primary' : 'default'}
+              aria-pressed={filters.adminAccess}
+              onClick={() => onFiltersChange({ ...filters, adminAccess: !filters.adminAccess })}
+            />
+          )}
         </FilterBar>
 
         {error ? (
@@ -1847,6 +1893,7 @@ export default function CollectionsPage({
                         inheritedGroupIds={narrowGroupIds(catPath)}
                         categoryHidden={getCategoryHiddenStateFromPath(catPath).hidden}
                         currentUser={currentUser}
+                        adminAccess={filters.adminAccess || collectionAccess(c)}
                       />
                     </Box>
                   )
@@ -2075,6 +2122,7 @@ export default function CollectionsPage({
         }
         onImageRenewed={(image) => detail && onCollectionImageRenewed(detail.id, image)}
         onError={onViewerError}
+        adminAccess={detail != null && (filters.adminAccess || collectionAccess(detail))}
       />
 
       {/* Graph View dialog (#1630) — local perspective graph; its stack is
@@ -2084,6 +2132,7 @@ export default function CollectionsPage({
         collectionId={detail?.id ?? 0}
         collectionName={detail?.name ?? ''}
         categoryPaths={categoryPaths}
+        adminAccess={filters.adminAccess || (detail != null && collectionAccess(detail))}
         onClose={() => setGraphDialogOpen(false)}
         onOpenImage={onOpenImageById ?? (() => undefined)}
         onOpenCategory={openCategoryById}

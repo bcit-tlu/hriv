@@ -38,12 +38,16 @@ export function memberViewport(image: CollectionMember, legacy: Record<string, u
   return image.slot?.viewport_state ?? legacy[String(image.id)]
 }
 
-export async function renewSlotThumbnail(collectionId: number, image: CollectionMember) {
+export async function renewSlotThumbnail(
+  collectionId: number,
+  image: CollectionMember,
+  adminAccess = false,
+) {
   if (image.markerId != null) {
-    const fresh = await fetchMarker(image.markerId)
+    const fresh = await fetchMarker(image.markerId, undefined, adminAccess)
     return { id: image.id, thumb: fresh.thumb }
   }
-  const fresh = await fetchCollection(collectionId)
+  const fresh = await fetchCollection(collectionId, adminAccess)
   const member = fresh.images.find(
     (member) => image.slot != null && member.slot?.id === image.slot.id,
   )
