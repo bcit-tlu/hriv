@@ -53,6 +53,6 @@ Draft, Scheduled, Live, Expired — narrow any view by state. Authors and
 admins get Edit, Duplicate, and Delete on the card menu; **Seen by N of
 M** counts also show for instructors co-managing a targeted group.
 
-Everyone posts also show **Seen by N of M** to staff, instructors and
-admins. M is the number of active accounts across all roles; anonymous views
+Everyone posts also show **Seen by N of M** to instructors and admins.
+M is the number of active accounts across all roles; anonymous views
 of the login-screen banner do not count.
