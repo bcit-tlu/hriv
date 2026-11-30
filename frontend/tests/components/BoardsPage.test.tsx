@@ -721,7 +721,8 @@ describe('BoardsPage', () => {
       { ...BOARD_ITEMS[1], board_ids: [1] },
     ])
     await setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Public' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Scope' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Public' }))
     expect(
       screen.queryByRole('button', { name: 'Open Board: Shared discoveries' }),
     ).not.toBeInTheDocument()
@@ -1143,6 +1144,7 @@ describe('BoardsPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
       const dialog = await screen.findByRole('dialog', { name: 'All Boards' })
       fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
       fireEvent.click(within(dialog).getByRole('button', { name: `Open Board: ${readOnly.name}` }))
       expect(view.onSelectBoard).toHaveBeenCalledWith(readOnly.id)
     },
@@ -1163,6 +1165,7 @@ describe('BoardsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = await screen.findByRole('dialog', { name: 'All Boards' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
     expect(
       within(dialog).getByRole('button', { name: `Open Board: ${readOnly.name}` }),
     ).toBeVisible()
@@ -1205,6 +1208,7 @@ describe('BoardsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = screen.getByRole('dialog', { name: 'All Boards' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
     expect(
       within(dialog).queryByRole('button', { name: 'Open Board: Architecture inspiration' }),
     ).not.toBeInTheDocument()
@@ -1289,8 +1293,12 @@ describe('BoardsPage', () => {
       expect(within(all).getByText('Managed by program Design')).toBeVisible()
       expect(within(all).getByText('No owner')).toBeVisible()
       expect(within(all).getByText('Managed by Morgan, Alex')).toBeVisible()
-      // Chip filters sit under the title and narrow the grid in place.
-      fireEvent.click(within(all).getByRole('button', { name: 'Public & Shared' }))
+      // Facet popovers sit under the title and narrow the grid in place; a
+      // popover stays open after a pick, so re-clicking its option toggles off.
+      // userEvent (not fireEvent): the awaited clicks let ClickAwayListener
+      // activate, so opening one popover closes the other like a real browser.
+      await view.user.click(within(all).getByRole('button', { name: 'Public & Shared' }))
+      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
       expect(tiles()).toHaveLength(5)
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${privateBoard.name}` }),
@@ -1298,9 +1306,10 @@ describe('BoardsPage', () => {
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${BOARDS_FIXTURES[0].name}` }),
       ).not.toBeInTheDocument()
-      fireEvent.click(within(all).getByRole('button', { name: 'Public & Shared' }))
+      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
       expect(tiles()).toHaveLength(boards.length)
-      fireEvent.click(within(all).getByRole('button', { name: 'Instructor Boards' }))
+      await view.user.click(within(all).getByRole('button', { name: 'Instructor Boards' }))
+      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Instructor Boards' }))
       expect(tiles()).toHaveLength(5)
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${orphanBoard.name}` }),
@@ -1311,10 +1320,13 @@ describe('BoardsPage', () => {
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${privateBoard.name}` }),
       ).toBeInTheDocument()
-      fireEvent.click(within(all).getByRole('button', { name: 'Public & Shared' }))
+      await view.user.click(within(all).getByRole('button', { name: 'Public & Shared' }))
+      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
       expect(tiles()).toHaveLength(6)
-      fireEvent.click(within(all).getByRole('button', { name: 'Instructor Boards' }))
-      fireEvent.click(within(all).getByRole('button', { name: 'Public & Shared' }))
+      await view.user.click(within(all).getByRole('button', { name: 'Instructor Boards' }))
+      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Instructor Boards' }))
+      await view.user.click(within(all).getByRole('button', { name: 'Public & Shared' }))
+      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
       expect(tiles()).toHaveLength(boards.length)
       const privateTile = within(all).getByRole('button', {
         name: `Open Board: ${privateBoard.name}`,
@@ -1344,6 +1356,7 @@ describe('BoardsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = screen.getByRole('dialog', { name: 'All Boards' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
     expect(within(dialog).getByText('No matching Boards.')).toBeVisible()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(view.onSelectBoard).not.toHaveBeenCalled()
@@ -1369,7 +1382,8 @@ describe('BoardsPage', () => {
   })
   it('filters favourites on the server and toggles them with the Marker version', async () => {
     await setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Favourites' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Favourites only' }))
     await waitFor(() =>
       expect(api.fetchMarkers).toHaveBeenCalledWith(expect.objectContaining({ favourite: true })),
     )

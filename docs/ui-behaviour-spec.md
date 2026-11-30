@@ -471,9 +471,11 @@ returned by the API (UX only — the backend re-checks).
   appears in the list.
 - **Given** the create/edit dialog, **Then** access is one **Visible to**
   radio group — `AccessLevelField` (#1982, epic #1975 §10): **Private**
-  (only you / only owners), **Hidden** (admins, staff, and instructors only, not students),
+  (only you / only owners), **Hidden** (staff/instructors only, not students),
   **Restricted** (specific programs and groups) and **Public** (everyone).
-  Hidden maps to `hidden=true` over a non-private audience on save; any
+  Labels carry the `AccessCue` glyphs — lock for Private, eye-off for Hidden,
+  groups for Restricted, none for Public. Hidden maps to `hidden=true` over a
+  non-private audience on save; any
   other level clears `hidden`. The unified group replaces both the old
   visibility radio and the dialog title row's Hide/Show link.
 - **Given** a student or staff user in the dialog, **Then** the **Restricted**
@@ -893,7 +895,8 @@ collection description rather than a blocking band above the panes (#1683).
   disabled until a view has been saved (#1567); **When** clicked, **Then**
   every unlinked pane is re-linked (#1684), each pane re-applies its saved
   position and the link baselines re-arm.
-- **Given** each pane's **link** button at the top-right of its viewport
+- **Given** each pane's **link** button stacked under the image-details
+  trigger in the viewport's top-right OSD control
   (#1564 — a link icon when linked, link-off when unlinked), **Then**
   panes start linked; **When** a pane is
   unlinked, **Then** it pans/zooms/rotates independently — it neither leads
@@ -1139,7 +1142,7 @@ committed on Save) in the edit modals.
   pre-filed (`defaultCategoryId`).
 - **Add/EditCategoryDialog** (#1982) carry the same `AccessLevelField`
   "Visible to" ladder as the collection dialogs — minus **Private**, which
-  categories never offer: **Hidden — admins, staff, and instructors only, not students** maps to
+  categories never offer: **Hidden — staff/instructors only, not students** maps to
   `status='hidden'`, **Restricted — specific programs and groups** to the
   program/group picks, **Public — everyone** to neither. The ladder is
   curator-only (admin/instructor); Hidden rides `status` while the picks
@@ -1547,12 +1550,12 @@ selection MouseTracker ignores their presses.
 - All Boards is an outlined, right-aligned button in the title row for admins,
   instructors and staff; students never see it. Its large dialog lists every
   API-returned Board, including others' private and already-chipped Boards.
-  A horizontal row of filter chips sits directly beneath the dialog title, above
-  the content: Public & Shared keeps API-returned public,
+  A row of filter popover buttons sits directly beneath the dialog title, above
+  the content — one per facet: Public & Shared keeps API-returned public,
   program/group-restricted or co-owned/program-member Boards outside the chip
   row (other users' private Boards stay excluded for every role), and Instructor
   Boards keeps program-owned Boards or Boards owned by admin/instructor users.
-  Chips toggle independently and combine; no active chip restores the full
+  Facets toggle independently and combine; no active facet restores the full
   list, a filter that excludes everything reports “No matching Boards.”, and an
   empty list reports “No Boards available.”.
   Tiles carry title, shared access cue and Collections-style Managed by
@@ -1605,14 +1608,14 @@ selection MouseTracker ignores their presses.
   `hrivpref:table-column-order:markers:user:<id>`) and Actions stays a fixed
   trailing column.
   Program-owned Boards retain program-membership ownership semantics in the main row.
-- The Collections filter bar components provide title/description search and
-  owner/Mine popovers plus visible toggle chips for Private/Restricted/Public
-  scope (multi-select), Hidden (single-select Hidden only/Shown only, its
-  own `hidden` facet — #1982) and Favourites — styled like the Search dialog's chips,
-  outlined by default and filled/primary with `aria-pressed` when active — on
+- The Collections filter bar components provide popover facets for
+  title/description search (Title), Private/Restricted/Public scope
+  (multi-select), Hidden (single-select Hidden only/Shown only, its
+  own `hidden` facet — #1982), owner/Mine (Owner) and Favourite
+  (single-select Favourites only) — on
   both the Board row and overview collage. Scope uses any visible Board
-  membership; Favourite Boards are those holding a favourite Marker. Active chips
-  can be removed, and Clear filters resets all facets.
+  membership; Favourite Boards are those holding a favourite Marker. Active
+  facets show deletable summary chips, and Clear filters resets all facets.
 - Dragging editable overview Marker cards saves onto editable Board chips,
   preserving existing memberships. The dragged tile dims and gains a 3px solid
   primary outline; a valid target carries the shared Category/Image drop-zone

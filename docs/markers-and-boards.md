@@ -677,13 +677,14 @@ is local to the page mount and starts on Cards.
 **All Boards** opens a large dialog listing every Board
 returned by the backend for the signed-in user, including editable owned
 Boards already in the chip row. With `ACCESS_LEVELS_ENABLED`, default reads
-exclude others' Private Boards for every role. A horizontal row of filter
-chips sits directly beneath the dialog title: **Public & Shared** narrows to
+exclude others' Private Boards for every role. A row of filter popover
+buttons sits directly beneath the dialog title, one per facet:
+**Public & Shared** narrows to
 server-authorized Boards outside the chip row that are public, restricted by
 program/group, or shared with the current user through co-ownership or program
 ownership/membership (other users' private Boards stay excluded for every role),
 and **Instructor Boards** narrows to program-owned Boards or Boards owned by
-admin/instructor users. Chips toggle independently and combine; with none
+admin/instructor users. Facets toggle independently and combine; with none
 active the complete list shows, and a filter that excludes everything reports
 “No matching Boards.” while an empty list reports “No Boards available.”. The dialog renders clickable
 tiles with title, the shared access cue and the Collections-style **Managed by** owner

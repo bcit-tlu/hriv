@@ -5,6 +5,9 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
+import GroupsIcon from '@mui/icons-material/Groups'
+import LockIcon from '@mui/icons-material/Lock'
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import type { ReactNode } from 'react'
 import { ACCESS_LEVEL_LABELS, deriveAccessLevel, type AccessLevel } from '../accessLevel'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
@@ -17,6 +20,14 @@ const ITEM_NOUNS: Record<AccessLevelItem, string> = {
   collection: 'collection',
   board: 'Board',
   category: 'category',
+}
+
+// Same glyphs as AccessCue (lock / eye-off / groups); Public stays icon-less —
+// "no cue" is the unrestricted signal. currentColor inherits the disabled grey.
+const LEVEL_ICONS: Partial<Record<AccessLevel, ReactNode>> = {
+  private: <LockIcon sx={{ fontSize: 16 }} />,
+  hidden: <VisibilityOffIcon sx={{ fontSize: 16 }} />,
+  restricted: <GroupsIcon sx={{ fontSize: 16 }} />,
 }
 
 export interface AccessLevelFieldProps {
@@ -183,7 +194,7 @@ export default function AccessLevelField({
   ]
   const levelDescriptions: Record<AccessLevel, string> = {
     private: hasCoOwners ? 'only owners' : 'only you',
-    hidden: 'admins, staff, and instructors only, not students',
+    hidden: 'staff/instructors only, not students',
     restricted: 'specific programs and groups',
     public: 'everyone',
   }
@@ -245,16 +256,33 @@ export default function AccessLevelField({
               control={<Radio size="small" />}
               disabled={option.disabled}
               label={
-                <Box>
-                  <Typography variant="body2">
-                    <strong>{ACCESS_LEVEL_LABELS[option.level]}</strong> —{' '}
-                    {levelDescriptions[option.level]}
-                  </Typography>
-                  {option.reason && (
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      {option.reason}
+                // Fixed-width icon column keeps every option's text aligned
+                // whether or not its level carries a glyph.
+                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75 }}>
+                  <Box
+                    component="span"
+                    aria-hidden
+                    sx={{
+                      display: 'inline-flex',
+                      justifyContent: 'center',
+                      width: 18,
+                      flexShrink: 0,
+                      mt: '2px',
+                    }}
+                  >
+                    {LEVEL_ICONS[option.level]}
+                  </Box>
+                  <Box>
+                    <Typography variant="body2">
+                      <strong>{ACCESS_LEVEL_LABELS[option.level]}</strong> —{' '}
+                      {levelDescriptions[option.level]}
                     </Typography>
-                  )}
+                    {option.reason && (
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        {option.reason}
+                      </Typography>
+                    )}
+                  </Box>
                 </Box>
               }
               // Centered, not flex-start: the radio sits mid-label for the

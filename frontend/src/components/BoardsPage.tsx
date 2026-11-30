@@ -1892,30 +1892,20 @@ export default function BoardsPage({
               ariaLabel="Filter Boards and Markers by title"
             />
           </FilterPopoverButton>
-          <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-              Scope:
-            </Typography>
-            {(['private', 'restricted', 'public'] as const).map((value) => {
-              const active = scopes.includes(value)
-              return (
-                <Chip
-                  key={value}
-                  size="small"
-                  sx={{ px: 0.5 }}
-                  label={value[0].toUpperCase() + value.slice(1)}
-                  variant={active ? 'filled' : 'outlined'}
-                  color={active ? 'primary' : 'default'}
-                  aria-pressed={active}
-                  onClick={() =>
-                    setScopes((current) =>
-                      active ? current.filter((scope) => scope !== value) : [...current, value],
-                    )
-                  }
-                />
-              )
-            })}
-          </Box>
+          <FilterPopoverButton
+            label="Scope"
+            activeCount={scopes.length}
+            sx={{ color: 'text.primary' }}
+          >
+            <FilterOptionPanel
+              options={['private', 'restricted', 'public'].map((value) => ({
+                value,
+                label: value[0].toUpperCase() + value.slice(1),
+              }))}
+              selectedValues={scopes}
+              onChange={setScopes}
+            />
+          </FilterPopoverButton>
           {/* Hidden is its own filter (#1982) — a curatorial flag sent as
               the `hidden` query param, not part of the Scope list. */}
           <FilterPopoverButton
@@ -1953,15 +1943,18 @@ export default function BoardsPage({
               onChange={(values) => setOwner(values[0] ?? 'any')}
             />
           </FilterPopoverButton>
-          <Chip
-            size="small"
-            sx={{ px: 0.5 }}
-            label="Favourites"
-            variant={favourites ? 'filled' : 'outlined'}
-            color={favourites ? 'primary' : 'default'}
-            aria-pressed={favourites}
-            onClick={() => setFavourites(!favourites)}
-          />
+          <FilterPopoverButton
+            label="Favourite"
+            activeCount={favourites ? 1 : 0}
+            sx={{ color: 'text.primary' }}
+          >
+            <FilterOptionPanel
+              multiple={false}
+              options={[{ value: 'favourite', label: 'Favourites only' }]}
+              selectedValues={favourites ? ['favourite'] : []}
+              onChange={(values) => setFavourites(values.length > 0)}
+            />
+          </FilterPopoverButton>
           {adminViewAll && (
             <Chip
               size="small"
@@ -2133,16 +2126,15 @@ export default function BoardsPage({
                 setDiscoveryFilters((current) =>
                   active ? current.filter((value) => value !== filter) : [...current, filter],
                 )
+              const label = filter === 'shared' ? 'Public & Shared' : 'Instructor Boards'
               return (
-                <Chip
-                  key={filter}
-                  size="small"
-                  label={filter === 'shared' ? 'Public & Shared' : 'Instructor Boards'}
-                  variant={active ? 'filled' : 'outlined'}
-                  color={active ? 'primary' : 'default'}
-                  aria-pressed={active}
-                  onClick={toggle}
-                />
+                <FilterPopoverButton key={filter} label={label} activeCount={active ? 1 : 0}>
+                  <FilterOptionPanel
+                    options={[{ value: filter, label }]}
+                    selectedValues={active ? [filter] : []}
+                    onChange={toggle}
+                  />
+                </FilterPopoverButton>
               )
             })}
           </Box>
