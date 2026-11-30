@@ -474,7 +474,8 @@ returned by the API (UX only — the backend re-checks).
   (only you / only owners), **Hidden** (staff/instructors only, not students),
   **Restricted** (specific programs and groups) and **Public** (everyone).
   Labels carry the `AccessCue` glyphs — lock for Private, eye-off for Hidden,
-  groups for Restricted, none for Public. Hidden maps to `hidden=true` over a
+  groups for Restricted — trailing the bolded level word; none for Public.
+  Hidden maps to `hidden=true` over a
   non-private audience on save; any
   other level clears `hidden`. The unified group replaces both the old
   visibility radio and the dialog title row's Hide/Show link.

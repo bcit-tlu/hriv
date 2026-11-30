@@ -256,33 +256,29 @@ export default function AccessLevelField({
               control={<Radio size="small" />}
               disabled={option.disabled}
               label={
-                // Fixed-width icon column keeps every option's text aligned
-                // whether or not its level carries a glyph.
-                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75 }}>
-                  <Box
-                    component="span"
-                    aria-hidden
-                    sx={{
-                      display: 'inline-flex',
-                      justifyContent: 'center',
-                      width: 18,
-                      flexShrink: 0,
-                      mt: '2px',
-                    }}
-                  >
-                    {LEVEL_ICONS[option.level]}
-                  </Box>
-                  <Box>
-                    <Typography variant="body2">
-                      <strong>{ACCESS_LEVEL_LABELS[option.level]}</strong> —{' '}
-                      {levelDescriptions[option.level]}
+                <Box>
+                  <Typography variant="body2">
+                    <strong>{ACCESS_LEVEL_LABELS[option.level]}</strong>
+                    {LEVEL_ICONS[option.level] && (
+                      <Box
+                        component="span"
+                        aria-hidden
+                        sx={{
+                          display: 'inline-flex',
+                          ml: 0.5,
+                          verticalAlign: '-2px',
+                        }}
+                      >
+                        {LEVEL_ICONS[option.level]}
+                      </Box>
+                    )}{' '}
+                    — {levelDescriptions[option.level]}
+                  </Typography>
+                  {option.reason && (
+                    <Typography variant="caption" color="text.secondary" display="block">
+                      {option.reason}
                     </Typography>
-                    {option.reason && (
-                      <Typography variant="caption" color="text.secondary" display="block">
-                        {option.reason}
-                      </Typography>
-                    )}
-                  </Box>
+                  )}
                 </Box>
               }
               // Centered, not flex-start: the radio sits mid-label for the

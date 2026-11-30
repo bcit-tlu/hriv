@@ -2228,7 +2228,7 @@ export default function BoardsPage({
               <Typography color="text.secondary">
                 {filtered
                   ? 'No matching Markers.'
-                  : 'No Markers yet. Save a view from an image to start your collection.'}
+                  : 'No Markers yet. Markers save specific points of interest on images. Add a marker from an image to start your collection.'}
               </Typography>
             )}
           </>
@@ -2391,7 +2391,8 @@ export default function BoardsPage({
                 </Box>
                 {!board.markers.length && (
                   <Typography color="text.secondary">
-                    No Markers yet. Save a view from an image.
+                    No Markers yet. Markers save specific points of interest on images. Add a marker
+                    from an image.
                   </Typography>
                 )}
               </>
