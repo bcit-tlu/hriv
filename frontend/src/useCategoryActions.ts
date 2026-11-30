@@ -202,6 +202,7 @@ export function useCategoryActions({
       parentId: number | null,
       programIds?: number[],
       groupIds?: number[],
+      status?: CategoryStatusUpdate,
     ): Promise<number | void> => {
       const body: Parameters<typeof apiCreateCategory>[0] = {
         label,
@@ -209,6 +210,7 @@ export function useCategoryActions({
       }
       if (programIds !== undefined) body.program_ids = programIds
       if (groupIds !== undefined) body.group_ids = groupIds
+      if (status !== undefined) body.status = status
       const created = await apiCreateCategory(body)
       emitEvent({
         event: 'category.created',
@@ -606,7 +608,11 @@ export function useCategoryActions({
    * revisions server-side, so the coordinator's cached revisions are stale.
    */
   const doMoveCollection = useCallback(
-    async (collection: CollectionSummary, newCategoryId: number | null) => {
+    async (
+      collection: CollectionSummary,
+      newCategoryId: number | null,
+      options?: { snackbar?: boolean },
+    ) => {
       if (!moveCollectionApi) return
       const prevCategoryId = collection.categoryId ?? null
       if (prevCategoryId === newCategoryId) {
@@ -625,29 +631,38 @@ export function useCategoryActions({
         setMoveCollectionOpen(false)
         setMovingCollection(null)
         await loadCategories()
-        setMoveSnack({
-          message:
-            newCategoryId === null
-              ? `Removed “${collection.name}” from Browse`
-              : `Moved “${collection.name}” to “${targetName ?? 'category'}”`,
-          onView:
-            newCategoryId === null
-              ? () => openCollection(collection.id)
-              : () => navigateToCategory(newCategoryId),
-          onUndo: async () => {
-            try {
-              setMoveSnack(null)
-              // Undo targets the pre-move scope with the version the move
-              // response returned — the API bumps it on every write.
-              await moveCollectionApi(collection.id, prevCategoryId, updated.version)
-              if (prevCategoryId != null) tileOrderingCoordinator.invalidateRevision(prevCategoryId)
-              if (newCategoryId != null) tileOrderingCoordinator.invalidateRevision(newCategoryId)
-              await loadCategories()
-            } catch (undoErr) {
-              setErrorSnack(userMessage(undoErr, 'Failed to undo move.'))
-            }
-          },
-        })
+        // `snackbar: false` silences the confirmation entirely — the
+        // combined Private+unfile save suppresses it because its category-
+        // only Undo cannot refile a Private collection (422
+        // private_collection_filed), and the save flow reports completion
+        // itself (#1982 review).
+        if (options?.snackbar !== false) {
+          setMoveSnack({
+            message:
+              newCategoryId === null
+                ? `Removed “${collection.name}” from Browse`
+                : `Moved “${collection.name}” to “${targetName ?? 'category'}”`,
+            onView:
+              newCategoryId === null
+                ? () => openCollection(collection.id)
+                : () => navigateToCategory(newCategoryId),
+            onUndo: async () => {
+              try {
+                setMoveSnack(null)
+                // Undo targets the pre-move scope with the version the move
+                // response returned — the API bumps it on every write.
+                await moveCollectionApi(collection.id, prevCategoryId, updated.version)
+                if (prevCategoryId != null)
+                  tileOrderingCoordinator.invalidateRevision(prevCategoryId)
+                if (newCategoryId != null) tileOrderingCoordinator.invalidateRevision(newCategoryId)
+                await loadCategories()
+              } catch (undoErr) {
+                setErrorSnack(userMessage(undoErr, 'Failed to undo move.'))
+              }
+            },
+          })
+        }
+        return updated
       } catch (err) {
         console.error('Failed to move collection', err)
         // A 409 carries the authoritative record — refresh the open dialog's
@@ -658,12 +673,12 @@ export function useCategoryActions({
         setErrorSnack(userMessage(err, 'Failed to move collection.'))
         // Edit-dialog filing chains on this (#1567): return the failure as
         // an Error so the caller can rethrow it — the editor stays open with
-        // the real message instead of closing on a partial save. `true |
-        // Error | undefined` keeps the result unambiguous for callers that
-        // ignore it (move dialog, drag handlers).
+        // the real message instead of closing on a partial save. `Collection
+        // | Error | undefined` keeps the result unambiguous for callers that
+        // ignore it (move dialog, drag handlers) while letting the edit
+        // dialog chain the moved record's fresh version (#1982).
         return err instanceof Error ? err : new Error('Failed to move collection.')
       }
-      return true
     },
     [
       categories,

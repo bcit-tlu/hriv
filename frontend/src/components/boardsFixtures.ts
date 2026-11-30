@@ -97,6 +97,7 @@ export const BOARDS_FIXTURES: ApiBoard[] = [
       can_change_scope: false,
       can_delete: false,
       can_transfer: false,
+      can_hide: false,
     },
 
     markers: [

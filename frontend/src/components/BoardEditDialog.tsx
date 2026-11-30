@@ -4,22 +4,20 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
-  FormControlLabel,
-  Radio,
-  RadioGroup,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
 import { ApiError, createBoard, deleteBoard, fetchBoard, updateBoard, userMessage } from '../api'
 import { AuthContext } from '../authContextValue'
+import type { AccessLevel } from '../accessLevel'
 import { getAttachableProgramIds } from '../programAttach'
+import AccessLevelField from './AccessLevelField'
 import type { ApiBoardSummary, BoardVisibility, Group, Program } from '../types'
 
 export interface BoardEditDialogProps {
@@ -29,6 +27,9 @@ export interface BoardEditDialogProps {
   onClose: () => void
   onSaved: (board: ApiBoardSummary) => void
   onDeleted?: () => void
+  /** Admin view-all opt-in (#1985) — rides the edit/delete/reload calls so
+   *  an open elevated Board stays writable. */
+  adminAccess?: boolean
 }
 
 export interface BoardFieldsProps {
@@ -38,6 +39,10 @@ export interface BoardFieldsProps {
   onDescriptionChange: (value: string) => void
   visibility: BoardVisibility
   onVisibilityChange: (value: BoardVisibility) => void
+  /** Curatorial flag — Hidden is its own level on the AccessLevelField
+   *  ladder but stays stored as `hidden` (epic #1975 §11, #1982). */
+  hidden: boolean
+  onHiddenChange: (value: boolean) => void
   programIds: number[]
   onProgramIdsChange: (value: number[]) => void
   groupIds: number[]
@@ -49,8 +54,9 @@ export interface BoardFieldsProps {
 }
 
 /** The editable Board fields shared by BoardEditDialog and MarkerFormDialog's
- *  slide-in Add Board pane: name, description and, when scope changes are
- *  allowed, visibility plus restricted Program/Group chips. */
+ *  slide-in Add Board pane: name, description and the unified "Visible to"
+ *  control — scope changes need `can_change_scope`, the Hidden level rides
+ *  `can_hide` alone (the curatorial carve-out, #1981). */
 export function BoardFields({
   name,
   onNameChange,
@@ -58,6 +64,8 @@ export function BoardFields({
   onDescriptionChange,
   visibility,
   onVisibilityChange,
+  hidden,
+  onHiddenChange,
   programIds,
   onProgramIdsChange,
   groupIds,
@@ -68,13 +76,27 @@ export function BoardFields({
   disabled = false,
 }: BoardFieldsProps) {
   const user = useContext(AuthContext)?.currentUser ?? null
+  const isCurator = user?.role === 'instructor' || user?.role === 'admin'
   const canChangeScope = baseline == null || baseline.permissions.can_change_scope
-  const canRestrict = user?.role === 'instructor' || user?.role === 'admin'
   const attachable = getAttachableProgramIds(user)
   const nameRef = useRef<HTMLInputElement>(null)
   useInitialFocus(nameRef, !disabled)
   const toggle = (ids: number[], id: number) =>
     ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]
+  // Level → stored fields (epic §11): a hidden Board stores its audience
+  // alongside the flag — a Private row is never hidden, so it upgrades to
+  // Public under the flag; every other level clears it.
+  const applyLevel = (next: AccessLevel) => {
+    if (next === 'hidden') {
+      onHiddenChange(true)
+      if (visibility === 'private') onVisibilityChange('public')
+      return
+    }
+    onHiddenChange(false)
+    if (next === 'private' || next === 'restricted' || next === 'public') {
+      onVisibilityChange(next)
+    }
+  }
   return (
     <>
       <TextField
@@ -93,95 +115,27 @@ export function BoardFields({
         onChange={(e) => onDescriptionChange(e.target.value)}
         disabled={disabled}
       />
-      {canChangeScope && (
-        <Box>
-          <Typography variant="subtitle2" component="p" gutterBottom>
-            Visible to
-          </Typography>
-          <RadioGroup
-            aria-label="Visibility"
-            value={visibility}
-            onChange={(e) => {
-              const value = e.target.value
-              if (value === 'private' || value === 'public' || value === 'restricted')
-                onVisibilityChange(value)
-            }}
-          >
-            <FormControlLabel
-              value="private"
-              control={<Radio size="small" />}
-              label="Private — only you"
-              disabled={disabled}
-            />
-            <FormControlLabel
-              value="public"
-              control={<Radio size="small" />}
-              label="Public — everyone who can sign in"
-              disabled={disabled}
-            />
-            {(canRestrict || visibility === 'restricted') && (
-              <FormControlLabel
-                value="restricted"
-                control={<Radio size="small" />}
-                label="Restricted — specific programs and/or groups"
-                disabled={disabled}
-              />
-            )}
-          </RadioGroup>
-        </Box>
-      )}
-      {visibility === 'restricted' && canChangeScope && canRestrict && (
-        <>
-          <Typography variant="subtitle2" component="p">
-            Programs
-          </Typography>
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            {programs
-              .filter(
-                (p) =>
-                  attachable == null ||
-                  attachable.includes(p.id) ||
-                  baseline?.program_ids.includes(p.id),
-              )
-              .map((p) => (
-                <Chip
-                  key={p.id}
-                  label={p.name}
-                  variant={programIds.includes(p.id) ? 'filled' : 'outlined'}
-                  color={programIds.includes(p.id) ? 'primary' : 'default'}
-                  onClick={() => onProgramIdsChange(toggle(programIds, p.id))}
-                  disabled={disabled}
-                />
-              ))}
-          </Box>
-          <Typography variant="subtitle2" component="p">
-            Groups
-          </Typography>
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            {groups
-              .filter(
-                (g) =>
-                  user?.role === 'admin' ||
-                  g.instructorIds.includes(user?.id ?? -1) ||
-                  baseline?.group_ids.includes(g.id),
-              )
-              .map((g) => (
-                <Chip
-                  key={g.id}
-                  label={g.name}
-                  variant={groupIds.includes(g.id) ? 'filled' : 'outlined'}
-                  color={groupIds.includes(g.id) ? 'secondary' : 'default'}
-                  onClick={() => onGroupIdsChange(toggle(groupIds, g.id))}
-                  disabled={disabled}
-                />
-              ))}
-          </Box>
-          <Typography variant="caption">
-            At least one Program or Group is required. Instructors may add only their own Programs
-            and managed Groups; existing attachments may be removed.
-          </Typography>
-        </>
-      )}
+      <AccessLevelField
+        item="board"
+        audience={visibility}
+        hidden={hidden}
+        onLevelChange={applyLevel}
+        role={user?.role}
+        userId={user?.id}
+        canChangeScope={canChangeScope}
+        canHide={baseline == null ? isCurator : baseline.permissions.can_hide}
+        hasCoOwners={(baseline?.owners.length ?? 0) > 1}
+        disabled={disabled}
+        programs={programs}
+        groups={groups}
+        selectedProgramIds={new Set(programIds)}
+        selectedGroupIds={new Set(groupIds)}
+        onProgramToggle={(id) => onProgramIdsChange(toggle(programIds, id))}
+        onGroupToggle={(id) => onGroupIdsChange(toggle(groupIds, id))}
+        attachableProgramIds={attachable}
+        currentProgramIds={baseline?.program_ids ?? []}
+        currentGroupIds={baseline?.group_ids ?? []}
+      />
     </>
   )
 }
@@ -193,27 +147,33 @@ export default function BoardEditDialog({
   onClose,
   onSaved,
   onDeleted,
+  adminAccess = false,
 }: BoardEditDialogProps) {
   const [baseline, setBaseline] = useState(board)
   const [name, setName] = useState(board?.name ?? '')
   const [description, setDescription] = useState(board?.description ?? '')
   const [visibility, setVisibility] = useState<BoardVisibility>(board?.visibility ?? 'private')
+  const [hidden, setHidden] = useState(board?.hidden ?? false)
   const [programIds, setProgramIds] = useState<number[]>(board?.program_ids ?? [])
   const [groupIds, setGroupIds] = useState<number[]>(board?.group_ids ?? [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [conflict, setConflict] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const user = useContext(AuthContext)?.currentUser ?? null
+  const isCurator = user?.role === 'instructor' || user?.role === 'admin'
   const canChangeScope = baseline == null || baseline.permissions.can_change_scope
+  const canHide = baseline == null ? isCurator : baseline.permissions.can_hide
   const reload = async () => {
     if (!baseline) return
     setBusy(true)
     try {
-      const fresh = await fetchBoard(baseline.id)
+      const fresh = await fetchBoard(baseline.id, undefined, adminAccess)
       setBaseline(fresh)
       setName(fresh.name)
       setDescription(fresh.description ?? '')
       setVisibility(fresh.visibility)
+      setHidden(fresh.hidden)
       setProgramIds(fresh.program_ids)
       setGroupIds(fresh.group_ids)
       setConflict(false)
@@ -236,9 +196,18 @@ export default function BoardEditDialog({
             group_ids: visibility === 'restricted' ? groupIds : [],
           }
         : {}
-      const values = { name: name.trim(), description: description.trim() || null, ...scope }
+      // `hidden` rides its own authority (can_hide) and is only sent when it
+      // actually changes — the backend 403s on the key for callers without
+      // hide authority, even a no-op (epic #1975 §11).
+      const hide = canHide && hidden !== (baseline?.hidden ?? false) ? { hidden } : {}
+      const values = {
+        name: name.trim(),
+        description: description.trim() || null,
+        ...scope,
+        ...hide,
+      }
       const saved = baseline
-        ? await updateBoard(baseline.id, { ...values, version: baseline.version })
+        ? await updateBoard(baseline.id, { ...values, version: baseline.version }, adminAccess)
         : await createBoard(values)
       onSaved(saved)
       onClose()
@@ -262,7 +231,7 @@ export default function BoardEditDialog({
     setBusy(true)
     setError(null)
     try {
-      await deleteBoard(baseline.id, baseline.version)
+      await deleteBoard(baseline.id, baseline.version, adminAccess)
       onDeleted()
       onClose()
     } catch (err) {
@@ -328,6 +297,8 @@ export default function BoardEditDialog({
             onDescriptionChange={setDescription}
             visibility={visibility}
             onVisibilityChange={setVisibility}
+            hidden={hidden}
+            onHiddenChange={setHidden}
             programIds={programIds}
             onProgramIdsChange={setProgramIds}
             groupIds={groupIds}

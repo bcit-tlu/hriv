@@ -111,10 +111,11 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByText('New Collection')).toBeInTheDocument()
       expect(screen.getByRole('radio', { name: /Sequence/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /Synchronized/ })).not.toBeChecked()
-      // A curator's create defaults to Public (#1981); Private is the
-      // flag-gated choice, disabled while accessLevels is off.
-      expect(screen.getByRole('radio', { name: /^Public/ })).toBeChecked()
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+      // A curator's create defaults to Hidden on the "Visible to" ladder
+      // (#1982); Private is the flag-gated choice, not offered at all to a
+      // curator while accessLevels is off.
+      expect(screen.getByRole('radio', { name: /^Hidden/ })).toBeChecked()
+      expect(screen.queryByRole('radio', { name: /^Private/ })).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
     })
 
@@ -129,7 +130,7 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
     })
 
-    it('keeps a Private create unfiled — no picker, null categoryId (#1981)', async () => {
+    it('keeps a Private create unfiled — picker disabled, null categoryId (#1981)', async () => {
       const user = userEvent.setup()
       const { onSave } = renderDialog({
         accessLevelsEnabled: true,
@@ -140,7 +141,10 @@ describe('CollectionEditDialog', () => {
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       await user.click(screen.getByRole('option', { name: /^Histology/ }))
       await user.click(screen.getByRole('radio', { name: /^Private/ }))
-      expect(screen.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      )
       await user.type(screen.getByLabelText('Collection name'), 'Mine only')
       await user.click(screen.getByRole('button', { name: 'Create' }))
       await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
@@ -322,6 +326,29 @@ describe('CollectionEditDialog', () => {
       expect(onViewCollection).toHaveBeenCalledOnce()
     })
 
+    it('blocks save on an over-255 name with inline feedback', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn()
+      renderDialog({ onSave, collection: makeCollection({ name: 'Original' }) })
+      const nameField = screen.getByLabelText('Collection name')
+      await user.click(nameField)
+      await user.paste('x'.repeat(256))
+      expect(nameField).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByText('Name must be 255 characters or fewer')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      expect(onSave).not.toHaveBeenCalled()
+    })
+
+    it('accepts a 255-code-point name containing a supplementary character', async () => {
+      const user = userEvent.setup()
+      renderDialog({ collection: makeCollection({ name: 'Original' }) })
+      const nameField = screen.getByLabelText('Collection name')
+      await user.clear(nameField)
+      // 254 ASCII + one emoji = 255 code points (256 UTF-16 units).
+      await user.paste('x'.repeat(254) + '📚')
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    })
+
     it('disables View Collection actions while a save is pending', async () => {
       const user = userEvent.setup()
       let resolveSave: (() => void) | undefined
@@ -393,7 +420,7 @@ describe('CollectionEditDialog', () => {
         makeCategory({ id: 20, label: 'Epithelium', parentId: 10 }),
       ]
       const { onSave } = renderDialog({
-        collection: makeCollection({ name: 'Lab 2', categoryId: 10 }),
+        collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'public' }),
         categories,
       })
       const picker = screen.getByRole('combobox', { name: 'Category' })
@@ -408,23 +435,53 @@ describe('CollectionEditDialog', () => {
       expect(onSave.mock.calls[0][0]).toMatchObject({ categoryId: 20 })
     })
 
-    it('warns when a private collection is filed and hides it when unfiled', async () => {
+    it('disables Private on a filed collection and frees it when unfiled (#1982)', async () => {
       const user = userEvent.setup()
+      // Private is only offered to a curator while the flag is on (#1981) —
+      // off, the option isn't rendered for a filed Public collection at all.
       renderDialog({
-        collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'private' }),
+        accessLevelsEnabled: true,
+        collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'public' }),
         categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
 
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'This collection is private. Students will not be able to see the images in this collection.',
-      )
+      // A filed collection cannot be Private — the option stays visible but
+      // disabled, with the reason as its caption (epic #1975 §5).
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+      expect(
+        screen.getByText(
+          'This collection is filed in a category — remove it from the category to make it Private.',
+        ),
+      ).toBeInTheDocument()
 
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       const unfiledOption = await screen.findByRole('option', {
         name: /None. Access in Collections./,
       })
       await user.click(unfiledOption)
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
+    })
+
+    it('disables the category picker while the level is Private (#1982)', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'private' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+
+      // A filed Private is a legacy state: the picker locks until the level
+      // moves off Private — pick Public, then the category can be removed.
+      // (MUI Select marks a disabled combobox via aria-disabled, not the
+      // disabled attribute.)
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      )
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      expect(screen.getByRole('combobox', { name: 'Category' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      )
     })
 
     it('does not warn when a public collection is filed', () => {
@@ -471,7 +528,7 @@ describe('CollectionEditDialog', () => {
       expect(screen.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
     })
 
-    it('toggles local hidden state via the title link — committed on Save (#1566)', async () => {
+    it('hides via the Hidden level — committed on Save (#1982)', async () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockResolvedValue(undefined)
       renderDialog({
@@ -481,16 +538,15 @@ describe('CollectionEditDialog', () => {
           permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: true },
         }),
       })
-      await user.click(screen.getByRole('button', { name: 'Visibility: Hide collection' }))
-      expect(
-        screen.getByRole('button', { name: 'Visibility: Show collection' }),
-      ).toBeInTheDocument()
+      await user.click(screen.getByRole('radio', { name: /^Hidden/ }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(onSave).toHaveBeenCalled())
-      expect(onSave.mock.calls[0][0]).toMatchObject({ hidden: true })
+      // Hidden never pairs with Private — the fixture's private audience
+      // flips to Public on the way in (epic #1975 §11).
+      expect(onSave.mock.calls[0][0]).toMatchObject({ hidden: true, visibility: 'public' })
     })
 
-    it('disables the hide link when the filing category is hidden (#1566)', () => {
+    it('disables the Hidden level when the filing category is hidden (#1566/#1982)', () => {
       renderDialog({
         collection: makeCollection({
           name: 'Mine',
@@ -499,33 +555,34 @@ describe('CollectionEditDialog', () => {
         }),
         categories: [makeCategory({ id: 10, label: 'Hidden cat', status: 'hidden' })],
       })
-      const btn = screen.getByRole('button', { name: /hidden by category/i })
-      expect(btn).toBeDisabled()
+      expect(screen.getByRole('radio', { name: /^Hidden/ })).toBeDisabled()
+      expect(screen.getByText('Already hidden by its category.')).toBeInTheDocument()
     })
 
-    it('shows no hide link in create mode or without canHide', () => {
-      renderDialog()
-      expect(
-        screen.queryByRole('button', { name: /visibility: hide collection/i }),
-      ).not.toBeInTheDocument()
+    it('offers no Hidden level in create mode for a student or without canHide', () => {
+      // A student's create has no hide authority — the level isn't offered.
+      renderDialog({}, makeAuth('student'))
+      expect(screen.queryByRole('radio', { name: /^Hidden/ })).not.toBeInTheDocument()
+      // On edit, without canHide the option only renders when the collection
+      // is already hidden — this one is private, so it stays off the ladder.
       renderDialog({
         collection: makeCollection({
           permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: false },
         }),
       })
-      expect(
-        screen.queryByRole('button', { name: /visibility: hide collection/i }),
-      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('radio', { name: /^Hidden/ })).not.toBeInTheDocument()
     })
 
     it('opens in filing mode for curators who cannot edit metadata (#1567)', () => {
       // canEdit is owner-scoped but filing is curatorial: an instructor on a
-      // colleague's collection gets the picker + hide link, not the fields.
+      // colleague's collection gets the picker + the Hidden level, not the
+      // fields. The fixture is public so the picker stays enabled (#1982).
       renderDialog(
         {
           collection: makeCollection({
             name: 'Colleague set',
             categoryId: 10,
+            visibility: 'public',
             permissions: {
               canEdit: false,
               canDelete: false,
@@ -542,10 +599,10 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByLabelText('Collection name')).toBeDisabled()
       expect(screen.getByLabelText('Description')).toBeDisabled()
       expect(screen.getByRole('combobox', { name: 'Category' })).toBeEnabled()
-      // Hide is curatorial too — the link survives filing mode.
-      expect(
-        screen.getByRole('button', { name: 'Visibility: Hide collection' }),
-      ).toBeInTheDocument()
+      // Hide is curatorial too — the Hidden level stays clickable even though
+      // the audience options are disabled without scope authority (#1982).
+      expect(screen.getByRole('radio', { name: /^Hidden/ })).toBeEnabled()
+      expect(screen.getByRole('radio', { name: /^Public/ })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     })
   })

@@ -38,6 +38,7 @@ import {
   COLLECTION_SCOPE_LABELS,
   COLLECTION_TYPE_LABELS,
   COLLECTIONS_AT_CAP_TOOLTIP,
+  collectionNeedsAdminAccess,
   collectionScopeKind,
   describeCollectionOwner,
   describeCollectionOwners,
@@ -69,6 +70,7 @@ import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
+import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { buildCategoryPaths } from './CategoryBreadcrumb'
 import { narrowGroupIds, narrowProgramIds } from '../categoryUtils'
 import { getCategoryHiddenStateFromPath } from '../treeUtils'
@@ -220,11 +222,14 @@ export interface CollectionsPageProps {
   /**
    * Category filing saved straight from the Edit dialog's picker (#1566) —
    * routes through the shared move path (POST …/move + snackbar + undo).
+   * Resolves to the moved record so a save can chain its fresh version;
+   * `Error` means the move failed and the save must not close cleanly.
    */
   onMoveCollectionToCategory?: (
     collection: CollectionSummary,
     categoryId: number | null,
-  ) => Promise<unknown>
+    options?: { snackbar?: boolean },
+  ) => Promise<Collection | Error | undefined>
   /**
    * Manage dialog "+" affordance (#1566): opens the global search modal so
    * picked images land in this collection through the standard add flow.
@@ -313,6 +318,7 @@ function CollectionDetailHeader({
   categoryHidden,
   syncActionsRef,
   currentUser,
+  accessLevelsEnabled,
 }: {
   collection: Collection
   programs: Program[]
@@ -341,6 +347,8 @@ function CollectionDetailHeader({
   /** Ref for the slot beside the description that hosts the synchronized
    *  viewer's Restore/Save controls via portal (#1683). */
   syncActionsRef?: (el: HTMLElement | null) => void
+  /** `accessLevels` deployment flag — gates the admin view-all banner (#1985). */
+  accessLevelsEnabled?: boolean
 }) {
   const { mode } = useColorMode()
   const visColors = getVisibilityColors(mode)
@@ -390,6 +398,7 @@ function CollectionDetailHeader({
   const cueProps = {
     visibility: collection.visibility,
     hidden: collection.hidden,
+    accessLevel: collection.accessLevel,
     hasScopeChips,
     viewer: currentUser,
     owned: ownedByViewer,
@@ -397,6 +406,13 @@ function CollectionDetailHeader({
   const visibilityPillSuppressed = !accessCueRenders(cueProps)
   return (
     <>
+      {/* Admin view-all (#1985): an elevated row is Private to owners the
+          viewer isn't among — the banner marks why they can see it at all. */}
+      {accessLevelsEnabled === true && collectionNeedsAdminAccess(collection, currentUser) && (
+        <Alert severity="info" sx={{ mb: 1 }}>
+          This collection is Private — only its owners can see it.
+        </Alert>
+      )}
       {/* Top container mirrors the image view header (#1564): breadcrumb +
           image count + restriction chips on the left, actions on the right.
           Segments navigate to the Browse scope; the trailing item carries
@@ -756,6 +772,16 @@ export default function CollectionsPage({
   // Member-management dialog (#1566) — reorder/add/remove live here now that
   // the sequence viewer's inline reorder mode is gone.
   const [manageOpen, setManageOpen] = useState(false)
+  // Per-row admin opt-in (#1985): the flag must gate every elevation
+  // inference — with access levels off the server 404s `admin_access`, and
+  // a Private-not-owned row is then just a normally visible collection.
+  const collectionAccess = (
+    c: Pick<CollectionSummary, 'visibility' | 'owners'> | null | undefined,
+  ) =>
+    c != null &&
+    accessLevelsEnabled === true &&
+    currentUser?.role === 'admin' &&
+    collectionNeedsAdminAccess(c, currentUser)
   const [graphDialogOpen, setGraphDialogOpen] = useState(false)
   const editRequestRef = useRef(0)
   // Render-phase adjustment: close the graph dialog when the detail
@@ -801,12 +827,26 @@ export default function CollectionsPage({
     [detailCategoryPath],
   )
 
-  const handleToggleHidden = () => {
-    if (!detail || togglingHidden) return
+  const [showConfirm, setShowConfirm] = useState<CollectionSummary | null>(null)
+  const applyToggleHidden = (target: CollectionSummary): Promise<unknown> => {
+    if (togglingHidden) return Promise.resolve()
     setTogglingHidden(true)
-    void onToggleHidden(detail)
+    return onToggleHidden(target)
       .catch((err: unknown) => onViewerError(userMessage(err, 'Failed to update the collection.')))
       .finally(() => setTogglingHidden(false))
+  }
+  // Hide stays one-click; Show names the audience it restores before it
+  // commits (epic #1975 §4, #1982) — from the detail header and the
+  // table's visibility toggle alike.
+  const handleToggleHidden = (target: CollectionSummary): Promise<unknown> => {
+    if (target.hidden) {
+      setShowConfirm(target)
+      return Promise.resolve()
+    }
+    return applyToggleHidden(target)
+  }
+  const toggleDetailHidden = () => {
+    if (detail) void handleToggleHidden(detail)
   }
 
   const isAdmin = currentUser?.role === 'admin'
@@ -902,7 +942,9 @@ export default function CollectionsPage({
   const pruneMissingSelection = async (err: unknown): Promise<unknown> => {
     if (!(err instanceof ApiError) || err.status !== 404) return err
     const ids = [...selectedRowsMap.keys()]
-    const probes = await Promise.allSettled(ids.map((id) => fetchCollection(id)))
+    const probes = await Promise.allSettled(
+      ids.map((id) => fetchCollection(id, filters.adminAccess)),
+    )
     const missing = new Set<number>()
     probes.forEach((probe, i) => {
       if (
@@ -959,7 +1001,7 @@ export default function CollectionsPage({
     fetchedGraph.current = mine
     let cancelled = false
     let settled = false
-    fetchCollectionsGraph(viewPrefs.order)
+    fetchCollectionsGraph(viewPrefs.order, undefined, filters.adminAccess)
       .then((payload) => {
         settled = true
         if (!cancelled) {
@@ -981,11 +1023,19 @@ export default function CollectionsPage({
       // and leave the canvas empty forever.
       if (!settled && fetchedGraph.current === mine) fetchedGraph.current = null
     }
-  }, [listMode, viewPrefs.view, viewPrefs.order, collections, selectedCollectionId])
+  }, [
+    listMode,
+    viewPrefs.view,
+    viewPrefs.order,
+    collections,
+    selectedCollectionId,
+    filters.adminAccess,
+  ])
 
   const renewCoverThumb = useMemo(
-    () => (id: number) => fetchCollection(id).then((c) => ({ id: c.id, thumb: c.cover_thumb })),
-    [],
+    () => (id: number) =>
+      fetchCollection(id, filters.adminAccess).then((c) => ({ id: c.id, thumb: c.cover_thumb })),
+    [filters.adminAccess],
   )
 
   // List rows already carry the server-side filters (type / mine / owner) —
@@ -1114,15 +1164,66 @@ export default function CollectionsPage({
     baseline: Collection | null,
   ) => {
     if (editing && version != null) {
+      // Order for the one combined transition that can't PATCH first:
+      // staging Private + unfiling in the same save must unfile BEFORE the
+      // visibility PATCH, because the API rejects `private` on a filed
+      // collection (422 private_collection_filed). The PATCH then chains
+      // the moved record's fresh version (#1982).
+      let record: Collection = baseline ?? editing
+      let patchVersion = version
+      let patchBaseline: Collection | null = baseline
+      let pendingMove: number | null | undefined =
+        values.categoryId !== (baseline?.categoryId ?? null) ? values.categoryId : undefined
+      if (pendingMove === null && values.visibility === 'private') {
+        // Shield the ungated window: a category gate only ever withholds a
+        // collection from students, and `hidden` withholds it from the same
+        // population, so hide BEFORE unfile — no intermediate state is
+        // Public, unfiled and ungated. The visibility PATCH clears the flag
+        // again; a failed save leaves the collection hidden rather than
+        // exposed (#1982 review). The shield carries ONLY `hidden`: building
+        // it from `record` keeps pending edits (name/description) out of a
+        // PATCH non-owner staff can still read, and keeps the emptied
+        // Private scope lists from tripping the Restricted 422 (#1982
+        // review round 2).
+        const shielded: CollectionFormValues = {
+          name: record.name,
+          description: record.description,
+          type: record.type,
+          visibility: record.visibility,
+          programIds: record.programIds,
+          groupIds: record.groupIds,
+          categoryId: record.categoryId,
+          hidden: true,
+        }
+        if (
+          Object.keys(toCollectionPatch(shielded, patchBaseline, patchVersion)).some(
+            (k) => k !== 'version',
+          )
+        ) {
+          record = await onUpdate(editing.id, shielded, patchVersion, patchBaseline)
+          patchVersion = record.version
+          patchBaseline = record
+        }
+        // The move snackbar's category-only Undo cannot refile a Private
+        // collection (the move endpoint 422s), so it is suppressed here.
+        const moved = await onMoveCollectionToCategory?.(record, null, { snackbar: false })
+        if (moved instanceof Error) throw moved
+        if (moved) {
+          record = moved
+          patchVersion = moved.version
+          patchBaseline = moved
+        }
+        pendingMove = undefined
+      }
       // PATCH only real field diffs (#1567 review): a version-only body is a
       // content write the backend 403s for filing-only curators (and a no-op
       // bump for everyone else). A hidden-only diff still PATCHes — hide is
       // curatorial, not owner-scoped.
-      const updated = Object.keys(toCollectionPatch(values, baseline, version)).some(
+      const updated = Object.keys(toCollectionPatch(values, patchBaseline, patchVersion)).some(
         (k) => k !== 'version',
       )
-        ? await onUpdate(editing.id, values, version, baseline)
-        : editing
+        ? await onUpdate(editing.id, values, patchVersion, patchBaseline)
+        : record
       // Advance the record the dialog is seeded from (#1567): if the chained
       // move below fails, the editor stays open with baseline/version already
       // at the saved state — a retry diffs clean instead of replaying a
@@ -1133,8 +1234,8 @@ export default function CollectionsPage({
       // move must not read as a successful save: the move op already showed
       // its error snackbar, so rethrow the API error — the dialog stays open
       // with the real message (and its 409 conflict-reload path) (#1567).
-      if (values.categoryId !== (baseline?.categoryId ?? null)) {
-        const moved = await onMoveCollectionToCategory?.(updated, values.categoryId)
+      if (pendingMove !== undefined) {
+        const moved = await onMoveCollectionToCategory?.(updated, pendingMove)
         if (moved instanceof Error) throw moved
         // Filing bypasses `update`, which is what normally refreshes the open
         // detail — refetch so the breadcrumb and the next filing's version
@@ -1254,9 +1355,10 @@ export default function CollectionsPage({
               onManage={() => setManageOpen(true)}
               onOpenGraph={() => setGraphDialogOpen(true)}
               togglingHidden={togglingHidden}
-              onToggleHidden={handleToggleHidden}
+              onToggleHidden={toggleDetailHidden}
               categoryHidden={detailCategoryHidden}
               currentUser={currentUser}
+              accessLevelsEnabled={accessLevelsEnabled}
             />
           </Box>
           <SequenceCollectionViewer
@@ -1271,6 +1373,7 @@ export default function CollectionsPage({
             onImageRenewed={(image) => onCollectionImageRenewed(detail.id, image)}
             onError={onViewerError}
             memberInfoNames={memberInfoNames}
+            adminAccess={filters.adminAccess || collectionAccess(detail)}
             hidden={detail.hidden || detailCategoryHidden}
             canEditContent={canAnnotateImages ?? false}
             canvasDraftRef={canvasDraftRef}
@@ -1293,10 +1396,11 @@ export default function CollectionsPage({
               onManage={() => setManageOpen(true)}
               onOpenGraph={() => setGraphDialogOpen(true)}
               togglingHidden={togglingHidden}
-              onToggleHidden={handleToggleHidden}
+              onToggleHidden={toggleDetailHidden}
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
               currentUser={currentUser}
+              accessLevelsEnabled={accessLevelsEnabled}
             />
           </Box>
           <SynchronizedCollectionViewer
@@ -1331,6 +1435,7 @@ export default function CollectionsPage({
     const categoryFacet = new Set<number>(filters.categoryIds)
     const matchesClientFilters = (c: CollectionSummary): boolean => {
       if (visibilityFacet.size > 0 && !visibilityFacet.has(c.visibility)) return false
+      if (filters.hidden != null && c.hidden !== filters.hidden) return false
       if (categoryFacet.size > 0) {
         const seg = c.categoryId != null ? categoryPaths.get(c.categoryId) : undefined
         if (!seg) return false
@@ -1356,6 +1461,7 @@ export default function CollectionsPage({
       filters.owner !== 'any' ||
       filters.q.trim() !== '' ||
       filters.visibility.length > 0 ||
+      filters.hidden != null ||
       filters.categoryIds.length > 0 ||
       filters.scope.length > 0
     const clearAllFilters = () => {
@@ -1551,6 +1657,15 @@ export default function CollectionsPage({
                     }
                   />
                 ))}
+                {filters.hidden != null && (
+                  <Chip
+                    key="hidden"
+                    data-testid="filter-chip"
+                    label={`Hidden: ${filters.hidden ? 'Hidden only' : 'Shown only'}`}
+                    size="small"
+                    onDelete={() => onFiltersChange({ ...filters, hidden: null })}
+                  />
+                )}
                 {filters.scope.map((s) => (
                   <Chip
                     key={`scope:${s}`}
@@ -1653,6 +1768,25 @@ export default function CollectionsPage({
               }
             />
           </FilterPopoverButton>
+          {/* The Hidden facet is its own filter (#1982) — hidden is a
+              curatorial flag, not a visibility value, and the API reads it
+              as the `hidden` query param rather than part of `visibility`. */}
+          <FilterPopoverButton label="Hidden" activeCount={filters.hidden != null ? 1 : 0}>
+            <FilterOptionPanel
+              multiple={false}
+              options={[
+                { value: 'hidden', label: 'Hidden only' },
+                { value: 'shown', label: 'Shown only' },
+              ]}
+              selectedValues={filters.hidden == null ? [] : [filters.hidden ? 'hidden' : 'shown']}
+              onChange={(values) =>
+                onFiltersChange({
+                  ...filters,
+                  hidden: values[0] === 'hidden' ? true : values[0] === 'shown' ? false : null,
+                })
+              }
+            />
+          </FilterPopoverButton>
           {/* Scope splits the student-curated marker from every other
               curator kind — the rows that carry the scope-cluster badge
               vs the ones that don't. */}
@@ -1686,6 +1820,18 @@ export default function CollectionsPage({
               />
             </Box>
           </FilterPopoverButton>
+          {accessLevelsEnabled === true && currentUser?.role === 'admin' && (
+            <Chip
+              size="small"
+              sx={{ px: 0.5 }}
+              label="Include others' Private items"
+              title="Admin view-all — collections owned privately by others become visible"
+              variant={filters.adminAccess ? 'filled' : 'outlined'}
+              color={filters.adminAccess ? 'primary' : 'default'}
+              aria-pressed={filters.adminAccess}
+              onClick={() => onFiltersChange({ ...filters, adminAccess: !filters.adminAccess })}
+            />
+          )}
         </FilterBar>
 
         {error ? (
@@ -1747,6 +1893,7 @@ export default function CollectionsPage({
                         inheritedGroupIds={narrowGroupIds(catPath)}
                         categoryHidden={getCategoryHiddenStateFromPath(catPath).hidden}
                         currentUser={currentUser}
+                        adminAccess={filters.adminAccess || collectionAccess(c)}
                       />
                     </Box>
                   )
@@ -1784,7 +1931,7 @@ export default function CollectionsPage({
                   onNavigateCategory={onNavigateCategory}
                   onEdit={(c) => void openEdit(c)}
                   onManageOwners={setTransferTarget}
-                  onToggleHidden={onToggleHidden}
+                  onToggleHidden={handleToggleHidden}
                   onError={onViewerError}
                   selected={selectedIds}
                   onSelectedChange={onBulkUpdate || onBulkDelete ? mergeSelected : undefined}
@@ -1975,6 +2122,7 @@ export default function CollectionsPage({
         }
         onImageRenewed={(image) => detail && onCollectionImageRenewed(detail.id, image)}
         onError={onViewerError}
+        adminAccess={detail != null && (filters.adminAccess || collectionAccess(detail))}
       />
 
       {/* Graph View dialog (#1630) — local perspective graph; its stack is
@@ -1984,6 +2132,7 @@ export default function CollectionsPage({
         collectionId={detail?.id ?? 0}
         collectionName={detail?.name ?? ''}
         categoryPaths={categoryPaths}
+        adminAccess={filters.adminAccess || (detail != null && collectionAccess(detail))}
         onClose={() => setGraphDialogOpen(false)}
         onOpenImage={onOpenImageById ?? (() => undefined)}
         onOpenCategory={openCategoryById}
@@ -2056,6 +2205,23 @@ export default function CollectionsPage({
         programs={programs}
         onSaveOwners={onSaveOwners}
         onTransfer={onTransfer}
+      />
+
+      <ShowItemConfirmDialog
+        open={showConfirm != null}
+        item="collection"
+        visibility={showConfirm?.visibility ?? 'public'}
+        programIds={showConfirm?.programIds ?? []}
+        groupIds={showConfirm?.groupIds ?? []}
+        programs={programs}
+        groups={groups}
+        busy={togglingHidden}
+        onConfirm={() => {
+          const target = showConfirm
+          setShowConfirm(null)
+          if (target) void applyToggleHidden(target)
+        }}
+        onCancel={() => setShowConfirm(null)}
       />
     </Box>
   )
