@@ -1149,11 +1149,20 @@ export default function CollectionsPage({
         // population, so hide BEFORE unfile — no intermediate state is
         // Public, unfiled and ungated. The visibility PATCH clears the flag
         // again; a failed save leaves the collection hidden rather than
-        // exposed (#1982 review).
+        // exposed (#1982 review). The shield carries ONLY `hidden`: building
+        // it from `record` keeps pending edits (name/description) out of a
+        // PATCH non-owner staff can still read, and keeps the emptied
+        // Private scope lists from tripping the Restricted 422 (#1982
+        // review round 2).
         const shielded: CollectionFormValues = {
-          ...values,
-          hidden: true,
+          name: record.name,
+          description: record.description,
+          type: record.type,
           visibility: record.visibility,
+          programIds: record.programIds,
+          groupIds: record.groupIds,
+          categoryId: record.categoryId,
+          hidden: true,
         }
         if (
           Object.keys(toCollectionPatch(shielded, patchBaseline, patchVersion)).some(

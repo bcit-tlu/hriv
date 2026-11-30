@@ -294,7 +294,10 @@ export default function AccessLevelField({
                       label={p.name}
                       size="small"
                       color={active ? 'primary' : 'default'}
-                      variant={active ? 'filled' : 'outlined'}
+                      // Under `picksGreyed` the disabled-axe rule flattens the
+                      // inherited-opacity cue — outline inherited chips there
+                      // so kept-vs-picked stays readable (#1982 review).
+                      variant={active && !(picksGreyed && isInheritedOnly) ? 'filled' : 'outlined'}
                       onClick={
                         chipDisabled || !onProgramToggle ? undefined : () => onProgramToggle(p.id)
                       }
@@ -329,7 +332,10 @@ export default function AccessLevelField({
                       label={g.name}
                       size="small"
                       color={active ? 'secondary' : undefined}
-                      variant={active ? 'filled' : 'outlined'}
+                      // Under `picksGreyed` the disabled-axe rule flattens the
+                      // inherited-opacity cue — outline inherited chips there
+                      // so kept-vs-picked stays readable (#1982 review).
+                      variant={active && !(picksGreyed && isInheritedOnly) ? 'filled' : 'outlined'}
                       onClick={
                         chipDisabled || !onGroupToggle ? undefined : () => onGroupToggle(g.id)
                       }

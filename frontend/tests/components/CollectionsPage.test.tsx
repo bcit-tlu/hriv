@@ -2144,10 +2144,15 @@ describe('CollectionsPage', () => {
       // gate did, so it must precede the unfile — no intermediate state is
       // Public, unfiled and ungated. The move snackbar is suppressed: its
       // category-only Undo could never refile a Private collection.
+      // Restricted baseline on purpose: the shield must carry the RECORD's
+      // scope — the emptied Private picks would PATCH program_ids [] and
+      // trip the Restricted 422 (review round 2).
       const baseline = makeCollection({
         id: 9,
         categoryId: 10,
-        visibility: 'public',
+        visibility: 'restricted',
+        programIds: [1],
+        groupIds: [4],
         hidden: false,
         version: 3,
         permissions: {
@@ -2167,6 +2172,19 @@ describe('CollectionsPage', () => {
         selectedCollectionId: 9,
         detail: baseline,
         categories: [makeCategory({ id: 10, label: 'Histology' })],
+        programs: [{ id: 1, name: 'Radiography' }],
+        groups: [
+          {
+            id: 4,
+            name: 'Cohort A',
+            description: null,
+            createdByUserId: null,
+            memberIds: [],
+            instructorIds: [],
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        ],
         onUpdate,
         onMoveCollectionToCategory,
         accessLevelsEnabled: true,
@@ -2178,10 +2196,13 @@ describe('CollectionsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(2))
-      // 1. Shield: hidden while still Public + filed (metadata rides along).
+      // 1. Shield: hidden while still Restricted + filed, scope from the
+      // record — not the emptied Private picks (`program_ids: []` 422s).
       expect(onUpdate.mock.calls[0][1]).toMatchObject({
         hidden: true,
-        visibility: 'public',
+        visibility: 'restricted',
+        programIds: [1],
+        groupIds: [4],
       })
       // 2. Silent unfile — no snackbar whose Undo would 422 on refile.
       expect(onMoveCollectionToCategory).toHaveBeenCalledWith(
