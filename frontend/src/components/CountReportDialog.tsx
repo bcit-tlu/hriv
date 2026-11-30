@@ -139,11 +139,10 @@ function OutlineGroup({
                 // The removed outline unmounts (#1977), so hand keyboard focus
                 // to a neighbouring outline — or the drawing area if none is left.
                 const outline = e.currentTarget
-                // Dimmed outlines aren't focusable, so skip them.
+                // Dimmed outlines aren't focusable; they paint before the focused
+                // group's (see SelectionOutlines), so a removable neighbour is adjacent.
                 const isOutline = (el: Element | null): el is SVGGElement =>
-                  el instanceof SVGGElement &&
-                  el.hasAttribute('data-count-object') &&
-                  el.getAttribute('tabindex') === '0'
+                  el instanceof SVGGElement && el.getAttribute('tabindex') === '0'
                 const neighbour = [outline.nextElementSibling, outline.previousElementSibling].find(
                   isOutline,
                 )
@@ -253,30 +252,23 @@ function SelectionOutlines({
       <g clipPath="url(#count-report-clip)">
         {/* Removed outlines aren't drawn (#1977): the spot frees up for a new
             click or drag instead of catching it. Reset returns to the original result. */}
-        {objects.map((obj, i) =>
-          removedSet.has(i) ? null : (
+        {/* Dimmed outlines paint first so the focused group's sit on top:
+            SVG hits the topmost shape, and a dimmed one above an
+            overlapping focused outline would swallow its removal click. */}
+        {[...objects, ...added]
+          .map((obj, i) => ({ obj, i, dimmed: focusGroup != null && obj.group !== focusGroup }))
+          .filter(({ i }) => !removedSet.has(i))
+          .sort((a, b) => Number(b.dimmed) - Number(a.dimmed))
+          .map(({ obj, i, dimmed }) => (
             <OutlineGroup
               key={i}
               obj={obj}
               combinedIndex={i}
               adjusting={adjusting}
-              dimmed={focusGroup != null && obj.group !== focusGroup}
+              dimmed={dimmed}
               onToggle={onToggle}
             />
-          ),
-        )}
-        {added.map((obj, j) =>
-          removedSet.has(objects.length + j) ? null : (
-            <OutlineGroup
-              key={`a${j}`}
-              obj={obj}
-              combinedIndex={objects.length + j}
-              adjusting={adjusting}
-              dimmed={focusGroup != null && obj.group !== focusGroup}
-              onToggle={onToggle}
-            />
-          ),
-        )}
+          ))}
         {draft ? (
           <circle
             cx={draft.cx}

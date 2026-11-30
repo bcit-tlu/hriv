@@ -393,6 +393,33 @@ describe('CountReportDialog adjust mode (#1746)', () => {
       expect(props.onToggleObject).not.toHaveBeenCalled()
     })
 
+    it("draws the focused group's outlines above dimmed ones so overlaps stay removable", async () => {
+      const user = userEvent.setup()
+      renderDialog(adjustProps())
+      const order = () =>
+        [...document.querySelectorAll('g[data-count-object]')].map((g) =>
+          Number(g.getAttribute('data-count-object')),
+        )
+      expect(order()).toEqual([0, 1, 2, 3, 4])
+      await user.click(chip('Group 1 · 3'))
+      // SVG hit-tests the last-painted shape, so group 0 must come last.
+      expect(order()).toEqual([3, 4, 0, 1, 2])
+    })
+
+    it('keyboard removal skips dimmed neighbours to the next focusable outline', async () => {
+      const user = userEvent.setup()
+      // Group 1 (index): detected #3 and added #5 sit either side of group 2's #4 in
+      // result order; focusing the group paints #4 first, so #5 is #3's neighbour.
+      const added = [{ group: 1, centroid: [150, 70], polygon: roundPolygon(150, 70, 8) }]
+      renderDialog(adjustProps({ added }), { stateful: true })
+      await user.click(chip('Group 2 · 1'))
+      const outline = (i: number) => document.querySelector(`g[data-count-object="${i}"]`)
+      ;(outline(3) as SVGGElement).focus()
+      await user.keyboard('{Enter}')
+      expect(outline(3)).toBeNull()
+      expect(document.activeElement).toBe(outline(5))
+    })
+
     it('keeps a chip at 0 after its last outline is removed', () => {
       renderDialog(
         adjustProps({
