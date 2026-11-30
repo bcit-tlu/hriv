@@ -142,10 +142,13 @@ regardless of source address (see `docs/deployment-proxy-chain.md`).
      throughout these checks. Restore the test account when finished.
 10. **Assert:** Documentation and About are in the profile popover; the bell menu has no `What's New`.
     - As a student, open **About**. **Assert:** **Frontend**, **Backend** and
-      **Backup** each show their deployed version. Repeat as staff and as an
-      instructor. **Assert:** none of these roles sees version strings in the
-      footer; sign in as admin and verify all three versions appear in both
-      About and the footer.
+      **Backup** each show a value: in default local Compose, Frontend shows
+      `dev`, and Backend and Backup also default to `dev` when version metadata
+      is not configured. In environments configured with component versions,
+      assert the values match those deployed versions. Repeat as staff and as
+      an instructor. **Assert:** none of these roles sees version strings in
+      the footer; sign in as admin and verify the same three values appear in
+      both About and the footer (including local `dev` values).
 
 ---
 
