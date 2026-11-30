@@ -13,15 +13,12 @@ import Snackbar from '@mui/material/Snackbar'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import ImageIcon from '@mui/icons-material/Image'
-import Visibility from '@mui/icons-material/Visibility'
-import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import type { ApiImage } from '../api'
 import type { Category, Group, Program } from '../types'
-import { getVisibilityColors } from '../theme'
 import { isCategoryHiddenInTree } from '../treeUtils'
-import { useColorMode } from '../useColorMode'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import HideShowButton from './HideShowButton'
 import MeasurementScaleFields from './MeasurementScaleFields'
 import MeasurementObjectiveSelect from './MeasurementObjectiveSelect'
 import InstructorNoteField from './InstructorNoteField'
@@ -123,8 +120,6 @@ function EditImageForm({
   onToggleVisibility,
   onViewImage,
 }: Omit<EditImageModalProps, 'open'>) {
-  const { mode } = useColorMode()
-  const visColors = getVisibilityColors(mode)
   const uploadInProgress = replaceUploadProgress !== undefined
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(image?.name ?? '')
@@ -298,55 +293,27 @@ function EditImageForm({
 
   return (
     <>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        Edit Details
-        <Box sx={{ display: 'flex', gap: 1 }}>
+      {/* The actions sit beside the title, not inside the h2 — a button in
+          the heading would leak into the dialog's accessible name. */}
+      <Box sx={{ display: 'flex', alignItems: 'center', pr: 2 }}>
+        <DialogTitle sx={{ flex: 1, minWidth: 0 }}>Edit Details</DialogTitle>
+        <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
           {image &&
-            (() => {
-              if (categoryHidden) {
-                return (
-                  <Button
-                    size="small"
-                    variant="text"
-                    startIcon={<VisibilityOff />}
-                    disabled
-                    aria-label="Visibility: Hidden by category"
-                    sx={{
-                      '&.Mui-disabled': { color: visColors.inactive },
-                      filter: 'grayscale(100%)',
-                    }}
-                  >
-                    Hidden by Category
-                  </Button>
-                )
-              }
-              if (!active) {
-                return (
-                  <Button
-                    size="small"
-                    variant="text"
-                    startIcon={<VisibilityOff />}
-                    onClick={() => setActive(true)}
-                    aria-label="Visibility: Show to students"
-                    sx={{ color: visColors.inactive, filter: 'grayscale(100%)' }}
-                  >
-                    Show Image
-                  </Button>
-                )
-              }
-              return (
-                <Button
-                  size="small"
-                  variant="text"
-                  startIcon={<Visibility />}
-                  onClick={() => setActive(false)}
-                  aria-label="Visibility: Hide from students"
-                  color="primary"
-                >
-                  Hide Image
-                </Button>
-              )
-            })()}
+            (categoryHidden ? (
+              <HideShowButton
+                noun="Image"
+                hidden
+                disabled
+                disabledLabel="Hidden by Category"
+                disabledAriaLabel="Visibility: Hidden by category"
+              />
+            ) : (
+              <HideShowButton
+                noun="Image"
+                hidden={!active}
+                onToggle={(nextHidden) => setActive(!nextHidden)}
+              />
+            ))}
           {onViewImage && (
             <Button
               size="small"
@@ -364,7 +331,7 @@ function EditImageForm({
             </Button>
           )}
         </Box>
-      </DialogTitle>
+      </Box>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
         {/* Replace image drop zone */}
         <input

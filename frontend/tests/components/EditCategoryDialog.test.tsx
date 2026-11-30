@@ -80,17 +80,19 @@ describe('EditCategoryDialog', () => {
     expect(screen.getByDisplayValue('Architecture')).toBeInTheDocument()
   })
 
-  it('offers the unified Visible-to ladder for categories (#1982)', () => {
+  it('offers the audience radio plus a header Hide button for categories (#1982/#2028)', () => {
     renderDialog({
       programs: [{ id: 1, name: 'Admin', oidc_group: null, created_at: '', updated_at: '' }],
     })
 
     expect(screen.getByText('Visible to')).toBeInTheDocument()
-    // Categories have no Private level — Hidden / Restricted / Public only.
-    expect(screen.getByRole('radio', { name: /hidden/i })).toBeInTheDocument()
+    // Categories have no Private level — Restricted / Public only; Hidden
+    // rides the header button, not the radio.
     expect(screen.getByRole('radio', { name: /restricted/i })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /public/i })).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: /private/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /hidden/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /hide from students/i })).toBeEnabled()
   })
 
   it('Save button is disabled when label is unchanged', () => {
@@ -711,15 +713,15 @@ describe('EditCategoryDialog', () => {
     })
   })
 
-  // ─── Hidden level via `status` (#1982) ─────────────────────────────
+  // ─── Hidden state via `status` on the header button (#1982/#2028) ───
 
-  describe('hidden level', () => {
-    it('sends status "hidden" when the Hidden level is chosen', async () => {
+  describe('hidden state', () => {
+    it('sends status "hidden" when the header Hide button is clicked', async () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockResolvedValue(undefined)
       renderDialog({ onSave, categoryStatus: 'active' })
 
-      await user.click(screen.getByRole('radio', { name: /hidden/i }))
+      await user.click(screen.getByRole('button', { name: /hide from students/i }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       await waitFor(() =>
@@ -732,8 +734,8 @@ describe('EditCategoryDialog', () => {
       const onSave = vi.fn().mockResolvedValue(undefined)
       renderDialog({ onSave, categoryStatus: 'hidden' })
 
-      expect(screen.getByRole('radio', { name: /hidden/i })).toBeChecked()
-      await user.click(screen.getByRole('radio', { name: /public/i }))
+      // A hidden category's header button offers Show.
+      await user.click(screen.getByRole('button', { name: /show to students/i }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       await waitFor(() =>
@@ -741,11 +743,11 @@ describe('EditCategoryDialog', () => {
       )
     })
 
-    it('disables the Hidden option when an ancestor is already hidden', () => {
+    it('reports the inherited state disabled when an ancestor is already hidden', () => {
       renderDialog({ ancestorHidden: true })
 
-      expect(screen.getByRole('radio', { name: /hidden/i })).toBeDisabled()
-      expect(screen.getByText('Already hidden by its parent category.')).toBeInTheDocument()
+      // The EditImageModal convention: a disabled, reason-labelled button.
+      expect(screen.getByRole('button', { name: /hidden by parent/i })).toBeDisabled()
     })
   })
 })

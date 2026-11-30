@@ -116,15 +116,16 @@ describe('BoardEditDialog', () => {
   it('disables scope controls when forbidden', () => {
     setup({
       ...BOARDS_FIXTURES[0],
+      visibility: 'public',
       permissions: { ...BOARDS_FIXTURES[0].permissions, can_change_scope: false },
     })
-    // The "Visible to" ladder stays visible but the audience options are
-    // inert (#1982) — only Hidden stays clickable for a caller with hide
-    // authority (the curatorial carve-out: show/hide rides `hidden` alone).
+    // The audience options are inert without scope authority (#1982) — only
+    // the header Hide button stays clickable for a caller with hide authority
+    // (the curatorial carve-out: show/hide rides `hidden` alone, #2028).
     expect(screen.getByRole('radio', { name: /private/i })).toBeDisabled()
     expect(screen.getByRole('radio', { name: /restricted/i })).toBeDisabled()
     expect(screen.getByRole('radio', { name: /public/i })).toBeDisabled()
-    expect(screen.getByRole('radio', { name: /hidden/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /hide from students/i })).toBeEnabled()
     expect(
       screen.getByText('Only an owner can change who this Board is visible to.'),
     ).toBeInTheDocument()

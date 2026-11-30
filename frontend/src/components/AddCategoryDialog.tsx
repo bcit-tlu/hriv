@@ -10,9 +10,9 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import TextField from '@mui/material/TextField'
 import { AuthContext } from '../authContextValue'
-import type { AccessLevel } from '../accessLevel'
 import AccessLevelField from './AccessLevelField'
-import type { Group, Program } from '../types'
+import HideShowButton from './HideShowButton'
+import type { CollectionVisibility, Group, Program } from '../types'
 import { getAttachableProgramIds } from '../programAttach'
 
 const filter = createFilterOptions<string>()
@@ -96,16 +96,11 @@ export default function AddCategoryDialog({
     onClose()
   }
 
-  // Level → stored fields (epic #1975 §11): categories have no `visibility`
-  // column — Restricted means program/group picks, Public means none, Hidden
-  // is `status='hidden'` and keeps the picks greyed underneath.
-  const applyLevel = (next: AccessLevel) => {
-    if (next === 'hidden') {
-      setStatusHidden(true)
-      return
-    }
-    setStatusHidden(false)
-    if (next === 'restricted' || next === 'public') setAudience(next)
+  // The audience radio writes picks-presence only — categories have no
+  // `visibility` column; Hidden stays `status='hidden'` on the header
+  // button (#2028), keeping the picks underneath so a show restores them.
+  const applyAudience = (next: CollectionVisibility) => {
+    if (next !== 'private') setAudience(next)
   }
 
   const toggleProgram = (programId: number) => {
@@ -169,7 +164,20 @@ export default function AddCategoryDialog({
       fullWidth
       TransitionProps={{ onEntered: handleEntered }}
     >
-      <DialogTitle>{parentLabel ? `New Category in ${parentLabel}` : 'New Category'}</DialogTitle>
+      {/* The button sits beside the title, not inside the h2 — a button in
+          the heading would leak into the dialog's accessible name. */}
+      <Box sx={{ display: 'flex', alignItems: 'center', pr: 2 }}>
+        <DialogTitle sx={{ flex: 1, minWidth: 0 }}>
+          {parentLabel ? `New Category in ${parentLabel}` : 'New Category'}
+        </DialogTitle>
+        {/* Hidden rides this header button (#2028) as `status='hidden'`. */}
+        <HideShowButton
+          noun="Category"
+          hidden={statusHidden}
+          onToggle={setStatusHidden}
+          disabled={saving}
+        />
+      </Box>
       <DialogContent>
         <Autocomplete
           freeSolo
@@ -209,7 +217,7 @@ export default function AddCategoryDialog({
             item="category"
             audience={audience}
             hidden={statusHidden}
-            onLevelChange={applyLevel}
+            onAudienceChange={applyAudience}
             role={user?.role}
             userId={user?.id}
             programs={programs}

@@ -1,0 +1,29 @@
+import { Meta, Stories } from '@storybook/blocks'
+import * as HideShowButtonStories from './HideShowButton.stories'
+
+<Meta of={HideShowButtonStories} />
+
+# HideShowButton
+
+The dialog-header Hide/Show control (#2028): `hidden` rides this button, not the
+"Visible to" audience radio, so the two stored fields map to two controls.
+Mirrors the Edit Image convention — eye icon + primary **Hide {noun}** ↔
+greyscale eye-off **Show {noun}**.
+
+States:
+
+- **Visible, toggleable** — "Hide {noun}", eye icon, primary.
+- **Hidden, toggleable** — "Show {noun}", eye-off icon, `visColors.inactive` +
+  `grayscale(100%)`.
+- **Locked with a reason** — `disabledLabel` carries it as the button text
+  ("Hidden by Category"); used when the caller cannot change the hidden state
+  (ancestor-hidden, curator-hidden without hide authority).
+- **Blocked without a reason** — plain MUI disabled, e.g. while the audience is
+  Private (the flag can never pair with private; the Private radio greys in
+  turn — the mutual exclusion).
+
+Hosts mount it in their own header area (a `DialogTitle` or pane title); the
+button only takes the `hidden` flag plus a toggle callback — stored-field
+writes stay in each dialog.
+
+<Stories />

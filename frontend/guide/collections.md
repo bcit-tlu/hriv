@@ -215,8 +215,8 @@ top-level category such as **Featured**.
 ## Hide or show a collection (instructors and admins)
 
 Curators can hide a collection with the **Hide collection** link at the top
-right of the collection page — like hiding an image or a category — or by
-picking the **Hidden** level in the edit dialog's **Visible to** group. A
+right of the collection page — like hiding an image or a category — or the
+**Hide Collection** button beside the edit dialog's title. A
 hidden collection:
 
 - disappears from students' lists, Browse tiles, and search results —
@@ -228,8 +228,8 @@ hidden collection:
 
 Click **Show collection** in the same spot to make it visible again — a
 confirmation first names the audience it returns to ("everyone", or the
-programs and groups a Restricted collection keeps). In the editor, pick the
-audience level it should show with instead. Hiding
+programs and groups a Restricted collection keeps). In the editor, the
+button becomes **Show Collection**. Hiding
 is curatorial, not ownership-bound: any admin or instructor can hide any
 collection, and owners can't hide or unhide their own collections.
 
