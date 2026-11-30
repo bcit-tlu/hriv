@@ -587,8 +587,8 @@ returned by the API (UX only — the backend re-checks).
   Category** state the image view and edit dialog share; the sequence
   filmstrip desaturates too.
 - **Given** the `accessLevels` flag and an admin on the Collections or
-  Boards & Markers page, **Then** the filter bar shows an **Include
-  others' Private items** toggle (#1985); no other role sees it, the
+  Boards & Markers page, **Then** the filter bar shows an **Admin
+  view** toggle (#1985); no other role sees it, the
   state is session-only, and toggling it puts `admin_access=true` on the
   list fetches while per-row follow-ups (detail, writes, thumbnail
   renewals, the owners facet, bulk operations) carry the flag for
