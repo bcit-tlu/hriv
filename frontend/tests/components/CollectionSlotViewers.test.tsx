@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { SlotViewport } from '../../src/types'
@@ -44,6 +44,7 @@ vi.mock('../../src/components/ImageViewer', () => ({
   default: function Viewer(props: {
     imageId: number
     initialViewport?: SlotViewport
+    viewportControl?: ReactNode
     onViewerReady?: (viewer: ReturnType<typeof fakeViewer> | null) => void
   }) {
     const [instance] = useState(() => fakeViewer(props.initialViewport))
@@ -62,7 +63,9 @@ vi.mock('../../src/components/ImageViewer', () => ({
         data-testid="slot-viewer"
         data-image-id={props.imageId}
         data-x={props.initialViewport?.x}
-      />
+      >
+        {props.viewportControl}
+      </div>
     )
   },
 }))

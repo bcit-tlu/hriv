@@ -1222,6 +1222,31 @@ describe('BoardsPage', () => {
     expect(view.onSelectBoard).toHaveBeenCalledWith(2)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
+  it('applies All Boards filters by keyboard only', async () => {
+    const view = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
+    const dialog = screen.getByRole('dialog', { name: 'All Boards' })
+    const tiles = () => within(dialog).getAllByRole('button', { name: /^Open Board:/ })
+    expect(tiles()).toHaveLength(BOARDS_FIXTURES.length)
+    // Opening a popover moves focus to its first option (menu semantics); the
+    // inline (unportalled) mount keeps the options inside the dialog's trap.
+    const sharedButton = within(dialog).getByRole('button', { name: 'Public & Shared' })
+    sharedButton.focus()
+    await view.user.keyboard('{Enter}')
+    const option = await screen.findByRole('menuitemcheckbox', { name: 'Public & Shared' })
+    await waitFor(() => expect(option).toHaveFocus())
+    await view.user.keyboard('{Enter}')
+    expect(tiles()).toHaveLength(1)
+    expect(
+      within(dialog).getByRole('button', { name: 'Open Board: Shared discoveries' }),
+    ).toBeVisible()
+    // Escape closes the menu and returns focus to the trigger — the dialog
+    // itself stays open.
+    await view.user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'All Boards' })).toBeInTheDocument()
+    expect(sharedButton).toHaveFocus()
+  })
   it.each(['admin', 'instructor', 'staff', 'student'] as const)(
     'scopes discovery for %s while rendering scope and manager metadata',
     async (role) => {

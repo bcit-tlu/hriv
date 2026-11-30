@@ -2128,7 +2128,14 @@ export default function BoardsPage({
                 )
               const label = filter === 'shared' ? 'Public & Shared' : 'Instructor Boards'
               return (
-                <FilterPopoverButton key={filter} label={label} activeCount={active ? 1 : 0}>
+                // Inline mount keeps the options inside the Dialog's focus
+                // trap — a body portal would make them unreachable by Tab.
+                <FilterPopoverButton
+                  key={filter}
+                  label={label}
+                  activeCount={active ? 1 : 0}
+                  disablePortal
+                >
                   <FilterOptionPanel
                     options={[{ value: filter, label }]}
                     selectedValues={active ? [filter] : []}

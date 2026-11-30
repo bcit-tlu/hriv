@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
 import Box from '@mui/material/Box'
 import ButtonBase from '@mui/material/ButtonBase'
@@ -15,6 +15,12 @@ interface FilterPopoverButtonProps {
   activeCount?: number
   children: ReactNode
   panelWidth?: number | string
+  /**
+   * Render the menu inline instead of portalling to `document.body`. Required
+   * inside a modal focus trap (e.g. the All Boards dialog) so the options stay
+   * inside the trap and remain keyboard-reachable.
+   */
+  disablePortal?: boolean
   sx?: SxProps<Theme>
 }
 
@@ -30,16 +36,35 @@ export default function FilterPopoverButton({
   activeCount = 0,
   children,
   panelWidth = 240,
+  disablePortal = false,
   sx,
 }: FilterPopoverButtonProps) {
   const menuId = useId()
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
   const active = activeCount > 0
   const open = Boolean(anchorEl)
+
+  // Menu semantics: focus enters the menu on open; Escape closes and returns
+  // it to the trigger (the default body portal makes this essential — Tab
+  // alone cannot reach a portalled menu from the trigger).
+  useEffect(() => {
+    if (!open) return
+    const frame = requestAnimationFrame(() => {
+      menuRef.current
+        ?.querySelector<HTMLElement>(
+          '[role="menuitemcheckbox"], [role="menuitemradio"], input, textarea',
+        )
+        ?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open])
 
   return (
     <>
       <ButtonBase
+        ref={buttonRef}
         aria-label={label}
         aria-haspopup="menu"
         aria-controls={open ? menuId : undefined}
@@ -102,11 +127,23 @@ export default function FilterPopoverButton({
         open={open}
         anchorEl={anchorEl}
         placement="bottom-start"
+        disablePortal={disablePortal}
         sx={{ zIndex: (theme) => theme.zIndex.modal + 1 }}
       >
         <Paper sx={{ mt: 0.75, borderRadius: 2, minWidth: panelWidth, p: 1.25, boxShadow: 4 }}>
           <ClickAwayListener onClickAway={() => setAnchorEl(null)}>
-            <Box id={menuId} role="menu">
+            <Box
+              id={menuId}
+              role="menu"
+              ref={menuRef}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.stopPropagation()
+                  setAnchorEl(null)
+                  buttonRef.current?.focus()
+                }
+              }}
+            >
               {children}
             </Box>
           </ClickAwayListener>
