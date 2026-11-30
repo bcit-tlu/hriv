@@ -597,8 +597,9 @@ that only owners can see it, and check authorized edits while opted in.
 Close the collection detail or Board dialog first to reach the filter bar,
 then switch the toggle off and verify the list loses elevated rows. Enable
 it again and reopen the item to recheck the banner and authorized edits.
-Use the #1985 automated targets in the test matrix for per-row follow-up
-access after toggle-off; the UI cannot toggle the filter while detail is open.
+The UI cannot toggle the filter while detail is open. The #1985 automated
+targets cover requests only while **Admin view** is on, so they do not check
+per-row follow-ups after toggle-off.
 Verify destination pickers and image-viewer Marker surfaces remain
 unelevated, and logout/account switching clears the Boards toggle. Also
 exercise owner facets, graph reads, thumbnail renewal and writes on elevated
