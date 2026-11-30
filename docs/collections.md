@@ -313,8 +313,11 @@ is excluded), and every write surface (`PATCH`, `PUT …/images`,
 `DELETE`, both bulk endpoints) — exactly like a collection that does not
 exist. Program ownership never grants Private access: a program-owned
 Private collection is unreachable even for that program's instructors.
-Co-owners keep full access. The admin view-all path is a later epic issue;
-with the flag off the table above is unchanged.
+Co-owners keep full access. Admins get a deliberate view-all opt-in —
+`?admin_access=true` on reads and writes — surfaced in the UI as the
+"Include others' Private items" toggle (#1985); see
+[access-levels.md](access-levels.md). With the flag off the table above is
+unchanged.
 
 The restricted dual gate mirrors
 [category visibility](category-visibility-and-programs.md): for each dimension
