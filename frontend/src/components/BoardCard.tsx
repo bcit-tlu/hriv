@@ -21,6 +21,8 @@ export interface BoardCardProps {
   coverAction?: ReactNode
   /** Heading level that fits the surrounding page (h2 under the Boards page h1). */
   titleHeadingLevel?: 'h2' | 'h3'
+  /** Admin view-all opt-in (#1985) for the cover's lookups and renewals. */
+  adminAccess?: boolean
 }
 
 /**
@@ -35,6 +37,7 @@ export default function BoardCard({
   onOpen,
   coverAction,
   titleHeadingLevel = 'h3',
+  adminAccess = false,
 }: BoardCardProps) {
   const markerCount = `${board.marker_count} ${board.marker_count === 1 ? 'Marker' : 'Markers'}`
   // The level rides the server `access_level` when present (#1982); students
@@ -60,7 +63,7 @@ export default function BoardCard({
           justifyContent: 'flex-start',
         }}
       >
-        <BoardCover board={board} banner />
+        <BoardCover board={board} banner adminAccess={adminAccess} />
         <CardContent sx={{ flexGrow: 1, width: '100%' }}>
           <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5 }}>
             {/* Centres the icon on the title's first line (CategoryTile's folder). */}

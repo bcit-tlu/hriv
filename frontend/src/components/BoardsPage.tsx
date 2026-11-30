@@ -2067,6 +2067,7 @@ export default function BoardsPage({
           error={data.error}
           currentUser={currentUser}
           onOpenBoard={onSelectBoard}
+          boardIsElevated={boardIsElevated}
         />
         {data.loading && <CircularProgress aria-label="Loading Boards" size={24} />}
         {!data.loading && (!data.error || data.boards.length > 0 || data.recent.length > 0) && (

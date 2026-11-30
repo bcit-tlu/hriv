@@ -73,6 +73,8 @@ export interface AllBoardsDialogProps {
   error: string | null
   currentUser: User | null
   onOpenBoard: (boardId: number) => void
+  /** True for a Board listed only through the admin view-all opt-in (#1985). */
+  boardIsElevated?: (board: ApiBoardSummary) => boolean
 }
 
 /**
@@ -90,6 +92,7 @@ export default function AllBoardsDialog({
   error,
   currentUser,
   onOpenBoard,
+  boardIsElevated,
 }: AllBoardsDialogProps) {
   const [view, setView] = useState<'cards' | 'table'>('cards')
   const [query, setQuery] = useState('')
@@ -445,7 +448,12 @@ export default function AllBoardsDialog({
             <Box data-testid="all-boards-grid" sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
               {matches.map((row) => (
                 <Box key={row.id} sx={{ width: 300, maxWidth: '100%' }}>
-                  <BoardCard board={row} currentUser={currentUser} onOpen={openBoard} />
+                  <BoardCard
+                    board={row}
+                    currentUser={currentUser}
+                    onOpen={openBoard}
+                    adminAccess={boardIsElevated?.(row)}
+                  />
                 </Box>
               ))}
             </Box>

@@ -14,11 +14,15 @@ export default function BoardCover({
   size = 70,
   radius = 0,
   banner = false,
+  adminAccess = false,
 }: {
   board: ApiBoardSummary
   size?: number
   radius?: number
   banner?: boolean
+  /** Keep the admin view-all opt-in (#1985) on lookups and renewals, or another
+   *  owner's Private Board 404s and its cover breaks. */
+  adminAccess?: boolean
 }) {
   const [state, setState] = useState<{ id: number; items: ApiMarker[] } | null>(null)
   const key = `${board.id}:${board.version}`
@@ -28,7 +32,11 @@ export default function BoardCover({
   useEffect(() => {
     if (!needsLookup) return
     let active = true
-    void fetchMarkers({ board_id: board.id, limit: 4 }).then(
+    void fetchMarkers({
+      board_id: board.id,
+      limit: 4,
+      ...(adminAccess && { admin_access: true }),
+    }).then(
       (items) => {
         if (active) setState({ id: board.id, items })
       },
@@ -42,7 +50,7 @@ export default function BoardCover({
     return () => {
       active = false
     }
-  }, [board.id, needsLookup, key])
+  }, [board.id, needsLookup, key, adminAccess])
   const item =
     needsLookup && state?.id === board.id
       ? state.items.find((item) => item.thumb != null)
@@ -64,7 +72,7 @@ export default function BoardCover({
         <RenewingThumbnail
           image={{ id: board.id, thumb: board.cover_thumb }}
           renewThumb={async (id) => {
-            const fresh = await fetchBoard(id)
+            const fresh = await fetchBoard(id, undefined, adminAccess)
             return { id, thumb: fresh.cover_thumb }
           }}
           alt=""
@@ -73,7 +81,7 @@ export default function BoardCover({
       ) : item ? (
         <RenewingThumbnail
           image={{ id: item.id, thumb: item.thumb ?? '' }}
-          renewThumb={fetchMarker}
+          renewThumb={(id) => fetchMarker(id, undefined, adminAccess)}
           alt=""
           sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
         />

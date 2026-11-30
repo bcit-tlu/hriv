@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react'
+import { fireEvent, render, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
 import BoardCover from '../../src/components/BoardCover'
@@ -26,6 +26,26 @@ describe('BoardCover', () => {
     expect(container.querySelector('img')).toHaveAttribute('src', '/thumb/cover.jpg')
     // The summary already carries the pinned/first-member thumbnail (#1978 review).
     expect(api.fetchMarkers).not.toHaveBeenCalled()
+  })
+
+  it('keeps the admin view-all opt-in on member lookups and cover renewals (#1985)', async () => {
+    vi.mocked(api.fetchBoard).mockResolvedValue({
+      ...BOARD_FIXTURE,
+      cover_thumb: '/thumb/fresh.jpg',
+    } as Awaited<ReturnType<typeof api.fetchBoard>>)
+    render(<BoardCover board={BOARD_FIXTURE} adminAccess />)
+    await waitFor(() =>
+      expect(api.fetchMarkers).toHaveBeenCalledWith(
+        expect.objectContaining({ board_id: BOARD_FIXTURE.id, admin_access: true }),
+      ),
+    )
+    const { container } = render(
+      <BoardCover board={{ ...BOARD_FIXTURE, cover_thumb: '/thumb/expired.jpg' }} adminAccess />,
+    )
+    fireEvent.error(container.querySelector('img')!)
+    await waitFor(() =>
+      expect(api.fetchBoard).toHaveBeenCalledWith(BOARD_FIXTURE.id, undefined, true),
+    )
   })
 
   it('renders the placeholder without fetching for a Board with no Markers', () => {
