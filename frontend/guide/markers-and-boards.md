@@ -4,6 +4,13 @@ An **Marker** bookmarks a precise view of an image: its position, zoom and rotat
 A **Board** arranges these saved views into an ordered study.
 These controls appear only when your deployment enables Markers and Boards.
 
+Admins on deployments with access levels enabled also have **Admin view**
+in the Boards & Markers filter bar. It starts off; enabling
+it includes other owners' Private Boards and their Markers. An opened elevated
+Board shows a notice that only its owners can see it, and stays accessible
+if you turn the toggle off. The choice is not saved across sessions. It does
+not expand Save-to-board choices or the image viewer's Marker surfaces.
+
 ## Save and revisit a view
 
 Open an image and toggle **Add Marker**. You can still drag, scroll or pinch to
@@ -82,13 +89,14 @@ image's parent category under the title.
 The page heading is **My Boards**, aligned like Collections without extra page padding.
 Boards are rounded chips with a square cover, a one-line name and a scope pill
 below it. Your row includes only owned Boards you can edit, including program-owned Boards when permitted.
-Read-only Boards are discoverable through All Boards → **Public & Shared** instead, for instructors and admins.
+Read-only Boards are discoverable through All Boards → **Public & Shared** instead.
 Drag an editable Board chip by its surface to reorder it; there is no grip icon.
 Clicking still opens the Board. Active filters disable Board reordering.
 Use the outlined **All Boards** button at the right of the title row — available
-to admins, instructors and staff — for a large dialog listing every Board returned
-by the API, including others' private Boards and Boards already in your chip row.
-Students never see it. Filter chips sit in a row beneath the dialog title:
+to every signed-in user — for a large dialog listing every Board returned
+by the API, including Boards already in your chip row. With the access-level
+rollout enabled, others' Private Boards are excluded by default for every role.
+The overview's Hidden filter does not narrow this list. Filter chips sit in a row beneath the dialog title:
 **Public & Shared** keeps public, program/group-restricted or co-owned/program-member
 Boards outside your chip row (other people's private Boards stay excluded for
 every role), and **Instructor Boards** keeps program-owned or
