@@ -19,6 +19,15 @@ Use this skill for administrator-facing operations and long-running task flows.
 
 ## Fragile Contracts
 
+- Image/source-image JSON exports write `description` and `instructor_note`
+  (#1925). Import falls back from empty `description` to legacy `note`;
+  images additionally fall back to `origin`. Missing instructor notes stay null.
+  Older HRIV versions can import new dumps but silently omit both image text
+  fields rather than rejecting the archive. Resumed pre-split bulk
+  jobs also retain a legacy `note` fallback. Cover both formats with
+  `test_admin_ops.py` / `test_bulk_import_jobs.py`; see
+  `docs/admin-import-export.md` before changing archive compatibility.
+
 - `AdminTask` active statuses block another task of the same type.
 - Filesystem import starts in `uploading`; the upload endpoint atomically moves
   it to `pending` so cancellation remains race-safe. Small archives use a single
@@ -125,6 +134,15 @@ For admin UI changes, also run the relevant frontend component tests and use
 `$testing-hriv` for browser flows when behavior crosses the API/UI boundary.
 
 ## Saved-view archive additions
+
+New database dumps carry top-level `access_model: "access_levels"`.
+`admin_ops.py` detects its absence and calls `apply_legacy_access_model` from
+`access_levels.py` after loading rows and owner/scope junctions. Its shared
+statements must match migration `0051_access_levels`; legacy collection access
+is sanitized before insertion to satisfy the new CHECKs. Preserve marked
+archive behavior rather than replaying the legacy conversion unconditionally.
+Run `test_admin_ops.py` and PostgreSQL-backed `test_migration_access_levels.py`
+(`TEST_DATABASE_URL`) for marked/unmarked imports and migration parity.
 
 `board_archives.py` owns flag-independent export/import ordering for Boards,
 Markers and their five association tables. Keep numeric sequence resets

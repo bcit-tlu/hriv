@@ -8,9 +8,17 @@ view, both types together; use the **Type** filter to show only
 **Sequence** or **Synchronized** collections. Everyone who is signed in,
 including students, can see the tab; admins, instructors, staff and students
 can all create their own collections (staff see every collection and, like
-students, edit the ones they own or co-own). (If
+students, edit the ones they own or co-own; with access levels enabled,
+Private collections are visible only to user owners by default). (If
 your HRIV instance doesn't show a Collections tab yet, the feature hasn't
 been switched on there — ask your administrator.)
+
+With access levels enabled, admins can enable **Admin view**
+in the Collections filter bar to include other owners' Private
+collections. Opened elevated collections show a notice that only their owners
+can see them. Turning the toggle off restores the ordinary list without
+closing access to an already-open item. The toggle is not persisted, and Add
+to Collection destination choices do not gain others' Private collections.
 
 ## Two kinds of collection
 
@@ -106,8 +114,9 @@ Browse tile.
    collections remain unfiled until a curator files them.
 3. Pick the **type** and who it's **visible to**:
    - **Private** – only you.
-   - **Hidden** – staff only, not students (instructors and admins only —
-     it's the default for them, since curators file what they publish).
+   - **Hidden** – admins, staff, and instructors only, not students. Only
+     instructors and admins can choose it (it's their default, since
+     curators file what they publish).
    - **Restricted** – only students in the programs or groups you pick.
      Instructors can choose from the programs they belong to and the groups
      they manage; this option isn't offered to students or staff.
