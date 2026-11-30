@@ -1679,6 +1679,9 @@ describe('admin view-all opt-in (#1985)', () => {
     fireEvent.click(chip()!)
     await waitFor(() => expect(chip()).toHaveAttribute('aria-pressed', 'true'))
     first.unmount()
+    // Drop the first mount's calls so the assertion can only match the
+    // remount's fetch.
+    vi.mocked(api.fetchBoards).mockClear()
     // Navigating back remounts BoardsPage — the shared session slot turns
     // the toggle back on and the refetch goes out elevated.
     await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
