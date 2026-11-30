@@ -137,10 +137,31 @@ export default function FilterPopoverButton({
               role="menu"
               ref={menuRef}
               onKeyDown={(event) => {
-                if (event.key === 'Escape') {
+                if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
                   event.stopPropagation()
                   setAnchorEl(null)
                   buttonRef.current?.focus()
+                } else if (event.key === 'Tab') {
+                  // Menus don't use Tab for option navigation — close and
+                  // resume the page's tab order relative to the trigger.
+                  event.preventDefault()
+                  setAnchorEl(null)
+                  if (event.shiftKey) {
+                    buttonRef.current?.focus()
+                    return
+                  }
+                  const focusables = Array.from(
+                    document.querySelectorAll<HTMLElement>(
+                      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+                    ),
+                  ).filter(
+                    (el) =>
+                      el.tabIndex >= 0 &&
+                      !el.closest('[aria-hidden="true"]') &&
+                      !menuRef.current?.contains(el),
+                  )
+                  const index = buttonRef.current ? focusables.indexOf(buttonRef.current) : -1
+                  ;(focusables[index + 1] ?? buttonRef.current)?.focus()
                 }
               }}
             >

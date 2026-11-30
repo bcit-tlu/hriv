@@ -536,6 +536,7 @@ export default function CollectionOwnersDialog({
                 label="Role"
                 activeCount={roleFilter === defaultRole ? 0 : 1}
                 panelWidth={220}
+                disablePortal
               >
                 <FilterOptionPanel
                   multiple={false}
@@ -555,6 +556,7 @@ export default function CollectionOwnersDialog({
                 label="Search"
                 activeCount={searchInput.trim().length > 0 ? 1 : 0}
                 panelWidth={280}
+                disablePortal
               >
                 <FilterTextPanel
                   value={searchInput}
@@ -569,6 +571,7 @@ export default function CollectionOwnersDialog({
                   label="Program"
                   activeCount={selectedProgramFilters.length}
                   panelWidth={280}
+                  disablePortal
                 >
                   <FilterOptionPanel
                     options={programs.map((program) => ({
