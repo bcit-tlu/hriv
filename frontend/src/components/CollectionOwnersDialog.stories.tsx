@@ -175,6 +175,10 @@ export const KeyboardFilter: Story = {
     await expect(body.queryByRole('menu')).not.toBeInTheDocument()
     await expect(body.getByRole('dialog')).toBeInTheDocument()
     await expect(trigger).toHaveFocus()
+    // Let the owners table finish loading so the axe scan sees the settled UI.
+    await waitFor(() =>
+      expect(body.queryByRole('progressbar', { name: 'Loading users' })).not.toBeInTheDocument(),
+    )
   },
 }
 

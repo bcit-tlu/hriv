@@ -27,6 +27,8 @@ interface FilterPopoverButtonProps {
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+const OPTION_ITEM_SELECTOR = '[role="menuitemcheckbox"], [role="menuitemradio"]'
+
 const isPageFocusable = (el: HTMLElement) => el.tabIndex >= 0 && !el.closest('[aria-hidden="true"]')
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -147,17 +149,41 @@ export default function FilterPopoverButton({
                   setAnchorEl(null)
                   buttonRef.current?.focus()
                 } else if (event.key === 'Tab') {
-                  // Tab moves between the menu's own controls (a search field,
-                  // an Expand button) natively and exits only at the panel
-                  // boundaries — option-only menus close on the first Tab.
+                  // Options are arrow-key destinations, not Tab stops: Tab
+                  // moves natively between the menu's other controls (search
+                  // fields, expand buttons — including into the first option)
+                  // and exits only at the panel boundaries, so an option-only
+                  // menu closes on the first Tab.
                   const menuFocusables = menuRef.current
                     ? Array.from(
                         menuRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
                       ).filter(isPageFocusable)
                     : []
-                  const atStart = event.target === menuFocusables[0]
-                  const atEnd = event.target === menuFocusables[menuFocusables.length - 1]
-                  if ((!event.shiftKey && !atEnd) || (event.shiftKey && !atStart)) return
+                  const focused = event.target as HTMLElement
+                  const candidate = event.shiftKey
+                    ? [...menuFocusables]
+                        .reverse()
+                        .find(
+                          (el) =>
+                            (focused.compareDocumentPosition(el) &
+                              Node.DOCUMENT_POSITION_PRECEDING) !==
+                            0,
+                        )
+                    : menuFocusables.find(
+                        (el) =>
+                          (focused.compareDocumentPosition(el) &
+                            Node.DOCUMENT_POSITION_FOLLOWING) !==
+                          0,
+                      )
+                  if (
+                    candidate &&
+                    !(
+                      focused.matches(OPTION_ITEM_SELECTOR) &&
+                      candidate.matches(OPTION_ITEM_SELECTOR)
+                    )
+                  ) {
+                    return
+                  }
                   event.preventDefault()
                   setAnchorEl(null)
                   if (event.shiftKey) {

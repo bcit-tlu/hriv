@@ -842,7 +842,7 @@ export default function GroupManagementModal({
                       {loading ? (
                         <TableRow>
                           <TableCell colSpan={colSpan} align="center" sx={{ py: 8 }}>
-                            <CircularProgress size={24} />
+                            <CircularProgress size={24} aria-label="Loading users" />
                           </TableCell>
                         </TableRow>
                       ) : rows.length === 0 ? (

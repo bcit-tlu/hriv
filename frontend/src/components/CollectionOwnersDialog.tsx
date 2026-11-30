@@ -625,7 +625,7 @@ export default function CollectionOwnersDialog({
                   {loading ? (
                     <TableRow>
                       <TableCell colSpan={4} align="center" sx={{ py: 6 }}>
-                        <CircularProgress size={24} />
+                        <CircularProgress size={24} aria-label="Loading users" />
                       </TableCell>
                     </TableRow>
                   ) : (

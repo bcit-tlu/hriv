@@ -124,4 +124,65 @@ describe('FilterPopoverButton', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(trigger).toHaveFocus()
   })
+
+  it('exits an option-only menu on the first Tab', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <FilterPopoverButton label="Scope">
+          <div role="menuitemcheckbox" tabIndex={0}>
+            Private
+          </div>
+          <div role="menuitemcheckbox" tabIndex={0}>
+            Hidden
+          </div>
+        </FilterPopoverButton>
+        <button>after</button>
+      </>,
+    )
+    const trigger = screen.getByRole('button', { name: 'Scope' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const options = await screen.findAllByRole('menuitemcheckbox')
+    await waitFor(() => expect(options[0]).toHaveFocus())
+    // Tab never traverses option → option; it closes and resumes after the
+    // trigger instead.
+    fireEvent.keyDown(options[0], { key: 'Tab' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'after' })).toHaveFocus()
+    // Shift+Tab from a later option exits the same way.
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const reopened = await screen.findAllByRole('menuitemcheckbox')
+    reopened[1].focus()
+    fireEvent.keyDown(reopened[1], { key: 'Tab', shiftKey: true })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+  })
+
+  it('exits from a pointer-focused control at the end of the menu', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <FilterPopoverButton label="Category">
+          <div role="menuitemcheckbox" tabIndex={0}>
+            one
+          </div>
+          <input aria-label="last" tabIndex={-1} />
+        </FilterPopoverButton>
+        <button>after</button>
+      </>,
+    )
+    const trigger = screen.getByRole('button', { name: 'Category' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const option = await screen.findByRole('menuitemcheckbox')
+    await waitFor(() => expect(option).toHaveFocus())
+    // Clicking a decorative (tabIndex -1) input focuses it without making it
+    // a tab stop; the boundary check is positional, so Tab still closes.
+    screen.getByLabelText('last').focus()
+    fireEvent.keyDown(screen.getByLabelText('last'), { key: 'Tab' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'after' })).toHaveFocus()
+  })
 })
