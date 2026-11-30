@@ -57,12 +57,14 @@ specified in detail.
   - **List filters read stored fields** (`visibility`, `hidden`), never
     the derived level; `sort=visibility` orders by the derived level.
   - **Private means user owners only (epic decision 2, #1983):** with
-    `ACCESS_LEVELS_ENABLED` a Private collection or Board is visible only
+    `ACCESS_LEVELS_ENABLED` a Private collection or Board is visible by default only
     to its user-owner rows — program ownership never grants Private
-    access, and non-owners of every role get 404, never 403. Admins get
-    no view-all path yet (that is the later epic issue); a Marker
+    access, and non-owners of every role get 404, never 403. An admin can
+    explicitly opt in with `admin_access=true` to admit others' Private items
+    on that request only (#1984); false/omitted does not elevate. True returns
+    404 while the flag is off and 403 for non-admins with the flag on. A Marker
     reachable only through another owner's private Board is likewise
-    invisible to them. Marker `board_ids` discloses caller-visible Boards
+    invisible to them unless they use that opt-in. Marker `board_ids` discloses caller-visible Boards
     only, the student drawer omits `public`-source rows, and assignment
     PATCHes retain — never drop — links to Boards the caller cannot see.
     See [`access-levels.md`](access-levels.md) and

@@ -174,7 +174,10 @@ gate satisfied, students need ownership of the Marker or a visible Board
 containing it; non-students need no further gate — **with
 `ACCESS_LEVELS_ENABLED` the same owner-or-visible-Board rule applies to
 every role**, so a Marker reachable only through another owner's private
-Board is 404 for admins too. This owner exception
+Board is 404 for admins too unless they explicitly use `admin_access=true`
+to admit that Private Board on the request. False/omitted does not elevate;
+true returns 404 while the flag is off and 403 for non-admins with the flag
+on (see [Access levels](access-levels.md)). This owner exception
 permits an owner to retain access even if all its Boards are private to
 someone else. `board_ids` never discloses those private Boards — it lists
 caller-visible Boards only.
