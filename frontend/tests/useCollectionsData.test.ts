@@ -153,6 +153,21 @@ describe('normalizeCollectionFilters', () => {
       })
     }
   })
+
+  it('keeps adminAccess for admins only while the rollout flag is on', () => {
+    const elevated = { ...DEFAULT_COLLECTION_FILTERS, adminAccess: true }
+    expect(normalizeCollectionFilters(elevated, { role: 'admin' }, true)).toBe(elevated)
+    for (const [user, enabled] of [
+      [{ role: 'admin' }, false],
+      [{ role: 'instructor' }, true],
+      [null, true],
+    ] as const) {
+      expect(normalizeCollectionFilters(elevated, user, enabled)).toEqual({
+        ...elevated,
+        adminAccess: false,
+      })
+    }
+  })
 })
 
 describe('toCollectionApiFilters', () => {
@@ -204,6 +219,17 @@ describe('toCollectionApiFilters', () => {
     expect(toCollectionApiFilters(filters, { role: 'admin' })).toEqual({ orphaned: true })
     expect(toCollectionApiFilters(filters, { role: 'instructor' })).toEqual({})
     expect(toCollectionApiFilters(filters, null)).toEqual({})
+  })
+
+  it('sends admin_access only for admins while the flag is on (#1985)', () => {
+    const elevated = { ...DEFAULT_COLLECTION_FILTERS, adminAccess: true }
+    expect(
+      toCollectionApiFilters(elevated, { role: 'admin' }, { accessLevelsEnabled: true }),
+    ).toEqual({ admin_access: true })
+    expect(toCollectionApiFilters(elevated, { role: 'admin' })).toEqual({})
+    expect(
+      toCollectionApiFilters(elevated, { role: 'instructor' }, { accessLevelsEnabled: true }),
+    ).toEqual({})
   })
 
   it('lets mine win over an owner filter', () => {
@@ -628,7 +654,7 @@ describe('useCollectionsData', () => {
       ]),
     )
     expect(fetchCollectionsMock).toHaveBeenCalledWith({})
-    expect(fetchCollectionOwnersMock).toHaveBeenCalledWith(undefined)
+    expect(fetchCollectionOwnersMock).toHaveBeenCalledWith(undefined, undefined, false)
   })
 
   it('does not duplicate the initial list request when StrictMode replays effects', async () => {
@@ -824,7 +850,9 @@ describe('useCollectionsData', () => {
       }),
     )
     await waitFor(() => expect(result.current.collections).toHaveLength(1))
-    await waitFor(() => expect(fetchCollectionOwnersMock).toHaveBeenLastCalledWith(undefined))
+    await waitFor(() =>
+      expect(fetchCollectionOwnersMock).toHaveBeenLastCalledWith(undefined, undefined, false),
+    )
     expect(result.current.ownerOptions).toHaveLength(2)
   })
 
@@ -840,7 +868,67 @@ describe('useCollectionsData', () => {
   it('passes the active type facet to the owners endpoint', async () => {
     const { result } = renderData({ type: 'sequence' })
     await waitFor(() => expect(result.current.loading).toBe(false))
-    expect(fetchCollectionOwnersMock).toHaveBeenCalledWith('sequence')
+    expect(fetchCollectionOwnersMock).toHaveBeenCalledWith('sequence', undefined, false)
+  })
+
+  it('sends admin_access on list, detail and writes only after an admin opts in', async () => {
+    const admin = makeUser({ role: 'admin' })
+    fetchCollectionsMock.mockResolvedValue([makeApiCollectionSummary({ id: 1 })])
+    fetchCollectionMock.mockResolvedValue(makeApiCollection({ id: 1, name: 'Old', version: 2 }))
+    updateCollectionMock.mockResolvedValue(makeApiCollection({ id: 1, name: 'New', version: 3 }))
+    const { result } = renderData({ selectedCollectionId: 1, accessLevelsEnabled: true }, admin)
+    await waitFor(() => expect(result.current.detail?.id).toBe(1))
+    // Opt-in arrives only via the filter — the first calls are unflagged.
+    expect(fetchCollectionsMock).toHaveBeenLastCalledWith({})
+    await act(async () => {
+      result.current.setFilters({ ...result.current.filters, adminAccess: true })
+    })
+    await waitFor(() =>
+      expect(fetchCollectionsMock).toHaveBeenLastCalledWith({ admin_access: true }),
+    )
+    await waitFor(() => expect(fetchCollectionMock).toHaveBeenLastCalledWith(1, true))
+    const baseline = makeCollection({ id: 1, name: 'Old', version: 2 })
+    await act(async () => {
+      await result.current.update(1, { ...VALUES, name: 'New' }, 2, baseline)
+    })
+    expect(updateCollectionMock).toHaveBeenLastCalledWith(1, { name: 'New', version: 2 }, true)
+  })
+
+  it('never sends admin_access for non-admin users even when the filter is set', async () => {
+    fetchCollectionsMock.mockResolvedValue([])
+    const { result } = renderData({ accessLevelsEnabled: true }, makeUser({ role: 'instructor' }))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => {
+      result.current.setFilters({ ...result.current.filters, adminAccess: true })
+    })
+    await waitFor(() => expect(fetchCollectionsMock).toHaveBeenLastCalledWith({}))
+    expect(fetchCollectionsMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ admin_access: true }),
+    )
+  })
+
+  it('never sends admin_access while the rollout flag is off', async () => {
+    // With access levels off, an admin reads and edits a Private-not-owned
+    // collection under the legacy rule — `admin_access` must never ride
+    // those calls or the server 404s edits that used to work (#1985).
+    fetchCollectionsMock.mockResolvedValue([makeApiCollectionSummary({ id: 5, owners: [] })])
+    fetchCollectionMock.mockResolvedValue(makeApiCollection({ id: 5, owners: [], version: 1 }))
+    replaceCollectionOwnersMock.mockResolvedValue(makeApiCollection({ id: 5, version: 2 }))
+    const { result } = renderData({ accessLevelsEnabled: false }, makeUser({ role: 'admin' }))
+    await waitFor(() => expect(result.current.collections).toHaveLength(1))
+    await act(async () => {
+      result.current.setFilters({ ...result.current.filters, adminAccess: true })
+    })
+    await waitFor(() => expect(fetchCollectionsMock).toHaveBeenLastCalledWith({}))
+    await act(async () => {
+      await result.current.saveOwners(5, [9])
+    })
+    expect(fetchCollectionMock).toHaveBeenLastCalledWith(5, false)
+    expect(replaceCollectionOwnersMock).toHaveBeenLastCalledWith(
+      5,
+      { user_ids: [9], version: 1 },
+      false,
+    )
   })
 
   it('surfaces list errors and clears them on retry', async () => {
@@ -1650,7 +1738,7 @@ describe('useCollectionsData', () => {
           baseline,
         )
       })
-      expect(updateCollectionMock).toHaveBeenCalledWith(1, { name: 'New', version: 2 })
+      expect(updateCollectionMock).toHaveBeenCalledWith(1, { name: 'New', version: 2 }, false)
       expect(result.current.detail).toMatchObject({ id: 1, name: 'New', version: 3 })
       expect(result.current.collections.map((c) => c.name)).toEqual(['New', 'Other'])
     })
@@ -1678,7 +1766,7 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.remove(1)
       })
-      expect(deleteCollectionMock).toHaveBeenCalledWith(1)
+      expect(deleteCollectionMock).toHaveBeenCalledWith(1, false)
       expect(result.current.collections.map((c) => c.id)).toEqual([2])
       expect(result.current.detail).toBeNull()
       await waitFor(() => expect(fetchCollectionsMock).toHaveBeenCalledTimes(2))
@@ -1718,10 +1806,14 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await reorderPromise
       })
-      expect(replaceCollectionImagesMock).toHaveBeenCalledWith(1, {
-        image_ids: [12, 10, 11],
-        version: 5,
-      })
+      expect(replaceCollectionImagesMock).toHaveBeenCalledWith(
+        1,
+        {
+          image_ids: [12, 10, 11],
+          version: 5,
+        },
+        false,
+      )
       expect(result.current.detail?.images.map((i) => i.id)).toEqual([12, 10, 11])
       expect(result.current.detail?.version).toBe(6)
     })
@@ -1793,10 +1885,15 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await second
       })
-      expect(replaceCollectionImagesMock).toHaveBeenNthCalledWith(2, 1, {
-        image_ids: [12, 11, 10],
-        version: 6,
-      })
+      expect(replaceCollectionImagesMock).toHaveBeenNthCalledWith(
+        2,
+        1,
+        {
+          image_ids: [12, 11, 10],
+          version: 6,
+        },
+        false,
+      )
       expect(result.current.detail?.images.map((i) => i.id)).toEqual([12, 11, 10])
       expect(result.current.detail?.version).toBe(7)
     })
@@ -1846,10 +1943,15 @@ describe('useCollectionsData', () => {
       })
       // Both PUTs persisted collection 1's reorder…
       expect(replaceCollectionImagesMock).toHaveBeenCalledTimes(2)
-      expect(replaceCollectionImagesMock).toHaveBeenNthCalledWith(2, 1, {
-        image_ids: [11, 10],
-        version: 6,
-      })
+      expect(replaceCollectionImagesMock).toHaveBeenNthCalledWith(
+        2,
+        1,
+        {
+          image_ids: [11, 10],
+          version: 6,
+        },
+        false,
+      )
       // …but collection 2's open detail was never displaced.
       expect(result.current.detail?.id).toBe(2)
       expect(result.current.detail?.name).toBe('Second')
@@ -1896,22 +1998,30 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.reorderImages(1, [12, 11], members)
       })
-      expect(replaceCollectionImagesMock).toHaveBeenCalledWith(1, {
-        version: 5,
-        slots: [
-          { id: 12, image_id: 100 },
-          { id: 11, image_id: 100 },
-        ],
-      })
+      expect(replaceCollectionImagesMock).toHaveBeenCalledWith(
+        1,
+        {
+          version: 5,
+          slots: [
+            { id: 12, image_id: 100 },
+            { id: 11, image_id: 100 },
+          ],
+        },
+        false,
+      )
       const viewports = { '11': { x: 0.2, y: 0.4, zoom: 2 }, '12': { x: 0.8, y: 0.4, zoom: 3 } }
       await act(async () => {
         await result.current.saveViewport(1, {}, viewports)
       })
-      expect(saveCollectionViewportMock).toHaveBeenCalledWith(1, {
-        version: 6,
-        viewport_state: {},
-        slot_viewports: viewports,
-      })
+      expect(saveCollectionViewportMock).toHaveBeenCalledWith(
+        1,
+        {
+          version: 6,
+          viewport_state: {},
+          slot_viewports: viewports,
+        },
+        false,
+      )
       act(() => result.current.renewCollectionImage(1, { ...images[0], thumb: '/renewed.jpg' }))
       expect(result.current.detail!.images.map((image) => image.slot?.id)).toEqual([12, 11])
       expect(result.current.detail!.images.every((image) => image.thumb === '/renewed.jpg')).toBe(
@@ -1937,10 +2047,14 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.saveViewport(1, viewportState)
       })
-      expect(saveCollectionViewportMock).toHaveBeenCalledWith(1, {
-        viewport_state: viewportState,
-        version: 5,
-      })
+      expect(saveCollectionViewportMock).toHaveBeenCalledWith(
+        1,
+        {
+          viewport_state: viewportState,
+          version: 5,
+        },
+        false,
+      )
       expect(result.current.detail?.viewportState).toEqual(viewportState)
       expect(result.current.detail?.version).toBe(6)
     })
@@ -1988,10 +2102,14 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await savePromise
       })
-      expect(saveCollectionViewportMock).toHaveBeenCalledWith(1, {
-        viewport_state: { '10': { zoom: 2 } },
-        version: 6,
-      })
+      expect(saveCollectionViewportMock).toHaveBeenCalledWith(
+        1,
+        {
+          viewport_state: { '10': { zoom: 2 } },
+          version: 6,
+        },
+        false,
+      )
       expect(result.current.detail?.version).toBe(7)
     })
 
@@ -2013,10 +2131,14 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.saveViewport(1, { '10': { zoom: 2 } })
       })
-      expect(saveCollectionViewportMock).toHaveBeenLastCalledWith(1, {
-        viewport_state: { '10': { zoom: 2 } },
-        version: 5,
-      })
+      expect(saveCollectionViewportMock).toHaveBeenLastCalledWith(
+        1,
+        {
+          viewport_state: { '10': { zoom: 2 } },
+          version: 5,
+        },
+        false,
+      )
       await act(async () => {
         await result.current.update(1, { ...VALUES, name: 'Renamed' }, 6, null)
       })
@@ -2024,10 +2146,14 @@ describe('useCollectionsData', () => {
         await result.current.saveViewport(1, { '10': { zoom: 3 } })
       })
       // The second save must not reuse the first save's queued version 6.
-      expect(saveCollectionViewportMock).toHaveBeenLastCalledWith(1, {
-        viewport_state: { '10': { zoom: 3 } },
-        version: 7,
-      })
+      expect(saveCollectionViewportMock).toHaveBeenLastCalledWith(
+        1,
+        {
+          viewport_state: { '10': { zoom: 3 } },
+          version: 7,
+        },
+        false,
+      )
     })
 
     it('reorderImages after a collection edit uses the edited version, not the queued one', async () => {
@@ -2056,10 +2182,14 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.reorderImages(1, [10, 11])
       })
-      expect(replaceCollectionImagesMock).toHaveBeenLastCalledWith(1, {
-        image_ids: [10, 11],
-        version: 7,
-      })
+      expect(replaceCollectionImagesMock).toHaveBeenLastCalledWith(
+        1,
+        {
+          image_ids: [10, 11],
+          version: 7,
+        },
+        false,
+      )
     })
 
     it('saveViewport never displaces another open detail', async () => {
@@ -2086,10 +2216,14 @@ describe('useCollectionsData', () => {
         await savePromise
       })
       // Collection 1's save persisted but collection 2's detail stayed.
-      expect(saveCollectionViewportMock).toHaveBeenCalledWith(1, {
-        viewport_state: { '10': { zoom: 2 } },
-        version: 5,
-      })
+      expect(saveCollectionViewportMock).toHaveBeenCalledWith(
+        1,
+        {
+          viewport_state: { '10': { zoom: 2 } },
+          version: 5,
+        },
+        false,
+      )
       expect(result.current.detail?.id).toBe(2)
       expect(result.current.detail?.name).toBe('Second')
     })
@@ -2142,7 +2276,7 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.transfer(1, 2)
       })
-      expect(transferCollectionMock).toHaveBeenCalledWith(1, { program_id: 2, version: 3 })
+      expect(transferCollectionMock).toHaveBeenCalledWith(1, { program_id: 2, version: 3 }, false)
       expect(result.current.detail).toMatchObject({
         id: 1,
         version: 4,
@@ -2170,8 +2304,8 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.transfer(5, 3)
       })
-      expect(fetchCollectionMock).toHaveBeenCalledWith(5)
-      expect(transferCollectionMock).toHaveBeenCalledWith(5, { program_id: 3, version: 7 })
+      expect(fetchCollectionMock).toHaveBeenCalledWith(5, false)
+      expect(transferCollectionMock).toHaveBeenCalledWith(5, { program_id: 3, version: 7 }, false)
       expect(result.current.collections[0].owners).toEqual([
         { kind: 'program', programId: 3, name: 'Anatomy' },
       ])
@@ -2210,7 +2344,7 @@ describe('useCollectionsData', () => {
       replaceCollectionOwnersMock.mockResolvedValueOnce(
         makeApiCollection({ id: 5, version: 2, owners: [{ user_id: 9, name: 'New owner' }] }),
       )
-      const { result } = renderData({}, makeUser({ role: 'admin' }))
+      const { result } = renderData({ accessLevelsEnabled: true }, makeUser({ role: 'admin' }))
       await waitFor(() => expect(result.current.collections).toHaveLength(1))
       act(() => result.current.setFilters({ ...DEFAULT_COLLECTION_FILTERS, owner: 'orphaned' }))
       await waitFor(() => expect(fetchCollectionsMock).toHaveBeenCalledWith({ orphaned: true }))
@@ -2220,10 +2354,16 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.saveOwners(5, [9])
       })
-      expect(replaceCollectionOwnersMock).toHaveBeenCalledWith(5, {
-        user_ids: [9],
-        version: 1,
-      })
+      // An orphaned Private row is elevated for the admin — the owners
+      // write carries admin_access even without the opt-in toggle.
+      expect(replaceCollectionOwnersMock).toHaveBeenCalledWith(
+        5,
+        {
+          user_ids: [9],
+          version: 1,
+        },
+        true,
+      )
       expect(result.current.collections).toHaveLength(0)
     })
 
@@ -2258,7 +2398,7 @@ describe('useCollectionsData', () => {
         await reorderPromise
         await transferPromise
       })
-      expect(transferCollectionMock).toHaveBeenCalledWith(1, { program_id: 2, version: 2 })
+      expect(transferCollectionMock).toHaveBeenCalledWith(1, { program_id: 2, version: 2 }, false)
     })
 
     it('transfer propagates API errors without touching state', async () => {
@@ -2302,10 +2442,14 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.transfer(1, 2)
       })
-      expect(transferCollectionMock).toHaveBeenLastCalledWith(1, {
-        program_id: 2,
-        version: 4,
-      })
+      expect(transferCollectionMock).toHaveBeenLastCalledWith(
+        1,
+        {
+          program_id: 2,
+          version: 4,
+        },
+        false,
+      )
       expect(result.current.detail?.version).toBe(5)
     })
 
@@ -2329,10 +2473,14 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.saveOwners(1, [7, 9])
       })
-      expect(replaceCollectionOwnersMock).toHaveBeenCalledWith(1, {
-        user_ids: [7, 9],
-        version: 3,
-      })
+      expect(replaceCollectionOwnersMock).toHaveBeenCalledWith(
+        1,
+        {
+          user_ids: [7, 9],
+          version: 3,
+        },
+        false,
+      )
       expect(result.current.detail?.owners).toEqual([
         { kind: 'user', userId: 7, name: 'Ada Lovelace' },
         { kind: 'user', userId: 9, name: 'New co-owner' },
@@ -2360,10 +2508,14 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.saveOwners(1, [9])
       })
-      expect(replaceCollectionOwnersMock).toHaveBeenLastCalledWith(1, {
-        user_ids: [9],
-        version: 4,
-      })
+      expect(replaceCollectionOwnersMock).toHaveBeenLastCalledWith(
+        1,
+        {
+          user_ids: [9],
+          version: 4,
+        },
+        false,
+      )
     })
 
     it('saveOwners propagates the orphan guard without touching state', async () => {
@@ -2394,7 +2546,7 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.setHidden(1, true)
       })
-      expect(updateCollectionMock).toHaveBeenCalledWith(1, { hidden: true, version: 3 })
+      expect(updateCollectionMock).toHaveBeenCalledWith(1, { hidden: true, version: 3 }, false)
       expect(result.current.detail?.hidden).toBe(true)
       expect(result.current.collections[0].hidden).toBe(true)
     })
@@ -2417,7 +2569,7 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.setHidden(1, true)
       })
-      expect(updateCollectionMock).toHaveBeenLastCalledWith(1, { hidden: true, version: 4 })
+      expect(updateCollectionMock).toHaveBeenLastCalledWith(1, { hidden: true, version: 4 }, false)
       expect(result.current.detail?.hidden).toBe(true)
     })
 
@@ -2434,11 +2586,15 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.setCoverImage(1, 12)
       })
-      expect(updateCollectionMock).toHaveBeenCalledWith(1, {
-        cover_image_id: 12,
-        cover_blank: false,
-        version: 3,
-      })
+      expect(updateCollectionMock).toHaveBeenCalledWith(
+        1,
+        {
+          cover_image_id: 12,
+          cover_blank: false,
+          version: 3,
+        },
+        false,
+      )
       expect(result.current.detail?.coverImageId).toBe(12)
       expect(result.current.collections[0].coverImageId).toBe(12)
     })
@@ -2456,11 +2612,15 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.setCoverImage(1, null, true)
       })
-      expect(updateCollectionMock).toHaveBeenCalledWith(1, {
-        cover_image_id: null,
-        cover_blank: true,
-        version: 3,
-      })
+      expect(updateCollectionMock).toHaveBeenCalledWith(
+        1,
+        {
+          cover_image_id: null,
+          cover_blank: true,
+          version: 3,
+        },
+        false,
+      )
       expect(result.current.detail?.coverBlank).toBe(true)
     })
 
@@ -2484,11 +2644,15 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.setCoverImage(1, null)
       })
-      expect(updateCollectionMock).toHaveBeenLastCalledWith(1, {
-        cover_image_id: null,
-        cover_blank: false,
-        version: 4,
-      })
+      expect(updateCollectionMock).toHaveBeenLastCalledWith(
+        1,
+        {
+          cover_image_id: null,
+          cover_blank: false,
+          version: 4,
+        },
+        false,
+      )
       expect(result.current.detail?.coverImageId).toBeNull()
     })
   })
@@ -2511,7 +2675,7 @@ describe('useCollectionsData', () => {
       await act(async () => {
         moved = await result.current.move(1, 8, 3)
       })
-      expect(moveCollectionMock).toHaveBeenCalledWith(1, { category_id: 8, version: 3 })
+      expect(moveCollectionMock).toHaveBeenCalledWith(1, { category_id: 8, version: 3 }, false)
       expect(result.current.detail).toMatchObject({ id: 1, version: 4, categoryId: 8 })
       expect(result.current.collections[0]).toMatchObject({ id: 1, version: 4, categoryId: 8 })
       expect(moved).toMatchObject({ id: 1, version: 4 })
@@ -2539,7 +2703,7 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.move(1, null, 5)
       })
-      expect(moveCollectionMock).toHaveBeenCalledWith(1, { category_id: null, version: 5 })
+      expect(moveCollectionMock).toHaveBeenCalledWith(1, { category_id: null, version: 5 }, false)
       expect(result.current.detail).toMatchObject({ id: 2, version: 2 })
       expect(result.current.collections[0]).toMatchObject({ id: 1, version: 6, categoryId: null })
       await waitFor(() => expect(fetchCollectionsMock).toHaveBeenCalledTimes(2))
@@ -2576,7 +2740,7 @@ describe('useCollectionsData', () => {
         await movePromise
       })
       // The queue-carried record (v6) beats the version the dialog captured.
-      expect(moveCollectionMock).toHaveBeenCalledWith(1, { category_id: 8, version: 6 })
+      expect(moveCollectionMock).toHaveBeenCalledWith(1, { category_id: 8, version: 6 }, false)
       expect(result.current.detail).toMatchObject({ id: 1, version: 7, categoryId: 8 })
     })
 
@@ -2603,10 +2767,14 @@ describe('useCollectionsData', () => {
       await act(async () => {
         await result.current.move(1, 8, result.current.detail!.version)
       })
-      expect(moveCollectionMock).toHaveBeenLastCalledWith(1, {
-        category_id: 8,
-        version: 7,
-      })
+      expect(moveCollectionMock).toHaveBeenLastCalledWith(
+        1,
+        {
+          category_id: 8,
+          version: 7,
+        },
+        false,
+      )
       expect(result.current.detail).toMatchObject({ id: 1, version: 8, categoryId: 8 })
     })
 
@@ -2645,10 +2813,14 @@ describe('useCollectionsData', () => {
       })
 
       expect(added?.status).toBe('added')
-      expect(replaceCollectionImagesMock).toHaveBeenCalledWith(1, {
-        image_ids: [10, 42],
-        version: 3,
-      })
+      expect(replaceCollectionImagesMock).toHaveBeenCalledWith(
+        1,
+        {
+          image_ids: [10, 42],
+          version: 3,
+        },
+        false,
+      )
       expect(result.current.detail).toMatchObject({ id: 1, version: 4 })
       expect(result.current.collections[0]).toMatchObject({ id: 1, version: 4 })
     })
@@ -2712,10 +2884,14 @@ describe('useCollectionsData', () => {
         updated = await result.current.removeImages(1, [42])
       })
 
-      expect(replaceCollectionImagesMock).toHaveBeenCalledWith(1, {
-        image_ids: [10],
-        version: 4,
-      })
+      expect(replaceCollectionImagesMock).toHaveBeenCalledWith(
+        1,
+        {
+          image_ids: [10],
+          version: 4,
+        },
+        false,
+      )
       expect(updated).toMatchObject({ id: 1, version: 5 })
     })
 
@@ -2761,10 +2937,14 @@ describe('useCollectionsData', () => {
         await addPromise
       })
       // The queued add fetched the post-reorder record (v6) and PUTed on it.
-      expect(replaceCollectionImagesMock).toHaveBeenLastCalledWith(1, {
-        image_ids: [11, 10, 42],
-        version: 6,
-      })
+      expect(replaceCollectionImagesMock).toHaveBeenLastCalledWith(
+        1,
+        {
+          image_ids: [11, 10, 42],
+          version: 6,
+        },
+        false,
+      )
       expect(result.current.detail).toMatchObject({ id: 1, version: 7 })
     })
 
@@ -2788,10 +2968,14 @@ describe('useCollectionsData', () => {
       })
 
       expect(fetchCollectionMock.mock.calls.length).toBe(fetchesBefore)
-      expect(replaceCollectionImagesMock).toHaveBeenCalledWith(1, {
-        image_ids: [10],
-        version: 6,
-      })
+      expect(replaceCollectionImagesMock).toHaveBeenCalledWith(
+        1,
+        {
+          image_ids: [10],
+          version: 6,
+        },
+        false,
+      )
     })
   })
 })

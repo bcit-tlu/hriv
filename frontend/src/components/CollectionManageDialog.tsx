@@ -85,6 +85,9 @@ export interface CollectionManageDialogProps {
   /** Refresh a member's tokenized URLs after the thumb's renewal. */
   onImageRenewed: (image: ApiImage) => void
   onError: (message: string) => void
+  /** Admin "view all" opt-in (#1985) — rides member-thumbnail renews on
+   *  elevated private collections. */
+  adminAccess?: boolean
 }
 
 const ITEM_PREFIX = 'cmi-'
@@ -115,10 +118,12 @@ const removeBadgeSx = {
 function MemberTileFace({
   image,
   collectionId,
+  adminAccess = false,
   onImageRenewed,
 }: {
   image: ImageItem
   collectionId?: number
+  adminAccess?: boolean
   onImageRenewed: (image: ApiImage) => void
 }) {
   return (
@@ -128,7 +133,7 @@ function MemberTileFace({
           image={{ ...image, thumb: image.slot?.thumb || image.thumb }}
           renewThumb={
             image.slot?.thumb && collectionId != null
-              ? () => renewSlotThumbnail(collectionId, image)
+              ? () => renewSlotThumbnail(collectionId, image, adminAccess)
               : undefined
           }
           // Presentational — the caption below and the tile's aria-label
@@ -186,11 +191,13 @@ function PositionTileFace({
   image,
   collectionId,
   position,
+  adminAccess = false,
   onImageRenewed,
 }: {
   image: ImageItem
   collectionId?: number
   position: number
+  adminAccess?: boolean
   onImageRenewed: (image: ApiImage) => void
 }) {
   return (
@@ -209,7 +216,7 @@ function PositionTileFace({
           image={{ ...image, thumb: image.slot?.thumb || image.thumb }}
           renewThumb={
             image.slot?.thumb && collectionId != null
-              ? () => renewSlotThumbnail(collectionId, image)
+              ? () => renewSlotThumbnail(collectionId, image, adminAccess)
               : undefined
           }
           alt=""
@@ -242,6 +249,7 @@ const slotCornerSx = {
 interface PositionSlotTileProps {
   image: ImageItem
   collectionId?: number
+  adminAccess?: boolean
   /** 1-based pane position in the synchronized viewer. */
   position: number
   disabled: boolean
@@ -259,6 +267,7 @@ function PositionSlotTile({
   image,
   collectionId,
   position,
+  adminAccess = false,
   disabled,
   selecting,
   selected,
@@ -337,6 +346,7 @@ function PositionSlotTile({
         >
           <PositionTileFace
             collectionId={collectionId}
+            adminAccess={adminAccess}
             image={image}
             position={position}
             onImageRenewed={onImageRenewed}
@@ -426,6 +436,7 @@ function EmptyPositionSlot({ position }: { position: number }) {
 interface SortableMemberTileProps {
   image: ImageItem
   collectionId?: number
+  adminAccess?: boolean
   index: number
   disabled: boolean
   /** Selection mode (#1567): tiles toggle a removal set instead of dragging. */
@@ -446,6 +457,7 @@ function SortableMemberTile({
   image,
   collectionId,
   index,
+  adminAccess = false,
   disabled,
   selecting,
   selected,
@@ -511,7 +523,12 @@ function SortableMemberTile({
           '&:focus-visible': { outline: '2px solid', outlineColor: 'info.main' },
         }}
       >
-        <MemberTileFace collectionId={collectionId} image={image} onImageRenewed={onImageRenewed} />
+        <MemberTileFace
+          collectionId={collectionId}
+          image={image}
+          adminAccess={adminAccess}
+          onImageRenewed={onImageRenewed}
+        />
       </Box>
       {selecting ? (
         // A stock MUI checkbox as the visual state cue (#1567) — decorative:
@@ -579,6 +596,7 @@ export default function CollectionManageDialog({
   onAddImages,
   onImageRenewed,
   onError,
+  adminAccess = false,
 }: CollectionManageDialogProps) {
   const auth = useContext(AuthContext)
   const currentUser = auth?.currentUser ?? null
@@ -955,6 +973,7 @@ export default function CollectionManageDialog({
                       <PositionSlotTile
                         key={memberKey(img)}
                         collectionId={collection?.id}
+                        adminAccess={adminAccess}
                         image={img}
                         position={index + 1}
                         disabled={saving}
@@ -974,6 +993,7 @@ export default function CollectionManageDialog({
                   {draft.map((img, index) => (
                     <SortableMemberTile
                       collectionId={collection?.id}
+                      adminAccess={adminAccess}
                       key={memberKey(img)}
                       image={img}
                       index={index}
@@ -1009,6 +1029,7 @@ export default function CollectionManageDialog({
                   >
                     <PositionTileFace
                       collectionId={collection?.id}
+                      adminAccess={adminAccess}
                       image={activeImage}
                       position={
                         draft.findIndex((img) => memberKey(img) === memberKey(activeImage)) + 1
@@ -1029,6 +1050,7 @@ export default function CollectionManageDialog({
                   >
                     <MemberTileFace
                       collectionId={collection?.id}
+                      adminAccess={adminAccess}
                       image={activeImage}
                       onImageRenewed={onImageRenewed}
                     />

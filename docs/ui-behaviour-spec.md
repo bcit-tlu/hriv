@@ -586,6 +586,18 @@ returned by the API (UX only — the backend re-checks).
   controls while the hide/show control locks to the disabled **Hidden by
   Category** state the image view and edit dialog share; the sequence
   filmstrip desaturates too.
+- **Given** the `accessLevels` flag and an admin on the Collections or
+  Boards & Markers page, **Then** the filter bar shows an **Include
+  others' Private items** toggle (#1985); no other role sees it, the
+  state is session-only, and toggling it puts `admin_access=true` on the
+  list fetches while per-row follow-ups (detail, writes, thumbnail
+  renewals, the owners facet, bulk operations) carry the flag for
+  elevated rows — Private items the admin does not own — even after the
+  toggle is switched back off, so an opened item stays readable. An
+  opened elevated collection or board shows an info banner ("only its
+  owners can see it"), while pickers stay isolated: the save-to-board
+  destination list, the collection member picker, and the image-viewer
+  marker surfaces never emit the flag nor receive elevated rows.
 - **Given** a staff user on the manage table, **Then** every API-returned row
   shows and the row's **actions** (⋮) menu follows `permissions` — View
   always, Edit only where `canEdit` or curatorial filing applies,
