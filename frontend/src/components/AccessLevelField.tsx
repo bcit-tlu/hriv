@@ -165,7 +165,7 @@ export default function AccessLevelField({
         !disabled && hiddenDisabledReason != null
           ? hiddenDisabledReason
           : !disabled && !hideAuthority && level === 'hidden'
-            ? `A curator has hidden this ${noun} — only staff can show it.`
+            ? `A curator has hidden this ${noun} — only admins and instructors can show it.`
             : null,
     },
     {
