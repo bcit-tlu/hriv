@@ -589,8 +589,8 @@ In this walkthrough, "all/every collection" means caller-visible rows.
 With `ACCESS_LEVELS_ENABLED=true` (Compose default), even admin/instructor/staff
 must user-own a Private item to see or manage it by default; a non-owner gets
 404 unless an admin explicitly requests `admin_access=true` on a supported
-API surface. In the SPA, admins with the flag on can use **Include others'
-Private items** in the Collections and Boards & Markers filter bars (#1985).
+API surface. In the SPA, admins with the flag on can use **Admin view**
+in the Collections and Boards & Markers filter bars (#1985).
 Check default-off, other-role/flag-off absence, and an empty elevated result
 without errors. Open another owner's Private item: its info banner explains
 that only owners can see it, and check authorized edits while opted in.

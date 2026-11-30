@@ -13,8 +13,8 @@ Private collections are visible only to user owners by default). (If
 your HRIV instance doesn't show a Collections tab yet, the feature hasn't
 been switched on there — ask your administrator.)
 
-With access levels enabled, admins can enable **Include others' Private
-items** in the Collections filter bar to include other owners' Private
+With access levels enabled, admins can enable **Admin view**
+in the Collections filter bar to include other owners' Private
 collections. Opened elevated collections show a notice that only their owners
 can see them. Turning the toggle off restores the ordinary list without
 closing access to an already-open item. The toggle is not persisted, and Add

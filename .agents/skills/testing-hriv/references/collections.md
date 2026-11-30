@@ -17,7 +17,7 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
 ### Quick flow
 
 Admin view-all (#1985): with `accessLevels` enabled, the filter-bar button
-named **Include others' Private items** uses `aria-pressed` for its state.
+named **Admin view** uses `aria-pressed` for its state.
 Check it starts off, reveals others' Private collections when enabled, and
 does not appear for other roles or with the flag off. Opened elevated items
 show an info banner and retain follow-up access after toggle-off. The Add to
@@ -177,10 +177,11 @@ Collection destination list must not inherit elevated rows from this toggle.
   category-hidden rows); row menu button `Actions for {name}`; switch
   `Visibility for {name}`; checkboxes `Select {name}`.
 - Create/edit: `role="radiogroup"` named `Visibility` under the **Visible to**
-  heading; radios include explanatory labels (e.g. `Hidden — staff only, not
-students`). A filed edit disables Private; a Private create clears filing.
+  heading; radios include explanatory labels (e.g. `Hidden — admins, staff,
+and instructors only, not students`). A filed edit disables Private;
+  a Private create clears filing.
   Hidden greys retained Restricted picks. Bulk show/hide labels are
-  `Shown — visible to students` / `Hidden — staff only, not students`, or
+  `Shown — visible to students` / `Hidden — admins, staff, and instructors only, not students`, or
   `Hidden (hidden by category)` when locked. Header Show opens an audience
   confirmation before writing; the former edit-title Hide/Show link is gone.
 - Detail: `[data-testid="collection-detail"]`, shared access cue

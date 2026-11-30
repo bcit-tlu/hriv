@@ -86,7 +86,7 @@ assignment pickers retain the unfiltered, caller-visible list.
 Private collections, it enables owners-only Private reads for every role,
 including admins by default; `admin_access=true` is an explicit per-request
 admin opt-in wired to the Collections and Boards & Markers filter bars as
-**Include others' Private items** (#1985), not an AccessCue. The toggle is
+**Admin view** (#1985), not an AccessCue. The toggle is
 in-memory only; list requests use it and elevated-row follow-ups retain access
 after it is switched off. Opened elevated items show an information banner.
 Keep destination pickers and image-viewer Marker surfaces unelevated; see

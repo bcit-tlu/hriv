@@ -171,7 +171,7 @@ active with the flag off. See
 [Access levels](../../../docs/access-levels.md) for the rollout contract.
 
 For the #1985 UI check, sign in as admin with the flag on and enable
-**Include others' Private items** in Collections and Boards & Markers.
+**Admin view** in Collections and Boards & Markers.
 Confirm others' Private collections, Boards and their Markers appear (clear
 other facets if needed), open an elevated item and check its info banner.
 Check authorized edits while opted in, then close the collection detail or

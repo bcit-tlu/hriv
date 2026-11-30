@@ -146,8 +146,8 @@ rotation, padding, missing/corrupt tiles, and file lifecycle.
 
 ## Read API (#1768)
 
-With `accessLevels` enabled, admins can select **Include others' Private
-items** in the Boards & Markers filter bar (#1985). It opts the Board and
+With `accessLevels` enabled, admins can select **Admin view**
+in the Boards & Markers filter bar (#1985). It opts the Board and
 Marker lists into `admin_access=true`; opened elevated Boards show an info
 banner and retain per-item access for follow-up reads/writes after toggle-off.
 The toggle is in-memory, survives Browser Back, and clears on session end or
