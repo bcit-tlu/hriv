@@ -240,7 +240,7 @@ export const PrivateFilingWarning: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await expect(
       await body.findByText(
-        'This collection is filed in a category — remove it from the category to make it Private.',
+        'This collection is categorized — remove it from the category to make it Private.',
       ),
     ).toBeInTheDocument()
     await expect(body.getByRole('radio', { name: /Private — only you/ })).toBeDisabled()

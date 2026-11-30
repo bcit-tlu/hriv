@@ -1824,7 +1824,7 @@ export default function CollectionsPage({
             <Chip
               size="small"
               sx={{ px: 0.5 }}
-              label="Include others' Private items"
+              label="Admin view"
               title="Admin view-all — collections owned privately by others become visible"
               variant={filters.adminAccess ? 'filled' : 'outlined'}
               color={filters.adminAccess ? 'primary' : 'default'}
