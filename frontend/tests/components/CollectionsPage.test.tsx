@@ -2080,6 +2080,9 @@ describe('CollectionsPage', () => {
         id: 9,
         name: 'Lab 2',
         categoryId: 10,
+        // A filed collection can't be Private — and Private would lock the
+        // category picker (#1982). File it as Public.
+        visibility: 'public',
         permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
       })
       renderPage({
@@ -2114,6 +2117,7 @@ describe('CollectionsPage', () => {
         detail: makeCollection({
           id: 9,
           categoryId: 10,
+          visibility: 'public',
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
         categories: [
@@ -2134,6 +2138,100 @@ describe('CollectionsPage', () => {
       expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
     })
 
+    it('hides before unfiling when one save makes a filed collection Private (#1982)', async () => {
+      const user = userEvent.setup()
+      // Shield order (review): hidden gates the same students the category
+      // gate did, so it must precede the unfile — no intermediate state is
+      // Public, unfiled and ungated. The move snackbar is suppressed: its
+      // category-only Undo could never refile a Private collection.
+      // Restricted baseline on purpose: the shield must carry the RECORD's
+      // scope — the emptied Private picks would PATCH program_ids [] and
+      // trip the Restricted 422 (review round 2).
+      const baseline = makeCollection({
+        id: 9,
+        name: 'Baseline name',
+        categoryId: 10,
+        visibility: 'restricted',
+        programIds: [1],
+        groupIds: [4],
+        hidden: false,
+        version: 3,
+        permissions: {
+          canEdit: true,
+          canDelete: true,
+          canTransfer: true,
+          canHide: true,
+          canChangeScope: true,
+        },
+      })
+      const shielded = { ...baseline, hidden: true, version: 4 }
+      const moved = { ...shielded, categoryId: null, version: 5 }
+      const unhid = { ...moved, visibility: 'private' as const, hidden: false, version: 6 }
+      const onUpdate = vi.fn().mockResolvedValueOnce(shielded).mockResolvedValueOnce(unhid)
+      const onMoveCollectionToCategory = vi.fn().mockResolvedValue(moved)
+      renderPage({
+        selectedCollectionId: 9,
+        detail: baseline,
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+        programs: [{ id: 1, name: 'Radiography' }],
+        groups: [
+          {
+            id: 4,
+            name: 'Cohort A',
+            description: null,
+            createdByUserId: null,
+            memberIds: [],
+            instructorIds: [],
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        ],
+        onUpdate,
+        onMoveCollectionToCategory,
+        accessLevelsEnabled: true,
+      })
+      await user.click(screen.getByRole('button', { name: 'Edit collection' }))
+      const nameField = await screen.findByRole('textbox', { name: 'Collection name' })
+      await user.clear(nameField)
+      await user.type(nameField, 'Draft rename')
+      await user.click(await screen.findByRole('combobox', { name: 'Category' }))
+      await user.click(await screen.findByRole('option', { name: /None\. Access in Collections/ }))
+      await user.click(await screen.findByRole('radio', { name: /^Private/ }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+
+      await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(2))
+      // 1. Shield: hidden while still Restricted + filed, scope and metadata
+      // from the record — not the emptied Private picks (`program_ids: []`
+      // 422s) or draft edits that belong to the final update.
+      expect(onUpdate.mock.calls[0][1]).toMatchObject({
+        name: 'Baseline name',
+        hidden: true,
+        visibility: 'restricted',
+        programIds: [1],
+        groupIds: [4],
+      })
+      // 2. Silent unfile — no snackbar whose Undo would 422 on refile.
+      expect(onMoveCollectionToCategory).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 9 }),
+        null,
+        { snackbar: false },
+      )
+      // 3. Private + unhide + the draft rename on the moved record's fresh
+      // version — edits publish here, not in the shield.
+      expect(onUpdate.mock.calls[1][1]).toMatchObject({
+        name: 'Draft rename',
+        visibility: 'private',
+        hidden: false,
+      })
+      expect(onUpdate.mock.calls[1][2]).toBe(5)
+      expect(
+        onUpdate.mock.invocationCallOrder[0] <
+          onMoveCollectionToCategory.mock.invocationCallOrder[0] &&
+          onMoveCollectionToCategory.mock.invocationCallOrder[0] <
+            onUpdate.mock.invocationCallOrder[1],
+      ).toBe(true)
+    })
+
     it('lets a filing-only curator refile a collection they cannot edit (#1567)', async () => {
       const user = userEvent.setup()
       const onUpdate = vi.fn()
@@ -2144,7 +2242,9 @@ describe('CollectionsPage', () => {
       const detail = makeCollection({
         id: 9,
         categoryId: 10,
-        // canEdit is owner-scoped; an instructor may still file it.
+        // canEdit is owner-scoped; an instructor may still file it. Public so
+        // the picker isn't locked behind the Private level (#1982).
+        visibility: 'public',
         permissions: { canEdit: false, canDelete: false, canTransfer: false, canHide: true },
       })
       renderPage({
@@ -2184,7 +2284,15 @@ describe('CollectionsPage', () => {
       // PATCH bumps the version server-side; the first move then fails. On
       // retry the editor must not resend the PATCH at the old version — its
       // baseline advances to the saved record, so only the move replays.
-      const patched = makeCollection({ id: 9, name: 'Renamed', categoryId: 10, version: 5 })
+      const patched = makeCollection({
+        id: 9,
+        name: 'Renamed',
+        categoryId: 10,
+        version: 5,
+        // Match the dialog's seeded audience — a stale 'private' default
+        // would diff as a second PATCH on retry (#1982).
+        visibility: 'public',
+      })
       const onUpdate = vi.fn().mockResolvedValue(patched)
       const onMoveCollectionToCategory = vi
         .fn()
@@ -2195,7 +2303,13 @@ describe('CollectionsPage', () => {
         .mockResolvedValue(makeCollection({ id: 9, name: 'Renamed', categoryId: 20, version: 6 }))
       renderPage({
         selectedCollectionId: 9,
-        detail: makeCollection({ id: 9, name: 'Old name', categoryId: 10, version: 4 }),
+        detail: makeCollection({
+          id: 9,
+          name: 'Old name',
+          categoryId: 10,
+          version: 4,
+          visibility: 'public',
+        }),
         categories: [
           makeCategory({ id: 10, label: 'Histology' }),
           makeCategory({ id: 20, label: 'Epithelium', parentId: 10 }),
@@ -2239,6 +2353,9 @@ describe('CollectionsPage', () => {
         detail: makeCollection({
           id: 9,
           categoryId: 10,
+          // Public keeps this a hidden-only diff — hiding a Private one
+          // flips its audience to Public too (#1982).
+          visibility: 'public',
           hidden: false,
           permissions: { canEdit: false, canDelete: false, canTransfer: false, canHide: true },
         }),
@@ -2247,7 +2364,9 @@ describe('CollectionsPage', () => {
         onMoveCollectionToCategory,
       })
       await user.click(screen.getByRole('button', { name: 'Edit collection' }))
-      await user.click(await screen.findByRole('button', { name: 'Visibility: Hide collection' }))
+      // The dialog-header Hide link is gone — the Hidden level is the
+      // curatorial carve-out, clickable without scope authority (#1982).
+      await user.click(await screen.findByRole('radio', { name: /^Hidden/ }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       // {hidden, version} rides the backend's curatorial hidden-only path.
