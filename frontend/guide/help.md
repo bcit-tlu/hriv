@@ -17,8 +17,9 @@ next to the version numbers.
 - The **bell icon** (top right) opens your announcements — release notes
   land there too.
 - Your **avatar menu** (top right) holds **Documentation** (this guide)
-  and **About** — the About dialog shows the running version, handy to
-  mention when reporting a problem.
+  and **About** — the About dialog lists the **Frontend**, **Backend** and
+  **Backup** versions for every signed-in role, handy to mention when
+  reporting a problem.
 - Need to reach a person? Contact the BCIT Teaching and Learning Unit.
 - The footer also links to the **HRIV project on GitHub** for the
   technically curious.

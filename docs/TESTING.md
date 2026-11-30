@@ -141,6 +141,11 @@ regardless of source address (see `docs/deployment-proxy-chain.md`).
      **Assert:** the off-role author contributes once to both N and M; N ≤ M
      throughout these checks. Restore the test account when finished.
 10. **Assert:** Documentation and About are in the profile popover; the bell menu has no `What's New`.
+    - As a student, open **About**. **Assert:** **Frontend**, **Backend** and
+      **Backup** each show their deployed version. Repeat as staff and as an
+      instructor. **Assert:** none of these roles sees version strings in the
+      footer; sign in as admin and verify all three versions appear in both
+      About and the footer.
 
 ---
 
