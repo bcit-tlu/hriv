@@ -87,8 +87,10 @@ Read-only Boards are discoverable through All Boards → **Public & Shared** ins
 Drag an editable Board chip by its surface to reorder it; there is no grip icon.
 Clicking still opens the Board. Active filters disable Board reordering.
 Use the outlined **All Boards** button at the right of the title row — available
-to every signed-in role — for a large dialog listing every Board returned
-by the API, including others' private Boards and Boards already in your chip row.
+to every signed-in role — for a large dialog listing every Board you can see,
+including Boards already in your chip row. Students never see other people's Private
+Boards. Where Private means owners only, admins see them only after turning on
+**Include others' Private items**.
 It has the same filter bar as the page (Title, Scope, Hidden,
 Owner/Mine and Favourites) plus two **Show:** chips: **Public & Shared** keeps
 public, program/group-restricted or co-owned/program-member
