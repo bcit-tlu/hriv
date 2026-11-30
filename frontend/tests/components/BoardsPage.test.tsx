@@ -1585,8 +1585,45 @@ it('offers collection actions once a Marker is selected in a Board', async () =>
   expect(within(toolbar).getByRole('button', { name: 'Create Collection' })).toBeEnabled()
   // The Board-level Create Collection hides while selecting, leaving one.
   expect(within(dialog).getAllByRole('button', { name: 'Create Collection' })).toHaveLength(1)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Multi-select' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel selection' }))
   expect(within(dialog).getAllByRole('button', { name: 'Create Collection' })).toHaveLength(1)
+})
+
+it('tells users what to select until the first Marker is picked (#1976)', async () => {
+  await setup(1)
+  const dialog = await screen.findByRole('dialog')
+  const hint = 'Select Markers to add to a Collection'
+  // The live region is mounted empty before activation, so the text arrives as an announced update.
+  const status = within(dialog).getByRole('status')
+  expect(status).toBeEmptyDOMElement()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Multi-select' }))
+  expect(within(dialog).getByRole('status')).toBe(status)
+  expect(status).toHaveTextContent(hint)
+  // The button now says how to leave selection mode; it is not a pressed toggle.
+  const cancel = within(dialog).getByRole('button', { name: 'Cancel selection' })
+  expect(cancel).not.toHaveAttribute('aria-pressed')
+  expect(within(dialog).queryByRole('button', { name: 'Multi-select' })).not.toBeInTheDocument()
+  const checks = within(dialog).getAllByRole('checkbox', { name: /^Select / })
+  fireEvent.click(checks[0])
+  expect(within(dialog).queryByText(hint)).not.toBeInTheDocument()
+  expect(within(dialog).getByRole('toolbar', { name: 'Selected Markers' })).toBeVisible()
+  fireEvent.click(checks[0])
+  expect(within(dialog).getByText(hint)).toBeVisible()
+  fireEvent.click(checks[1])
+  fireEvent.click(cancel)
+  // Cancelling ends selection mode and drops the picks.
+  expect(within(dialog).queryByText(hint)).not.toBeInTheDocument()
+  expect(status).toBeEmptyDOMElement()
+  expect(
+    within(dialog).queryByRole('toolbar', { name: 'Selected Markers' }),
+  ).not.toBeInTheDocument()
+  expect(within(dialog).queryAllByRole('checkbox', { name: /^Select / })).toHaveLength(0)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Multi-select' }))
+  expect(
+    within(dialog)
+      .getAllByRole('checkbox', { name: /^Select / })
+      .filter((c) => (c as HTMLInputElement).checked),
+  ).toHaveLength(0)
 })
 
 it('does not expose collection controls when collections are disabled', async () => {

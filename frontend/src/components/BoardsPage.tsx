@@ -1580,20 +1580,31 @@ export default function BoardsPage({
     )
   }
 
+  // While selecting, the label says how to leave (#1976 review). It is a plain
+  // button, not a pressed toggle, because the label itself changes; outlined so
+  // it doesn't compete with the selection's contained Create Collection.
   const selectAction = collectionsEnabled && (
     <Button
       size="small"
-      variant={selecting ? 'contained' : 'outlined'}
-      startIcon={<SelectAll />}
-      aria-pressed={selecting}
+      variant="outlined"
+      startIcon={selecting ? <Close /> : <SelectAll />}
       sx={{ whiteSpace: 'nowrap' }}
       onClick={() => {
         setSelecting(!selecting)
         setSelection({ boardId, ids: [] })
       }}
     >
-      Multi-select
+      {selecting ? 'Cancel selection' : 'Multi-select'}
     </Button>
+  )
+  // Fills the toolbar's empty slot until the first pick, so users know what Multi-select wants (#1976).
+  // The status region stays mounted (empty) so screen readers announce the text when it appears;
+  // while empty it is absolutely positioned, which keeps it out of the flex row and its gap.
+  // text.secondary measured 3.45:1 on the dark dialog surface (#4D4D4D); primary text passes AA.
+  const selectionHint = collectionsEnabled && (
+    <Typography role="status" variant="body2" sx={{ '&:empty': { position: 'absolute' } }}>
+      {selecting && selectedIds.length === 0 && 'Select Markers to add to a Collection'}
+    </Typography>
   )
   const selectedItems = (board ? board.markers : filteredItems).filter((item) =>
     selectedIds.includes(item.id),
@@ -1664,6 +1675,7 @@ export default function BoardsPage({
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
           {boardId != null && (
             <>
+              {selectionHint}
               {selectionButtons}
               {selectAction}
             </>
