@@ -15,7 +15,6 @@ import Typography from '@mui/material/Typography'
 import Collections from '@mui/icons-material/Collections'
 import { collectionConflictCurrent, userMessage } from '../api'
 import { AuthContext } from '../authContextValue'
-import type { AccessLevel } from '../accessLevel'
 import {
   COLLECTION_TYPE_LABELS,
   STUDENT_MAX_COLLECTIONS_PER_TYPE,
@@ -26,6 +25,7 @@ import { getAttachableProgramIds } from '../programAttach'
 import { isCategoryHiddenInTree } from '../treeUtils'
 import AccessLevelField from './AccessLevelField'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import HideShowButton from './HideShowButton'
 import { CollectionTypeChip } from './CollectionCard'
 import type {
   Category,
@@ -168,6 +168,10 @@ export default function CollectionEditDialog({
   // changing visibility scope requires `can_change_scope`. On create the
   // creator always sets the initial scope.
   const canChangeScope = !isEdit || (collection?.permissions.canChangeScope ?? false)
+  // Hide authority gates the header button's activity, not its presence — a
+  // caller who cannot hide/show still sees the state reported, the way the
+  // radio used to render the current level disabled (#2028).
+  const canHideCollection = isEdit ? (collection?.permissions.canHide ?? false) : canFile
   const attachableProgramIds = getAttachableProgramIds(currentUser)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -270,17 +274,11 @@ export default function CollectionEditDialog({
     })
   }
 
-  // The "Visible to" level → stored fields (epic #1975 §11): Hidden keeps the
-  // audience (a Private one becomes Public — the flag never pairs with
-  // private); every other level clears the flag. Picking Private on create
-  // clears the filing rather than 422ing on a filed Private create.
-  const applyLevel = (next: AccessLevel) => {
-    if (next === 'hidden') {
-      setHidden(true)
-      setVisibility((v) => (v === 'private' ? 'public' : v))
-      return
-    }
-    setHidden(false)
+  // The audience radio writes `visibility` only — `hidden` rides the header
+  // button (#2028), and the Private radio is unreachable while it is set.
+  // Picking Private on create clears the filing rather than 422ing on a
+  // filed Private create.
+  const applyAudience = (next: CollectionVisibility) => {
     setVisibility(next)
     if (!isEdit && next === 'private') setCategoryId(null)
   }
@@ -404,22 +402,48 @@ export default function CollectionEditDialog({
       fullWidth
       TransitionProps={{ onEntered: handleEntered }}
     >
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        {isEdit ? (canEditMeta ? 'Edit Collection' : 'File Collection') : 'New Collection'}
-        {/* The dialog-header Show/Hide shortcut went away (#1982): the
-            "Visible to" group below is the one place the dialog sets access. */}
-        {isEdit && onViewCollection && (
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<Collections />}
-            onClick={handleViewCollection}
-            disabled={saving || deleting}
-          >
-            View Collection
-          </Button>
-        )}
-      </DialogTitle>
+      {/* The actions sit beside the title, not inside the h2 — a button in
+          the heading would leak into the dialog's accessible name. */}
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
+        <DialogTitle sx={{ flex: 1, minWidth: 0 }}>
+          {isEdit ? (canEditMeta ? 'Edit Collection' : 'File Collection') : 'New Collection'}
+        </DialogTitle>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, ml: 'auto' }}>
+          {/* Hidden rides this header button (#2028) — the "Visible to" group
+              below only lists audiences. A collection filed inside a hidden
+              category reports the inherited state as a disabled button, the
+              EditImageModal "Hidden by Category" convention; Private greys it
+              (the flag can never pair with private). */}
+          {(canHideCollection || hidden || categoryHidden) && (
+            <HideShowButton
+              noun="Collection"
+              hidden={hidden}
+              onToggle={setHidden}
+              disabled={
+                saving ||
+                deleting ||
+                visibility === 'private' ||
+                !canHideCollection ||
+                categoryHidden
+              }
+              disabledLabel={
+                categoryHidden ? 'Hidden by Category' : !canHideCollection ? 'Hidden' : undefined
+              }
+            />
+          )}
+          {isEdit && onViewCollection && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<Collections />}
+              onClick={handleViewCollection}
+              disabled={saving || deleting}
+            >
+              View Collection
+            </Button>
+          )}
+        </Box>
+      </Box>
       <DialogContent>
         {!canEditMeta && (
           <Alert severity="info" sx={{ mb: 1 }} data-testid="filing-only-note">
@@ -535,13 +559,11 @@ export default function CollectionEditDialog({
             item="collection"
             audience={visibility}
             hidden={hidden}
-            onLevelChange={applyLevel}
+            onAudienceChange={applyAudience}
             role={currentUser?.role}
             userId={currentUser?.id}
             accessLevelsEnabled={accessLevelsEnabled === true}
             canChangeScope={canEditMeta && canChangeScope}
-            canHide={isEdit ? (collection?.permissions.canHide ?? false) : canFile}
-            hiddenDisabledReason={categoryHidden ? 'Already hidden by its category.' : null}
             hasCoOwners={(collection?.owners.length ?? 0) > 1}
             // On edit a filed collection can't go Private until it's
             // unfiled; on create the pick is cleared instead (the create

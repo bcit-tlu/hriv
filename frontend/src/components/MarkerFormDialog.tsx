@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { isSubmitKey, useInitialFocus } from '../formKeys'
 import { createPortal } from 'react-dom'
@@ -33,8 +33,10 @@ import Typography from '@mui/material/Typography'
 import Room from '@mui/icons-material/Room'
 import * as api from '../api'
 import { apiGroupToGroup } from '../groupUtils'
+import { AuthContext } from '../authContextValue'
 import { BoardFields } from './BoardEditDialog'
 import AccessCue from './AccessCue'
+import HideShowButton from './HideShowButton'
 import BoardCover from './BoardCover'
 import type {
   ApiBoard,
@@ -359,6 +361,8 @@ export default function MarkerFormDialog({
   const [boardDescription, setBoardDescription] = useState('')
   const [boardVisibility, setBoardVisibility] = useState<BoardVisibility>('private')
   const [boardHidden, setBoardHidden] = useState(false)
+  const user = useContext(AuthContext)?.currentUser ?? null
+  const canHideBoard = user?.role === 'instructor' || user?.role === 'admin'
   const [boardProgramIds, setBoardProgramIds] = useState<number[]>([])
   const [boardGroupIds, setBoardGroupIds] = useState<number[]>([])
   const [boardScope, setBoardScope] = useState<{ programs: Program[]; groups: Group[] } | null>(
@@ -919,6 +923,18 @@ export default function MarkerFormDialog({
           <Typography component="h2" variant={compact ? 'subtitle1' : 'h6'}>
             New Board
           </Typography>
+          {/* Hidden rides the pane's header button (#2028); a Private
+              audience greys it — the flag can never pair with private. */}
+          {canHideBoard && (
+            <Box sx={{ ml: 'auto' }}>
+              <HideShowButton
+                noun="Board"
+                hidden={boardHidden}
+                onToggle={setBoardHidden}
+                disabled={boardBusy || boardVisibility === 'private'}
+              />
+            </Box>
+          )}
         </DialogTitle>
         <DialogContent
           sx={{
@@ -943,7 +959,6 @@ export default function MarkerFormDialog({
               visibility={boardVisibility}
               onVisibilityChange={setBoardVisibility}
               hidden={boardHidden}
-              onHiddenChange={setBoardHidden}
               programIds={boardProgramIds}
               onProgramIdsChange={setBoardProgramIds}
               groupIds={boardGroupIds}

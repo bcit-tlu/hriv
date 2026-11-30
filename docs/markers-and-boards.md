@@ -731,18 +731,20 @@ Markers. Delete uses the form's Board version and explicit 409 reload flow.
 The URL retains `?board=`; Back closes the dialog, and Back from a saved-view
 image returns to that Board dialog.
 
-Board metadata defaults to private. Scope selection uses the same unified
-`AccessLevelField` "Visible to" ladder as Edit Collection (#1982, epic #1975
-§10) — Private, Hidden, Restricted and Public — rather than a dropdown.
-Hidden maps to the `hidden` flag over a non-private audience and is
-curator-only (`permissions.can_hide` on edit; the admin/instructor roles on
-create); on a hidden Restricted Board the program/group picks grey
-underneath so a show restores them unchanged. Restricted scope reuses Collections'
-attach rules: admins may attach any Program/Group, instructors only their own
-Programs and managed Groups, while existing attachments can be removed.
-`can_change_scope` gates the scope fields — without it the audience options
-disable (Hidden stays clickable for a hider, the hidden-only carve-out);
-metadata-only writes omit them.
+Board metadata defaults to private. Scope selection uses the same split
+controls as Edit Collection (#1982, split in #2028): the `AccessLevelField`
+"Visible to" audience radio — Private, Restricted and Public — plus a
+Hide/Show Board button beside the dialog title. The button writes the
+`hidden` flag and is curator-only (`permissions.can_hide` on edit; the
+admin/instructor roles on create); on a hidden Restricted Board the
+program/group picks stay editable so the stored audience can be prepared
+before a show. `private × hidden` is unreachable: the Private radio greys
+while hidden and the Hide button greys while Private is selected. Restricted
+scope reuses Collections' attach rules: admins may attach any Program/Group,
+instructors only their own Programs and managed Groups, while existing
+attachments can be removed. `can_change_scope` gates the scope fields —
+without it the audience options disable (the Hide button stays clickable
+for a hider, the hidden-only carve-out); metadata-only writes omit them.
 Owners/transfer reuse the Collections picker via a Board adapter, and require
 `can_transfer`. Both dialogs carry Board OCC versions and require explicit
 reload on 409; reload replaces the staged draft with current server values.
