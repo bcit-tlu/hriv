@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
 import Box from '@mui/material/Box'
 import ButtonBase from '@mui/material/ButtonBase'
@@ -34,19 +34,31 @@ export default function FilterPopoverButton({
 }: FilterPopoverButtonProps) {
   const menuId = useId()
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  // Keyboard opens move focus into the panel: it is portaled, so Tab from the
+  // trigger never reaches it (and inside a Dialog the focus trap loops first).
+  const focusOnOpen = useRef(false)
   const active = activeCount > 0
   const open = Boolean(anchorEl)
+  const closeToTrigger = () => {
+    setAnchorEl(null)
+    triggerRef.current?.focus()
+  }
 
   return (
     <>
       <ButtonBase
+        ref={triggerRef}
         aria-label={label}
         aria-haspopup="menu"
         aria-controls={open ? menuId : undefined}
         aria-expanded={open ? 'true' : undefined}
-        onClick={(event) =>
-          setAnchorEl((current) => (current === event.currentTarget ? null : event.currentTarget))
-        }
+        onClick={(event) => {
+          // detail 0: activated with Enter/Space rather than a pointer.
+          focusOnOpen.current = event.detail === 0
+          const trigger = event.currentTarget
+          setAnchorEl((current) => (current === trigger ? null : trigger))
+        }}
         sx={[
           {
             height: 28,
@@ -106,7 +118,28 @@ export default function FilterPopoverButton({
       >
         <Paper sx={{ mt: 0.75, borderRadius: 2, minWidth: panelWidth, p: 1.25, boxShadow: 4 }}>
           <ClickAwayListener onClickAway={() => setAnchorEl(null)}>
-            <Box id={menuId} role="menu">
+            <Box
+              id={menuId}
+              role="menu"
+              ref={(node: HTMLElement | null) => {
+                if (!node || !focusOnOpen.current) return
+                focusOnOpen.current = false
+                const target =
+                  node.querySelector<HTMLElement>('[aria-checked="true"]') ??
+                  node.querySelector<HTMLElement>('input, button, [tabindex]:not([tabindex="-1"])')
+                target?.focus({ preventScroll: true })
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  // Close only the panel — not an enclosing Dialog.
+                  event.stopPropagation()
+                  closeToTrigger()
+                } else if (event.key === 'Tab') {
+                  // Back on the trigger, the browser's Tab moves on from there.
+                  closeToTrigger()
+                }
+              }}
+            >
               {children}
             </Box>
           </ClickAwayListener>

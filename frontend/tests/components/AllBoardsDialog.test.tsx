@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
 import AllBoardsDialog from '../../src/components/AllBoardsDialog'
@@ -163,6 +164,23 @@ describe('AllBoardsDialog (#1978)', () => {
         .map((el) => el.getAttribute('aria-label')!.replace('Open Board: ', '')),
     ).toEqual(['My own notes', 'Answer key', 'Blood smear study', 'Histology week 3'])
     expect(within(table).getByRole('img', { name: 'Hidden' })).toBeInTheDocument()
+  })
+
+  it('applies the Hidden filter from the keyboard without closing the dialog', async () => {
+    const user = userEvent.setup()
+    const { dialog } = renderDialog({
+      boards: [...BOARDS, board({ id: 4, name: 'Answer key', visibility: 'public', hidden: true })],
+    })
+    within(dialog).getByRole('button', { name: 'Hidden' }).focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('menuitemradio', { name: 'Hidden only' })).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('menuitemradio', { name: 'Shown only' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(cards(dialog)).toHaveLength(3)
+    await user.keyboard('{Escape}')
+    expect(within(dialog).getByRole('button', { name: 'Hidden' })).toHaveFocus()
+    expect(screen.getByRole('dialog', { name: 'All Boards' })).toBeInTheDocument()
   })
 
   it('still opens a Board from the keyboard with the Name column hidden', async () => {
