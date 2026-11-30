@@ -46,8 +46,9 @@ export async function addImagesToCollection(
   imageIds: readonly number[],
   role?: Role | null,
   markersEnabled = false,
+  adminAccess?: boolean,
 ): Promise<AddToCollectionResult> {
-  const current = apiCollectionToCollection(await fetchCollection(collectionId))
+  const current = apiCollectionToCollection(await fetchCollection(collectionId, adminAccess))
   const existing = current.images.map((img) => img.id)
   const missing = Array.from(new Set(imageIds)).filter((id) => !existing.includes(id))
   if (missing.length === 0) return { status: 'already', collection: current }
@@ -55,17 +56,21 @@ export async function addImagesToCollection(
   if (!fitsCollectionCapacity(current, existing.length + hiddenCount, missing, role)) {
     return { status: 'full', collection: current }
   }
-  const updated = await replaceCollectionImages(collectionId, {
-    ...(markersEnabled
-      ? {
-          slots: [
-            ...current.images.map(memberSlotInput),
-            ...missing.map((id) => ({ image_id: id })),
-          ],
-        }
-      : { image_ids: [...existing, ...missing] }),
-    version: current.version,
-  })
+  const updated = await replaceCollectionImages(
+    collectionId,
+    {
+      ...(markersEnabled
+        ? {
+            slots: [
+              ...current.images.map(memberSlotInput),
+              ...missing.map((id) => ({ image_id: id })),
+            ],
+          }
+        : { image_ids: [...existing, ...missing] }),
+      version: current.version,
+    },
+    adminAccess,
+  )
   return {
     status: 'added',
     collection: apiCollectionToCollection(updated),
@@ -89,18 +94,24 @@ export async function removeImagesFromCollection(
   imageIds: readonly number[],
   base?: Collection,
   markersEnabled = false,
+  adminAccess?: boolean,
 ): Promise<Collection> {
-  const current = base ?? apiCollectionToCollection(await fetchCollection(collectionId))
+  const current =
+    base ?? apiCollectionToCollection(await fetchCollection(collectionId, adminAccess))
   const drop = new Set(imageIds)
   const keep = current.images.filter((img) => !drop.has(img.id))
   if (keep.length === current.images.length) return current
   return apiCollectionToCollection(
-    await replaceCollectionImages(collectionId, {
-      ...(markersEnabled
-        ? { slots: keep.map(memberSlotInput) }
-        : { image_ids: keep.map((img) => img.id) }),
-      version: current.version,
-    }),
+    await replaceCollectionImages(
+      collectionId,
+      {
+        ...(markersEnabled
+          ? { slots: keep.map(memberSlotInput) }
+          : { image_ids: keep.map((img) => img.id) }),
+        version: current.version,
+      },
+      adminAccess,
+    ),
   )
 }
 
@@ -192,33 +203,42 @@ export function useEditableCollections(enabled: boolean) {
 export async function createCollectionFromSources(
   values: CollectionFormValues,
   sources: CollectionSources,
+  adminAccess?: boolean,
 ): Promise<Collection> {
   return apiCollectionToCollection(
-    await createCollection({
-      name: values.name,
-      description: values.description,
-      type: values.type,
-      visibility: values.visibility,
-      ...(values.hidden ? { hidden: true } : {}),
-      ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
-      ...(values.visibility === 'restricted'
-        ? { program_ids: values.programIds, group_ids: values.groupIds }
-        : {}),
-      ...sources,
-    }),
+    await createCollection(
+      {
+        name: values.name,
+        description: values.description,
+        type: values.type,
+        visibility: values.visibility,
+        ...(values.hidden ? { hidden: true } : {}),
+        ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
+        ...(values.visibility === 'restricted'
+          ? { program_ids: values.programIds, group_ids: values.groupIds }
+          : {}),
+        ...sources,
+      },
+      adminAccess,
+    ),
   )
 }
 
 export async function addSourcesToCollection(
   collectionId: number,
   sources: CollectionSources,
+  adminAccess?: boolean,
 ): Promise<Collection> {
-  const current = apiCollectionToCollection(await fetchCollection(collectionId))
+  const current = apiCollectionToCollection(await fetchCollection(collectionId, adminAccess))
   return apiCollectionToCollection(
-    await replaceCollectionImages(collectionId, {
-      ...sources,
-      slots: [...current.images.map(memberSlotInput), ...(sources.slots ?? [])],
-      version: current.version,
-    }),
+    await replaceCollectionImages(
+      collectionId,
+      {
+        ...sources,
+        slots: [...current.images.map(memberSlotInput), ...(sources.slots ?? [])],
+        version: current.version,
+      },
+      adminAccess,
+    ),
   )
 }

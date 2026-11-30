@@ -52,6 +52,9 @@ export interface CollectionCardProps {
   /** Effective group restriction inherited from the filed category. */
   inheritedGroupIds?: number[]
   titleHeadingLevel?: 'h3' | 'h4' | 'h5' | 'h6'
+  /** Admin view-all opt-in (#1985): an elevated row's cover renew needs the
+   *  flag or the fetch 404s. */
+  adminAccess?: boolean
   /** `minimal` keeps the compact tile geometry but drops every metadata
    *  row under the title (count, visibility, scope chips) — the My
    *  collections drawer's minimally-invasive look. */
@@ -118,8 +121,11 @@ export function CollectionTypeChip({ type, sx }: { type: CollectionType; sx?: Sx
 }
 
 /** Cover thumbs are keyed by collection id, so an expired token is renewed via the collection record. */
-function renewCoverThumb(id: number): Promise<{ id: number; thumb: string | null }> {
-  return fetchCollection(id).then((c) => ({ id: c.id, thumb: c.cover_thumb }))
+function renewCoverThumb(
+  id: number,
+  adminAccess = false,
+): Promise<{ id: number; thumb: string | null }> {
+  return fetchCollection(id, adminAccess).then((c) => ({ id: c.id, thumb: c.cover_thumb }))
 }
 
 export default function CollectionCard({
@@ -136,6 +142,7 @@ export default function CollectionCard({
   categoryHidden = false,
   density = 'default',
   currentUser = null,
+  adminAccess = false,
 }: CollectionCardProps) {
   const { mode } = useColorMode()
   const visColors = getVisibilityColors(mode)
@@ -240,7 +247,7 @@ export default function CollectionCard({
         {cover ? (
           <RenewingThumbnail
             image={{ id: collection.id, thumb: cover }}
-            renewThumb={renewCoverThumb}
+            renewThumb={(id) => renewCoverThumb(id, adminAccess)}
             alt={collection.name}
             style={mediaBox}
             sx={{

@@ -61,7 +61,9 @@ specified in detail.
     to its user-owner rows — program ownership never grants Private
     access, and non-owners of every role get 404, never 403. An admin can
     explicitly opt in with `admin_access=true` to admit others' Private items
-    on that request only (#1984); false/omitted does not elevate. True returns
+    on that request only (#1984), using the UI's session-only
+    "Include others' Private items" toggle (#1985). Pickers never offer
+    elevated rows as destinations. False/omitted does not elevate. True returns
     404 while the flag is off and 403 for non-admins with the flag on. A Marker
     reachable only through another owner's private Board is likewise
     invisible to them unless they use that opt-in. Marker `board_ids` discloses caller-visible Boards

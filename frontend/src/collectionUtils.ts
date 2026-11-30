@@ -89,6 +89,22 @@ export function studentTypesAtCap(
   )
 }
 
+/**
+ * True when this collection reaches the caller only through the admin
+ * opt-in (#1985): it is Private and the caller isn't an owner. Follow-up
+ * requests on it — detail, writes — must keep `admin_access=true` or the
+ * server 404s them.
+ */
+export function collectionNeedsAdminAccess(
+  item: Pick<CollectionSummary, 'visibility' | 'owners'>,
+  user: Pick<User, 'id' | 'program_ids'> | null | undefined,
+): boolean {
+  if (item.visibility !== 'private' || user == null) return false
+  return !item.owners.some((owner) =>
+    owner.kind === 'user' ? owner.userId === user.id : user.program_ids.includes(owner.programId),
+  )
+}
+
 export function privateFilingWarning(privateCount = 1, total = 1): string {
   if (total > 1) {
     return `${privateCount} of the ${total} selected collections are Private. Private collections are only visible to their owners and can't be filed in a category.`

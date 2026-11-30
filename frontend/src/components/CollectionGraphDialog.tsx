@@ -47,6 +47,8 @@ export interface CollectionGraphDialogProps {
   fetchGraph?: typeof fetchCollectionGraph
   /** Forwarded to CollectionsGraph — stories stop the sim for snapshots. */
   simulate?: boolean
+  /** Admin view-all opt-in (#1985) — an elevated hub 404s without it. */
+  adminAccess?: boolean
 }
 
 /**
@@ -66,6 +68,7 @@ export default function CollectionGraphDialog({
   onOpenCollection,
   fetchGraph = fetchCollectionGraph,
   simulate = true,
+  adminAccess = false,
 }: CollectionGraphDialogProps) {
   const [stack, setStack] = useState<Perspective[]>([])
   const [order, setOrder] = useState<GraphOrder>(1)
@@ -114,7 +117,7 @@ export default function CollectionGraphDialog({
     // Skip the transient render before the reset adjustment above applies.
     if (!open || openedFor !== collectionId || pendingKey !== fetchKey) return
     const epoch = ++epochRef.current
-    fetchGraph(currentId, order)
+    fetchGraph(currentId, order, undefined, adminAccess)
       .then((p) => {
         if (epoch !== epochRef.current) return
         setPayload(p)
@@ -142,7 +145,17 @@ export default function CollectionGraphDialog({
       .finally(() => {
         if (epoch === epochRef.current) setLoading(false)
       })
-  }, [open, currentId, order, fetchGraph, openedFor, collectionId, pendingKey, fetchKey])
+  }, [
+    open,
+    currentId,
+    order,
+    fetchGraph,
+    openedFor,
+    collectionId,
+    pendingKey,
+    fetchKey,
+    adminAccess,
+  ])
 
   const handleNodeOpen = (id: number) => {
     if (id === currentId) return

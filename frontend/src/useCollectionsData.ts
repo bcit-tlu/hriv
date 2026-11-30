@@ -25,6 +25,7 @@ import {
   apiCollectionSummaryToSummary,
   apiCollectionToCollection,
   apiImageToItem,
+  collectionNeedsAdminAccess,
   collectionScopeKind,
   describeCollectionOwners,
 } from './collectionUtils'
@@ -108,6 +109,10 @@ export interface CollectionListFilters {
   /** Standalone Hidden facet (#1982) — the `hidden` query param: true keeps
    *  only hidden rows, false only shown ones, null is no constraint. */
   hidden: boolean | null
+  /** Admin view-all opt-in (#1985): include other owners' Private rows in
+   *  lists and let follow-up reads/writes reach them. Admin-only on the
+   *  server; never persisted. */
+  adminAccess: boolean
 }
 
 export const DEFAULT_COLLECTION_FILTERS: CollectionListFilters = {
@@ -119,6 +124,7 @@ export const DEFAULT_COLLECTION_FILTERS: CollectionListFilters = {
   categoryIds: [],
   scope: [],
   hidden: null,
+  adminAccess: false,
 }
 
 export const COLLECTION_NOT_FOUND_MESSAGE =
@@ -153,26 +159,32 @@ function cacheRows(
 
 /**
  * Drop owner facets the role cannot use: students have no owner facet at all
- * and `orphaned` is admin-only on the server (403 otherwise). Applied to the
+ * and `orphaned` is admin-only on the server (403 otherwise), and the
+ * `adminAccess` opt-in is admin-only behind the deployment flag (a leftover
+ * value can never leak into a request the server would 404). Applied to the
  * hook's filter state so the UI, the API params and the client-side mirror
  * agree even when a selection outlives a user switch.
  */
 export function normalizeCollectionFilters(
   filters: CollectionListFilters,
   user: Pick<User, 'role'> | null,
+  accessLevelsEnabled = false,
 ): CollectionListFilters {
-  if (filters.owner === 'any') return filters
-  if (user?.role === 'student' || (filters.owner === 'orphaned' && user?.role !== 'admin')) {
-    return { ...filters, owner: 'any' }
+  const adminAccess = accessLevelsEnabled && user?.role === 'admin' && filters.adminAccess
+  let owner = filters.owner
+  if (user?.role === 'student' || (owner === 'orphaned' && user?.role !== 'admin')) {
+    owner = 'any'
   }
-  return filters
+  if (owner === filters.owner && adminAccess === filters.adminAccess) return filters
+  return { ...filters, owner, adminAccess }
 }
 
 /**
  * Translate UI filters into API query params. In `'paged'` list mode the
  * search/visibility/scope/category facets and the sort/page controls ride
  * along (#1631); in `'full'` mode (the Graph view's full-set fetch) the
- * request carries only type/mine/owner, exactly like the pre-#1631 callers.
+ * request carries type/mine/owner plus the admin opt-in (#1985), exactly
+ * like the pre-#1631 callers otherwise.
  */
 export function toCollectionApiFilters(
   filters: CollectionListFilters,
@@ -184,9 +196,15 @@ export function toCollectionApiFilters(
     /** 0-based UI page — sent to the server as `page + 1`. */
     page?: number
     pageSize?: number
+    /** `accessLevels` deployment flag — gates the `admin_access` opt-in. */
+    accessLevelsEnabled?: boolean
   },
 ): CollectionFilters {
-  const { type, mine, owner } = normalizeCollectionFilters(filters, user)
+  const { type, mine, owner, adminAccess } = normalizeCollectionFilters(
+    filters,
+    user,
+    options?.accessLevelsEnabled === true,
+  )
   const api: CollectionFilters = {}
   if (type !== 'all') api.type = type
   if (mine) api.mine = true
@@ -195,6 +213,9 @@ export function toCollectionApiFilters(
     if (owner.kind === 'user') api.owner_user_id = owner.userId
     else api.owner_program_id = owner.programId
   }
+  // The opt-in rides every list mode — the Graph's 'full' fetch needs the
+  // same elevated rows the paged list shows (#1985).
+  if (adminAccess) api.admin_access = true
   if (options?.listMode === 'paged') {
     const q = filters.q.trim()
     if (q) api.q = q
@@ -321,6 +342,12 @@ export interface UseCollectionsDataOptions {
   refreshToken: number
   backgroundRefresh: boolean
   /**
+   * `accessLevels` deployment flag (#1985): gates the `adminAccess` opt-in
+   * and every per-row elevation inference — with the flag off the server
+   * rejects `admin_access` and legacy rules already cover what admins see.
+   */
+  accessLevelsEnabled?: boolean
+  /**
    * `'paged'` (Cards/Table) requests one page of rows per key with the
    * search/visibility/scope/category facets and sort attached; `'full'` (Graph)
    * requests the whole visible set with only type/mine/owner (#1631).
@@ -337,6 +364,7 @@ export function useCollectionsData({
   typeSeedNonce = 0,
   refreshToken,
   backgroundRefresh,
+  accessLevelsEnabled = false,
   listMode = 'paged',
 }: UseCollectionsDataOptions) {
   const [collectionsByKey, setCollectionsByKey] = useState<Record<string, CachedCollectionRows>>({})
@@ -442,8 +470,21 @@ export function useCollectionsData({
   const [lastTotal, setLastTotal] = useState(0)
   const role = currentUser?.role ?? null
   const filters = useMemo(
-    () => normalizeCollectionFilters(rawFilters, role ? { role } : null),
-    [rawFilters, role],
+    () => normalizeCollectionFilters(rawFilters, role ? { role } : null, accessLevelsEnabled),
+    [rawFilters, role, accessLevelsEnabled],
+  )
+  // Admin opt-in on follow-up calls (#1985): list/detail lookups ride the
+  // `adminAccess` toggle; a call that already holds the record adds the
+  // flag per-item so an open elevated item (Private + not an owner) keeps
+  // working after the toggle flips off — without it the server 404s.
+  const followupAdminAccess = useCallback(
+    (item?: Pick<CollectionSummary, 'visibility' | 'owners'> | null) =>
+      filters.adminAccess ||
+      (item != null &&
+        accessLevelsEnabled &&
+        currentUser?.role === 'admin' &&
+        collectionNeedsAdminAccess(item, currentUser)),
+    [filters.adminAccess, accessLevelsEnabled, currentUser],
   )
   // Changing any of these scopes the list back to page 1 — page itself is
   // intentionally absent so `setPage` only moves the page (#1631).
@@ -465,10 +506,11 @@ export function useCollectionsData({
               direction: sort.direction,
               page,
               pageSize,
+              accessLevelsEnabled,
             }
-          : { listMode },
+          : { listMode, accessLevelsEnabled },
       ),
-    [filters, role, listMode, sort, page, pageSize],
+    [filters, role, listMode, sort, page, pageSize, accessLevelsEnabled],
   )
   const currentKey = useMemo(() => JSON.stringify(apiFilters), [apiFilters])
   // Owner facet options come from GET /collections/owners now that the list
@@ -534,7 +576,7 @@ export function useCollectionsData({
         }
       }
       if (role !== 'student') {
-        void fetchCollectionOwners(ownersType)
+        void fetchCollectionOwners(ownersType, undefined, filters.adminAccess)
           .then((owners) => {
             if (seq !== loadSeq.current) return
             setOwnerOptions(
@@ -552,7 +594,17 @@ export function useCollectionsData({
         setLoading(false)
       }
     }
-  }, [apiFilters, currentKey, listMode, page, pageSize, ownersType, role, userId])
+  }, [
+    apiFilters,
+    currentKey,
+    listMode,
+    page,
+    pageSize,
+    ownersType,
+    role,
+    userId,
+    filters.adminAccess,
+  ])
 
   // Mutations read the filters, user and loader in effect when the request
   // completes, not those captured when it started, so a save that outlives a
@@ -673,7 +725,7 @@ export function useCollectionsData({
       if (user.role !== 'student') {
         const ownerType: ApiCollectionType | undefined =
           latest.current.filters.type === 'all' ? undefined : latest.current.filters.type
-        void fetchCollectionOwners(ownerType, { signal })
+        void fetchCollectionOwners(ownerType, { signal }, latest.current.filters.adminAccess)
           .then((owners) => {
             if (signal.aborted || seq !== loadSeq.current || latest.current.key !== key) return
             setOwnerOptions(
@@ -729,7 +781,12 @@ export function useCollectionsData({
     setDetailLoading(true)
     setDetailError(null)
     setDetail((prev) => (prev?.id === selectedCollectionId ? prev : null))
-    fetchCollection(selectedCollectionId)
+    fetchCollection(
+      selectedCollectionId,
+      followupAdminAccess(
+        detailRef.current?.id === selectedCollectionId ? detailRef.current : null,
+      ),
+    )
       .then((api) => {
         if (cancelled) return
         setDetail(apiCollectionToCollection(api))
@@ -749,17 +806,27 @@ export function useCollectionsData({
     return () => {
       cancelled = true
     }
-  }, [enabled, currentUser, selectedCollectionId])
+  }, [enabled, currentUser, followupAdminAccess, selectedCollectionId])
 
-  const loadCollection = useCallback(async (id: number): Promise<Collection> => {
-    const mapped = apiCollectionToCollection(await fetchCollection(id))
-    // Keep the open detail in sync when the refetch is for the record on
-    // screen — e.g. a category filing mutates the record without going
-    // through `update` (#1567). The version guard keeps a slow refetch from
-    // regressing a newer write that landed in the meantime.
-    setDetail((prev) => (prev && prev.id === id && mapped.version >= prev.version ? mapped : prev))
-    return mapped
-  }, [])
+  const loadCollection = useCallback(
+    async (id: number): Promise<Collection> => {
+      const mapped = apiCollectionToCollection(
+        await fetchCollection(
+          id,
+          followupAdminAccess(detailRef.current?.id === id ? detailRef.current : null),
+        ),
+      )
+      // Keep the open detail in sync when the refetch is for the record on
+      // screen — e.g. a category filing mutates the record without going
+      // through `update` (#1567). The version guard keeps a slow refetch from
+      // regressing a newer write that landed in the meantime.
+      setDetail((prev) =>
+        prev && prev.id === id && mapped.version >= prev.version ? mapped : prev,
+      )
+      return mapped
+    },
+    [followupAdminAccess],
+  )
 
   const create = useCallback(
     async (values: CollectionFormValues): Promise<Collection> => {
@@ -797,24 +864,32 @@ export function useCollectionsData({
       version: number,
       baseline: Collection | null = null,
     ): Promise<Collection> => {
-      const updated = await updateCollection(id, toCollectionPatch(values, baseline, version))
+      const item = baseline ?? (detailRef.current?.id === id ? detailRef.current : null)
+      const updated = await updateCollection(
+        id,
+        toCollectionPatch(values, baseline, version),
+        followupAdminAccess(item),
+      )
       const mapped = apiCollectionToCollection(updated)
       setDetail((prev) => (prev?.id === id ? mapped : prev))
       writeCurrentRows((prev) => placeRow(prev, mapped))
       void latest.current.load()
       return mapped
     },
-    [writeCurrentRows, placeRow],
+    [writeCurrentRows, placeRow, followupAdminAccess],
   )
 
   const remove = useCallback(
     async (id: number): Promise<void> => {
-      await deleteCollection(id)
+      await deleteCollection(
+        id,
+        followupAdminAccess(detailRef.current?.id === id ? detailRef.current : null),
+      )
       writeCurrentRows((prev) => prev.filter((c) => c.id !== id))
       setDetail((prev) => (prev?.id === id ? null : prev))
       void latest.current.load()
     },
-    [writeCurrentRows],
+    [writeCurrentRows, followupAdminAccess],
   )
 
   /**
@@ -867,16 +942,20 @@ export function useCollectionsData({
         setDetail((prev) => (prev?.id === id ? { ...baseline, images: optimisticImages } : prev))
         try {
           const updated = apiCollectionToCollection(
-            await replaceCollectionImages(id, {
-              ...(markersEnabled
-                ? {
-                    slots: (members ?? imageIds.map((key) => byId.get(key) ?? { id: key })).map(
-                      memberSlotInput,
-                    ),
-                  }
-                : { image_ids: imageIds }),
-              version: baseline.version,
-            }),
+            await replaceCollectionImages(
+              id,
+              {
+                ...(markersEnabled
+                  ? {
+                      slots: (members ?? imageIds.map((key) => byId.get(key) ?? { id: key })).map(
+                        memberSlotInput,
+                      ),
+                    }
+                  : { image_ids: imageIds }),
+                version: baseline.version,
+              },
+              followupAdminAccess(baseline),
+            ),
           )
           setDetail((prev) => (prev?.id === id ? updated : prev))
           writeCurrentRows((prev) => placeRow(prev, updated))
@@ -895,7 +974,7 @@ export function useCollectionsData({
       )
       return queued
     },
-    [writeCurrentRows, placeRow, markersEnabled],
+    [writeCurrentRows, placeRow, markersEnabled, followupAdminAccess],
   )
 
   /**
@@ -916,11 +995,15 @@ export function useCollectionsData({
           throw new Error('The collection is not loaded.')
         }
         const updated = apiCollectionToCollection(
-          await saveCollectionViewport(id, {
-            viewport_state: viewportState,
-            ...(markersEnabled && slotViewports ? { slot_viewports: slotViewports } : {}),
-            version: baseline.version,
-          }),
+          await saveCollectionViewport(
+            id,
+            {
+              viewport_state: viewportState,
+              ...(markersEnabled && slotViewports ? { slot_viewports: slotViewports } : {}),
+              version: baseline.version,
+            },
+            followupAdminAccess(baseline),
+          ),
         )
         setDetail((prev) => (prev?.id === id ? updated : prev))
         writeCurrentRows((prev) => placeRow(prev, updated))
@@ -933,7 +1016,7 @@ export function useCollectionsData({
       )
       return queued
     },
-    [writeCurrentRows, placeRow, markersEnabled],
+    [writeCurrentRows, placeRow, markersEnabled, followupAdminAccess],
   )
 
   /**
@@ -952,14 +1035,18 @@ export function useCollectionsData({
       const run = async (prior: Collection | null): Promise<Collection> => {
         let baseline = baselineFor(id, prior)
         if (!baseline || baseline.id !== id) {
-          baseline = apiCollectionToCollection(await fetchCollection(id))
+          baseline = apiCollectionToCollection(await fetchCollection(id, followupAdminAccess()))
         }
         try {
           const updated = apiCollectionToCollection(
-            await transferCollection(id, {
-              program_id: programId,
-              version: baseline.version,
-            }),
+            await transferCollection(
+              id,
+              {
+                program_id: programId,
+                version: baseline.version,
+              },
+              followupAdminAccess(baseline),
+            ),
           )
           setDetail((prev) => (prev?.id === id ? updated : prev))
           writeCurrentRows((prev) => placeRow(prev, updated))
@@ -985,7 +1072,7 @@ export function useCollectionsData({
       )
       return queued
     },
-    [writeCurrentRows, placeRow],
+    [writeCurrentRows, placeRow, followupAdminAccess],
   )
 
   /**
@@ -999,14 +1086,18 @@ export function useCollectionsData({
       const run = async (prior: Collection | null): Promise<Collection> => {
         let baseline = baselineFor(id, prior)
         if (!baseline || baseline.id !== id) {
-          baseline = apiCollectionToCollection(await fetchCollection(id))
+          baseline = apiCollectionToCollection(await fetchCollection(id, followupAdminAccess()))
         }
         try {
           const updated = apiCollectionToCollection(
-            await replaceCollectionOwners(id, {
-              user_ids: userIds,
-              version: baseline.version,
-            }),
+            await replaceCollectionOwners(
+              id,
+              {
+                user_ids: userIds,
+                version: baseline.version,
+              },
+              followupAdminAccess(baseline),
+            ),
           )
           setDetail((prev) => (prev?.id === id ? updated : prev))
           writeCurrentRows((prev) => placeRow(prev, updated))
@@ -1030,7 +1121,7 @@ export function useCollectionsData({
       )
       return queued
     },
-    [writeCurrentRows, placeRow],
+    [writeCurrentRows, placeRow, followupAdminAccess],
   )
 
   /**
@@ -1053,7 +1144,11 @@ export function useCollectionsData({
         const effectiveVersion = baseline && baseline.version > version ? baseline.version : version
         try {
           const updated = apiCollectionToCollection(
-            await moveCollection(id, { category_id: categoryId, version: effectiveVersion }),
+            await moveCollection(
+              id,
+              { category_id: categoryId, version: effectiveVersion },
+              followupAdminAccess(baseline),
+            ),
           )
           setDetail((prev) => (prev?.id === id ? updated : prev))
           writeCurrentRows((prev) => placeRow(prev, updated))
@@ -1079,7 +1174,7 @@ export function useCollectionsData({
       )
       return queued
     },
-    [writeCurrentRows, placeRow],
+    [writeCurrentRows, placeRow, followupAdminAccess],
   )
 
   /**
@@ -1094,11 +1189,15 @@ export function useCollectionsData({
       const run = async (prior: Collection | null): Promise<Collection> => {
         let baseline = baselineFor(id, prior)
         if (!baseline || baseline.id !== id) {
-          baseline = apiCollectionToCollection(await fetchCollection(id))
+          baseline = apiCollectionToCollection(await fetchCollection(id, followupAdminAccess()))
         }
         try {
           const updated = apiCollectionToCollection(
-            await updateCollection(id, { hidden, version: baseline.version }),
+            await updateCollection(
+              id,
+              { hidden, version: baseline.version },
+              followupAdminAccess(baseline),
+            ),
           )
           setDetail((prev) => (prev?.id === id ? updated : prev))
           writeCurrentRows((prev) => placeRow(prev, updated))
@@ -1124,7 +1223,7 @@ export function useCollectionsData({
       )
       return queued
     },
-    [writeCurrentRows, placeRow],
+    [writeCurrentRows, placeRow, followupAdminAccess],
   )
 
   /**
@@ -1138,15 +1237,19 @@ export function useCollectionsData({
       const run = async (prior: Collection | null): Promise<Collection> => {
         let baseline = baselineFor(id, prior)
         if (!baseline || baseline.id !== id) {
-          baseline = apiCollectionToCollection(await fetchCollection(id))
+          baseline = apiCollectionToCollection(await fetchCollection(id, followupAdminAccess()))
         }
         try {
           const updated = apiCollectionToCollection(
-            await updateCollection(id, {
-              cover_image_id: imageId,
-              cover_blank: blank,
-              version: baseline.version,
-            }),
+            await updateCollection(
+              id,
+              {
+                cover_image_id: imageId,
+                cover_blank: blank,
+                version: baseline.version,
+              },
+              followupAdminAccess(baseline),
+            ),
           )
           setDetail((prev) => (prev?.id === id ? updated : prev))
           writeCurrentRows((prev) => placeRow(prev, updated))
@@ -1172,7 +1275,7 @@ export function useCollectionsData({
       )
       return queued
     },
-    [writeCurrentRows, placeRow],
+    [writeCurrentRows, placeRow, followupAdminAccess],
   )
 
   /**
@@ -1199,7 +1302,13 @@ export function useCollectionsData({
   const addImages = useCallback(
     (id: number, imageIds: number[], requestRole = role): Promise<AddToCollectionResult> => {
       const run = async (): Promise<AddToCollectionResult> => {
-        const result = await addImagesToCollection(id, imageIds, requestRole, markersEnabled)
+        const result = await addImagesToCollection(
+          id,
+          imageIds,
+          requestRole,
+          markersEnabled,
+          followupAdminAccess(detailRef.current?.id === id ? detailRef.current : null),
+        )
         mergeUpdated(result.collection)
         return result
       }
@@ -1210,7 +1319,7 @@ export function useCollectionsData({
       )
       return queued
     },
-    [mergeUpdated, role, markersEnabled],
+    [mergeUpdated, role, markersEnabled, followupAdminAccess],
   )
 
   /**
@@ -1223,7 +1332,13 @@ export function useCollectionsData({
   const removeImages = useCallback(
     (id: number, imageIds: number[], base?: Collection): Promise<Collection> => {
       const run = async (): Promise<Collection> => {
-        const updated = await removeImagesFromCollection(id, imageIds, base, markersEnabled)
+        const updated = await removeImagesFromCollection(
+          id,
+          imageIds,
+          base,
+          markersEnabled,
+          followupAdminAccess(base ?? (detailRef.current?.id === id ? detailRef.current : null)),
+        )
         mergeUpdated(updated)
         return updated
       }
@@ -1234,7 +1349,7 @@ export function useCollectionsData({
       )
       return queued
     },
-    [mergeUpdated, markersEnabled],
+    [mergeUpdated, markersEnabled, followupAdminAccess],
   )
 
   /**

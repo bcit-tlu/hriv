@@ -349,7 +349,9 @@ describe('CollectionsPage', () => {
       expect(screen.queryByTestId('collections-grid')).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
-      await waitFor(() => expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1))
+      await waitFor(() =>
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, false),
+      )
       expect(await screen.findByTestId('collections-graph')).toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: 'Cards view' }))
@@ -370,18 +372,26 @@ describe('CollectionsPage', () => {
     it('refetches the graph when the order toggle changes', async () => {
       renderPage({ collections: [makeCollectionSummary({ id: 1 })] })
       fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
-      await waitFor(() => expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1))
+      await waitFor(() =>
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, false),
+      )
 
       fireEvent.click(screen.getByRole('button', { name: '2nd order' }))
-      await waitFor(() => expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(2))
+      await waitFor(() =>
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(2, undefined, false),
+      )
       fireEvent.click(screen.getByRole('button', { name: '3rd order' }))
-      await waitFor(() => expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(3))
+      await waitFor(() =>
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(3, undefined, false),
+      )
     })
 
     it('disables Shared only at first order', async () => {
       renderPage({ collections: [makeCollectionSummary({ id: 1 })] })
       fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
-      await waitFor(() => expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1))
+      await waitFor(() =>
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, false),
+      )
       expect(screen.getByRole('button', { name: 'Shared only' })).toBeDisabled()
     })
 
@@ -478,7 +488,9 @@ describe('CollectionsPage', () => {
       renderPage({ collections: [] })
       fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
       fireEvent.click(await screen.findByRole('button', { name: '3rd order' }))
-      await waitFor(() => expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(3))
+      await waitFor(() =>
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(3, undefined, false),
+      )
 
       // Isolated categories still have a graph — the collection empty
       // state must not hide it.
@@ -2372,6 +2384,75 @@ describe('CollectionsPage', () => {
       // {hidden, version} rides the backend's curatorial hidden-only path.
       await waitFor(() => expect(onUpdate).toHaveBeenCalled())
       expect(onMoveCollectionToCategory).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('admin view-all opt-in (#1985)', () => {
+    const chip = () => screen.queryByRole('button', { name: "Include others' Private items" })
+
+    it('shows the opt-in chip to an admin only when the flag is on', () => {
+      renderPage({ currentUser: ADMIN, accessLevelsEnabled: true })
+      expect(chip()).toBeInTheDocument()
+    })
+
+    it('hides the opt-in chip for non-admins and with the flag off', () => {
+      renderPage({ currentUser: INSTRUCTOR, accessLevelsEnabled: true })
+      expect(chip()).not.toBeInTheDocument()
+      renderPage({ currentUser: ADMIN, accessLevelsEnabled: false })
+      expect(chip()).not.toBeInTheDocument()
+    })
+
+    it('toggles adminAccess through onFiltersChange', async () => {
+      const user = userEvent.setup()
+      const onFiltersChange = vi.fn()
+      renderPage({ currentUser: ADMIN, accessLevelsEnabled: true, onFiltersChange })
+      await user.click(chip()!)
+      expect(onFiltersChange).toHaveBeenCalledWith(expect.objectContaining({ adminAccess: true }))
+    })
+
+    it('banners an opened Private collection the admin does not own', () => {
+      renderPage({
+        currentUser: ADMIN,
+        accessLevelsEnabled: true,
+        selectedCollectionId: 9,
+        detail: makeCollection({
+          id: 9,
+          visibility: 'private',
+          owners: [{ kind: 'user', userId: 99, name: 'Morgan' }],
+        }),
+      })
+      expect(
+        screen.getByText('This collection is Private — only its owners can see it.'),
+      ).toBeInTheDocument()
+    })
+
+    it('shows no banner on a Private collection the admin owns', () => {
+      renderPage({
+        currentUser: ADMIN,
+        accessLevelsEnabled: true,
+        selectedCollectionId: 9,
+        detail: makeCollection({
+          id: 9,
+          visibility: 'private',
+          owners: [{ kind: 'user', userId: ADMIN.id, name: ADMIN.name }],
+        }),
+      })
+      expect(
+        screen.queryByText('This collection is Private — only its owners can see it.'),
+      ).not.toBeInTheDocument()
+    })
+
+    it('flags the graph fetch when the admin opt-in is on', async () => {
+      renderPage({
+        currentUser: ADMIN,
+        accessLevelsEnabled: true,
+        collections: [makeCollectionSummary({ id: 1 })],
+        filters: { ...DEFAULT_COLLECTION_FILTERS, adminAccess: true },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
+      await waitFor(() =>
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, true),
+      )
     })
   })
 })

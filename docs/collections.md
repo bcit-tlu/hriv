@@ -316,7 +316,10 @@ Private collection is unreachable even for that program's instructors.
 Co-owners keep full access. Admins can explicitly opt in per request with
 `admin_access=true` (flag on; 403 for non-admins, 404 while flag off) to admit
 Private rows and then use normal admin write authority;
-with the flag off the table above is unchanged.
+the opt-in is surfaced in the UI as the
+"Include others' Private items" toggle (#1985); see
+[access-levels.md](access-levels.md). With the flag off the table above is
+unchanged.
 
 The restricted dual gate mirrors
 [category visibility](category-visibility-and-programs.md): for each dimension

@@ -44,7 +44,7 @@ describe('BoardOwnersDialog', () => {
     fireEvent.click(screen.getByTestId('program-choice-1'))
     fireEvent.click(screen.getByRole('button', { name: 'Change Owner' }))
     await waitFor(() =>
-      expect(api.transferBoard).toHaveBeenCalledWith(1, { version: 5, program_id: 1 }),
+      expect(api.transferBoard).toHaveBeenCalledWith(1, { version: 5, program_id: 1 }, false),
     )
   })
   it('offers explicit reload on a stale ownership change', async () => {
@@ -56,7 +56,7 @@ describe('BoardOwnersDialog', () => {
     await screen.findByText(/Ownership changed/)
     expect(screen.getByRole('button', { name: 'Change Owner' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Reload latest' }))
-    await waitFor(() => expect(api.fetchBoard).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(api.fetchBoard).toHaveBeenCalledWith(1, undefined, false))
     await waitFor(() => expect(screen.getByRole('radio', { name: 'User' })).toBeChecked())
   })
   it('shows program ownership and prevents an orphaning clear', () => {
