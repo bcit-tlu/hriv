@@ -119,7 +119,8 @@ fail, in stories marked `a11y.test: 'todo'`).
   Restricted scope blocking save, hidden audience/pick retention, scope-lock
   and hide-only payloads, and create defaults. Verify show confirmation names
   the audience and cancel does not write; category/image show stays one-click;
-  image Hide/Show inherits the **Hidden by Category** lock and persists on Save.
+  image Hide/Show is a disabled **Hidden by Category** lock under a
+  hidden category; under a visible one it toggles locally and persists on Save.
   Check Hidden/Shown filters, collection graph dimming, Clear all, server-level
   mapping and Board Hidden cues. Verify students can open All Boards with
   only backend-visible rows, and the local overview Hidden facet does not
