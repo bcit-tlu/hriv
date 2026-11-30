@@ -649,13 +649,17 @@ describe('SequenceCollectionViewer', () => {
 
   describe('filmstrip edge arrows (#1995)', () => {
     // jsdom has no layout, so give the strip its scroll geometry by hand.
-    const sizeStrip = (scrollLeft: number, clientWidth = 200, scrollWidth = 600) => {
+    const setStripGeometry = (scrollLeft: number, clientWidth = 200, scrollWidth = 600) => {
       const strip = screen.getByTestId('sequence-thumbnail-strip')
       Object.defineProperties(strip, {
         scrollLeft: { configurable: true, value: scrollLeft },
         clientWidth: { configurable: true, value: clientWidth },
         scrollWidth: { configurable: true, value: scrollWidth },
       })
+      return strip
+    }
+    const sizeStrip = (scrollLeft: number, clientWidth = 200, scrollWidth = 600) => {
+      const strip = setStripGeometry(scrollLeft, clientWidth, scrollWidth)
       fireEvent.scroll(strip)
       return strip
     }
@@ -686,6 +690,37 @@ describe('SequenceCollectionViewer', () => {
       expect(right()).toBeNull()
       fireEvent.click(left()!)
       expect(scrollBy).toHaveBeenLastCalledWith({ left: -160, behavior: 'smooth' })
+    })
+
+    it('measures from the resize observer before any scroll, and on resize', () => {
+      // The setup shim never calls back; capture the callback to drive the
+      // observer's initial report and a later resize by hand.
+      let report: (() => void) | undefined
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: ResizeObserverCallback) {
+            report = () => callback([], this as unknown as ResizeObserver)
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      )
+      try {
+        renderViewer()
+        setStripGeometry(0)
+        act(() => report!())
+        expect(right()).toBeInTheDocument()
+        expect(left()).toBeNull()
+
+        // Widened until every thumbnail fits: the arrow goes away.
+        setStripGeometry(0, 600)
+        act(() => report!())
+        expect(right()).toBeNull()
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     it('keeps the arrows out of the tab order', () => {
