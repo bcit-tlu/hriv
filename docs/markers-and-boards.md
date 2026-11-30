@@ -709,7 +709,10 @@ While it is on and nothing is picked, a `role="status"` hint — _Select Markers
 Collection_ — fills the selection slot to its left; the "N selected" toolbar replaces it
 after the first pick (#1976). The status region stays mounted empty in the open Board's
 toolbar, so screen readers announce the hint when Multi-select turns on, and the hint wraps
-rather than overflowing narrow or zoomed dialogs.
+rather than overflowing narrow or zoomed dialogs. While selection is on, the button reads
+**Cancel selection** with a close icon; pressing it ends selection and clears the picks. It
+stays outlined in both states — a plain button, not a pressed toggle, because its label
+changes — so the selection's contained Create Collection remains the primary action.
 Opening a Board shows all authorized members, independent of overview filters,
 in a large dialog, full-screen on mobile. Its fixed heading keeps the title,
 editable-only pencil, count and Multi-select visible while members scroll. The exact

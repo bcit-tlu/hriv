@@ -144,7 +144,8 @@ outlined button just left of Close (disabled for an empty Board). There is no Bo
 the study. **Multi-select**, at the right of the collage toolbar, turns on
 selection; until you pick a Marker, a hint beside it reads _Select Markers to add
 to a Collection_. Click Markers to pick them, then use **Create Collection** or
-**Add to Collection**; click **Multi-select** again to stop. Click a saved view to open its image; Back returns to the Board dialog,
+**Add to Collection**. While selecting, the button reads **Cancel selection**; click it to stop
+and clear your picks. Click a saved view to open its image; Back returns to the Board dialog,
 and Back again returns to the overview. Board owners can edit their Boards;
 visibility and program/group restrictions determine who can view them.
 Sharing a Board does not grant access to a restricted source image.
