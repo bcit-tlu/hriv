@@ -21,6 +21,13 @@ models, schemas, auth dependencies, migrations, or backend tests.
 
 ## Backend Rules
 
+- Image text uses `description` and `instructor_note`, not API `note` (#1925).
+  `collection_views.image_out` requires an explicit `scrub_instructor_note`:
+  pass true for students on direct and nested image responses. Only
+  admin/instructor may edit either field; each is trimmed, blank-to-null and
+  capped at 500 characters. Legacy `note` fallback belongs to import/resumed
+  jobs, not the public image API. See `docs/image-metadata-and-versioning.md`.
+
 - Keep routers thin: request validation and auth in routers, durable behavior in
   helpers such as `admin_ops.py`, `processing.py`, `visibility.py`, or services
   already present in `backend/app`.
