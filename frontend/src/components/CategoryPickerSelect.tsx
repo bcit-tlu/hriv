@@ -66,12 +66,15 @@ interface CategoryPickerSelectProps {
   rootLabel?: string
   /** Text shown in the collapsed select when value is null. Works with both includeRoot={true} (e.g. BulkEditImagesModal — placeholder shows initially, root option still available in dropdown) and includeRoot={false} (null means "no selection" only). */
   placeholder?: string
+  /** Disables the select — e.g. a Private collection is never filed (#1982). */
+  disabled?: boolean
   /** When provided, a "+" button appears on each menu item to add a child category. */
   onAddCategory?: (
     label: string,
     parentId: number | null,
     programIds?: number[],
     groupIds?: number[],
+    status?: 'active' | 'hidden',
   ) => Promise<number | void>
   /** When provided, a delete button appears on each menu item to delete that category. */
   onDeleteCategory?: (categoryId: number) => Promise<void>
@@ -100,6 +103,7 @@ export default function CategoryPickerSelect({
   includeRoot = true,
   rootLabel = 'None (top level)',
   placeholder,
+  disabled = false,
   onAddCategory,
   onDeleteCategory,
   onEditCategory,
@@ -247,9 +251,10 @@ export default function CategoryPickerSelect({
     categoryLabel: string,
     programIds?: number[],
     groupIds?: number[],
+    status?: 'active' | 'hidden',
   ) => {
     if (onAddCategory) {
-      const newId = await onAddCategory(categoryLabel, addParentId, programIds, groupIds)
+      const newId = await onAddCategory(categoryLabel, addParentId, programIds, groupIds, status)
       if (typeof newId === 'number') {
         onChange(newId)
       }
@@ -276,7 +281,7 @@ export default function CategoryPickerSelect({
 
   return (
     <>
-      <FormControl fullWidth variant="outlined">
+      <FormControl fullWidth variant="outlined" disabled={disabled}>
         <InputLabel
           id={labelId}
           shrink={value != null || includeRoot || !!placeholder || undefined}
@@ -541,7 +546,6 @@ export default function CategoryPickerSelect({
           groups={groups}
           currentGroupIds={currentGroupIds}
           inheritedGroupIds={inheritedGroupIds}
-          categoryId={editingOpt?.id}
           categoryStatus={editingOpt?.status}
           ancestorHidden={editAncestorHidden}
         />

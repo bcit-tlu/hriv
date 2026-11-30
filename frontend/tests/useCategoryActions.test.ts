@@ -1109,13 +1109,43 @@ describe('useCategoryActions', () => {
       await act(async () => {
         ok = await result.current.moveCollectionTo(col, 2)
       })
-      expect(ok).toBe(true)
+      // Success resolves to the moved record so a save can chain its fresh
+      // version (#1982).
+      expect(ok).toMatchObject({ id: 7, categoryId: 2, version: 4 })
 
       await act(async () => {
         ok = await result.current.moveCollectionTo({ ...col, categoryId: 2 }, 1)
       })
       // The caller rethrows this so the edit dialog keeps the real message.
       expect(ok).toBe(failure)
+      expect(deps.setErrorSnack).toHaveBeenCalled()
+    })
+
+    it('snackbar:false suppresses the confirmation but still surfaces move failures (#1982)', async () => {
+      const col = makeCollectionSummary({ id: 7, name: 'Set', categoryId: 1, version: 3 })
+      const catA = makeCategory({ id: 1, collections: [col] })
+      const failure = new Error('move refused')
+      const moveCollectionApi = vi
+        .fn()
+        .mockResolvedValueOnce(makeCollection({ id: 7, categoryId: null, version: 4 }))
+        .mockRejectedValueOnce(failure)
+      const deps = makeDeps({ categories: [catA], moveCollectionApi })
+      const { result } = renderHook(() => useCategoryActions(deps))
+
+      await act(async () => {
+        await result.current.moveCollectionTo(col, null, { snackbar: false })
+      })
+      // Combined Private+unfile saves suppress the move snack entirely —
+      // its category-only Undo cannot refile a Private collection.
+      expect(deps.setMoveSnack).not.toHaveBeenCalled()
+
+      let failed: unknown
+      await act(async () => {
+        failed = await result.current.moveCollectionTo(col, null, { snackbar: false })
+      })
+      // The error path is unaffected by the opt-out: the caller still gets
+      // the Error to rethrow and the user still sees the failure snack.
+      expect(failed).toBe(failure)
       expect(deps.setErrorSnack).toHaveBeenCalled()
     })
 

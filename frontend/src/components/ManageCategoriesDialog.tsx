@@ -158,6 +158,7 @@ interface ManageCategoriesDialogProps {
     parentId: number | null,
     programIds?: number[],
     groupIds?: number[],
+    status?: 'active' | 'hidden',
   ) => Promise<number | void>
   onDeleteCategory: (categoryId: number) => Promise<void>
   onEditCategory?: (
@@ -372,8 +373,13 @@ export default function ManageCategoriesDialog({
     setAddDialogOpen(true)
   }
 
-  const handleAddCategory = async (label: string, programIds: number[], groupIds: number[]) => {
-    await onAddCategory(label, addParentId, programIds, groupIds)
+  const handleAddCategory = async (
+    label: string,
+    programIds: number[],
+    groupIds: number[],
+    status?: 'active' | 'hidden',
+  ) => {
+    await onAddCategory(label, addParentId, programIds, groupIds, status)
   }
 
   const handleDeleteClick = useCallback((opt: FlatOption) => {
@@ -917,7 +923,6 @@ export default function ManageCategoriesDialog({
           groups={groups}
           currentGroupIds={currentGroupIds}
           inheritedGroupIds={inheritedGroupIds}
-          categoryId={editingCategory?.id}
           categoryStatus={editingCategory?.status}
           ancestorHidden={editAncestorHidden}
           childCategories={editingChildCategories}

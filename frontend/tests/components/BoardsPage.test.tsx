@@ -1230,9 +1230,9 @@ describe('BoardsPage', () => {
       ]
       vi.mocked(api.fetchBoards).mockResolvedValue(boards)
       const view = await setup(null, { currentUser: { ...BOARD_USER, role } })
-      const allButton = screen.queryByRole('button', { name: 'All Boards' })
-      expect(allButton != null).toBe(role !== 'student')
-      if (!allButton) return
+      // All Boards is a discovery surface for every signed-in role — the
+      // server already returns only Boards the caller can view (#1975 §7).
+      const allButton = screen.getByRole('button', { name: 'All Boards' })
       expect(allButton).toHaveClass('MuiButton-contained')
       fireEvent.click(allButton)
       const all = screen.getByRole('dialog', { name: 'All Boards' })
@@ -1249,7 +1249,12 @@ describe('BoardsPage', () => {
       const restrictedTile = within(all).getByRole('button', {
         name: `Open Board: ${restrictedBoard.name}`,
       })
-      expect(within(restrictedTile).getByTestId('access-cue')).toHaveTextContent('Restricted')
+      if (role === 'student') {
+        // Students see access cues only on items they own (#1979).
+        expect(within(restrictedTile).queryByTestId('access-cue')).not.toBeInTheDocument()
+      } else {
+        expect(within(restrictedTile).getByTestId('access-cue')).toHaveTextContent('Restricted')
+      }
       expect(within(all).getByText('Managed by program Design')).toBeVisible()
       expect(within(all).getByText('No owner')).toBeVisible()
       expect(within(all).getByText('Managed by Morgan, Alex')).toBeVisible()
@@ -1283,7 +1288,11 @@ describe('BoardsPage', () => {
       const privateTile = within(all).getByRole('button', {
         name: `Open Board: ${privateBoard.name}`,
       })
-      expect(within(privateTile).getByTestId('access-cue')).toHaveTextContent('Private')
+      if (role === 'student') {
+        expect(within(privateTile).queryByTestId('access-cue')).not.toBeInTheDocument()
+      } else {
+        expect(within(privateTile).getByTestId('access-cue')).toHaveTextContent('Private')
+      }
       expect(within(privateTile).getByText('Managed by Morgan')).toBeVisible()
       fireEvent.click(privateTile)
       expect(view.onSelectBoard).toHaveBeenCalledWith(privateBoard.id)

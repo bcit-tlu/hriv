@@ -37,15 +37,19 @@ order students see it. You can also drag tiles on the **Home** page.
 ## Rename, restrict, or hide a category
 
 Click the **pencil** next to a category to rename it or change who can see
-it:
+it — the **Visible to** ladder:
 
-- **Visible to** — `All programs` (default) or `Specific programs`. Picking
-  programs limits the category to students in those programs.
-- **Groups** — `All groups` or `Specific groups` (see
+- **Public** – everyone (the default).
+- **Restricted** – specific programs and groups. Picking programs or groups
+  limits the category to students in them (see
   [Managing Groups](groups)).
-- Click the **eye** in the list to hide a category without restricting it:
-  hidden categories (and everything inside them) disappear for students but
-  stay visible to you in grey.
+- **Hidden** – staff only, not students: hidden categories (and everything
+  inside them) disappear for students but stay visible to you in grey. A
+  Hidden restricted category keeps its program and group picks greyed out
+  — showing it again restores them unchanged.
+
+You can also click the **eye** in the list to hide or show a category
+directly.
 
 ![A hidden category](images/category-hidden.png)
 

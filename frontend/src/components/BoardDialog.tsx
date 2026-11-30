@@ -23,9 +23,11 @@ import Room from '@mui/icons-material/Room'
 import Star from '@mui/icons-material/Star'
 import StarBorder from '@mui/icons-material/StarBorder'
 import SwapHoriz from '@mui/icons-material/SwapHoriz'
+import Visibility from '@mui/icons-material/Visibility'
+import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import { alpha } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
-import { ApiError, fetchBoard, fetchMarker, updateMarker, userMessage } from '../api'
+import { ApiError, fetchBoard, fetchMarker, updateBoard, updateMarker, userMessage } from '../api'
 import type { ApiBoard, ApiMarker, Group, Program, User } from '../types'
 import { boardManagerText } from '../boardUtils'
 import AccessCue from './AccessCue'
@@ -33,6 +35,7 @@ import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
 import MarkerFormDialog from './MarkerFormDialog'
 import RenewingThumbnail from './RenewingThumbnail'
+import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 
 export interface BoardDialogProps {
   /** Board to show; `null` keeps the dialog closed. */
@@ -83,6 +86,7 @@ export default function BoardDialog({
   const [conflict, setConflict] = useState(false)
   const [edit, setEdit] = useState(false)
   const [owners, setOwners] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const [editingItem, setEditingItem] = useState<ApiMarker | null>(null)
 
   const load = useCallback(async () => {
@@ -123,6 +127,7 @@ export default function BoardDialog({
     setAppliedBoardId(boardId)
     setEdit(false)
     setOwners(false)
+    setShowConfirm(false)
     setEditingItem(null)
     setBusy(false)
     setError(null)
@@ -149,6 +154,20 @@ export default function BoardDialog({
     } finally {
       setBusy(false)
     }
+  }
+
+  // Hide stays one-click; Show names the audience it restores before it
+  // commits (epic #1975 §4, #1982) — the dialog keeps the picks greyed but
+  // kept, so the show lands on the stored audience verbatim.
+  const toggleHidden = () => {
+    if (!board) return
+    if (board.hidden) setShowConfirm(true)
+    else void run(() => updateBoard(board.id, { hidden: true, version: board.version }))
+  }
+  const confirmShow = () => {
+    if (!board) return
+    setShowConfirm(false)
+    void run(() => updateBoard(board.id, { hidden: false, version: board.version }))
   }
 
   const favouriteAction = (item: ApiMarker) => {
@@ -342,6 +361,20 @@ export default function BoardDialog({
                 </IconButton>
               )}
             </Box>
+            {/* A Private Board is never hidden — the API rejects the flag,
+                so the affordance stays off Private entirely. */}
+            {board?.permissions.can_hide && board.visibility !== 'private' && (
+              <Button
+                variant="text"
+                size="small"
+                startIcon={board.hidden ? <VisibilityOff /> : <Visibility />}
+                disabled={busy || conflict}
+                onClick={toggleHidden}
+                sx={board.hidden ? { color: 'text.secondary' } : undefined}
+              >
+                {board.hidden ? 'Show Board' : 'Hide Board'}
+              </Button>
+            )}
             {onManage && boardId != null && (
               <Button variant="outlined" size="small" onClick={() => onManage(boardId)}>
                 Open in Boards &amp; Markers
@@ -365,12 +398,13 @@ export default function BoardDialog({
                   mt: 1,
                 }}
               >
-                {/* Boards have no `hidden` field yet — the level derives
-                    from `visibility` alone until the backend adds it
-                    (#1979). Students see the cue only on Boards they own
-                    (a user owner-row, never program ownership). */}
+                {/* Students see the cue only on Boards they own (a user
+                    owner-row, never program ownership); the level rides the
+                    server `access_level` when present (#1979, #1982). */}
                 <AccessCue
                   visibility={board.visibility}
+                  hidden={board.hidden}
+                  accessLevel={board.access_level}
                   viewer={currentUser}
                   owned={board.owners.some((o) => o.user_id === currentUser?.id)}
                 />
@@ -461,6 +495,20 @@ export default function BoardDialog({
             void load()
             onChanged?.()
           }}
+        />
+      )}
+      {board && (
+        <ShowItemConfirmDialog
+          open={showConfirm}
+          item="board"
+          visibility={board.visibility}
+          programIds={board.program_ids}
+          groupIds={board.group_ids}
+          programs={programs ?? []}
+          groups={groups ?? []}
+          busy={busy}
+          onConfirm={confirmShow}
+          onCancel={() => setShowConfirm(false)}
         />
       )}
       {editingItem && (

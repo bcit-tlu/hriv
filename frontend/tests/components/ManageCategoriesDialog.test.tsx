@@ -312,7 +312,7 @@ describe('ManageCategoriesDialog — add category', () => {
     await waitFor(() => {
       expect(onAddCategory).toHaveBeenCalledTimes(1)
     })
-    expect(onAddCategory).toHaveBeenCalledWith('New Category', null, [], [])
+    expect(onAddCategory).toHaveBeenCalledWith('New Category', null, [], [], undefined)
   })
 })
 
@@ -1007,9 +1007,10 @@ describe('ManageCategoriesDialog — edit save', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(onEditCategory).toHaveBeenCalledTimes(1))
-    // Child has no restrictions of its own (inherited ids are display-only);
-    // no groups configured and status unchanged, so those args are undefined
-    expect(onEditCategory).toHaveBeenCalledWith(2, 'Renamed Child', [], undefined, undefined)
+    // Child has no restrictions of its own — empty sets on both dimensions.
+    // Groups are present in the context (inherited + configured), so the
+    // empty group list is sent explicitly; status is unchanged → undefined.
+    expect(onEditCategory).toHaveBeenCalledWith(2, 'Renamed Child', [], [], undefined)
   })
 })
 

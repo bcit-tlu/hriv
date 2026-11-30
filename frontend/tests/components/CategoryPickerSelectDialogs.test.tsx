@@ -66,7 +66,9 @@ describe('CategoryPickerSelect — add category dialog', () => {
     await user.type(screen.getByLabelText('Category name'), 'Child cat')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    await waitFor(() => expect(onAddCategory).toHaveBeenCalledWith('Child cat', 1, [], []))
+    await waitFor(() =>
+      expect(onAddCategory).toHaveBeenCalledWith('Child cat', 1, [], [], undefined),
+    )
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(99))
   })
 
@@ -96,7 +98,9 @@ describe('CategoryPickerSelect — add category dialog', () => {
     await user.type(screen.getByLabelText('Category name'), 'Top level')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    await waitFor(() => expect(onAddCategory).toHaveBeenCalledWith('Top level', null, [], []))
+    await waitFor(() =>
+      expect(onAddCategory).toHaveBeenCalledWith('Top level', null, [], [], undefined),
+    )
     // No numeric id returned: the selection must not change.
     expect(onChange).not.toHaveBeenCalled()
   })
@@ -123,7 +127,9 @@ describe('CategoryPickerSelect — add category dialog', () => {
     await user.type(screen.getByLabelText('Category name'), 'New category')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
-    await waitFor(() => expect(onAddCategory).toHaveBeenCalledWith('New category', null, [], []))
+    await waitFor(() =>
+      expect(onAddCategory).toHaveBeenCalledWith('New category', null, [], [], undefined),
+    )
     expect(onChange).toHaveBeenCalledWith(99)
   })
 
