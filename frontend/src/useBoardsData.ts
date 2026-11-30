@@ -2,10 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchBoard, fetchBoards, fetchMarkers, userMessage } from './api'
 import type { ApiBoard, ApiBoardSummary, ApiMarker } from './types'
 
-export function useBoardsData(boardId: number | null, favourites: boolean, enabled = true) {
+export function useBoardsData(
+  boardId: number | null,
+  favourites: boolean,
+  enabled = true,
+  adminAccess = false,
+) {
   const generation = useRef({ value: 0 })
   const boardGeneration = useRef({ value: 0 })
-  const key = `${favourites}:${enabled}`
+  // The opt-in is part of the cache key — elevated and ordinary rows must
+  // never share a snapshot (#1985).
+  const key = `${favourites}:${enabled}:${adminAccess}`
   const [state, setState] = useState<{
     key: string
     boards: ApiBoardSummary[]
@@ -29,6 +36,7 @@ export function useBoardsData(boardId: number | null, favourites: boolean, enabl
           const batch = await fetchBoards({
             sort: 'sort_order',
             order: 'asc',
+            admin_access: adminAccess || undefined,
             page,
             page_size: 200,
           })
@@ -43,6 +51,7 @@ export function useBoardsData(boardId: number | null, favourites: boolean, enabl
             sort: 'sort_order',
             order: 'asc',
             favourite: favourites || undefined,
+            admin_access: adminAccess || undefined,
             page,
             page_size: 200,
           })
@@ -61,12 +70,12 @@ export function useBoardsData(boardId: number | null, favourites: boolean, enabl
           error: userMessage(error, 'Unable to load Boards.'),
         }))
     }
-  }, [favourites, enabled, key])
+  }, [favourites, enabled, key, adminAccess])
   const reloadBoard = useCallback(async () => {
     const token = ++boardGeneration.current.value
     if (!enabled || boardId == null) return
     try {
-      const board = await fetchBoard(boardId)
+      const board = await fetchBoard(boardId, undefined, adminAccess)
       if (token === boardGeneration.current.value) setDetail({ id: boardId, board, error: null })
     } catch (error) {
       if (token === boardGeneration.current.value)
@@ -76,7 +85,7 @@ export function useBoardsData(boardId: number | null, favourites: boolean, enabl
           error: userMessage(error, 'Unable to load Board.'),
         }))
     }
-  }, [boardId, enabled])
+  }, [boardId, enabled, adminAccess])
   useEffect(() => {
     const counter = generation.current
     void reloadOverview()

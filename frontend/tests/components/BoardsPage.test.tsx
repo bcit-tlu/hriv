@@ -6,12 +6,14 @@ import type { DragEndEvent, DragDropProvider } from '@dnd-kit/react'
 import * as api from '../../src/api'
 import { AuthContext } from '../../src/authContextValue'
 import BoardsPage from '../../src/components/BoardsPage'
+import { clearViewAllSession } from '../../src/viewAllSession'
 import {
   BOARD_AUTH,
   BOARDS_FIXTURES,
   BOARD_ITEMS,
   BOARD_USER,
 } from '../../src/components/boardsFixtures'
+import type { ApiBoard } from '../../src/types'
 
 const drag = vi.hoisted(() => ({ end: null as ((event: DragEndEvent) => void) | null }))
 vi.mock('@dnd-kit/react', async (importOriginal) => {
@@ -47,6 +49,7 @@ vi.mock('../../src/api', async (importOriginal) => ({
 }))
 beforeEach(() => {
   vi.clearAllMocks()
+  clearViewAllSession()
   vi.mocked(api.fetchCollections).mockResolvedValue([])
   vi.mocked(api.fetchBoards).mockResolvedValue(BOARDS_FIXTURES)
   vi.mocked(api.fetchBoard).mockImplementation(
@@ -209,10 +212,14 @@ describe('BoardsPage', () => {
       }),
     )
     await waitFor(() => expect(api.updateMarker).toHaveBeenCalledTimes(2))
-    expect(api.updateMarker).toHaveBeenLastCalledWith(7, {
-      version: 9,
-      board_assignments: saved[1].board_assignments?.filter((row) => row.board_id !== 3),
-    })
+    expect(api.updateMarker).toHaveBeenLastCalledWith(
+      7,
+      {
+        version: 9,
+        board_assignments: saved[1].board_assignments?.filter((row) => row.board_id !== 3),
+      },
+      false,
+    )
     await waitFor(() =>
       expect(screen.queryByText('Saved to Next studio project')).not.toBeInTheDocument(),
     )
@@ -386,7 +393,7 @@ describe('BoardsPage', () => {
     )
     fireEvent.click(row.getByRole('button', { name: 'Favourite Rose window' }))
     await waitFor(() =>
-      expect(api.updateMarker).toHaveBeenCalledWith(7, { version: 3, favourite: false }),
+      expect(api.updateMarker).toHaveBeenCalledWith(7, { version: 3, favourite: false }, false),
     )
     expect(view.onOpenMarker).not.toHaveBeenCalled()
     fireEvent.click(row.getByRole('button', { name: 'Actions for Rose window' }))
@@ -537,7 +544,7 @@ describe('BoardsPage', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
     const confirm = await screen.findByRole('dialog', { name: 'Delete Marker?' })
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
-    await waitFor(() => expect(api.deleteMarker).toHaveBeenCalledWith(7, 3))
+    await waitFor(() => expect(api.deleteMarker).toHaveBeenCalledWith(7, 3, false))
   })
   it.each([
     ['Cards', true],
@@ -757,11 +764,15 @@ describe('BoardsPage', () => {
     )
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() =>
-      expect(api.updateBoard).toHaveBeenCalledWith(1, {
-        version: BOARDS_FIXTURES[0].version,
-        cover_marker_id: BOARD_ITEMS[0].id,
-        cover_blank: false,
-      }),
+      expect(api.updateBoard).toHaveBeenCalledWith(
+        1,
+        {
+          version: BOARDS_FIXTURES[0].version,
+          cover_marker_id: BOARD_ITEMS[0].id,
+          cover_blank: false,
+        },
+        false,
+      ),
     )
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
@@ -774,11 +785,15 @@ describe('BoardsPage', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: /None.*blank card/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() =>
-      expect(api.updateBoard).toHaveBeenCalledWith(1, {
-        version: BOARDS_FIXTURES[0].version,
-        cover_marker_id: null,
-        cover_blank: true,
-      }),
+      expect(api.updateBoard).toHaveBeenCalledWith(
+        1,
+        {
+          version: BOARDS_FIXTURES[0].version,
+          cover_marker_id: null,
+          cover_blank: true,
+        },
+        false,
+      ),
     )
   })
   it('drops the cached fallback thumbnail once a Board is set to a blank cover', async () => {
@@ -815,13 +830,17 @@ describe('BoardsPage', () => {
     await setup()
     dropOnBoard(3)
     await waitFor(() =>
-      expect(api.updateMarker).toHaveBeenCalledWith(7, {
-        version: 3,
-        board_assignments: [
-          { board_id: 1, sort_order: BOARD_ITEMS[0].sort_order },
-          { board_id: 3 },
-        ],
-      }),
+      expect(api.updateMarker).toHaveBeenCalledWith(
+        7,
+        {
+          version: 3,
+          board_assignments: [
+            { board_id: 1, sort_order: BOARD_ITEMS[0].sort_order },
+            { board_id: 3 },
+          ],
+        },
+        false,
+      ),
     )
     expect(await screen.findByText('Saved to Next studio project')).toBeVisible()
     expect(screen.getByRole('alert')).toHaveClass('MuiAlert-filledSuccess')
@@ -988,20 +1007,28 @@ describe('BoardsPage', () => {
       },
     } as unknown as DragEndEvent)
     await waitFor(() =>
-      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(1, {
-        version: BOARDS_FIXTURES[0].version,
-        items: [8, 9, 7, 10, 11, 12].map((marker_id) => ({ marker_id })),
-      }),
+      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(
+        1,
+        {
+          version: BOARDS_FIXTURES[0].version,
+          items: [8, 9, 7, 10, 11, 12].map((marker_id) => ({ marker_id })),
+        },
+        false,
+      ),
     )
     expect(await screen.findByText('Order saved')).toBeVisible()
     // The snackbar portals outside the aria-modal dialog, so role queries
     // cannot reach its action; match by text instead.
     fireEvent.click(screen.getByText('Undo'))
     await waitFor(() =>
-      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(1, {
-        version: BOARDS_FIXTURES[0].version + 1,
-        items: [7, 8, 9, 10, 11, 12].map((marker_id) => ({ marker_id })),
-      }),
+      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(
+        1,
+        {
+          version: BOARDS_FIXTURES[0].version + 1,
+          items: [7, 8, 9, 10, 11, 12].map((marker_id) => ({ marker_id })),
+        },
+        false,
+      ),
     )
   })
   it('undoes a member reorder on its own Board after another Board opens', async () => {
@@ -1033,10 +1060,14 @@ describe('BoardsPage', () => {
     await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
     fireEvent.click(screen.getByText('Undo'))
     await waitFor(() => expect(api.reorderBoardMarkers).toHaveBeenCalledTimes(2))
-    expect(api.reorderBoardMarkers).toHaveBeenLastCalledWith(1, {
-      version: BOARDS_FIXTURES[0].version + 1,
-      items: [7, 8, 9, 10, 11, 12].map((marker_id) => ({ marker_id })),
-    })
+    expect(api.reorderBoardMarkers).toHaveBeenLastCalledWith(
+      1,
+      {
+        version: BOARDS_FIXTURES[0].version + 1,
+        items: [7, 8, 9, 10, 11, 12].map((marker_id) => ({ marker_id })),
+      },
+      false,
+    )
   })
   it('reports a failed drag-save without a success snackbar', async () => {
     vi.mocked(api.updateMarker).mockRejectedValue(new api.ApiError(422, 'Cannot save this view'))
@@ -1070,7 +1101,7 @@ describe('BoardsPage', () => {
     finish(BOARD_ITEMS[0])
     await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
     expect(screen.getByRole('dialog', { name: 'Next studio project Board' })).toBeVisible()
-    expect(api.fetchBoard).toHaveBeenLastCalledWith(3)
+    expect(api.fetchBoard).toHaveBeenLastCalledWith(3, undefined, false)
   })
   it('includes read-only owned Boards in the compact row with New Board first', async () => {
     const readOnly = {
@@ -1146,7 +1177,7 @@ describe('BoardsPage', () => {
       fireEvent.error(image)
       await waitFor(() => expect(image).toHaveAttribute('src', '/renewed.jpg'))
     }
-    expect(api.fetchMarker).toHaveBeenCalledWith(7)
+    expect(api.fetchMarker).toHaveBeenCalledWith(7, undefined, false)
   })
   it('makes no requests and renders nothing with the flag off', async () => {
     const view = await setup(null, { enabled: false })
@@ -1230,9 +1261,9 @@ describe('BoardsPage', () => {
       ]
       vi.mocked(api.fetchBoards).mockResolvedValue(boards)
       const view = await setup(null, { currentUser: { ...BOARD_USER, role } })
-      const allButton = screen.queryByRole('button', { name: 'All Boards' })
-      expect(allButton != null).toBe(role !== 'student')
-      if (!allButton) return
+      // All Boards is a discovery surface for every signed-in role — the
+      // server already returns only Boards the caller can view (#1975 §7).
+      const allButton = screen.getByRole('button', { name: 'All Boards' })
       expect(allButton).toHaveClass('MuiButton-contained')
       fireEvent.click(allButton)
       const all = screen.getByRole('dialog', { name: 'All Boards' })
@@ -1249,7 +1280,12 @@ describe('BoardsPage', () => {
       const restrictedTile = within(all).getByRole('button', {
         name: `Open Board: ${restrictedBoard.name}`,
       })
-      expect(within(restrictedTile).getByTestId('access-cue')).toHaveTextContent('Restricted')
+      if (role === 'student') {
+        // Students see access cues only on items they own (#1979).
+        expect(within(restrictedTile).queryByTestId('access-cue')).not.toBeInTheDocument()
+      } else {
+        expect(within(restrictedTile).getByTestId('access-cue')).toHaveTextContent('Restricted')
+      }
       expect(within(all).getByText('Managed by program Design')).toBeVisible()
       expect(within(all).getByText('No owner')).toBeVisible()
       expect(within(all).getByText('Managed by Morgan, Alex')).toBeVisible()
@@ -1283,7 +1319,11 @@ describe('BoardsPage', () => {
       const privateTile = within(all).getByRole('button', {
         name: `Open Board: ${privateBoard.name}`,
       })
-      expect(within(privateTile).getByTestId('access-cue')).toHaveTextContent('Private')
+      if (role === 'student') {
+        expect(within(privateTile).queryByTestId('access-cue')).not.toBeInTheDocument()
+      } else {
+        expect(within(privateTile).getByTestId('access-cue')).toHaveTextContent('Private')
+      }
       expect(within(privateTile).getByText('Managed by Morgan')).toBeVisible()
       fireEvent.click(privateTile)
       expect(view.onSelectBoard).toHaveBeenCalledWith(privateBoard.id)
@@ -1335,7 +1375,7 @@ describe('BoardsPage', () => {
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Favourite Rose window' }))
     await waitFor(() =>
-      expect(api.updateMarker).toHaveBeenCalledWith(7, { version: 3, favourite: false }),
+      expect(api.updateMarker).toHaveBeenCalledWith(7, { version: 3, favourite: false }, false),
     )
   })
 
@@ -1409,14 +1449,18 @@ describe('BoardsPage', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() =>
-      expect(api.updateMarker).toHaveBeenCalledWith(7, {
-        version: 3,
-        board_assignments: [
-          { board_id: 1, sort_order: 0 },
-          { board_id: 4, sort_order: 17 },
-          { board_id: 3 },
-        ],
-      }),
+      expect(api.updateMarker).toHaveBeenCalledWith(
+        7,
+        {
+          version: 3,
+          board_assignments: [
+            { board_id: 1, sort_order: 0 },
+            { board_id: 4, sort_order: 17 },
+            { board_id: 3 },
+          ],
+        },
+        false,
+      ),
     )
   })
   it('saves on Ctrl+Enter from the Destination Board control', async () => {
@@ -1435,10 +1479,14 @@ describe('BoardsPage', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Move: also remove from this Board' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() =>
-      expect(api.updateMarker).toHaveBeenCalledWith(7, {
-        version: 3,
-        board_assignments: [{ board_id: 3 }],
-      }),
+      expect(api.updateMarker).toHaveBeenCalledWith(
+        7,
+        {
+          version: 3,
+          board_assignments: [{ board_id: 3 }],
+        },
+        false,
+      ),
     )
   })
   it('never submits a destructive partial assignment list after a membership read fails', async () => {
@@ -1472,7 +1520,7 @@ describe('BoardsPage', () => {
         'at least one Board',
       ),
     )
-    expect(api.removeBoardMarker).toHaveBeenCalledWith(1, 7, 5)
+    expect(api.removeBoardMarker).toHaveBeenCalledWith(1, 7, 5, false)
   })
   it('warns about orphan deletion before deleting a Board', async () => {
     const view = await setup(1)
@@ -1483,7 +1531,7 @@ describe('BoardsPage', () => {
     expect(api.deleteBoard).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Delete Board' }))
     await waitFor(() => expect(view.onSelectBoard).toHaveBeenCalledWith(null))
-    expect(api.deleteBoard).toHaveBeenCalledWith(1, 5)
+    expect(api.deleteBoard).toHaveBeenCalledWith(1, 5, false)
   })
   it('surfaces OCC conflicts with an explicit reload and no optimistic mutation', async () => {
     vi.mocked(api.updateMarker).mockRejectedValueOnce(new api.ApiError(409, 'stale'))
@@ -1557,6 +1605,7 @@ it('creates a Sequence from the Board source and navigates to it', async () => {
   await waitFor(() => expect(open).toHaveBeenCalledWith(77))
   expect(api.createCollection).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'sequence', source_board_id: 1 }),
+    false,
   )
   expect(vi.mocked(api.createCollection).mock.calls[0][0]).not.toHaveProperty('image_ids')
 })
@@ -1588,6 +1637,94 @@ it('seeds selected views in displayed Board member order', async () => {
   await waitFor(() =>
     expect(api.createCollection).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'sequence', marker_ids: [12, 11, 10, 9, 8, 7] }),
+      false,
     ),
   )
+})
+
+describe('admin view-all opt-in (#1985)', () => {
+  const ADMIN = { ...BOARD_USER, role: 'admin' as const }
+  const chip = () => screen.queryByRole('button', { name: "Include others' Private items" })
+  const morgansPrivate: ApiBoard = {
+    ...BOARDS_FIXTURES[2],
+    id: 5,
+    name: 'Morgan’s private studies',
+    visibility: 'private',
+    owners: [{ user_id: 77, program_id: null, name: 'Morgan', role: 'instructor' }],
+    // Admins can edit every collection — an elevated Board is editable, so
+    // its picker exclusion must come from the opt-in check, not can_edit.
+    permissions: {
+      can_edit: true,
+      can_change_scope: true,
+      can_delete: true,
+      can_transfer: true,
+      can_hide: true,
+    },
+    markers: [],
+    marker_count: 0,
+  }
+
+  it('shows the opt-in chip to an admin only when the flag is on', async () => {
+    await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    expect(chip()).toBeInTheDocument()
+  })
+
+  it('hides the opt-in chip for non-admins and with the flag off', async () => {
+    await setup(null, { accessLevelsEnabled: true })
+    expect(chip()).not.toBeInTheDocument()
+  })
+
+  it('restores the opt-in across a page remount (Browser Back)', async () => {
+    const first = await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    fireEvent.click(chip()!)
+    await waitFor(() => expect(chip()).toHaveAttribute('aria-pressed', 'true'))
+    first.unmount()
+    // Drop the first mount's calls so the assertion can only match the
+    // remount's fetch.
+    vi.mocked(api.fetchBoards).mockClear()
+    // Navigating back remounts BoardsPage — the shared session slot turns
+    // the toggle back on and the refetch goes out elevated.
+    await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    expect(chip()).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() =>
+      expect(api.fetchBoards).toHaveBeenCalledWith(expect.objectContaining({ admin_access: true })),
+    )
+  })
+
+  it('keeps private boards owned by others out of the save-to-board picker', async () => {
+    // Only the elevated response carries Morgan's Board — the test fails if
+    // the opt-in never sends admin_access.
+    vi.mocked(api.fetchBoards).mockImplementation(async (params) =>
+      params?.admin_access ? [...BOARDS_FIXTURES, morgansPrivate] : BOARDS_FIXTURES,
+    )
+    await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    // View-all on: Morgan's editable Private Board is in scope — the picker
+    // must still exclude it as a destination.
+    fireEvent.click(chip()!)
+    await waitFor(() =>
+      expect(api.fetchBoards).toHaveBeenCalledWith(expect.objectContaining({ admin_access: true })),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
+    // The opt-in refetches with admin_access — wait for the elevated rows.
+    const table = within(await screen.findByRole('table', { name: 'Markers' }))
+    const row = within(table.getByText('Rose window').closest('tr')!)
+    fireEvent.click(row.getByRole('button', { name: 'Actions for Rose window' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move/Save to Board' }))
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Destination Board' }))
+    expect(await screen.findByRole('option', { name: 'Next studio project' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('option', { name: 'Morgan’s private studies' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('banners an opened Private board the admin does not own', async () => {
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, morgansPrivate])
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 5 ? morgansPrivate : (BOARDS_FIXTURES.find((b) => b.id === id) ?? morgansPrivate),
+    )
+    await setup(5, { accessLevelsEnabled: true, currentUser: ADMIN })
+    expect(
+      await screen.findByText('This board is Private — only its owners can see it.'),
+    ).toBeInTheDocument()
+  })
 })

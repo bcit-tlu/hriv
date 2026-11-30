@@ -91,7 +91,7 @@ export const PrivateFilingWarning: Story = {
     await userEvent.click(await within(listbox).findByRole('option', { name: /^Histology/ }))
     await expect(
       await body.findByText(
-        '2 of the 3 selected collections are private. Students will not be able to see the images in these collections.',
+        "2 of the 3 selected collections are Private. Private collections are only visible to their owners and can't be filed in a category.",
       ),
     ).toBeInTheDocument()
   },

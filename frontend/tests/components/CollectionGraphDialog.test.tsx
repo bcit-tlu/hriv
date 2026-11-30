@@ -120,7 +120,7 @@ describe('CollectionGraphDialog', () => {
   it('loads the collection graph and shows title + breadcrumb', async () => {
     const fetchGraph = vi.fn<FetchGraph>().mockResolvedValue(PAYLOAD1)
     renderDialog(fetchGraph)
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1, undefined, false))
     expect(screen.getByText('Skull atlas — graph')).toBeInTheDocument()
     expect(screen.getByTestId('collection-graph-crumbs')).toHaveTextContent('Skull atlas')
     expect(await screen.findByTestId('collections-graph')).toBeInTheDocument()
@@ -132,12 +132,12 @@ describe('CollectionGraphDialog', () => {
       .mockResolvedValueOnce(PAYLOAD1)
       .mockResolvedValue(PAYLOAD2)
     renderDialog(fetchGraph)
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1, undefined, false))
 
     fireEvent.click(await screen.findByRole('button', { name: '2nd order' }))
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 2))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 2, undefined, false))
     fireEvent.click(await screen.findByRole('button', { name: '3rd order' }))
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 3))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 3, undefined, false))
   })
 
   it('collection-variant legend is order-aware', async () => {
@@ -146,7 +146,7 @@ describe('CollectionGraphDialog', () => {
       .mockResolvedValueOnce(PAYLOAD1)
       .mockResolvedValue(PAYLOAD2)
     renderDialog(fetchGraph)
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1, undefined, false))
 
     expect(await screen.findByText('This collection (centre)')).toBeInTheDocument()
     expect(screen.getByText('Node size reflects image count')).toBeInTheDocument()
@@ -176,7 +176,7 @@ describe('CollectionGraphDialog', () => {
     await waitFor(() => expect(frame).toHaveAttribute('data-fit-count', '1'))
 
     fireEvent.click(await screen.findByRole('button', { name: '2nd order' }))
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 2))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 2, undefined, false))
     // fitOnRebuild: the rebuilt model refits instead of keeping the old
     // transform (the hub could drift off-canvas otherwise).
     await waitFor(() => expect(frame).toHaveAttribute('data-fit-count', '2'))
@@ -184,7 +184,7 @@ describe('CollectionGraphDialog', () => {
 
   async function toPelvisPerspective(fetchGraph: FetchGraph) {
     renderDialog(fetchGraph)
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1, undefined, false))
     fireEvent.click(await screen.findByRole('button', { name: '2nd order' }))
     // Wait for the rebuilt order-2 model (stats caption) — the fetch
     // resolving alone does not mean React re-rendered the canvas.
@@ -194,7 +194,7 @@ describe('CollectionGraphDialog', () => {
     // listener is wired to the rebuilt model (CI is slower than jsdom).
     await waitFor(() => {
       fireEvent.click(screen.getByTestId('collections-graph-canvas'))
-      expect(fetchGraph).toHaveBeenCalledWith(5, 2)
+      expect(fetchGraph).toHaveBeenCalledWith(5, 2, undefined, false)
     })
   }
 
@@ -222,13 +222,13 @@ describe('CollectionGraphDialog', () => {
       return Promise.resolve(order === 2 ? PAYLOAD2 : PAYLOAD1)
     })
     renderDialog(fetchGraph)
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1, undefined, false))
     fireEvent.click(await screen.findByRole('button', { name: '2nd order' }))
     await screen.findByText(/1 related collection/)
     spyFind((n) => n.kind === 'collection' && n.id === 5)
     await waitFor(() => {
       fireEvent.click(screen.getByTestId('collections-graph-canvas'))
-      expect(fetchGraph).toHaveBeenCalledWith(5, 2)
+      expect(fetchGraph).toHaveBeenCalledWith(5, 2, undefined, false)
     })
     // The perspective crumb/title update synchronously, but the old hub's
     // model must not remain mounted under the new key while fetching.
@@ -252,7 +252,7 @@ describe('CollectionGraphDialog', () => {
 
     // First crumb ("Skull atlas") is a link back; the last crumb is text.
     fireEvent.click(screen.getByRole('button', { name: 'Skull atlas' }))
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 2))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 2, undefined, false))
     expect(await screen.findByText('Skull atlas — graph')).toBeInTheDocument()
     expect(screen.getByTestId('collection-graph-crumbs')).not.toHaveTextContent('Pelvis set')
   })
@@ -303,7 +303,7 @@ describe('CollectionGraphDialog', () => {
     // A 404 perspective must not offer "Open collection" (#1638 review).
     expect(screen.queryByTestId('collection-graph-open-collection')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 2))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 2, undefined, false))
     expect(await screen.findByText('Skull atlas — graph')).toBeInTheDocument()
   })
 
@@ -314,13 +314,13 @@ describe('CollectionGraphDialog', () => {
         Promise.resolve(order === 2 ? (id === 1 ? PAYLOAD2 : PAYLOAD5) : PAYLOAD1),
       )
     const { props } = renderDialog(fetchGraph)
-    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1))
+    await waitFor(() => expect(fetchGraph).toHaveBeenCalledWith(1, 1, undefined, false))
     fireEvent.click(await screen.findByRole('button', { name: '2nd order' }))
     await screen.findByText(/1 related collection/)
     spyFind((n) => n.kind === 'collection' && n.id === 5)
     await waitFor(() => {
       fireEvent.click(screen.getByTestId('collections-graph-canvas'))
-      expect(fetchGraph).toHaveBeenCalledWith(5, 2)
+      expect(fetchGraph).toHaveBeenCalledWith(5, 2, undefined, false)
     })
 
     fireEvent.click(await screen.findByTestId('collection-graph-open-collection'))
