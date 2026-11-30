@@ -692,35 +692,35 @@ describe('SequenceCollectionViewer', () => {
       expect(scrollBy).toHaveBeenLastCalledWith({ left: -160, behavior: 'smooth' })
     })
 
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
     it('measures from the resize observer before any scroll, and on resize', () => {
       // The setup shim never calls back; capture the callback to drive the
       // observer's initial report and a later resize by hand.
       let report: (() => void) | undefined
       vi.stubGlobal(
         'ResizeObserver',
-        class {
+        class implements ResizeObserver {
           constructor(callback: ResizeObserverCallback) {
-            report = () => callback([], this as unknown as ResizeObserver)
+            report = () => callback([], this)
           }
           observe() {}
           unobserve() {}
           disconnect() {}
         },
       )
-      try {
-        renderViewer()
-        setStripGeometry(0)
-        act(() => report!())
-        expect(right()).toBeInTheDocument()
-        expect(left()).toBeNull()
+      renderViewer()
+      setStripGeometry(0)
+      act(() => report!())
+      expect(right()).toBeInTheDocument()
+      expect(left()).toBeNull()
 
-        // Widened until every thumbnail fits: the arrow goes away.
-        setStripGeometry(0, 600)
-        act(() => report!())
-        expect(right()).toBeNull()
-      } finally {
-        vi.unstubAllGlobals()
-      }
+      // Widened until every thumbnail fits: the arrow goes away.
+      setStripGeometry(0, 600)
+      act(() => report!())
+      expect(right()).toBeNull()
     })
 
     it('keeps the arrows out of the tab order', () => {
