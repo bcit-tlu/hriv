@@ -111,14 +111,15 @@ fail, in stories marked `a11y.test: 'todo'`).
 - Frontend: `npx vitest run --config vite.config.ts tests/components/AccessLevelField.test.tsx tests/components/ShowItemConfirmDialog.test.tsx tests/components/CollectionEditDialog.test.tsx tests/components/BoardEditDialog.test.tsx tests/components/MarkerFormDialog.test.tsx tests/components/AddCategoryDialog.test.tsx tests/components/EditCategoryDialog.test.tsx tests/components/CollectionsPage.test.tsx tests/components/BoardsPage.test.tsx tests/components/BulkEditCollectionsDialog.test.tsx tests/collectionUtils.test.ts tests/useAddToCollection.test.tsx tests/useCategoryActions.test.ts`.
 - Check role/flag/filing option gates, category absence of Private,
   audience-only radio choices (no Hidden option), and the separate header
-  `HideShowButton`. Run `npx vitest run --config vite.config.ts tests/components/HideShowButton.test.tsx`
+  `HideShowButton`. Run `npx vitest run --config vite.config.ts tests/components/HideShowButton.test.tsx tests/components/EditImageModal.test.tsx`
   alongside the frontend targets above. Check Private disables Hide and hidden
   disables Private without automatic Private-to-Public conversion; audience
   changes preserve hidden and authorized curators can edit hidden scope picks.
   Cover empty
   Restricted scope blocking save, hidden audience/pick retention, scope-lock
   and hide-only payloads, and create defaults. Verify show confirmation names
-  the audience and cancel does not write; category/image show stays one-click.
+  the audience and cancel does not write; category/image show stays one-click;
+  image Hide/Show inherits the **Hidden by Category** lock and persists on Save.
   Check Hidden/Shown filters, collection graph dimming, Clear all, server-level
   mapping and Board Hidden cues. Verify students can open All Boards with
   only backend-visible rows, and the local overview Hidden facet does not
