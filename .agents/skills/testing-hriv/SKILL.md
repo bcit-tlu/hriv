@@ -152,10 +152,14 @@ the name instead of duplicating it in the metadata row.
 For the unified Visible to field (#1982), check category/collection/Board
 create and edit with `AccessLevelField` and `ShowItemConfirmDialog` stories
 and the test-matrix targets. Categories have no Private; curators' collection
-Private option depends on the flag and filing. Hidden retains Restricted
-picks, disables those chips, and showing restores the audience. Check missing
-Restricted scope blocks save; filed Private and category-hidden options show
-their disabled reasons. Collection/Board header show actions require audience
+Private option depends on the flag and filing. Visible to offers only audiences
+(Private/Restricted/Public); hiding uses the header `HideShowButton`. Hidden
+retains Restricted picks and authorized curators can still edit them and the
+audience. Check Private is disabled while hidden and Hide while Private, with
+no automatic Private-to-Public conversion; audience changes keep hidden.
+Check missing Restricted scope blocks save; filed Private keeps its filing
+reason and a category-hidden collection reports a disabled **Hidden by Category**
+header button. Collection/Board detail-header show actions require audience
 confirmation (cancel must not write); hide stays one-click. Filter Hidden and
 Shown independently of Visibility in both collections and Boards, including
 graph dimming for collections. See the collections reference for selectors.

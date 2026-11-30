@@ -142,8 +142,13 @@ item switches and collection close.
   ladder; visibility filters still select the stored audience. See
   [Access levels](access-levels.md) for write rules and rollout semantics.
 - **Unified Visible to controls** (#1982): `components/AccessLevelField.tsx`
-  owns the role/flag/filing-aware ladder and Restricted scope chips in category,
+  owns the role/flag/filing-aware audience radio and Restricted scope chips in category,
   collection and Board dialogs (including Marker-form Board creation).
+  `components/HideShowButton.tsx` owns the separate hidden-state control, hosted
+  by `AddCategoryDialog.tsx`, `EditCategoryDialog.tsx`, `CollectionEditDialog.tsx`,
+  `BoardEditDialog.tsx`, `MarkerFormDialog.tsx` and `EditImageModal.tsx`.
+  Authorized curators can edit audience/scope while hidden; Private and Hide
+  disable each other without automatic audience conversion.
   `ShowItemConfirmDialog.tsx` confirms direct collection/Board Show controls with the
   restored audience; category/image shows stay one-click. `collectionUtils.ts`
   maps server `access_level` to `accessLevel`; Boards retain snake_case.

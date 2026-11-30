@@ -25,7 +25,8 @@ Collection destination list must not inherit elevated rows from this toggle.
 
 1. **Create:** Collections tab → **Sequence** or **Synchronized** sub-menu
    item (each opens the same page locked to a type) → **New collection** →
-   name, type, **Visible to** (`AccessLevelField`, not a separate hide link)
+   name, type, **Visible to** (`AccessLevelField`, audience-only) and the
+   header Hide/Show button for callers with hide authority
    (Restricted offers program/group chips; instructors only see options they
    could attach).
 2. **Fill:** open an image → **Add to Collection** in the viewer action bar
@@ -177,13 +178,18 @@ Collection destination list must not inherit elevated rows from this toggle.
   category-hidden rows); row menu button `Actions for {name}`; switch
   `Visibility for {name}`; checkboxes `Select {name}`.
 - Create/edit: `role="radiogroup"` named `Visibility` under the **Visible to**
-  heading; radios include explanatory labels (e.g. `Hidden — admins, staff,
-and instructors only, not students`). A filed edit disables Private;
+  heading; radios include explanatory labels (e.g. `Public — everyone`),
+  never Hidden. The header button has accessible name `Hide Collection from students`
+  or `Show Collection to students`; category-hidden collections instead show a
+  disabled `Hidden by Category` button. A filed edit disables Private;
   a Private create clears filing.
-  Hidden greys retained Restricted picks. Bulk show/hide labels are
+  Authorized curators can edit retained Restricted picks and audience while hidden.
+  Private and Hidden disable each other's controls without auto-flipping the
+  audience; changing audience preserves hidden. Bulk show/hide labels are
   `Shown — visible to students` / `Hidden — admins, staff, and instructors only, not students`, or
-  `Hidden (hidden by category)` when locked. Header Show opens an audience
-  confirmation before writing; the former edit-title Hide/Show link is gone.
+  `Hidden (hidden by category)` when locked. Detail-header Show opens an audience
+  confirmation before writing; the edit-dialog header Hide/Show button changes
+  draft state, writes on Save and does not open that confirmation.
 - Detail: `[data-testid="collection-detail"]`, shared access cue
   `[data-testid="access-cue"]` with `data-access-level` (Private lock / Hidden
   eye-off; Public absent, Restricted suppressed beside scope chips), restricted scope chips

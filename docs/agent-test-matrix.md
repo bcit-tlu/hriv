@@ -109,7 +109,13 @@ fail, in stories marked `a11y.test: 'todo'`).
 ### Changed unified Visible to controls (#1982)
 
 - Frontend: `npx vitest run --config vite.config.ts tests/components/AccessLevelField.test.tsx tests/components/ShowItemConfirmDialog.test.tsx tests/components/CollectionEditDialog.test.tsx tests/components/BoardEditDialog.test.tsx tests/components/MarkerFormDialog.test.tsx tests/components/AddCategoryDialog.test.tsx tests/components/EditCategoryDialog.test.tsx tests/components/CollectionsPage.test.tsx tests/components/BoardsPage.test.tsx tests/components/BulkEditCollectionsDialog.test.tsx tests/collectionUtils.test.ts tests/useAddToCollection.test.tsx tests/useCategoryActions.test.ts`.
-- Check role/flag/filing option gates, category absence of Private, empty
+- Check role/flag/filing option gates, category absence of Private,
+  audience-only radio choices (no Hidden option), and the separate header
+  `HideShowButton`. Run `npx vitest run --config vite.config.ts tests/components/HideShowButton.test.tsx`
+  alongside the frontend targets above. Check Private disables Hide and hidden
+  disables Private without automatic Private-to-Public conversion; audience
+  changes preserve hidden and authorized curators can edit hidden scope picks.
+  Cover empty
   Restricted scope blocking save, hidden audience/pick retention, scope-lock
   and hide-only payloads, and create defaults. Verify show confirmation names
   the audience and cancel does not write; category/image show stays one-click.
@@ -117,7 +123,8 @@ fail, in stories marked `a11y.test: 'todo'`).
   mapping and Board Hidden cues. Verify students can open All Boards with
   only backend-visible rows, and the local overview Hidden facet does not
   narrow discovery. Use `AccessLevelField` and
-  `ShowItemConfirmDialog` stories for presentation checks; see
+  `ShowItemConfirmDialog` stories for presentation checks, plus
+  `HideShowButton.stories.tsx` for separate hidden-state controls. See
   [Access levels](access-levels.md) and TESTING case 11.
 
 ### Changed shared access cues or collection Scope sorting (#1979)
