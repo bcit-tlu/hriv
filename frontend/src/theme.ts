@@ -146,6 +146,19 @@ export function buildTheme(mode: HrivThemeMode) {
       },
     },
     typography: sharedTypography,
+    components: {
+      MuiAlert: {
+        styleOverrides: {
+          /* Light-mode standard (soft) info alerts derive #758a96 on #ebf0f3
+             = 3.13 : 1 — below AA. Light-blue 900 on that background is
+             ≈ 6.5 : 1. Dark mode's default already passes. */
+          standardInfo:
+            mode === 'light'
+              ? { color: '#01579B', '& .MuiAlert-icon': { color: 'inherit' } }
+              : undefined,
+        },
+      },
+    },
   })
 }
 

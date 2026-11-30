@@ -89,10 +89,14 @@ describe('addImagesToCollection', () => {
       }),
     )
     const result = await addImagesToCollection(5, [2, 9, 9])
-    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(5, {
-      image_ids: [1, 2, 9],
-      version: 3,
-    })
+    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(
+      5,
+      {
+        image_ids: [1, 2, 9],
+        version: 3,
+      },
+      undefined,
+    )
     expect(result.status).toBe('added')
     if (result.status === 'added') {
       expect(result.addedCount).toBe(1)
@@ -173,10 +177,14 @@ describe('addImagesToCollection', () => {
     const result = await addImagesToCollection(5, [20], 'student')
 
     expect(result.status).toBe('added')
-    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(5, {
-      image_ids: Array.from({ length: 20 }, (_, i) => i + 1),
-      version: 1,
-    })
+    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(
+      5,
+      {
+        image_ids: Array.from({ length: 20 }, (_, i) => i + 1),
+        version: 1,
+      },
+      undefined,
+    )
   })
 
   it('allows a non-student to add more than twenty sequence images', async () => {
@@ -198,10 +206,14 @@ describe('addImagesToCollection', () => {
     )
     const result = await addImagesToCollection(5, [21], 'instructor')
     expect(result.status).toBe('added')
-    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(5, {
-      image_ids: Array.from({ length: 21 }, (_, i) => i + 1),
-      version: 3,
-    })
+    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(
+      5,
+      {
+        image_ids: Array.from({ length: 21 }, (_, i) => i + 1),
+        version: 3,
+      },
+      undefined,
+    )
   })
 
   it('propagates API errors from the replace call', async () => {
@@ -234,10 +246,14 @@ describe('removeImagesFromCollection (#1530)', () => {
       }),
     )
     const result = await removeImagesFromCollection(5, [2], undefined, true)
-    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(5, {
-      slots: [{ id: 21, image_id: 1 }],
-      version: 4,
-    })
+    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(
+      5,
+      {
+        slots: [{ id: 21, image_id: 1 }],
+        version: 4,
+      },
+      undefined,
+    )
     expect(result.images.map((image) => image.slot?.id)).toEqual([21])
   })
 
@@ -255,10 +271,14 @@ describe('removeImagesFromCollection (#1530)', () => {
 
     const result = await removeImagesFromCollection(5, [9])
 
-    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(5, {
-      image_ids: [1, 2],
-      version: 4,
-    })
+    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(
+      5,
+      {
+        image_ids: [1, 2],
+        version: 4,
+      },
+      undefined,
+    )
     expect(result.images.map((i) => i.id)).toEqual([1, 2])
   })
 
@@ -287,10 +307,14 @@ describe('removeImagesFromCollection (#1530)', () => {
 
     await removeImagesFromCollection(5, [2])
 
-    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(5, {
-      image_ids: [1, 3],
-      version: 2,
-    })
+    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(
+      5,
+      {
+        image_ids: [1, 3],
+        version: 2,
+      },
+      undefined,
+    )
   })
 
   it('pins the undo base record — skips the fetch and PUTs at its version', async () => {
@@ -309,10 +333,14 @@ describe('removeImagesFromCollection (#1530)', () => {
     const result = await removeImagesFromCollection(5, [42], base)
 
     expect(apiMocks.fetchCollection).not.toHaveBeenCalled()
-    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(5, {
-      image_ids: [1],
-      version: 6,
-    })
+    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(
+      5,
+      {
+        image_ids: [1],
+        version: 6,
+      },
+      undefined,
+    )
     expect(result.images.map((i) => i.id)).toEqual([1])
   })
 
@@ -396,6 +424,42 @@ describe('createCollectionWithImages', () => {
       program_ids: [1],
       group_ids: [10],
     })
+  })
+
+  it('sends the hide flag on create — a curator Hidden draft must not publish', async () => {
+    apiMocks.createCollection.mockResolvedValue(makeApiCollection({ id: 8 }))
+    await createCollectionWithImages(
+      {
+        name: 'Draft',
+        description: null,
+        type: 'sequence',
+        visibility: 'public',
+        programIds: [],
+        groupIds: [],
+        hidden: true,
+      },
+      [42],
+    )
+    expect(apiMocks.createCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ hidden: true }),
+    )
+    // And stays omitted when unset — the backend treats the key as
+    // authority-scoped even when false.
+    await createCollectionWithImages(
+      {
+        name: 'Open',
+        description: null,
+        type: 'sequence',
+        visibility: 'public',
+        programIds: [],
+        groupIds: [],
+        hidden: false,
+      },
+      [42],
+    )
+    expect(apiMocks.createCollection).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ hidden: expect.anything() }),
+    )
   })
 })
 
@@ -500,9 +564,30 @@ describe('saved-view collection sources', () => {
     )
     expect(apiMocks.createCollection).toHaveBeenCalledWith(
       expect.objectContaining({ source_board_id: 7 }),
+      undefined,
     )
     expect(result.images.map((image) => image.id)).toEqual([9, 9, 9])
     expect(result.images.map((image) => image.slot?.id)).toEqual([1, 2, 3])
+  })
+  it('sends the hide flag on a saved-view create so a Hidden draft stays hidden', async () => {
+    apiMocks.createCollection.mockResolvedValue(makeApiCollection())
+    await createCollectionFromSources(
+      {
+        name: 'Hidden draft',
+        description: null,
+        type: 'sequence',
+        visibility: 'public',
+        categoryId: null,
+        programIds: [],
+        groupIds: [],
+        hidden: true,
+      },
+      { source_board_id: 7 },
+    )
+    expect(apiMocks.createCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ hidden: true, source_board_id: 7 }),
+      undefined,
+    )
   })
   it('appends selected Markers while preserving every existing slot id', async () => {
     apiMocks.fetchCollection.mockResolvedValue(
@@ -513,14 +598,18 @@ describe('saved-view collection sources', () => {
     )
     apiMocks.replaceCollectionImages.mockResolvedValue(makeApiCollection())
     await addSourcesToCollection(5, { marker_ids: [31, 32] })
-    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(5, {
-      version: 4,
-      slots: [
-        { id: 1, image_id: 9 },
-        { id: 2, image_id: 9 },
-      ],
-      marker_ids: [31, 32],
-    })
+    expect(apiMocks.replaceCollectionImages).toHaveBeenCalledWith(
+      5,
+      {
+        version: 4,
+        slots: [
+          { id: 1, image_id: 9 },
+          { id: 2, image_id: 9 },
+        ],
+        marker_ids: [31, 32],
+      },
+      undefined,
+    )
   })
   it('keeps source failures visible to the caller', async () => {
     apiMocks.fetchCollection.mockRejectedValue(new Error('Access lost'))

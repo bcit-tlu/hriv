@@ -25,6 +25,7 @@ export const BOARD_FIXTURE: ApiBoard = {
   name: 'Architecture inspiration',
   description: null,
   visibility: 'private',
+  hidden: false,
   owners: MARKER_FIXTURE.owners,
   owner_program_id: null,
   program_ids: [],
@@ -35,7 +36,13 @@ export const BOARD_FIXTURE: ApiBoard = {
   cover_blank: false,
   sort_order: 0,
   version: 5,
-  permissions: { can_edit: true, can_change_scope: true, can_delete: true, can_transfer: false },
+  permissions: {
+    can_edit: true,
+    can_change_scope: true,
+    can_delete: true,
+    can_transfer: false,
+    can_hide: true,
+  },
   created_at: MARKER_FIXTURE.created_at,
   updated_at: MARKER_FIXTURE.updated_at,
 

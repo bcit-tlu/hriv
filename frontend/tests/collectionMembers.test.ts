@@ -88,6 +88,6 @@ it('renews an uncommitted Board crop through its source without writing the Mark
   await expect(
     renewSlotThumbnail(7, { ...makeImage({ id: 100 }), draftKey: -1, markerId: 8 }),
   ).resolves.toEqual({ id: 100, thumb: '/source.jpg?token=new' })
-  expect(request).toHaveBeenCalledWith(8)
+  expect(request).toHaveBeenCalledWith(8, undefined, false)
   request.mockRestore()
 })

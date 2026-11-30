@@ -13,8 +13,9 @@ when available. The **Add Marker** panel's Boards dropdown has checkboxes, alpha
 options and no chips. Selected names show as text (`A, B +1`). A pinned
 **+ Add Board** row sits at the bottom of the fixed-height menu while options
 scroll above it. It slides a New Board pane in from the right with the full Add
-Board fields (name, description, “Visible to” radios and restricted
-Program/Group chips); the top-left back arrow or Escape returns with your draft
+Board fields (name, description, the “Visible to” ladder — Private / Hidden /
+Restricted / Public — and the restricted Program/Group chips); the top-left
+back arrow or Escape returns with your draft
 intact, and creating selects the new Board. Expand **More options**
 for a description; toggle the outlined/filled star in the title row for Favourite.
 **Save** keeps the tool on for
@@ -74,7 +75,8 @@ the new marker. Escape closes an unpinned drawer; pinned drawers stay open.
 
 Open **Boards** to see your owned Board chips across the top and your personally owned
 saved views under **My Markers** below. **New Board** is the first chip. Use Title, Scope
-(Private / Restricted / Public), Owner/Mine or Favourite to narrow both lists;
+(Private / Restricted / Public), Hidden (Hidden only / Shown only),
+Owner/Mine or Favourite to narrow both lists;
 remove filter chips or use Clear filters to reset. Each saved view shows its
 image's parent category under the title.
 The page heading is **My Boards**, aligned like Collections without extra page padding.

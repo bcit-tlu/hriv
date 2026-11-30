@@ -37,10 +37,12 @@ export default function BoardCard({
   titleHeadingLevel = 'h3',
 }: BoardCardProps) {
   const markerCount = `${board.marker_count} ${board.marker_count === 1 ? 'Marker' : 'Markers'}`
-  // Boards have no `hidden` field yet, so the level derives from `visibility`
-  // alone; students see it only on Boards they own (user owner-row, #1979).
+  // The level rides the server `access_level` when present (#1982); students
+  // see it only on Boards they own (user owner-row, #1979).
   const cueProps = {
     visibility: board.visibility,
+    hidden: board.hidden,
+    accessLevel: board.access_level,
     viewer: currentUser,
     owned: board.owners.some((o) => o.user_id === currentUser?.id),
   }

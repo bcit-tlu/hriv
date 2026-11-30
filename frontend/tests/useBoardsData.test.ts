@@ -128,7 +128,7 @@ describe('useBoardsData', () => {
     const { result, rerender } = renderHook(({ id }) => useBoardsData(id, false), {
       initialProps: { id: 1 },
     })
-    await waitFor(() => expect(api.fetchBoard).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(api.fetchBoard).toHaveBeenCalledWith(1, undefined, false))
     rerender({ id: 3 })
     await waitFor(() => expect(result.current.board?.id).toBe(3))
     await act(async () => resolve(BOARDS_FIXTURES[0]))

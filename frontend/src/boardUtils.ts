@@ -9,6 +9,17 @@ export function ownsBoard(board: ApiBoardSummary, user: User | null): boolean {
   )
 }
 
+/**
+ * True when this Board reaches the caller only through the admin opt-in
+ * (#1985): it is Private and the caller isn't an owner. Follow-up requests
+ * on it — detail, markers, writes — must keep `admin_access=true` or the
+ * server 404s them; elevated rows must also stay out of pickers that fetch
+ * unelevated data.
+ */
+export function boardNeedsAdminAccess(board: ApiBoardSummary, user: User | null): boolean {
+  return board.visibility === 'private' && !ownsBoard(board, user)
+}
+
 /** Owner names without the "Managed by" prefix — the All Boards Owners column (#1978). */
 export function boardOwnersText(board: ApiBoardSummary) {
   const owners = board.owners.flatMap((owner) => {

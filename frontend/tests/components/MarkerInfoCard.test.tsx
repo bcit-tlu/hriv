@@ -54,6 +54,7 @@ describe('MarkerInfoCard', () => {
       expect(update).toHaveBeenCalledWith(
         7,
         expect.objectContaining({ title: 'My edit', version: 3 }),
+        false,
       ),
     )
     expect(changed).toHaveBeenCalledOnce()

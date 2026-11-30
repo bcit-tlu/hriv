@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
 import AuthProvider from '../src/AuthContext'
+import { readViewAllSession, writeViewAllSession } from '../src/viewAllSession'
 import { AuthContext } from '../src/authContextValue'
 import type { AuthContextValue } from '../src/authContextValue'
 import { useContext, useEffect } from 'react'
@@ -516,6 +517,57 @@ describe('AuthProvider', () => {
     expect(currentToken).toBeNull()
     expect(storage['hriv_user']).toBeUndefined()
     expect(storage['hriv-color-mode']).toBeUndefined()
+  })
+
+  it('logout drops the admin view-all opt-in (#1985)', async () => {
+    let authCtx: AuthContextValue | null = null
+
+    currentToken = 'valid-jwt'
+    storage['hriv_user'] = JSON.stringify({
+      id: 1,
+      name: 'A',
+      email: 'a@example.ca',
+      role: 'admin',
+    })
+    writeViewAllSession(1, true)
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          id: 1,
+          name: 'A',
+          email: 'a@example.ca',
+          role: 'admin',
+          program_ids: [],
+          program_names: [],
+          group_ids: [],
+          group_names: [],
+          last_access: null,
+        }),
+    })
+
+    render(
+      <AuthProvider>
+        <AuthConsumer
+          onContext={(ctx) => {
+            authCtx = ctx
+          }}
+        />
+      </AuthProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('user').textContent).toBe('a@example.ca')
+    })
+
+    act(() => {
+      authCtx!.logout()
+    })
+
+    // Sign-out ends the elevated session even for the same account —
+    // Browser Back must restore the toggle but a re-login must not.
+    expect(readViewAllSession(1)).toBe(false)
   })
 
   it('canEditContent is true for instructor role', async () => {

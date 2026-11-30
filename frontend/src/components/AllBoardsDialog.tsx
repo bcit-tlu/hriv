@@ -438,6 +438,8 @@ export default function AllBoardsDialog({
                           <AccessCue
                             variant="icon"
                             visibility={row.visibility}
+                            hidden={row.hidden}
+                            accessLevel={row.access_level}
                             viewer={currentUser}
                             owned={row.owners.some((o) => o.user_id === currentUser?.id)}
                           />
