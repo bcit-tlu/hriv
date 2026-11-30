@@ -5,7 +5,6 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
-import GroupsIcon from '@mui/icons-material/Groups'
 import LockIcon from '@mui/icons-material/Lock'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import type { ReactNode } from 'react'
@@ -22,12 +21,13 @@ const ITEM_NOUNS: Record<AccessLevelItem, string> = {
   category: 'category',
 }
 
-// Same glyphs as AccessCue (lock / eye-off / groups); Public stays icon-less —
-// "no cue" is the unrestricted signal. currentColor inherits the disabled grey.
+// Lock / eye-off borrow the AccessCue glyphs for the two hard-restriction
+// levels; Restricted and Public stay icon-less — "no cue" is the unrestricted
+// signal, and a lone groups glyph reads ambiguously beside scope text.
+// currentColor inherits the disabled grey.
 const LEVEL_ICONS: Partial<Record<AccessLevel, ReactNode>> = {
   private: <LockIcon sx={{ fontSize: 16 }} />,
   hidden: <VisibilityOffIcon sx={{ fontSize: 16 }} />,
-  restricted: <GroupsIcon sx={{ fontSize: 16 }} />,
 }
 
 export interface AccessLevelFieldProps {
@@ -260,17 +260,21 @@ export default function AccessLevelField({
                   <Typography variant="body2">
                     <strong>{ACCESS_LEVEL_LABELS[option.level]}</strong>
                     {LEVEL_ICONS[option.level] && (
-                      <Box
-                        component="span"
-                        aria-hidden
-                        sx={{
-                          display: 'inline-flex',
-                          ml: 0.5,
-                          verticalAlign: '-2px',
-                        }}
-                      >
-                        {LEVEL_ICONS[option.level]}
-                      </Box>
+                      <>
+                        {' ('}
+                        <Box
+                          component="span"
+                          aria-hidden
+                          sx={{
+                            display: 'inline-flex',
+                            mx: 0.25,
+                            verticalAlign: '-2px',
+                          }}
+                        >
+                          {LEVEL_ICONS[option.level]}
+                        </Box>
+                        )
+                      </>
                     )}{' '}
                     — {levelDescriptions[option.level]}
                   </Typography>
