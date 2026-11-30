@@ -2388,7 +2388,7 @@ describe('CollectionsPage', () => {
   })
 
   describe('admin view-all opt-in (#1985)', () => {
-    const chip = () => screen.queryByRole('button', { name: "Include others' Private items" })
+    const chip = () => screen.queryByRole('button', { name: 'Admin view' })
 
     it('shows the opt-in chip to an admin only when the flag is on', () => {
       renderPage({ currentUser: ADMIN, accessLevelsEnabled: true })
