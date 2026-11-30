@@ -236,6 +236,8 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - Cover owned/shared lists, restricted attach authority, OCC reload,
   full membership order, failed membership-read safety, last-Board removal,
   orphan-deletion warning, thumbnail renewal and exact saved-view/back navigation.
+- Cover the Board Multi-select hint with zero picks, its disappearance on the
+  first pick and return after deselecting all, and Cancel selection clearing picks.
 - The new DnD provider is separate from Browse. Verify handle-based Board
   and member reorder and cross-Board save; retain
   Browse's [feel-test contract](drag-and-drop.md).

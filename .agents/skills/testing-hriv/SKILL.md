@@ -214,6 +214,11 @@ the flag or change defaults as part of close-out work.
 
 Create a Board with two saved views on one image. Search by title and
 description, use both new chips, open the Board and reopen a Marker's coordinates.
+With Collections enabled, turn on **Multi-select** in the open Board with zero
+picks: **Select Markers to add to a Collection** appears. Pick one Marker and
+check the hint hides; deselect it and check the hint returns. Pick a Marker
+again, click **Cancel selection**, then re-enable **Multi-select** and verify
+the picks were cleared.
 As a non-owner student, check that private and hidden Boards stay absent and
 restricted Boards appear only when both program and group gates pass. Check
 that student owners retain access to hidden Boards, while image visibility

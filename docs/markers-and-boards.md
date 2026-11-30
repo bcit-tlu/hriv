@@ -658,7 +658,8 @@ fetched in pages of 200 without the former recent-60 cap.
 The overview has no Multi-select button: Table rows carry checkboxes (with a
 page-wide select-all in the header), and the resulting selection actions render
 above the table. Multi-select lives only in the Board dialog's collage toolbar
-(contained while active; pressing it again ends selection).
+(the button stays outlined; while active its label becomes **Cancel selection**,
+which ends selection and clears the picks).
 Each card shows the
 image's parent category below its title (`category_name`, null if unfiled).
 The heading uses the same h5/h1 typography as Collections. Marker cards are 234px
