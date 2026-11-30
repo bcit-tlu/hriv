@@ -2,22 +2,18 @@ import { useContext, useState, useRef, useCallback, useMemo } from 'react'
 import Alert from '@mui/material/Alert'
 import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete'
 import Box from '@mui/material/Box'
-import Chip from '@mui/material/Chip'
 import { userMessage } from '../api'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
-import FormControlLabel from '@mui/material/FormControlLabel'
-import Radio from '@mui/material/Radio'
-import RadioGroup from '@mui/material/RadioGroup'
 import TextField from '@mui/material/TextField'
-import Typography from '@mui/material/Typography'
 import { AuthContext } from '../authContextValue'
+import type { AccessLevel } from '../accessLevel'
+import AccessLevelField from './AccessLevelField'
 import type { Group, Program } from '../types'
 import { getAttachableProgramIds } from '../programAttach'
-import { getInheritedRestrictionSx } from '../restrictionStyles'
 
 const filter = createFilterOptions<string>()
 const EMPTY_IDS: number[] = []
@@ -25,7 +21,14 @@ const EMPTY_IDS: number[] = []
 interface AddCategoryDialogProps {
   open: boolean
   onClose: () => void
-  onAdd: (label: string, programIds: number[], groupIds: number[]) => void | Promise<void>
+  /** `status` carries the Hidden level (`'hidden'`); absent when the new
+   *  category is Public or Restricted (#1982). */
+  onAdd: (
+    label: string,
+    programIds: number[],
+    groupIds: number[],
+    status?: 'active' | 'hidden',
+  ) => void | Promise<void>
   parentLabel?: string
   siblingNames?: string[]
   programs?: Program[]
@@ -50,13 +53,16 @@ export default function AddCategoryDialog({
   const [label, setLabel] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [visibility, setVisibility] = useState<'all' | 'specific'>('all')
+  // The unified ladder (#1982): 'restricted' = the category carries program
+  // or group picks, 'public' = none; Hidden rides `status`, not the audience.
+  const [audience, setAudience] = useState<'restricted' | 'public'>('public')
+  const [statusHidden, setStatusHidden] = useState(false)
   const [selectedProgramIds, setSelectedProgramIds] = useState<Set<number>>(new Set())
-  const [groupVisibility, setGroupVisibility] = useState<'all' | 'specific'>('all')
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(new Set())
   const inputRef = useRef<HTMLInputElement>(null)
   const auth = useContext(AuthContext)
-  const restrictProgramIds = getAttachableProgramIds(auth?.currentUser ?? null)
+  const user = auth?.currentUser ?? null
+  const restrictProgramIds = getAttachableProgramIds(user)
 
   // Pre-populate with parent restrictions when dialog opens (render-time adjustment)
   const [prevDialogOpen, setPrevDialogOpen] = useState(false)
@@ -64,20 +70,10 @@ export default function AddCategoryDialog({
     setLabel('')
     setError(null)
     setSaving(false)
-    if (inheritedProgramIds.length > 0) {
-      setVisibility('specific')
-      setSelectedProgramIds(new Set(inheritedProgramIds))
-    } else {
-      setVisibility('all')
-      setSelectedProgramIds(new Set())
-    }
-    if (inheritedGroupIds.length > 0) {
-      setGroupVisibility('specific')
-      setSelectedGroupIds(new Set(inheritedGroupIds))
-    } else {
-      setGroupVisibility('all')
-      setSelectedGroupIds(new Set())
-    }
+    setStatusHidden(false)
+    setSelectedProgramIds(new Set(inheritedProgramIds))
+    setSelectedGroupIds(new Set(inheritedGroupIds))
+    setAudience(inheritedProgramIds.length + inheritedGroupIds.length > 0 ? 'restricted' : 'public')
   }
   if (open !== prevDialogOpen) setPrevDialogOpen(open)
 
@@ -93,11 +89,23 @@ export default function AddCategoryDialog({
   const handleClose = () => {
     setLabel('')
     setError(null)
-    setVisibility('all')
+    setAudience('public')
+    setStatusHidden(false)
     setSelectedProgramIds(new Set())
-    setGroupVisibility('all')
     setSelectedGroupIds(new Set())
     onClose()
+  }
+
+  // Level → stored fields (epic #1975 §11): categories have no `visibility`
+  // column — Restricted means program/group picks, Public means none, Hidden
+  // is `status='hidden'` and keeps the picks greyed underneath.
+  const applyLevel = (next: AccessLevel) => {
+    if (next === 'hidden') {
+      setStatusHidden(true)
+      return
+    }
+    setStatusHidden(false)
+    if (next === 'restricted' || next === 'public') setAudience(next)
   }
 
   const toggleProgram = (programId: number) => {
@@ -124,33 +132,26 @@ export default function AddCategoryDialog({
     })
   }
 
-  const programRestricted = visibility === 'specific' && selectedProgramIds.size > 0
-  const groupRestricted = groupVisibility === 'specific' && selectedGroupIds.size > 0
-  // Only surface the membership caption when a chip is disabled *specifically*
-  // because of membership. When ancestor restrictions exist, non-inherited
-  // chips are already disabled by the narrowing rule, so the inheritance
-  // context — not membership — is the reason.
-  const membershipRestrictedProgram = useMemo(
-    () =>
-      inheritedProgramIds.length === 0 &&
-      restrictProgramIds != null &&
-      programs.some((p) => !restrictProgramIds.includes(p.id)),
-    [inheritedProgramIds, programs, restrictProgramIds],
-  )
+  const scopeMissing =
+    audience === 'restricted' &&
+    selectedProgramIds.size === 0 &&
+    selectedGroupIds.size === 0 &&
+    inheritedProgramIds.length === 0 &&
+    inheritedGroupIds.length === 0
 
   const handleSubmit = async () => {
     const trimmed = label.trim()
     if (!trimmed) return
-    const programIds = visibility === 'specific' ? Array.from(selectedProgramIds) : []
-    const groupIds = groupVisibility === 'specific' ? Array.from(selectedGroupIds) : []
+    const programIds = audience === 'restricted' ? Array.from(selectedProgramIds) : []
+    const groupIds = audience === 'restricted' ? Array.from(selectedGroupIds) : []
     setSaving(true)
     setError(null)
     try {
-      await onAdd(trimmed, programIds, groupIds)
+      await onAdd(trimmed, programIds, groupIds, statusHidden ? 'hidden' : undefined)
       setLabel('')
-      setVisibility('all')
+      setAudience('public')
+      setStatusHidden(false)
       setSelectedProgramIds(new Set())
-      setGroupVisibility('all')
       setSelectedGroupIds(new Set())
       onClose()
     } catch (err) {
@@ -203,111 +204,25 @@ export default function AddCategoryDialog({
             />
           )}
         />
-        {programs.length > 0 && (
-          <Box sx={{ mt: 2 }}>
-            <Typography variant="subtitle2" gutterBottom>
-              Visible to
-            </Typography>
-            <RadioGroup
-              value={visibility}
-              onChange={(e) => setVisibility(e.target.value as 'all' | 'specific')}
-            >
-              <FormControlLabel value="all" control={<Radio size="small" />} label="All students" />
-              <FormControlLabel
-                value="specific"
-                control={<Radio size="small" />}
-                label="Specific programs"
-              />
-            </RadioGroup>
-            {visibility === 'specific' && (
-              <>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 1 }}>
-                  {programs.map((p) => {
-                    const inheritedDisabled =
-                      inheritedProgramIds.length > 0 && !inheritedProgramIds.includes(p.id)
-                    const disabled =
-                      inheritedDisabled ||
-                      (restrictProgramIds != null &&
-                        !restrictProgramIds.includes(p.id) &&
-                        !inheritedProgramIds.includes(p.id))
-                    const isInheritedOnly =
-                      inheritedProgramIds.includes(p.id) && !selectedProgramIds.has(p.id)
-                    return (
-                      <Chip
-                        key={p.id}
-                        data-testid="program-chip"
-                        label={p.name}
-                        size="small"
-                        color={
-                          selectedProgramIds.has(p.id) || isInheritedOnly ? 'primary' : 'default'
-                        }
-                        variant={
-                          selectedProgramIds.has(p.id) || isInheritedOnly ? 'filled' : 'outlined'
-                        }
-                        onClick={disabled ? undefined : () => toggleProgram(p.id)}
-                        disabled={disabled}
-                        sx={getInheritedRestrictionSx(isInheritedOnly)}
-                      />
-                    )
-                  })}
-                </Box>
-                {membershipRestrictedProgram && (
-                  <Typography variant="caption" color="text.secondary">
-                    You can only restrict to programs you belong to.
-                  </Typography>
-                )}
-              </>
-            )}
-          </Box>
-        )}
-        {groups.length > 0 && (
-          <Box sx={{ mt: 2 }}>
-            <Typography variant="subtitle2" gutterBottom>
-              Group restriction
-            </Typography>
-            <RadioGroup
-              value={groupVisibility}
-              onChange={(e) => setGroupVisibility(e.target.value as 'all' | 'specific')}
-            >
-              <FormControlLabel value="all" control={<Radio size="small" />} label="All groups" />
-              <FormControlLabel
-                value="specific"
-                control={<Radio size="small" />}
-                label="Specific groups"
-              />
-            </RadioGroup>
-            {groupVisibility === 'specific' && (
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 1 }}>
-                {groups.map((g) => {
-                  const disabled = inheritedGroupIds.length > 0 && !inheritedGroupIds.includes(g.id)
-                  const isInheritedOnly =
-                    inheritedGroupIds.includes(g.id) && !selectedGroupIds.has(g.id)
-                  const isSelected = selectedGroupIds.has(g.id)
-                  const isActive = isSelected || isInheritedOnly
-                  return (
-                    <Chip
-                      key={g.id}
-                      data-testid="group-chip"
-                      label={g.name}
-                      size="small"
-                      color={isActive ? 'secondary' : undefined}
-                      variant={isActive ? 'filled' : 'outlined'}
-                      onClick={disabled ? undefined : () => toggleGroup(g.id)}
-                      disabled={disabled}
-                      sx={getInheritedRestrictionSx(isInheritedOnly)}
-                    />
-                  )
-                })}
-              </Box>
-            )}
-          </Box>
-        )}
-        {programRestricted && groupRestricted && (
-          <Alert severity="info" sx={{ mt: 2 }}>
-            This category is restricted by both program and group. A student must be in a listed
-            program <strong>and</strong> a listed group to see it.
-          </Alert>
-        )}
+        <Box sx={{ mt: 2 }}>
+          <AccessLevelField
+            item="category"
+            audience={audience}
+            hidden={statusHidden}
+            onLevelChange={applyLevel}
+            role={user?.role}
+            userId={user?.id}
+            programs={programs}
+            groups={groups}
+            selectedProgramIds={selectedProgramIds}
+            selectedGroupIds={selectedGroupIds}
+            onProgramToggle={toggleProgram}
+            onGroupToggle={toggleGroup}
+            attachableProgramIds={restrictProgramIds}
+            inheritedProgramIds={inheritedProgramIds}
+            inheritedGroupIds={inheritedGroupIds}
+          />
+        </Box>
         {error && (
           <Alert severity="error" sx={{ mt: 1 }} onClose={() => setError(null)}>
             {error}
@@ -321,12 +236,7 @@ export default function AddCategoryDialog({
         <Button
           onClick={handleSubmit}
           variant="contained"
-          disabled={
-            !label.trim() ||
-            (visibility === 'specific' && selectedProgramIds.size === 0) ||
-            (groupVisibility === 'specific' && selectedGroupIds.size === 0) ||
-            saving
-          }
+          disabled={!label.trim() || scopeMissing || saving}
         >
           Create
         </Button>

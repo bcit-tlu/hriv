@@ -82,7 +82,7 @@ describe('BulkEditCollectionsDialog (#1578)', () => {
     await user.click(within(listbox).getByRole('option', { name: /^Histology/ }))
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '2 of the 3 selected collections are private. Students will not be able to see the images in these collections.',
+      "2 of the 3 selected collections are Private. Private collections are only visible to their owners and can't be filed in a category.",
     )
   })
 

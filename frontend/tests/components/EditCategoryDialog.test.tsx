@@ -6,9 +6,37 @@ import type { AuthContextValue } from '../../src/authContextValue'
 import EditCategoryDialog from '../../src/components/EditCategoryDialog'
 import { ApiError } from '../../src/api'
 
+// The "Visible to" ladder gates Restricted and Hidden behind curator roles
+// (#1982), and category editing is curator-only upstream — run every render
+// as an admin unless a test supplies its own auth.
+const adminAuth = {
+  currentUser: {
+    id: 1,
+    name: 'Admin',
+    email: 'admin@example.com',
+    role: 'admin',
+    program_ids: [],
+    program_names: [],
+    group_ids: [],
+    group_names: [],
+  },
+  users: [],
+  loading: false,
+  login: vi.fn(),
+  logout: vi.fn(),
+  addUser: vi.fn(),
+  deleteUser: vi.fn(),
+  refreshUsers: vi.fn(),
+  canManageUsers: true,
+  canEditContent: true,
+  canViewPeople: true,
+  oidcError: null,
+  clearOidcError: vi.fn(),
+} as unknown as AuthContextValue
+
 function renderDialog(
   props: Partial<Parameters<typeof EditCategoryDialog>[0]> = {},
-  authValue: AuthContextValue | null = null,
+  authValue: AuthContextValue | null = adminAuth,
 ) {
   const dialog = (
     <EditCategoryDialog
@@ -25,12 +53,21 @@ function renderDialog(
       inheritedGroupIds={props.inheritedGroupIds}
       categoryStatus={props.categoryStatus}
       ancestorHidden={props.ancestorHidden}
-      categoryId={props.categoryId}
       childCategories={props.childCategories}
     />
   )
   return render(
     authValue ? <AuthContext.Provider value={authValue}>{dialog}</AuthContext.Provider> : dialog,
+  )
+}
+
+/** Render the dialog inside the default admin auth — shorthand for the many
+ *  tests that used to mount the component bare. */
+function renderAsAdmin(props: Parameters<typeof EditCategoryDialog>[0]) {
+  return render(
+    <AuthContext.Provider value={adminAuth}>
+      <EditCategoryDialog {...props} />
+    </AuthContext.Provider>,
   )
 }
 
@@ -43,14 +80,17 @@ describe('EditCategoryDialog', () => {
     expect(screen.getByDisplayValue('Architecture')).toBeInTheDocument()
   })
 
-  it('uses program-focused wording for access restrictions', () => {
+  it('offers the unified Visible-to ladder for categories (#1982)', () => {
     renderDialog({
       programs: [{ id: 1, name: 'Admin', oidc_group: null, created_at: '', updated_at: '' }],
     })
 
-    expect(screen.getByText('Restrict access by program')).toBeInTheDocument()
-    expect(screen.getByLabelText('All programs')).toBeInTheDocument()
-    expect(screen.getByLabelText('Specific programs')).toBeInTheDocument()
+    expect(screen.getByText('Visible to')).toBeInTheDocument()
+    // Categories have no Private level — Hidden / Restricted / Public only.
+    expect(screen.getByRole('radio', { name: /hidden/i })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /restricted/i })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /public/i })).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /private/i })).not.toBeInTheDocument()
   })
 
   it('Save button is disabled when label is unchanged', () => {
@@ -282,18 +322,16 @@ describe('EditCategoryDialog', () => {
     })
 
     it('does not allow toggling disabled programs', () => {
-      render(
-        <EditCategoryDialog
-          open
-          onClose={vi.fn()}
-          onSave={vi.fn()}
-          currentLabel="Child"
-          programs={allPrograms}
-          currentProgramIds={[]}
-          inheritedProgramIds={[1, 2]}
-        />,
-      )
-      // "Specific programs" is auto-selected when inheritedProgramIds exist
+      renderAsAdmin({
+        open: true,
+        onClose: vi.fn(),
+        onSave: vi.fn(),
+        currentLabel: 'Child',
+        programs: allPrograms,
+        currentProgramIds: [],
+        inheritedProgramIds: [1, 2],
+      })
+      // Restricted is auto-selected when inheritedProgramIds exist
 
       // Program C should be disabled (pointer-events: none prevents clicks)
       const chipC = screen.getByText('Program C').closest('[data-testid="program-chip"]')!
@@ -305,17 +343,15 @@ describe('EditCategoryDialog', () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockResolvedValue(undefined)
 
-      render(
-        <EditCategoryDialog
-          open
-          onClose={vi.fn()}
-          onSave={onSave}
-          currentLabel="Child"
-          programs={allPrograms}
-          currentProgramIds={[1, 3]}
-          inheritedProgramIds={[1, 2]}
-        />,
-      )
+      renderAsAdmin({
+        open: true,
+        onClose: vi.fn(),
+        onSave,
+        currentLabel: 'Child',
+        programs: allPrograms,
+        currentProgramIds: [1, 3],
+        inheritedProgramIds: [1, 2],
+      })
 
       // Change label to enable Save (since invalid programs were filtered,
       // programsChanged is true but let's also change label for clarity)
@@ -379,19 +415,18 @@ describe('EditCategoryDialog', () => {
       ).toBeInTheDocument()
     })
 
-    it('shows all programs as enabled when no inherited restrictions exist', () => {
-      render(
-        <EditCategoryDialog
-          open
-          onClose={vi.fn()}
-          onSave={vi.fn()}
-          currentLabel="TopLevel"
-          programs={allPrograms}
-          currentProgramIds={[]}
-          inheritedProgramIds={[]}
-        />,
-      )
-      screen.getByLabelText('Specific programs').click()
+    it('shows all programs as enabled when no inherited restrictions exist', async () => {
+      const user = userEvent.setup()
+      renderAsAdmin({
+        open: true,
+        onClose: vi.fn(),
+        onSave: vi.fn(),
+        currentLabel: 'TopLevel',
+        programs: allPrograms,
+        currentProgramIds: [],
+        inheritedProgramIds: [],
+      })
+      await user.click(screen.getByRole('radio', { name: /restricted/i }))
 
       const chipA = screen.getByText('Program A').closest('[data-testid="program-chip"]')!
       const chipB = screen.getByText('Program B').closest('[data-testid="program-chip"]')!
@@ -402,20 +437,18 @@ describe('EditCategoryDialog', () => {
       expect(chipC).not.toHaveClass('Mui-disabled')
     })
 
-    it('defaults to specific-programs view when inherited restrictions exist', () => {
-      render(
-        <EditCategoryDialog
-          open
-          onClose={vi.fn()}
-          onSave={vi.fn()}
-          currentLabel="Child"
-          programs={allPrograms}
-          currentProgramIds={[]}
-          inheritedProgramIds={[1, 2]}
-        />,
-      )
-      // Should auto-select "Specific programs" when inheritedProgramIds exist
-      expect(screen.getByLabelText('Specific programs')).toBeChecked()
+    it('defaults to Restricted when inherited restrictions exist', () => {
+      renderAsAdmin({
+        open: true,
+        onClose: vi.fn(),
+        onSave: vi.fn(),
+        currentLabel: 'Child',
+        programs: allPrograms,
+        currentProgramIds: [],
+        inheritedProgramIds: [1, 2],
+      })
+      // Should auto-select the Restricted level when inheritedProgramIds exist
+      expect(screen.getByRole('radio', { name: /restricted/i })).toBeChecked()
 
       // Inherited programs should render with reduced opacity (not selected as own)
       const chipA = screen.getByText('Program A').closest('[data-testid="program-chip"]')!
@@ -430,17 +463,15 @@ describe('EditCategoryDialog', () => {
     it('allows saving label change with inherited-only programs (no own selection)', async () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockResolvedValue(undefined)
-      render(
-        <EditCategoryDialog
-          open
-          onClose={vi.fn()}
-          onSave={onSave}
-          currentLabel="Child"
-          programs={allPrograms}
-          currentProgramIds={[]}
-          inheritedProgramIds={[1, 2]}
-        />,
-      )
+      renderAsAdmin({
+        open: true,
+        onClose: vi.fn(),
+        onSave,
+        currentLabel: 'Child',
+        programs: allPrograms,
+        currentProgramIds: [],
+        inheritedProgramIds: [1, 2],
+      })
       // Change label — Save should be enabled even with 0 own selections
       const input = screen.getByDisplayValue('Child')
       await user.clear(input)
@@ -457,9 +488,12 @@ describe('EditCategoryDialog', () => {
   it('cancel button calls onClose', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
-    render(
-      <EditCategoryDialog open onClose={onClose} onSave={vi.fn()} currentLabel="Architecture" />,
-    )
+    renderAsAdmin({
+      open: true,
+      onClose,
+      onSave: vi.fn(),
+      currentLabel: 'Architecture',
+    })
     await user.click(screen.getByRole('button', { name: /cancel/i }))
     expect(onClose).toHaveBeenCalledOnce()
   })
@@ -490,7 +524,7 @@ describe('EditCategoryDialog', () => {
         childCategories: [makeChild('Slide 2 Skills Assessment', [3, 4])],
       })
 
-      await user.click(screen.getByLabelText('Specific programs'))
+      await user.click(screen.getByRole('radio', { name: /restricted/i }))
       await user.click(screen.getByText('Clinical Genetics'))
 
       await waitFor(() => {
@@ -507,7 +541,7 @@ describe('EditCategoryDialog', () => {
         childCategories: [makeChild('Compatible Child', [1, 3])],
       })
 
-      await user.click(screen.getByLabelText('Specific programs'))
+      await user.click(screen.getByRole('radio', { name: /restricted/i }))
       await user.click(screen.getByText('Clinical Genetics'))
 
       await waitFor(() => {
@@ -523,13 +557,13 @@ describe('EditCategoryDialog', () => {
         childCategories: [makeChild('Unrestricted Child', [])],
       })
 
-      await user.click(screen.getByLabelText('Specific programs'))
+      await user.click(screen.getByRole('radio', { name: /restricted/i }))
       await user.click(screen.getByText('Clinical Genetics'))
 
       expect(screen.queryByText(/will become hidden from all students/i)).not.toBeInTheDocument()
     })
 
-    it('does not show a warning when visibility is set to all programs', () => {
+    it('does not show a warning when the level is Public', () => {
       renderDialog({
         programs,
         currentProgramIds: [],
@@ -564,37 +598,44 @@ describe('EditCategoryDialog', () => {
       },
     ]
 
-    it('does not render group section when no groups provided', () => {
-      render(<EditCategoryDialog open onClose={vi.fn()} onSave={vi.fn()} currentLabel="Child" />)
-      expect(screen.queryByText('Group restriction')).not.toBeInTheDocument()
+    it('does not render group picks when no groups provided', async () => {
+      const user = userEvent.setup()
+      renderAsAdmin({
+        open: true,
+        onClose: vi.fn(),
+        onSave: vi.fn(),
+        currentLabel: 'Child',
+      })
+      await user.click(screen.getByRole('radio', { name: /restricted/i }))
+      expect(screen.queryByText('Groups')).not.toBeInTheDocument()
     })
 
-    it('renders group section and pre-selects current groups', () => {
-      render(
-        <EditCategoryDialog
-          open
-          onClose={vi.fn()}
-          onSave={vi.fn()}
-          currentLabel="Child"
-          groups={groups}
-          currentGroupIds={[10]}
-        />,
+    it('renders group picks and pre-selects current groups under Restricted', () => {
+      renderAsAdmin({
+        open: true,
+        onClose: vi.fn(),
+        onSave: vi.fn(),
+        currentLabel: 'Child',
+        groups,
+        currentGroupIds: [10],
+      })
+      expect(screen.getByRole('radio', { name: /restricted/i })).toBeChecked()
+      expect(screen.getByText('Groups')).toBeInTheDocument()
+      // Cohort A is a current pick → filled
+      expect(screen.getByText('Cohort A').closest('[data-testid="group-chip"]')).toHaveClass(
+        'MuiChip-filled',
       )
-      expect(screen.getByText('Group restriction')).toBeInTheDocument()
-      expect(screen.getByLabelText('Specific groups')).toBeChecked()
     })
 
     it('renders inherited groups with reduced opacity', () => {
-      render(
-        <EditCategoryDialog
-          open
-          onClose={vi.fn()}
-          onSave={vi.fn()}
-          currentLabel="Child"
-          groups={groups}
-          inheritedGroupIds={[10]}
-        />,
-      )
+      renderAsAdmin({
+        open: true,
+        onClose: vi.fn(),
+        onSave: vi.fn(),
+        currentLabel: 'Child',
+        groups,
+        inheritedGroupIds: [10],
+      })
 
       expect(screen.getByText('Cohort A').closest('[data-testid="group-chip"]')).toHaveStyle({
         opacity: '0.6',
@@ -621,7 +662,7 @@ describe('EditCategoryDialog', () => {
         ],
       })
 
-      await user.click(screen.getByLabelText('Specific groups'))
+      await user.click(screen.getByRole('radio', { name: /restricted/i }))
       await user.click(screen.getByText('Cohort A'))
 
       await waitFor(() => {
@@ -633,16 +674,14 @@ describe('EditCategoryDialog', () => {
     it('saves updated groupIds when a group is toggled', async () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockResolvedValue(undefined)
-      render(
-        <EditCategoryDialog
-          open
-          onClose={vi.fn()}
-          onSave={onSave}
-          currentLabel="Child"
-          groups={groups}
-          currentGroupIds={[10]}
-        />,
-      )
+      renderAsAdmin({
+        open: true,
+        onClose: vi.fn(),
+        onSave,
+        currentLabel: 'Child',
+        groups,
+        currentGroupIds: [10],
+      })
       // Add Cohort B to the selection
       await user.click(screen.getByText('Cohort B'))
       await user.click(screen.getByRole('button', { name: 'Save' }))
@@ -658,19 +697,55 @@ describe('EditCategoryDialog', () => {
     })
 
     it('shows symmetric intersection warning when restricted by both program and group', () => {
-      render(
-        <EditCategoryDialog
-          open
-          onClose={vi.fn()}
-          onSave={vi.fn()}
-          currentLabel="Child"
-          programs={[{ id: 1, name: 'Nursing', oidc_group: null, created_at: '', updated_at: '' }]}
-          currentProgramIds={[1]}
-          groups={groups}
-          currentGroupIds={[10]}
-        />,
-      )
+      renderAsAdmin({
+        open: true,
+        onClose: vi.fn(),
+        onSave: vi.fn(),
+        currentLabel: 'Child',
+        programs: [{ id: 1, name: 'Nursing', oidc_group: null, created_at: '', updated_at: '' }],
+        currentProgramIds: [1],
+        groups,
+        currentGroupIds: [10],
+      })
       expect(screen.getByText(/restricted by both program and group/i)).toBeInTheDocument()
+    })
+  })
+
+  // ─── Hidden level via `status` (#1982) ─────────────────────────────
+
+  describe('hidden level', () => {
+    it('sends status "hidden" when the Hidden level is chosen', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      renderDialog({ onSave, categoryStatus: 'active' })
+
+      await user.click(screen.getByRole('radio', { name: /hidden/i }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledWith('Architecture', undefined, undefined, 'hidden'),
+      )
+    })
+
+    it('sends status "active" when a hidden category is shown', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      renderDialog({ onSave, categoryStatus: 'hidden' })
+
+      expect(screen.getByRole('radio', { name: /hidden/i })).toBeChecked()
+      await user.click(screen.getByRole('radio', { name: /public/i }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledWith('Architecture', undefined, undefined, 'active'),
+      )
+    })
+
+    it('disables the Hidden option when an ancestor is already hidden', () => {
+      renderDialog({ ancestorHidden: true })
+
+      expect(screen.getByRole('radio', { name: /hidden/i })).toBeDisabled()
+      expect(screen.getByText('Already hidden by its parent category.')).toBeInTheDocument()
     })
   })
 })

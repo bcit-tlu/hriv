@@ -458,6 +458,7 @@ export default function CollectionsTable({
               variant="icon"
               visibility={c.visibility}
               hidden={c.hidden}
+              accessLevel={c.accessLevel}
               hasScopeChips={false}
               viewer={currentUser}
               owned={

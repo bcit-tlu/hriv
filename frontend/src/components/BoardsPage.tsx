@@ -7,10 +7,11 @@ import {
   createCollectionFromSources,
   useEditableCollections,
 } from '../useAddToCollection'
-import { studentTypesAtCap } from '../collectionUtils'
+import { collectionNeedsAdminAccess, studentTypesAtCap } from '../collectionUtils'
+import { readViewAllSession, writeViewAllSession } from '../viewAllSession'
 import type { Category, CollectionType } from '../types'
 import type { CollectionSources } from '../api'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { isSubmitKey } from '../formKeys'
 import {
@@ -69,6 +70,7 @@ import Close from '@mui/icons-material/Close'
 import SwapHoriz from '@mui/icons-material/SwapHoriz'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import VisibilityIcon from '@mui/icons-material/Visibility'
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import DeleteIcon from '@mui/icons-material/Delete'
 import ViewCarousel from '@mui/icons-material/ViewCarousel'
 import ViewColumn from '@mui/icons-material/ViewColumn'
@@ -105,7 +107,7 @@ import {
   updateMarker,
   userMessage,
 } from '../api'
-import { boardManagerText, moveBoardMember, ownsBoard } from '../boardUtils'
+import { boardManagerText, boardNeedsAdminAccess, moveBoardMember, ownsBoard } from '../boardUtils'
 import { farHalfReorderCollision } from './sortableTileGridUtils'
 import type { ApiImage } from '../api'
 import type {
@@ -126,6 +128,7 @@ import RenewingThumbnail from './RenewingThumbnail'
 import BoardCover from './BoardCover'
 import BoardCoverPickerModal from './BoardCoverPickerModal'
 import ColumnVisibilityDialog, { type ColumnVisibilityOption } from './ColumnVisibilityDialog'
+import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { useTableColumnPreferences } from '../useTableColumnPreferences'
 import { ROWS_PER_PAGE_OPTIONS, useRowsPerPagePreference } from '../useRowsPerPagePreference'
 import { resolveReorderedKeys } from './columnVisibilityUtils'
@@ -367,10 +370,22 @@ function DropArea({
 }
 
 type NoticeUndo =
-  | { kind: 'assignments'; markerId: number; version: number; assignments: BoardAssignment[] }
-  | { kind: 'boards'; items: { board_id: number; version: number }[] }
-  | { kind: 'markers'; items: { marker_id: number; version: number }[] }
-  | { kind: 'members'; boardId: number; version: number; ids: number[] }
+  | {
+      kind: 'assignments'
+      markerId: number
+      version: number
+      assignments: BoardAssignment[]
+      adminAccess?: boolean
+    }
+  | { kind: 'boards'; items: { board_id: number; version: number }[]; adminAccess?: boolean }
+  | { kind: 'markers'; items: { marker_id: number; version: number }[]; adminAccess?: boolean }
+  | {
+      kind: 'members'
+      boardId: number
+      version: number
+      ids: number[]
+      adminAccess?: boolean
+    }
 
 /** Pairs the pre-reorder ids with the versions the reorder returned; `null`
  *  (no Undo offered) when the response doesn't cover every id. */
@@ -390,9 +405,12 @@ async function saveToBoard(
   item: ApiMarker,
   targetId: number,
   sourceId: number | null,
+  adminAccess?: boolean,
 ): Promise<NoticeUndo> {
-  const fresh = await fetchMarker(item.id)
-  const boards = await Promise.all(fresh.board_ids.map((fetchBoardId) => fetchBoard(fetchBoardId)))
+  const fresh = await fetchMarker(item.id, undefined, adminAccess)
+  const boards = await Promise.all(
+    fresh.board_ids.map((fetchBoardId) => fetchBoard(fetchBoardId, undefined, adminAccess)),
+  )
   const previous: BoardAssignment[] = []
   const assignments: BoardAssignment[] = []
   for (const board of boards) {
@@ -404,11 +422,21 @@ async function saveToBoard(
     if (board.id !== sourceId && board.id !== targetId) assignments.push(assignment)
   }
   assignments.push({ board_id: targetId })
-  const saved = await updateMarker(fresh.id, {
-    version: fresh.version,
-    board_assignments: assignments,
-  })
-  return { kind: 'assignments', markerId: saved.id, version: saved.version, assignments: previous }
+  const saved = await updateMarker(
+    fresh.id,
+    {
+      version: fresh.version,
+      board_assignments: assignments,
+    },
+    adminAccess,
+  )
+  return {
+    kind: 'assignments',
+    markerId: saved.id,
+    version: saved.version,
+    assignments: previous,
+    adminAccess,
+  }
 }
 
 function SaveToDialog({
@@ -633,6 +661,7 @@ export default function BoardsPage({
     items: ApiMarker[]
     type: CollectionType
     add: boolean
+    adminAccess: boolean
   } | null>(null)
   const editableCollections = useEditableCollections(
     enabled && collectionsEnabled && collectionSource != null,
@@ -644,11 +673,18 @@ export default function BoardsPage({
     sources: CollectionSources = { marker_ids: items.map((item) => item.id) },
   ) => {
     setError(null)
-    setCollectionSource({ items, type, add, sources })
+    // The open Board's access context is the sources' context: an elevated
+    // Board means its Markers/Board source may resolve only with the opt-in
+    // (#1985) — the destination picker stays unflagged either way.
+    setCollectionSource({ items, type, add, sources, adminAccess: boardAccess(board) })
   }
   const createSeededCollection = async (values: CollectionFormValues) => {
     if (!collectionSource) return
-    const created = await createCollectionFromSources(values, collectionSource.sources)
+    const created = await createCollectionFromSources(
+      values,
+      collectionSource.sources,
+      collectionSource.adminAccess,
+    )
     setCollectionSource(null)
     onOpenCollection?.(created.id)
   }
@@ -661,6 +697,9 @@ export default function BoardsPage({
   const mobile = useMediaQuery(theme.breakpoints.down('sm'))
   const [query, setQuery] = useState('')
   const [scopes, setScopes] = useState<string[]>([])
+  // Standalone Hidden facet (#1982): a server-side `hidden` query param —
+  // true keeps only hidden Boards, false only shown ones, null no filter.
+  const [hiddenFilter, setHiddenFilter] = useState<boolean | null>(null)
   const [owner, setOwner] = useState('any')
   const [discovery, setDiscovery] = useState<'all' | null>(null)
   const [discoveryFilters, setDiscoveryFilters] = useState<('shared' | 'instructor')[]>([])
@@ -675,7 +714,28 @@ export default function BoardsPage({
     undo?: NoticeUndo,
   ) => setNotice({ message, severity, undo })
   const [favourites, setFavourites] = useState(false)
-  const data = useBoardsData(boardId, favourites, enabled)
+  // Admin view-all opt-in (#1985): in-memory only — an elevated session is
+  // a deliberate per-session choice, never persisted like the facets. The
+  // shared slot keeps it across page unmounts (Browser Back) while
+  // clearUserStorage clears it on logout, expiry and account switches.
+  const [adminAccess, setAdminAccessState] = useState(() => readViewAllSession(currentUser?.id))
+  const setAdminAccess = (on: boolean) => {
+    writeViewAllSession(currentUser?.id ?? -1, on)
+    setAdminAccessState(on)
+  }
+  const adminViewAll = accessLevelsEnabled === true && currentUser?.role === 'admin'
+  const elevatedAccess = adminViewAll && adminAccess
+  const data = useBoardsData(boardId, favourites, enabled, elevatedAccess)
+  // Follow-up calls keep the flag: the toggle covers list/refetches, and an
+  // open elevated item keeps it per-item so the detail doesn't 404 when the
+  // toggle flips off mid-session.
+  const boardAccess = (b: ApiBoardSummary | ApiBoard | null | undefined) =>
+    elevatedAccess || (b != null && adminViewAll && boardNeedsAdminAccess(b, currentUser))
+  // Stable identity for the Marker editor's effect deps (#1985).
+  const boardIsElevated = useCallback(
+    (row: ApiBoardSummary) => adminViewAll && boardNeedsAdminAccess(row, currentUser),
+    [adminViewAll, currentUser],
+  )
   const board = data.board
   // Seed the open-Board chrome from the overview summary — the dialog's
   // title, count, scope and description render instantly while the full
@@ -684,6 +744,7 @@ export default function BoardsPage({
     board ?? (boardId != null ? data.boards.find((row) => row.id === boardId) : undefined) ?? null
   const [edit, setEdit] = useState<'new' | 'edit' | null>(null)
   const [owners, setOwners] = useState(false)
+  const [showBoardConfirm, setShowBoardConfirm] = useState(false)
   const [savingItem, setSavingItem] = useState<ApiMarker | null>(null)
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [menuItem, setMenuItem] = useState<ApiMarker | null>(null)
@@ -705,6 +766,7 @@ export default function BoardsPage({
     setAppliedBoardId(boardId)
     setEdit(null)
     setOwners(false)
+    setShowBoardConfirm(false)
     setSavingItem(null)
     setRemovingItem(null)
     setEditingItem(null)
@@ -712,15 +774,21 @@ export default function BoardsPage({
     setError(null)
     setConflict(false)
   }
-  const own = data.boards.filter((row) => ownsBoard(row, currentUser))
+  // The Hidden facet filters the overview table client-side (#1982) so the
+  // full `data.boards` stays available to discovery (All Boards) and the
+  // marker-assignment pickers regardless of the facet.
+  const overviewBoards =
+    hiddenFilter == null ? data.boards : data.boards.filter((row) => row.hidden === hiddenFilter)
+  const own = overviewBoards.filter((row) => ownsBoard(row, currentUser))
   const isSharedBoard = (row: ApiBoardSummary) =>
     (!ownsBoard(row, currentUser) || !row.permissions.can_edit) &&
     (row.visibility !== 'private' || ownsBoard(row, currentUser))
   const isInstructorBoard = (row: ApiBoardSummary) =>
     row.owner_program_id != null ||
     row.owners.some((owner) => owner.role === 'admin' || owner.role === 'instructor')
-  const canBrowseAllBoards =
-    currentUser != null && ['admin', 'instructor', 'staff'].includes(currentUser.role)
+  // All Boards is a discovery surface for every signed-in role (epic #1975
+  // §7): the server already returns only Boards the caller can view.
+  const canBrowseAllBoards = currentUser != null
   const discoveryBoards = data.boards.filter(
     (row) =>
       discoveryFilters.length === 0 ||
@@ -740,15 +808,21 @@ export default function BoardsPage({
           (o) => `user:${o.user_id}` === owner || `program:${o.program_id}` === owner,
         ))
   const scopeIds = new Set(
-    data.boards
+    overviewBoards
       .filter((row) => !scopes.length || scopes.includes(row.visibility))
       .map((row) => row.id),
   )
+  // Board-scoped marker narrowing kicks in whenever a facet is active so
+  // Markers that only live on filtered-out Boards drop too.
+  const boardScoped = scopes.length > 0 || hiddenFilter != null
   const filteredItems = data.recent.filter(
     (item) =>
-      item.owners.some((o) => o.user_id === currentUser?.id) &&
+      // "My Markers" stays ownership-scoped until view-all elevates the
+      // fetch — elevated rows the server returned must not be hidden again
+      // by the personal-ownership clause (#1985).
+      (elevatedAccess || item.owners.some((o) => o.user_id === currentUser?.id)) &&
       (!needle || `${item.title} ${item.description ?? ''}`.toLocaleLowerCase().includes(needle)) &&
-      (!scopes.length || item.board_ids.some((id) => scopeIds.has(id))) &&
+      (!boardScoped || item.board_ids.some((id) => scopeIds.has(id))) &&
       ownerMatches(item) &&
       (!favourites || item.favourite),
   )
@@ -767,8 +841,9 @@ export default function BoardsPage({
         .map((o) => [o.user_id != null ? `user:${o.user_id}` : `program:${o.program_id}`, o.name]),
     ).entries(),
   ).map(([value, label]) => ({ value, label }))
-  const filtered = !!needle || scopes.length > 0 || owner !== 'any' || favourites
-  const selectionScope = `${boardId}:${query}:${scopes.join(',')}:${owner}:${favourites}`
+  const filtered =
+    !!needle || scopes.length > 0 || hiddenFilter != null || owner !== 'any' || favourites
+  const selectionScope = `${boardId}:${query}:${scopes.join(',')}:${hiddenFilter}:${owner}:${favourites}`
   const [appliedSelectionScope, setAppliedSelectionScope] = useState(selectionScope)
   if (selectionScope !== appliedSelectionScope) {
     setAppliedSelectionScope(selectionScope)
@@ -796,7 +871,7 @@ export default function BoardsPage({
   const openCoverPicker = (row: ApiBoardSummary) => {
     // Load the member list first so the modal opens fully formed —
     // summaries carry no markers; the detail's array is member-ordered.
-    void fetchBoard(row.id).then(
+    void fetchBoard(row.id, undefined, boardAccess(row)).then(
       (board) => {
         setCoverPickerMarkers(board.markers)
         setCoverPicker(row)
@@ -809,11 +884,15 @@ export default function BoardsPage({
     if (!row) return
     setBusy(true)
     try {
-      await updateBoard(row.id, {
-        version: row.version,
-        cover_marker_id: markerId,
-        cover_blank: blank,
-      })
+      await updateBoard(
+        row.id,
+        {
+          version: row.version,
+          cover_marker_id: markerId,
+          cover_blank: blank,
+        },
+        boardAccess(row),
+      )
       await data.reload()
       setCoverPicker(null)
     } catch (err) {
@@ -829,19 +908,27 @@ export default function BoardsPage({
     const job =
       undo.kind === 'assignments'
         ? () =>
-            updateMarker(undo.markerId, {
-              version: undo.version,
-              board_assignments: undo.assignments,
-            })
+            updateMarker(
+              undo.markerId,
+              {
+                version: undo.version,
+                board_assignments: undo.assignments,
+              },
+              undo.adminAccess,
+            )
         : undo.kind === 'boards'
-          ? () => reorderBoards(undo.items)
+          ? () => reorderBoards(undo.items, undo.adminAccess)
           : undo.kind === 'markers'
-            ? () => reorderMarkers(undo.items)
+            ? () => reorderMarkers(undo.items, undo.adminAccess)
             : () =>
-                reorderBoardMarkers(undo.boardId, {
-                  version: undo.version,
-                  items: undo.ids.map((marker_id) => ({ marker_id })),
-                })
+                reorderBoardMarkers(
+                  undo.boardId,
+                  {
+                    version: undo.version,
+                    items: undo.ids.map((marker_id) => ({ marker_id })),
+                  },
+                  undo.adminAccess,
+                )
     void run(job).then((ok) => {
       if (ok) setNotice(null)
     })
@@ -868,6 +955,33 @@ export default function BoardsPage({
     } finally {
       if (activeBoardId.current === boardId) setBusy(false)
     }
+  }
+  // Hide stays one-click; Show names the audience it restores before it
+  // commits (epic #1975 §4, #1982). The fetched detail carries the freshest
+  // version; the summary fallback covers the still-loading window.
+  const hideTarget = board ?? boardSummary
+  const toggleBoardHidden = () => {
+    if (!hideTarget) return
+    if (hideTarget.hidden) setShowBoardConfirm(true)
+    else
+      void run(() =>
+        updateBoard(
+          hideTarget.id,
+          { hidden: true, version: hideTarget.version },
+          boardAccess(hideTarget),
+        ),
+      )
+  }
+  const confirmShowBoard = () => {
+    if (!hideTarget) return
+    setShowBoardConfirm(false)
+    void run(() =>
+      updateBoard(
+        hideTarget.id,
+        { hidden: false, version: hideTarget.version },
+        boardAccess(hideTarget),
+      ),
+    )
   }
   const dragEnd = (event: DragEndEvent) => {
     const { source, target } = event.operation
@@ -898,7 +1012,7 @@ export default function BoardsPage({
             }),
           )
           const items = undoItems(previous, saved, (board_id, version) => ({ board_id, version }))
-          if (items) undo = { kind: 'boards', items }
+          if (items) undo = { kind: 'boards', items, adminAccess: elevatedAccess }
         }).then((ok) => {
           if (ok) notify('Order saved', 'success', undo)
         })
@@ -930,7 +1044,12 @@ export default function BoardsPage({
         }
         let undo: NoticeUndo | undefined
         void run(async () => {
-          undo = await saveToBoard(item, destination.id, null)
+          undo = await saveToBoard(
+            item,
+            destination.id,
+            null,
+            elevatedAccess || boardAccess(destination),
+          )
         }).then((ok) => {
           if (ok) notify(`Saved to ${destination.name}`, 'success', undo)
         })
@@ -948,12 +1067,13 @@ export default function BoardsPage({
                 const row = filteredItems.find((candidate) => `item:${candidate.id}` === id)
                 return row ? [{ marker_id: row.id, version: row.version }] : []
               }),
+              elevatedAccess,
             )
             const items = undoItems(previous, saved, (marker_id, version) => ({
               marker_id,
               version,
             }))
-            if (items) undo = { kind: 'markers', items }
+            if (items) undo = { kind: 'markers', items, adminAccess: elevatedAccess }
           }).then((ok) => {
             if (ok) notify('Order saved', 'success', undo)
           })
@@ -975,11 +1095,21 @@ export default function BoardsPage({
         const previous = board.markers.map((row) => row.id)
         let undo: NoticeUndo | undefined
         void run(async () => {
-          const saved = await reorderBoardMarkers(board.id, {
-            version: board.version,
-            items: moveBoardMember(board, item.id, index),
-          })
-          undo = { kind: 'members', boardId: saved.id, version: saved.version, ids: previous }
+          const saved = await reorderBoardMarkers(
+            board.id,
+            {
+              version: board.version,
+              items: moveBoardMember(board, item.id, index),
+            },
+            boardAccess(board),
+          )
+          undo = {
+            kind: 'members',
+            boardId: saved.id,
+            version: saved.version,
+            ids: previous,
+            adminAccess: boardAccess(board),
+          }
         }).then((ok) => {
           if (ok) notify('Order saved', 'success', undo)
         })
@@ -1016,7 +1146,11 @@ export default function BoardsPage({
           disabled={conflict}
           onClick={() =>
             void run(() =>
-              updateMarker(item.id, { version: item.version, favourite: !item.favourite }),
+              updateMarker(
+                item.id,
+                { version: item.version, favourite: !item.favourite },
+                elevatedAccess || boardAccess(board),
+              ),
             )
           }
         >
@@ -1104,7 +1238,7 @@ export default function BoardsPage({
           {item.thumb ? (
             <RenewingThumbnail
               image={{ id: item.id, thumb: item.thumb }}
-              renewThumb={fetchMarker}
+              renewThumb={(id) => fetchMarker(id, undefined, elevatedAccess || boardAccess(board))}
               alt=""
               sx={{ width: '100%', height: 96, display: 'block', objectFit: 'cover' }}
             />
@@ -1631,7 +1765,12 @@ export default function BoardsPage({
         onAdd={async (collection) => {
           if (!collectionSource) return false
           try {
-            await addSourcesToCollection(collection.id, collectionSource.sources)
+            await addSourcesToCollection(
+              collection.id,
+              collectionSource.sources,
+              collectionSource.adminAccess ||
+                (adminViewAll && collectionNeedsAdminAccess(collection, currentUser)),
+            )
             setCollectionSource(null)
             return true
           } catch (err) {
@@ -1678,6 +1817,7 @@ export default function BoardsPage({
                 onClick={() => {
                   setQuery('')
                   setScopes([])
+                  setHiddenFilter(null)
                   setOwner('any')
                   setFavourites(false)
                 }}
@@ -1694,6 +1834,7 @@ export default function BoardsPage({
                 onClick={() => {
                   setQuery('')
                   setScopes([])
+                  setHiddenFilter(null)
                   setOwner('any')
                   setFavourites(false)
                 }}
@@ -1716,6 +1857,13 @@ export default function BoardsPage({
                     onDelete={() => setScopes(scopes.filter((s) => s !== scope))}
                   />
                 ))}
+                {hiddenFilter != null && (
+                  <Chip
+                    size="small"
+                    label={hiddenFilter ? 'Hidden only' : 'Shown only'}
+                    onDelete={() => setHiddenFilter(null)}
+                  />
+                )}
                 {owner !== 'any' && (
                   <Chip
                     size="small"
@@ -1768,6 +1916,27 @@ export default function BoardsPage({
               )
             })}
           </Box>
+          {/* Hidden is its own filter (#1982) — a curatorial flag sent as
+              the `hidden` query param, not part of the Scope list. */}
+          <FilterPopoverButton
+            label="Hidden"
+            activeCount={hiddenFilter != null ? 1 : 0}
+            sx={{ color: 'text.primary' }}
+          >
+            <FilterOptionPanel
+              multiple={false}
+              options={[
+                { value: 'hidden', label: 'Hidden only' },
+                { value: 'shown', label: 'Shown only' },
+              ]}
+              selectedValues={hiddenFilter == null ? [] : [hiddenFilter ? 'hidden' : 'shown']}
+              onChange={(values) =>
+                setHiddenFilter(
+                  values[0] === 'hidden' ? true : values[0] === 'shown' ? false : null,
+                )
+              }
+            />
+          </FilterPopoverButton>
           <FilterPopoverButton
             label="Owner"
             activeCount={owner === 'any' ? 0 : 1}
@@ -1793,6 +1962,18 @@ export default function BoardsPage({
             aria-pressed={favourites}
             onClick={() => setFavourites(!favourites)}
           />
+          {adminViewAll && (
+            <Chip
+              size="small"
+              sx={{ px: 0.5 }}
+              label="Include others' Private items"
+              title="Admin view-all — Boards and Markers owned privately by others become visible"
+              variant={adminAccess ? 'filled' : 'outlined'}
+              color={adminAccess ? 'primary' : 'default'}
+              aria-pressed={adminAccess}
+              onClick={() => setAdminAccess(!adminAccess)}
+            />
+          )}
         </FilterBar>
         <Box
           role="region"
@@ -1918,12 +2099,13 @@ export default function BoardsPage({
                         <Typography variant="body2" color="text.secondary">
                           {`${row.marker_count} ${row.marker_count === 1 ? 'Marker' : 'Markers'}`}
                         </Typography>
-                        {/* Compact cue (#1979): Boards have no `hidden`
-                            field yet, so the level derives from
-                            `visibility` alone; students see it only on
-                            Boards they own (user owner-row). */}
+                        {/* Compact cue (#1979): the level rides the server
+                            `access_level` when present; students see it
+                            only on Boards they own (user owner-row). */}
                         <AccessCue
                           visibility={row.visibility}
+                          hidden={row.hidden}
+                          accessLevel={row.access_level}
                           viewer={currentUser}
                           owned={row.owners.some((o) => o.user_id === currentUser?.id)}
                         />
@@ -2007,6 +2189,8 @@ export default function BoardsPage({
                           </Typography>
                           <AccessCue
                             visibility={row.visibility}
+                            hidden={row.hidden}
+                            accessLevel={row.access_level}
                             viewer={currentUser}
                             owned={row.owners.some((o) => o.user_id === currentUser?.id)}
                           />
@@ -2092,6 +2276,20 @@ export default function BoardsPage({
                   </IconButton>
                 )}
               </Box>
+              {/* A Private Board is never hidden — the API rejects the
+                  flag, so the affordance stays off Private entirely. */}
+              {boardSummary?.permissions.can_hide && boardSummary.visibility !== 'private' && (
+                <Button
+                  variant="text"
+                  size="small"
+                  startIcon={boardSummary.hidden ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                  disabled={busy || conflict}
+                  onClick={toggleBoardHidden}
+                  sx={boardSummary.hidden ? { color: 'text.secondary' } : undefined}
+                >
+                  {boardSummary.hidden ? 'Show Board' : 'Hide Board'}
+                </Button>
+              )}
               {collectionsEnabled && board && !selecting && (
                 <Button
                   variant="outlined"
@@ -2127,6 +2325,8 @@ export default function BoardsPage({
                 >
                   <AccessCue
                     visibility={boardSummary.visibility}
+                    hidden={boardSummary.hidden}
+                    accessLevel={boardSummary.access_level}
                     viewer={currentUser}
                     owned={boardSummary.owners.some((o) => o.user_id === currentUser?.id)}
                   />
@@ -2165,6 +2365,11 @@ export default function BoardsPage({
             )}
           </DialogTitle>
           <DialogContent sx={{ pt: '16px !important' }}>
+            {boardSummary && adminViewAll && boardNeedsAdminAccess(boardSummary, currentUser) && (
+              <Alert severity="info" sx={{ mb: 1 }}>
+                This board is Private — only its owners can see it.
+              </Alert>
+            )}
             {(error || data.error) && (
               <Alert
                 severity="error"
@@ -2258,6 +2463,7 @@ export default function BoardsPage({
           board={edit === 'edit' ? board : null}
           programs={programs}
           groups={groups}
+          adminAccess={boardAccess(board)}
           onClose={() => setEdit(null)}
           onSaved={(saved) => {
             data.upsertBoard(saved)
@@ -2274,10 +2480,25 @@ export default function BoardsPage({
         <BoardOwnersDialog
           board={board}
           programs={programs}
+          adminAccess={boardAccess(board)}
           onClose={() => setOwners(false)}
           onSaved={() => {
             void data.reload()
           }}
+        />
+      )}
+      {boardSummary && (
+        <ShowItemConfirmDialog
+          open={showBoardConfirm}
+          item="board"
+          visibility={boardSummary.visibility}
+          programIds={boardSummary.program_ids}
+          groupIds={boardSummary.group_ids}
+          programs={programs}
+          groups={groups}
+          busy={busy}
+          onConfirm={confirmShowBoard}
+          onCancel={() => setShowBoardConfirm(false)}
         />
       )}
       {editingItem && (
@@ -2286,6 +2507,8 @@ export default function BoardsPage({
           imageId={editingItem.image_id}
           view={editingItem}
           userId={currentUser?.id}
+          adminAccess={elevatedAccess || boardAccess(board)}
+          boardIsElevated={boardIsElevated}
           onClose={() => setEditingItem(null)}
           onChanged={data.reload}
           onViewMarker={() => {
@@ -2400,7 +2623,9 @@ export default function BoardsPage({
               disabled={busy || conflict}
               onClick={() => {
                 const item = deletingItem
-                void run(() => deleteMarker(item.id, item.version)).then((ok) => {
+                void run(() =>
+                  deleteMarker(item.id, item.version, elevatedAccess || boardAccess(board)),
+                ).then((ok) => {
                   if (ok) setDeletingItem(null)
                 })
               }}
@@ -2413,7 +2638,11 @@ export default function BoardsPage({
       {savingItem && (
         <SaveToDialog
           item={savingItem}
-          boards={data.boards}
+          // Elevated Boards never reach pickers (#1985): saving another
+          // owner's Private board as a target isn't an opt-in action.
+          boards={data.boards.filter(
+            (row) => !(adminViewAll && boardNeedsAdminAccess(row, currentUser)),
+          )}
           source={board}
           busy={busy}
           conflict={conflict}
@@ -2424,7 +2653,12 @@ export default function BoardsPage({
             const destination = data.boards.find((row) => row.id === targetId)
             let undo: NoticeUndo | undefined
             void run(async () => {
-              undo = await saveToBoard(savingItem, targetId, move ? boardId : null)
+              undo = await saveToBoard(
+                savingItem,
+                targetId,
+                move ? boardId : null,
+                elevatedAccess || boardAccess(board) || boardAccess(destination),
+              )
             }).then((ok) => {
               if (!ok) return
               setSavingItem(null)
@@ -2452,11 +2686,11 @@ export default function BoardsPage({
               size="small"
               disabled={busy || conflict}
               onClick={() => {
-                void run(() => removeBoardMarker(board.id, removingItem.id, board.version)).then(
-                  (ok) => {
-                    if (ok) setRemovingItem(null)
-                  },
-                )
+                void run(() =>
+                  removeBoardMarker(board.id, removingItem.id, board.version, boardAccess(board)),
+                ).then((ok) => {
+                  if (ok) setRemovingItem(null)
+                })
               }}
             >
               Remove
