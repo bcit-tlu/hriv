@@ -86,4 +86,42 @@ describe('FilterPopoverButton', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(trigger).toHaveFocus()
   })
+
+  it("lets Tab move between a panel's controls and exits only at the boundaries", async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <FilterPopoverButton label="Owner">
+          <input aria-label="Search owners" />
+          <div role="menuitemcheckbox" tabIndex={0}>
+            one
+          </div>
+        </FilterPopoverButton>
+        <button>after</button>
+      </>,
+    )
+    const trigger = screen.getByRole('button', { name: 'Owner' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    // Focus lands on the search field; Tab continues inside the menu to the
+    // first option rather than closing the panel.
+    const search = await screen.findByRole('textbox', { name: 'Search owners' })
+    await waitFor(() => expect(search).toHaveFocus())
+    const option = screen.getByRole('menuitemcheckbox')
+    await user.tab()
+    expect(option).toHaveFocus()
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    // At the last control, Tab closes and resumes after the trigger.
+    fireEvent.keyDown(option, { key: 'Tab' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'after' })).toHaveFocus()
+    // From the first control, Shift+Tab returns to the trigger.
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const reopened = await screen.findByRole('textbox', { name: 'Search owners' })
+    await waitFor(() => expect(reopened).toHaveFocus())
+    fireEvent.keyDown(reopened, { key: 'Tab', shiftKey: true })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+  })
 })

@@ -24,6 +24,11 @@ interface FilterPopoverButtonProps {
   sx?: SxProps<Theme>
 }
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+const isPageFocusable = (el: HTMLElement) => el.tabIndex >= 0 && !el.closest('[aria-hidden="true"]')
+
 // eslint-disable-next-line react-refresh/only-export-components
 export function filterSurfaceBg(theme: Theme): string {
   return theme.palette.mode === 'dark'
@@ -142,24 +147,28 @@ export default function FilterPopoverButton({
                   setAnchorEl(null)
                   buttonRef.current?.focus()
                 } else if (event.key === 'Tab') {
-                  // Menus don't use Tab for option navigation — close and
-                  // resume the page's tab order relative to the trigger.
+                  // Tab moves between the menu's own controls (a search field,
+                  // an Expand button) natively and exits only at the panel
+                  // boundaries — option-only menus close on the first Tab.
+                  const menuFocusables = menuRef.current
+                    ? Array.from(
+                        menuRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+                      ).filter(isPageFocusable)
+                    : []
+                  const atStart = event.target === menuFocusables[0]
+                  const atEnd = event.target === menuFocusables[menuFocusables.length - 1]
+                  if ((!event.shiftKey && !atEnd) || (event.shiftKey && !atStart)) return
                   event.preventDefault()
                   setAnchorEl(null)
                   if (event.shiftKey) {
                     buttonRef.current?.focus()
                     return
                   }
+                  // Resume the page's tab order after the trigger — a body
+                  // portal would otherwise continue at the end of the DOM.
                   const focusables = Array.from(
-                    document.querySelectorAll<HTMLElement>(
-                      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-                    ),
-                  ).filter(
-                    (el) =>
-                      el.tabIndex >= 0 &&
-                      !el.closest('[aria-hidden="true"]') &&
-                      !menuRef.current?.contains(el),
-                  )
+                    document.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+                  ).filter((el) => isPageFocusable(el) && !menuRef.current?.contains(el))
                   const index = buttonRef.current ? focusables.indexOf(buttonRef.current) : -1
                   ;(focusables[index + 1] ?? buttonRef.current)?.focus()
                 }
