@@ -53,7 +53,7 @@ describe('BoardEditDialog', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Board' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Delete Board' }))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete Board' }))
-    await waitFor(() => expect(api.deleteBoard).toHaveBeenLastCalledWith(1, 8))
+    await waitFor(() => expect(api.deleteBoard).toHaveBeenLastCalledWith(1, 8, false))
   })
   it('retains the form when deletion fails without an OCC conflict', async () => {
     vi.mocked(api.deleteBoard).mockRejectedValueOnce(new api.ApiError(403, 'Deletion denied'))
@@ -113,12 +113,21 @@ describe('BoardEditDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Engineering' }))
     expect(screen.getByRole('button', { name: 'Save Board' })).toBeDisabled()
   })
-  it('hides scope controls when forbidden', () => {
+  it('disables scope controls when forbidden', () => {
     setup({
       ...BOARDS_FIXTURES[0],
       permissions: { ...BOARDS_FIXTURES[0].permissions, can_change_scope: false },
     })
-    expect(screen.queryByRole('radiogroup', { name: 'Visibility' })).not.toBeInTheDocument()
+    // The "Visible to" ladder stays visible but the audience options are
+    // inert (#1982) — only Hidden stays clickable for a caller with hide
+    // authority (the curatorial carve-out: show/hide rides `hidden` alone).
+    expect(screen.getByRole('radio', { name: /private/i })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /restricted/i })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /public/i })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /hidden/i })).toBeEnabled()
+    expect(
+      screen.getByText('Only an owner can change who this Board is visible to.'),
+    ).toBeInTheDocument()
   })
   it('does not submit scope fields when only metadata editing is allowed', async () => {
     setup({
@@ -127,11 +136,15 @@ describe('BoardEditDialog', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Save Board' }))
     await waitFor(() => expect(api.updateBoard).toHaveBeenCalled())
-    expect(api.updateBoard).toHaveBeenCalledWith(1, {
-      name: BOARDS_FIXTURES[0].name,
-      description: BOARDS_FIXTURES[0].description,
-      version: 5,
-    })
+    expect(api.updateBoard).toHaveBeenCalledWith(
+      1,
+      {
+        name: BOARDS_FIXTURES[0].name,
+        description: BOARDS_FIXTURES[0].description,
+        version: 5,
+      },
+      false,
+    )
   })
   it('blocks a stale write until explicitly reloaded', async () => {
     vi.mocked(api.updateBoard).mockRejectedValueOnce(new api.ApiError(409, 'stale'))
@@ -143,7 +156,11 @@ describe('BoardEditDialog', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save Board' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Save Board' }))
     await waitFor(() =>
-      expect(api.updateBoard).toHaveBeenLastCalledWith(1, expect.objectContaining({ version: 8 })),
+      expect(api.updateBoard).toHaveBeenLastCalledWith(
+        1,
+        expect.objectContaining({ version: 8 }),
+        false,
+      ),
     )
   })
   it('surfaces validation/network errors without closing', async () => {

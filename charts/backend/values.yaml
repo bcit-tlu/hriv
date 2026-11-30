@@ -241,6 +241,12 @@ collections:
 markers:
   enabled: false
 
+# Unified access levels (epic #1975): runtime flag behind which the epic's
+# access *changes* ship — see Settings.access_levels_enabled in
+# backend/app/database.py.
+accessLevels:
+  enabled: false
+
 api:
   # SQLAlchemy pool sizing for the API process (DB_POOL_SIZE /
   # DB_MAX_OVERFLOW).  The defaults match the backend code defaults in

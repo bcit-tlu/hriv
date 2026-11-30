@@ -3,7 +3,8 @@ import { fetchFeatures } from './api'
 import { DEFAULT_FEATURES, type Features } from './types'
 
 /**
- * Deployment feature flags (`GET /api/features`), fetched once per mount.
+ * Deployment feature flags (`GET /api/features`), fetched once per mount —
+ * App calls this once and threads the result through props/context.
  *
  * Returns `null` until the response arrives so callers can distinguish
  * "unknown" from "off". A failed request resolves to `DEFAULT_FEATURES`
@@ -23,6 +24,7 @@ export function useFeatures(): Features | null {
             collections: data.collections === true,
             collectionsStudentAccess: data.collections_student_access ?? true,
             collectionsHomeShelf: data.collections === true && data.collections_home_shelf === true,
+            accessLevels: data.access_levels === true,
           })
       })
       .catch(() => {

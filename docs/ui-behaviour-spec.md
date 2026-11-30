@@ -170,7 +170,12 @@ images> / Empty` format used on category tiles.
   and wrap without widening the panel. Created and Modified show
   the long-form date (e.g. "October 15, 2026"); the exact timestamp shows
   in a tooltip on hover, tap or focus (the value is `tabIndex={0}`; other
-  fields keep their `title`). The panel does not contain notes or collections.
+  fields keep their `title`). When the API sends an instructor note (never
+  to students), it follows the field list as its own wrapping
+  **Instructor note:** section below a divider, whose lock icon carries the accessible title "Visible to
+  instructors, staff and admins"; it replaces the "No details available."
+  state when it is the only detail. The panel does not contain the
+  description or collections.
 - **When** the drawer opens, **Then** focus moves to its close button; it
   closes via the ✕ button, the "i" button, or Escape, returning focus to the
   trigger. It does not close on viewport clicks, so users can keep panning.
@@ -183,17 +188,22 @@ images> / Empty` format used on category tiles.
   the "i" button is disabled and an open drawer closes; it stays closed when
   edit mode exits.
 - The info bar is a plain row (no background) shared with the collection
-  viewers (`ImageCaptionRow`): the image title as an `h2` left, a **Notes:**
-  cell (bold label plus the note clamped to one line) when the image has a
-  note, and a **Collections:** cell at the right when the image belongs to
+  viewers (`ImageCaptionRow`): the image title as an `h2` left, a
+  **Description:** cell (bold label plus the description clamped to one
+  line) when the image has one, and a **Collections:** cell at the right when the image belongs to
   any collections (see [collections.md](collections.md)). The bar always
   renders because the title is always shown. At `md` and up the row is one
-  line — the title capped at min(468px, 40%) when a note is present, the note taking the
-  middle, the collections cell capped at 30% — and below `md` the
+  line — the title capped at min(468px, 40%) when a description is present, the description taking
+  the middle, the collections cell capped at 30% — and below `md` the
   collections cell wraps to its own left-aligned line.
-- An overflowing note gets an "…more" link at the end of the line; it opens
-  a `ViewportDialog` titled **Notes** centered over the OSD viewport (via
-  `viewportOverlay`, so it survives full-page mode), showing the full note.
+- An overflowing description gets an "…more" link at the end of its line
+  that opens a **Description** `ViewportDialog` centered over the OSD
+  viewport (via `viewportOverlay`, so it survives full-page mode) with the
+  full text.
+- The staff-only instructor note never shows in the info bar or its dialogs:
+  instructors share the viewer on a projector. It shows only in the image
+  details (the **i** drawer and the viewer sidebar), in its own section below
+  the metadata.
   The collections cell shows the largest prefix of names that fits; a
   trailing "… + N more" opens a **Collections** dialog with the full list.
   Both dialogs trap focus, close on Escape, ✕, or a backdrop click, restore
@@ -364,7 +374,7 @@ returned by the API (UX only — the backend re-checks).
   `GET /api/collections?type=` resolves, **Then** a fixed-width flex-wrap card grid
   (300px tiles, matching the Browse tile grid) renders one
   `CollectionCard` per summary of that type (cover, name, image count, owners,
-  visibility chip); an empty result shows the empty state (whose
+  access cue); an empty result shows the empty state (whose
   **Create a collection** link opens the create dialog when no filters are
   active) and a failed request shows a plain error `Alert` with no action.
 - **Given** the user switches to a type not yet cached, **When** its list
@@ -456,13 +466,22 @@ returned by the API (UX only — the backend re-checks).
   (orphaned)_ (`orphaned=true`); **Given** any other role, **Then** that option
   is absent and `orphaned` is never sent.
 - **Given** the user clicks **New collection**, **When** they enter a name,
-  pick a type and visibility and press **Create**, **Then**
+  pick a type and a **Visible to** level and press **Create**, **Then**
   `POST /api/collections` is sent with `image_ids: []` and the new card
   appears in the list.
+- **Given** the create/edit dialog, **Then** access is one **Visible to**
+  radio group — `AccessLevelField` (#1982, epic #1975 §10): **Private**
+  (only you / only owners), **Hidden** (staff only, not students),
+  **Restricted** (specific programs and groups) and **Public** (everyone).
+  Hidden maps to `hidden=true` over a non-private audience on save; any
+  other level clears `hidden`. The unified group replaces both the old
+  visibility radio and the dialog title row's Hide/Show link.
 - **Given** a student or staff user in the dialog, **Then** the **Restricted**
-  visibility option is not offered; **Given** an admin or instructor,
+  and **Hidden** options are not offered; **Given** an admin or instructor,
   **When** they choose **Restricted**, **Then** program and group chip pickers
   appear and **Create**/**Save** stays disabled until at least one is selected.
+  A curator is offered **Private** only while `access_levels` is on —
+  otherwise the create default is Hidden (staff-only).
 - **Given** an instructor in the restricted pickers, **Then** only programs
   they belong to and groups they manage are selectable (others are disabled),
   except scope already attached to the collection, which stays removable.
@@ -470,6 +489,17 @@ returned by the API (UX only — the backend re-checks).
   clicks **Edit**, **Then** the dialog opens pre-filled with the full record
   and the type is shown as a read-only chip; **Save** sends `PATCH` with the
   current `version` in the body.
+- **Given** the caller lacks `can_change_scope`, **Then** the audience
+  options disable — **Hidden** stays clickable when the caller also has
+  `can_hide` (the hidden-only curatorial carve-out) — with a caption naming
+  the roles that can change it.
+- **Given** a filed collection's edit dialog, **Then** the **Private**
+  option disables (a Private item never enters Browse) with the caption
+  pointing at the **Category** picker, and picking **Private** on an
+  unfiled one locks the picker itself.
+- **Given** a collection filed under a hidden category, **Then** the
+  **Hidden** option disables with the "Already hidden by its category."
+  caption — the image edit dialog's locked-state contract.
 - **Given** the edit `PATCH` returns **409**, **Then** the dialog shows the
   "modified by another user" message with a **Reload** action that re-seeds
   the form from the current record in the error `detail`.
@@ -492,21 +522,36 @@ returned by the API (UX only — the backend re-checks).
   **Owners** action appears in its card overlay, a pencil beside the detail
   header's owner name, and its manage-table row; **Given**
   it is false, **Then** none of the affordances render.
+- **Access cue (#1979).** The shared `AccessCue` component renders the
+  access level on every collection and Board tile, list row and detail
+  header, extending the category "no chip" rule: a **Private** item shows a
+  grey lock cue, a **Hidden** item a grey eye-off cue, a **Restricted**
+  item shows no cue of its own when program/group chips render beside it
+  (an unscoped restricted row keeps the fallback cue), and a **Public**
+  item shows no cue at all — no chip means the item has no restriction of
+  its own. Dense rows (the table's Scope cell, the Marker-form Board
+  picker rows) use the compact icon variant with a tooltip and an
+  accessible name; tiles keep their own hidden treatment (greyscale + the
+  eye-off marker by the name) so a tile suppresses the cue only when the
+  derived level is Hidden itself — a hidden private tile still shows the
+  lock (private ranks over hidden), matching table and detail.
+  Students see cues only on items they own (a user owner-row).
 - **Given** a collection created or co-owned by a student
   (`student_curated` in the API payload), **Then** the marble-disc badge
   (`#5B7A8A`, `StudentCollectionBadge`) rides its scope cluster wherever
-  scope chips render — right of the Public/Private pill on collection
-  tiles (or left of the top-most program/group chip when a restricted
-  collection's scope chips replace the pill), at the end of the table's
-  Scope cell, and right of the detail header's visibility pill (the pill
+  scope chips render — right of the access cue on collection tiles (or
+  left of the top-most program/group chip when a restricted
+  collection's scope chips replace the cue — on a public tile it mounts
+  the cluster row alone), at the end of the table's
+  Scope cell, and right of the detail header's access cue (the cue
   slot between the type chip and the owner line when a restricted
-  collection's scope chips suppress the pill) — so student-curated work
+  collection's scope chips suppress the cue) — so student-curated work
   reads at a glance without naming the owner. `minimal` tiles (the My
   Collections drawer) drop every metadata row, so they never render it.
 - **Given** any user opens the Collections tab's **Table** view, **Then** a
   table of every API-visible collection renders (cover, ID, name, type,
-  scope pill — the student-curated badge trails it on `student_curated`
-  rows — description, category breadcrumb, image count, owner with a
+  compact access cue — the student-curated badge trails it on
+  `student_curated` rows — description, category breadcrumb, image count, owner with a
   "You" chip, programs, groups, visibility switch,
   created, updated, actions) filtered by the shared filter bar, with
   sortable columns,
@@ -541,6 +586,18 @@ returned by the API (UX only — the backend re-checks).
   controls while the hide/show control locks to the disabled **Hidden by
   Category** state the image view and edit dialog share; the sequence
   filmstrip desaturates too.
+- **Given** the `accessLevels` flag and an admin on the Collections or
+  Boards & Markers page, **Then** the filter bar shows an **Include
+  others' Private items** toggle (#1985); no other role sees it, the
+  state is session-only, and toggling it puts `admin_access=true` on the
+  list fetches while per-row follow-ups (detail, writes, thumbnail
+  renewals, the owners facet, bulk operations) carry the flag for
+  elevated rows — Private items the admin does not own — even after the
+  toggle is switched back off, so an opened item stays readable. An
+  opened elevated collection or board shows an info banner ("only its
+  owners can see it"), while pickers stay isolated: the save-to-board
+  destination list, the collection member picker, and the image-viewer
+  marker surfaces never emit the flag nor receive elevated rows.
 - **Given** a staff user on the manage table, **Then** every API-returned row
   shows and the row's **actions** (⋮) menu follows `permissions` — View
   always, Edit only where `canEdit` or curatorial filing applies,
@@ -582,7 +639,9 @@ returned by the API (UX only — the backend re-checks).
   below the pills, left-aligned. **Edit** is a pencil on the final
   breadcrumb item, like Edit Category — there is no right-side Edit button
   (#1567). Hidden state shows through greyscale
-  alone — no `Hidden` chip (#1567).
+  plus the **Hidden** access cue — the header is a detail surface, so the
+  grey eye-off cue renders there even though a tile would rely on its
+  eye-off name marker alone (#1979).
 - **Given** a collection detail is open (#1559, #1564), **Then** the header
   mirrors the image view's top container — no `<h1>` title; the
   `MuiBreadcrumbs` of its filed location (Home icon + category ancestors +
@@ -593,7 +652,10 @@ returned by the API (UX only — the backend re-checks).
   Browse to that spot. **Then**
   the actions order: **Hide
   collection** / **Show collection** (`canHide` — admins and instructors
-  only; PATCHes `hidden` with the OCC version), **Manage** (`canEdit` —
+  only; PATCHes `hidden` with the OCC version). Hide applies on click;
+  **Show** opens `ShowItemConfirmDialog` first, naming the audience the
+  show restores ("…visible to **everyone** again" or "…to the listed
+  programs and groups again", #1982). Then **Manage** (`canEdit` —
   opens `CollectionManageDialog` for reorder/add/remove, #1566),
   **Edit** (`canEdit`), and an owners pencil beside the owner name
   (`canTransfer`). The header no longer
@@ -684,21 +746,24 @@ returned by the API (UX only — the backend re-checks).
   category such as **Featured** is the way to feature a collection near the
   top of Browse.
 - **Given** a private collection is filed into a non-null category, **Then**
-  the filing dialog shows a warning (not a block):
-  “This collection is private. Students will not be able to see the images in
-  this collection.”
-  The warning also appears in Edit Collection when the current edit state is
-  private and filed, and in Bulk Edit when a changed non-null destination
+  the filing dialog shows a warning (not a block — the backend itself
+  refuses with 422 `private_collection_filed`):
+  “This collection is Private — only its owners can see it, and it cannot be
+  filed in a category. Remove the category or choose a different level.”
+  The warning also appears in Bulk Edit when a changed non-null destination
   includes private selections. Public collections and an unfiled destination
-  show no warning.
+  show no warning. (The Edit Collection dialog no longer needs it — its
+  **Private** level disables on a filed record and picking it on an
+  unfiled one locks the **Category** picker, #1982.)
 - **Given** a collection filing picker, **Then** its null option reads
   **None. Access in Collections.** in Move, Edit, and Bulk Edit;
   the shared picker default remains **None (root level)**. The Move dialog says:
   “File “<name>” into a Browse category. Collections that aren't filed don't
   appear on Browse.”
 - **Given** a private selection is filed in Bulk Edit, **Then** the warning
-  reads “${privateCount} of the ${total} selected collections are private.
-  Students will not be able to see the images in these collections.”
+  reads “${privateCount} of the ${total} selected collections are Private.
+  Private collections are only visible to their owners and can't be filed
+  in a category.”
 - **Given** a collection is unfiled, **Then** **Add to Collection** remains
   available for adding images; students no longer have the former root-tile
   drag-add path onto their own collections.
@@ -729,9 +794,10 @@ always read-only (`canEditContent={false}`).
 - **Given** a sequence collection is open with no `?item=`, **Then** the
   thumbnail filmstrip renders _above_ the viewer (#1564), the first member
   renders with the caption row under the viewport (member name `h2` left;
-  when the image has a note, a visible **Notes:** label plus the note
-  clamped to one line in the middle — "…more" opens the same **Notes**
-  `ViewportDialog` centered over the viewer — the title capped at min(468px, 40%);
+  when the image has a description, a visible **Description:** label plus
+  the text clamped to one line in the middle — "…more" opens the
+  **Description** `ViewportDialog` centered over the viewer; the
+  instructor note never shows here — the title capped at min(468px, 40%);
   `1 of N` position readout and **Open image** right — the synchronized
   pane pattern), the edge-overlay
   **Previous** button disabled, and the member's canvas annotations /
@@ -805,9 +871,11 @@ collection description rather than a blocking band above the panes (#1683).
 - **Given** a synchronized collection with two or more visible members,
   **Then** up to four render as panes — side by side for two, a 2×2 grid for
   three or four (each pane captioned with the member name as an `h2`, when
-  the member has a note a **Notes:** label plus the note clamped to one
-  line — "…more" opens a **Notes** `ViewportDialog` centered over that
-  pane (#1686) — and an **Open image** → `?image={id}` action) — and, when
+  the member has a description a **Description:** label plus the text
+  clamped to one line, followed for staff by a lock-marked **Instructor
+  note:** cell when set — either "…more" opens the description/instructor-note
+  `ViewportDialog` centered over that pane (#1686) — and an **Open image** →
+  `?image={id}` action) — and, when
   more than four are stored, a "Showing _N_ of _M_" note appears.
 - **Given** the user pans, zooms or rotates any pane, **Then** every other
   pane follows with `immediately=true`, shifted by that pane's offset from
@@ -897,14 +965,20 @@ re-checks).
   create search hits.
 - Field filters expose dedicated chips for `Annotation`, `Link`, and
   `Link URL`, so users can keep only annotation-derived image matches visible.
+- Image `description` and `instructorNote` are searched as the `Description`
+  and `Instructor note` fields, each with its own Field chip. The
+  `Instructor note` chip (lock icon) is hidden for students (`excludeHidden`);
+  staff still see it. Students never receive instructor notes anyway — the API
+  scrubs them — so the chip gate is UX only. The `Description` chip also keeps
+  board and collection results matched on their description.
 - Type filter chips scope the searched fields, not just the result types: with
   a type chip active (and no Field chips selected), the query matches only the
   field(s) most closely associated with that type — `Categories` searches
   category names, `Images` searches image titles, `Programs` searches program
   names, `People` searches people names, `Guide` searches guide titles, and
   `Collections` searches collection names and descriptions. Selecting any
-  Field chip overrides that default scope, so `Images` + `Note` still finds
-  images whose notes match.
+  Field chip overrides that default scope, so `Images` + `Description` still
+  finds images whose descriptions match.
 - Collections are a result kind for **every** role (unlike program/user/guide
   kinds, they are not hidden from students): the modal indexes the caller's
   `GET /api/collections` list, which the backend already access-filters, so a
@@ -1045,7 +1119,7 @@ Category and image visibility status is surfaced in a consistent 3-state pattern
 across all editor surfaces. Visibility toggles are **deferred** (local state
 committed on Save) in the edit modals.
 
-#### Category visibility — 3-state button (breadcrumb bar, EditCategoryDialog)
+#### Category visibility — 3-state button (breadcrumb bar) and the Visible to ladder (dialogs)
 
 | State                 | Button                      | Behaviour                  |
 | --------------------- | --------------------------- | -------------------------- |
@@ -1063,8 +1137,17 @@ committed on Save) in the edit modals.
   Images" last); clicking it opens
   `CollectionEditDialog` in create mode with the current Browse category
   pre-filed (`defaultCategoryId`).
-- **EditCategoryDialog** visibility button uses local state; the actual
-  `status` change is committed only when Save is pressed.
+- **Add/EditCategoryDialog** (#1982) carry the same `AccessLevelField`
+  "Visible to" ladder as the collection dialogs — minus **Private**, which
+  categories never offer: **Hidden — staff only, not students** maps to
+  `status='hidden'`, **Restricted — specific programs and groups** to the
+  program/group picks, **Public — everyone** to neither. The ladder is
+  curator-only (admin/instructor); Hidden rides `status` while the picks
+  grey underneath, so a hidden restricted category keeps its audience and a
+  show restores it unchanged. The dialogs commit locally — the `status`
+  change and picks save only when Save is pressed (`onSave`'s fourth arg);
+  an ancestor-hidden category disables the **Hidden** option with the
+  "Already hidden by its parent category." caption.
 
 #### Image visibility — 3-state button (EditImageModal, Image Viewer header)
 
@@ -1192,6 +1275,11 @@ committed on Save) in the edit modals.
   default; it shows `metadata_extra.objective_power` as `×40` (or `—`). The
   Edit image dialog edits the same key with an **Objective** dropdown below the
   scale and unit fields; it is independent of the scale.
+- The `Description` and `Instructor note` columns are available in the column
+  chooser but are off by default; each shows its text clamped to two lines
+  (`NoteDisplay`, or `—`) and has a matching sort header and text filter. The
+  page is editor-only, and `instructor_note` is scrubbed from student payloads
+  regardless.
 - Manage → Measurement review (`MeasurementReviewPage.tsx`) groups Scan next
   10, Scan all, Re-scan outdated and Refresh in an **Actions** menu; **Approve
   selected** stays a standalone button. A **Category** column shows the full
@@ -1450,7 +1538,7 @@ selection MouseTracker ignores their presses.
   dark, the Marker blue), a flush-left square cover/placeholder, a larger
   single-line h6 name in the Image-tile title colour that truncates with an
   ellipsis, and a metadata row showing the Marker count left-aligned with
-  the shared scope pill right-aligned; the row hugs the marker grid closely
+  the shared access cue right-aligned; the row hugs the marker grid closely
   below.
   Editable chips reorder by surface drag without grip icons; clicking still opens a Board. Read-only
   owned/program Boards are discoverable through the All Boards dialog's Public & Shared
@@ -1467,7 +1555,7 @@ selection MouseTracker ignores their presses.
   Chips toggle independently and combine; no active chip restores the full
   list, a filter that excludes everything reports “No matching Boards.”, and an
   empty list reports “No Boards available.”.
-  Tiles carry title, shared scope pill and Collections-style Managed by
+  Tiles carry title, shared access cue and Collections-style Managed by
   owner/program names (No owner for orphans). The list is independent of overview filters;
   choosing a tile closes discovery and opens the existing Board dialog. UX filtering
   does not change backend visibility or establish a security boundary.
@@ -1492,7 +1580,7 @@ selection MouseTracker ignores their presses.
   Both views show only personally owned Markers, fetched in pages of 200. Cards
   show the image's parent category below the title, or Uncategorized when absent.
   Cards are 234px wide with proportionally scaled 96px covers, including in Board dialogs.
-  Marker cards carry no scope pill — the reused Collections scope pill lives on
+  Marker cards carry no access cue — the shared Collections access cue lives on
   Board tiles instead, leaving Marker tiles correspondingly shorter.
   Pin and title-row edit pencil follow Collection cards; the pin and the h6
   title render in the Marker accent blue (#4A78A7 light / #2196F3 dark) and the
@@ -1519,7 +1607,8 @@ selection MouseTracker ignores their presses.
   Program-owned Boards retain program-membership ownership semantics in the main row.
 - The Collections filter bar components provide title/description search and
   owner/Mine popovers plus visible toggle chips for Private/Restricted/Public
-  scope (multi-select) and Favourites — styled like the Search dialog's chips,
+  scope (multi-select), Hidden (single-select Hidden only/Shown only, its
+  own `hidden` facet — #1982) and Favourites — styled like the Search dialog's chips,
   outlined by default and filled/primary with `aria-pressed` when active — on
   both the Board row and overview collage. Scope uses any visible Board
   membership; Favourite Boards are those holding a favourite Marker. Active chips
@@ -1541,9 +1630,14 @@ selection MouseTracker ignores their presses.
   Failures retain data and show the error. Browse collision logic is unchanged.
 - A Board opens in a large dialog, full-screen below the small breakpoint. Its
   fixed heading holds title, authorized edit pencil, count and Select. The exact
-  Collections scope pill sits beside Managed by and the permitted owner-management
+  Collections access cue sits beside Managed by and the permitted owner-management
   transfer icon. The title uses Collections-style h6 typography; its count uses
-  smaller secondary body2 text. Create Collection is a right-aligned outlined button
+  smaller secondary body2 text. A **Hide Board** / **Show Board** text button with
+  the eye icon (the collections detail-header convention) renders for
+  `permissions.can_hide` — Hide applies on click, Show opens
+  `ShowItemConfirmDialog` first, naming the audience the show restores
+  ("everyone" or the listed programs and groups, #1982); the PATCH sends
+  `{hidden, version}`. Create Collection is a right-aligned outlined button
   immediately left of Close, disabled for empty Boards. There is no Board overflow.
   Delete is in Edit Board, with a second confirmation and orphan-Marker warning;
   version conflicts block mutations until an explicit reload. Its ordered collage
@@ -1591,7 +1685,9 @@ selection MouseTracker ignores their presses.
   Choose a Board row when empty). The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
-  set (name, description, visibility and restricted Program/Group chips); a top-left
+  set (name, description, and the `AccessLevelField` "Visible to" ladder —
+  Private/Hidden/Restricted/Public — with the restricted Program/Group
+  chips, #1982); a top-left
   back arrow or Escape returns with the draft preserved. Creation selects the new
   Board; empty names and incomplete restricted scopes disable creation.
 - The title-only drawer leaves the bottom toolbar visible. Drawer and panel lists

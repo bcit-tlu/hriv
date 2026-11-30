@@ -82,6 +82,7 @@ import {
   apiImageToItem,
   collectionFullMessage,
   collectionLinkFromBrowse,
+  collectionNeedsAdminAccess,
   parseCollectionIdParam,
   parseCollectionItemParam,
   parseCollectionSlotParam,
@@ -296,6 +297,13 @@ export default function App() {
     imageId: number
     navigate?: boolean
     viewport?: ViewportState
+    /**
+     * The already-loaded marker record (#1985): an admin's view-all session
+     * can open a Marker the viewer's unflagged fetch could never resolve —
+     * carrying the record keeps that context in-memory only, so nothing in
+     * the viewer's own fetches needs elevating.
+     */
+    marker?: ApiMarker
   } | null>(() => {
     const parsed = parseShareableUrlParams()
     return parsed.markerId != null && parsed.imageId != null
@@ -635,6 +643,7 @@ export default function App() {
     typeSeedNonce: collectionTypeSeedNonce,
     refreshToken: collectionsRefreshToken,
     backgroundRefresh: page === 'collections' && selectedCollectionId == null,
+    accessLevelsEnabled: features?.accessLevels === true,
     listMode: collectionsListView === 'graph' ? 'full' : 'paged',
   })
 
@@ -674,7 +683,14 @@ export default function App() {
       data: { category_id?: number | null; hidden?: boolean },
       rows: CollectionSummary[],
     ) => {
-      await bulkUpdateCollections({ collection_ids: ids, ...data })
+      // Elevated rows in the selection keep the opt-in (#1985): toggle for
+      // the request, or any selected row is Private-and-not-owned.
+      const adminAccess =
+        collectionsData.filters.adminAccess ||
+        (features?.accessLevels === true &&
+          currentUser?.role === 'admin' &&
+          rows.some((row) => collectionNeedsAdminAccess(row, currentUser)))
+      await bulkUpdateCollections({ collection_ids: ids, ...data }, adminAccess)
       if (data.category_id !== undefined) {
         const selected = new Set(ids)
         const affected = new Set<number | null>()
@@ -692,11 +708,17 @@ export default function App() {
       refreshCategories()
       reloadMyCollectionsShelf()
     },
-    [collectionsData, refreshCategories, reloadMyCollectionsShelf],
+    [
+      collectionsData,
+      refreshCategories,
+      reloadMyCollectionsShelf,
+      currentUser,
+      features?.accessLevels,
+    ],
   )
   const handleBulkDeleteCollections = useCallback(
     async (ids: number[]) => {
-      await bulkDeleteCollections({ collection_ids: ids })
+      await bulkDeleteCollections({ collection_ids: ids }, collectionsData.filters.adminAccess)
       await collectionsData.reload()
       refreshCategories()
       reloadMyCollectionsShelf()
@@ -2211,24 +2233,76 @@ export default function App() {
   const handleBrowseCollectionSave = useCallback(
     async (values: CollectionFormValues, version: number | null, baseline: Collection | null) => {
       if (collEditing && version != null) {
+        // Staging Private + unfiling in one save must unfile BEFORE the
+        // visibility PATCH — the API rejects `private` on a filed collection
+        // (422 private_collection_filed); the PATCH chains the moved
+        // record's fresh version (#1982).
+        let record: Collection = baseline ?? collEditing
+        let patchVersion = version
+        let patchBaseline: Collection | null = baseline
+        let pendingMove: number | null | undefined =
+          canEditContent && values.categoryId !== (baseline?.categoryId ?? null)
+            ? values.categoryId
+            : undefined
+        if (pendingMove === null && values.visibility === 'private') {
+          // Shield the ungated window: a category gate only ever withholds a
+          // collection from students, and `hidden` withholds it from the same
+          // population, so hide BEFORE unfile — no intermediate state is
+          // Public, unfiled and ungated. The visibility PATCH clears the flag
+          // again; a failed save leaves the collection hidden rather than
+          // exposed (#1982 review). The shield carries ONLY `hidden`:
+          // building it from `record` keeps pending edits out of a PATCH
+          // non-owner staff can still read, and keeps the emptied Private
+          // scope lists from tripping the Restricted 422 (#1982 review
+          // round 2).
+          const shielded: CollectionFormValues = {
+            name: record.name,
+            description: record.description,
+            type: record.type,
+            visibility: record.visibility,
+            programIds: record.programIds,
+            groupIds: record.groupIds,
+            categoryId: record.categoryId,
+            hidden: true,
+          }
+          if (
+            Object.keys(toCollectionPatch(shielded, patchBaseline, patchVersion)).some(
+              (k) => k !== 'version',
+            )
+          ) {
+            record = await updateCollection(collEditing.id, shielded, patchVersion, patchBaseline)
+            patchVersion = record.version
+            patchBaseline = record
+          }
+          // The move snackbar's category-only Undo cannot refile a Private
+          // collection (the move endpoint 422s), so it is suppressed here.
+          const moved = await moveCollectionTo?.(record, null, { snackbar: false })
+          if (moved instanceof Error) throw moved
+          if (moved) {
+            record = moved
+            patchVersion = moved.version
+            patchBaseline = moved
+          }
+          pendingMove = undefined
+        }
         // PATCH only real field diffs — a version-only body is a content
         // write the backend 403s for filing-only curators (CollectionsPage's
         // convention). A hidden-only diff still PATCHes.
-        const updated = Object.keys(toCollectionPatch(values, baseline, version)).some(
+        const updated = Object.keys(toCollectionPatch(values, patchBaseline, patchVersion)).some(
           (k) => k !== 'version',
         )
-          ? await updateCollection(collEditing.id, values, version, baseline)
+          ? await updateCollection(collEditing.id, values, patchVersion, patchBaseline)
           : // Filing-only save: the dialog's baseline may have been reloaded
             // past collEditing after a conflict — post the move against the
             // freshest record we have or the move 409s again.
-            (baseline ?? collEditing)
+            record
         setCollEditing(updated)
         // Category filing is a move, not a PATCH (#1566) — apply it after
         // the metadata save so the move posts the just-refreshed version.
         // `canEditContent`-gated like CollectionsPage: a student's filing
         // pick is inert (filing is curatorial, not owner-scoped).
-        if (canEditContent && values.categoryId !== (baseline?.categoryId ?? null)) {
-          const moved = await moveCollectionTo?.(updated, values.categoryId)
+        if (pendingMove !== undefined) {
+          const moved = await moveCollectionTo?.(updated, pendingMove)
           if (moved instanceof Error) throw moved
           void loadCollectionDetail(collEditing.id).catch(() => {})
         }
@@ -2553,7 +2627,7 @@ export default function App() {
             setPath([])
             setSelectedCollectionId(null)
             setCollectionFromBrowse(false)
-            setMarkerFocus({ id: item.id, imageId: item.image_id, navigate: true })
+            setMarkerFocus({ id: item.id, imageId: item.image_id, navigate: true, marker: item })
             setPage('browse')
             pushNavState('browse', [], item.image_id, markerViewParams(item))
           })
@@ -2720,6 +2794,7 @@ export default function App() {
               currentUser={currentUser}
               programs={programs}
               groups={groups}
+              accessLevelsEnabled={features?.accessLevels === true}
               boardId={boardLocation.boardId}
               onOpenMarker={handleOpenBoardMarker}
               collectionsEnabled={collectionsEnabled}
@@ -2765,6 +2840,7 @@ export default function App() {
           ) : page === 'collections' && !collectionsEnabled ? null : page === 'collections' ? (
             <CollectionsPage
               markersEnabled={features?.markers === true}
+              accessLevelsEnabled={features?.accessLevels === true}
               currentUser={currentUser}
               programs={programs}
               groups={groups}
@@ -2878,7 +2954,8 @@ export default function App() {
                     tileSources: img.tile_sources,
                     categoryId: img.category_id,
                     copyright: img.copyright,
-                    note: img.note,
+                    description: img.description,
+                    instructorNote: img.instructor_note,
                     active: img.active,
                     sortOrder: img.sort_order,
                     version: img.version,
@@ -3264,9 +3341,10 @@ export default function App() {
                       )}
                       <ViewportDialog
                         open={viewerDialog === 'note'}
-                        title="Notes"
+                        title="Description"
                         onClose={() => setViewerDialog(null)}
                       >
+                        {/* Over the shared viewport, so never the instructor note. */}
                         <Box
                           sx={{
                             typography: 'body2',
@@ -3274,7 +3352,7 @@ export default function App() {
                             overflowWrap: 'anywhere',
                           }}
                         >
-                          {selectedImage.note}
+                          {selectedImage.description}
                         </Box>
                       </ViewportDialog>
                       <ViewportDialog
@@ -3311,7 +3389,7 @@ export default function App() {
                 imageId={selectedImage.id}
                 name={selectedImage.name}
                 active={selectedImage.active}
-                note={selectedImage.note}
+                description={selectedImage.description}
                 collections={selectedImageCollections}
                 onOpenCollection={handleOpenCollection}
                 hrefForCollection={(id) => `${window.location.pathname}?collection=${id}`}
@@ -3637,6 +3715,7 @@ export default function App() {
                 }
                 tileOrdering={browseTileOrderingProp}
                 onDragActiveChange={handleBrowseDragActiveChange}
+                currentUser={currentUser}
               />
 
               {categoriesLoading ? (
@@ -3714,6 +3793,7 @@ export default function App() {
         onClose={() => setCollEditorOpen(false)}
         collection={collEditing}
         defaultCategoryId={collEditing == null ? collCreateCategoryId : null}
+        accessLevelsEnabled={features?.accessLevels === true}
         programs={programs}
         groups={groups}
         onSave={handleBrowseCollectionSave}
@@ -3917,12 +3997,13 @@ export default function App() {
       <AddCategoryDialog
         open={addCatOpen}
         onClose={() => setAddCatOpen(false)}
-        onAdd={async (label, programIds, groupIds) => {
+        onAdd={async (label, programIds, groupIds, status) => {
           await addCategoryInline(
             label,
             path.length > 0 ? path[path.length - 1].id : null,
             programIds,
             groupIds,
+            status,
           )
         }}
         parentLabel={path.length > 0 ? path[path.length - 1].label : undefined}
@@ -3966,7 +4047,6 @@ export default function App() {
         inheritedGroupIds={editCategoryContext.inheritedGroupIds}
         categoryStatus={editNameCategory?.status}
         ancestorHidden={isCategoryHiddenInTree(categories, editNameCategory?.parentId)}
-        categoryId={editNameCategory?.id}
         childCategories={editCategoryContext.freshChildren}
       />
 
@@ -4023,6 +4103,7 @@ export default function App() {
           programs={programs}
           groups={groups}
           categories={categories}
+          accessLevelsEnabled={features?.accessLevels === true}
           onAddCategory={addCategoryInline}
           onEditCategory={editCategoryInline}
           onToggleVisibility={toggleCategoryVisibility}
@@ -4038,6 +4119,7 @@ export default function App() {
           collection={null}
           defaultType="sequence"
           typesAtLimit={myCollectionsTypesAtLimit}
+          accessLevelsEnabled={features?.accessLevels === true}
           programs={programs}
           groups={groups}
           categories={categories}

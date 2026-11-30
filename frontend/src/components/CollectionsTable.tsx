@@ -35,7 +35,8 @@ import { collectionSortDefaultDirection, type CollectionSortKey } from '../useCo
 import { ROWS_PER_PAGE_OPTIONS } from '../useRowsPerPagePreference'
 import type { Category, CollectionSummary, Group, Program, User } from '../types'
 import CategoryBreadcrumb, { type CategoryPathSegment } from './CategoryBreadcrumb'
-import { CollectionTypeChip, CollectionVisibilityChip } from './CollectionCard'
+import { CollectionTypeChip } from './CollectionCard'
+import AccessCue from './AccessCue'
 import type { ColumnVisibilityOption } from './ColumnVisibilityDialog'
 import { filterSurfaceBg } from './FilterPopoverButton'
 import RenewingThumbnail from './RenewingThumbnail'
@@ -445,15 +446,26 @@ export default function CollectionsTable({
       ),
       scope: (
         <TableCell {...dimAttr}>
-          {/* Scope pill only — program/group chips live in their own
-              columns, so even a scoped restricted collection keeps its
-              label. The student-curated badge trails the pill, matching
-              the tile's scope cluster. */}
+          {/* Compact access cue only (#1979) — program/group chips live in
+              their own columns, so a scoped restricted row keeps the
+              fallback cue; public rows render nothing. The student-curated
+              badge trails the cue, matching the tile's scope cluster. */}
           <Box
             component="span"
             sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, ...greySx }}
           >
-            <CollectionVisibilityChip visibility={c.visibility} hasScopeChips={false} />
+            <AccessCue
+              variant="icon"
+              visibility={c.visibility}
+              hidden={c.hidden}
+              accessLevel={c.accessLevel}
+              hasScopeChips={false}
+              viewer={currentUser}
+              owned={
+                currentUser != null &&
+                c.owners.some((o) => o.kind === 'user' && o.userId === currentUser.id)
+              }
+            />
             {c.studentCurated && (
               <Box
                 component="span"

@@ -23,9 +23,37 @@ import { ApiError } from '../../src/api'
 // Helpers
 // ---------------------------------------------------------------------------
 
+// The "Visible to" ladder gates Restricted and Hidden behind curator roles
+// (#1982), and category creation is curator-only upstream — run every render
+// as an admin unless a test supplies its own auth.
+const adminAuth = {
+  currentUser: {
+    id: 1,
+    name: 'Admin',
+    email: 'admin@example.com',
+    role: 'admin',
+    program_ids: [],
+    program_names: [],
+    group_ids: [],
+    group_names: [],
+  },
+  users: [],
+  loading: false,
+  login: vi.fn(),
+  logout: vi.fn(),
+  addUser: vi.fn(),
+  deleteUser: vi.fn(),
+  refreshUsers: vi.fn(),
+  canManageUsers: true,
+  canEditContent: true,
+  canViewPeople: true,
+  oidcError: null,
+  clearOidcError: vi.fn(),
+} as unknown as AuthContextValue
+
 function renderDialog(
   props: Partial<Parameters<typeof AddCategoryDialog>[0]> = {},
-  authValue: AuthContextValue | null = null,
+  authValue: AuthContextValue | null = adminAuth,
 ) {
   const onClose = props.onClose ?? vi.fn()
   const onAdd = props.onAdd ?? vi.fn()
@@ -113,7 +141,7 @@ describe('AddCategoryDialog', () => {
     await user.type(getCategoryInput(), '  Histology  ')
     await user.click(getCreateButton())
 
-    expect(onAdd).toHaveBeenCalledWith('Histology', [], [])
+    expect(onAdd).toHaveBeenCalledWith('Histology', [], [], undefined)
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -165,7 +193,7 @@ describe('AddCategoryDialog', () => {
     await user.type(getCategoryInput(), 'Pathology')
     await user.keyboard('{Enter}')
 
-    expect(onAdd).toHaveBeenCalledWith('Pathology', [], [])
+    expect(onAdd).toHaveBeenCalledWith('Pathology', [], [], undefined)
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -196,7 +224,7 @@ describe('AddCategoryDialog', () => {
     await user.type(input, 'Test')
     await user.keyboard('{Enter}')
 
-    expect(onAdd).toHaveBeenCalledWith('Test', [], [])
+    expect(onAdd).toHaveBeenCalledWith('Test', [], [], undefined)
     // The outer div should NOT receive the Enter keydown thanks to stopPropagation
     const enterEvents = outerKeyDown.mock.calls.filter(
       (call: [KeyboardEvent]) => call[0].key === 'Enter',
@@ -206,9 +234,9 @@ describe('AddCategoryDialog', () => {
     container.remove()
   })
 
-  // --- Pre-populate parent program restrictions ---
+  // --- Pre-populate parent program restrictions (#1982 "Visible to" ladder) ---
 
-  it('defaults to "Specific programs" with inherited programs pre-selected', async () => {
+  it('defaults to Restricted with inherited programs pre-selected', async () => {
     const programs = [
       { id: 1, name: 'Nursing', oidc_group: null, created_at: '', updated_at: '' },
       { id: 2, name: 'Dental', oidc_group: null, created_at: '', updated_at: '' },
@@ -216,7 +244,7 @@ describe('AddCategoryDialog', () => {
     ]
     renderDialog({ programs, inheritedProgramIds: [1, 3] })
 
-    expect(screen.getByLabelText('Specific programs')).toBeChecked()
+    expect(screen.getByRole('radio', { name: /restricted/i })).toBeChecked()
     // Inherited programs should be pre-selected (filled chips)
     const nursingChip = screen.getByText('Nursing')
     const radiologyChip = screen.getByText('Radiology')
@@ -235,14 +263,14 @@ describe('AddCategoryDialog', () => {
     await user.type(getCategoryInput(), 'Subcategory')
     await user.click(getCreateButton())
 
-    expect(onAdd).toHaveBeenCalledWith('Subcategory', expect.arrayContaining([1, 2]), [])
+    expect(onAdd).toHaveBeenCalledWith('Subcategory', expect.arrayContaining([1, 2]), [], undefined)
   })
 
-  it('defaults to "All students" when no inherited programs', () => {
+  it('defaults to Public when no inherited programs', () => {
     const programs = [{ id: 1, name: 'Nursing', oidc_group: null, created_at: '', updated_at: '' }]
     renderDialog({ programs, inheritedProgramIds: [] })
 
-    expect(screen.getByLabelText('All students')).toBeChecked()
+    expect(screen.getByRole('radio', { name: /public/i })).toBeChecked()
   })
 
   it('disables non-member program chips and shows the membership caption', async () => {
@@ -277,7 +305,7 @@ describe('AddCategoryDialog', () => {
     } as unknown as AuthContextValue
 
     renderDialog({ programs }, authValue)
-    await user.click(screen.getByLabelText('Specific programs'))
+    await user.click(screen.getByRole('radio', { name: /restricted/i }))
 
     expect(screen.getByText('Nursing').closest('[data-testid="program-chip"]')).not.toHaveClass(
       'Mui-disabled',
@@ -288,17 +316,22 @@ describe('AddCategoryDialog', () => {
     expect(screen.getByText('You can only restrict to programs you belong to.')).toBeInTheDocument()
   })
 
-  // --- Group restriction section ---
+  // --- Group picks under Restricted ---
 
-  it('does not render the group section when no groups are provided', () => {
+  it('does not render the group picks when no groups are provided', async () => {
+    const user = userEvent.setup()
     renderDialog()
-    expect(screen.queryByText('Group restriction')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /restricted/i }))
+    expect(screen.queryByText('Groups')).not.toBeInTheDocument()
   })
 
-  it('renders the group section and defaults to "All groups"', () => {
+  it('renders group chips under Restricted with none pre-selected', async () => {
+    const user = userEvent.setup()
     renderDialog({ groups: GROUPS })
-    expect(screen.getByText('Group restriction')).toBeInTheDocument()
-    expect(screen.getByLabelText('All groups')).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: /restricted/i }))
+    expect(screen.getByText('Groups')).toBeInTheDocument()
+    expect(screen.getByText('Cohort A')).toBeInTheDocument()
+    expect(screen.getByText('Cohort B')).toBeInTheDocument()
   })
 
   it('passes selected groupIds to onAdd', async () => {
@@ -306,22 +339,22 @@ describe('AddCategoryDialog', () => {
     const { onAdd } = renderDialog({ groups: GROUPS })
 
     await user.type(getCategoryInput(), 'Restricted')
-    await user.click(screen.getByLabelText('Specific groups'))
+    await user.click(screen.getByRole('radio', { name: /restricted/i }))
     await user.click(screen.getByText('Cohort A'))
     await user.click(getCreateButton())
 
-    expect(onAdd).toHaveBeenCalledWith('Restricted', [], [10])
+    expect(onAdd).toHaveBeenCalledWith('Restricted', [], [10], undefined)
   })
 
   it('pre-selects inherited groups and submits them', async () => {
     const user = userEvent.setup()
     const { onAdd } = renderDialog({ groups: GROUPS, inheritedGroupIds: [11] })
 
-    expect(screen.getByLabelText('Specific groups')).toBeChecked()
+    expect(screen.getByRole('radio', { name: /restricted/i })).toBeChecked()
     await user.type(getCategoryInput(), 'Child')
     await user.click(getCreateButton())
 
-    expect(onAdd).toHaveBeenCalledWith('Child', [], expect.arrayContaining([11]))
+    expect(onAdd).toHaveBeenCalledWith('Child', [], expect.arrayContaining([11]), undefined)
   })
 
   it('shows the symmetric intersection warning when both program and group restricted', async () => {
@@ -331,12 +364,37 @@ describe('AddCategoryDialog', () => {
 
     expect(screen.queryByText(/restricted by both program and group/i)).not.toBeInTheDocument()
 
-    await user.click(screen.getByLabelText('Specific programs'))
+    await user.click(screen.getByRole('radio', { name: /restricted/i }))
     await user.click(screen.getByText('Nursing'))
-    await user.click(screen.getByLabelText('Specific groups'))
     await user.click(screen.getByText('Cohort A'))
 
     expect(screen.getByText(/restricted by both program and group/i)).toBeInTheDocument()
+  })
+
+  // --- Hidden level (#1982) ---
+
+  it('submits status "hidden" when the Hidden level is chosen', async () => {
+    const user = userEvent.setup()
+    const { onAdd } = renderDialog()
+
+    await user.type(getCategoryInput(), 'Staff Only')
+    await user.click(screen.getByRole('radio', { name: /hidden/i }))
+    await user.click(getCreateButton())
+
+    expect(onAdd).toHaveBeenCalledWith('Staff Only', [], [], 'hidden')
+  })
+
+  it('keeps the restricted picks greyed under Hidden and submits them', async () => {
+    const user = userEvent.setup()
+    const programs = [{ id: 1, name: 'Nursing', oidc_group: null, created_at: '', updated_at: '' }]
+    const { onAdd } = renderDialog({ programs, inheritedProgramIds: [1] })
+
+    expect(screen.getByRole('radio', { name: /restricted/i })).toBeChecked()
+    await user.type(getCategoryInput(), 'Hidden Child')
+    await user.click(screen.getByRole('radio', { name: /hidden/i }))
+    await user.click(getCreateButton())
+
+    expect(onAdd).toHaveBeenCalledWith('Hidden Child', [1], [], 'hidden')
   })
 
   // --- Cancel ---

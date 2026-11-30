@@ -20,6 +20,50 @@ specified in detail.
   [`groups.md`](groups.md) and [`OIDC_SETUP.md`](OIDC_SETUP.md).
 - Instructor-set collection visibility overrides student scope.
   See [`collections.md`](collections.md).
+- The staff-only instructor note never shows on or under the image viewport
+  (the caption row and its **…more** dialog): instructors share the viewer on
+  a projector in class. It shows only in the image details, in its own section
+  below the metadata. See
+  [`image-metadata-and-versioning.md`](image-metadata-and-versioning.md).
+- Collections and Boards share one access-level vocabulary — Private,
+  Hidden, Restricted, Public — stored as `visibility` + `hidden` and
+  derived into `access_level`. The rulings behind the write rules (epic
+  #1975 / #1981):
+  - **Levels by role:** Hidden and Restricted are curator-only; Private
+    and Public are open to every role. A curator may set a _collection_ to
+    Private only with `ACCESS_LEVELS_ENABLED` (Boards accept `private`
+    from every role), and a curator-created collection defaults to Hidden,
+    not Private. In the edit dialog the flag-gated Private option is
+    disabled for curators while the flag is off, and a curator's create
+    defaults to Public — Private on create clears the category pick so the
+    new collection stays unfiled.
+  - **A curator's hide overrides an owner on Boards too:** hide authority
+    (`can_hide_collection`/`can_hide_board`) is any admin or instructor —
+    never ownership-bound — and while an item is `hidden`, callers without
+    it get 403 on scope fields (content edits stay open).
+  - **Private is never in Browse:** a Private collection never has a
+    `category_id` (curator-created Private collections are exempt from
+    the curators-must-file rule and stay unfiled), and every path that
+    would file one — create, PATCH, move, bulk — is 422
+    `private_collection_filed`.
+  - **Restricted needs a target:** at least one program or group at all
+    times; deleting a program/group demotes emptied Restricted items to
+    Hidden instead of silently opening them to every student.
+  - **List filters read stored fields** (`visibility`, `hidden`), never
+    the derived level; `sort=visibility` orders by the derived level.
+  - **Private means user owners only (epic decision 2, #1983):** with
+    `ACCESS_LEVELS_ENABLED` a Private collection or Board is visible only
+    to its user-owner rows — program ownership never grants Private
+    access, and non-owners of every role get 404, never 403. Admins get a
+    deliberate per-session view-all opt-in (`?admin_access=true`, #1985):
+    every read/write surface accepts the flag, pickers never offer
+    elevated rows as destinations, and a Marker reachable only through
+    another owner's private Board stays invisible without it. Marker
+    `board_ids` discloses caller-visible Boards
+    only, the student drawer omits `public`-source rows, and assignment
+    PATCHes retain — never drop — links to Boards the caller cannot see.
+    See [`access-levels.md`](access-levels.md) and
+    [`markers-and-boards.md`](markers-and-boards.md).
 
 ## Collections
 

@@ -21,6 +21,7 @@ import PasswordSetupScreen from './components/PasswordSetupScreen'
 import { ForcedPasswordChangeScreen } from './components/ChangePasswordDialog'
 import { emitEventNow } from './observability'
 import { tileOrderingCoordinator } from './tileOrdering'
+import { clearViewAllSession } from './viewAllSession'
 
 /**
  * Clear HRIV-scoped storage AND in-memory per-user state (the tile-ordering
@@ -30,6 +31,7 @@ import { tileOrderingCoordinator } from './tileOrdering'
 function clearUserStorage(): void {
   apiClearUserStorage()
   tileOrderingCoordinator.reset()
+  clearViewAllSession()
 }
 
 function persistCachedUser(user: User): void {
