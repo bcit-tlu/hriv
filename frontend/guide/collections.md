@@ -83,6 +83,10 @@ visible but can't be changed here.
 - Thumbnails above the viewer are image-only, without captions. Screen readers
   identify each thumbnail by its saved-view label or image name; the active
   view's caption remains below the main viewer.
+- When there are more thumbnails than fit, round **‹ ›** arrows appear at the
+  strip's left and right edges; click one to scroll the strip. Each arrow shows
+  only while there are more thumbnails that way. You can also scroll or swipe
+  the strip sideways.
 - If you can edit the collection, a **Manage Images** button in the
   top-right header opens the **Manage Collection Images** dialog — a
   miniature

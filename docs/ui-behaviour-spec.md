@@ -806,6 +806,11 @@ always read-only (`canEditContent={false}`).
   visible per-thumbnail captions. Each button retains its `Go to {slot label or
 image name}` accessible name, including for multiple saved views of one image;
   the caption below the main viewport is unchanged.
+- **Given** the filmstrip overflows its width, **Then** a round **Scroll
+  thumbnails right** arrow overlays its right edge (and **Scroll thumbnails
+  left** on the left once scrolled); each arrow shows only while thumbnails
+  lie off-screen that way, a click smooth-scrolls 80% of the strip, and both
+  stay out of the tab order (#1995). When every thumbnail fits, no arrows show.
 - **Given** `?collection={id}&item={image_id}`, **Then** the viewer opens on
   that image; a non-member `item` id falls back to the first image and
   `?item=` without `?collection=` is ignored.

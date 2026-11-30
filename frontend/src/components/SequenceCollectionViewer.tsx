@@ -124,6 +124,20 @@ const navEdgeButton = {
   },
 } as const
 
+const stripArrow = {
+  position: 'absolute',
+  // Centred on the 72px thumbnails, not the strip, so a visible scrollbar
+  // below them doesn't shift the arrows.
+  top: 36,
+  transform: 'translateY(-50%)',
+  zIndex: 1,
+  bgcolor: 'background.paper',
+  border: 1,
+  borderColor: 'divider',
+  boxShadow: 2,
+  '&:hover': { bgcolor: 'background.paper', boxShadow: 4 },
+} as const
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return Boolean(
@@ -203,6 +217,27 @@ export default function SequenceCollectionViewer({
     },
     [],
   )
+  // Filmstrip edge arrows hint that the strip scrolls sideways where the OS
+  // hides scrollbars (macOS, iOS); each shows only while more thumbnails lie
+  // that way.
+  const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null)
+  const [stripMore, setStripMore] = useState({ left: false, right: false })
+  const measureStrip = useCallback(() => {
+    if (!stripEl) return
+    const left = stripEl.scrollLeft > 1
+    const right = stripEl.scrollLeft + stripEl.clientWidth < stripEl.scrollWidth - 1
+    setStripMore((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
+  }, [stripEl])
+  // A new observer reports once on observe, so this measures on mount and
+  // whenever the member count changes, as well as on strip resizes.
+  useEffect(() => {
+    if (!stripEl || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measureStrip)
+    ro.observe(stripEl)
+    return () => ro.disconnect()
+  }, [stripEl, measureStrip, images.length])
+  const scrollStrip = (direction: -1 | 1) =>
+    stripEl?.scrollBy({ left: direction * stripEl.clientWidth * 0.8, behavior: 'smooth' })
   // OSD full-page mode reparents the viewer out of the frame (#1841), leaving
   // the edge nav and the frame's pointer handlers behind. Track it so the nav
   // can be portaled into the viewer while full-page, and reveal it on pointer
@@ -567,60 +602,89 @@ export default function SequenceCollectionViewer({
       {/* The filmstrip sits above the viewer (#1564). Member management —
           reorder/add/remove — lives in the Manage dialog (#1566), so the
           strip is pure navigation. */}
-      <Box
-        data-testid="sequence-thumbnail-strip"
-        sx={{
-          display: 'flex',
-          gap: 1,
-          mt: 1,
-          pb: 1,
-          flexShrink: 0,
-          overflowX: 'auto',
-          filter: hidden ? 'grayscale(100%)' : 'none',
-        }}
-      >
-        {images.map((img) => {
-          const isCurrent = memberKey(img) === memberKey(current)
-          const isFailed = failedIds.has(memberKey(img))
-          return (
-            <Box
-              key={memberKey(img)}
-              component="button"
-              type="button"
-              onClick={() => selectMember(img)}
-              disabled={isFailed}
-              aria-label={`Go to ${markersEnabled ? img.slot?.label || img.name : img.name}`}
-              aria-current={isCurrent ? 'true' : undefined}
-              sx={{
-                ...stripThumbRing(isCurrent),
-                flex: '0 0 auto',
-                p: 0,
-                border: 'none',
-                bgcolor: 'transparent',
-                opacity: isFailed ? 0.35 : 1,
-                cursor: isFailed ? 'default' : 'pointer',
-                borderRadius: 1,
-                lineHeight: 0,
-              }}
-            >
-              <RenewingThumbnail
-                image={{
-                  ...img,
-                  thumb: markersEnabled ? img.slot?.thumb || img.thumb : img.thumb,
+      <Box sx={{ position: 'relative', mt: 1, flexShrink: 0 }}>
+        <Box
+          data-testid="sequence-thumbnail-strip"
+          ref={setStripEl}
+          onScroll={measureStrip}
+          sx={{
+            display: 'flex',
+            gap: 1,
+            pb: 1,
+            overflowX: 'auto',
+            // Where scrollbars always show (Windows), keep the bar slim so it
+            // adds little height under the thumbnails.
+            scrollbarWidth: 'thin',
+            filter: hidden ? 'grayscale(100%)' : 'none',
+          }}
+        >
+          {images.map((img) => {
+            const isCurrent = memberKey(img) === memberKey(current)
+            const isFailed = failedIds.has(memberKey(img))
+            return (
+              <Box
+                key={memberKey(img)}
+                component="button"
+                type="button"
+                onClick={() => selectMember(img)}
+                disabled={isFailed}
+                aria-label={`Go to ${markersEnabled ? img.slot?.label || img.name : img.name}`}
+                aria-current={isCurrent ? 'true' : undefined}
+                sx={{
+                  ...stripThumbRing(isCurrent),
+                  flex: '0 0 auto',
+                  p: 0,
+                  border: 'none',
+                  bgcolor: 'transparent',
+                  opacity: isFailed ? 0.35 : 1,
+                  cursor: isFailed ? 'default' : 'pointer',
+                  borderRadius: 1,
+                  lineHeight: 0,
                 }}
-                renewThumb={
-                  markersEnabled && img.slot?.thumb
-                    ? () => renewSlotThumbnail(collection.id, img, adminAccess)
-                    : undefined
-                }
-                alt={markersEnabled && img.slot?.label ? '' : img.name}
-                onImageRenewed={onImageRenewed}
-                draggable={false}
-                sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1 }}
-              />
-            </Box>
-          )
-        })}
+              >
+                <RenewingThumbnail
+                  image={{
+                    ...img,
+                    thumb: markersEnabled ? img.slot?.thumb || img.thumb : img.thumb,
+                  }}
+                  renewThumb={
+                    markersEnabled && img.slot?.thumb
+                      ? () => renewSlotThumbnail(collection.id, img, adminAccess)
+                      : undefined
+                  }
+                  alt={markersEnabled && img.slot?.label ? '' : img.name}
+                  onImageRenewed={onImageRenewed}
+                  draggable={false}
+                  sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1 }}
+                />
+              </Box>
+            )
+          })}
+        </Box>
+        {/* Pointer-only shortcuts: keyboard users Tab through the thumbnails,
+          which scrolls the strip to each one. */}
+        {stripMore.left && (
+          <IconButton
+            size="small"
+            tabIndex={-1}
+            aria-label="Scroll thumbnails left"
+            onClick={() => scrollStrip(-1)}
+            sx={{ ...stripArrow, left: 4 }}
+          >
+            <ChevronLeftIcon fontSize="small" />
+          </IconButton>
+        )}
+        {stripMore.right && (
+          <IconButton
+            size="small"
+            tabIndex={-1}
+            aria-label="Scroll thumbnails right"
+            onClick={() => scrollStrip(1)}
+            sx={{ ...stripArrow, right: 4 }}
+          >
+            <ChevronRightIcon fontSize="small" />
+          </IconButton>
+        )}
       </Box>
 
       <Paper

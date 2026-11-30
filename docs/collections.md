@@ -1636,6 +1636,14 @@ strip's `overflow-x` scroll port, which cropped the highlight before
 thumbnails' renewal callback flow through `onImageRenewed` →
 `useCollectionsData.renewCollectionImage`, which swaps the refreshed
 `ApiImage` into `detail` so short-lived tile/thumb tokens keep working.
+Because macOS/iOS hide scrollbars until you scroll, round **Scroll thumbnails
+left/right** `IconButton`s overlay the strip's edges (#1995) while thumbnails
+lie off-screen that way (measured from `scrollLeft`/`clientWidth`/`scrollWidth`
+on scroll and via `ResizeObserver`); each click smooth-scrolls 80% of the
+strip width. They are `tabIndex={-1}` pointer shortcuts — keyboard users Tab
+through the thumbnails, which scrolls the strip. The strip uses
+`scrollbar-width: thin` so always-visible scrollbars (Windows) add little
+height below the thumbnails and never cover them.
 
 **Fallback states.** A truly empty editable collection says "This collection
 has no images. Use 'Manage Images' to add some."; a read-only collection says

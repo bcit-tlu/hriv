@@ -646,6 +646,55 @@ describe('SequenceCollectionViewer', () => {
       filter: 'grayscale(1)',
     })
   })
+
+  describe('filmstrip edge arrows (#1995)', () => {
+    // jsdom has no layout, so give the strip its scroll geometry by hand.
+    const sizeStrip = (scrollLeft: number, clientWidth = 200, scrollWidth = 600) => {
+      const strip = screen.getByTestId('sequence-thumbnail-strip')
+      Object.defineProperties(strip, {
+        scrollLeft: { configurable: true, value: scrollLeft },
+        clientWidth: { configurable: true, value: clientWidth },
+        scrollWidth: { configurable: true, value: scrollWidth },
+      })
+      fireEvent.scroll(strip)
+      return strip
+    }
+    const left = () => screen.queryByRole('button', { name: 'Scroll thumbnails left' })
+    const right = () => screen.queryByRole('button', { name: 'Scroll thumbnails right' })
+
+    it('shows no arrows when every thumbnail fits', () => {
+      renderViewer()
+      sizeStrip(0, 600, 600)
+      expect(left()).toBeNull()
+      expect(right()).toBeNull()
+    })
+
+    it('shows only the arrow toward hidden thumbnails and scrolls by most of a strip', () => {
+      renderViewer()
+      const strip = sizeStrip(0)
+      expect(left()).toBeNull()
+      const scrollBy = vi.fn()
+      strip.scrollBy = scrollBy as typeof strip.scrollBy
+      fireEvent.click(right()!)
+      expect(scrollBy).toHaveBeenCalledWith({ left: 160, behavior: 'smooth' })
+
+      sizeStrip(200)
+      expect(left()).toBeInTheDocument()
+      expect(right()).toBeInTheDocument()
+
+      sizeStrip(400)
+      expect(right()).toBeNull()
+      fireEvent.click(left()!)
+      expect(scrollBy).toHaveBeenLastCalledWith({ left: -160, behavior: 'smooth' })
+    })
+
+    it('keeps the arrows out of the tab order', () => {
+      renderViewer()
+      sizeStrip(200)
+      expect(left()).toHaveAttribute('tabindex', '-1')
+      expect(right()).toHaveAttribute('tabindex', '-1')
+    })
+  })
 })
 
 describe('caption note', () => {
