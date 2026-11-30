@@ -174,8 +174,12 @@ For the #1985 UI check, sign in as admin with the flag on and enable
 **Include others' Private items** in Collections and Boards & Markers.
 Confirm others' Private collections, Boards and their Markers appear (clear
 other facets if needed), open an elevated item and check its info banner.
-Turn the toggle off: the list returns to normal but the opened item must
-remain readable/editable. Check the toggle is absent for other roles and with
+Check authorized edits while opted in, then close the collection detail or
+Board dialog to reach the filter bar. Turn the toggle off and check the list
+returns to normal; enable it again and reopen the item to recheck access.
+Per-row follow-ups after toggle-off need the #1985 automated targets in the
+test matrix: the UI filter is not reachable while detail is open.
+Check the toggle is absent for other roles and with
 the flag off, destination pickers do not gain elevated rows, and image-viewer
 Marker surfaces stay unelevated. Boards Browser Back restores the toggle;
 logout/account switching clears it. See the test matrix's #1985 entry.

@@ -593,9 +593,13 @@ API surface. In the SPA, admins with the flag on can use **Include others'
 Private items** in the Collections and Boards & Markers filter bars (#1985).
 Check default-off, other-role/flag-off absence, and an empty elevated result
 without errors. Open another owner's Private item: its info banner explains
-that only owners can see it. Switch the toggle off and verify that the open
-item still loads and authorized edits work, while the list loses elevated
-rows. Verify destination pickers and image-viewer Marker surfaces remain
+that only owners can see it, and check authorized edits while opted in.
+Close the collection detail or Board dialog first to reach the filter bar,
+then switch the toggle off and verify the list loses elevated rows. Enable
+it again and reopen the item to recheck the banner and authorized edits.
+Use the #1985 automated targets in the test matrix for per-row follow-up
+access after toggle-off; the UI cannot toggle the filter while detail is open.
+Verify destination pickers and image-viewer Marker surfaces remain
 unelevated, and logout/account switching clears the Boards toggle. Also
 exercise owner facets, graph reads, thumbnail renewal and writes on elevated
 items; failures/version conflicts must retain editable drafts.
