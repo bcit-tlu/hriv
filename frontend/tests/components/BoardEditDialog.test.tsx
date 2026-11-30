@@ -53,7 +53,7 @@ describe('BoardEditDialog', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Board' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Delete Board' }))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete Board' }))
-    await waitFor(() => expect(api.deleteBoard).toHaveBeenLastCalledWith(1, 8))
+    await waitFor(() => expect(api.deleteBoard).toHaveBeenLastCalledWith(1, 8, false))
   })
   it('retains the form when deletion fails without an OCC conflict', async () => {
     vi.mocked(api.deleteBoard).mockRejectedValueOnce(new api.ApiError(403, 'Deletion denied'))
@@ -136,11 +136,15 @@ describe('BoardEditDialog', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Save Board' }))
     await waitFor(() => expect(api.updateBoard).toHaveBeenCalled())
-    expect(api.updateBoard).toHaveBeenCalledWith(1, {
-      name: BOARDS_FIXTURES[0].name,
-      description: BOARDS_FIXTURES[0].description,
-      version: 5,
-    })
+    expect(api.updateBoard).toHaveBeenCalledWith(
+      1,
+      {
+        name: BOARDS_FIXTURES[0].name,
+        description: BOARDS_FIXTURES[0].description,
+        version: 5,
+      },
+      false,
+    )
   })
   it('blocks a stale write until explicitly reloaded', async () => {
     vi.mocked(api.updateBoard).mockRejectedValueOnce(new api.ApiError(409, 'stale'))
@@ -152,7 +156,11 @@ describe('BoardEditDialog', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save Board' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Save Board' }))
     await waitFor(() =>
-      expect(api.updateBoard).toHaveBeenLastCalledWith(1, expect.objectContaining({ version: 8 })),
+      expect(api.updateBoard).toHaveBeenLastCalledWith(
+        1,
+        expect.objectContaining({ version: 8 }),
+        false,
+      ),
     )
   })
   it('surfaces validation/network errors without closing', async () => {

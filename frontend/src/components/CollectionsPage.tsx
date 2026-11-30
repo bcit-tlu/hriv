@@ -38,6 +38,7 @@ import {
   COLLECTION_SCOPE_LABELS,
   COLLECTION_TYPE_LABELS,
   COLLECTIONS_AT_CAP_TOOLTIP,
+  collectionNeedsAdminAccess,
   collectionScopeKind,
   describeCollectionOwner,
   describeCollectionOwners,
@@ -402,6 +403,13 @@ function CollectionDetailHeader({
   const visibilityPillSuppressed = !accessCueRenders(cueProps)
   return (
     <>
+      {/* Admin view-all (#1985): an elevated row is Private to owners the
+          viewer isn't among — the banner marks why they can see it at all. */}
+      {collectionNeedsAdminAccess(collection, currentUser) && (
+        <Alert severity="info" sx={{ mb: 1 }}>
+          This collection is Private — only its owners can see it.
+        </Alert>
+      )}
       {/* Top container mirrors the image view header (#1564): breadcrumb +
           image count + restriction chips on the left, actions on the right.
           Segments navigate to the Browse scope; the trailing item carries
@@ -921,7 +929,9 @@ export default function CollectionsPage({
   const pruneMissingSelection = async (err: unknown): Promise<unknown> => {
     if (!(err instanceof ApiError) || err.status !== 404) return err
     const ids = [...selectedRowsMap.keys()]
-    const probes = await Promise.allSettled(ids.map((id) => fetchCollection(id)))
+    const probes = await Promise.allSettled(
+      ids.map((id) => fetchCollection(id, filters.adminAccess)),
+    )
     const missing = new Set<number>()
     probes.forEach((probe, i) => {
       if (
@@ -978,7 +988,7 @@ export default function CollectionsPage({
     fetchedGraph.current = mine
     let cancelled = false
     let settled = false
-    fetchCollectionsGraph(viewPrefs.order)
+    fetchCollectionsGraph(viewPrefs.order, undefined, filters.adminAccess)
       .then((payload) => {
         settled = true
         if (!cancelled) {
@@ -1000,11 +1010,19 @@ export default function CollectionsPage({
       // and leave the canvas empty forever.
       if (!settled && fetchedGraph.current === mine) fetchedGraph.current = null
     }
-  }, [listMode, viewPrefs.view, viewPrefs.order, collections, selectedCollectionId])
+  }, [
+    listMode,
+    viewPrefs.view,
+    viewPrefs.order,
+    collections,
+    selectedCollectionId,
+    filters.adminAccess,
+  ])
 
   const renewCoverThumb = useMemo(
-    () => (id: number) => fetchCollection(id).then((c) => ({ id: c.id, thumb: c.cover_thumb })),
-    [],
+    () => (id: number) =>
+      fetchCollection(id, filters.adminAccess).then((c) => ({ id: c.id, thumb: c.cover_thumb })),
+    [filters.adminAccess],
   )
 
   // List rows already carry the server-side filters (type / mine / owner) —
@@ -1341,6 +1359,7 @@ export default function CollectionsPage({
             onImageRenewed={(image) => onCollectionImageRenewed(detail.id, image)}
             onError={onViewerError}
             memberInfoNames={memberInfoNames}
+            adminAccess={filters.adminAccess || collectionNeedsAdminAccess(detail, currentUser)}
             hidden={detail.hidden || detailCategoryHidden}
             canEditContent={canAnnotateImages ?? false}
             canvasDraftRef={canvasDraftRef}
@@ -1786,6 +1805,18 @@ export default function CollectionsPage({
               />
             </Box>
           </FilterPopoverButton>
+          {accessLevelsEnabled === true && currentUser?.role === 'admin' && (
+            <Chip
+              size="small"
+              sx={{ px: 0.5 }}
+              label="Include others' Private items"
+              title="Admin view-all — collections owned privately by others become visible"
+              variant={filters.adminAccess ? 'filled' : 'outlined'}
+              color={filters.adminAccess ? 'primary' : 'default'}
+              aria-pressed={filters.adminAccess}
+              onClick={() => onFiltersChange({ ...filters, adminAccess: !filters.adminAccess })}
+            />
+          )}
         </FilterBar>
 
         {error ? (
@@ -2075,6 +2106,9 @@ export default function CollectionsPage({
         }
         onImageRenewed={(image) => detail && onCollectionImageRenewed(detail.id, image)}
         onError={onViewerError}
+        adminAccess={
+          detail != null && (filters.adminAccess || collectionNeedsAdminAccess(detail, currentUser))
+        }
       />
 
       {/* Graph View dialog (#1630) — local perspective graph; its stack is
@@ -2084,6 +2118,9 @@ export default function CollectionsPage({
         collectionId={detail?.id ?? 0}
         collectionName={detail?.name ?? ''}
         categoryPaths={categoryPaths}
+        adminAccess={
+          filters.adminAccess || (detail != null && collectionNeedsAdminAccess(detail, currentUser))
+        }
         onClose={() => setGraphDialogOpen(false)}
         onOpenImage={onOpenImageById ?? (() => undefined)}
         onOpenCategory={openCategoryById}

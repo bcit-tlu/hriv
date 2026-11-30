@@ -82,6 +82,7 @@ import {
   apiImageToItem,
   collectionFullMessage,
   collectionLinkFromBrowse,
+  collectionNeedsAdminAccess,
   parseCollectionIdParam,
   parseCollectionItemParam,
   parseCollectionSlotParam,
@@ -674,7 +675,12 @@ export default function App() {
       data: { category_id?: number | null; hidden?: boolean },
       rows: CollectionSummary[],
     ) => {
-      await bulkUpdateCollections({ collection_ids: ids, ...data })
+      // Elevated rows in the selection keep the opt-in (#1985): toggle for
+      // the request, or any selected row is Private-and-not-owned.
+      const adminAccess =
+        collectionsData.filters.adminAccess ||
+        rows.some((row) => collectionNeedsAdminAccess(row, currentUser))
+      await bulkUpdateCollections({ collection_ids: ids, ...data }, adminAccess)
       if (data.category_id !== undefined) {
         const selected = new Set(ids)
         const affected = new Set<number | null>()
@@ -692,11 +698,11 @@ export default function App() {
       refreshCategories()
       reloadMyCollectionsShelf()
     },
-    [collectionsData, refreshCategories, reloadMyCollectionsShelf],
+    [collectionsData, refreshCategories, reloadMyCollectionsShelf, currentUser],
   )
   const handleBulkDeleteCollections = useCallback(
     async (ids: number[]) => {
-      await bulkDeleteCollections({ collection_ids: ids })
+      await bulkDeleteCollections({ collection_ids: ids }, collectionsData.filters.adminAccess)
       await collectionsData.reload()
       refreshCategories()
       reloadMyCollectionsShelf()
