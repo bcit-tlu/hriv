@@ -46,6 +46,11 @@ to draw one; new outlines join the closest-sized group. **Reset** restores
 the original result, and **Done** locks the outlines for view-only
 inspection. Adjustments are never saved — recounting starts fresh.
 
+To work on one group, choose its chip under the image (for example
+**Group 2 · 14**). The other groups' outlines fade and can't be removed,
+and anything you add counts toward that group. Choose **All groups** to
+see everything again; new outlines then join the closest-sized group.
+
 ## Results are temporary
 
 Counts are **not saved**. They disappear when you clear the selection

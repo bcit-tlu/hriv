@@ -96,15 +96,19 @@ export interface CountReportDialogProps {
 function OutlineGroup({
   obj,
   combinedIndex,
-  interactive,
+  adjusting,
+  dimmed,
   onToggle,
 }: {
   obj: CountObject
   /** Position in objects ++ added — the toggle callback's identity. */
   combinedIndex: number
-  interactive: boolean
+  adjusting: boolean
+  /** Another group is in focus: drawn faint and not removable. */
+  dimmed: boolean
   onToggle: (index: number) => void
 }) {
+  const interactive = adjusting && !dimmed
   const removeCursor = useSvgCursor('M7 7l10 10M17 7L7 17', 'pointer')
   const pts = obj.polygon.map(([x, y]) => `${x},${y}`).join(' ')
   const groupName = countGroupLabel(obj.group)
@@ -115,6 +119,7 @@ function OutlineGroup({
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}
       aria-label={interactive ? label : undefined}
+      opacity={dimmed ? 0.25 : undefined}
       style={{ cursor: interactive ? removeCursor : undefined }}
       onClick={
         interactive
@@ -134,8 +139,11 @@ function OutlineGroup({
                 // The removed outline unmounts (#1977), so hand keyboard focus
                 // to a neighbouring outline — or the drawing area if none is left.
                 const outline = e.currentTarget
+                // Dimmed outlines aren't focusable, so skip them.
                 const isOutline = (el: Element | null): el is SVGGElement =>
-                  el instanceof SVGGElement && el.hasAttribute('data-count-object')
+                  el instanceof SVGGElement &&
+                  el.hasAttribute('data-count-object') &&
+                  el.getAttribute('tabindex') === '0'
                 const neighbour = [outline.nextElementSibling, outline.previousElementSibling].find(
                   isOutline,
                 )
@@ -163,13 +171,15 @@ function OutlineGroup({
       />
       {/* Hit area: paints nothing but catches clicks across the interior,
           so a press inside an outline toggles it instead of starting a
-          draw. `pointer-events: all` fires even with a transparent fill. */}
+          draw. `pointer-events: all` fires even with a transparent fill.
+          A dimmed outline still swallows the press, so clicking another
+          group's object can't count it twice. */}
       <polygon
         points={pts}
         fill={countGroupColor(obj.group)}
         fillOpacity={interactive ? 0.08 : 0}
         stroke="none"
-        pointerEvents={interactive ? 'all' : 'none'}
+        pointerEvents={adjusting ? 'all' : 'none'}
       />
     </g>
   )
@@ -181,6 +191,7 @@ function SelectionOutlines({
   added,
   removedSet,
   adjusting,
+  focusGroup,
   draft,
   onToggle,
   onPointerDown,
@@ -193,6 +204,8 @@ function SelectionOutlines({
   added: CountObject[]
   removedSet: ReadonlySet<number>
   adjusting: boolean
+  /** Group the user is looking at; other groups are dimmed. Null = all. */
+  focusGroup: number | null
   draft: { cx: number; cy: number; r: number } | null
   onToggle: (index: number) => void
   onPointerDown?: (e: ReactPointerEvent) => void
@@ -246,7 +259,8 @@ function SelectionOutlines({
               key={i}
               obj={obj}
               combinedIndex={i}
-              interactive={adjusting}
+              adjusting={adjusting}
+              dimmed={focusGroup != null && obj.group !== focusGroup}
               onToggle={onToggle}
             />
           ),
@@ -257,7 +271,8 @@ function SelectionOutlines({
               key={`a${j}`}
               obj={obj}
               combinedIndex={objects.length + j}
-              interactive={adjusting}
+              adjusting={adjusting}
+              dimmed={focusGroup != null && obj.group !== focusGroup}
               onToggle={onToggle}
             />
           ),
@@ -314,6 +329,16 @@ export default function CountReportDialog({
   const removedSet = new Set(removed ?? [])
   const addedList = added ?? []
   const hasAdjustments = removedSet.size > 0 || addedList.length > 0
+  // Group chips (#1996): show one group only, and in adjust mode add new
+  // outlines to it. Null = all groups, where added outlines join the
+  // closest-size group. Lives with the dialog, so closing resets it.
+  const [focusGroup, setFocusGroup] = useState<number | null>(null)
+  // Every group the result ever had, so a chip stays (at 0) after its last
+  // outline is removed and can still take new ones.
+  const chipGroups = [...new Set([...objects, ...addedList].map((o) => o.group))].sort(
+    (a, b) => a - b,
+  )
+  const groupCount = (group: number) => groups.find((g) => g.group === group)?.count ?? 0
 
   /** Client point -> viewBox (level-0) coordinates. */
   const toLevel0 = (e: ReactPointerEvent): [number, number] | null => {
@@ -326,7 +351,8 @@ export default function CountReportDialog({
   }
 
   const addOutline = (polygon: [number, number][]) => {
-    const group = nearestGroup(polygon, visibleObjects(objects, addedList, removedSet))
+    const group =
+      focusGroup ?? nearestGroup(polygon, visibleObjects(objects, addedList, removedSet))
     onAddObject?.({ group, centroid: polygonCentroid(polygon), polygon })
   }
 
@@ -368,7 +394,10 @@ export default function CountReportDialog({
       // A drag that returned to its start adds nothing.
       if (d.moved) return
       const fallback = Math.min(selection.width, selection.height) * 0.015
-      const radius = medianRadius(visibleObjects(objects, addedList, removedSet), fallback)
+      // Size a click like the focused group's objects when it has any left.
+      const visible = visibleObjects(objects, addedList, removedSet)
+      const focused = visible.filter((o) => o.group === focusGroup)
+      const radius = medianRadius(focused.length > 0 ? focused : visible, fallback)
       addOutline(circlePolygon(pt[0], pt[1], radius))
       return
     }
@@ -448,6 +477,7 @@ export default function CountReportDialog({
             added={addedList}
             removedSet={removedSet}
             adjusting={adjusting}
+            focusGroup={focusGroup}
             draft={draft}
             onToggle={(i) => onToggleObject?.(i)}
             svgRef={svgRef}
@@ -457,7 +487,13 @@ export default function CountReportDialog({
           />
           <Chip
             size="small"
-            label={total === 1 ? '1 object found' : `${total} objects found`}
+            label={
+              focusGroup != null
+                ? `${groupCount(focusGroup)} of ${total} · ${countGroupLabel(focusGroup)}`
+                : total === 1
+                  ? '1 object found'
+                  : `${total} objects found`
+            }
             sx={{
               position: 'absolute',
               top: 12,
@@ -472,10 +508,62 @@ export default function CountReportDialog({
           />
         </Paper>
 
+        {chipGroups.length > 1 ? (
+          <Box sx={{ mt: 2 }}>
+            <Typography
+              id="count-report-group-chips"
+              variant="body2"
+              color="text.secondary"
+              sx={{ mb: 0.75 }}
+            >
+              {adjusting ? 'Show and add to' : 'Show'}
+            </Typography>
+            <Stack
+              direction="row"
+              role="group"
+              aria-labelledby="count-report-group-chips"
+              sx={{ flexWrap: 'wrap', gap: 0.75 }}
+            >
+              {[null, ...chipGroups].map((group) => {
+                const selected = focusGroup === group
+                return (
+                  <Chip
+                    key={group ?? 'all'}
+                    aria-pressed={selected}
+                    label={
+                      group == null
+                        ? 'All groups'
+                        : `${countGroupLabel(group)} · ${groupCount(group)}`
+                    }
+                    icon={
+                      group == null ? undefined : (
+                        <Box
+                          component="span"
+                          aria-hidden
+                          sx={{
+                            width: 12,
+                            height: 12,
+                            borderRadius: '50%',
+                            bgcolor: countGroupColor(group),
+                          }}
+                        />
+                      )
+                    }
+                    color={selected ? 'primary' : 'default'}
+                    variant={selected ? 'filled' : 'outlined'}
+                    onClick={() => setFocusGroup(group)}
+                  />
+                )
+              })}
+            </Stack>
+          </Box>
+        ) : null}
+
         {adjusting ? (
           <Alert severity="info" icon={false} sx={{ mt: 2 }}>
-            Click an outline to remove it — Reset returns to the original count. Click a missed
-            object or drag around it to add an outline.
+            {focusGroup == null
+              ? 'Click an outline to remove it — Reset returns to the original count. Click a missed object or drag around it to add an outline; it joins the closest-size group.'
+              : `Showing ${countGroupLabel(focusGroup)} only. Click one of its outlines to remove it. Click a missed object or drag around it to add it to ${countGroupLabel(focusGroup)}.`}
           </Alert>
         ) : null}
 

@@ -51,6 +51,17 @@ re-enters):
 - Added outlines join the **nearest-size group** (closest mean polygon
   area), since groups are unnamed appearance clusters. **Reset** restores
   the original result.
+- **Group chips** (#1996) under the preview — **All groups**, then one per
+  group with its count — show one group at a time. The other groups'
+  outlines dim to 25% and swallow presses (no remove, no draw), so another
+  group's object can't be counted twice. In adjust mode the row reads
+  **Show and add to**: new outlines join the chosen group instead of the
+  nearest-size one, and a plain click sizes its circle from that group's
+  median. The image chip reads "n of N · Group k". A chip stays (at 0) after
+  its group's last outline is removed. The choice lives in the dialog, so
+  closing the report resets it to **All groups**; the viewer's outlines
+  (`CountOutlinesLayer`) are not filtered. Chips are omitted for a
+  single-group result.
 
 The chip, legend and the outlines on the viewer update live. Adjustments
 are React state only — nothing is written back to Redis or the database,

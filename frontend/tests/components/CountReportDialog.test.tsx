@@ -323,4 +323,88 @@ describe('CountReportDialog adjust mode (#1746)', () => {
     await user.click(screen.getByRole('button', { name: 'Reset' }))
     expect(props.onResetAdjustments).toHaveBeenCalled()
   })
+
+  describe('group chips (#1996)', () => {
+    const chip = (name: string | RegExp) => screen.getByRole('button', { name })
+    const removable = () =>
+      screen.queryAllByRole('button', { name: /outline — activate to remove/ })
+
+    it('lists All groups plus each group with its count, All groups pressed', () => {
+      renderDialog(adjustProps())
+      expect(screen.getByRole('group', { name: 'Show and add to' })).toBeInTheDocument()
+      expect(chip('All groups')).toHaveAttribute('aria-pressed', 'true')
+      expect(chip('Group 1 · 3')).toHaveAttribute('aria-pressed', 'false')
+      expect(chip('Group 2 · 1')).toBeInTheDocument()
+      expect(chip('Group 3 · 1')).toBeInTheDocument()
+    })
+
+    it('reads "Show" in the view-only report', async () => {
+      const user = userEvent.setup()
+      renderDialog(adjustProps())
+      await user.click(screen.getByRole('button', { name: 'Done' }))
+      expect(screen.getByRole('group', { name: 'Show' })).toBeInTheDocument()
+    })
+
+    it('is omitted when the result has a single group', () => {
+      renderDialog({ objects: [OBJECTS[0]], total: 1, groups: [{ group: 0, count: 1 }] })
+      expect(screen.queryByRole('button', { name: 'All groups' })).not.toBeInTheDocument()
+    })
+
+    it('focusing a group dims the others: only its outlines stay removable', async () => {
+      const user = userEvent.setup()
+      renderDialog(adjustProps())
+      await user.click(chip('Group 2 · 1'))
+      expect(chip('Group 2 · 1')).toHaveAttribute('aria-pressed', 'true')
+      expect(removable()).toHaveLength(1)
+      expect(document.querySelector('g[data-count-object="0"]')).toHaveAttribute('opacity', '0.25')
+      expect(document.querySelector('g[data-count-object="3"]')).not.toHaveAttribute('opacity')
+      expect(screen.getByText('1 of 5 · Group 2')).toBeInTheDocument()
+      expect(screen.getByText(/Showing Group 2 only/)).toBeInTheDocument()
+
+      await user.click(chip('All groups'))
+      expect(removable()).toHaveLength(5)
+    })
+
+    it('adds new outlines to the focused group, sized like its objects', async () => {
+      const user = userEvent.setup()
+      const props = renderDialog(adjustProps())
+      await user.click(chip('Group 3 · 1'))
+      const svg = stubSvgRect()
+      fireEvent.pointerDown(svg, { button: 0, clientX: 30, clientY: 20 })
+      fireEvent.pointerUp(svg, { button: 0, clientX: 30, clientY: 20 })
+      const obj = props.onAddObject.mock.calls[0][0]
+      // Group 2's (index) only object is the r=12 octagon, not the r=5 majority.
+      expect(obj.group).toBe(2)
+      const r = Math.hypot(obj.polygon[0][0] - 130, obj.polygon[0][1] - 70)
+      expect(r).toBeGreaterThan(10)
+      expect(r).toBeLessThan(12)
+    })
+
+    it('pressing a dimmed outline neither removes it nor draws a new one', async () => {
+      const user = userEvent.setup()
+      const props = renderDialog(adjustProps())
+      await user.click(chip('Group 2 · 1'))
+      stubSvgRect()
+      const dimmed = document.querySelector('g[data-count-object="0"]')!
+      fireEvent.pointerDown(dimmed, { button: 0, clientX: 20, clientY: 10 })
+      fireEvent.pointerUp(dimmed, { button: 0, clientX: 20, clientY: 10 })
+      fireEvent.click(dimmed)
+      expect(props.onAddObject).not.toHaveBeenCalled()
+      expect(props.onToggleObject).not.toHaveBeenCalled()
+    })
+
+    it('keeps a chip at 0 after its last outline is removed', () => {
+      renderDialog(
+        adjustProps({
+          removed: [4],
+          total: 4,
+          groups: [
+            { group: 0, count: 3 },
+            { group: 1, count: 1 },
+          ],
+        }),
+      )
+      expect(chip('Group 3 · 0')).toBeInTheDocument()
+    })
+  })
 })
