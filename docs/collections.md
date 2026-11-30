@@ -1118,7 +1118,7 @@ visible list also polls every 30 seconds; detail views do not.
 type (radio on create; read-only chip on edit — the API rejects type changes
 with 422), and the unified **Visible to** ladder — `AccessLevelField`
 (epic #1975 §10, #1982): one radio group offering **Private** (only
-you / only owners), **Hidden** (staff only, not students), **Restricted**
+you / only owners), **Hidden** (admins, staff, and instructors only, not students), **Restricted**
 (specific programs and groups) and **Public** (everyone). The level maps to
 stored fields on save: Hidden sets `hidden` over a non-private audience —
 a Private one flips to Public, since the flag never pairs with private —
@@ -1329,7 +1329,7 @@ a **Bulk Edit (N selected)** button appears once anything is selected and
 opens `BulkEditCollectionsDialog` (mirroring `BulkEditImagesModal`): a
 **Category** picker (files all selected into a category or the Browse
 root) and a show/hide `Switch` whose label follows the state —
-**Shown — visible to students** / **Hidden — staff only, not students**,
+**Shown — visible to students** / **Hidden — admins, staff, and instructors only, not students**,
 and **Hidden (hidden by category)** while the switch is locked (#1982) —
 both curator-gated on the
 frontend and enshrined server-side by the admin/instructor dependency on

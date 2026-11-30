@@ -471,7 +471,7 @@ returned by the API (UX only — the backend re-checks).
   appears in the list.
 - **Given** the create/edit dialog, **Then** access is one **Visible to**
   radio group — `AccessLevelField` (#1982, epic #1975 §10): **Private**
-  (only you / only owners), **Hidden** (staff only, not students),
+  (only you / only owners), **Hidden** (admins, staff, and instructors only, not students),
   **Restricted** (specific programs and groups) and **Public** (everyone).
   Hidden maps to `hidden=true` over a non-private audience on save; any
   other level clears `hidden`. The unified group replaces both the old
@@ -1139,7 +1139,7 @@ committed on Save) in the edit modals.
   pre-filed (`defaultCategoryId`).
 - **Add/EditCategoryDialog** (#1982) carry the same `AccessLevelField`
   "Visible to" ladder as the collection dialogs — minus **Private**, which
-  categories never offer: **Hidden — staff only, not students** maps to
+  categories never offer: **Hidden — admins, staff, and instructors only, not students** maps to
   `status='hidden'`, **Restricted — specific programs and groups** to the
   program/group picks, **Public — everyone** to neither. The ladder is
   curator-only (admin/instructor); Hidden rides `status` while the picks
