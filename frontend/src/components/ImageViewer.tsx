@@ -112,6 +112,8 @@ interface ImageViewerProps {
     imageId: number
     navigate?: boolean
     viewport?: ViewportState
+    /** Record supplied by a caller that already loaded it — skips the fetch. */
+    marker?: ApiMarker
   } | null
   /** Bumped when Marker/Board data mutates elsewhere (in-place Board dialog) — reloads markers. */
   markersReloadSignal?: number
@@ -324,14 +326,22 @@ export default function ImageViewer({
   const [externalFocusFor, setExternalFocusFor] = useState(markerFocus)
   if (markerFocus !== externalFocusFor) {
     setExternalFocusFor(markerFocus)
-    setExternalFocusMarker(null)
+    // A caller that already holds the record (e.g. an elevated board list)
+    // hands it through — the viewer's own fetches never need elevating.
+    const carried = markerFocus?.marker
+    setExternalFocusMarker(
+      carried != null && carried.image_id === markerFocus?.imageId ? carried : null,
+    )
   }
   useEffect(() => {
     // Wait until the drawer list has actually loaded for this image — items
-    // is empty while the fetch is in flight, which is not "absent".
+    // is empty while the fetch is in flight, which is not "absent". A carried
+    // record is already seeded into externalFocusMarker by the render-phase
+    // adjustment above, so there is nothing to fetch.
     if (
       !markerFocus ||
       !markers.loaded ||
+      markerFocus.marker != null ||
       markers.items.some((value) => value.id === markerFocus.id)
     )
       return
