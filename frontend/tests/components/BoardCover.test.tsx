@@ -48,6 +48,23 @@ describe('BoardCover', () => {
     )
   })
 
+  it('keeps the opt-in when renewing a fallback member thumbnail (#1985)', async () => {
+    vi.mocked(api.fetchMarkers).mockResolvedValue([
+      { ...MARKER_FIXTURE, id: 9, thumb: '/thumb/member-expired.jpg' },
+    ])
+    vi.mocked(api.fetchMarker).mockResolvedValue({
+      ...MARKER_FIXTURE,
+      id: 9,
+      thumb: '/thumb/member-fresh.jpg',
+    })
+    const { container } = render(<BoardCover board={BOARD_FIXTURE} adminAccess />)
+    await waitFor(() =>
+      expect(container.querySelector('img')).toHaveAttribute('src', '/thumb/member-expired.jpg'),
+    )
+    fireEvent.error(container.querySelector('img')!)
+    await waitFor(() => expect(api.fetchMarker).toHaveBeenCalledWith(9, undefined, true))
+  })
+
   it('renders the placeholder without fetching for a Board with no Markers', () => {
     const { container } = render(<BoardCover board={{ ...BOARD_FIXTURE, marker_count: 0 }} />)
     expect(placeholder(container)).not.toBeNull()

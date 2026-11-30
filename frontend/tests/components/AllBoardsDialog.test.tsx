@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
@@ -181,6 +181,17 @@ describe('AllBoardsDialog (#1978)', () => {
     await user.keyboard('{Escape}')
     expect(within(dialog).getByRole('button', { name: 'Hidden' })).toHaveFocus()
     expect(screen.getByRole('dialog', { name: 'All Boards' })).toBeInTheDocument()
+  })
+
+  it('passes the view-all opt-in to cover lookups only for elevated Boards (#1985)', async () => {
+    renderDialog({ boardIsElevated: (row) => row.id === 1 })
+    await waitFor(() => expect(api.fetchMarkers).toHaveBeenCalledTimes(BOARDS.length))
+    const optIn = Object.fromEntries(
+      vi
+        .mocked(api.fetchMarkers)
+        .mock.calls.map(([filters]) => [filters?.board_id, filters?.admin_access ?? false]),
+    )
+    expect(optIn).toEqual({ 1: true, 2: false, 3: false })
   })
 
   it('still opens a Board from the keyboard with the Name column hidden', async () => {
