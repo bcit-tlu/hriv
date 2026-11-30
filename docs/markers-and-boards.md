@@ -43,10 +43,12 @@ does not perform authorization or create endpoints.
 
 With `ACCESS_LEVELS_ENABLED` (epic #1975 §5/§7) both sentences tighten:
 a Private Board is visible only to its user owners — for every role,
-admins included (the admin view-all path is the later epic issue), and
+admins included by default (an admin may opt in with `admin_access=true`), and
 program ownership never grants Private access — and the Marker's
 owner-or-visible-Board rule applies to every role, so a Marker reachable
-only through another owner's Private Board is invisible to admins too.
+only through another owner's Private Board is invisible to admins too unless
+they explicitly opt in. True is 403 for non-admins and 404 while the flag is
+off; false/omitted does not elevate.
 The flag-off behaviour above is unchanged otherwise.
 
 ### Unified access levels (epic #1975, `0051_access_levels`)
@@ -74,9 +76,11 @@ full model lives in [Access levels](access-levels.md):
 - Every role may create/patch `private` and `public`; `restricted` and
   `hidden` are curator-only (admin/instructor) — a student or staff caller
   gets **403** on `restricted` and on supplying `hidden` at all, even as a
-  no-op. Boards keep accepting `private` from every role and ignore
-  `ACCESS_LEVELS_ENABLED` (the flag currently gates only curators setting
-  a **collection** to Private).
+  no-op. Boards keep accepting `private` from every role without the
+  curator-to-Private collection write gate. `ACCESS_LEVELS_ENABLED` does
+  affect Board reads and writes: Private requires user ownership for every
+  role, and writes cannot leave a Private Board without user owners (422).
+  Program ownership alone is insufficient; see the ownership endpoints below.
 - `restricted` with no `program_ids` and no `group_ids` is **422** on
   create and on any PATCH that touches scope (§6 — Restricted needs a
   target); deleting a program or group demotes emptied Restricted Boards
@@ -142,6 +146,15 @@ rotation, padding, missing/corrupt tiles, and file lifecycle.
 
 ## Read API (#1768)
 
+With `accessLevels` enabled, admins can select **Admin view**
+in the Boards & Markers filter bar (#1985). It opts the Board and
+Marker lists into `admin_access=true`; opened elevated Boards show an info
+banner and retain per-item access for follow-up reads/writes after toggle-off.
+The toggle is in-memory, survives Browser Back, and clears on session end or
+account switching. Save-to-board destinations, collection member pickers and
+image-viewer Marker surfaces remain unelevated. See
+[Access levels](access-levels.md) for the frontend isolation contract.
+
 All four reads require an authenticated user and `MARKERS_ENABLED=true`.
 The Board/Marker routers use both the middleware and router dependency;
 the image drawer route explicitly applies `require_markers_enabled`
@@ -157,7 +170,7 @@ because it lives outside those middleware path prefixes. Flag-off returns
 
 Admins, instructors and staff see all Boards, including private Boards —
 with `ACCESS_LEVELS_ENABLED`, a private Board is visible only to its user
-owners for every role (admins included; program ownership never grants
+owners for every role (admins included unless using `admin_access=true`; program ownership never grants
 Private access). Students see Boards they own/co-own, public Boards, and
 restricted Boards passing **both** the program and group gates; empty
 restrictions on a dimension mean unrestricted. An invisible or nonexistent
@@ -170,13 +183,18 @@ gate satisfied, students need ownership of the Marker or a visible Board
 containing it; non-students need no further gate — **with
 `ACCESS_LEVELS_ENABLED` the same owner-or-visible-Board rule applies to
 every role**, so a Marker reachable only through another owner's private
-Board is 404 for admins too. This owner exception
+Board is 404 for admins too unless they explicitly use `admin_access=true`
+to admit that Private Board on the request. False/omitted does not elevate;
+true returns 404 while the flag is off and 403 for non-admins with the flag
+on (see [Access levels](access-levels.md)). This owner exception
 permits an owner to retain access even if all its Boards are private to
-someone else. `board_ids` never discloses those private Boards — it lists
-caller-visible Boards only.
+someone else. `board_ids` lists only Boards visible on that request: it omits
+invisible Private Boards, but includes another owner's Private Board when
+an admin's `admin_access=true` opt-in makes it visible.
 The drawer returns 404 for an invisible or nonexistent image, and with the
 flag on a student's drawer omits `public`-source rows entirely (another
-user's Marker on a public Board stays discoverable through All Boards).
+user's Marker on a public Board stays readable through visible Board detail;
+All Boards discovery is available to students too).
 
 Source tags have strict precedence:
 
@@ -636,7 +654,7 @@ form's **Save to** picker.
 The
 **My Boards** heading shares Collections' unpadded flex header.
 Every signed-in role has an outlined **All Boards** button at its
-right, above the Board row (epic #1975 §7).
+right, above the Board row (epic #1975 §7); it lists only backend-authorized Boards.
 Only the page heading changes; the Boards & Markers navigation label remains unchanged.
 Below it, **My Markers** contains Collections-style Cards/Table controls and then
 the filter bar. There is no Graph view. Only personally owned Markers appear; both lists are
@@ -661,11 +679,12 @@ Table uses the same filters, permissions and actions, with Title, Category,
 Boards (navigable), Favourite and Actions columns. View choice
 is local to the page mount and starts on Cards.
 **All Boards** opens a large dialog listing every Board
-returned by the backend for every signed-in role, including others' private Boards
-and editable owned Boards already in the chip row (`AllBoardsDialog`, #1978). It
-uses the page's filter bar — Title, Scope, Hidden (Hidden only / Shown only),
-Owner/Mine and Favourites — plus two
-**Show:** chips: **Public & Shared** narrows to
+returned by the backend for the signed-in user, including editable owned Boards
+already in the chip row (`AllBoardsDialog`, #1978). With `ACCESS_LEVELS_ENABLED`,
+default reads exclude others' Private Boards for every role; admins see them only
+through the **Include others' Private items** opt-in. It uses the page's filter
+bar — Title, Scope, Hidden (Hidden only / Shown only), Owner/Mine and Favourites —
+plus two **Show:** chips: **Public & Shared** narrows to
 server-authorized Boards outside the chip row that are public, restricted by
 program/group, or shared with the current user through co-ownership or program
 ownership/membership (other users' private Boards stay excluded for every role),
@@ -694,8 +713,11 @@ scoping, not a privacy/security boundary; All Boards adds no new API permissions
 The field uses the existing image visibility gate and eagerly loaded category.
 Collections' filter components provide title/description search, Private /
 Restricted / Public scope, a standalone **Hidden** filter (single-select
-Hidden only/Shown only → the `hidden` query param, #1982), owner/Mine, and
+Hidden only/Shown only, #1982), owner/Mine, and
 Favourite filters on both surfaces.
+The Hidden facet filters the Board overview locally, leaving All Boards
+discovery and assignment pickers' caller-visible data unchanged; it does not
+send a `hidden` query parameter from this page.
 A Marker matches any visible Board membership of the selected scopes. A Board
 matches Favourite if it holds a favourite Marker. Active filters have removable
 chips and a Clear filters action. Select sits at the right of the collage toolbar.

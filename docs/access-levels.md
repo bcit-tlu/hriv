@@ -49,11 +49,12 @@ and Marker read/write endpoint accepts an `admin_access` boolean query
 parameter, as do the two image-collection membership surfaces
 (`GET /api/images/{id}/collections` and `GET /api/images/collections-map`)
 (#1984). It resolves through the `admin_access_opt_in`
-dependency in `backend/app/auth.py`: any caller passing it while
+dependency in `backend/app/auth.py`: any caller passing true while
 `ACCESS_LEVELS_ENABLED` is off gets **404** (like any absent feature), a
-non-admin passing it gets **403**, and only an admin with
+non-admin passing true with the flag on gets **403**, and only an admin with
 `admin_access=true` is admitted to Private items they do not own — on
-that request only. Once the item is visible the usual admin authority
+that request only. False/omitted does not elevate or require the flag.
+Once the item is visible the usual admin authority
 applies on the write surface (edit, level change, owners, transfer,
 delete). The opt-in is part of the `GET /api/collections` list-ETag
 fingerprint, so an admin's opted-in list never shares a cached response
@@ -75,6 +76,13 @@ opened elevated item shows an info banner ("only its owners can see
 it"). Pickers stay isolated — the save-to-board destination list, the
 collection member picker's `useBoardsData`, and the image-viewer marker
 surfaces never emit the flag and never receive elevated rows.
+
+The Boards toggle survives page remounts/Browser Back via the in-memory,
+per-user `viewAllSession.ts` slot; `AuthContext` clears it on logout, session
+expiry and account switching. It is not saved in browser storage. Collection
+filters are also in-memory and scoped to the signed-in user. Elevated Board
+and Marker sources carry their access context when seeding a collection;
+this does not elevate the destination picker.
 
 Two CHECK constraints hold the model (migration `0051_access_levels`):
 `ck_*_private_not_hidden` — a private item is never `hidden` — and
@@ -104,6 +112,18 @@ since this issue — the owners-only Private read gate above. Boards
 accept `private` from every role, as before, and students/staff are
 unaffected by the write gate — their own items are Private by design.
 Later issues of the epic put the rest of the rollout behind the flag.
+
+The owners-only rollout also guards writes against stranding a Private item:
+with the flag on, changing a program-only item to Private, removing its last
+user owner, or transferring a Private item to a program returns **422**.
+Collections return `detail.code = 'private_no_owners'` for the flagged
+Private guard; owner replacement with no owning program hits the general
+orphan guard first and returns a plain-string 422. Boards return an
+explanatory string. Choose a non-Private level before a program transfer.
+See the ownership APIs in [Collections](collections.md) and
+[Markers and Boards](markers-and-boards.md). Existing program-only Private
+rows remain unreadable by default under the flag; admins can recover them
+using the explicit opt-in.
 
 Omitted `visibility` on collection create keeps the schema default
 `private` — **except** a curator's collection is created Hidden
@@ -196,10 +216,14 @@ With `ACCESS_LEVELS_ENABLED` the Marker read gate itself tightens (epic
 #1975 §7): a Marker is visible only when its image is visible **and** the
 caller owns it or sees ≥1 of its Boards — for every role, so a Marker
 reachable only through another owner's Private Board is 404 for admins
-too. `board_ids` on Marker payloads lists caller-visible Boards only, a
+too unless they use `admin_access=true`. An opted-in admin's drawer can
+include source-less Markers with a Private Board link, but not source-less
+Hidden/Restricted-only Markers. `board_ids` on Marker payloads lists caller-visible Boards only, a
 Board the caller cannot see never contributes a `source` tag, and the
 image Marker drawer omits `public`-source rows for students (they stay
-discoverable through All Boards). On the write side, a Board membership
+readable through visible Board detail, including via All Boards discovery
+for every signed-in role).
+On the write side, a Board membership
 is replaceable only when the Board is _both_ visible and editable —
 links on invisible Boards are retained like uneditable ones and count
 toward the at-least-one-Board rule.
@@ -225,6 +249,25 @@ collection write rule, the owners-only Private read gate, and the
 `admin_access` opt-in; the epic's remaining issues extend what it
 covers — enable it in the `latest` overlay, and remove it in the
 closing issue.
+
+## Frontend Visible to field (#1982)
+
+`AccessLevelField` unifies category, collection and Board create/edit access:
+Private / Hidden / Restricted / Public, with no Private for categories.
+Curators' collection Private option is flag-gated; a filed edit disables it,
+and Private on create clears filing. Hidden preserves the stored non-private
+audience and greys Restricted scope picks (Private becomes Public first).
+Other choices clear hidden. Scope and hide authority remain separate; the
+field does not replace backend enforcement. Admin Private opt-in uses the
+separate filter-bar toggle described above, not the Visible to field.
+
+Direct collection/Board Show controls use `ShowItemConfirmDialog` to name the
+restored audience; hide remains one-click, as do category/image shows.
+Bulk Edit Collections writes Shown on Save without that confirmation;
+changing the edit dialog's level also saves without a separate Show dialog. Lists expose
+Hidden independently of Visibility; collection graph filtering dims
+non-matches. See [Collections](collections.md),
+[Markers and Boards](markers-and-boards.md) and TESTING case 11.
 
 ## Where this lives
 

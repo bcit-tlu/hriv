@@ -4,6 +4,13 @@ An **Marker** bookmarks a precise view of an image: its position, zoom and rotat
 A **Board** arranges these saved views into an ordered study.
 These controls appear only when your deployment enables Markers and Boards.
 
+Admins on deployments with access levels enabled also have **Admin view**
+in the Boards & Markers filter bar. It starts off; enabling
+it includes other owners' Private Boards and their Markers. An opened elevated
+Board shows a notice that only its owners can see it, and stays accessible
+if you turn the toggle off. The choice is not saved across sessions. It does
+not expand Save-to-board choices or the image viewer's Marker surfaces.
+
 ## Save and revisit a view
 
 Open an image and toggle **Add Marker**. You can still drag, scroll or pinch to
@@ -89,11 +96,11 @@ Clicking still opens the Board. Active filters disable Board reordering.
 Use the outlined **All Boards** button at the right of the title row — available
 to every signed-in role — for a large dialog listing every Board you can see,
 including Boards already in your chip row. Students never see other people's Private
-Boards. Where Private means owners only, admins see them only after turning on
-**Include others' Private items**.
-It has the same filter bar as the page (Title, Scope, Hidden,
-Owner/Mine and Favourites) plus two **Show:** chips: **Public & Shared** keeps
-public, program/group-restricted or co-owned/program-member
+Boards. With the access-level rollout enabled, others' Private Boards are left out for
+every role; admins see them only after turning on **Include others' Private items**.
+The page's filters don't narrow this list. It has its own filter bar like the page's
+(Title, Scope, Hidden, Owner/Mine and Favourites) plus two **Show:** chips:
+**Public & Shared** keeps public, program/group-restricted or co-owned/program-member
 Boards outside your chip row (other people's private Boards stay excluded for
 every role), and **Instructor Boards** keeps program-owned or
 admin/instructor-owned Boards. Filters combine, and **Clear filters** restores the
