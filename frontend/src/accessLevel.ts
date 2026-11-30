@@ -1,4 +1,4 @@
-import type { CollectionVisibility, User } from './types'
+import type { CollectionVisibility, Group, Program, User } from './types'
 
 /**
  * Unified access levels (#1975, #1979): every shareable item (categories,
@@ -111,4 +111,47 @@ export function accessCueRenders({
   if (level === 'public') return false
   if (level === 'restricted' && hasScopeChips) return false
   return true
+}
+
+/** Joins audience names for a sentence: 'A', 'A and B', 'A, B and C'. */
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names.join('')
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
+export interface RestoredAudienceInput {
+  /** Stored audience the show restores (`visibility`). */
+  visibility: CollectionVisibility
+  /** Restricted scope on the item — empty unless `visibility === 'restricted'`. */
+  programIds: number[]
+  groupIds: number[]
+  programs: readonly Program[]
+  groups: readonly Group[]
+}
+
+/**
+ * The sentence the Show confirmation names the audience with (epic #1975 §4):
+ * "Students in all programs will see this" for a Public audience, "Students in
+ * X and Y will see this" for a Restricted one — X, Y and Z are the program and
+ * group names the flag kept. A Restricted item whose ids no longer resolve
+ * (deleted programs/groups) falls back to the Public wording rather than
+ * naming nothing.
+ */
+export function restoredAudienceSentence({
+  visibility,
+  programIds,
+  groupIds,
+  programs,
+  groups,
+}: RestoredAudienceInput): string {
+  if (visibility === 'restricted') {
+    const programSet = new Set(programIds)
+    const groupSet = new Set(groupIds)
+    const names = [
+      ...programs.filter((p) => programSet.has(p.id)).map((p) => p.name),
+      ...groups.filter((g) => groupSet.has(g.id)).map((g) => g.name),
+    ]
+    if (names.length > 0) return `Students in ${joinNames(names)} will see this.`
+  }
+  return 'Students in all programs will see this.'
 }

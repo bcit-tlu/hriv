@@ -113,13 +113,13 @@ describe('collection capacity helpers', () => {
 describe('collectionUtils mapping', () => {
   it('warns about a single private collection filed on Browse', () => {
     expect(privateFilingWarning()).toBe(
-      'This collection is private. Students will not be able to see the images in this collection.',
+      'This collection is Private — only its owners can see it, and it cannot be filed in a category. Remove the category or choose a different level.',
     )
   })
 
   it('counts private collections in the bulk filing warning', () => {
     expect(privateFilingWarning(2, 3)).toBe(
-      '2 of the 3 selected collections are private. Students will not be able to see the images in these collections.',
+      "2 of the 3 selected collections are Private. Private collections are only visible to their owners and can't be filed in a category.",
     )
   })
 

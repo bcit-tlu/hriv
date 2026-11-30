@@ -751,6 +751,9 @@ export interface ApiCollectionSummary {
   visibility: ApiCollectionVisibility
   /** Curatorial hide (#1559): invisible to students who don't own it. */
   hidden: boolean
+  /** Derived read-only access level (#1981). Optional — the list response is
+   *  ETag-cached, so a payload written by an older API may not carry it. */
+  access_level?: 'private' | 'hidden' | 'restricted' | 'public' | null
   owners: ApiCollectionOwner[]
   /** True when the creator or any user-owner is a student — drives the
    *  scope-cluster badge (tile, table Scope cell, detail header) and the
@@ -808,6 +811,9 @@ export interface CollectionFilters {
   /** `student_curated` param — true keeps only student-curated rows, false
    *  keeps every other curator kind (the Scope facet). */
   student_curated?: boolean
+  /** `hidden` param — the standalone Hidden facet (#1982): true keeps only
+   *  hidden rows, false keeps only shown ones, absent is no constraint. */
+  hidden?: boolean
   /** Server-side sort key (#1631); the allowed values live on the endpoint. */
   sort?: string
   direction?: 'asc' | 'desc'
@@ -831,6 +837,7 @@ function collectionsQueryString(filters: CollectionFilters): string {
   for (const id of filters.category_ids ?? []) params.append('category_id', String(id))
   if (filters.student_curated != null)
     params.set('student_curated', String(filters.student_curated))
+  if (filters.hidden != null) params.set('hidden', String(filters.hidden))
   if (filters.sort) params.set('sort', filters.sort)
   if (filters.direction) params.set('direction', filters.direction)
   if (filters.page != null) params.set('page', String(filters.page))
@@ -2698,6 +2705,9 @@ export function fetchFeatures(): Promise<ApiFeatures> {
 export interface BoardFilters {
   q?: string
   visibility?: BoardVisibility[]
+  /** Standalone Hidden facet (#1982): true keeps only hidden Boards, false
+   *  keeps only shown ones, absent is no constraint. */
+  hidden?: boolean
   sort?:
     | 'id'
     | 'name'
@@ -2713,7 +2723,7 @@ export interface BoardFilters {
   page?: number
   page_size?: number
 }
-export interface MarkerFilters extends Omit<BoardFilters, 'visibility' | 'sort'> {
+export interface MarkerFilters extends Omit<BoardFilters, 'visibility' | 'sort' | 'hidden'> {
   board_id?: number
   image_id?: number
   favourite?: boolean
@@ -2732,6 +2742,9 @@ export interface BoardCreate {
   name: string
   description?: string | null
   visibility?: BoardVisibility
+  /** Curatorial hide (#1982) — the backend 403s on the key for callers
+   *  without hide authority, so omit it for them (even a no-op false). */
+  hidden?: boolean
   program_ids?: number[]
   group_ids?: number[]
 }

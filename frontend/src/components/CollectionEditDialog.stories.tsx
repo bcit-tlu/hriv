@@ -229,6 +229,8 @@ export const EditingWithViewCollection: Story = {
   },
 }
 
+/** A filed collection can't go Private until it's unfiled (#1982): the
+ *  Private option stays visible but disabled, with the reason spelled out. */
 export const PrivateFilingWarning: Story = {
   args: {
     collection: { ...existing, categoryId: 1, visibility: 'private' },
@@ -238,9 +240,10 @@ export const PrivateFilingWarning: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await expect(
       await body.findByText(
-        'This collection is private. Students will not be able to see the images in this collection.',
+        'This collection is filed in a category — remove it from the category to make it Private.',
       ),
     ).toBeInTheDocument()
+    await expect(body.getByRole('radio', { name: /Private — only you/ })).toBeDisabled()
   },
 }
 

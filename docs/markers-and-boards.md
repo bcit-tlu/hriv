@@ -619,12 +619,13 @@ The overview has one short, horizontally scrolling row of outlined, rounded Boar
 starting with **New Board**. Owned Boards share that row, with a flush-left square
 Board cover (or a renewing member thumbnail, then the themed placeholder), a
 single-line name and the shared access cue below it, on a taller tile. The cue is the
-unified `AccessCue` (#1979): a grey lock chip for Private, nothing for
+unified `AccessCue` (#1979): a grey lock chip for Private, a grey eye-off
+chip for Hidden, nothing for
 Public — no chip means the item has no restriction of its own, the same
 rule category tiles follow — and nothing for Restricted when program/group
 chips carry the scope (an unscoped restricted Board keeps the fallback
-cue). Boards have no `hidden` field yet, so the level derives from
-`visibility` alone until the backend adds it. Students see the cue only on
+cue). The level derives from `visibility` + `hidden` via the shared
+`accessLevel.ts` helper. Students see the cue only on
 Boards they own (a user owner-row). The same compact cue — the icon variant
 with a tooltip and an accessible name — marks the Board rows of the Marker
 form's **Save to** picker.
@@ -676,7 +677,9 @@ The frontend neither expands nor changes backend Board visibility. Discovery is 
 scoping, not a privacy/security boundary; All Boards adds no new API permissions.
 The field uses the existing image visibility gate and eagerly loaded category.
 Collections' filter components provide title/description search, Private /
-Restricted / Public scope, owner/Mine, and Favourite filters on both surfaces.
+Restricted / Public scope, a standalone **Hidden** filter (single-select
+Hidden only/Shown only → the `hidden` query param, #1982), owner/Mine, and
+Favourite filters on both surfaces.
 A Marker matches any visible Board membership of the selected scopes. A Board
 matches Favourite if it holds a favourite Marker. Active filters have removable
 chips and a Clear filters action. Multi-select sits at the right of the collage toolbar.
@@ -689,7 +692,12 @@ Opening a Board shows all authorized members, independent of overview filters,
 in a large dialog, full-screen on mobile. Its fixed heading keeps the title,
 editable-only pencil, count and Multi-select visible while members scroll. The exact
 Collections access cue sits beside the Managed by owner line; its transfer icon
-opens owner management for users with `can_transfer`. An outlined Create Sequence
+opens owner management for users with `can_transfer`. A **Hide Board** /
+**Show Board** text button with the eye icon (the collection detail-header
+convention) renders for `permissions.can_hide`: Hide PATCHes `{hidden:true,
+version}` on click; Show first opens `ShowItemConfirmDialog`, which names
+the audience the show restores — "everyone" or the listed programs and
+groups (#1982, epic #1975 §4). An outlined Create Sequence
 Collection button sits immediately left of Close, disabled for an empty Board.
 There is no Board overflow menu. Delete Board is at the bottom of Edit Board, like
 Delete Collection, and requires a second confirmation before deleting orphaned
@@ -697,12 +705,18 @@ Markers. Delete uses the form's Board version and explicit 409 reload flow.
 The URL retains `?board=`; Back closes the dialog, and Back from a saved-view
 image returns to that Board dialog.
 
-Board metadata defaults to private. Scope selection uses the same “Visible to”
-radio group as Edit Collection — Private, Restricted and Public — rather than a
-dropdown. Restricted scope reuses Collections'
+Board metadata defaults to private. Scope selection uses the same unified
+`AccessLevelField` "Visible to" ladder as Edit Collection (#1982, epic #1975
+§10) — Private, Hidden, Restricted and Public — rather than a dropdown.
+Hidden maps to the `hidden` flag over a non-private audience and is
+curator-only (`permissions.can_hide` on edit; the admin/instructor roles on
+create); on a hidden Restricted Board the program/group picks grey
+underneath so a show restores them unchanged. Restricted scope reuses Collections'
 attach rules: admins may attach any Program/Group, instructors only their own
 Programs and managed Groups, while existing attachments can be removed.
-`can_change_scope` gates the scope fields; metadata-only writes omit them.
+`can_change_scope` gates the scope fields — without it the audience options
+disable (Hidden stays clickable for a hider, the hidden-only carve-out);
+metadata-only writes omit them.
 Owners/transfer reuse the Collections picker via a Board adapter, and require
 `can_transfer`. Both dialogs carry Board OCC versions and require explicit
 reload on 409; reload replaces the staged draft with current server values.

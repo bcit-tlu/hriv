@@ -189,6 +189,8 @@ export default function CollectionCard({
     collection.owners.some((o) => o.kind === 'user' && o.userId === currentUser.id)
   const cueProps = {
     visibility: collection.visibility,
+    hidden: collection.hidden,
+    accessLevel: collection.accessLevel,
     hasScopeChips: ownScopeChips,
     viewer: currentUser,
     owned: ownedByViewer,
@@ -212,6 +214,7 @@ export default function CollectionCard({
   const cueLevel = deriveAccessLevel({
     visibility: collection.visibility,
     hidden: collection.hidden,
+    accessLevel: collection.accessLevel,
   })
   const cueRenders = cueLevel !== 'hidden' && accessCueRenders(cueProps)
   // With no cue and no scope chips to ride (public items), the badge still

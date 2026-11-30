@@ -437,7 +437,7 @@ describe('MarkerFormDialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Save to' })).toBeNull())
     expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeInTheDocument()
   })
-  it('removes a Board from Saved to and requires one before saving an edit', async () => {
+  it('sends an explicit empty assignment set when the last Board is removed on edit', async () => {
     const { api, user } = await setup({ item: MARKER_FIXTURE })
     const savedTo = screen.getByRole('region', { name: 'Saved to' })
     await waitFor(() => expect(within(savedTo).getAllByRole('listitem')).toHaveLength(1))
@@ -445,12 +445,52 @@ describe('MarkerFormDialog', () => {
     expect(within(savedTo).queryAllByRole('listitem')).toHaveLength(0)
     expect(within(savedTo).queryByRole('button', { name: 'Save to another Board' })).toBeNull()
     expect(within(savedTo).getByRole('button', { name: 'Choose a Board' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
-    await openPicker(user)
-    await user.click(row('Architecture inspiration'))
-    await closePicker(user)
+    // The picker changed, so save stays enabled — the explicit empty set is
+    // sent and validated server-side against retained memberships (#1983).
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(api.updateMarker).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ board_assignments: [] }),
+      ),
+    )
+  })
+  it('omits board_assignments from an edit PATCH that leaves the picker untouched', async () => {
+    const { api, user } = await setup({ item: MARKER_FIXTURE })
+    const savedTo = screen.getByRole('region', { name: 'Saved to' })
+    await waitFor(() => expect(within(savedTo).getAllByRole('listitem')).toHaveLength(1))
+    await user.clear(screen.getByLabelText('Title *'))
+    await user.type(screen.getByLabelText('Title *'), 'Renamed marker')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(api.updateMarker).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ title: 'Renamed marker', version: 3 }),
+      ),
+    )
+    // An untouched picker is not a replacement — links to Boards invisible
+    // to the caller would otherwise be rewritten by a plain title edit.
+    expect(api.updateMarker.mock.calls[0][1]).not.toHaveProperty('board_assignments')
+  })
+  it('lets an owner save a title edit when every seeded Board is invisible to them', async () => {
+    // The marker is linked only to a Board the caller cannot edit: the
+    // picker seeds empty and the seeded set is the baseline, so save is
+    // enabled and the PATCH carries no board_assignments (#1983).
+    const api = services()
+    api.fetchBoards.mockResolvedValue([{ ...BOARD_FIXTURE, id: 99, name: 'Other' }])
+    const { user } = await setup({
+      services: api,
+      item: { ...MARKER_FIXTURE, board_ids: [1] },
+    })
+    const savedTo = screen.getByRole('region', { name: 'Saved to' })
+    await waitFor(() =>
+      expect(within(savedTo).getByRole('button', { name: 'Choose a Board' })).toBeVisible(),
+    )
+    await user.clear(screen.getByLabelText('Title *'))
+    await user.type(screen.getByLabelText('Title *'), 'Owner title edit')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(api.updateMarker).toHaveBeenCalledOnce())
+    expect(api.updateMarker.mock.calls[0][1]).not.toHaveProperty('board_assignments')
   })
   it('reads the legacy last-Board key when no recent list exists', async () => {
     localStorage.setItem(LAST_BOARD, '1')
