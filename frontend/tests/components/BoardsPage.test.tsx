@@ -6,6 +6,7 @@ import type { DragEndEvent, DragDropProvider } from '@dnd-kit/react'
 import * as api from '../../src/api'
 import { AuthContext } from '../../src/authContextValue'
 import BoardsPage from '../../src/components/BoardsPage'
+import { clearViewAllSession } from '../../src/viewAllSession'
 import {
   BOARD_AUTH,
   BOARDS_FIXTURES,
@@ -48,6 +49,7 @@ vi.mock('../../src/api', async (importOriginal) => ({
 }))
 beforeEach(() => {
   vi.clearAllMocks()
+  clearViewAllSession()
   vi.mocked(api.fetchCollections).mockResolvedValue([])
   vi.mocked(api.fetchBoards).mockResolvedValue(BOARDS_FIXTURES)
   vi.mocked(api.fetchBoard).mockImplementation(
@@ -1670,6 +1672,20 @@ describe('admin view-all opt-in (#1985)', () => {
   it('hides the opt-in chip for non-admins and with the flag off', async () => {
     await setup(null, { accessLevelsEnabled: true })
     expect(chip()).not.toBeInTheDocument()
+  })
+
+  it('restores the opt-in across a page remount (Browser Back)', async () => {
+    const first = await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    fireEvent.click(chip()!)
+    await waitFor(() => expect(chip()).toHaveAttribute('aria-pressed', 'true'))
+    first.unmount()
+    // Navigating back remounts BoardsPage — the shared session slot turns
+    // the toggle back on and the refetch goes out elevated.
+    await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    expect(chip()).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() =>
+      expect(api.fetchBoards).toHaveBeenCalledWith(expect.objectContaining({ admin_access: true })),
+    )
   })
 
   it('keeps private boards owned by others out of the save-to-board picker', async () => {
