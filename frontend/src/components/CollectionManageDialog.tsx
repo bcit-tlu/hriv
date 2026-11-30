@@ -973,6 +973,7 @@ export default function CollectionManageDialog({
                       <PositionSlotTile
                         key={memberKey(img)}
                         collectionId={collection?.id}
+                        adminAccess={adminAccess}
                         image={img}
                         position={index + 1}
                         disabled={saving}

@@ -1091,8 +1091,12 @@ export function createCollection(
     program_ids?: number[]
     group_ids?: number[]
   },
+  adminAccess?: boolean,
 ): Promise<ApiCollection> {
-  return request('/collections', { method: 'POST', body: JSON.stringify(body) })
+  return request(`/collections${adminAccessQuery(adminAccess)}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 
 /** `type` is immutable after creation (422) and therefore not accepted here. */

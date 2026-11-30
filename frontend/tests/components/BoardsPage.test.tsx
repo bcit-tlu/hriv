@@ -1603,6 +1603,7 @@ it('creates a Sequence from the Board source and navigates to it', async () => {
   await waitFor(() => expect(open).toHaveBeenCalledWith(77))
   expect(api.createCollection).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'sequence', source_board_id: 1 }),
+    false,
   )
   expect(vi.mocked(api.createCollection).mock.calls[0][0]).not.toHaveProperty('image_ids')
 })
@@ -1634,6 +1635,7 @@ it('seeds selected views in displayed Board member order', async () => {
   await waitFor(() =>
     expect(api.createCollection).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'sequence', marker_ids: [12, 11, 10, 9, 8, 7] }),
+      false,
     ),
   )
 })
@@ -1647,12 +1649,14 @@ describe('admin view-all opt-in (#1985)', () => {
     name: 'Morgan’s private studies',
     visibility: 'private',
     owners: [{ user_id: 77, program_id: null, name: 'Morgan', role: 'instructor' }],
+    // Admins can edit every collection — an elevated Board is editable, so
+    // its picker exclusion must come from the opt-in check, not can_edit.
     permissions: {
-      can_edit: false,
-      can_change_scope: false,
-      can_delete: false,
-      can_transfer: false,
-      can_hide: false,
+      can_edit: true,
+      can_change_scope: true,
+      can_delete: true,
+      can_transfer: true,
+      can_hide: true,
     },
     markers: [],
     marker_count: 0,
@@ -1671,8 +1675,12 @@ describe('admin view-all opt-in (#1985)', () => {
   it('keeps private boards owned by others out of the save-to-board picker', async () => {
     vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, morgansPrivate])
     await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    // View-all on: Morgan's editable Private Board is in scope — the picker
+    // must still exclude it as a destination.
+    fireEvent.click(chip()!)
     fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
-    const table = within(screen.getByRole('table', { name: 'Markers' }))
+    // The opt-in refetches with admin_access — wait for the elevated rows.
+    const table = within(await screen.findByRole('table', { name: 'Markers' }))
     const row = within(table.getByText('Rose window').closest('tr')!)
     fireEvent.click(row.getByRole('button', { name: 'Actions for Rose window' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Move/Save to Board' }))

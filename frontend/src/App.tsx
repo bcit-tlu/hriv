@@ -297,6 +297,13 @@ export default function App() {
     imageId: number
     navigate?: boolean
     viewport?: ViewportState
+    /**
+     * The already-loaded marker record (#1985): an admin's view-all session
+     * can open a Marker the viewer's unflagged fetch could never resolve —
+     * carrying the record keeps that context in-memory only, so nothing in
+     * the viewer's own fetches needs elevating.
+     */
+    marker?: ApiMarker
   } | null>(() => {
     const parsed = parseShareableUrlParams()
     return parsed.markerId != null && parsed.imageId != null
@@ -636,6 +643,7 @@ export default function App() {
     typeSeedNonce: collectionTypeSeedNonce,
     refreshToken: collectionsRefreshToken,
     backgroundRefresh: page === 'collections' && selectedCollectionId == null,
+    accessLevelsEnabled: features?.accessLevels === true,
     listMode: collectionsListView === 'graph' ? 'full' : 'paged',
   })
 
@@ -679,7 +687,9 @@ export default function App() {
       // the request, or any selected row is Private-and-not-owned.
       const adminAccess =
         collectionsData.filters.adminAccess ||
-        rows.some((row) => collectionNeedsAdminAccess(row, currentUser))
+        (features?.accessLevels === true &&
+          currentUser?.role === 'admin' &&
+          rows.some((row) => collectionNeedsAdminAccess(row, currentUser)))
       await bulkUpdateCollections({ collection_ids: ids, ...data }, adminAccess)
       if (data.category_id !== undefined) {
         const selected = new Set(ids)
@@ -698,7 +708,13 @@ export default function App() {
       refreshCategories()
       reloadMyCollectionsShelf()
     },
-    [collectionsData, refreshCategories, reloadMyCollectionsShelf, currentUser],
+    [
+      collectionsData,
+      refreshCategories,
+      reloadMyCollectionsShelf,
+      currentUser,
+      features?.accessLevels,
+    ],
   )
   const handleBulkDeleteCollections = useCallback(
     async (ids: number[]) => {
@@ -2611,7 +2627,7 @@ export default function App() {
             setPath([])
             setSelectedCollectionId(null)
             setCollectionFromBrowse(false)
-            setMarkerFocus({ id: item.id, imageId: item.image_id, navigate: true })
+            setMarkerFocus({ id: item.id, imageId: item.image_id, navigate: true, marker: item })
             setPage('browse')
             pushNavState('browse', [], item.image_id, markerViewParams(item))
           })

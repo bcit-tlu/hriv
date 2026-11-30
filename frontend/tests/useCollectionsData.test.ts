@@ -153,6 +153,21 @@ describe('normalizeCollectionFilters', () => {
       })
     }
   })
+
+  it('keeps adminAccess for admins only while the rollout flag is on', () => {
+    const elevated = { ...DEFAULT_COLLECTION_FILTERS, adminAccess: true }
+    expect(normalizeCollectionFilters(elevated, { role: 'admin' }, true)).toBe(elevated)
+    for (const [user, enabled] of [
+      [{ role: 'admin' }, false],
+      [{ role: 'instructor' }, true],
+      [null, true],
+    ] as const) {
+      expect(normalizeCollectionFilters(elevated, user, enabled)).toEqual({
+        ...elevated,
+        adminAccess: false,
+      })
+    }
+  })
 })
 
 describe('toCollectionApiFilters', () => {
@@ -204,6 +219,17 @@ describe('toCollectionApiFilters', () => {
     expect(toCollectionApiFilters(filters, { role: 'admin' })).toEqual({ orphaned: true })
     expect(toCollectionApiFilters(filters, { role: 'instructor' })).toEqual({})
     expect(toCollectionApiFilters(filters, null)).toEqual({})
+  })
+
+  it('sends admin_access only for admins while the flag is on (#1985)', () => {
+    const elevated = { ...DEFAULT_COLLECTION_FILTERS, adminAccess: true }
+    expect(
+      toCollectionApiFilters(elevated, { role: 'admin' }, { accessLevelsEnabled: true }),
+    ).toEqual({ admin_access: true })
+    expect(toCollectionApiFilters(elevated, { role: 'admin' })).toEqual({})
+    expect(
+      toCollectionApiFilters(elevated, { role: 'instructor' }, { accessLevelsEnabled: true }),
+    ).toEqual({})
   })
 
   it('lets mine win over an owner filter', () => {
@@ -850,7 +876,7 @@ describe('useCollectionsData', () => {
     fetchCollectionsMock.mockResolvedValue([makeApiCollectionSummary({ id: 1 })])
     fetchCollectionMock.mockResolvedValue(makeApiCollection({ id: 1, name: 'Old', version: 2 }))
     updateCollectionMock.mockResolvedValue(makeApiCollection({ id: 1, name: 'New', version: 3 }))
-    const { result } = renderData({ selectedCollectionId: 1 }, admin)
+    const { result } = renderData({ selectedCollectionId: 1, accessLevelsEnabled: true }, admin)
     await waitFor(() => expect(result.current.detail?.id).toBe(1))
     // Opt-in arrives only via the filter — the first calls are unflagged.
     expect(fetchCollectionsMock).toHaveBeenLastCalledWith({})
@@ -870,7 +896,7 @@ describe('useCollectionsData', () => {
 
   it('never sends admin_access for non-admin users even when the filter is set', async () => {
     fetchCollectionsMock.mockResolvedValue([])
-    const { result } = renderData({}, makeUser({ role: 'instructor' }))
+    const { result } = renderData({ accessLevelsEnabled: true }, makeUser({ role: 'instructor' }))
     await waitFor(() => expect(result.current.loading).toBe(false))
     await act(async () => {
       result.current.setFilters({ ...result.current.filters, adminAccess: true })
@@ -878,6 +904,30 @@ describe('useCollectionsData', () => {
     await waitFor(() => expect(fetchCollectionsMock).toHaveBeenLastCalledWith({}))
     expect(fetchCollectionsMock).not.toHaveBeenCalledWith(
       expect.objectContaining({ admin_access: true }),
+    )
+  })
+
+  it('never sends admin_access while the rollout flag is off', async () => {
+    // With access levels off, an admin reads and edits a Private-not-owned
+    // collection under the legacy rule — `admin_access` must never ride
+    // those calls or the server 404s edits that used to work (#1985).
+    fetchCollectionsMock.mockResolvedValue([makeApiCollectionSummary({ id: 5, owners: [] })])
+    fetchCollectionMock.mockResolvedValue(makeApiCollection({ id: 5, owners: [], version: 1 }))
+    replaceCollectionOwnersMock.mockResolvedValue(makeApiCollection({ id: 5, version: 2 }))
+    const { result } = renderData({ accessLevelsEnabled: false }, makeUser({ role: 'admin' }))
+    await waitFor(() => expect(result.current.collections).toHaveLength(1))
+    await act(async () => {
+      result.current.setFilters({ ...result.current.filters, adminAccess: true })
+    })
+    await waitFor(() => expect(fetchCollectionsMock).toHaveBeenLastCalledWith({}))
+    await act(async () => {
+      await result.current.saveOwners(5, [9])
+    })
+    expect(fetchCollectionMock).toHaveBeenLastCalledWith(5, false)
+    expect(replaceCollectionOwnersMock).toHaveBeenLastCalledWith(
+      5,
+      { user_ids: [9], version: 1 },
+      false,
     )
   })
 
@@ -2294,7 +2344,7 @@ describe('useCollectionsData', () => {
       replaceCollectionOwnersMock.mockResolvedValueOnce(
         makeApiCollection({ id: 5, version: 2, owners: [{ user_id: 9, name: 'New owner' }] }),
       )
-      const { result } = renderData({}, makeUser({ role: 'admin' }))
+      const { result } = renderData({ accessLevelsEnabled: true }, makeUser({ role: 'admin' }))
       await waitFor(() => expect(result.current.collections).toHaveLength(1))
       act(() => result.current.setFilters({ ...DEFAULT_COLLECTION_FILTERS, owner: 'orphaned' }))
       await waitFor(() => expect(fetchCollectionsMock).toHaveBeenCalledWith({ orphaned: true }))

@@ -564,6 +564,7 @@ describe('saved-view collection sources', () => {
     )
     expect(apiMocks.createCollection).toHaveBeenCalledWith(
       expect.objectContaining({ source_board_id: 7 }),
+      undefined,
     )
     expect(result.images.map((image) => image.id)).toEqual([9, 9, 9])
     expect(result.images.map((image) => image.slot?.id)).toEqual([1, 2, 3])
@@ -585,6 +586,7 @@ describe('saved-view collection sources', () => {
     )
     expect(apiMocks.createCollection).toHaveBeenCalledWith(
       expect.objectContaining({ hidden: true, source_board_id: 7 }),
+      undefined,
     )
   })
   it('appends selected Markers while preserving every existing slot id', async () => {

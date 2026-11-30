@@ -203,20 +203,24 @@ export function useEditableCollections(enabled: boolean) {
 export async function createCollectionFromSources(
   values: CollectionFormValues,
   sources: CollectionSources,
+  adminAccess?: boolean,
 ): Promise<Collection> {
   return apiCollectionToCollection(
-    await createCollection({
-      name: values.name,
-      description: values.description,
-      type: values.type,
-      visibility: values.visibility,
-      ...(values.hidden ? { hidden: true } : {}),
-      ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
-      ...(values.visibility === 'restricted'
-        ? { program_ids: values.programIds, group_ids: values.groupIds }
-        : {}),
-      ...sources,
-    }),
+    await createCollection(
+      {
+        name: values.name,
+        description: values.description,
+        type: values.type,
+        visibility: values.visibility,
+        ...(values.hidden ? { hidden: true } : {}),
+        ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
+        ...(values.visibility === 'restricted'
+          ? { program_ids: values.programIds, group_ids: values.groupIds }
+          : {}),
+        ...sources,
+      },
+      adminAccess,
+    ),
   )
 }
 

@@ -78,13 +78,22 @@ export interface MarkerFormDialogProps {
   onViewMarker?: () => void
   inline?: boolean
   onEscape?: () => void
-  /** Admin view-all opt-in (#1985) — rides the marker write calls only; the
-   *  Board picker list deliberately stays unflagged so elevated Boards never
-   *  reach it. */
+  /** Admin view-all opt-in (#1985) — rides the marker write calls and the
+   *  Board fetch (an elevated membership must load to be retained); the
+   *  picker's destination options still exclude elevated Boards. */
   adminAccess?: boolean
+  /**
+   * Marks Boards the caller reaches only through the opt-in (#1985): they
+   * load so existing memberships survive a save, but are never offered as
+   * new destinations. Defaults to no-op for unflagged callsites.
+   */
+  boardIsElevated?: (board: ApiBoardSummary) => boolean
 }
 const RECENT_BOARDS_LIMIT = 50
 const SEARCH_THRESHOLD = 8
+// Stable default for `boardIsElevated` — an inline `() => false` would
+// recreate the load effect's dependency every render and refetch forever.
+const neverElevated = () => false
 function recentKey(userId: number) {
   return `hrivpref:marker:recentBoards:${userId}`
 }
@@ -330,6 +339,7 @@ export default function MarkerFormDialog({
   inline = false,
   onEscape,
   adminAccess = false,
+  boardIsElevated = neverElevated,
 }: MarkerFormDialogProps) {
   const [baseline, setBaseline] = useState<api.MarkerConflict | null>(item)
   const [title, setTitle] = useState(item?.title ?? (placement ? 'New Marker' : ''))
@@ -408,16 +418,22 @@ export default function MarkerFormDialog({
       .fetchBoards(...(adminAccess ? [{ admin_access: true }] : []))
       .then(async (rows) => {
         const editableBoards = rows.filter((board) => board.permissions.can_edit)
+        // Destination options exclude Boards the caller reaches only
+        // through the opt-in (#1985): an elevated fetch can still carry an
+        // existing membership (loaded below so a save retains it), but an
+        // opt-in is never a grant to pin Markers onto others' Private
+        // Boards.
+        const selectableBoards = editableBoards.filter((board) => !boardIsElevated(board))
         const recents = recentBoards(userId)
-        const remembered = recents.find((id) => editableBoards.some((board) => board.id === id))
+        const remembered = recents.find((id) => selectableBoards.some((board) => board.id === id))
         const ids = baseline?.board_ids ?? (remembered == null ? [] : [remembered])
         const selected = editableBoards.filter((board) => ids.includes(board.id))
         const loaded = await Promise.all(
           selected.map((board) => services.fetchBoard(board.id, undefined, adminAccess)),
         )
         if (cancelled) return
-        setBoards(editableBoards)
-        setBoardOrder(orderBoards(editableBoards, ids, recents))
+        setBoards(selectableBoards)
+        setBoardOrder(orderBoards(selectableBoards, ids, recents))
         setDetails(Object.fromEntries(loaded.map((board) => [board.id, board])))
         setAssignments(
           loaded.map((board) => ({
@@ -438,7 +454,7 @@ export default function MarkerFormDialog({
     return () => {
       cancelled = true
     }
-  }, [services, userId, baseline, adminAccess])
+  }, [services, userId, baseline, adminAccess, boardIsElevated])
 
   const toggleBoard = (board: ApiBoardSummary) => {
     if (assignments.some((link) => link.board_id === board.id)) {

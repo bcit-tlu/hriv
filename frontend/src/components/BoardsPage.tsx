@@ -10,7 +10,7 @@ import {
 import { collectionNeedsAdminAccess, studentTypesAtCap } from '../collectionUtils'
 import type { Category, CollectionType } from '../types'
 import type { CollectionSources } from '../api'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { isSubmitKey } from '../formKeys'
 import {
@@ -386,6 +386,12 @@ type NoticeUndo =
       adminAccess?: boolean
     }
 
+// Admin view-all opt-in (#1985): module-scoped so the session outlives a
+// Boards page unmount (opening a Marker navigates to the viewer, and Back
+// remounts the page — the open Board must not 404). Keyed to the signed-in
+// user so an account switch never inherits elevation; never persisted.
+let viewAllSession: { userId: number; on: boolean } | null = null
+
 /** Pairs the pre-reorder ids with the versions the reorder returned; `null`
  *  (no Undo offered) when the response doesn't cover every id. */
 function undoItems<T>(
@@ -660,6 +666,7 @@ export default function BoardsPage({
     items: ApiMarker[]
     type: CollectionType
     add: boolean
+    adminAccess: boolean
   } | null>(null)
   const editableCollections = useEditableCollections(
     enabled && collectionsEnabled && collectionSource != null,
@@ -671,11 +678,18 @@ export default function BoardsPage({
     sources: CollectionSources = { marker_ids: items.map((item) => item.id) },
   ) => {
     setError(null)
-    setCollectionSource({ items, type, add, sources })
+    // The open Board's access context is the sources' context: an elevated
+    // Board means its Markers/Board source may resolve only with the opt-in
+    // (#1985) — the destination picker stays unflagged either way.
+    setCollectionSource({ items, type, add, sources, adminAccess: boardAccess(board) })
   }
   const createSeededCollection = async (values: CollectionFormValues) => {
     if (!collectionSource) return
-    const created = await createCollectionFromSources(values, collectionSource.sources)
+    const created = await createCollectionFromSources(
+      values,
+      collectionSource.sources,
+      collectionSource.adminAccess,
+    )
     setCollectionSource(null)
     onOpenCollection?.(created.id)
   }
@@ -706,8 +720,15 @@ export default function BoardsPage({
   ) => setNotice({ message, severity, undo })
   const [favourites, setFavourites] = useState(false)
   // Admin view-all opt-in (#1985): in-memory only — an elevated session is
-  // a deliberate per-session choice, never persisted like the facets.
-  const [adminAccess, setAdminAccess] = useState(false)
+  // a deliberate per-session choice, never persisted like the facets. The
+  // module slot keeps it across page unmounts but never across users.
+  const [adminAccess, setAdminAccessState] = useState(() =>
+    viewAllSession != null && viewAllSession.userId === currentUser?.id ? viewAllSession.on : false,
+  )
+  const setAdminAccess = (on: boolean) => {
+    viewAllSession = { userId: currentUser?.id ?? -1, on }
+    setAdminAccessState(on)
+  }
   const adminViewAll = accessLevelsEnabled === true && currentUser?.role === 'admin'
   const elevatedAccess = adminViewAll && adminAccess
   const data = useBoardsData(boardId, favourites, enabled, elevatedAccess)
@@ -715,8 +736,12 @@ export default function BoardsPage({
   // open elevated item keeps it per-item so the detail doesn't 404 when the
   // toggle flips off mid-session.
   const boardAccess = (b: ApiBoardSummary | ApiBoard | null | undefined) =>
-    elevatedAccess ||
-    (b != null && currentUser?.role === 'admin' && boardNeedsAdminAccess(b, currentUser))
+    elevatedAccess || (b != null && adminViewAll && boardNeedsAdminAccess(b, currentUser))
+  // Stable identity for the Marker editor's effect deps (#1985).
+  const boardIsElevated = useCallback(
+    (row: ApiBoardSummary) => adminViewAll && boardNeedsAdminAccess(row, currentUser),
+    [adminViewAll, currentUser],
+  )
   const board = data.board
   // Seed the open-Board chrome from the overview summary — the dialog's
   // title, count, scope and description render instantly while the full
@@ -798,7 +823,10 @@ export default function BoardsPage({
   const boardScoped = scopes.length > 0 || hiddenFilter != null
   const filteredItems = data.recent.filter(
     (item) =>
-      item.owners.some((o) => o.user_id === currentUser?.id) &&
+      // "My Markers" stays ownership-scoped until view-all elevates the
+      // fetch — elevated rows the server returned must not be hidden again
+      // by the personal-ownership clause (#1985).
+      (elevatedAccess || item.owners.some((o) => o.user_id === currentUser?.id)) &&
       (!needle || `${item.title} ${item.description ?? ''}`.toLocaleLowerCase().includes(needle)) &&
       (!boardScoped || item.board_ids.some((id) => scopeIds.has(id))) &&
       ownerMatches(item) &&
@@ -1746,7 +1774,8 @@ export default function BoardsPage({
             await addSourcesToCollection(
               collection.id,
               collectionSource.sources,
-              collectionNeedsAdminAccess(collection, currentUser),
+              collectionSource.adminAccess ||
+                (adminViewAll && collectionNeedsAdminAccess(collection, currentUser)),
             )
             setCollectionSource(null)
             return true
@@ -2342,7 +2371,7 @@ export default function BoardsPage({
             )}
           </DialogTitle>
           <DialogContent sx={{ pt: '16px !important' }}>
-            {boardSummary && boardNeedsAdminAccess(boardSummary, currentUser) && (
+            {boardSummary && adminViewAll && boardNeedsAdminAccess(boardSummary, currentUser) && (
               <Alert severity="info" sx={{ mb: 1 }}>
                 This board is Private — only its owners can see it.
               </Alert>
@@ -2485,6 +2514,7 @@ export default function BoardsPage({
           view={editingItem}
           userId={currentUser?.id}
           adminAccess={elevatedAccess || boardAccess(board)}
+          boardIsElevated={boardIsElevated}
           onClose={() => setEditingItem(null)}
           onChanged={data.reload}
           onViewMarker={() => {
@@ -2616,7 +2646,9 @@ export default function BoardsPage({
           item={savingItem}
           // Elevated Boards never reach pickers (#1985): saving another
           // owner's Private board as a target isn't an opt-in action.
-          boards={data.boards.filter((row) => !boardNeedsAdminAccess(row, currentUser))}
+          boards={data.boards.filter(
+            (row) => !(adminViewAll && boardNeedsAdminAccess(row, currentUser)),
+          )}
           source={board}
           busy={busy}
           conflict={conflict}
