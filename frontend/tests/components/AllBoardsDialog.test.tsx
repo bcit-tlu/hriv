@@ -127,6 +127,44 @@ describe('AllBoardsDialog (#1978)', () => {
     expect(props.onOpenBoard).toHaveBeenCalledWith(3)
   })
 
+  it('tells Hidden Boards apart from Public ones in cues, the Hidden filter and Scope sort', () => {
+    // A migrated formerly-Private curator Board: audience `public`, hide flag set.
+    const answerKey = board({
+      id: 4,
+      name: 'Answer key',
+      visibility: 'public',
+      hidden: true,
+      access_level: 'hidden',
+    })
+    const { dialog } = renderDialog({ boards: [...BOARDS, answerKey] })
+    const answerCard = cards(dialog).find((el) => within(el).queryByText('Answer key'))!
+    expect(within(answerCard).getByTestId('access-cue')).toHaveTextContent('Hidden')
+
+    // Scope reads the stored audience; Hidden is its own filter (product-decisions).
+    fireEvent.click(chip(dialog, 'Public'))
+    expect(cards(dialog)).toHaveLength(2)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hidden' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Shown only' }))
+    expect(cards(dialog)).toHaveLength(1)
+    expect(within(dialog).getByRole('heading', { name: 'Histology week 3' })).toBeVisible()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Hidden only' }))
+    expect(cards(dialog)).toHaveLength(1)
+    expect(within(dialog).getByRole('heading', { name: 'Answer key' })).toBeVisible()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear filters' }))
+
+    // Scope sorts by the derived level: Private, Hidden, Restricted, Public.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Table view' }))
+    const table = within(dialog).getByRole('table', { name: 'All Boards' })
+    fireEvent.click(within(table).getByRole('button', { name: 'Scope' }))
+    expect(
+      within(table)
+        .getAllByRole('row', { name: /^Open Board:/ })
+        .map((el) => el.getAttribute('aria-label')!.replace('Open Board: ', '')),
+    ).toEqual(['My own notes', 'Answer key', 'Blood smear study', 'Histology week 3'])
+    expect(within(table).getByRole('img', { name: 'Hidden' })).toBeInTheDocument()
+  })
+
   it('still opens a Board from the keyboard with the Name column hidden', async () => {
     const { dialog, props } = renderDialog()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Table view' }))

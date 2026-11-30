@@ -33,6 +33,7 @@ import type { ApiBoardSummary, ApiMarker, BoardVisibility, User } from '../types
 import { ROWS_PER_PAGE_OPTIONS, useRowsPerPagePreference } from '../useRowsPerPagePreference'
 import { useTableColumnPreferences } from '../useTableColumnPreferences'
 import BoardCard from './BoardCard'
+import { deriveAccessLevel, type AccessLevel } from '../accessLevel'
 import AccessCue from './AccessCue'
 import ColumnVisibilityDialog, { type ColumnVisibilityOption } from './ColumnVisibilityDialog'
 import FilterBar from './FilterBar'
@@ -54,6 +55,8 @@ const BOARD_COLUMN_OPTIONS: readonly ColumnVisibilityOption<BoardColumn>[] = [
 const BOARD_ALL_COLUMNS = BOARD_COLUMN_OPTIONS.map((option) => option.key)
 const BOARD_DEFAULT_COLUMNS: BoardColumn[] = ['name', 'markers', 'scope', 'owners', 'updated']
 const SCOPES: readonly BoardVisibility[] = ['private', 'restricted', 'public']
+// Least to most visible, as the server's `sort=visibility` ladder (epic #1975 §10).
+const LEVEL_ORDER: readonly AccessLevel[] = ['private', 'hidden', 'restricted', 'public']
 const SHOW_LABELS: Record<Show, string> = {
   shared: 'Public & Shared',
   instructor: 'Instructor Boards',
@@ -91,6 +94,9 @@ export default function AllBoardsDialog({
   const [view, setView] = useState<'cards' | 'table'>('cards')
   const [query, setQuery] = useState('')
   const [scopes, setScopes] = useState<BoardVisibility[]>([])
+  // Hidden is its own filter, as on the page (#1982): filters read the stored
+  // `visibility` + `hidden`, never the derived level (docs/product-decisions.md).
+  const [hidden, setHidden] = useState<boolean | null>(null)
   const [owner, setOwner] = useState('any')
   const [favourites, setFavourites] = useState(false)
   const [show, setShow] = useState<Show[]>([])
@@ -126,8 +132,14 @@ export default function AllBoardsDialog({
   ).map(([value, label]) => ({ value, label }))
 
   const needle = query.trim().toLocaleLowerCase()
-  const filtered = !!needle || scopes.length > 0 || owner !== 'any' || favourites || show.length > 0
-  const filterKey = JSON.stringify([needle, scopes, owner, favourites, show])
+  const filtered =
+    !!needle ||
+    scopes.length > 0 ||
+    hidden != null ||
+    owner !== 'any' ||
+    favourites ||
+    show.length > 0
+  const filterKey = JSON.stringify([needle, scopes, hidden, owner, favourites, show])
   const page = paging.filters === filterKey ? paging.page : 0
   const setPage = (next: number) => setPaging({ filters: filterKey, page: next })
   const matches = boards.filter(
@@ -136,6 +148,7 @@ export default function AllBoardsDialog({
         show.some((filter) => (filter === 'shared' ? isShared(row) : isInstructor(row)))) &&
       (!needle || `${row.name} ${row.description ?? ''}`.toLocaleLowerCase().includes(needle)) &&
       (!scopes.length || scopes.includes(row.visibility)) &&
+      (hidden == null || row.hidden === hidden) &&
       (owner === 'any' ||
         (owner === 'mine'
           ? ownsBoard(row, currentUser)
@@ -145,6 +158,7 @@ export default function AllBoardsDialog({
   const clearFilters = () => {
     setQuery('')
     setScopes([])
+    setHidden(null)
     setOwner('any')
     setFavourites(false)
     setShow([])
@@ -164,7 +178,15 @@ export default function AllBoardsDialog({
       case 'markers':
         return row.marker_count
       case 'scope':
-        return row.visibility
+        // Sorts by the derived level the Scope cue shows, so Hidden Boards
+        // don't sort as Public.
+        return LEVEL_ORDER.indexOf(
+          deriveAccessLevel({
+            visibility: row.visibility,
+            hidden: row.hidden,
+            accessLevel: row.access_level,
+          }),
+        )
       case 'owners':
         return (boardOwnersText(row) ?? '').toLocaleLowerCase()
       case 'created':
@@ -307,6 +329,13 @@ export default function AllBoardsDialog({
                       onDelete={() => setScopes(scopes.filter((s) => s !== scope))}
                     />
                   ))}
+                  {hidden != null && (
+                    <Chip
+                      size="small"
+                      label={hidden ? 'Hidden only' : 'Shown only'}
+                      onDelete={() => setHidden(null)}
+                    />
+                  )}
                   {owner !== 'any' && (
                     <Chip
                       size="small"
@@ -356,6 +385,23 @@ export default function AllBoardsDialog({
                 ),
               )}
             </Box>
+            <FilterPopoverButton
+              label="Hidden"
+              activeCount={hidden != null ? 1 : 0}
+              sx={{ color: 'text.primary' }}
+            >
+              <FilterOptionPanel
+                multiple={false}
+                options={[
+                  { value: 'hidden', label: 'Hidden only' },
+                  { value: 'shown', label: 'Shown only' },
+                ]}
+                selectedValues={hidden == null ? [] : [hidden ? 'hidden' : 'shown']}
+                onChange={(values) =>
+                  setHidden(values[0] === 'hidden' ? true : values[0] === 'shown' ? false : null)
+                }
+              />
+            </FilterPopoverButton>
             <FilterPopoverButton
               label="Owner"
               activeCount={owner === 'any' ? 0 : 1}
