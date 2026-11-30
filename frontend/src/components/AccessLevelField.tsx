@@ -153,7 +153,7 @@ export default function AccessLevelField({
             disabled: disabled || filed || !canChangeScope,
             reason:
               !disabled && canChangeScope && filed
-                ? `This ${noun} is filed in a category — remove it from the category to make it Private.`
+                ? `This ${noun} is categorized — remove it from the category to make it Private.`
                 : null,
           },
         ]),
@@ -165,7 +165,7 @@ export default function AccessLevelField({
         !disabled && hiddenDisabledReason != null
           ? hiddenDisabledReason
           : !disabled && !hideAuthority && level === 'hidden'
-            ? `A curator has hidden this ${noun} — only staff can show it.`
+            ? `A curator has hidden this ${noun} — only admins and instructors can show it.`
             : null,
     },
     {
@@ -181,11 +181,11 @@ export default function AccessLevelField({
       reason: null,
     },
   ]
-  const levelLabels: Record<AccessLevel, string> = {
-    private: `${ACCESS_LEVEL_LABELS.private} — ${hasCoOwners ? 'only owners' : 'only you'}`,
-    hidden: `${ACCESS_LEVEL_LABELS.hidden} — staff only, not students`,
-    restricted: `${ACCESS_LEVEL_LABELS.restricted} — specific programs and groups`,
-    public: `${ACCESS_LEVEL_LABELS.public} — everyone`,
+  const levelDescriptions: Record<AccessLevel, string> = {
+    private: hasCoOwners ? 'only owners' : 'only you',
+    hidden: 'admins, staff, and instructors only, not students',
+    restricted: 'specific programs and groups',
+    public: 'everyone',
   }
 
   const picksVisible =
@@ -246,7 +246,10 @@ export default function AccessLevelField({
               disabled={option.disabled}
               label={
                 <Box>
-                  <Typography variant="body2">{levelLabels[option.level]}</Typography>
+                  <Typography variant="body2">
+                    <strong>{ACCESS_LEVEL_LABELS[option.level]}</strong> —{' '}
+                    {levelDescriptions[option.level]}
+                  </Typography>
                   {option.reason && (
                     <Typography variant="caption" color="text.secondary" display="block">
                       {option.reason}
@@ -254,7 +257,10 @@ export default function AccessLevelField({
                   )}
                 </Box>
               }
-              sx={{ alignItems: 'flex-start', mb: 0.5 }}
+              // Centered, not flex-start: the radio sits mid-label for the
+              // common one-line option and mid-block when a disabled reason
+              // adds a second line.
+              sx={{ alignItems: 'center', mb: 0.5 }}
             />
           ))}
       </RadioGroup>

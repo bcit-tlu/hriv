@@ -182,7 +182,7 @@ describe('AccessLevelField — authority rules', () => {
     const hiddenOption = levelRadio(/^Hidden/)
     expect(hiddenOption).toBeChecked()
     expect(hiddenOption).toBeDisabled()
-    expect(screen.getByText(/only staff can show it/)).toBeVisible()
+    expect(screen.getByText(/only admins and instructors can show it/)).toBeVisible()
   })
 
   it('disables Hidden with a caller-supplied reason', () => {
