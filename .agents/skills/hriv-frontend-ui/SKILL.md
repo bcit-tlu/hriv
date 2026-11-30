@@ -74,8 +74,9 @@ the stored audience and greys its Restricted picks; choosing Hidden from
 Private first uses Public. Other levels clear hidden. Preserve hide-only and
 pure-show authority separately from scope edits. Collection models map
 `access_level` to `accessLevel`; Boards retain the API's snake_case field.
-Use `ShowItemConfirmDialog` for collection/Board show actions, naming the
-restored audience; hide stays one-click. Category/image shows stay one-click.
+Use `ShowItemConfirmDialog` for direct collection/Board Show controls, naming
+the restored audience; hide stays one-click. Bulk Edit and edit-level changes
+write on Save without that confirmation. Category/image shows stay one-click.
 The collections Hidden facet sends `hidden=true/false` independently of
 visibility. Boards filter the overview locally; All Boards discovery and
 assignment pickers retain the unfiltered, caller-visible list.

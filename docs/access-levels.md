@@ -238,8 +238,10 @@ audience and greys Restricted scope picks (Private becomes Public first).
 Other choices clear hidden. Scope and hide authority remain separate; the
 field does not replace backend enforcement or add admin Private opt-in UI.
 
-Collection/Board show actions use `ShowItemConfirmDialog` to name the restored
-audience; hide remains one-click, as do category/image shows. Lists expose
+Direct collection/Board Show controls use `ShowItemConfirmDialog` to name the
+restored audience; hide remains one-click, as do category/image shows.
+Bulk Edit Collections writes Shown on Save without that confirmation;
+changing the edit dialog's level also saves without a separate Show dialog. Lists expose
 Hidden independently of Visibility; collection graph filtering dims
 non-matches. See [Collections](collections.md),
 [Markers and Boards](markers-and-boards.md) and TESTING case 11.

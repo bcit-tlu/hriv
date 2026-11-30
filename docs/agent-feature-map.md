@@ -136,7 +136,7 @@ item switches and collection close.
 - **Unified Visible to controls** (#1982): `components/AccessLevelField.tsx`
   owns the role/flag/filing-aware ladder and Restricted scope chips in category,
   collection and Board dialogs (including Marker-form Board creation).
-  `ShowItemConfirmDialog.tsx` confirms collection/Board show actions with the
+  `ShowItemConfirmDialog.tsx` confirms direct collection/Board Show controls with the
   restored audience; category/image shows stay one-click. `collectionUtils.ts`
   maps server `access_level` to `accessLevel`; Boards retain snake_case.
   Collections/Boards expose separate Hidden facets, with collection graph
