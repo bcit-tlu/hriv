@@ -24,6 +24,115 @@ fail, in stories marked `a11y.test: 'todo'`).
 
 ## Matrix
 
+### Changed image Description / Instructor note (#1925)
+
+- Backend: `poetry run pytest tests/test_router_images.py tests/test_images.py tests/test_schemas.py tests/test_router_upload.py tests/test_router_bulk_import.py tests/test_bulk_import_jobs.py tests/test_processing.py tests/test_admin_ops.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_categories.py`.
+- Frontend: `npx vitest run --config vite.config.ts tests/components/InstructorNoteField.test.tsx tests/components/EditImageModal.test.tsx tests/components/UploadImageModal.test.tsx tests/components/BulkEditImagesModal.test.tsx tests/components/ImageDetailsDrawer.test.tsx tests/components/ImageCaptionRow.test.tsx tests/components/ImageViewerInfoBar.test.tsx tests/components/SequenceCollectionViewer.test.tsx tests/components/SynchronizedCollectionViewer.test.tsx tests/components/ManagePage.test.tsx tests/components/SearchModal.test.tsx tests/useImageActions.test.ts`.
+- Check trim/blank-to-null/500-character validation, both fields' update and
+  replacement behavior, student scrubbing (direct and nested), staff read-only
+  access, and legacy `note` import/resumed jobs. Captions and Description
+  dialogs must never show instructor notes for any role. Use the
+  `InstructorNoteField`, `ImageDetailsDrawer`, `ImageViewerInfoBar` and
+  collection-viewer stories for visual checks; see
+  [image metadata](image-metadata-and-versioning.md) and TESTING case 9d.
+
+### Changed unified access levels or legacy access conversion
+
+- Backend: `poetry run pytest tests/test_migration_access_levels.py tests/test_collections_model.py tests/test_markers.py tests/test_markers_db.py tests/test_board_reads.py tests/test_board_authz.py tests/test_router_collections.py tests/test_schemas.py tests/test_admin_ops.py`.
+- Set `TEST_DATABASE_URL` to a migrated PostgreSQL database: the migration
+  suite otherwise skips. It exercises real `0051_access_levels` upgrade and
+  downgrade, CHECK constraints, version bumps, and the same section-12 fixture
+  through `apply_legacy_access_model` for legacy imports. Downgrade restores
+  schema, not the original data; hidden Boards become private.
+- Keep hidden non-owner student filtering, derived summary `access_level`,
+  and marked versus unmarked archive import regressions covered.
+
+### Changed access-level writes, list filters or rollout flag (#1981)
+
+- Backend: `poetry run pytest tests/test_authz.py tests/test_board_authz.py tests/test_board_writes.py tests/test_board_reads.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_router_programs.py tests/test_router_groups.py tests/test_categories.py tests/test_database.py tests/test_main.py`.
+- Cover role × level writes, hidden-only PATCH authority, hidden scope locks,
+  private-hidden/private-filed 422s, Restricted target validation, deletion
+  demotion, stored-field filters, the sort ladder and per-user ETags.
+- Flag mapping and client scope omission: `npx vitest run --config vite.config.ts tests/useFeatures.test.ts tests/useCollectionsData.test.ts tests/components/CollectionEditDialog.test.tsx`.
+  Verify `access_levels` in `/api/features` maps to `Features.accessLevels`,
+  backend default/env parsing, and curator Private collection writes with
+  the flag both off and on. Board hide/level rules remain unflagged; Private
+  reads and user-owner guards now depend on the flag (see #1983 below).
+- Chart wiring: `bash scripts/test-helm-chart-regressions.sh` (including
+  `accessLevels.enabled` → `ACCESS_LEVELS_ENABLED`); see
+  [Access levels](access-levels.md). PostgreSQL persistence tests need
+  `TEST_DATABASE_URL`; program-deletion fixtures also use
+  `REORDER_FIXTURE_DATABASE_URL` as described below.
+
+### Changed owners-only Private reads or Marker visibility (#1983)
+
+- Backend: `poetry run pytest tests/test_authz.py tests/test_board_authz.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_categories.py tests/test_board_reads.py tests/test_board_writes.py tests/test_collection_slots.py`.
+- Test flag off/on for every role, including admins. With the flag on, user
+  owners/co-owners retain Private access; non-owners without admin opt-in get missing-equivalent
+  404s, never program ownership access. With it off, admins/instructors/staff
+  retain legacy Private discovery; students remain owner-gated.
+  Cover list/detail, graphs, owner facets, category embeds,
+  image membership, orphaned rows, move/bulk/write payloads and saved-view
+  seeding. Flag changes must invalidate collection list ETags.
+- Include Private writes that would remove all user owners or transfer to a
+  program (422; collections use `private_no_owners` except owner replacement
+  without an owning program, which hits the plain-string orphan guard first),
+  Marker ownership with
+  no visible Board, visible-only `board_ids`, invisible assignment retention,
+  student drawer omission of `public` sources, and unchanged image gates.
+  Persistence suites require `TEST_DATABASE_URL`; see
+  [Access levels](access-levels.md) for the flag contract and rollout limits.
+
+### Changed admin opt-in Private access (#1984)
+
+- Backend: `poetry run pytest tests/test_authz.py tests/test_board_reads.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_board_writes.py tests/test_board_authz.py tests/test_collection_slots.py tests/test_remove_board_sections.py`.
+- Check absent/false/true: only true from an admin with
+  `ACCESS_LEVELS_ENABLED` on elevates; true with flag off is 404, true from
+  non-admins with flag on is 403. Compare list/detail/graph/owner facets,
+  writes and both image-collection membership surfaces with default reads.
+- Verify collection list ETags differ by opt-in; Board owner filters and
+  admin-only orphan facets work; opted-in drawers include Private-linked
+  source-less Markers but exclude Hidden/Restricted-only source-less rows.
+  Persistence coverage needs `TEST_DATABASE_URL`; see
+  [Access levels](access-levels.md).
+
+### Changed admin view-all UI (#1985)
+
+- Frontend: `npx vitest run --config vite.config.ts tests/useCollectionsData.test.ts tests/useBoardsData.test.ts tests/viewAllSession.test.ts tests/AuthContext.test.tsx tests/components/CollectionsPage.test.tsx tests/components/BoardsPage.test.tsx tests/components/BoardEditDialog.test.tsx tests/components/BoardOwnersDialog.test.tsx tests/components/MarkerFormDialog.test.tsx tests/components/CollectionGraphDialog.test.tsx tests/useAddToCollection.test.tsx tests/collectionMembers.test.ts`.
+- Check admin/flag gating, default-off and empty lists, list/cache separation,
+  owner facets, graphs, thumbnails, bulk operations and per-row writes after
+  toggle-off. Verify elevated Board/Marker sources can seed collections,
+  opened-item banners, destination-picker isolation and unflagged image-viewer
+  Marker surfaces. Cover request failures/version conflicts without losing
+  drafts, Boards toggle restoration on remount, and session/account clearing.
+
+### Changed unified Visible to controls (#1982)
+
+- Frontend: `npx vitest run --config vite.config.ts tests/components/AccessLevelField.test.tsx tests/components/ShowItemConfirmDialog.test.tsx tests/components/CollectionEditDialog.test.tsx tests/components/BoardEditDialog.test.tsx tests/components/MarkerFormDialog.test.tsx tests/components/AddCategoryDialog.test.tsx tests/components/EditCategoryDialog.test.tsx tests/components/CollectionsPage.test.tsx tests/components/BoardsPage.test.tsx tests/components/BulkEditCollectionsDialog.test.tsx tests/collectionUtils.test.ts tests/useAddToCollection.test.tsx tests/useCategoryActions.test.ts`.
+- Check role/flag/filing option gates, category absence of Private, empty
+  Restricted scope blocking save, hidden audience/pick retention, scope-lock
+  and hide-only payloads, and create defaults. Verify show confirmation names
+  the audience and cancel does not write; category/image show stays one-click.
+  Check Hidden/Shown filters, collection graph dimming, Clear all, server-level
+  mapping and Board Hidden cues. Verify students can open All Boards with
+  only backend-visible rows, and the local overview Hidden facet does not
+  narrow discovery. Use `AccessLevelField` and
+  `ShowItemConfirmDialog` stories for presentation checks; see
+  [Access levels](access-levels.md) and TESTING case 11.
+
+### Changed shared access cues or collection Scope sorting (#1979)
+
+- Frontend: `npx vitest run --config vite.config.ts tests/components/AccessCue.test.tsx tests/components/CollectionCard.test.tsx tests/components/CollectionsPage.test.tsx tests/CollectionsTable.test.tsx tests/components/BoardsPage.test.tsx tests/useCollectionsData.test.ts`.
+- Browser stories: `npm run test:storybook -- --run src/components/AccessCue.stories.tsx src/components/CollectionCard.stories.tsx src/components/CollectionsTable.stories.tsx src/components/BoardsPage.stories.tsx`.
+- Backend: `poetry run pytest tests/test_router_collections.py -k sort`.
+  Verify Scope maps to `sort=access_level`, hidden public/restricted rows
+  sort together, and `sort=visibility` uses the same derived-level ladder
+  (Private → Hidden → Restricted → Public), not stored-audience ordering.
+- Check Private lock, Hidden eye-off, absent Public cue, Restricted scope-chip
+  suppression and fallback, student owner-only cues, and no empty flex gaps.
+  Use AccessCue's light/dark stories for visual checks; hidden collection tiles
+  keep their existing eye-off-by-name treatment without a duplicate cue.
+
 ### Changed Marker/Board schema or feature gating
 
 - Backend: `poetry run pytest tests/test_markers.py tests/test_markers_db.py tests/test_main.py tests/test_router_users.py tests/test_migrations_bootstrap.py`.
