@@ -1561,9 +1561,9 @@ selection MouseTracker ignores their presses.
   does not change backend visibility or establish a security boundary.
 - There is no My Markers heading or overview Multi-select; Marker selection
   lives in the Board dialog's header toolbar (no Saved views heading or divider),
-  where every selection action — including the Multi-select toggle, contained
-  while active — renders on the same row so starting selection never pushes it
-  downward. Selectable tiles show their checkbox on a white disc, and a selected
+  where every selection action — including the Multi-select button, which reads
+  Cancel selection (outlined, close icon) while active — renders on the same row
+  so starting selection never pushes it downward. Selectable tiles show their checkbox on a white disc, and a selected
   tile gets a Marker-blue outline.
   The Board-level Create Collection button hides while Multi-select is on, so
   only the selection's Create Collection shows.
@@ -1643,7 +1643,7 @@ selection MouseTracker ignores their presses.
   version conflicts block mutations until an explicit reload. Its ordered collage
   scrolls independently and does not inherit overview filters. Editable Boards
   retain member reorder. Multi-select sits at the right of each collage toolbar
-  and keeps every selection action, including the toggle itself, on the same row.
+  and keeps every selection action, including that button, on the same row.
 - Board URL/history state is retained: Back closes the Board dialog; opening an
   image at its saved view and returning restores that dialog. Flag-off behavior
   makes no Board/Marker requests.
