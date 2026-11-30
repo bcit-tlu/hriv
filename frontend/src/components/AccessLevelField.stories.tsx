@@ -266,7 +266,7 @@ export const CuratorHiddenLocked: Story = {
     const hiddenRadio = canvas.getByRole('radio', { name: /Hidden/ })
     await expect(hiddenRadio).toBeChecked()
     await expect(hiddenRadio).toBeDisabled()
-    await expect(canvas.getByText(/only staff can show it/)).toBeInTheDocument()
+    await expect(canvas.getByText(/only admins and instructors can show it/)).toBeInTheDocument()
   },
 }
 
