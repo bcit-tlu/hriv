@@ -160,6 +160,44 @@ describe('FilterPopoverButton', () => {
     expect(trigger).toHaveFocus()
   })
 
+  it('hops Tab from an option over intervening options to the next control', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <FilterPopoverButton label="Category">
+          <div role="menuitemcheckbox" tabIndex={0}>
+            leaf one
+          </div>
+          <div role="menuitemcheckbox" tabIndex={0}>
+            leaf two
+          </div>
+          <div role="menuitemcheckbox" tabIndex={0}>
+            <button>Expand parent</button>
+            parent
+          </div>
+        </FilterPopoverButton>
+        <button>after</button>
+      </>,
+    )
+    const trigger = screen.getByRole('button', { name: 'Category' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const options = await screen.findAllByRole('menuitemcheckbox')
+    await waitFor(() => expect(options[0]).toHaveFocus())
+    // From a leaf row, Tab skips the rows in between and lands on the next
+    // control — the third row's Expand button.
+    const expand = screen.getByRole('button', { name: 'Expand parent' })
+    fireEvent.keyDown(options[0], { key: 'Tab' })
+    expect(expand).toHaveFocus()
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    // Shift+Tab returns to the button's own row natively.
+    await user.tab({ shift: true })
+    expect(options[2]).toHaveFocus()
+    // Tab from a parent row reaches its own Expand button.
+    fireEvent.keyDown(options[2], { key: 'Tab' })
+    expect(expand).toHaveFocus()
+  })
+
   it('exits from a pointer-focused control at the end of the menu', async () => {
     const user = userEvent.setup()
     render(

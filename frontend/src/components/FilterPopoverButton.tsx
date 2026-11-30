@@ -149,39 +149,37 @@ export default function FilterPopoverButton({
                   setAnchorEl(null)
                   buttonRef.current?.focus()
                 } else if (event.key === 'Tab') {
-                  // Options are arrow-key destinations, not Tab stops: Tab
-                  // moves natively between the menu's other controls (search
-                  // fields, expand buttons — including into the first option)
-                  // and exits only at the panel boundaries, so an option-only
-                  // menu closes on the first Tab.
+                  // Options are arrow-key destinations, not Tab stops. From an
+                  // option, Tab hops over intervening options to the next
+                  // non-option control (an Expand button deeper in the tree);
+                  // from any other control it moves natively. Either way it
+                  // exits at the panel boundary, so an option-only menu closes
+                  // on the first Tab.
                   const menuFocusables = menuRef.current
                     ? Array.from(
                         menuRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
                       ).filter(isPageFocusable)
                     : []
                   const focused = event.target as HTMLElement
-                  const candidate = event.shiftKey
-                    ? [...menuFocusables]
-                        .reverse()
-                        .find(
-                          (el) =>
-                            (focused.compareDocumentPosition(el) &
-                              Node.DOCUMENT_POSITION_PRECEDING) !==
-                            0,
-                        )
-                    : menuFocusables.find(
-                        (el) =>
-                          (focused.compareDocumentPosition(el) &
-                            Node.DOCUMENT_POSITION_FOLLOWING) !==
-                          0,
-                      )
-                  if (
-                    candidate &&
-                    !(
-                      focused.matches(OPTION_ITEM_SELECTOR) &&
-                      candidate.matches(OPTION_ITEM_SELECTOR)
-                    )
-                  ) {
+                  const before = menuFocusables.filter(
+                    (el) =>
+                      (focused.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !==
+                      0,
+                  )
+                  const after = menuFocusables.filter(
+                    (el) =>
+                      (focused.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !==
+                      0,
+                  )
+                  if (focused.matches(OPTION_ITEM_SELECTOR)) {
+                    const pool = event.shiftKey ? [...before].reverse() : after
+                    const target = pool.find((el) => !el.matches(OPTION_ITEM_SELECTOR))
+                    if (target) {
+                      event.preventDefault()
+                      target.focus()
+                      return
+                    }
+                  } else if ((event.shiftKey ? before : after).length > 0) {
                     return
                   }
                   event.preventDefault()
