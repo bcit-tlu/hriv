@@ -136,7 +136,8 @@ regardless of source address (see `docs/deployment-proxy-chain.md`).
    - Retarget a read post to exclude a former recipient without selecting
      **Notify readers again**; refresh. **Assert:** the former recipient no
      longer contributes to N. Use a post authored by an admin for the next check:
-     target **Instructors**, have its admin author read it, then refresh.
+     target **Instructors**, have its admin author open it from the bell (the
+     page never marks the author's own post seen), then refresh.
      **Assert:** the off-role author contributes once to both N and M; N ≤ M
      throughout these checks. Restore the test account when finished.
 10. **Assert:** Documentation and About are in the profile popover; the bell menu has no `What's New`.
