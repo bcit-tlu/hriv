@@ -31,47 +31,52 @@ API for the [password-management validation flow](docs/password-management.md).
 
 ### Role Capabilities
 
-| Capability                                                    | Admin | Instructor | Staff | Student |
-| ------------------------------------------------------------- | ----- | ---------- | ----- | ------- |
-| Browse categories & view images                               | Yes   | Yes        | Yes   | Yes†    |
-| Count objects in a selection                                  | Yes   | Yes        | Yes   | Yes†    |
-| Search visible Boards/Markers (Markers flag)                  | Yes   | Yes        | Yes   | Yes†    |
-| Seed Collections from saved views (Markers flag)              | Yes   | Yes        | Yes   | Yes¶    |
-| View Boards and Markers (feature-gated API)                   | Yes   | Yes        | Yes   | Yes†    |
-| All Boards discovery, including others' private Boards (flag) | Yes   | Yes        | Yes   | No      |
-| Create/edit owned Boards and Markers (feature-gated API)      | Yes   | Yes        | Yes   | Yes     |
-| View image uploader name                                      | Yes   | Yes        | No    | No      |
-| View collections (API; student deployment gate¶)              | Yes   | Yes        | Yes   | Yes¶    |
-| Create collections‖                                           | Yes   | Yes        | Yes   | Yes     |
-| Edit co-owned collections‖                                    | Yes   | Yes        | Yes   | Yes     |
-| Delete own collections‖                                       | Yes   | Yes        | Yes\* | Yes\*   |
-| Restrict collections to programs/groups‖                      | Yes   | Yes\*      | No    | No      |
-| Manage collection owners‖                                     | Yes   | Yes\*      | No    | No      |
-| Hide/show collections‖                                        | Yes   | Yes        | No    | No      |
-| Manage any collection (incl. orphaned)‖                       | Yes   | No         | No    | No      |
-| Create/update categories                                      | Yes   | Yes        | No    | No      |
-| Delete categories                                             | Yes   | Yes        | No    | No      |
-| Manage page (image table)                                     | Yes   | Yes        | No    | No      |
-| Bulk import images                                            | Yes   | Yes        | No    | No      |
-| Manage programs                                               | Yes   | No         | No    | No      |
-| Manage groups                                                 | Yes   | Yes\*      | No    | No      |
-| Restrict categories to groups                                 | Yes   | Yes\*      | No    | No      |
-| Manage announcement                                           | Yes   | Yes        | No    | No      |
-| Read announcements (bell, Inbox, reactions)                   | Yes   | Yes        | Yes   | Yes     |
-| Author announcements (Mine, composer)                         | Yes   | Yes        | No    | No      |
-| View component versions (About)                               | Yes   | Yes        | Yes   | Yes     |
-| Post release notes / warning announcements                    | Yes   | No         | No    | No      |
-| Post announcements (targeted to own programs/groups)          | Yes   | Yes        | No    | No      |
-| Post `everyone`/`staff`/release/warning announcements         | Yes   | No         | No    | No      |
-| Read + react to announcements in their audience               | Yes   | Yes        | Yes   | Yes     |
-| See announcement seen counts                                  | Yes   | Yes        | Yes   | No      |
-| Admin tab (backups)                                           | Yes   | No         | No    | No      |
-| User management (add/delete)                                  | Yes   | No         | No    | No      |
-| Mint local password-setup links (People and API)              | Yes   | No         | No    | No      |
-| Change own password (local accounts)                          | Yes   | Yes        | Yes   | Yes     |
-| Set/regenerate/force another local password (People)          | Yes   | No         | No    | No      |
-| People tab (view users)                                       | Yes   | No         | Yes‡  | No      |
-| List users (API)                                              | Yes   | Yes§       | Yes‡  | No      |
+| Capability                                               | Admin | Instructor | Staff | Student |
+| -------------------------------------------------------- | ----- | ---------- | ----- | ------- |
+| Browse categories & view images                          | Yes   | Yes        | Yes   | Yes†    |
+| Count objects in a selection                             | Yes   | Yes        | Yes   | Yes†    |
+| Search visible Boards/Markers (Markers flag)             | Yes   | Yes        | Yes   | Yes†    |
+| Seed Collections from saved views (Markers flag)         | Yes   | Yes        | Yes   | Yes¶    |
+| View Boards and Markers (feature-gated API)              | Yes   | Yes        | Yes   | Yes†    |
+| All Boards discovery, including others' private Boards¹  | Yes   | Yes        | Yes   | No      |
+| Create/edit owned Boards and Markers (feature-gated API) | Yes   | Yes        | Yes   | Yes     |
+| View image uploader name                                 | Yes   | Yes        | No    | No      |
+| View image instructor notes                              | Yes   | Yes        | Yes   | No      |
+| Edit image description / instructor note                 | Yes   | Yes        | No    | No      |
+| View collections (API; student deployment gate¶)         | Yes   | Yes        | Yes   | Yes¶    |
+| Create collections‖                                      | Yes   | Yes        | Yes   | Yes     |
+| Edit co-owned collections‖                               | Yes   | Yes        | Yes   | Yes     |
+| Delete own collections‖                                  | Yes   | Yes        | Yes\* | Yes\*   |
+| Restrict collections to programs/groups‖                 | Yes   | Yes\*      | No    | No      |
+| Restrict Boards to programs/groups‖                      | Yes   | Yes\*      | No    | No      |
+| Set a collection or Board to Private or Public‖          | Yes   | Yes††      | Yes   | Yes     |
+| Manage collection owners‖                                | Yes   | Yes\*      | No    | No      |
+| Hide/show collections‖                                   | Yes   | Yes        | No    | No      |
+| Hide/show Boards‖                                        | Yes   | Yes        | No    | No      |
+| Manage any collection (incl. orphaned)‖                  | Yes   | No         | No    | No      |
+| Create/update categories                                 | Yes   | Yes        | No    | No      |
+| Delete categories                                        | Yes   | Yes        | No    | No      |
+| Manage page (image table)                                | Yes   | Yes        | No    | No      |
+| Bulk import images                                       | Yes   | Yes        | No    | No      |
+| Manage programs                                          | Yes   | No         | No    | No      |
+| Manage groups                                            | Yes   | Yes\*      | No    | No      |
+| Restrict categories to groups                            | Yes   | Yes\*      | No    | No      |
+| Manage announcement                                      | Yes   | Yes        | No    | No      |
+| Read announcements (bell, Inbox, reactions)              | Yes   | Yes        | Yes   | Yes     |
+| Author announcements (Mine, composer)                    | Yes   | Yes        | No    | No      |
+| View component versions (About)                          | Yes   | Yes        | Yes   | Yes     |
+| Post release notes / warning announcements               | Yes   | No         | No    | No      |
+| Post announcements (targeted to own programs/groups)     | Yes   | Yes        | No    | No      |
+| Post `everyone`/`staff`/release/warning announcements    | Yes   | No         | No    | No      |
+| Read + react to announcements in their audience          | Yes   | Yes        | Yes   | Yes     |
+| See announcement seen counts                             | Yes   | Yes        | Yes   | No      |
+| Admin tab (backups)                                      | Yes   | No         | No    | No      |
+| User management (add/delete)                             | Yes   | No         | No    | No      |
+| Mint local password-setup links (People and API)         | Yes   | No         | No    | No      |
+| Change own password (local accounts)                     | Yes   | Yes        | Yes   | Yes     |
+| Set/regenerate/force another local password (People)     | Yes   | No         | No    | No      |
+| People tab (view users)                                  | Yes   | No         | Yes‡  | No      |
+| List users (API)                                         | Yes   | Yes§       | Yes‡  | No      |
 
 \* Instructors manage only the groups they co-own and may attach only groups
 they manage; admins manage and attach any group. Inherited program and group
@@ -86,8 +91,9 @@ collections that pass both the program and group gates — except
 curatorially hidden ones, which drop out of student view unless the student
 co-owns them; images they cannot
 open are omitted from collection responses. Admins, instructors and staff see
-every collection. Edit/delete/owner-management authority (admin, co-owner, or
-instructor in the owning program) is described in
+every collection (with `ACCESS_LEVELS_ENABLED`, private collections are
+owners-only for them too — see ¹). Edit/delete/owner-management authority
+(admin, co-owner, or instructor in the owning program) is described in
 [docs/collections.md](docs/collections.md).
 
 All collections capabilities require `COLLECTIONS_ENABLED=true`; student
@@ -114,6 +120,25 @@ assign only a program they belong to. Only admins can reassign collections
 **orphaned** by a program deletion (no user owners and no program owner).
 Staff and students can never manage the owner set, even on their own
 collections. See [docs/collections.md](docs/collections.md).
+
+†† Collections and Boards have one unified access model — **Private,
+Hidden, Restricted, Public** — stored as `visibility` + `hidden` and
+derived into `access_level`. Hidden and Restricted are curator-only
+levels; Private and Public are open to every role (a curator setting a
+**collection** to Private additionally needs `ACCESS_LEVELS_ENABLED`).
+Hide authority is curatorial: any admin or instructor may hide/show any
+collection or Board, and a curator's hide locks the level for owners
+without hide authority. Private never enters Browse; Restricted must name
+at least one program or group. See
+[docs/access-levels.md](docs/access-levels.md).
+
+¹ With `ACCESS_LEVELS_ENABLED`, a private Board or collection is visible
+only to its user owners — for every role, admins included, unless the
+admin passes `admin_access=true` on the request (the opt-in admits
+Private items and applies the usual admin write authority; 403 for
+non-admins, 404 while the flag is off; program ownership never grants
+Private access). With the flag off, admins/instructors/staff keep
+discovering all Boards and all collections as before.
 
 ‡ Staff are a mostly view-only role for authenticated non-students. They see
 all content (no program/group visibility filter) and get a **read-only**
@@ -186,6 +211,7 @@ reconciliation model for both environments.
 | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
 | [docs/groups.md](docs/groups.md)                                                           | Groups model, authorization, API surface, and frontend behaviour                 |
 | [docs/collections.md](docs/collections.md)                                                 | Collections model, ownership, visibility/authorization rules, and API surface    |
+| [docs/access-levels.md](docs/access-levels.md)                                             | Unified access levels (Private/Hidden/Restricted/Public) for collections+Boards  |
 | [docs/markers-and-boards.md](docs/markers-and-boards.md)                                   | Marker and Board schema, read API, visibility, thumbnails and dark-launch flag   |
 | [docs/announcements.md](docs/announcements.md)                                             | Announcements model, audience union rule, kinds, seen-state, reactions, API      |
 | [docs/object-counting.md](docs/object-counting.md)                                         | Object counting: selection stitching, ephemeral Redis jobs, count-job API        |

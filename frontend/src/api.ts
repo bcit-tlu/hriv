@@ -429,7 +429,9 @@ export interface ApiImage {
   tile_sources: string
   category_id: number | null
   copyright: string | null
-  note: string | null
+  description: string | null
+  /** Staff-only; null for students (scrubbed server-side). */
+  instructor_note?: string | null
   active: boolean
   sort_order: number
   metadata_extra: Record<string, unknown> | null
@@ -670,7 +672,8 @@ export function updateImage(
     tile_sources?: string
     category_id?: number | null
     copyright?: string
-    note?: string
+    description?: string
+    instructor_note?: string
     active?: boolean
     metadata_extra?: Record<string, unknown>
     metadata_extra_merge?: Record<string, unknown | null>
@@ -697,7 +700,8 @@ export function bulkUpdateImages(body: {
   image_ids: number[]
   category_id?: number | null
   copyright?: string
-  note?: string
+  description?: string
+  instructor_note?: string
   active?: boolean
 }): Promise<ApiImage[]> {
   return request('/images/bulk', {
@@ -747,6 +751,9 @@ export interface ApiCollectionSummary {
   visibility: ApiCollectionVisibility
   /** Curatorial hide (#1559): invisible to students who don't own it. */
   hidden: boolean
+  /** Derived read-only access level (#1981). Optional — the list response is
+   *  ETag-cached, so a payload written by an older API may not carry it. */
+  access_level?: 'private' | 'hidden' | 'restricted' | 'public' | null
   owners: ApiCollectionOwner[]
   /** True when the creator or any user-owner is a student — drives the
    *  scope-cluster badge (tile, table Scope cell, detail header) and the
@@ -804,6 +811,13 @@ export interface CollectionFilters {
   /** `student_curated` param — true keeps only student-curated rows, false
    *  keeps every other curator kind (the Scope facet). */
   student_curated?: boolean
+  /** `hidden` param — the standalone Hidden facet (#1982): true keeps only
+   *  hidden rows, false keeps only shown ones, absent is no constraint. */
+  hidden?: boolean
+  /** Admin opt-in to others' Private items (#1985): the server 403s it for
+   *  non-admins and ignores it while the access-levels flag is off, so
+   *  callers set it only for admins under the flag. */
+  admin_access?: boolean
   /** Server-side sort key (#1631); the allowed values live on the endpoint. */
   sort?: string
   direction?: 'asc' | 'desc'
@@ -827,6 +841,8 @@ function collectionsQueryString(filters: CollectionFilters): string {
   for (const id of filters.category_ids ?? []) params.append('category_id', String(id))
   if (filters.student_curated != null)
     params.set('student_curated', String(filters.student_curated))
+  if (filters.hidden != null) params.set('hidden', String(filters.hidden))
+  if (filters.admin_access) params.set('admin_access', 'true')
   if (filters.sort) params.set('sort', filters.sort)
   if (filters.direction) params.set('direction', filters.direction)
   if (filters.page != null) params.set('page', String(filters.page))
@@ -912,15 +928,17 @@ export async function fetchCollectionsPaged(
 export function fetchCollectionOwners(
   type?: ApiCollectionType,
   init?: RequestInit,
+  adminAccess?: boolean,
 ): Promise<ApiCollectionOwner[]> {
   const params = new URLSearchParams()
   if (type) params.set('type', type)
+  if (adminAccess) params.set('admin_access', 'true')
   const qs = params.toString()
   return request(`/collections/owners${qs ? `?${qs}` : ''}`, init)
 }
 
-export function fetchCollection(id: number): Promise<ApiCollection> {
-  return request(`/collections/${id}`)
+export function fetchCollection(id: number, adminAccess?: boolean): Promise<ApiCollection> {
+  return request(`/collections/${id}${adminAccessQuery(adminAccess)}`)
 }
 
 /**
@@ -979,8 +997,9 @@ export interface ApiCollectionsGraph {
 export function fetchCollectionsGraph(
   order: 1 | 2 | 3 = 1,
   init?: RequestInit,
+  adminAccess?: boolean,
 ): Promise<ApiCollectionsGraph> {
-  return request(`/collections/graph?order=${order}`, init)
+  return request(`/collections/graph?order=${order}${adminAccessQuery(adminAccess, true)}`, init)
 }
 
 /**
@@ -1002,8 +1021,12 @@ export function fetchCollectionGraph(
   id: number,
   order: 1 | 2 | 3 = 1,
   init?: RequestInit,
+  adminAccess?: boolean,
 ): Promise<ApiCollectionGraph> {
-  return request(`/collections/${id}/graph?order=${order}`, init)
+  return request(
+    `/collections/${id}/graph?order=${order}${adminAccessQuery(adminAccess, true)}`,
+    init,
+  )
 }
 
 /**
@@ -1068,8 +1091,12 @@ export function createCollection(
     program_ids?: number[]
     group_ids?: number[]
   },
+  adminAccess?: boolean,
 ): Promise<ApiCollection> {
-  return request('/collections', { method: 'POST', body: JSON.stringify(body) })
+  return request(`/collections${adminAccessQuery(adminAccess)}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 
 /** `type` is immutable after creation (422) and therefore not accepted here. */
@@ -1088,20 +1115,28 @@ export function updateCollection(
     cover_blank?: boolean
     version: number
   },
+  adminAccess?: boolean,
 ): Promise<ApiCollection> {
-  return request(`/collections/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
+  return request(`/collections/${id}${adminAccessQuery(adminAccess)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
 }
 
-export function deleteCollection(id: number): Promise<void> {
-  return request(`/collections/${id}`, { method: 'DELETE' })
+export function deleteCollection(id: number, adminAccess?: boolean): Promise<void> {
+  return request(`/collections/${id}${adminAccessQuery(adminAccess)}`, { method: 'DELETE' })
 }
 
 /** Replaces the whole ordered member list (add / remove / reorder in one call). */
 export function replaceCollectionImages(
   id: number,
   body: CollectionSources & { image_ids?: number[]; version: number },
+  adminAccess?: boolean,
 ): Promise<ApiCollection> {
-  return request(`/collections/${id}/images`, { method: 'PUT', body: JSON.stringify(body) })
+  return request(`/collections/${id}/images${adminAccessQuery(adminAccess)}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
 }
 
 export function saveCollectionViewport(
@@ -1111,8 +1146,12 @@ export function saveCollectionViewport(
     slot_viewports?: Record<string, SlotViewport | null>
     version: number
   },
+  adminAccess?: boolean,
 ): Promise<ApiCollection> {
-  return request(`/collections/${id}/viewport`, { method: 'PUT', body: JSON.stringify(body) })
+  return request(`/collections/${id}/viewport${adminAccessQuery(adminAccess)}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
 }
 
 /**
@@ -1123,8 +1162,12 @@ export function saveCollectionViewport(
 export function moveCollection(
   id: number,
   body: { category_id: number | null; version: number },
+  adminAccess?: boolean,
 ): Promise<ApiCollection> {
-  return request(`/collections/${id}/move`, { method: 'POST', body: JSON.stringify(body) })
+  return request(`/collections/${id}/move${adminAccessQuery(adminAccess)}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 
 /**
@@ -1137,8 +1180,12 @@ export function moveCollection(
 export function transferCollection(
   id: number,
   body: { program_id: number | null; version: number },
+  adminAccess?: boolean,
 ): Promise<ApiCollection> {
-  return request(`/collections/${id}/transfer`, { method: 'POST', body: JSON.stringify(body) })
+  return request(`/collections/${id}/transfer${adminAccessQuery(adminAccess)}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 
 /**
@@ -1149,8 +1196,12 @@ export function transferCollection(
 export function replaceCollectionOwners(
   id: number,
   body: { user_ids: number[]; version: number },
+  adminAccess?: boolean,
 ): Promise<ApiCollection> {
-  return request(`/collections/${id}/owners`, { method: 'PUT', body: JSON.stringify(body) })
+  return request(`/collections/${id}/owners${adminAccessQuery(adminAccess)}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
 }
 
 /**
@@ -1161,12 +1212,18 @@ export function replaceCollectionOwners(
  * `program_ids`, `group_ids`) are not bulk-editable. Returns the updated
  * summaries in request order; rows that actually change get `version + 1`.
  */
-export function bulkUpdateCollections(body: {
-  collection_ids: number[]
-  category_id?: number | null
-  hidden?: boolean
-}): Promise<ApiCollectionSummary[]> {
-  return request('/collections/bulk', { method: 'PATCH', body: JSON.stringify(body) })
+export function bulkUpdateCollections(
+  body: {
+    collection_ids: number[]
+    category_id?: number | null
+    hidden?: boolean
+  },
+  adminAccess?: boolean,
+): Promise<ApiCollectionSummary[]> {
+  return request(`/collections/bulk${adminAccessQuery(adminAccess)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
 }
 
 /**
@@ -1174,8 +1231,14 @@ export function bulkUpdateCollections(body: {
  * must be viewable and pass the single-delete rule), so owners can use it
  * at scale; the whole call is atomic — one failure deletes nothing.
  */
-export function bulkDeleteCollections(body: { collection_ids: number[] }): Promise<void> {
-  return request('/collections/bulk', { method: 'DELETE', body: JSON.stringify(body) })
+export function bulkDeleteCollections(
+  body: { collection_ids: number[] },
+  adminAccess?: boolean,
+): Promise<void> {
+  return request(`/collections/bulk${adminAccessQuery(adminAccess)}`, {
+    method: 'DELETE',
+    body: JSON.stringify(body),
+  })
 }
 
 /**
@@ -1668,7 +1731,9 @@ export interface ApiSourceImage {
   name: string | null
   category_id: number | null
   copyright: string | null
-  note: string | null
+  description: string | null
+  /** Staff-only; null for students (scrubbed server-side). */
+  instructor_note?: string | null
   active: boolean
   image_id: number | null
   file_size: number | null
@@ -1685,7 +1750,8 @@ export async function uploadSourceImage(
   name?: string,
   categoryId?: number | null,
   copyright?: string,
-  note?: string,
+  description?: string,
+  instructorNote?: string,
   active?: boolean,
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
@@ -1695,7 +1761,8 @@ export async function uploadSourceImage(
   if (name) form.append('name', name)
   if (categoryId != null) form.append('category_id', String(categoryId))
   if (copyright) form.append('copyright', copyright)
-  if (note) form.append('note', note)
+  if (description) form.append('description', description)
+  if (instructorNote) form.append('instructor_note', instructorNote)
   if (active !== undefined) form.append('active', String(active))
 
   // Use XMLHttpRequest for upload progress reporting (essential for large TIFFs)
@@ -1781,7 +1848,8 @@ export async function replaceImage(
     name?: string
     category_id?: number | null
     copyright?: string
-    note?: string
+    description?: string
+    instructor_note?: string
     active?: boolean
     metadata_extra?: Record<string, unknown>
   },
@@ -1793,7 +1861,9 @@ export async function replaceImage(
     if (metadata.category_id !== undefined)
       form.append('category_id', metadata.category_id === null ? '' : String(metadata.category_id))
     if (metadata.copyright !== undefined) form.append('copyright', metadata.copyright)
-    if (metadata.note !== undefined) form.append('note', metadata.note)
+    if (metadata.description !== undefined) form.append('description', metadata.description)
+    if (metadata.instructor_note !== undefined)
+      form.append('instructor_note', metadata.instructor_note)
     if (metadata.active !== undefined) form.append('active', String(metadata.active))
     if (metadata.metadata_extra !== undefined)
       form.append('metadata_extra', JSON.stringify(metadata.metadata_extra))
@@ -1878,7 +1948,8 @@ export async function bulkImportImages(
   files: File[],
   categoryId: number | null,
   copyright?: string,
-  note?: string,
+  description?: string,
+  instructorNote?: string,
   active?: boolean,
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
@@ -1889,7 +1960,8 @@ export async function bulkImportImages(
   }
   if (categoryId != null) form.append('category_id', String(categoryId))
   if (copyright) form.append('copyright', copyright)
-  if (note) form.append('note', note)
+  if (description) form.append('description', description)
+  if (instructorNote) form.append('instructor_note', instructorNote)
   if (active !== undefined) form.append('active', String(active))
 
   return new Promise<ApiBulkImportJob>((resolve, reject) => {
@@ -2673,6 +2745,8 @@ export interface ApiFeatures {
   collections_student_access?: boolean
   collections: boolean
   collections_home_shelf: boolean
+  /** Epic #1975 — unified access levels; gates the access *changes* (#1981). */
+  access_levels?: boolean
   /** Epic #1832 — announcements stream, page and bell for all roles. */
 }
 
@@ -2683,6 +2757,12 @@ export function fetchFeatures(): Promise<ApiFeatures> {
 export interface BoardFilters {
   q?: string
   visibility?: BoardVisibility[]
+  /** Standalone Hidden facet (#1982): true keeps only hidden Boards, false
+   *  keeps only shown ones, absent is no constraint. */
+  hidden?: boolean
+  /** Admin opt-in to others' Private items (#1985) — same contract as
+   *  `CollectionFilters.admin_access`. `MarkerFilters` inherits it. */
+  admin_access?: boolean
   sort?:
     | 'id'
     | 'name'
@@ -2698,7 +2778,7 @@ export interface BoardFilters {
   page?: number
   page_size?: number
 }
-export interface MarkerFilters extends Omit<BoardFilters, 'visibility' | 'sort'> {
+export interface MarkerFilters extends Omit<BoardFilters, 'visibility' | 'sort' | 'hidden'> {
   board_id?: number
   image_id?: number
   favourite?: boolean
@@ -2717,6 +2797,9 @@ export interface BoardCreate {
   name: string
   description?: string | null
   visibility?: BoardVisibility
+  /** Curatorial hide (#1982) — the backend 403s on the key for callers
+   *  without hide authority, so omit it for them (even a no-op false). */
+  hidden?: boolean
   program_ids?: number[]
   group_ids?: number[]
 }
@@ -2728,6 +2811,12 @@ export interface MarkerCreate extends MarkerView {
   board_assignments: BoardAssignment[]
 }
 type Versioned = { version: number }
+/** `?admin_access=true` / `&admin_access=true` — the #1984 opt-in rides the
+ *  query string on every endpoint that honours it (GET, PATCH, PUT, DELETE
+ *  alike), so write calls append it rather than touching the body. */
+function adminAccessQuery(adminAccess?: boolean, hasQuery = false): string {
+  return adminAccess ? `${hasQuery ? '&' : '?'}admin_access=true` : ''
+}
 function markerQuery(filters: BoardFilters | MarkerFilters): string {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(filters)) {
@@ -2742,11 +2831,19 @@ export function fetchBoards(
 ): Promise<ApiBoardSummary[]> {
   return request('/boards' + markerQuery(filters), init)
 }
-export function fetchBoard(id: number, init?: RequestInit): Promise<ApiBoard> {
-  return request(`/boards/${id}`, init)
+export function fetchBoard(
+  id: number,
+  init?: RequestInit,
+  adminAccess?: boolean,
+): Promise<ApiBoard> {
+  return request(`/boards/${id}${adminAccessQuery(adminAccess)}`, init)
 }
-export function fetchMarker(id: number, init?: RequestInit): Promise<ApiMarker> {
-  return request(`/markers/${id}`, init)
+export function fetchMarker(
+  id: number,
+  init?: RequestInit,
+  adminAccess?: boolean,
+): Promise<ApiMarker> {
+  return request(`/markers/${id}${adminAccessQuery(adminAccess)}`, init)
 }
 export function createBoard(body: BoardCreate): Promise<ApiBoard> {
   return request('/boards', { method: 'POST', body: JSON.stringify(body) })
@@ -2758,39 +2855,68 @@ export interface BoardUpdate extends Partial<BoardCreate> {
   cover_blank?: boolean
   version?: number
 }
-export function updateBoard(id: number, body: BoardUpdate & Versioned): Promise<ApiBoard> {
-  return request(`/boards/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
+export function updateBoard(
+  id: number,
+  body: BoardUpdate & Versioned,
+  adminAccess?: boolean,
+): Promise<ApiBoard> {
+  return request(`/boards/${id}${adminAccessQuery(adminAccess)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
 }
-export function deleteBoard(id: number, version: number): Promise<void> {
-  return request(`/boards/${id}`, { method: 'DELETE', headers: { 'If-Match': `"${version}"` } })
+export function deleteBoard(id: number, version: number, adminAccess?: boolean): Promise<void> {
+  return request(`/boards/${id}${adminAccessQuery(adminAccess)}`, {
+    method: 'DELETE',
+    headers: { 'If-Match': `"${version}"` },
+  })
 }
-export function reorderBoards(items: { board_id: number; version: number }[]): Promise<ApiBoard[]> {
-  return request('/boards/order', { method: 'PUT', body: JSON.stringify({ items }) })
+export function reorderBoards(
+  items: { board_id: number; version: number }[],
+  adminAccess?: boolean,
+): Promise<ApiBoard[]> {
+  return request(`/boards/order${adminAccessQuery(adminAccess)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ items }),
+  })
 }
 export function replaceBoardOwners(
   id: number,
   body: { user_ids: number[] } & Versioned,
+  adminAccess?: boolean,
 ): Promise<ApiBoard> {
-  return request(`/boards/${id}/owners`, { method: 'PUT', body: JSON.stringify(body) })
+  return request(`/boards/${id}/owners${adminAccessQuery(adminAccess)}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
 }
 export function transferBoard(
   id: number,
   body: { program_id: number | null } & Versioned,
+  adminAccess?: boolean,
 ): Promise<ApiBoard> {
-  return request(`/boards/${id}/transfer`, { method: 'POST', body: JSON.stringify(body) })
+  return request(`/boards/${id}/transfer${adminAccessQuery(adminAccess)}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 export function reorderBoardMarkers(
   id: number,
   body: { items: { marker_id: number }[] } & Versioned,
+  adminAccess?: boolean,
 ): Promise<ApiBoard> {
-  return request(`/boards/${id}/markers/order`, { method: 'PUT', body: JSON.stringify(body) })
+  return request(`/boards/${id}/markers/order${adminAccessQuery(adminAccess)}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
 }
 export function removeBoardMarker(
   id: number,
   markerId: number,
   version: number,
+  adminAccess?: boolean,
 ): Promise<ApiBoard> {
-  return request(`/boards/${id}/markers/${markerId}`, {
+  return request(`/boards/${id}/markers/${markerId}${adminAccessQuery(adminAccess)}`, {
     method: 'DELETE',
     headers: { 'If-Match': `"${version}"` },
   })
@@ -2804,28 +2930,46 @@ export function fetchMarkers(
 export function fetchImageMarkers(imageId: number, init?: RequestInit): Promise<ApiMarker[]> {
   return request(`/images/${imageId}/markers`, init)
 }
-export function createMarker(body: MarkerCreate): Promise<ApiMarker> {
-  return request('/markers', { method: 'POST', body: JSON.stringify(body) })
+export function createMarker(body: MarkerCreate, adminAccess?: boolean): Promise<ApiMarker> {
+  return request(`/markers${adminAccessQuery(adminAccess)}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 export function updateMarker(
   id: number,
   body: Partial<Omit<MarkerCreate, 'image_id'>> & Versioned,
+  adminAccess?: boolean,
 ): Promise<ApiMarker> {
-  return request(`/markers/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
+  return request(`/markers/${id}${adminAccessQuery(adminAccess)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
 }
-export function deleteMarker(id: number, version: number): Promise<void> {
-  return request(`/markers/${id}`, { method: 'DELETE', headers: { 'If-Match': `"${version}"` } })
+export function deleteMarker(id: number, version: number, adminAccess?: boolean): Promise<void> {
+  return request(`/markers/${id}${adminAccessQuery(adminAccess)}`, {
+    method: 'DELETE',
+    headers: { 'If-Match': `"${version}"` },
+  })
 }
 export function reorderMarkers(
   items: { marker_id: number; version: number }[],
+  adminAccess?: boolean,
 ): Promise<ApiMarker[]> {
-  return request('/markers/order', { method: 'PUT', body: JSON.stringify({ items }) })
+  return request(`/markers/order${adminAccessQuery(adminAccess)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ items }),
+  })
 }
 export function replaceMarkerOwners(
   id: number,
   body: { user_ids: number[] } & Versioned,
+  adminAccess?: boolean,
 ): Promise<ApiMarker> {
-  return request(`/markers/${id}/owners`, { method: 'PUT', body: JSON.stringify(body) })
+  return request(`/markers/${id}/owners${adminAccessQuery(adminAccess)}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  })
 }
 export type MarkerConflict = Pick<
   ApiMarker,

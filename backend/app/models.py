@@ -226,7 +226,8 @@ class Image(Base):
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
     )
     copyright: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    instructor_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     metadata_: Mapped[dict | None] = mapped_column(
         "metadata",
@@ -324,7 +325,8 @@ class SourceImage(Base):
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
     )
     copyright: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    instructor_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     image_id: Mapped[int | None] = mapped_column(
         ForeignKey("images.id", ondelete="SET NULL"), nullable=True
@@ -760,6 +762,8 @@ class Board(Base):
     __tablename__ = "boards"
     __table_args__ = (
         CheckConstraint("visibility IN ('private', 'public', 'restricted')", name="ck_boards_visibility"),
+        # Unified access levels (epic #1975): a Private board is never hidden.
+        CheckConstraint("visibility <> 'private' OR NOT hidden", name="ck_boards_private_not_hidden"),
         Index("idx_boards_creator", "created_by_user_id"),
         Index("idx_boards_owner_program", "owner_program_id"),
     )
@@ -796,6 +800,13 @@ class Board(Base):
     # Board-icon placeholder instead of falling back to the first member.
     # Mutually exclusive with a pinned cover — writes to one clear the other.
     cover_blank: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    # Curatorial hide (epic #1975): a hidden Board drops out of student
+    # view unless the student owns it — owners keep access, mirroring
+    # ``Collection.hidden`` (#1559). Hidden is a flag over the audience;
+    # ``visibility='private'`` is never hidden (CHECK).
+    hidden: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
     created_by_user_id: Mapped[int | None] = mapped_column(
@@ -890,6 +901,16 @@ class Collection(Base):
         CheckConstraint(
             "visibility IN ('private', 'public', 'restricted')",
             name="ck_collections_visibility",
+        ),
+        # Unified access levels (epic #1975): a Private collection is
+        # never hidden and is never filed into a Browse category.
+        CheckConstraint(
+            "visibility <> 'private' OR NOT hidden",
+            name="ck_collections_private_not_hidden",
+        ),
+        CheckConstraint(
+            "visibility <> 'private' OR category_id IS NULL",
+            name="ck_collections_private_unfiled",
         ),
         Index("idx_collections_user", "user_id"),
         Index("idx_collections_owner_program", "owner_program_id"),

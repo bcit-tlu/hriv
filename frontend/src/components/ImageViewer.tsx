@@ -28,7 +28,7 @@ import {
   emitFrontendError,
   emitFrontendPerformance,
 } from '../observability'
-import { ApiError, deleteMarker, userMessage, type ApiImage } from '../api'
+import { ApiError, deleteMarker, fetchMarker, userMessage, type ApiImage } from '../api'
 import { isTileTokenAuthorizationFailure, renewImageRecord } from '../tileTokenRenewal'
 import CanvasOverlay from './CanvasOverlay'
 import type { CanvasAnnotation } from './CanvasOverlay'
@@ -112,6 +112,8 @@ interface ImageViewerProps {
     imageId: number
     navigate?: boolean
     viewport?: ViewportState
+    /** Record supplied by a caller that already loaded it — skips the fetch. */
+    marker?: ApiMarker
   } | null
   /** Bumped when Marker/Board data mutates elsewhere (in-place Board dialog) — reloads markers. */
   markersReloadSignal?: number
@@ -315,8 +317,64 @@ export default function ImageViewer({
   // state when a prop changes"; navigation/reveal stay in the effect below.
   // A fresh object re-triggers the focus even for the same marker id.
   const [appliedFocus, setAppliedFocus] = useState<typeof markerFocus>(null)
+  // A focused marker can sit outside the drawer list — e.g. its only Board
+  // is Hidden, which supplies no marker source (epic #1975 §8), so the
+  // image-markers endpoint drops it. Resolve it through the authorized
+  // single-marker endpoint instead; the result feeds selection, the info
+  // card and navigation but is never added to the drawer.
+  const [externalFocusMarker, setExternalFocusMarker] = useState<ApiMarker | null>(null)
+  const [externalFocusFor, setExternalFocusFor] = useState(markerFocus)
+  if (markerFocus !== externalFocusFor) {
+    setExternalFocusFor(markerFocus)
+    // A caller that already holds the record (e.g. an elevated board list)
+    // hands it through — the viewer's own fetches never need elevating.
+    const carried = markerFocus?.marker
+    setExternalFocusMarker(
+      carried != null && carried.image_id === markerFocus?.imageId ? carried : null,
+    )
+  }
+  useEffect(() => {
+    // Wait until the drawer list has actually loaded for this image — items
+    // is empty while the fetch is in flight, which is not "absent". A carried
+    // record is already seeded into externalFocusMarker by the render-phase
+    // adjustment above, so there is nothing to fetch.
+    if (
+      !markerFocus ||
+      !markers.loaded ||
+      markerFocus.marker != null ||
+      markers.items.some((value) => value.id === markerFocus.id)
+    )
+      return
+    let cancelled = false
+    fetchMarker(markerFocus.id).then(
+      (marker) => {
+        if (!cancelled)
+          setExternalFocusMarker(marker.image_id === markerFocus.imageId ? marker : null)
+      },
+      (error) => {
+        // A 404 means the marker was deleted — drop the cached row so the
+        // canvas anchor and info card disappear instead of lingering.
+        if (!cancelled && error instanceof ApiError && error.status === 404)
+          setExternalFocusMarker(null)
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [markerFocus, markers.items, markers.loaded])
+  const focusItem = markerFocus
+    ? (markers.items.find((value) => value.id === markerFocus.id) ??
+      (externalFocusMarker?.id === markerFocus.id ? externalFocusMarker : undefined))
+    : undefined
+  // The externally resolved focus marker joins canvas rendering, selection
+  // and the info-card lookup — but never the drawer list, which is driven
+  // by markers.items alone.
+  const displayItems =
+    externalFocusMarker && !markers.items.some((v) => v.id === externalFocusMarker.id)
+      ? [...markers.items, externalFocusMarker]
+      : markers.items
   if (markerFocus && markerFocus !== appliedFocus) {
-    const item = markers.items.find((value) => value.id === markerFocus.id)
+    const item = focusItem
     if (item) {
       setAppliedFocus(markerFocus)
       setSelectedMarkerId(item.id)
@@ -333,7 +391,9 @@ export default function ImageViewer({
       return
     }
     if (navigatedFocus.current === appliedFocus || !viewerInstance) return
-    const item = markers.items.find((value) => value.id === appliedFocus.id)
+    const item =
+      markers.items.find((value) => value.id === appliedFocus.id) ??
+      (externalFocusMarker?.id === appliedFocus.id ? externalFocusMarker : undefined)
     if (!item) return
     navigatedFocus.current = appliedFocus
     if (appliedFocus.navigate !== false) navigateToMarker(viewerInstance, item)
@@ -341,7 +401,7 @@ export default function ImageViewer({
     if (visibilityPrefs.visibilityFor(item).markerVisible === false)
       visibilityPrefs.setItem(item, 'markerVisible', true)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- visibilityPrefs churns identity; only marker identity matters
-  }, [appliedFocus, markers.items, viewerInstance])
+  }, [appliedFocus, markers.items, externalFocusMarker, viewerInstance])
   // Marker/Board data can mutate elsewhere while the viewer stays mounted
   // (in-place Board dialog favourites, edits, deletes) — reload on the bump.
   const seenReloadSignal = useRef(markersReloadSignal)
@@ -2279,7 +2339,7 @@ export default function ImageViewer({
           <MarkersLayer
             viewer={viewerInstance}
             items={[
-              ...markers.items.map((item) => ({
+              ...displayItems.map((item) => ({
                 ...item,
                 ...visibilityPrefs.visibilityFor(item),
               })),
@@ -2290,7 +2350,7 @@ export default function ImageViewer({
             selectedId={selectedMarkerId}
             onSelect={(marker) => {
               if (editingMarker) return
-              const item = markers.items.find((value) => value.id === marker.id)
+              const item = displayItems.find((value) => value.id === marker.id)
               if (!item) return
               setSelectedMarkerId(item.id)
               setFocusMarkerId(null)
@@ -2300,7 +2360,7 @@ export default function ImageViewer({
             }}
           />
           {infoMarkerId != null &&
-            markers.items
+            displayItems
               .filter((item) => item.id === infoMarkerId)
               .map((item) => (
                 <MarkerInfoCard

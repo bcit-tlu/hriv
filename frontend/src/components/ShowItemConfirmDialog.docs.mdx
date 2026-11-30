@@ -1,0 +1,40 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as ShowItemConfirmDialogStories from './ShowItemConfirmDialog.stories'
+
+<Meta of={ShowItemConfirmDialogStories} />
+
+<Title />
+
+<Subtitle>
+  The Show confirmation for collections and Boards — it names the audience the show restores (epic
+  #1975 §4).
+</Subtitle>
+
+## When to use
+
+Unhiding a collection or Board asks for confirmation before the PATCH fires, naming the
+audience it restores: "Students in all programs will see this" for a Public audience, or
+"Students in X and Y will see this" for a Restricted one — X and Y are the program and
+group names the `hidden` flag kept (`restoredAudienceSentence` in `src/accessLevel.ts`).
+
+- Used by the collection detail header, the Collections table visibility switch and the
+  Board dialog header shortcut — every immediate show path. Hide stays one click.
+- Showing a **category or image stays one click** — they never use this dialog.
+- `busy` locks both buttons while the PATCH is in flight; Cancel also dismisses on the
+  dialog's `onClose`.
+
+## Interactive example
+
+<Primary />
+
+<Controls />
+
+<Stories />

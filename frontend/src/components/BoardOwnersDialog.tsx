@@ -8,6 +8,9 @@ export interface BoardOwnersDialogProps {
   programs?: Program[]
   onClose: () => void
   onSaved: () => void
+  /** Admin view-all opt-in (#1985) — rides the owners/transfer/reload calls
+   *  so an open elevated Board stays manageable. */
+  adminAccess?: boolean
 }
 
 export default function BoardOwnersDialog({
@@ -15,6 +18,7 @@ export default function BoardOwnersDialog({
   programs,
   onClose,
   onSaved,
+  adminAccess = false,
 }: BoardOwnersDialogProps) {
   const [current, setCurrent] = useState(board)
   const owners: CollectionOwner[] = current.owners.flatMap((owner): CollectionOwner[] =>
@@ -40,14 +44,14 @@ export default function BoardOwnersDialog({
       programs={programs}
       onClose={onClose}
       onReloadConflict={async () => {
-        setCurrent(await fetchBoard(current.id))
+        setCurrent(await fetchBoard(current.id, undefined, adminAccess))
       }}
       onSaveOwners={async (id, user_ids) => {
-        await replaceBoardOwners(id, { user_ids, version: current.version })
+        await replaceBoardOwners(id, { user_ids, version: current.version }, adminAccess)
         onSaved()
       }}
       onTransfer={async (id, program_id) => {
-        await transferBoard(id, { program_id, version: current.version })
+        await transferBoard(id, { program_id, version: current.version }, adminAccess)
         onSaved()
       }}
     />

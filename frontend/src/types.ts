@@ -5,7 +5,9 @@ export interface ImageItem {
   tileSources: string
   categoryId?: number | null
   copyright?: string | null
-  note?: string | null
+  description?: string | null
+  /** Staff-only; the API sends null to students. */
+  instructorNote?: string | null
   active: boolean
   sortOrder: number
   version: number
@@ -98,6 +100,8 @@ export interface Features {
   collectionsStudentAccess: boolean
   /** My collections drawer on Browse (#1583). */
   collectionsHomeShelf: boolean
+  /** Unified access levels (epic #1975); gates the access *changes* (#1981). */
+  accessLevels: boolean
 }
 
 export const DEFAULT_FEATURES: Features = {
@@ -105,6 +109,7 @@ export const DEFAULT_FEATURES: Features = {
   collections: false,
   collectionsStudentAccess: true,
   collectionsHomeShelf: false,
+  accessLevels: false,
 }
 
 // ── Collections (docs/collections.md) ─────────────────────
@@ -139,6 +144,14 @@ export interface ApiBoardSummary {
   name: string
   description: string | null
   visibility: BoardVisibility
+  /** Curatorial hide (#1980): hidden Boards are invisible to students who
+   *  don't own them; owners keep access. The flag rides over `visibility`
+   *  (the audience) — showing the Board restores it. */
+  hidden: boolean
+  /** Derived read-only level (#1981): private when `visibility` is private,
+   *  else hidden when the flag is set, else the audience value. Optional —
+   *  payloads from an older API may not carry it. */
+  access_level?: 'private' | 'hidden' | 'restricted' | 'public' | null
   owners: ApiMarker['owners']
   owner_program_id: number | null
   program_ids: number[]
@@ -156,6 +169,8 @@ export interface ApiBoardSummary {
     can_change_scope: boolean
     can_delete: boolean
     can_transfer: boolean
+    /** Curatorial hide/unhide — admins and instructors only (#1981). */
+    can_hide: boolean
   }
   created_at: string
   updated_at: string
@@ -203,6 +218,9 @@ export interface CollectionSummary {
   /** Curatorial hide (#1559): hidden collections are invisible to students
    * who don't own them; owners keep access. */
   hidden: boolean
+  /** Server-derived access level (#1981), carried through so cue callers can
+   *  prefer it over local derivation. Optional — older payloads omit it. */
+  accessLevel?: 'private' | 'hidden' | 'restricted' | 'public' | null
   /** User co-owners plus the optional program owner; empty means orphaned (#1531). */
   owners: CollectionOwner[]
   /** Creator or any user-owner is a student — drives the scope-cluster

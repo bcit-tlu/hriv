@@ -59,7 +59,8 @@ from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload, selectinload
 
-from ..auth import get_current_user, require_role
+from ..access_levels import ACCESS_LEVEL_SORT_ORDER, access_level
+from ..auth import admin_access_opt_in, get_current_user, require_role
 from ..authz import (
     can_attach_group_to_collection,
     can_attach_program_to_collection,
@@ -184,6 +185,7 @@ _LIST_SORT_KEYS = frozenset({
     "name",
     "type",
     "visibility",
+    "access_level",
     "description",
     "category",
     "image_count",
@@ -249,8 +251,16 @@ def _list_sort_key(
         return collection.name.casefold()
     if sort == "type":
         return collection.type
-    if sort == "visibility":
-        return collection.visibility
+    if sort == "visibility" or sort == "access_level":
+        # The access-level ladder (epic #1975 §10): Private, Hidden,
+        # Restricted, Public — ordered on the derived level, not the
+        # stored audience alone. ``access_level`` (#1979) is the Scope
+        # column's explicit key for the same ordering — a hidden
+        # restricted and a hidden public row sort adjacently instead of
+        # straddling the visible restricted rows.
+        return ACCESS_LEVEL_SORT_ORDER[
+            access_level(collection.visibility, collection.hidden)
+        ]
     if sort == "description":
         return (collection.description or "").casefold()
     if sort == "owner":
@@ -315,11 +325,16 @@ def _list_etag(user: User, browse_revision: int, query_fragment: str) -> str:
     The viewer fragment covers id, role, program and group membership for
     every role — not just students — because ``permissions.can_transfer``
     depends on instructor program membership and ``mine``/owner permissions
-    depend on the user id (#1619).
+    depend on the user id (#1619). ``ACCESS_LEVELS_ENABLED`` is folded in
+    too: flipping it re-scopes Private rows, so a cached list must never
+    304 across the flag flip.
     """
     programs = ",".join(str(i) for i in sorted({p.id for p in user.programs}))
     groups = ",".join(str(i) for i in sorted({g.id for g in user.groups}))
-    viewer = f"{user.id}|{user.role}|{programs}|{groups}"
+    viewer = (
+        f"{user.id}|{user.role}|{programs}|{groups}"
+        f"|al{int(settings.access_levels_enabled)}"
+    )
     digest = hashlib.sha256(f"{viewer}\n{query_fragment}".encode()).hexdigest()[:32]
     return f'W/"collections-{browse_revision}-{digest}"'
 
@@ -347,6 +362,7 @@ async def list_collections(
     uncategorized: bool = False,
     q: str | None = None,
     visibility: Annotated[list[str] | None, Query()] = None,
+    hidden: bool | None = None,
     category_id: Annotated[list[int] | None, Query()] = None,
     student_curated: bool | None = None,
     sort: str = "updated_at",
@@ -357,6 +373,7 @@ async def list_collections(
     request: Request = None,  # type: ignore[assignment]
     response: Response = None,  # type: ignore[assignment]
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """List collections visible to the caller (server-side filtered).
 
@@ -372,13 +389,19 @@ async def list_collections(
     * ``q`` — case-insensitive substring over name, description and the
       owner label; ``%``/``_`` are literal, blank values are ignored.
     * ``visibility`` — repeatable; each value must be private, public or
-      restricted (**422** otherwise).
+      restricted (**422** otherwise). It filters on the *stored* audience;
+      ``hidden`` is a separate boolean filter on the stored flag (epic
+      #1975 §10 — filters follow the stored fields).
     * ``category_id`` — repeatable, ancestor-aware: matches collections
       filed in a listed category or any descendant; unfiled never matches.
     * ``student_curated`` — ``true`` keeps only collections whose creator
       or a co-owner is a student (the marker the UI badges); ``false``
       keeps the rest.
-    * ``sort`` — one of ``id``, ``name``, ``type``, ``visibility``,
+    * ``sort`` — one of ``id``, ``name``, ``type``, ``visibility``
+      (the derived access-level ladder: Private, Hidden, Restricted,
+      Public — ``private`` wins over ``hidden``, which wins over the
+      stored ``visibility``, so it matches what the Scope cue displays;
+      ``access_level`` is an explicit alias for the same ordering),
       ``description``, ``category`` (``›``-joined label path, unfiled sorts
       as "Unfiled"), ``image_count`` (caller-visible members), ``owner``,
       ``hidden`` (collection flag or a hidden ancestor category),
@@ -448,6 +471,7 @@ async def list_collections(
     query_fragment = "|".join(
         [
             str(type),
+            str(admin_access),
             str(mine),
             str(owner_user_id),
             str(owner_program_id),
@@ -455,6 +479,7 @@ async def list_collections(
             str(uncategorized),
             (q or "").strip().casefold(),
             ",".join(sorted(visibility or [])),
+            str(hidden),
             ",".join(str(i) for i in sorted(category_id or [])),
             str(student_curated),
             str(sort),
@@ -502,7 +527,7 @@ async def list_collections(
     stmt = stmt.order_by(Collection.updated_at.desc(), Collection.id.desc())
 
     collections = (await db.execute(stmt)).scalars().unique().all()
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     visible = [c for c in collections if ctx.can_view(c)]
 
     needle = (q or "").strip().casefold()
@@ -517,6 +542,8 @@ async def list_collections(
     if visibility:
         wanted = set(visibility)
         visible = [c for c in visible if c.visibility in wanted]
+    if hidden is not None:
+        visible = [c for c in visible if bool(c.hidden) == hidden]
     if student_curated is not None:
         visible = [c for c in visible if is_student_curated(c) == student_curated]
 
@@ -666,6 +693,7 @@ async def collections_graph(
     user: Annotated[User, Depends(get_current_user)],
     order: Annotated[int, Query(ge=1, le=3)] = 1,
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Structural graph for the Collections page.
 
@@ -688,7 +716,7 @@ async def collections_graph(
         .unique()
         .all()
     )
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     visible = [c for c in collections if ctx.can_view(c)]
 
     images: list[CollectionGraphImageOut] = []
@@ -720,6 +748,7 @@ async def list_collection_owners(
     user: Annotated[User, Depends(get_current_user)],
     type: str | None = None,
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Distinct owners across the collections the caller may see (#1631).
 
@@ -739,7 +768,7 @@ async def list_collection_owners(
     if type is not None:
         stmt = stmt.where(Collection.type == type)
     collections = (await db.execute(stmt)).scalars().unique().all()
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     seen: set[tuple[int | None, int | None]] = set()
     owners: list[CollectionOwnerOut] = []
     for collection in collections:
@@ -765,8 +794,9 @@ async def get_collection(
     collection_id: int,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     return collection_out(ctx, collection)
 
 
@@ -776,6 +806,7 @@ async def collection_graph(
     user: Annotated[User, Depends(get_current_user)],
     order: Annotated[int, Query(ge=1, le=3)] = 1,
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Graph from one collection's perspective (the dialog view).
 
@@ -788,9 +819,7 @@ async def collection_graph(
     members (this view stays local — uncovered categories are a main-page
     concern).
     """
-    ctx, collection = await get_visible_collection_or_404(
-        db, user, collection_id
-    )
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     hub_images = list({image.id: image for image in ctx.visible_images(collection)}.values())
     hub_image_ids = {image.id for image in hub_images}
     members: dict[int, list[int]] = {
@@ -846,11 +875,13 @@ async def collection_graph(
 
 
 async def get_editable_collection_or_error(
-    db: AsyncSession, user: User, collection_id: int
+    db: AsyncSession, user: User, collection_id: int, admin_access: bool = False
 ) -> tuple[_ViewerContext, Collection]:
     """404 when the caller cannot view the collection, 403 when they can
     view it but may not edit it."""
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(
+        db, user, collection_id, admin_access
+    )
     if not can_edit_collection(user, collection):
         raise HTTPException(
             status_code=403, detail="You may not edit this collection"
@@ -864,6 +895,49 @@ def _require_restricted_authority(user: User) -> None:
             status_code=403,
             detail="Only admins and instructors may use restricted visibility",
         )
+
+
+def _private_filed_detail(**context: object) -> dict:
+    """Machine-readable 422 detail for "a Private collection is never in
+    Browse" (epic #1975 §5): the UI keys on ``code`` to explain that the
+    collection must be removed from its category first."""
+    return {
+        "code": "private_collection_filed",
+        "message": (
+            "A private collection cannot be filed in Browse — "
+            "remove it from its category first"
+        ),
+        **context,
+    }
+
+
+def _private_hidden_detail(**context: object) -> dict:
+    """Machine-readable 422 detail for "a Private item is never hidden"
+    (epic #1975 §4, CHECK ``ck_*_private_not_hidden``)."""
+    return {
+        "code": "private_hidden",
+        "message": (
+            "A private collection cannot be hidden — "
+            "supply the audience the hide keeps (e.g. visibility='public')"
+        ),
+        **context,
+    }
+
+
+def _private_no_owners_detail(**context: object) -> dict:
+    """Machine-readable 422 detail for "a Private item keeps at least one
+    user owner" (epic #1975 §3): program ownership never grants Private
+    access, so a program-only item going Private — or a transfer/owner
+    replacement emptying the user-owner set — would strand the row with
+    no one able to reach it."""
+    return {
+        "code": "private_no_owners",
+        "message": (
+            "A private collection must keep at least one user owner — "
+            "a program transfer requires a non-Private level"
+        ),
+        **context,
+    }
 
 
 async def _resolve_programs(
@@ -1045,7 +1119,8 @@ async def _bump_version_or_409(
     *expected_version* via ``UPDATE … WHERE version = :expected``; if no row
     matches, another client wrote first and the caller receives 409 with the
     current ``CollectionOut`` in ``detail`` (same shape as a fresh GET), or
-    404 if that client deleted the collection meanwhile.
+    404 if that client deleted it — or made it Private, under
+    ``ACCESS_LEVELS_ENABLED`` — meanwhile.
     """
     if collection.version == expected_version:
         cas = await db.execute(
@@ -1063,6 +1138,10 @@ async def _bump_version_or_409(
         await db.refresh(collection)
     except InvalidRequestError:
         raise HTTPException(status_code=404, detail="Collection not found")
+    if not ctx.can_view(collection):
+        # The winning write may have made the collection Private — echoing
+        # its refreshed state in the 409 detail would disclose it.
+        raise HTTPException(status_code=404, detail="Collection not found")
     raise HTTPException(
         status_code=409,
         detail=collection_out(ctx, collection).model_dump(mode="json"),
@@ -1077,26 +1156,74 @@ async def create_collection(
     body: CollectionCreate,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Create a collection owned by the caller.
 
-    Admins and instructors must file new collections into an existing Browse
-    category. Other authenticated roles may create only unfiled collections.
-    The caller becomes the first user owner and is recorded as creator
-    (``collections.user_id`` audit). ``restricted`` visibility additionally
-    needs attach authority over every program/group id.
+    Levels by role (epic #1975 §3): students and staff may create Private or
+    Public collections; ``restricted`` and ``hidden`` stay curator-only. A
+    curator may set ``private`` only while ``ACCESS_LEVELS_ENABLED`` is on
+    (#1981). With ``visibility`` omitted a curator's collection is created
+    Hidden (``hidden=true``, public audience); every other new collection
+    is Private.
+
+    Admins and instructors must file new collections into an existing
+    Browse category — except a Private collection, which is never in
+    Browse and must stay unfiled. Other authenticated roles may create
+    only unfiled collections. The caller becomes the first user owner and
+    is recorded as creator (``collections.user_id`` audit). ``restricted``
+    visibility additionally needs attach authority over every
+    program/group id and at least one target (epic #1975 §6).
     """
-    if user.role in {"admin", "instructor"}:
+    fields = body.model_fields_set
+    is_curator = user.role in ("admin", "instructor")
+    # ``hidden`` is curatorial on every write path (mirrors PATCH):
+    # supplying a value at all needs hide authority, even a no-op one.
+    if body.hidden is not None and not can_hide_collection(user, None):
+        raise HTTPException(
+            status_code=403,
+            detail="Only admins and instructors may hide collections",
+        )
+    visibility = body.visibility
+    hidden = bool(body.hidden)
+    if is_curator and "visibility" not in fields:
+        # A curator's visibility-omitted collection is created Hidden; the
+        # stored audience defaults to public.
+        visibility = "public"
+        hidden = True if body.hidden is None else body.hidden
+    if visibility == "restricted":
+        _require_restricted_authority(user)
+    if (
+        visibility == "private"
+        and is_curator
+        and not settings.access_levels_enabled
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Private collections require ACCESS_LEVELS_ENABLED",
+        )
+    if visibility == "private" and hidden:
+        raise HTTPException(status_code=422, detail=_private_hidden_detail())
+    if is_curator:
         if body.category_id is None:
-            raise HTTPException(
-                status_code=422,
-                detail="A category is required when creating a collection",
-            )
-        if await db.get(Category, body.category_id) is None:
-            raise HTTPException(
-                status_code=422,
-                detail=f"Invalid category ID: {body.category_id}",
-            )
+            # A Private collection is never in Browse (epic #1975 §5), so
+            # it stays unfiled; every other level requires a category.
+            if visibility != "private":
+                raise HTTPException(
+                    status_code=422,
+                    detail="A category is required when creating a collection",
+                )
+        else:
+            if visibility == "private":
+                raise HTTPException(
+                    status_code=422,
+                    detail=_private_filed_detail(category_id=body.category_id),
+                )
+            if await db.get(Category, body.category_id) is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Invalid category ID: {body.category_id}",
+                )
     elif body.category_id is not None:
         raise HTTPException(
             status_code=403,
@@ -1131,14 +1258,21 @@ async def create_collection(
         retained=0,
         existing_ids=set(),
     )
-    if body.visibility == "restricted":
-        _require_restricted_authority(user)
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     progs: list[Program] = []
     grps: list[Group] = []
-    if body.visibility == "restricted":
+    if visibility == "restricted":
         progs = await _resolve_programs(db, user, body.program_ids, set())
         grps = await _resolve_groups(db, user, body.group_ids, set())
+        # Restricted needs a target (epic #1975 §6).
+        if not progs and not grps:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Restricted visibility requires at least one "
+                    "program or group"
+                ),
+            )
     if body.category_id is not None:
         await bump_scopes(db, collection_scope_keys({body.category_id}))
     plans = (
@@ -1160,7 +1294,8 @@ async def create_collection(
         name=body.name,
         description=body.description,
         type=body.type,
-        visibility=body.visibility,
+        visibility=visibility,
+        hidden=hidden,
         category_id=body.category_id,
         # user_id is the creator audit column (#1531); ownership is the
         # ``owners`` row added below.
@@ -1209,6 +1344,7 @@ async def _select_collections_or_404(
 
 async def _lock_and_verify_unchanged(
     db: AsyncSession,
+    ctx: _ViewerContext,
     collection_ids: list[int],
     snapshot: dict[int, int | None],
 ) -> list[Collection]:
@@ -1220,7 +1356,10 @@ async def _lock_and_verify_unchanged(
     moved or deleted a row — its real source scope would then be missing
     from the bumped set, so ``populate_existing`` refreshes the rows under
     the lock and any drift is a 409 for the caller to retry with fresh
-    state rather than a silently skipped tile-order invalidation.
+    state rather than a silently skipped tile-order invalidation. A row
+    that turned Private meanwhile fails the same ``can_view`` gate as the
+    unlocked read — reported with the missing-id detail so a newly
+    invisible row is indistinguishable from a deleted one.
     """
     locked = (
         await db.execute(
@@ -1238,6 +1377,9 @@ async def _lock_and_verify_unchanged(
             "One or more selected collections changed during the bulk "
             "operation — refresh and retry",
         )
+    for c in locked:
+        if not ctx.can_view(c):
+            raise HTTPException(404, "One or more collections not found")
     return locked
 
 
@@ -1246,6 +1388,7 @@ async def bulk_update_collections(
     body: CollectionBulkUpdate,
     user: Annotated[User, Depends(require_role("admin", "instructor"))],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Bulk-update curatorial fields for multiple collections (#1578).
 
@@ -1268,6 +1411,15 @@ async def bulk_update_collections(
     write, and a no-op edit advances nothing.
     """
     collections = await _select_collections_or_404(db, body.collection_ids)
+    ctx = await _ViewerContext.build(db, user, admin_access)
+    for c in collections:
+        if not ctx.can_view(c):
+            # Same 404 gate as the single-row writes and the bulk DELETE:
+            # a non-owner's Private collection (ACCESS_LEVELS_ENABLED) is
+            # indistinguishable from a missing one — including the detail
+            # text, so bulk ids cannot be probed for existence — and the
+            # response below can never disclose it.
+            raise HTTPException(404, "One or more collections not found")
     provided = body.model_fields_set
     category_provided = "category_id" in provided
     hidden_provided = "hidden" in provided
@@ -1295,8 +1447,33 @@ async def bulk_update_collections(
                 await bump_scopes(db, affected)
 
     locked = await _lock_and_verify_unchanged(
-        db, body.collection_ids, snapshot
+        db, ctx, body.collection_ids, snapshot
     )
+
+    # Epic #1975 invariants hold on the bulk path too: a Private collection
+    # is never filed in Browse (§5) and never hidden (§4). Validated on the
+    # locked rows — between the unlocked read and the lock a row could have
+    # changed level.
+    if category_provided and new_category is not None:
+        private_ids = sorted(
+            c.id for c in locked if c.visibility == "private"
+        )
+        if private_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=_private_filed_detail(
+                    category_id=new_category, collection_ids=private_ids,
+                ),
+            )
+    if hidden_provided and body.hidden:
+        private_ids = sorted(
+            c.id for c in locked if c.visibility == "private"
+        )
+        if private_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=_private_hidden_detail(collection_ids=private_ids),
+            )
 
     changed = [
         c
@@ -1322,7 +1499,6 @@ async def bulk_update_collections(
     # carries the committed modification time.
     for c in changed:
         await db.refresh(c)
-    ctx = await _ViewerContext.build(db, user)
     by_id = {c.id: c for c in collections}
     return [
         collection_summary_out(ctx, by_id[cid])
@@ -1335,6 +1511,7 @@ async def bulk_delete_collections(
     body: CollectionBulkDelete,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Bulk-delete collections (#1578).
 
@@ -1346,10 +1523,10 @@ async def bulk_delete_collections(
     read and the row lock is a 409 rather than a missed scope bump.
     """
     collections = await _select_collections_or_404(db, body.collection_ids)
-    ctx = await _ViewerContext.build(db, user)
+    ctx = await _ViewerContext.build(db, user, admin_access)
     for c in collections:
         if not ctx.can_view(c):
-            raise HTTPException(404, "Collection not found")
+            raise HTTPException(404, "One or more collections not found")
     for c in collections:
         if not can_delete_collection(user, c):
             raise HTTPException(
@@ -1364,7 +1541,7 @@ async def bulk_delete_collections(
     if affected:
         await bump_scopes(db, affected)
     locked = await _lock_and_verify_unchanged(
-        db, body.collection_ids, snapshot
+        db, ctx, body.collection_ids, snapshot
     )
     removed = [link.thumb for c in locked for link in c.image_links]
     for c in locked:
@@ -1381,6 +1558,7 @@ async def update_collection(
     body: CollectionUpdate,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Update name / description / visibility / scope. ``type`` is immutable.
 
@@ -1395,7 +1573,7 @@ async def update_collection(
     non-empty scope for a non-restricted collection is 422. Newly attached
     programs/groups re-check attach authority (403).
     """
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     fields = body.model_dump(exclude_unset=True)
     scope_touched = (
         body.visibility is not None
@@ -1421,6 +1599,17 @@ async def update_collection(
                 status_code=403,
                 detail="You may not change this collection's scope",
             )
+        # A curator's hide locks the level (epic #1975 §4): while the
+        # collection is hidden, callers without hide authority can still
+        # edit content but cannot touch scope fields.
+        if collection.hidden and not can_hide_collection(user, collection):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "This collection is hidden — only admins and "
+                    "instructors may change its scope"
+                ),
+            )
     elif not can_edit_collection(user, collection) and not (
         hidden_supplied and hidden_only
     ):
@@ -1431,6 +1620,38 @@ async def update_collection(
         raise HTTPException(422, "Collection type is immutable")
 
     visibility = body.visibility or collection.visibility
+    hidden = body.hidden if body.hidden is not None else collection.hidden
+    # A curator may set a collection to ``private`` only while the
+    # access-levels flag is on (#1981); students/staff always may.
+    if (
+        body.visibility == "private"
+        and user.role in ("admin", "instructor")
+        and not settings.access_levels_enabled
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Private collections require ACCESS_LEVELS_ENABLED",
+        )
+    # A Private item is never hidden (epic #1975 §4): hiding a private
+    # collection must also supply the audience the hide keeps.
+    if visibility == "private" and hidden:
+        raise HTTPException(status_code=422, detail=_private_hidden_detail())
+    # A Private collection is never in Browse (epic #1975 §5): the caller
+    # must have it unfiled first — ``POST …/move`` is curator-only.
+    if visibility == "private" and collection.category_id is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=_private_filed_detail(category_id=collection.category_id),
+        )
+    # A Private item keeps at least one user owner (epic #1975 §3):
+    # program ownership never grants Private access, so a program-only
+    # collection going Private would strand the row for everyone.
+    if (
+        settings.access_levels_enabled
+        and visibility == "private"
+        and not collection.owners
+    ):
+        raise HTTPException(status_code=422, detail=_private_no_owners_detail())
 
     new_programs: list[Program] | None = None
     new_groups: list[Group] | None = None
@@ -1456,6 +1677,23 @@ async def update_collection(
                 "program_ids/group_ids may only be set when visibility is 'restricted'",
             )
         new_programs, new_groups = [], []
+    if visibility == "restricted" and scope_touched:
+        # Restricted needs a target (epic #1975 §6): reject a scope write
+        # that would leave both dimensions empty.
+        effective_programs = (
+            new_programs if new_programs is not None else collection.programs
+        )
+        effective_groups = (
+            new_groups if new_groups is not None else collection.groups
+        )
+        if not effective_programs and not effective_groups:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Restricted visibility requires at least one "
+                    "program or group"
+                ),
+            )
 
     if "cover_image_id" in fields and body.cover_image_id is not None:
         # The pinned cover must be a member the caller can actually view —
@@ -1506,8 +1744,9 @@ async def delete_collection(
     collection_id: int,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     if not can_delete_collection(user, collection):
         raise HTTPException(
             status_code=403, detail="You may not delete this collection"
@@ -1533,6 +1772,7 @@ async def replace_collection_images(
     body: CollectionImagesUpdate,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Replace the ordered image list (add / remove / reorder in one call).
 
@@ -1540,7 +1780,7 @@ async def replace_collection_images(
     and naming one is 422); they are retained after the submitted list rather
     than dropped, and still count toward the synchronized cap.
     """
-    ctx, collection = await get_editable_collection_or_error(db, user, collection_id)
+    ctx, collection = await get_editable_collection_or_error(db, user, collection_id, admin_access)
     unseen = _unseen_links(ctx, collection)
     existing_ids = {link.image_id for link in collection.image_links}
     _enforce_student_sequence_cap(
@@ -1597,10 +1837,11 @@ async def replace_collection_viewport(
     body: CollectionViewportUpdate,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Replace ``viewport_state`` wholesale — the stored JSONB is overwritten,
     never merged key-by-key."""
-    ctx, collection = await get_editable_collection_or_error(db, user, collection_id)
+    ctx, collection = await get_editable_collection_or_error(db, user, collection_id, admin_access)
     by_id = {link.id: link for link in collection.image_links} if body.slot_viewports else {}
     for slot_id in body.slot_viewports or {}:
         if slot_id not in by_id or not ctx.can_view_image(by_id[slot_id].image):
@@ -1639,6 +1880,7 @@ async def move_collection(
     body: CollectionMove,
     user: Annotated[User, Depends(require_role("admin", "instructor"))],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """File the collection into a category; ``category_id=null`` unfiles it
     and removes its tile from Browse.
@@ -1659,8 +1901,19 @@ async def move_collection(
     the list ETag covers, so the browse bump is not skipped (#1619).
     """
     collection = await db.get(Collection, collection_id)
-    if collection is None:
+    ctx = await _ViewerContext.build(db, user, admin_access)
+    if collection is None or not ctx.can_view(collection):
+        # Curatorial filing is global, but the visibility gate precedes it
+        # (epic #1975 §5): with ACCESS_LEVELS_ENABLED a non-owner's Private
+        # collection is 404 here like everywhere else — and the response
+        # payload below can never disclose it.
         raise HTTPException(status_code=404, detail="Collection not found")
+    # A Private collection is never in Browse (epic #1975 §5).
+    if collection.visibility == "private" and body.category_id is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=_private_filed_detail(category_id=body.category_id),
+        )
     if body.category_id is not None:
         if await db.get(Category, body.category_id) is None:
             raise HTTPException(
@@ -1674,7 +1927,6 @@ async def move_collection(
         )
         if affected:
             await bump_scopes(db, affected)
-    ctx = await _ViewerContext.build(db, user)
     await _bump_version_or_409(db, ctx, collection, body.version)
     # Unconditional (#1619): even a no-op move runs the CAS, which advances
     # ``version``/``updated_at`` — both surface in the collections list.
@@ -1722,6 +1974,7 @@ async def replace_collection_owners(
     body: CollectionOwnersUpdate,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Replace the user-owner set wholesale (add/remove co-owners).
 
@@ -1731,7 +1984,7 @@ async def replace_collection_owners(
     program owns the collection (would orphan). ``version`` advances under
     the same optimistic-concurrency rule as PATCH.
     """
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     if not can_transfer_collection(user, collection):
         raise HTTPException(
             status_code=403, detail="You may not manage this collection's owners"
@@ -1743,6 +1996,15 @@ async def replace_collection_owners(
             detail="A collection must have at least one user owner or an "
             "owning program",
         )
+    # A Private item keeps at least one user owner (epic #1975 §3) — the
+    # program owner alone never grants Private access, so emptying the
+    # user-owner set here would strand the row.
+    if (
+        settings.access_levels_enabled
+        and collection.visibility == "private"
+        and not owners
+    ):
+        raise HTTPException(status_code=422, detail=_private_no_owners_detail())
     await _bump_version_or_409(db, ctx, collection, body.version)
     collection.owners = owners
     # The owner name/chip is rendered on the Browse tile.
@@ -1758,6 +2020,7 @@ async def transfer_collection(
     body: CollectionTransfer,
     user: Annotated[User, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     """Reassign *program* ownership; user ownership moved to ``PUT /owners``.
 
@@ -1773,7 +2036,7 @@ async def transfer_collection(
     orphaned collections are admin-only). ``version`` advances under the
     same optimistic-concurrency rule as PATCH.
     """
-    ctx, collection = await get_visible_collection_or_404(db, user, collection_id)
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     if not can_transfer_collection(user, collection):
         raise HTTPException(
             status_code=403, detail="You may not transfer this collection"
@@ -1787,6 +2050,16 @@ async def transfer_collection(
             )
         new_program = None
     else:
+        # Transfer removes every user owner — a Private item keeps at
+        # least one (epic #1975 §3), so a program transfer requires a
+        # non-Private level.
+        if (
+            settings.access_levels_enabled
+            and collection.visibility == "private"
+        ):
+            raise HTTPException(
+                status_code=422, detail=_private_no_owners_detail()
+            )
         new_program = await db.get(Program, body.program_id)
         if new_program is None:
             raise HTTPException(422, f"Invalid program ID: {body.program_id}")

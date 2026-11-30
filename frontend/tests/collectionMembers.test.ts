@@ -52,7 +52,7 @@ it('renews crops by slot id rather than picking the first matching source image'
         tile_sources: '/image.dzi',
         category_id: 1,
         copyright: null,
-        note: null,
+        description: null,
         sort_order: 0,
         version: 1,
         created_at: null,
@@ -88,6 +88,6 @@ it('renews an uncommitted Board crop through its source without writing the Mark
   await expect(
     renewSlotThumbnail(7, { ...makeImage({ id: 100 }), draftKey: -1, markerId: 8 }),
   ).resolves.toEqual({ id: 100, thumb: '/source.jpg?token=new' })
-  expect(request).toHaveBeenCalledWith(8)
+  expect(request).toHaveBeenCalledWith(8, undefined, false)
   request.mockRestore()
 })

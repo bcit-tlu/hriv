@@ -214,16 +214,17 @@ describe('CollectionsTable', () => {
         ]}
       />,
     )
-    // The scope pill still labels a scoped restricted collection (the table
-    // renders no program/group chips beside it).
-    expect(screen.getByTestId('collection-visibility-chip')).toHaveTextContent('Restricted')
+    // The compact cue still labels a scoped restricted collection (the
+    // table renders no program/group chips beside it) — the icon variant
+    // carries the label as its accessible name (#1979).
+    expect(screen.getByRole('img', { name: 'Restricted' })).toBeInTheDocument()
     expect(screen.getByText('A long description')).toBeInTheDocument()
     expect(screen.getByText('Radiography')).toBeInTheDocument()
     expect(screen.getByText('Cohort A')).toBeInTheDocument()
     expect(screen.getByText('Created')).toBeInTheDocument()
   })
 
-  it('trails the Scope pill with the student-curated badge', () => {
+  it('trails the Scope cue with the student-curated badge', () => {
     const { container } = render(
       <CollectionsTable
         collections={[
@@ -231,7 +232,7 @@ describe('CollectionsTable', () => {
             id: 1,
             name: 'Student set',
             studentCurated: true,
-            visibility: 'public',
+            visibility: 'private',
             owners: [{ kind: 'user', userId: 9, name: 'Sam', role: 'student' }],
           }),
           row({
@@ -250,13 +251,14 @@ describe('CollectionsTable', () => {
     )
     const student = screen.getByTestId('collections-table-row-1')
     const badge = within(student).getByTestId('student-curated-badge')
-    // The badge renders inside the Scope cell, right of the visibility pill.
+    // The badge renders inside the Scope cell, right of the compact cue.
     const cell = badge.closest('td')!
-    const pill = within(cell).getByTestId('collection-visibility-chip')
-    expect(badge.compareDocumentPosition(pill)).toBe(Node.DOCUMENT_POSITION_PRECEDING)
+    const cue = within(cell).getByTestId('access-cue')
+    expect(badge.compareDocumentPosition(cue)).toBe(Node.DOCUMENT_POSITION_PRECEDING)
 
     const faculty = screen.getByTestId('collections-table-row-2')
-    expect(within(faculty).getByTestId('collection-visibility-chip')).toBeInTheDocument()
+    // #1979: a public row renders no cue — no chip means no restriction.
+    expect(within(faculty).queryByTestId('access-cue')).not.toBeInTheDocument()
     expect(within(faculty).queryByTestId('student-curated-badge')).toBeNull()
     // No Role column survives — 'role' is no longer a column key.
     expect(container.querySelectorAll('th')).toHaveLength(2)

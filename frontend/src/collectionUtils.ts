@@ -89,11 +89,27 @@ export function studentTypesAtCap(
   )
 }
 
+/**
+ * True when this collection reaches the caller only through the admin
+ * opt-in (#1985): it is Private and the caller isn't an owner. Follow-up
+ * requests on it — detail, writes — must keep `admin_access=true` or the
+ * server 404s them.
+ */
+export function collectionNeedsAdminAccess(
+  item: Pick<CollectionSummary, 'visibility' | 'owners'>,
+  user: Pick<User, 'id' | 'program_ids'> | null | undefined,
+): boolean {
+  if (item.visibility !== 'private' || user == null) return false
+  return !item.owners.some((owner) =>
+    owner.kind === 'user' ? owner.userId === user.id : user.program_ids.includes(owner.programId),
+  )
+}
+
 export function privateFilingWarning(privateCount = 1, total = 1): string {
   if (total > 1) {
-    return `${privateCount} of the ${total} selected collections are private. Students will not be able to see the images in these collections.`
+    return `${privateCount} of the ${total} selected collections are Private. Private collections are only visible to their owners and can't be filed in a category.`
   }
-  return 'This collection is private. Students will not be able to see the images in this collection.'
+  return 'This collection is Private — only its owners can see it, and it cannot be filed in a category. Remove the category or choose a different level.'
 }
 
 /** Students and staff may not use `restricted` visibility (API 403). */
@@ -125,6 +141,7 @@ export function apiCollectionSummaryToSummary(api: ApiCollectionSummary): Collec
     type: api.type,
     visibility: api.visibility,
     hidden: api.hidden,
+    accessLevel: api.access_level,
     owners: api.owners
       .map(apiCollectionOwnerToOwner)
       .filter((o): o is CollectionOwner => o != null),
@@ -160,7 +177,8 @@ export function apiImageToItem(img: ApiImage): ImageItem {
     tileSources: img.tile_sources,
     categoryId: img.category_id,
     copyright: img.copyright,
-    note: img.note,
+    description: img.description,
+    instructorNote: img.instructor_note,
     active: img.active,
     sortOrder: img.sort_order,
     version: img.version,

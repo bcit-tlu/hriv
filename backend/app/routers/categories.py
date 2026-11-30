@@ -19,6 +19,7 @@ from ..collection_views import (
     _ViewerContext,
     collection_summary_out,
     collections_accessible_to,
+    image_out,
 )
 from ..database import get_db, settings
 from ..models import Category, Collection, Group, Image, Program, User
@@ -28,7 +29,6 @@ from ..schemas import (
     CategoryOut,
     CategoryTree,
     CategoryWarning,
-    ImageOut,
 )
 from ..browse_state import bump_browse_revision, get_browse_revision
 from ..tile_order import bump_scopes, scope_key_for
@@ -165,8 +165,11 @@ def _viewer_etag_fragment(
     programs = ",".join(str(i) for i in sorted(user_program_ids or ()))
     groups = ",".join(str(i) for i in sorted(user_group_ids or ()))
     collections_enabled = settings.collections_enabled and collections_accessible_to(user)
-    return hashlib.md5(
-        f"{user.role}|{programs}|{groups}|{collections_enabled}".encode()
+    return hashlib.sha256(
+        # ``user.id`` keeps private-item membership per-caller (epic
+        # #1975 §11): two students with the same role/programs/groups see
+        # different unfiled Private items in the tree.
+        f"{user.id}|{user.role}|{programs}|{groups}|{collections_enabled}".encode()
     ).hexdigest()
 
 
@@ -437,7 +440,9 @@ async def _load_tree(
                 updated_at=cat.updated_at,
                 children=_assemble(cat.id),
                 images=[
-                    ImageOut.model_validate(img)
+                    image_out(
+                        img, scrub_instructor_note=user_role == "student"
+                    )
                     for img in cat_images
                 ],
                 collections=[

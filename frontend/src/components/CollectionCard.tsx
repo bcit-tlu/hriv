@@ -9,25 +9,19 @@ import Typography from '@mui/material/Typography'
 import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove'
 import EditIcon from '@mui/icons-material/Edit'
 import ImageIcon from '@mui/icons-material/Image'
-import LockIcon from '@mui/icons-material/Lock'
-import PublicIcon from '@mui/icons-material/Public'
 import ViewCarouselIcon from '@mui/icons-material/ViewCarousel'
 import ViewColumnIcon from '@mui/icons-material/ViewColumn'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import { fetchCollection } from '../api'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
-import type {
-  CollectionSummary,
-  CollectionType,
-  CollectionVisibility,
-  Group,
-  Program,
-} from '../types'
+import type { CollectionSummary, CollectionType, Group, Program, User } from '../types'
 import type { SxProps, Theme } from '@mui/material/styles'
 import type { ComponentProps } from 'react'
-import { COLLECTION_TYPE_LABELS, COLLECTION_VISIBILITY_LABELS } from '../collectionUtils'
-import { getGroupChipColors, getVisibilityColors } from '../theme'
+import { COLLECTION_TYPE_LABELS } from '../collectionUtils'
+import { getVisibilityColors } from '../theme'
 import { useColorMode } from '../useColorMode'
+import AccessCue from './AccessCue'
+import { accessCueRenders, deriveAccessLevel } from '../accessLevel'
 import RenewingThumbnail from './RenewingThumbnail'
 import StudentCollectionBadge, { STUDENT_CURATED_BADGE_LABEL } from './StudentCollectionBadge'
 
@@ -58,6 +52,9 @@ export interface CollectionCardProps {
   /** Effective group restriction inherited from the filed category. */
   inheritedGroupIds?: number[]
   titleHeadingLevel?: 'h3' | 'h4' | 'h5' | 'h6'
+  /** Admin view-all opt-in (#1985): an elevated row's cover renew needs the
+   *  flag or the fetch 404s. */
+  adminAccess?: boolean
   /** `minimal` keeps the compact tile geometry but drops every metadata
    *  row under the title (count, visibility, scope chips) — the My
    *  collections drawer's minimally-invasive look. */
@@ -68,67 +65,12 @@ export interface CollectionCardProps {
    *  the eye-off glyph is reserved for the collection's own hidden flag
    *  (ImageTile's `categoryHidden` convention). */
   categoryHidden?: boolean
-}
-
-/**
- * Visibility chip styling mirrors the category restriction chips: `restricted`
- * borrows the group-chip colours (the restricted dimension users already know),
- * `public` is neutral-outlined, `private` uses the muted visibility grey.
- */
-export function CollectionVisibilityChip({
-  visibility,
-  hasScopeChips = false,
-}: {
-  visibility: CollectionVisibility
-  /** Program/group chips render the restriction — when they exist (#1567). */
-  hasScopeChips?: boolean
-}) {
-  const { mode } = useColorMode()
-  const groupColors = getGroupChipColors(mode)
-  const visColors = getVisibilityColors(mode)
-  const label = COLLECTION_VISIBILITY_LABELS[visibility]
-  if (visibility === 'restricted') {
-    // Scope chips carry the restriction when they render — the pill is
-    // redundant then, but an unscoped restricted collection still needs
-    // its label (#1567).
-    if (hasScopeChips) return null
-    return (
-      <Chip
-        data-testid="collection-visibility-chip"
-        label={label}
-        size="small"
-        sx={{ bgcolor: groupColors.solidBg, color: groupColors.solidText }}
-      />
-    )
-  }
-  // Chip icons sit at the 14px lock convention used beside category titles
-  // — `.MuiChip-icon` (18px for small chips) otherwise overrides the icon's
-  // own sx font-size, so the size must live on the chip (#1567).
-  if (visibility === 'public') {
-    return (
-      <Chip
-        data-testid="collection-visibility-chip"
-        label={label}
-        size="small"
-        variant="outlined"
-        icon={<PublicIcon />}
-        sx={{ '& .MuiChip-icon': { fontSize: 14 } }}
-      />
-    )
-  }
-  return (
-    <Chip
-      data-testid="collection-visibility-chip"
-      label={label}
-      size="small"
-      icon={<LockIcon />}
-      sx={{
-        bgcolor: visColors.inactiveChipBg,
-        color: '#fff',
-        '& .MuiChip-icon': { color: '#fff', fontSize: 14 },
-      }}
-    />
-  )
+  /**
+   * Signed-in viewer — the access cue shows to students only on items they
+   * own (a user owner-row). Absent viewer = non-student behaviour, so older
+   * call sites keep showing the cue.
+   */
+  currentUser?: User | null
 }
 
 /** Bare type glyph (synchronized columns / sequence carousel) for spots that
@@ -179,8 +121,11 @@ export function CollectionTypeChip({ type, sx }: { type: CollectionType; sx?: Sx
 }
 
 /** Cover thumbs are keyed by collection id, so an expired token is renewed via the collection record. */
-function renewCoverThumb(id: number): Promise<{ id: number; thumb: string | null }> {
-  return fetchCollection(id).then((c) => ({ id: c.id, thumb: c.cover_thumb }))
+function renewCoverThumb(
+  id: number,
+  adminAccess = false,
+): Promise<{ id: number; thumb: string | null }> {
+  return fetchCollection(id, adminAccess).then((c) => ({ id: c.id, thumb: c.cover_thumb }))
 }
 
 export default function CollectionCard({
@@ -196,6 +141,8 @@ export default function CollectionCard({
   titleHeadingLevel = 'h6',
   categoryHidden = false,
   density = 'default',
+  currentUser = null,
+  adminAccess = false,
 }: CollectionCardProps) {
   const { mode } = useColorMode()
   const visColors = getVisibilityColors(mode)
@@ -236,12 +183,25 @@ export default function CollectionCard({
     .map((id) => ({ id, label: groupLabel(id) }))
 
   // The student-curated marker rides the scope cluster — right of the
-  // Public/Private pill, or left of the top-most scope chip when a
-  // restricted collection replaces the pill with its program/group chips.
+  // access cue, or left of the top-most scope chip when a restricted
+  // collection's program/group chips replace the cue (#1979: the Public
+  // chip is gone — no cue means no restriction of its own).
   // `minimal` tiles drop every metadata row, so the My Collections
   // drawer tile never renders it.
   const ownScopeChips = programChips.length > 0 || groupChips.length > 0
-  const visibilityRowSuppressed = collection.visibility === 'restricted' && ownScopeChips
+  // Ownership for the student cue rule: a user owner-row only — program
+  // ownership never grants ownership to a student (epic #1975 §1).
+  const ownedByViewer =
+    currentUser != null &&
+    collection.owners.some((o) => o.kind === 'user' && o.userId === currentUser.id)
+  const cueProps = {
+    visibility: collection.visibility,
+    hidden: collection.hidden,
+    accessLevel: collection.accessLevel,
+    hasScopeChips: ownScopeChips,
+    viewer: currentUser,
+    owned: ownedByViewer,
+  }
   const studentBadge = collection.studentCurated ? (
     <Tooltip title={STUDENT_CURATED_BADGE_LABEL}>
       <Box
@@ -253,6 +213,21 @@ export default function CollectionCard({
       </Box>
     </Tooltip>
   ) : null
+  // The cue never duplicates the tile's own hidden treatment (greyscale +
+  // the eye-off marker by the name): suppress it only when the derived
+  // level IS hidden — the marker already says that. A hidden private
+  // collection keeps its lock (deriveAccessLevel ranks private over
+  // hidden) so tile, table, and detail header agree (#1979).
+  const cueLevel = deriveAccessLevel({
+    visibility: collection.visibility,
+    hidden: collection.hidden,
+    accessLevel: collection.accessLevel,
+  })
+  const cueRenders = cueLevel !== 'hidden' && accessCueRenders(cueProps)
+  // With no cue and no scope chips to ride (public items), the badge still
+  // needs the cluster row — "no cue" drops the pill, not the badge (#1979).
+  const badgeNeedsClusterRow = studentBadge != null && !ownScopeChips
+  const visibilityRowSuppressed = !cueRenders && !badgeNeedsClusterRow
 
   return (
     <Card data-testid="collection-card" elevation={2} sx={{ height: '100%', position: 'relative' }}>
@@ -272,7 +247,7 @@ export default function CollectionCard({
         {cover ? (
           <RenewingThumbnail
             image={{ id: collection.id, thumb: cover }}
-            renewThumb={renewCoverThumb}
+            renewThumb={(id) => renewCoverThumb(id, adminAccess)}
             alt={collection.name}
             style={mediaBox}
             sx={{
@@ -400,19 +375,16 @@ export default function CollectionCard({
               {imageCountText}
             </Typography>
           )}
-          {/* The visibility row mounts only when a pill renders — a
-              restricted collection with scope chips shows no pill
-              (#1567), and an empty row would add a phantom gap the
-              category tiles don't have. `mt: 0.5` matches CategoryTile's
-              chip-row spacing. */}
+          {/* The cue row mounts only when a cue renders — public items and
+              restricted items with scope chips show no cue (#1979), a
+              directly hidden tile keeps only its eye-off marker, and an
+              empty row would add a phantom gap the category tiles don't
+              have. `mt: 0.5` matches CategoryTile's chip-row spacing. */}
           {!minimal && !visibilityRowSuppressed && (
             <Box
               sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5, alignItems: 'center' }}
             >
-              <CollectionVisibilityChip
-                visibility={collection.visibility}
-                hasScopeChips={programChips.length > 0 || groupChips.length > 0}
-              />
+              {cueRenders && <AccessCue {...cueProps} />}
               {studentBadge}
             </Box>
           )}

@@ -238,6 +238,8 @@ function CollectionsPageExample(args: StoryArgs) {
     visibility: [],
     categoryIds: [],
     scope: [],
+    hidden: null,
+    adminAccess: false,
   })
   // Stand-in for the hook's server-side sort/page state (#1631).
   const [sort, setSort] = useState<CollectionSort>({ key: 'updated', direction: 'desc' })
