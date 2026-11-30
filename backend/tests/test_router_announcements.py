@@ -594,7 +594,10 @@ async def test_load_stats_queries_counts_without_identities() -> None:
     staff = _ann(id=2, audience="staff", notified_at=NOW)
     targeted = _ann(id=3, audience="targeted", notified_at=NOW)
     admins = _ann(id=4, audience="admins", notified_at=NOW)
-    seen_rows = [(1, {"1": NOW.isoformat(), "3": NOW.isoformat()}), (2, {"2": NOW.isoformat()})]
+    seen_rows = [
+        (1, "student", {"1": NOW.isoformat(), "3": NOW.isoformat()}),
+        (2, "staff", {"2": NOW.isoformat()}),
+    ]
     calls = []
 
     async def _exec(stmt, *_a, **_k):
@@ -605,8 +608,10 @@ async def test_load_stats_queries_counts_without_identities() -> None:
             result.all.return_value = seen_rows
         elif "GROUP BY users.role" in sql:
             result.all.return_value = [("admin", 2), ("instructor", 4), ("staff", 6), ("student", 90)]
+        elif "announcement_programs" in sql:
+            result.all.return_value = [(3, uid) for uid in (1, 6, 7, 8, 9)]
         else:
-            result.all.return_value = [(3, 5)]
+            result.all.return_value = [(2, "staff")]  # role-audience authors
         return result
 
     db = AsyncMock()
@@ -614,17 +619,108 @@ async def test_load_stats_queries_counts_without_identities() -> None:
 
     stats = await _load_stats(db, [everyone, staff, targeted, admins])
 
-    assert stats[1] == rules.SeenStats(seen_count=1, audience_size=None)
+    # Everyone = active users of every role (2 + 4 + 6 + 90), #1935.
+    assert stats[1] == rules.SeenStats(seen_count=1, audience_size=102)
     assert stats[2] == rules.SeenStats(seen_count=1, audience_size=12)
     assert stats[3] == rules.SeenStats(seen_count=1, audience_size=5)
-    assert stats[4] == rules.SeenStats(seen_count=0, audience_size=2)
-    assert len(calls) == 3  # one head-count query serves every role audience
-    union_sql = calls[2]
+    # The staff author of the admins-only post reaches it too: 2 admins + 1.
+    assert stats[4] == rules.SeenStats(seen_count=0, audience_size=3)
+    assert len(calls) == 4  # one head-count query serves every role audience
+    assert "users.active IS true" in calls[0]  # deactivated readers drop out of N
+    assert "users.active IS true" in calls[1]  # deactivated accounts aren't reach
+    assert "users.active IS true" in calls[2]  # nor are deactivated authors
+    union_sql = calls[3]
+    assert "users.active IS true" in union_sql  # deactivated targets aren't reach either
     for table in ("announcement_programs", "user_programs", "group_members", "group_instructors"):
         assert table in union_sql
     assert "announcements.author_id" in union_sql  # the author is part of the reach
-    assert "count(DISTINCT" in union_sql
     assert await _load_stats(db, []) == {}
+
+
+async def test_load_stats_counts_everyone_without_role_audiences() -> None:
+    # An Everyone post alone still runs the head-count query (#1935).
+    everyone = _ann(id=1, audience="everyone", notified_at=NOW)
+
+    async def _exec(stmt, *_a, **_k):
+        sql = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        result = MagicMock()
+        if "announcement_seen" in sql:
+            result.all.return_value = [(1, "student", {"1": NOW.isoformat()})]
+        else:
+            assert "GROUP BY users.role" in sql
+            assert "users.active IS true" in sql
+            result.all.return_value = [("admin", 1), ("student", 30)]
+        return result
+
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=_exec)
+
+    stats = await _load_stats(db, [everyone])
+
+    assert stats[1] == rules.SeenStats(seen_count=1, audience_size=31)
+    assert db.execute.await_count == 2
+
+
+async def test_load_stats_counts_only_readers_in_the_current_audience() -> None:
+    # Retargeting without "notify again" keeps old markers; they must not count (#1935).
+    targeted = _ann(id=1, audience="targeted", notified_at=NOW)
+    admins = _ann(id=2, audience="admins", notified_at=NOW, author_id=3)
+    seen = {"1": NOW.isoformat(), "2": NOW.isoformat()}
+    seen_rows = [(1, "student", seen), (2, "student", seen), (3, "admin", seen)]
+
+    async def _exec(stmt, *_a, **_k):
+        sql = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        result = MagicMock()
+        if "announcement_seen" in sql:
+            result.all.return_value = seen_rows
+        elif "GROUP BY users.role" in sql:
+            result.all.return_value = [("admin", 1), ("student", 2)]
+        elif "announcement_programs" in sql:
+            result.all.return_value = [(1, 3)]  # retargeted: only user 3 is in reach now
+        else:
+            result.all.return_value = [(3, "admin")]  # the author is in the audience
+        return result
+
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=_exec)
+
+    stats = await _load_stats(db, [targeted, admins])
+
+    # Students 1 and 2 read both posts before they were moved away from them.
+    assert stats[1] == rules.SeenStats(seen_count=1, audience_size=1)
+    assert stats[2] == rules.SeenStats(seen_count=1, audience_size=1)
+
+
+async def test_load_stats_counts_role_audience_authors_once() -> None:
+    # Authors can always read their own post (can_view), so they count in N and M (#1935).
+    off_role = _ann(id=1, audience="instructors", notified_at=NOW, author_id=9)
+    on_role = _ann(id=2, audience="instructors", notified_at=NOW, author_id=5)
+    seen_rows = [
+        (9, "admin", {"1": NOW.isoformat(), "2": NOW.isoformat()}),
+        (5, "instructor", {"2": NOW.isoformat()}),
+    ]
+
+    async def _exec(stmt, *_a, **_k):
+        sql = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        result = MagicMock()
+        if "announcement_seen" in sql:
+            result.all.return_value = seen_rows
+        elif "GROUP BY users.role" in sql:
+            result.all.return_value = [("admin", 1), ("instructor", 1)]
+        else:
+            result.all.return_value = [(9, "admin"), (5, "instructor")]
+        return result
+
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=_exec)
+
+    stats = await _load_stats(db, [off_role, on_role])
+
+    # Admin 9 posted to the one instructor and opened it before they did.
+    assert stats[1] == rules.SeenStats(seen_count=1, audience_size=2)
+    # Instructor 5 is already in the audience, so they aren't counted twice;
+    # admin 9 saw this post but neither wrote it nor is in its audience.
+    assert stats[2] == rules.SeenStats(seen_count=1, audience_size=1)
 
 
 # ── reactions ─────────────────────────────────────────────────
