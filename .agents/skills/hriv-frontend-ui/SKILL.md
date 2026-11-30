@@ -76,7 +76,9 @@ pure-show authority separately from scope edits. Collection models map
 `access_level` to `accessLevel`; Boards retain the API's snake_case field.
 Use `ShowItemConfirmDialog` for collection/Board show actions, naming the
 restored audience; hide stays one-click. Category/image shows stay one-click.
-Hidden list facets send `hidden=true/false` independently of visibility.
+The collections Hidden facet sends `hidden=true/false` independently of
+visibility. Boards filter the overview locally; All Boards discovery and
+assignment pickers retain the unfiltered, caller-visible list.
 
 `GET /api/features` exposes `access_levels`, mapped by `useFeatures` to
 `Features.accessLevels` (false until loaded/enabled). Besides curators choosing
