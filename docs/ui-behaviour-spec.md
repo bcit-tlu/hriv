@@ -1546,10 +1546,10 @@ selection MouseTracker ignores their presses.
   owned/program Boards are discoverable through the All Boards dialog's Public & Shared
   filter, not the chip row, for every role.
   The chip row requires edit permission as well as ownership, with no instructor/admin exemption.
-- All Boards is an outlined, right-aligned button in the title row for admins,
-  instructors and staff; students never see it. Its large dialog lists every
+- All Boards is an outlined, right-aligned button in the title row for every
+  signed-in role (epic #1975 §7). Its large dialog lists every
   API-returned Board, including others' private and already-chipped Boards.
-  It uses the page's Filter by bar (Title, Scope, Owner/Mine, Favourites) plus
+  It uses the page's Filter by bar (Title, Scope, Hidden, Owner/Mine, Favourites) plus
   two Show chips: Public & Shared keeps API-returned public,
   program/group-restricted or co-owned/program-member Boards outside the chip
   row (other users' private Boards stay excluded for every role), and Instructor

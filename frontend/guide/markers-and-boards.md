@@ -81,15 +81,15 @@ remove filter chips or use Clear filters to reset. Each saved view shows its
 image's parent category under the title.
 The page heading is **My Boards**, aligned like Collections without extra page padding.
 Boards are cards like the category and collection cards on Home: a cover picture
-across the top, the Board's name in red, its Marker count and a scope pill. Your row
+across the top, the Board's name in red, its Marker count and an access pill (Private, Hidden or Restricted; Public Boards have none). Your row
 includes only owned Boards you can edit, including program-owned Boards when permitted.
-Read-only Boards are discoverable through All Boards → **Public & Shared** instead, for instructors and admins.
+Read-only Boards are discoverable through All Boards → **Public & Shared** instead.
 Drag an editable Board chip by its surface to reorder it; there is no grip icon.
 Clicking still opens the Board. Active filters disable Board reordering.
 Use the outlined **All Boards** button at the right of the title row — available
-to admins, instructors and staff — for a large dialog listing every Board returned
+to every signed-in role — for a large dialog listing every Board returned
 by the API, including others' private Boards and Boards already in your chip row.
-Students never see it. It has the same filter bar as the page (Title, Scope,
+It has the same filter bar as the page (Title, Scope, Hidden,
 Owner/Mine and Favourites) plus two **Show:** chips: **Public & Shared** keeps
 public, program/group-restricted or co-owned/program-member
 Boards outside your chip row (other people's private Boards stay excluded for

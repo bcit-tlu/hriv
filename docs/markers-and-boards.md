@@ -635,8 +635,8 @@ with a tooltip and an accessible name — marks the Board rows of the Marker
 form's **Save to** picker.
 The
 **My Boards** heading shares Collections' unpadded flex header.
-Admins, instructors and staff have an outlined **All Boards** button at its
-right, above the Board row; students never see All Boards.
+Every signed-in role has an outlined **All Boards** button at its
+right, above the Board row (epic #1975 §7).
 Only the page heading changes; the Boards & Markers navigation label remains unchanged.
 Below it, **My Markers** contains Collections-style Cards/Table controls and then
 the filter bar. There is no Graph view. Only personally owned Markers appear; both lists are
@@ -661,9 +661,10 @@ Table uses the same filters, permissions and actions, with Title, Category,
 Boards (navigable), Favourite and Actions columns. View choice
 is local to the page mount and starts on Cards.
 **All Boards** opens a large dialog listing every Board
-returned by the backend for admins, instructors and staff, including others' private Boards
+returned by the backend for every signed-in role, including others' private Boards
 and editable owned Boards already in the chip row (`AllBoardsDialog`, #1978). It
-uses the page's filter bar — Title, Scope, Owner/Mine and Favourites — plus two
+uses the page's filter bar — Title, Scope, Hidden (Hidden only / Shown only),
+Owner/Mine and Favourites — plus two
 **Show:** chips: **Public & Shared** narrows to
 server-authorized Boards outside the chip row that are public, restricted by
 program/group, or shared with the current user through co-ownership or program
@@ -676,7 +677,8 @@ the complete list shows, and a filter that excludes everything reports
 Cards/Table toggle sits in the title row. **Cards** renders the same `BoardCard`s
 as the row, in a 300px wrapping grid. **Table** mirrors the My Markers table:
 sortable Name, Markers, Scope, Owners (program names, co-owner
-names, or No owner — `boardOwnersText`), Created and Updated columns, with
+names, or No owner — `boardOwnersText`), Created and Updated columns (Scope sorts by the derived level: Private,
+Hidden, Restricted, Public), with
 Created hidden by default, a per-user **Choose columns** chooser and rows-per-page
 preference, and paging. The name cell is plain text and the whole row opens the
 Board (click, Enter or Space), so it still works with Name hidden. Any filter
