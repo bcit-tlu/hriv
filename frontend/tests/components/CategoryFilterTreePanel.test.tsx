@@ -71,6 +71,9 @@ describe('CategoryFilterTreePanel', () => {
     await user.keyboard(' ')
     expect(screen.getByText('American')).toBeInTheDocument()
     expect(onToggle).not.toHaveBeenCalled()
+    // Arrow keys still move between rows from the nested button.
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByText('American').closest('[role="menuitemcheckbox"]')).toHaveFocus()
   })
 
   it('hides descendants when the shared collapse preference is set', () => {
