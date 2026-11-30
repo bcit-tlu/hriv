@@ -77,6 +77,13 @@ it"). Pickers stay isolated — the save-to-board destination list, the
 collection member picker's `useBoardsData`, and the image-viewer marker
 surfaces never emit the flag and never receive elevated rows.
 
+The Boards toggle survives page remounts/Browser Back via the in-memory,
+per-user `viewAllSession.ts` slot; `AuthContext` clears it on logout, session
+expiry and account switching. It is not saved in browser storage. Collection
+filters are also in-memory and scoped to the signed-in user. Elevated Board
+and Marker sources carry their access context when seeding a collection;
+this does not elevate the destination picker.
+
 Two CHECK constraints hold the model (migration `0051_access_levels`):
 `ck_*_private_not_hidden` — a private item is never `hidden` — and
 `ck_collections_private_unfiled` — a private collection is never filed in
@@ -251,7 +258,8 @@ Curators' collection Private option is flag-gated; a filed edit disables it,
 and Private on create clears filing. Hidden preserves the stored non-private
 audience and greys Restricted scope picks (Private becomes Public first).
 Other choices clear hidden. Scope and hide authority remain separate; the
-field does not replace backend enforcement or add admin Private opt-in UI.
+field does not replace backend enforcement. Admin Private opt-in uses the
+separate filter-bar toggle described above, not the Visible to field.
 
 Direct collection/Board Show controls use `ShowItemConfirmDialog` to name the
 restored audience; hide remains one-click, as do category/image shows.

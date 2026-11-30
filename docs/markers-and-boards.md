@@ -146,6 +146,15 @@ rotation, padding, missing/corrupt tiles, and file lifecycle.
 
 ## Read API (#1768)
 
+With `accessLevels` enabled, admins can select **Include others' Private
+items** in the Boards & Markers filter bar (#1985). It opts the Board and
+Marker lists into `admin_access=true`; opened elevated Boards show an info
+banner and retain per-item access for follow-up reads/writes after toggle-off.
+The toggle is in-memory, survives Browser Back, and clears on session end or
+account switching. Save-to-board destinations, collection member pickers and
+image-viewer Marker surfaces remain unelevated. See
+[Access levels](access-levels.md) for the frontend isolation contract.
+
 All four reads require an authenticated user and `MARKERS_ENABLED=true`.
 The Board/Marker routers use both the middleware and router dependency;
 the image drawer route explicitly applies `require_markers_enabled`

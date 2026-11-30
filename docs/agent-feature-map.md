@@ -120,7 +120,15 @@ item switches and collection close.
   Board/Marker reads already fingerprint query strings. Board lists add
   `owner_user_id`, `owner_program_id`, admin-only `orphaned`. Opted-in drawers
   may include source-less Private-linked Markers, not Hidden/Restricted-only
-  ones. No frontend client opt-in yet. See [Access levels](access-levels.md).
+  ones. See [Access levels](access-levels.md).
+- **Admin view-all UI** (#1985): `CollectionsPage.tsx` and `BoardsPage.tsx`
+  expose the admin-only, `accessLevels`-gated toggle. `useCollectionsData.ts`
+  and `useBoardsData.ts` separate elevated list requests/caches;
+  `collectionNeedsAdminAccess` / `boardNeedsAdminAccess` retain per-row access
+  for follow-up reads and writes. `viewAllSession.ts` retains the Boards
+  toggle across remounts and `AuthContext.clearUserStorage` clears it on
+  session end/account change. `api.ts` threads the opt-in; destination
+  pickers and image-viewer Marker surfaces stay unelevated.
 - **Shared access cues** (#1979): `frontend/src/accessLevel.ts` owns
   `deriveAccessLevel`, `canSeeAccessCue`, `accessCueRenders` and display labels;
   `components/AccessCue.tsx` replaces per-site visibility chips on collection

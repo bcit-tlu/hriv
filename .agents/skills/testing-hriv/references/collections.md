@@ -16,6 +16,13 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
 
 ### Quick flow
 
+Admin view-all (#1985): with `accessLevels` enabled, the filter-bar button
+named **Include others' Private items** uses `aria-pressed` for its state.
+Check it starts off, reveals others' Private collections when enabled, and
+does not appear for other roles or with the flag off. Opened elevated items
+show an info banner and retain follow-up access after toggle-off. The Add to
+Collection destination list must not inherit elevated rows from this toggle.
+
 1. **Create:** Collections tab → **Sequence** or **Synchronized** sub-menu
    item (each opens the same page locked to a type) → **New collection** →
    name, type, **Visible to** (`AccessLevelField`, not a separate hide link)

@@ -4,6 +4,13 @@ An **Marker** bookmarks a precise view of an image: its position, zoom and rotat
 A **Board** arranges these saved views into an ordered study.
 These controls appear only when your deployment enables Markers and Boards.
 
+Admins on deployments with access levels enabled also have **Include others'
+Private items** in the Boards & Markers filter bar. It starts off; enabling
+it includes other owners' Private Boards and their Markers. An opened elevated
+Board shows a notice that only its owners can see it, and stays accessible
+if you turn the toggle off. The choice is not saved across sessions. It does
+not expand Save-to-board choices or the image viewer's Marker surfaces.
+
 ## Save and revisit a view
 
 Open an image and toggle **Add Marker**. You can still drag, scroll or pinch to

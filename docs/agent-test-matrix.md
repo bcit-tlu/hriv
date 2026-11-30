@@ -94,7 +94,17 @@ fail, in stories marked `a11y.test: 'todo'`).
   admin-only orphan facets work; opted-in drawers include Private-linked
   source-less Markers but exclude Hidden/Restricted-only source-less rows.
   Persistence coverage needs `TEST_DATABASE_URL`; see
-  [Access levels](access-levels.md). No SPA opt-in is implemented yet.
+  [Access levels](access-levels.md).
+
+### Changed admin view-all UI (#1985)
+
+- Frontend: `npx vitest run --config vite.config.ts tests/useCollectionsData.test.ts tests/useBoardsData.test.ts tests/viewAllSession.test.ts tests/AuthContext.test.tsx tests/components/CollectionsPage.test.tsx tests/components/BoardsPage.test.tsx tests/components/BoardEditDialog.test.tsx tests/components/BoardOwnersDialog.test.tsx tests/components/MarkerFormDialog.test.tsx tests/components/CollectionGraphDialog.test.tsx tests/useAddToCollection.test.tsx tests/collectionMembers.test.ts`.
+- Check admin/flag gating, default-off and empty lists, list/cache separation,
+  owner facets, graphs, thumbnails, bulk operations and per-row writes after
+  toggle-off. Verify elevated Board/Marker sources can seed collections,
+  opened-item banners, destination-picker isolation and unflagged image-viewer
+  Marker surfaces. Cover request failures/version conflicts without losing
+  drafts, Boards toggle restoration on remount, and session/account clearing.
 
 ### Changed unified Visible to controls (#1982)
 

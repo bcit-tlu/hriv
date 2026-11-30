@@ -85,7 +85,13 @@ assignment pickers retain the unfiltered, caller-visible list.
 `Features.accessLevels` (false until loaded/enabled). Besides curators choosing
 Private collections, it enables owners-only Private reads for every role,
 including admins by default; `admin_access=true` is an explicit per-request
-admin API opt-in, not an AccessCue or SPA feature toggle (no client wiring yet).
+admin opt-in wired to the Collections and Boards & Markers filter bars as
+**Include others' Private items** (#1985), not an AccessCue. The toggle is
+in-memory only; list requests use it and elevated-row follow-ups retain access
+after it is switched off. Opened elevated items show an information banner.
+Keep destination pickers and image-viewer Marker surfaces unelevated; see
+`docs/access-levels.md` for the isolation contract and the test matrix for
+session-reset and request-propagation checks.
 True is 404 with the flag off and 403 for other roles; false/omitted is not
 elevated. Program ownership is not user ownership. The API applies
 Marker ownership-or-visible-Board reads to every role, returns only visible

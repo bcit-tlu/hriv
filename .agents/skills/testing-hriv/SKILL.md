@@ -170,6 +170,16 @@ associated Marker rules; Board hide/level validation and list filters remain
 active with the flag off. See
 [Access levels](../../../docs/access-levels.md) for the rollout contract.
 
+For the #1985 UI check, sign in as admin with the flag on and enable
+**Include others' Private items** in Collections and Boards & Markers.
+Confirm others' Private collections, Boards and their Markers appear (clear
+other facets if needed), open an elevated item and check its info banner.
+Turn the toggle off: the list returns to normal but the opened item must
+remain readable/editable. Check the toggle is absent for other roles and with
+the flag off, destination pickers do not gain elevated rows, and image-viewer
+Marker surfaces stay unelevated. Boards Browser Back restores the toggle;
+logout/account switching clears it. See the test matrix's #1985 entry.
+
 With the flag on, create Private collections/Boards with a user owner and
 co-owner. Check each role (including admin): owners can read; unrelated users
 get 404 on detail, writes and saved-view seeding, and no rows in list/search,

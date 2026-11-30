@@ -589,7 +589,16 @@ In this walkthrough, "all/every collection" means caller-visible rows.
 With `ACCESS_LEVELS_ENABLED=true` (Compose default), even admin/instructor/staff
 must user-own a Private item to see or manage it by default; a non-owner gets
 404 unless an admin explicitly requests `admin_access=true` on a supported
-API surface. The SPA has no opt-in wiring yet; use API requests for that check.
+API surface. In the SPA, admins with the flag on can use **Include others'
+Private items** in the Collections and Boards & Markers filter bars (#1985).
+Check default-off, other-role/flag-off absence, and an empty elevated result
+without errors. Open another owner's Private item: its info banner explains
+that only owners can see it. Switch the toggle off and verify that the open
+item still loads and authorized edits work, while the list loses elevated
+rows. Verify destination pickers and image-viewer Marker surfaces remain
+unelevated, and logout/account switching clears the Boards toggle. Also
+exercise owner facets, graph reads, thumbnail renewal and writes on elevated
+items; failures/version conflicts must retain editable drafts.
 Run a flag-off comparison for legacy non-student discovery. For transfers and
 owner replacement, a flagged Private item must keep a user owner: collections
 reject a program transfer with 422 `private_no_owners`; empty owner replacement
