@@ -34,7 +34,7 @@ describe('HideShowButton', () => {
         onToggle={onToggle}
       />,
     )
-    const btn = screen.getByRole('button', { name: /hidden by category/i })
+    const btn = screen.getByRole('button', { name: /^hidden by category$/i })
     expect(btn).toBeDisabled()
     expect(btn).toHaveTextContent('Hidden by Category')
   })
