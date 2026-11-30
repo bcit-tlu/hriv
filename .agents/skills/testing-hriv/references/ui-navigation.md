@@ -194,7 +194,7 @@ The Add/Edit Category dialogs include a "Visible to" radio group:
 
 1. Click pencil on "Architecture" → expect "Specific programs" radio selected, "Digital Design" chip filled
 2. Toggle another chip (e.g. "Photography") → Save → re-open → expect both chips filled
-3. Click `+` at root level → expect "All students" radio, no chip panel → switch to "Specific programs" → select a chip → Create
+3. Click `+` next to **Top level** → expect "All students" radio, no chip panel → switch to "Specific programs" → select a chip → Create
 4. Verify via API: `GET /api/categories/tree` returns correct `program_ids` arrays
 5. **Clean up** test data: restore Architecture to original `program_ids=[2]`, delete test categories
 
