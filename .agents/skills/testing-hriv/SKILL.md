@@ -190,7 +190,7 @@ For Markers, check owner-with-no-visible-Board access,
 non-owner denial when all Boards are invisible, visible-only `board_ids`,
 retention of invisible memberships on assignment PATCH, and student drawers
 omitting `public` sources (still readable through a visible Board's detail;
-students cannot open the All Boards UI). Use the
+All Boards discovery is available to students too). Use the
 flag-on regression suites in the test matrix, not cue rendering as proof.
 
 Set `MARKERS_ENABLED=true` on the API and recreate it when changing the flag;

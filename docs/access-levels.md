@@ -200,7 +200,8 @@ include source-less Markers with a Private Board link, but not source-less
 Hidden/Restricted-only Markers. `board_ids` on Marker payloads lists caller-visible Boards only, a
 Board the caller cannot see never contributes a `source` tag, and the
 image Marker drawer omits `public`-source rows for students (they stay
-readable through visible Board detail; the All Boards UI is non-student-only).
+readable through visible Board detail, including via All Boards discovery
+for every signed-in role).
 On the write side, a Board membership
 is replaceable only when the Board is _both_ visible and editable —
 links on invisible Boards are retained like uneditable ones and count

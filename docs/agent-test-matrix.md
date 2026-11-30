@@ -104,7 +104,9 @@ fail, in stories marked `a11y.test: 'todo'`).
   and hide-only payloads, and create defaults. Verify show confirmation names
   the audience and cancel does not write; category/image show stays one-click.
   Check Hidden/Shown filters, collection graph dimming, Clear all, server-level
-  mapping and Board Hidden cues. Use `AccessLevelField` and
+  mapping and Board Hidden cues. Verify students can open All Boards with
+  only backend-visible rows, and the local overview Hidden facet does not
+  narrow discovery. Use `AccessLevelField` and
   `ShowItemConfirmDialog` stories for presentation checks; see
   [Access levels](access-levels.md) and TESTING case 11.
 

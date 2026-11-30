@@ -140,7 +140,9 @@ item switches and collection close.
   restored audience; category/image shows stay one-click. `collectionUtils.ts`
   maps server `access_level` to `accessLevel`; Boards retain snake_case.
   Collections/Boards expose separate Hidden facets, with collection graph
-  dimming sharing the filter. See [Access levels](access-levels.md).
+  dimming sharing the filter. Board overview Hidden filtering is local;
+  All Boards remains unfiltered by that facet and is available to every
+  signed-in role. See [Access levels](access-levels.md).
 - **Programs are admin-managed only** (since cohorts were removed in
   [#601](https://github.com/bcit-tlu/hriv/pull/601)). Groups are the
   instructor-managed visibility dimension — see [`docs/groups.md`](groups.md).

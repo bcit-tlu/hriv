@@ -181,7 +181,7 @@ caller-visible Boards only.
 The drawer returns 404 for an invisible or nonexistent image, and with the
 flag on a student's drawer omits `public`-source rows entirely (another
 user's Marker on a public Board stays readable through visible Board detail;
-students cannot open the All Boards UI).
+All Boards discovery is available to students too).
 
 Source tags have strict precedence:
 
@@ -636,8 +636,8 @@ with a tooltip and an accessible name — marks the Board rows of the Marker
 form's **Save to** picker.
 The
 **My Boards** heading shares Collections' unpadded flex header.
-Admins, instructors and staff have an outlined **All Boards** button at its
-right, above the Board row; students never see All Boards.
+Every signed-in role has an outlined **All Boards** button at its
+right, above the Board row; it lists only backend-authorized Boards.
 Only the page heading changes; the Boards & Markers navigation label remains unchanged.
 Below it, **My Markers** contains Collections-style Cards/Table controls and then
 the filter bar. There is no Graph view. Only personally owned Markers appear; both lists are
@@ -662,8 +662,9 @@ Table uses the same filters, permissions and actions, with Title, Category,
 Boards (navigable), Favourite and Actions columns. View choice
 is local to the page mount and starts on Cards.
 **All Boards** opens a large dialog listing every Board
-returned by the backend for admins, instructors and staff, including others' private Boards
-and editable owned Boards already in the chip row. A horizontal row of filter
+returned by the backend for the signed-in user, including editable owned
+Boards already in the chip row. With `ACCESS_LEVELS_ENABLED`, default reads
+exclude others' Private Boards for every role. A horizontal row of filter
 chips sits directly beneath the dialog title: **Public & Shared** narrows to
 server-authorized Boards outside the chip row that are public, restricted by
 program/group, or shared with the current user through co-ownership or program
@@ -683,8 +684,11 @@ scoping, not a privacy/security boundary; All Boards adds no new API permissions
 The field uses the existing image visibility gate and eagerly loaded category.
 Collections' filter components provide title/description search, Private /
 Restricted / Public scope, a standalone **Hidden** filter (single-select
-Hidden only/Shown only → the `hidden` query param, #1982), owner/Mine, and
+Hidden only/Shown only, #1982), owner/Mine, and
 Favourite filters on both surfaces.
+The Hidden facet filters the Board overview locally, leaving All Boards
+discovery and assignment pickers' caller-visible data unchanged; it does not
+send a `hidden` query parameter from this page.
 A Marker matches any visible Board membership of the selected scopes. A Board
 matches Favourite if it holds a favourite Marker. Active filters have removable
 chips and a Clear filters action. Select sits at the right of the collage toolbar.
