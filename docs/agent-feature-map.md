@@ -94,6 +94,63 @@ item switches and collection close.
 
 ## Notes
 
+- **Unified collection/Board access levels**: `backend/app/access_levels.py`
+  derives the read-only `access_level` from `visibility` and `hidden`, and owns
+  `LEGACY_ACCESS_UPDATE_STATEMENTS`, shared by migration `0051_access_levels`
+  and admin import's `apply_legacy_access_model`. `board_archives.py` stamps
+  `access_model` into exports; `admin_ops.py` replays the conversion for dumps
+  without the marker. `BoardViewerContext` in `board_views.py` enforces hidden
+  Board filtering for non-owner students. See [collections.md](collections.md)
+  and [markers-and-boards.md](markers-and-boards.md).
+- **Owners-only Private reads** (#1983): `authz.can_view_collection` (and
+  delegated Board authorization) checks user ownership before role when
+  `ACCESS_LEVELS_ENABLED` is on, including for admins; program ownership does
+  not grant Private access. `collection_views.py`/`board_views.py` apply the
+  gate across reads and writes; `routers/collections.py` also conceals move
+  and bulk payloads. `BoardViewerContext.can_view_marker` applies owner-or-visible-
+  Board reads to every role, `routers/markers.py` omits student drawer public
+  sources, and `board_writes.py` retains invisible memberships. Private writes
+  cannot leave zero user owners. See [Access levels](access-levels.md) and the
+  owners-only regression entry in [the test matrix](agent-test-matrix.md).
+- **Admin Private opt-in** (#1984): `auth.admin_access_opt_in` authorizes
+  `admin_access=true` only for admins with `ACCESS_LEVELS_ENABLED` on (404
+  flag-off, 403 non-admin). Both viewer contexts carry the request-scoped
+  boolean into shared authorization; `routers/images.py` threads it into
+  collection membership reads. Collections list ETags fingerprint it;
+  Board/Marker reads already fingerprint query strings. Board lists add
+  `owner_user_id`, `owner_program_id`, admin-only `orphaned`. Opted-in drawers
+  may include source-less Private-linked Markers, not Hidden/Restricted-only
+  ones. See [Access levels](access-levels.md).
+- **Admin view-all UI** (#1985): `CollectionsPage.tsx` and `BoardsPage.tsx`
+  expose the admin-only, `accessLevels`-gated toggle. `useCollectionsData.ts`
+  and `useBoardsData.ts` separate elevated list requests/caches;
+  `collectionNeedsAdminAccess` / `boardNeedsAdminAccess` retain per-row access
+  for follow-up reads and writes. `viewAllSession.ts` retains the Boards
+  toggle across remounts and `AuthContext.clearUserStorage` clears it on
+  session end/account change. `api.ts` threads the opt-in; destination
+  pickers and image-viewer Marker surfaces stay unelevated.
+- **Shared access cues** (#1979): `frontend/src/accessLevel.ts` owns
+  `deriveAccessLevel`, `canSeeAccessCue`, `accessCueRenders` and display labels;
+  `components/AccessCue.tsx` replaces per-site visibility chips on collection
+  and Board surfaces. Private uses a lock, Hidden an eye-off, Public no cue;
+  Restricted yields to scope chips (fallback when absent). Student cues are
+  owner-only when viewer context is supplied. Board call sites pass
+  `visibility`, `hidden` and server `access_level`, so hidden Boards show the
+  eye-off cue. `useCollectionsData.ts` maps
+  the table Scope sort to `sort=access_level` in `routers/collections.py`;
+  `sort=visibility` now uses the same Private → Hidden → Restricted → Public
+  ladder; visibility filters still select the stored audience. See
+  [Access levels](access-levels.md) for write rules and rollout semantics.
+- **Unified Visible to controls** (#1982): `components/AccessLevelField.tsx`
+  owns the role/flag/filing-aware ladder and Restricted scope chips in category,
+  collection and Board dialogs (including Marker-form Board creation).
+  `ShowItemConfirmDialog.tsx` confirms direct collection/Board Show controls with the
+  restored audience; category/image shows stay one-click. `collectionUtils.ts`
+  maps server `access_level` to `accessLevel`; Boards retain snake_case.
+  Collections/Boards expose separate Hidden facets, with collection graph
+  dimming sharing the filter. Board overview Hidden filtering is local;
+  All Boards remains unfiltered by that facet and is available to every
+  signed-in role. See [Access levels](access-levels.md).
 - **Programs are admin-managed only** (since cohorts were removed in
   [#601](https://github.com/bcit-tlu/hriv/pull/601)). Groups are the
   instructor-managed visibility dimension — see [`docs/groups.md`](groups.md).
