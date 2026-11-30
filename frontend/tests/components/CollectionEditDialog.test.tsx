@@ -339,6 +339,16 @@ describe('CollectionEditDialog', () => {
       expect(onSave).not.toHaveBeenCalled()
     })
 
+    it('accepts a 255-code-point name containing a supplementary character', async () => {
+      const user = userEvent.setup()
+      renderDialog({ collection: makeCollection({ name: 'Original' }) })
+      const nameField = screen.getByLabelText('Collection name')
+      await user.clear(nameField)
+      // 254 ASCII + one emoji = 255 code points (256 UTF-16 units).
+      await user.paste('x'.repeat(254) + '📚')
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    })
+
     it('disables View Collection actions while a save is pending', async () => {
       const user = userEvent.setup()
       let resolveSave: (() => void) | undefined

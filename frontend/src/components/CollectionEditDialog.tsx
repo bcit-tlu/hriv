@@ -298,7 +298,9 @@ export default function CollectionEditDialog({
   // The API caps names at 255 (CollectionCreate/Update) — validating here
   // keeps a rejected rename from committing companion saves (unfile/hide)
   // first (#1982).
-  const nameTooLong = name.trim().length > 255
+  // `[...str]` iterates code points like the API's max_length — `str.length`
+  // counts UTF-16 units and would reject 255-point names with emoji.
+  const nameTooLong = [...name.trim()].length > 255
   const canSubmit =
     name.trim().length > 0 &&
     !nameTooLong &&
