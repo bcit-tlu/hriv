@@ -106,8 +106,9 @@ Browse tile.
    collections remain unfiled until a curator files them.
 3. Pick the **type** and who it's **visible to**:
    - **Private** – only you.
-   - **Hidden** – admins, staff, and instructors only, not students (it's
-     the default for curators, since curators file what they publish).
+   - **Hidden** – admins, staff, and instructors only, not students. Only
+     instructors and admins can choose it (it's their default, since
+     curators file what they publish).
    - **Restricted** – only students in the programs or groups you pick.
      Instructors can choose from the programs they belong to and the groups
      they manage; this option isn't offered to students or staff.
