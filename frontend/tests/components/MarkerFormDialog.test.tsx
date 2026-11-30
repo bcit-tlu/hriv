@@ -467,6 +467,43 @@ describe('MarkerFormDialog', () => {
       ),
     )
   })
+  it('shows an existing elevated Board membership in Saved to and submits its removal', async () => {
+    // #1985 — an opted-in admin sees the Marker linked to someone else's
+    // Private Board. The destination picker excludes elevated Boards, but
+    // Saved to must still render the link with its remove control.
+    const elevated = {
+      ...BOARD_FIXTURE,
+      id: 5,
+      name: 'Morgan’s private studies',
+      visibility: 'private' as const,
+      permissions: { ...BOARD_FIXTURE.permissions, can_edit: true },
+    }
+    const api = services()
+    api.fetchBoards.mockResolvedValue([BOARD_FIXTURE, elevated])
+    api.fetchBoard.mockImplementation(async (id: number) => (id === 5 ? elevated : BOARD_FIXTURE))
+    const { user } = await setup({
+      services: api,
+      adminAccess: true,
+      boardIsElevated: (board) => board.id === 5,
+      item: { ...MARKER_FIXTURE, board_ids: [1, 5] },
+    })
+    const savedTo = screen.getByRole('region', { name: 'Saved to' })
+    await waitFor(() => expect(within(savedTo).getAllByRole('listitem')).toHaveLength(2))
+    // The elevated Board is not a selectable destination...
+    await openPicker(user)
+    expect(rowNames()).not.toContain('Morgan’s private studies')
+    await closePicker(user)
+    // ...but its existing link renders and can be removed.
+    await user.click(screen.getByRole('button', { name: 'Remove from Morgan’s private studies' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(api.updateMarker).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ board_assignments: [{ board_id: 1 }] }),
+        true,
+      ),
+    )
+  })
   it('omits board_assignments from an edit PATCH that leaves the picker untouched', async () => {
     const { api, user } = await setup({ item: MARKER_FIXTURE })
     const savedTo = screen.getByRole('region', { name: 'Saved to' })
