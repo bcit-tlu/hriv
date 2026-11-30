@@ -1665,7 +1665,7 @@ it('seeds selected views in displayed Board member order', async () => {
 
 describe('admin view-all opt-in (#1985)', () => {
   const ADMIN = { ...BOARD_USER, role: 'admin' as const }
-  const chip = () => screen.queryByRole('button', { name: "Include others' Private items" })
+  const chip = () => screen.queryByRole('button', { name: 'Admin view' })
   const morgansPrivate: ApiBoard = {
     ...BOARDS_FIXTURES[2],
     id: 5,

@@ -450,7 +450,7 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
       expect(
         screen.getByText(
-          'This collection is filed in a category — remove it from the category to make it Private.',
+          'This collection is categorized — remove it from the category to make it Private.',
         ),
       ).toBeInTheDocument()
 
