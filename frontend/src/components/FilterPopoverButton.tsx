@@ -18,6 +18,12 @@ interface FilterPopoverButtonProps {
   sx?: SxProps<Theme>
 }
 
+const FOCUSABLE = 'input, button, select, textarea, [tabindex]'
+const focusables = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => el.tabIndex >= 0 && !el.hasAttribute('disabled'),
+  )
+
 // eslint-disable-next-line react-refresh/only-export-components
 export function filterSurfaceBg(theme: Theme): string {
   return theme.palette.mode === 'dark'
@@ -125,9 +131,12 @@ export default function FilterPopoverButton({
                 if (!node || !focusOnOpen.current) return
                 focusOnOpen.current = false
                 const target =
-                  node.querySelector<HTMLElement>('[aria-checked="true"]') ??
-                  node.querySelector<HTMLElement>('input, button, [tabindex]:not([tabindex="-1"])')
-                target?.focus({ preventScroll: true })
+                  node.querySelector<HTMLElement>('[aria-checked="true"]') ?? focusables(node)[0]
+                if (!target) return
+                // preventScroll: the Popper isn't positioned yet. Once it is, bring
+                // the target into view inside a capped, scrolling option list.
+                target.focus({ preventScroll: true })
+                requestAnimationFrame(() => target.scrollIntoView?.({ block: 'nearest' }))
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
@@ -135,8 +144,15 @@ export default function FilterPopoverButton({
                   event.stopPropagation()
                   closeToTrigger()
                 } else if (event.key === 'Tab') {
-                  // Back on the trigger, the browser's Tab moves on from there.
-                  closeToTrigger()
+                  // Tab moves between the panel's controls (search field, options);
+                  // only Tab past either end leaves it. Forward: back on the trigger,
+                  // the browser's Tab moves on from there. Backward: stop on the trigger.
+                  const items = focusables(event.currentTarget)
+                  const edge = event.shiftKey ? items[0] : items[items.length - 1]
+                  if (!edge || document.activeElement === edge) {
+                    if (event.shiftKey) event.preventDefault()
+                    closeToTrigger()
+                  }
                 }
               }}
             >

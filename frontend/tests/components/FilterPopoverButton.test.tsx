@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { useState } from 'react'
+import { describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import FilterOptionPanel from '../../src/components/FilterOptionPanel'
 import FilterPopoverButton from '../../src/components/FilterPopoverButton'
 
 describe('FilterPopoverButton', () => {
@@ -48,6 +50,72 @@ describe('FilterPopoverButton', () => {
     expect(screen.getByRole('button', { name: 'First option' })).toHaveFocus()
     await user.tab()
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+  })
+
+  it('tabs between a search field and its results, closing only past either end', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    function Owner() {
+      const [selected, setSelected] = useState<string[]>([])
+      return (
+        <FilterPopoverButton label="Owner">
+          <FilterOptionPanel
+            multiple={false}
+            searchPlaceholder="Search owners"
+            options={[
+              { value: 'ada', label: 'Ada' },
+              { value: 'bo', label: 'Bo' },
+            ]}
+            selectedValues={selected}
+            onChange={(values) => {
+              onChange(values)
+              setSelected(values)
+            }}
+          />
+        </FilterPopoverButton>
+      )
+    }
+    render(<Owner />)
+    const trigger = screen.getByRole('button', { name: 'Owner' })
+    trigger.focus()
+
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('textbox', { name: 'Search owners' })).toHaveFocus()
+    await user.keyboard('Ada')
+    await user.tab()
+    expect(screen.getByRole('menuitemradio', { name: 'Ada' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(onChange).toHaveBeenLastCalledWith(['ada'])
+    await user.tab({ shift: true })
+    expect(screen.getByRole('textbox', { name: 'Search owners' })).toHaveFocus()
+    await user.tab({ shift: true })
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(trigger).toHaveFocus()
+  })
+
+  it('scrolls the focused selection into view in a long list', async () => {
+    const user = userEvent.setup()
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    render(
+      <FilterPopoverButton label="Category">
+        <FilterOptionPanel
+          options={[
+            { value: 'a', label: 'Anatomy' },
+            { value: 'z', label: 'Zoology' },
+          ]}
+          selectedValues={['z']}
+          onChange={() => {}}
+        />
+      </FilterPopoverButton>,
+    )
+    screen.getByRole('button', { name: 'Category' }).focus()
+    await user.keyboard('{Enter}')
+    const zoology = screen.getByRole('menuitemcheckbox', { name: 'Zoology' })
+    expect(zoology).toHaveFocus()
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }))
+    expect(scrollIntoView.mock.contexts).toContain(zoology)
+    delete (Element.prototype as Partial<Element>).scrollIntoView
   })
 
   it('leaves focus on the trigger when opened with the pointer', async () => {
