@@ -96,6 +96,18 @@ fail, in stories marked `a11y.test: 'todo'`).
   Persistence coverage needs `TEST_DATABASE_URL`; see
   [Access levels](access-levels.md). No SPA opt-in is implemented yet.
 
+### Changed unified Visible to controls (#1982)
+
+- Frontend: `npx vitest run --config vite.config.ts tests/components/AccessLevelField.test.tsx tests/components/ShowItemConfirmDialog.test.tsx tests/components/CollectionEditDialog.test.tsx tests/components/BoardEditDialog.test.tsx tests/components/MarkerFormDialog.test.tsx tests/components/AddCategoryDialog.test.tsx tests/components/EditCategoryDialog.test.tsx tests/components/CollectionsPage.test.tsx tests/components/BoardsPage.test.tsx tests/components/BulkEditCollectionsDialog.test.tsx tests/collectionUtils.test.ts tests/useAddToCollection.test.tsx tests/useCategoryActions.test.ts`.
+- Check role/flag/filing option gates, category absence of Private, empty
+  Restricted scope blocking save, hidden audience/pick retention, scope-lock
+  and hide-only payloads, and create defaults. Verify show confirmation names
+  the audience and cancel does not write; category/image show stays one-click.
+  Check Hidden/Shown filters, collection graph dimming, Clear all, server-level
+  mapping and Board Hidden cues. Use `AccessLevelField` and
+  `ShowItemConfirmDialog` stories for presentation checks; see
+  [Access levels](access-levels.md) and TESTING case 11.
+
 ### Changed shared access cues or collection Scope sorting (#1979)
 
 - Frontend: `npx vitest run --config vite.config.ts tests/components/AccessCue.test.tsx tests/components/CollectionCard.test.tsx tests/components/CollectionsPage.test.tsx tests/CollectionsTable.test.tsx tests/components/BoardsPage.test.tsx tests/useCollectionsData.test.ts`.

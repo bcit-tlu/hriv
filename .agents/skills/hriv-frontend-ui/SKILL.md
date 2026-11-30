@@ -59,12 +59,24 @@ stored visibility), gates student cues to user-owned items, and exposes
 not local visibility chips: Private lock, Hidden eye-off, no Public cue;
 Restricted has no cue beside scope chips but retains a fallback without them.
 Pass viewer/ownership context at role-aware call sites; an absent viewer is
-treated as non-student. Board call sites currently pass only `visibility`,
-so hidden Boards get no eye-off cue until they pass `hidden`/`accessLevel`. Collection tiles avoid duplicating their hidden
+treated as non-student. Board call sites pass `hidden` and server `access_level`
+as well as `visibility`, so hidden Boards get an eye-off cue. Collection tiles avoid duplicating their hidden
 eye-off-by-name treatment. Table Scope sorting uses `sort=access_level` via
 `useCollectionsData.ts`; the server's `sort=visibility` is now an alias for
 the same level ladder, not stored-audience sorting. See the access-cue entry in
 `docs/agent-test-matrix.md` for unit, story and server-sort checks.
+
+Use `AccessLevelField` for category, collection and Board create/edit access
+(#1982): the Visible to ladder replaces separate audience and hide controls.
+Categories never offer Private; Hidden/Restricted are curatorial, and Private
+collections are flag-gated for curators and disabled on filed edits. Hidden keeps
+the stored audience and greys its Restricted picks; choosing Hidden from
+Private first uses Public. Other levels clear hidden. Preserve hide-only and
+pure-show authority separately from scope edits. Collection models map
+`access_level` to `accessLevel`; Boards retain the API's snake_case field.
+Use `ShowItemConfirmDialog` for collection/Board show actions, naming the
+restored audience; hide stays one-click. Category/image shows stay one-click.
+Hidden list facets send `hidden=true/false` independently of visibility.
 
 `GET /api/features` exposes `access_levels`, mapped by `useFeatures` to
 `Features.accessLevels` (false until loaded/enabled). Besides curators choosing

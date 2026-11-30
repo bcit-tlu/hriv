@@ -149,6 +149,17 @@ item may still appear without a cue. Verify the Collections table Scope sort
 requests `sort=access_level`. Collection tiles retain the hidden eye-off by
 the name instead of duplicating it in the metadata row.
 
+For the unified Visible to field (#1982), check category/collection/Board
+create and edit with `AccessLevelField` and `ShowItemConfirmDialog` stories
+and the test-matrix targets. Categories have no Private; curators' collection
+Private option depends on the flag and filing. Hidden retains Restricted
+picks, disables those chips, and showing restores the audience. Check missing
+Restricted scope blocks save; filed Private and category-hidden options show
+their disabled reasons. Collection/Board header show actions require audience
+confirmation (cancel must not write); hide stays one-click. Filter Hidden and
+Shown independently of Visibility in both collections and Boards, including
+graph dimming for collections. See the collections reference for selectors.
+
 Local Compose enables `ACCESS_LEVELS_ENABLED` by default; to test both states,
 set it to `true` or `false` in the Compose environment and recreate the API
 (`docker compose up -d --force-recreate api`), then reload the SPA.

@@ -18,7 +18,7 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
 
 1. **Create:** Collections tab → **Sequence** or **Synchronized** sub-menu
    item (each opens the same page locked to a type) → **New collection** →
-   name, type, visibility
+   name, type, **Visible to** (`AccessLevelField`, not a separate hide link)
    (Restricted offers program/group chips; instructors only see options they
    could attach).
 2. **Fill:** open an image → **Add to Collection** in the viewer action bar
@@ -101,6 +101,8 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
 - Selecting **My collections** clears the Owner facet. **Visibility** is a
   multi-select (Private/Public/Restricted) sent server-side as repeated
   `visibility=` params in Cards/Table and dims non-matching graph nodes.
+  **Hidden** independently selects Hidden only / Shown only via
+  `hidden=true/false`; it also participates in graph dimming and Clear all.
   **Category** is a multi-select tree sent as repeated `category_id=`
   (ancestor-aware server-side).
 - Cards and Table share server-side paging (#1631): the same
@@ -159,7 +161,7 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
   `[data-testid="collection-card-action-area"]`; cover overlay chip
   `[data-testid="collection-type-chip"]`.
 - Filter bar: popover buttons by accessible name (`Name`, `Type`, `Owner`,
-  `Visibility`, `Category`; Table headers share some names, so pick the
+  `Visibility`, `Hidden`, `Category`; Table headers share some names, so pick the
   `aria-haspopup="menu"` button); active-facet summary chips
   `[data-testid="filter-chip"]`; **Clear all** button while any facet is
   active.
@@ -167,6 +169,13 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
   `collections-table-row-{id}` (`data-hidden="true"` on own- or
   category-hidden rows); row menu button `Actions for {name}`; switch
   `Visibility for {name}`; checkboxes `Select {name}`.
+- Create/edit: `role="radiogroup"` named `Visibility` under the **Visible to**
+  heading; radios include explanatory labels (e.g. `Hidden — staff only, not
+students`). A filed edit disables Private; a Private create clears filing.
+  Hidden greys retained Restricted picks. Bulk show/hide labels are
+  `Shown — visible to students` / `Hidden — staff only, not students`, or
+  `Hidden (hidden by category)` when locked. Header Show opens an audience
+  confirmation before writing; the former edit-title Hide/Show link is gone.
 - Detail: `[data-testid="collection-detail"]`, shared access cue
   `[data-testid="access-cue"]` with `data-access-level` (Private lock / Hidden
   eye-off; Public absent, Restricted suppressed beside scope chips), restricted scope chips

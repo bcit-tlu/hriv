@@ -126,13 +126,21 @@ item switches and collection close.
   `components/AccessCue.tsx` replaces per-site visibility chips on collection
   and Board surfaces. Private uses a lock, Hidden an eye-off, Public no cue;
   Restricted yields to scope chips (fallback when absent). Student cues are
-  owner-only when viewer context is supplied. Board call sites currently pass
-  only `visibility` (not `hidden`/`access_level`), so hidden Boards show no
-  eye-off cue yet. `useCollectionsData.ts` maps
+  owner-only when viewer context is supplied. Board call sites pass
+  `visibility`, `hidden` and server `access_level`, so hidden Boards show the
+  eye-off cue. `useCollectionsData.ts` maps
   the table Scope sort to `sort=access_level` in `routers/collections.py`;
   `sort=visibility` now uses the same Private → Hidden → Restricted → Public
   ladder; visibility filters still select the stored audience. See
   [Access levels](access-levels.md) for write rules and rollout semantics.
+- **Unified Visible to controls** (#1982): `components/AccessLevelField.tsx`
+  owns the role/flag/filing-aware ladder and Restricted scope chips in category,
+  collection and Board dialogs (including Marker-form Board creation).
+  `ShowItemConfirmDialog.tsx` confirms collection/Board show actions with the
+  restored audience; category/image shows stay one-click. `collectionUtils.ts`
+  maps server `access_level` to `accessLevel`; Boards retain snake_case.
+  Collections/Boards expose separate Hidden facets, with collection graph
+  dimming sharing the filter. See [Access levels](access-levels.md).
 - **Programs are admin-managed only** (since cohorts were removed in
   [#601](https://github.com/bcit-tlu/hriv/pull/601)). Groups are the
   instructor-managed visibility dimension — see [`docs/groups.md`](groups.md).

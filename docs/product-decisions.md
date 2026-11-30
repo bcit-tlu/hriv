@@ -33,10 +33,15 @@ specified in detail.
     and Public are open to every role. A curator may set a _collection_ to
     Private only with `ACCESS_LEVELS_ENABLED` (Boards accept `private`
     from every role), and a curator-created collection defaults to Hidden,
-    not Private. In the edit dialog the flag-gated Private option is
-    disabled for curators while the flag is off, and a curator's create
-    defaults to Public — Private on create clears the category pick so the
+    not Private. The unified Visible to field omits Private for curators
+    while the flag is off (an existing Private value stays visible).
+    A curator's create defaults to Hidden over Public — Private on create clears the category pick so the
     new collection stays unfiled.
+  - **One Visible to ladder** (#1982): category, collection and Board dialogs
+    share `AccessLevelField`; categories never offer Private. Hidden retains
+    the audience and greys Restricted scope picks. Collection/Board header
+    Show actions confirm the restored audience; category/image shows remain
+    one-click. Hide stays one-click, separate from scope-edit authority.
   - **A curator's hide overrides an owner on Boards too:** hide authority
     (`can_hide_collection`/`can_hide_board`) is any admin or instructor —
     never ownership-bound — and while an item is `hidden`, callers without

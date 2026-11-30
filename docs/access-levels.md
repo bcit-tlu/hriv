@@ -228,6 +228,22 @@ collection write rule, the owners-only Private read gate, and the
 covers — enable it in the `latest` overlay, and remove it in the
 closing issue.
 
+## Frontend Visible to field (#1982)
+
+`AccessLevelField` unifies category, collection and Board create/edit access:
+Private / Hidden / Restricted / Public, with no Private for categories.
+Curators' collection Private option is flag-gated; a filed edit disables it,
+and Private on create clears filing. Hidden preserves the stored non-private
+audience and greys Restricted scope picks (Private becomes Public first).
+Other choices clear hidden. Scope and hide authority remain separate; the
+field does not replace backend enforcement or add admin Private opt-in UI.
+
+Collection/Board show actions use `ShowItemConfirmDialog` to name the restored
+audience; hide remains one-click, as do category/image shows. Lists expose
+Hidden independently of Visibility; collection graph filtering dims
+non-matches. See [Collections](collections.md),
+[Markers and Boards](markers-and-boards.md) and TESTING case 11.
+
 ## Where this lives
 
 | Concern                                          | Files                                                                                                                                                                                                                      |
