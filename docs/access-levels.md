@@ -64,7 +64,7 @@ collections-style owner facets — `owner_user_id`, `owner_program_id`
 and `orphaned` (admin-only) — in the same change.
 
 **Frontend opt-in (#1985).** With `accessLevels` on, an admin sees an
-"Include others' Private items" toggle in the Collections and
+"Admin view" toggle in the Collections and
 Boards & Markers filter bars; other roles never see it and the toggle
 state is session-only (never persisted). Switching it on puts
 `admin_access=true` on the list fetches; follow-up requests on rows that

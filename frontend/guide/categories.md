@@ -43,7 +43,7 @@ it — the **Visible to** ladder:
 - **Restricted** – specific programs and groups. Picking programs or groups
   limits the category to students in them (see
   [Managing Groups](groups)).
-- **Hidden** – staff only, not students: hidden categories (and everything
+- **Hidden** – admins, staff, and instructors only, not students: hidden categories (and everything
   inside them) disappear for students but stay visible to you in grey. A
   Hidden restricted category keeps its program and group picks greyed out
   — showing it again restores them unchanged.
