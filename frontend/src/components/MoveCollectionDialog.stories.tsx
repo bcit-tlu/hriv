@@ -127,7 +127,7 @@ export const PrivateFilingWarning: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await expect(
       await body.findByText(
-        'This collection is private. Students will not be able to see the images in this collection.',
+        'This collection is Private — only its owners can see it, and it cannot be filed in a category. Remove the category or choose a different level.',
       ),
     ).toBeInTheDocument()
   },

@@ -116,6 +116,9 @@ export async function createCollectionWithImages(
       description: values.description,
       type: values.type,
       visibility: values.visibility,
+      // A set hide flag must ride the create — dropping it would publish a
+      // curator's Hidden-by-default draft to students.
+      ...(values.hidden ? { hidden: true } : {}),
       ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
       ...(markersEnabled
         ? { slots: Array.from(new Set(imageIds)).map((id) => ({ image_id: id })) }
@@ -196,6 +199,7 @@ export async function createCollectionFromSources(
       description: values.description,
       type: values.type,
       visibility: values.visibility,
+      ...(values.hidden ? { hidden: true } : {}),
       ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
       ...(values.visibility === 'restricted'
         ? { program_ids: values.programIds, group_ids: values.groupIds }
