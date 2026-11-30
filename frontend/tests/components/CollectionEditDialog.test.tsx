@@ -115,7 +115,7 @@ describe('CollectionEditDialog', () => {
       // header Show button now that hidden rides the Hide/Show control, not
       // the audience radio (#2028). Private is the flag-gated choice, not
       // offered at all to a curator while accessLevels is off.
-      expect(screen.getByRole('button', { name: /show to students/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /show \w+ to students/i })).toBeInTheDocument()
       expect(screen.queryByRole('radio', { name: /^Hidden/ })).not.toBeInTheDocument()
       expect(screen.queryByRole('radio', { name: /^Private/ })).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
@@ -133,7 +133,7 @@ describe('CollectionEditDialog', () => {
       // The create defaults to hidden, so Private greys under the mutual
       // exclusion until the collection is shown (#2028).
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
-      await user.click(screen.getByRole('button', { name: /show to students/i }))
+      await user.click(screen.getByRole('button', { name: /show \w+ to students/i }))
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
     })
 
@@ -147,7 +147,7 @@ describe('CollectionEditDialog', () => {
       // filing slip through — the API would reject private_collection_filed.
       // The create defaults to hidden, so unhide before Private is reachable
       // (#2028 mutual exclusion).
-      await user.click(screen.getByRole('button', { name: /show to students/i }))
+      await user.click(screen.getByRole('button', { name: /show \w+ to students/i }))
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       await user.click(screen.getByRole('option', { name: /^Histology/ }))
       await user.click(screen.getByRole('radio', { name: /^Private/ }))
@@ -550,7 +550,7 @@ describe('CollectionEditDialog', () => {
         }),
       })
       // Hidden rides the dialog-header Hide control, not the audience radio.
-      await user.click(screen.getByRole('button', { name: /hide from students/i }))
+      await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(onSave).toHaveBeenCalled())
       expect(onSave.mock.calls[0][0]).toMatchObject({ hidden: true, visibility: 'public' })
@@ -566,7 +566,7 @@ describe('CollectionEditDialog', () => {
       })
       // Private × hidden is unreachable, not auto-corrected: the Hide button
       // greys while the Private audience is selected.
-      expect(screen.getByRole('button', { name: /hide from students/i })).toBeDisabled()
+      expect(screen.getByRole('button', { name: /hide \w+ from students/i })).toBeDisabled()
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
     })
 
@@ -587,7 +587,9 @@ describe('CollectionEditDialog', () => {
     it('offers no Hide button for a student or without canHide', () => {
       // A student's create has no hide authority — the control isn't offered.
       renderDialog({}, makeAuth('student'))
-      expect(screen.queryByRole('button', { name: /hide from students/i })).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /hide \w+ from students/i }),
+      ).not.toBeInTheDocument()
       // On edit, without canHide the control only renders when the collection
       // is already hidden — this one isn't, so the header stays bare.
       renderDialog({
@@ -595,7 +597,9 @@ describe('CollectionEditDialog', () => {
           permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: false },
         }),
       })
-      expect(screen.queryByRole('button', { name: /hide from students/i })).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /hide \w+ from students/i }),
+      ).not.toBeInTheDocument()
     })
 
     it('opens in filing mode for curators who cannot edit metadata (#1567)', () => {
@@ -627,7 +631,7 @@ describe('CollectionEditDialog', () => {
       // Hide is curatorial too — the header Hide button stays clickable even
       // though the audience options are disabled without scope authority
       // (#1982/#2028).
-      expect(screen.getByRole('button', { name: /hide from students/i })).toBeEnabled()
+      expect(screen.getByRole('button', { name: /hide \w+ from students/i })).toBeEnabled()
       expect(screen.getByRole('radio', { name: /^Public/ })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     })

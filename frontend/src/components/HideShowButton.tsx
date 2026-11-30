@@ -19,8 +19,8 @@ export interface HideShowButtonProps {
    * itself is only hidden by ancestry.
    */
   disabledLabel?: string
-  /** aria-label override for the locked state — defaults to
-   *  `Visibility: {disabledLabel}`. */
+  /** aria-label override for the locked state — defaults to the
+   *  `disabledLabel` itself (Label in Name). */
   disabledAriaLabel?: string
 }
 
@@ -47,11 +47,14 @@ export default function HideShowButton({
   // styling — the palette is reserved for the hidden state itself.
   const inactive = hidden || disabledLabel != null
   const label = disabledLabel ?? (hidden ? `Show ${noun}` : `Hide ${noun}`)
+  // WCAG Label in Name: the accessible name starts with the visible label so
+  // voice control can activate the button by what it reads ("click Hide
+  // Board"), with the audience context appended.
   const ariaLabel = disabledLabel
-    ? (disabledAriaLabel ?? `Visibility: ${disabledLabel}`)
+    ? (disabledAriaLabel ?? disabledLabel)
     : hidden
-      ? 'Visibility: Show to students'
-      : 'Visibility: Hide from students'
+      ? `Show ${noun} to students`
+      : `Hide ${noun} from students`
 
   return (
     <Button

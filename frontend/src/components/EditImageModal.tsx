@@ -295,18 +295,12 @@ function EditImageForm({
     <>
       {/* The actions sit beside the title, not inside the h2 — a button in
           the heading would leak into the dialog's accessible name. */}
-      <Box sx={{ display: 'flex', alignItems: 'center', pr: 2 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
         <DialogTitle sx={{ flex: 1, minWidth: 0 }}>Edit Details</DialogTitle>
-        <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, ml: 'auto' }}>
           {image &&
             (categoryHidden ? (
-              <HideShowButton
-                noun="Image"
-                hidden
-                disabled
-                disabledLabel="Hidden by Category"
-                disabledAriaLabel="Visibility: Hidden by category"
-              />
+              <HideShowButton noun="Image" hidden disabled disabledLabel="Hidden by Category" />
             ) : (
               <HideShowButton
                 noun="Image"

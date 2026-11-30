@@ -23,8 +23,10 @@ type Story = StoryObj<typeof meta>
 export const Basic: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('button', { name: /hide from students/i })).toBeInTheDocument()
-    await expect(canvas.getByRole('button', { name: /hide from students/i })).toHaveTextContent(
+    await expect(
+      canvas.getByRole('button', { name: /hide \w+ from students/i }),
+    ).toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: /hide \w+ from students/i })).toHaveTextContent(
       'Hide Collection',
     )
   },
@@ -35,7 +37,7 @@ export const HiddenItem: Story = {
   args: { hidden: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('button', { name: /show to students/i })).toHaveTextContent(
+    await expect(canvas.getByRole('button', { name: /show \w+ to students/i })).toHaveTextContent(
       'Show Collection',
     )
   },
@@ -47,7 +49,6 @@ export const HiddenByCategory: Story = {
     hidden: true,
     disabled: true,
     disabledLabel: 'Hidden by Category',
-    disabledAriaLabel: 'Visibility: Hidden by category',
   },
   parameters: {
     docs: {
@@ -78,7 +79,7 @@ export const PrivateAudience: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const btn = canvas.getByRole('button', { name: /hide from students/i })
+    const btn = canvas.getByRole('button', { name: /hide \w+ from students/i })
     await expect(btn).toBeDisabled()
     await expect(btn).toHaveTextContent('Hide Collection')
   },

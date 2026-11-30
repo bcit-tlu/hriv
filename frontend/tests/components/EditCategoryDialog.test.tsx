@@ -92,7 +92,7 @@ describe('EditCategoryDialog', () => {
     expect(screen.getByRole('radio', { name: /public/i })).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: /private/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: /hidden/i })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /hide from students/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /hide \w+ from students/i })).toBeEnabled()
   })
 
   it('Save button is disabled when label is unchanged', () => {
@@ -721,7 +721,7 @@ describe('EditCategoryDialog', () => {
       const onSave = vi.fn().mockResolvedValue(undefined)
       renderDialog({ onSave, categoryStatus: 'active' })
 
-      await user.click(screen.getByRole('button', { name: /hide from students/i }))
+      await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       await waitFor(() =>
@@ -735,7 +735,7 @@ describe('EditCategoryDialog', () => {
       renderDialog({ onSave, categoryStatus: 'hidden' })
 
       // A hidden category's header button offers Show.
-      await user.click(screen.getByRole('button', { name: /show to students/i }))
+      await user.click(screen.getByRole('button', { name: /show \w+ to students/i }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       await waitFor(() =>

@@ -378,7 +378,7 @@ describe('AddCategoryDialog', () => {
     const { onAdd } = renderDialog()
 
     await user.type(getCategoryInput(), 'Staff Only')
-    await user.click(screen.getByRole('button', { name: /hide from students/i }))
+    await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
     await user.click(getCreateButton())
 
     expect(onAdd).toHaveBeenCalledWith('Staff Only', [], [], 'hidden')
@@ -391,7 +391,7 @@ describe('AddCategoryDialog', () => {
 
     expect(screen.getByRole('radio', { name: /restricted/i })).toBeChecked()
     await user.type(getCategoryInput(), 'Hidden Child')
-    await user.click(screen.getByRole('button', { name: /hide from students/i }))
+    await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
     // Hidden only suppresses from students — the stored scope stays editable.
     expect(screen.getByText('Nursing').closest('[data-testid="program-chip"]')).not.toHaveClass(
       'Mui-disabled',

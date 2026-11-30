@@ -404,11 +404,11 @@ export default function CollectionEditDialog({
     >
       {/* The actions sit beside the title, not inside the h2 — a button in
           the heading would leak into the dialog's accessible name. */}
-      <Box sx={{ display: 'flex', alignItems: 'center', pr: 2 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
         <DialogTitle sx={{ flex: 1, minWidth: 0 }}>
           {isEdit ? (canEditMeta ? 'Edit Collection' : 'File Collection') : 'New Collection'}
         </DialogTitle>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, ml: 'auto' }}>
           {/* Hidden rides this header button (#2028) — the "Visible to" group
               below only lists audiences. A collection filed inside a hidden
               category reports the inherited state as a disabled button, the

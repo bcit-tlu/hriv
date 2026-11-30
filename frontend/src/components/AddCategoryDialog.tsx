@@ -166,17 +166,19 @@ export default function AddCategoryDialog({
     >
       {/* The button sits beside the title, not inside the h2 — a button in
           the heading would leak into the dialog's accessible name. */}
-      <Box sx={{ display: 'flex', alignItems: 'center', pr: 2 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
         <DialogTitle sx={{ flex: 1, minWidth: 0 }}>
           {parentLabel ? `New Category in ${parentLabel}` : 'New Category'}
         </DialogTitle>
         {/* Hidden rides this header button (#2028) as `status='hidden'`. */}
-        <HideShowButton
-          noun="Category"
-          hidden={statusHidden}
-          onToggle={setStatusHidden}
-          disabled={saving}
-        />
+        <Box sx={{ flexShrink: 0, ml: 'auto' }}>
+          <HideShowButton
+            noun="Category"
+            hidden={statusHidden}
+            onToggle={setStatusHidden}
+            disabled={saving}
+          />
+        </Box>
       </Box>
       <DialogContent>
         <Autocomplete

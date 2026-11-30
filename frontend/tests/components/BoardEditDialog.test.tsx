@@ -125,7 +125,7 @@ describe('BoardEditDialog', () => {
     expect(screen.getByRole('radio', { name: /private/i })).toBeDisabled()
     expect(screen.getByRole('radio', { name: /restricted/i })).toBeDisabled()
     expect(screen.getByRole('radio', { name: /public/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /hide from students/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /hide \w+ from students/i })).toBeEnabled()
     expect(
       screen.getByText('Only an owner can change who this Board is visible to.'),
     ).toBeInTheDocument()

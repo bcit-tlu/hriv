@@ -245,7 +245,7 @@ export default function BoardEditDialog({
     >
       {/* The button sits beside the title, not inside the h2 — a button in
           the heading would leak into the dialog's accessible name. */}
-      <Box sx={{ display: 'flex', alignItems: 'center', pr: 2 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
         <DialogTitle
           id="board-edit-dialog-title"
           sx={{ flex: 1, minWidth: 0, pb: baseline ? undefined : 1 }}
@@ -255,7 +255,7 @@ export default function BoardEditDialog({
         {/* Hidden rides this header button (#2028); Private greys it since
             the flag can never pair with a private audience. */}
         {(canHide || hidden) && (
-          <Box sx={{ flexShrink: 0 }}>
+          <Box sx={{ flexShrink: 0, ml: 'auto' }}>
             <HideShowButton
               noun="Board"
               hidden={hidden}

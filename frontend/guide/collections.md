@@ -114,13 +114,14 @@ Browse tile.
    collections remain unfiled until a curator files them.
 3. Pick the **type** and who it's **visible to**:
    - **Private** – only you.
-   - **Hidden** – admins, staff, and instructors only, not students. Only
-     instructors and admins can choose it (it's their default, since
-     curators file what they publish).
    - **Restricted** – only students in the programs or groups you pick.
      Instructors can choose from the programs they belong to and the groups
      they manage; this option isn't offered to students or staff.
    - **Public** – everyone who can sign in.
+     Instructors and admins also see a **Hide Collection** button next to the
+     title — hidden collections are visible to admins, staff, and instructors
+     only, not students (it's their default, since curators file what they
+     publish).
 4. Click **Create**.
 
 Students can own up to 10 collections of each type. Co-owned collections

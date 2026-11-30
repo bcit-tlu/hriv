@@ -2378,7 +2378,7 @@ describe('CollectionsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Edit collection' }))
       // The header Hide button is the curatorial carve-out, clickable
       // without scope authority (#1982/#2028).
-      await user.click(await screen.findByRole('button', { name: /hide from students/i }))
+      await user.click(await screen.findByRole('button', { name: /hide \w+ from students/i }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       // {hidden, version} rides the backend's curatorial hidden-only path.
