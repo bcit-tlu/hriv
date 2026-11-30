@@ -179,8 +179,9 @@ to admit that Private Board on the request. False/omitted does not elevate;
 true returns 404 while the flag is off and 403 for non-admins with the flag
 on (see [Access levels](access-levels.md)). This owner exception
 permits an owner to retain access even if all its Boards are private to
-someone else. `board_ids` never discloses those private Boards — it lists
-caller-visible Boards only.
+someone else. `board_ids` lists only Boards visible on that request: it omits
+invisible Private Boards, but includes another owner's Private Board when
+an admin's `admin_access=true` opt-in makes it visible.
 The drawer returns 404 for an invisible or nonexistent image, and with the
 flag on a student's drawer omits `public`-source rows entirely (another
 user's Marker on a public Board stays readable through visible Board detail;
