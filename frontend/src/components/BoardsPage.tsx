@@ -8,6 +8,7 @@ import {
   useEditableCollections,
 } from '../useAddToCollection'
 import { collectionNeedsAdminAccess, studentTypesAtCap } from '../collectionUtils'
+import { readViewAllSession, writeViewAllSession } from '../viewAllSession'
 import type { Category, CollectionType } from '../types'
 import type { CollectionSources } from '../api'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -386,12 +387,6 @@ type NoticeUndo =
       adminAccess?: boolean
     }
 
-// Admin view-all opt-in (#1985): module-scoped so the session outlives a
-// Boards page unmount (opening a Marker navigates to the viewer, and Back
-// remounts the page — the open Board must not 404). Keyed to the signed-in
-// user so an account switch never inherits elevation; never persisted.
-let viewAllSession: { userId: number; on: boolean } | null = null
-
 /** Pairs the pre-reorder ids with the versions the reorder returned; `null`
  *  (no Undo offered) when the response doesn't cover every id. */
 function undoItems<T>(
@@ -721,12 +716,11 @@ export default function BoardsPage({
   const [favourites, setFavourites] = useState(false)
   // Admin view-all opt-in (#1985): in-memory only — an elevated session is
   // a deliberate per-session choice, never persisted like the facets. The
-  // module slot keeps it across page unmounts but never across users.
-  const [adminAccess, setAdminAccessState] = useState(() =>
-    viewAllSession != null && viewAllSession.userId === currentUser?.id ? viewAllSession.on : false,
-  )
+  // shared slot keeps it across page unmounts (Browser Back) while
+  // clearUserStorage clears it on logout, expiry and account switches.
+  const [adminAccess, setAdminAccessState] = useState(() => readViewAllSession(currentUser?.id))
   const setAdminAccess = (on: boolean) => {
-    viewAllSession = { userId: currentUser?.id ?? -1, on }
+    writeViewAllSession(currentUser?.id ?? -1, on)
     setAdminAccessState(on)
   }
   const adminViewAll = accessLevelsEnabled === true && currentUser?.role === 'admin'

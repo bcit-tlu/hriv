@@ -432,7 +432,11 @@ export default function MarkerFormDialog({
           selected.map((board) => services.fetchBoard(board.id, undefined, adminAccess)),
         )
         if (cancelled) return
-        setBoards(selectableBoards)
+        // `boards` keeps every editable Board so an existing elevated
+        // membership still renders its name and remove control in Saved to;
+        // `boardOrder` only enumerates selectable Boards, which is what the
+        // destination picker offers.
+        setBoards(editableBoards)
         setBoardOrder(orderBoards(selectableBoards, ids, recents))
         setDetails(Object.fromEntries(loaded.map((board) => [board.id, board])))
         setAssignments(

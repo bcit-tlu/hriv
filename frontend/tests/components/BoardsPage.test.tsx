@@ -1673,11 +1673,18 @@ describe('admin view-all opt-in (#1985)', () => {
   })
 
   it('keeps private boards owned by others out of the save-to-board picker', async () => {
-    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, morgansPrivate])
+    // Only the elevated response carries Morgan's Board — the test fails if
+    // the opt-in never sends admin_access.
+    vi.mocked(api.fetchBoards).mockImplementation(async (params) =>
+      params?.admin_access ? [...BOARDS_FIXTURES, morgansPrivate] : BOARDS_FIXTURES,
+    )
     await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
     // View-all on: Morgan's editable Private Board is in scope — the picker
     // must still exclude it as a destination.
     fireEvent.click(chip()!)
+    await waitFor(() =>
+      expect(api.fetchBoards).toHaveBeenCalledWith(expect.objectContaining({ admin_access: true })),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
     // The opt-in refetches with admin_access — wait for the elevated rows.
     const table = within(await screen.findByRole('table', { name: 'Markers' }))
