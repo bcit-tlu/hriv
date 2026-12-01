@@ -541,11 +541,12 @@ focused. Markers whose Boards are absent from the fetched summaries — or that
 belong to no Board — fall into a trailing **Other** group. Empty groups are
 hidden rather than showing unusable controls, and the drawer shows a short
 loading note while Board summaries are pending. Row selection smoothly
-restores saved pan, zoom and rotation and highlights the marker without
-opening the form; selecting a canvas-hidden row also writes a `markerVisible`
-override so the marker draws — a row click, a canvas click, an edit/delete
-intent, or an external `?marker=` navigation never lands on an invisible
-marker. The separate edit action uses API `permissions.can_edit`
+restores saved pan, zoom and rotation and selects the row without
+opening the form; a canvas-hidden row stays hidden — the click leaves the
+viewer's visibility preferences untouched. Edit/delete intents and external
+`?marker=` navigation still write a `markerVisible` override so those
+selections never land on an invisible marker. The separate edit action uses
+API `permissions.can_edit`
 and opens the existing OCC-protected form.
 
 Marker and label actions are stored independently at both row and group

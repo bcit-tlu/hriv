@@ -1735,10 +1735,13 @@ selection MouseTracker ignores their presses.
   markers default to canvas-hidden (labels enabled but inert while hidden);
   other default/override/Mixed and localStorage
   semantics remain unchanged.
-- Selecting a marker — a drawer row, canvas glyph, edit/delete intent, or an
-  external `?marker=` navigation from Boards & Markers or search — writes a
-  `markerVisible` override when the marker is canvas-hidden, so selection
-  never lands on an invisible marker. Marker navigation serializes
+- Selecting a marker via an edit/delete intent or an external `?marker=`
+  navigation from Boards & Markers or search writes a `markerVisible`
+  override when the marker is canvas-hidden, so those selections never land
+  on an invisible marker. A drawer row click only navigates and selects — a
+  canvas-hidden row stays hidden and the viewer's visibility preferences are
+  untouched; row clicks never write `?marker=`, so a refresh restores only
+  the viewport. External focus serializes
   `?image=&marker=&x=&y=&zoom=&rotation=`; refresh and Browser Back/Forward
   restore the focused marker alongside the viewport.
 - Hidden-marker row titles use text.disabled (text.secondary in light mode for
