@@ -531,8 +531,9 @@ group. Headings are `body2` titles rendered as a link button labelled
 over the viewer — the same title, scope and owner chrome, marker grid, Edit
 pencil and owners affordances as the Boards & Markers dialog — without leaving
 the current image. Marker tiles inside it navigate to their saved views, and
-an “Open in Boards & Markers” action reaches the full management surface
-(reorder, move/save, remove, selection, Collections). Headings are not
+an “Open Boards & Markers” action opens the page itself — home of the full
+management surface (reorder, move/save, remove, selection, Collections) —
+without deep-linking the Board. Headings are not
 collapsible and carry no member count. Groups are tiered by Board ownership: the viewer's own Boards first,
 then instructor- or program-owned Boards; every other visible Board (a
 classmate's public or shared Board) sits inside a collapsed **Public & Shared**

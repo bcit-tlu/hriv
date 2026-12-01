@@ -49,7 +49,7 @@ export const Basic: Story = {
     const marker = await page.findByRole('button', { name: 'Open Marker: Rose window' })
     await waitFor(() => expect(marker).toBeVisible())
     await waitFor(() =>
-      expect(page.getByRole('button', { name: 'Open in Boards & Markers' })).toBeVisible(),
+      expect(page.getByRole('button', { name: 'Open Boards & Markers' })).toBeVisible(),
     )
     await waitFor(() => expect(page.getByRole('button', { name: 'Edit Board' })).toBeVisible())
   },

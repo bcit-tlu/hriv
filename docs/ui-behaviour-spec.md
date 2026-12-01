@@ -1725,7 +1725,7 @@ selection MouseTracker ignores their presses.
   group. Group headings are body2 titles, never collapsible and carry no
   counts; Board headings render as a link that opens the Board dialog in place
   over the viewer — the viewer and its URL stay on the image — with an
-  “Open in Boards & Markers” action reaching the full management surface.
+  “Open Boards & Markers” action opening the page (no Board deep-link).
   Group headings carry inline eye and label icon buttons (aria-pressed, Mixed
   states included) instead of an ellipsis menu; the label icon disables while
   every group marker is hidden. Row menus put Show/Hide marker first, then the

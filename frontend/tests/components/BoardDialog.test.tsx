@@ -59,7 +59,7 @@ describe('BoardDialog', () => {
       'Managed by Alex',
     )
     expect(screen.getAllByRole('button', { name: /^Open Marker: / })).toHaveLength(6)
-    expect(screen.getByRole('button', { name: 'Open in Boards & Markers' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open Boards & Markers' })).toBeInTheDocument()
   })
 
   it('stays closed without a Board id', () => {
@@ -76,11 +76,11 @@ describe('BoardDialog', () => {
     )
   })
 
-  it('routes the manage link to the full Boards & Markers surface', async () => {
+  it('routes the manage link to the Boards & Markers page', async () => {
     const { onManage } = setup(2)
     await screen.findByRole('heading', { name: 'Shared discoveries Board' })
-    fireEvent.click(screen.getByRole('button', { name: 'Open in Boards & Markers' }))
-    expect(onManage).toHaveBeenCalledWith(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Boards & Markers' }))
+    expect(onManage).toHaveBeenCalled()
   })
 
   it('closes via the header button and hides management controls for read-only Boards', async () => {
