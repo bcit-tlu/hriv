@@ -72,6 +72,8 @@ visible but can't be changed here.
   press the ← and → arrow keys — they step the sequence from anywhere on
   the page, so they keep working after a dialog closes or a button click
   moves focus elsewhere.
+- In full screen, the **‹** and **›** buttons appear the same way when you
+  move the pointer, and stepping keeps you in full screen.
 - The caption under the viewer shows the image name, its description when
   it has one (longer text clamps behind an **…more** link that opens it in
   full over the viewer), the position
@@ -81,6 +83,10 @@ visible but can't be changed here.
 - Thumbnails above the viewer are image-only, without captions. Screen readers
   identify each thumbnail by its saved-view label or image name; the active
   view's caption remains below the main viewer.
+- When there are more thumbnails than fit, round **‹ ›** arrows appear at the
+  strip's left and right edges; click one to scroll the strip. Each arrow shows
+  only while there are more thumbnails that way. You can also scroll or swipe
+  the strip sideways.
 - If you can edit the collection, a **Manage Images** button in the
   top-right header opens the **Manage Collection Images** dialog — a
   miniature
@@ -114,13 +120,14 @@ Browse tile.
    collections remain unfiled until a curator files them.
 3. Pick the **type** and who it's **visible to**:
    - **Private** – only you.
-   - **Hidden** – admins, staff, and instructors only, not students. Only
-     instructors and admins can choose it (it's their default, since
-     curators file what they publish).
    - **Restricted** – only students in the programs or groups you pick.
      Instructors can choose from the programs they belong to and the groups
      they manage; this option isn't offered to students or staff.
    - **Public** – everyone who can sign in.
+     Instructors and admins also see a **Hide Collection** button next to the
+     title — hidden collections are visible to admins, staff, and instructors
+     only, not students (it's their default, since curators file what they
+     publish).
 4. Click **Create**.
 
 Students can own up to 10 collections of each type. Co-owned collections
@@ -190,7 +197,7 @@ category. An unfiled collection is not a Browse tile; it remains available in
 the Collections tab and collection-management views. Open a filed tile to
 view the collection; its breadcrumb shows the filed location and links back
 into Browse. To feature a collection near the top of Browse, file it into a
-root-level category such as **Featured**.
+top-level category such as **Featured**.
 
 - Tiles keep a fixed width and can be dragged to reorder them among the
   images and categories in the same folder; the order is shared for every
@@ -205,7 +212,7 @@ root-level category such as **Featured**.
   warning that only its owners can see it and it cannot be filed in a
   category. To file it, first give it a non-private level in the editor.
 - **Add to Collection** remains available for adding images to unfiled
-  collections. The former root-tile drag-add path is no longer available to
+  collections. The former top-level tile drag-add path is no longer available to
   students adding images to their own unfiled collections.
 - A category tile's detail line counts the collections inside its subtree
   (`N collections`).
@@ -215,8 +222,8 @@ root-level category such as **Featured**.
 ## Hide or show a collection (instructors and admins)
 
 Curators can hide a collection with the **Hide collection** link at the top
-right of the collection page — like hiding an image or a category — or by
-picking the **Hidden** level in the edit dialog's **Visible to** group. A
+right of the collection page — like hiding an image or a category — or the
+**Hide Collection** button beside the edit dialog's title. A
 hidden collection:
 
 - disappears from students' lists, Browse tiles, and search results —
@@ -228,8 +235,8 @@ hidden collection:
 
 Click **Show collection** in the same spot to make it visible again — a
 confirmation first names the audience it returns to ("everyone", or the
-programs and groups a Restricted collection keeps). In the editor, pick the
-audience level it should show with instead. Hiding
+programs and groups a Restricted collection keeps). In the editor, the
+button becomes **Show Collection**. Hiding
 is curatorial, not ownership-bound: any admin or instructor can hide any
 collection, and owners can't hide or unhide their own collections.
 

@@ -6,7 +6,7 @@ import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
-import { ACCESS_LEVEL_LABELS, deriveAccessLevel, type AccessLevel } from '../accessLevel'
+import { ACCESS_LEVEL_LABELS } from '../accessLevel'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
 import type { CollectionVisibility, Group, Program, Role } from '../types'
 
@@ -24,15 +24,19 @@ export interface AccessLevelFieldProps {
   /**
    * The stored audience (`visibility` on collections and Boards; the
    * picks-presence on categories — 'restricted' when the item carries
-   * programs or groups). Hidden keeps it: under `hidden` a 'restricted'
-   * audience greys its program and group picks instead of clearing them,
-   * and a show restores it unchanged.
+   * programs or groups). Hidden keeps it: the flag is kept alongside the
+   * audience and a show restores it unchanged.
    */
   audience: CollectionVisibility
-  /** Curatorial flag — `deriveAccessLevel` folds it into the radio value. */
+  /**
+   * Curatorial flag. It does not join the radio — hidden rides the dialog's
+   * header Hide/Show button (#2028) — but it drives the mutual exclusion:
+   * while `hidden` is set the Private option greys, since a private item can
+   * never be hidden.
+   */
   hidden: boolean
-  onLevelChange: (level: AccessLevel) => void
-  /** Viewer's role — curators (admin/instructor) get Restricted and Hidden. */
+  onAudienceChange: (audience: CollectionVisibility) => void
+  /** Viewer's role — curators (admin/instructor) get Restricted. */
   role?: Role | null
   /** Viewer's user id — drives the instructor managed-group chip rule. */
   userId?: number
@@ -43,20 +47,10 @@ export interface AccessLevelFieldProps {
   accessLevelsEnabled?: boolean
   /**
    * Scope authority (`can_change_scope` on edit, always true on create).
-   * Without it every audience option is disabled — only Hidden stays
-   * clickable when the caller also has hide authority, because showing or
-   * hiding rides `hidden` alone (the curatorial carve-out, #1981).
+   * Without it every audience option is disabled — showing or hiding rides
+   * `hidden` alone via the header button, not this control (#1981, #2028).
    */
   canChangeScope?: boolean
-  /**
-   * Hide authority (`can_hide` on edit; defaults to the curator roles —
-   * categories and create forms). Without it the Hidden option only renders
-   * (disabled) when it is the item's current level.
-   */
-  canHide?: boolean
-  /** Explains why the Hidden option is disabled even for a hider — e.g. a
-   *  collection filed under a hidden category is already hidden by ancestry. */
-  hiddenDisabledReason?: string | null
   /** "only owners" wording when the item has co-owners. */
   hasCoOwners?: boolean
   /** A filed collection cannot be Private — the option stays visible but
@@ -87,10 +81,10 @@ export interface AccessLevelFieldProps {
   children?: ReactNode
 }
 
-interface LevelOption {
-  level: AccessLevel
+interface AudienceOption {
+  audience: CollectionVisibility
   /** False = not offered to this caller at all (not rendered unless it is
-   *  the item's current level — that one always shows, disabled). */
+   *  the item's current audience — that one always shows, disabled). */
   offered: boolean
   disabled: boolean
   /** Caption under a disabled option explaining why. */
@@ -98,26 +92,26 @@ interface LevelOption {
 }
 
 /**
- * The unified "Visible to" control (#1975 §10, #1982): one radio group lists
- * the access levels the caller may choose for a collection, Board or
- * category — Private / Hidden / Restricted / Public — and Restricted reveals
- * the program and group chips with the role's attach rules.
+ * The "Visible to" audience control (#1975 §10, #1982, reworked #2028): the
+ * radio group lists the audiences the caller may choose for a collection,
+ * Board or category — Private / Restricted / Public — and Restricted reveals
+ * the program and group chips with the role's attach rules. Hidden is not an
+ * audience: it rides each dialog's header Hide/Show button and only enters
+ * here as the mutual exclusion that greys Private while the item is hidden.
  *
- * Mapping the choice to stored fields (epic §11) lives in the callers:
- * `onLevelChange` reports the picked level and each dialog writes its own
- * `visibility`/`hidden`/`status` fields.
+ * Mapping the choice to stored fields lives in the callers:
+ * `onAudienceChange` reports the picked audience and each dialog writes its
+ * own `visibility`/`status` field.
  */
 export default function AccessLevelField({
   item,
   audience,
   hidden,
-  onLevelChange,
+  onAudienceChange,
   role = null,
   userId,
   accessLevelsEnabled = true,
   canChangeScope = true,
-  canHide,
-  hiddenDisabledReason = null,
   hasCoOwners = false,
   filed = false,
   disabled = false,
@@ -136,21 +130,18 @@ export default function AccessLevelField({
 }: AccessLevelFieldProps) {
   const noun = ITEM_NOUNS[item]
   const isCurator = role === 'admin' || role === 'instructor'
-  const hideAuthority = canHide ?? isCurator
-  const level = deriveAccessLevel({ visibility: audience, hidden })
-  // Picking the stored audience of a hidden item is a pure show — it flips
-  // `hidden` alone, so hide authority (not scope authority) is enough.
-  const pureShow = (option: CollectionVisibility) => level === 'hidden' && audience === option
   const curatorPrivateDenied = item === 'collection' && isCurator && accessLevelsEnabled !== true
 
-  const options: LevelOption[] = [
+  const options: AudienceOption[] = [
     ...(item === 'category'
       ? []
       : [
           {
-            level: 'private' as AccessLevel,
+            audience: 'private' as CollectionVisibility,
             offered: !curatorPrivateDenied,
-            disabled: disabled || filed || !canChangeScope,
+            // `hidden` greys Private — the other half of the mutual
+            // exclusion that keeps private × hidden unreachable (#2028).
+            disabled: disabled || filed || !canChangeScope || hidden,
             reason:
               !disabled && canChangeScope && filed
                 ? `This ${noun} is categorized — remove it from the category to make it Private.`
@@ -158,40 +149,29 @@ export default function AccessLevelField({
           },
         ]),
     {
-      level: 'hidden',
-      offered: hideAuthority,
-      disabled: disabled || !hideAuthority || hiddenDisabledReason != null,
-      reason:
-        !disabled && hiddenDisabledReason != null
-          ? hiddenDisabledReason
-          : !disabled && !hideAuthority && level === 'hidden'
-            ? `A curator has hidden this ${noun} — only admins and instructors can show it.`
-            : null,
-    },
-    {
-      level: 'restricted',
+      audience: 'restricted',
       offered: isCurator,
-      disabled: disabled || (pureShow('restricted') ? !hideAuthority : !canChangeScope),
+      disabled: disabled || !canChangeScope,
       reason: null,
     },
     {
-      level: 'public',
+      audience: 'public',
       offered: true,
-      disabled: disabled || (pureShow('public') ? !hideAuthority : !canChangeScope),
+      disabled: disabled || !canChangeScope,
       reason: null,
     },
   ]
-  const levelDescriptions: Record<AccessLevel, string> = {
+  const audienceDescriptions: Record<CollectionVisibility, string> = {
     private: hasCoOwners ? 'only owners' : 'only you',
-    hidden: 'admins, staff, and instructors only, not students',
     restricted: 'specific programs and groups',
     public: 'everyone',
   }
 
-  const picksVisible =
-    (level === 'restricted' && isCurator) || (level === 'hidden' && audience === 'restricted')
-  const picksGreyed = level === 'hidden'
-  const pickDisabled = disabled || !canChangeScope || picksGreyed
+  // The picks stay editable while hidden — the flag only suppresses the item
+  // from students, and preparing a restricted audience while hidden is a
+  // real workflow (#2028).
+  const picksVisible = audience === 'restricted' && isCurator
+  const pickDisabled = disabled || !canChangeScope
   const isProgramDisabled = (programId: number) =>
     pickDisabled ||
     (inheritedProgramIds.length > 0 && !inheritedProgramIds.includes(programId)) ||
@@ -220,7 +200,7 @@ export default function AccessLevelField({
   // Inherited-only categories already carry scope through their ancestry —
   // "missing" only means no own picks AND no inherited ones.
   const scopeMissing =
-    level === 'restricted' &&
+    audience === 'restricted' &&
     selectedProgramIds.size === 0 &&
     selectedGroupIds.size === 0 &&
     inheritedProgramIds.length === 0 &&
@@ -233,22 +213,25 @@ export default function AccessLevelField({
       </Typography>
       <RadioGroup
         aria-label="Visibility"
-        value={level}
-        onChange={(e) => onLevelChange(e.target.value as AccessLevel)}
+        value={audience}
+        onChange={(e) => onAudienceChange(e.target.value as CollectionVisibility)}
       >
         {options
-          .filter((option) => option.offered || option.level === level)
+          .filter((option) => option.offered || option.audience === audience)
           .map((option) => (
             <FormControlLabel
-              key={option.level}
-              value={option.level}
+              key={option.audience}
+              value={option.audience}
               control={<Radio size="small" />}
               disabled={option.disabled}
               label={
                 <Box>
-                  <Typography variant="body2">
-                    <strong>{ACCESS_LEVEL_LABELS[option.level]}</strong> —{' '}
-                    {levelDescriptions[option.level]}
+                  {/* A clearly distinguishable grey marks the inactive
+                      option — MUI's disabled radio alone reads too close to
+                      active (#2028 review). */}
+                  <Typography variant="body2" color={option.disabled ? 'text.disabled' : undefined}>
+                    <strong>{ACCESS_LEVEL_LABELS[option.audience]}</strong> —{' '}
+                    {audienceDescriptions[option.audience]}
                   </Typography>
                   {option.reason && (
                     <Typography variant="caption" color="text.secondary" display="block">
@@ -273,13 +256,12 @@ export default function AccessLevelField({
       {picksVisible && (
         <Box
           sx={{
-            // Kept-but-inactive picks must stay legible: MUI's disabled chip
-            // fades the whole chip via opacity (~1.6 : 1) and an opacity
-            // wrapper reads 1.42 : 1 — both fail axe. Restore full opacity so
-            // each chip keeps its own (passing) label/background pair, and
-            // mute via desaturation instead, which preserves luminance.
+            // Disabled picks must stay legible: MUI's disabled chip fades the
+            // whole chip via opacity (~1.6 : 1) and an opacity wrapper reads
+            // 1.42 : 1 — both fail axe. Restore full opacity so each chip
+            // keeps its own (passing) label/background pair, and mute via
+            // desaturation instead, which preserves luminance.
             '& .MuiChip-root.Mui-disabled': { opacity: 1, filter: 'grayscale(0.85)' },
-            ...(picksGreyed ? { filter: 'grayscale(1)' } : null),
           }}
         >
           {programs.length > 0 && (
@@ -300,10 +282,7 @@ export default function AccessLevelField({
                       label={p.name}
                       size="small"
                       color={active ? 'primary' : 'default'}
-                      // Under `picksGreyed` the disabled-axe rule flattens the
-                      // inherited-opacity cue — outline inherited chips there
-                      // so kept-vs-picked stays readable (#1982 review).
-                      variant={active && !(picksGreyed && isInheritedOnly) ? 'filled' : 'outlined'}
+                      variant={active ? 'filled' : 'outlined'}
                       onClick={
                         chipDisabled || !onProgramToggle ? undefined : () => onProgramToggle(p.id)
                       }
@@ -313,7 +292,7 @@ export default function AccessLevelField({
                   )
                 })}
               </Box>
-              {membershipRestrictedProgram && !picksGreyed && (
+              {membershipRestrictedProgram && (
                 <Typography variant="caption" color="text.secondary">
                   You can only restrict to programs you belong to.
                 </Typography>
@@ -338,10 +317,7 @@ export default function AccessLevelField({
                       label={g.name}
                       size="small"
                       color={active ? 'secondary' : undefined}
-                      // Under `picksGreyed` the disabled-axe rule flattens the
-                      // inherited-opacity cue — outline inherited chips there
-                      // so kept-vs-picked stays readable (#1982 review).
-                      variant={active && !(picksGreyed && isInheritedOnly) ? 'filled' : 'outlined'}
+                      variant={active ? 'filled' : 'outlined'}
                       onClick={
                         chipDisabled || !onGroupToggle ? undefined : () => onGroupToggle(g.id)
                       }
@@ -351,7 +327,7 @@ export default function AccessLevelField({
                   )
                 })}
               </Box>
-              {managementRestrictedGroup && !picksGreyed && (
+              {managementRestrictedGroup && (
                 <Typography variant="caption" color="text.secondary">
                   You can only restrict to groups you manage.
                 </Typography>

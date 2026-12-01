@@ -12,6 +12,10 @@ specified in detail.
 
 - Only admins can see or download source images; instructors and students
   never can. See [`category-visibility-and-programs.md`](category-visibility-and-programs.md).
+- Every signed-in role sees the deployed component versions (frontend,
+  backend, backup) in the About dialog, so anyone reporting an issue can quote
+  them (#1963). The footer versions stay admin-only. See
+  [`feedback-subsystem.md`](feedback-subsystem.md).
 - Program membership for OIDC users is driven by the OIDC group → program
   mapping (`Program.oidc_group`): login sync adds and removes mapped programs,
   while assignments to programs that have no `oidc_group` are manual and are
@@ -38,10 +42,22 @@ specified in detail.
     A curator's create defaults to Hidden over Public — Private on create clears the category pick so the
     new collection stays unfiled.
   - **One Visible to ladder** (#1982): category, collection and Board dialogs
-    share `AccessLevelField`; categories never offer Private. Hidden retains
-    the audience and greys Restricted scope picks. Collection/Board header
-    Show actions confirm the restored audience; category/image shows remain
-    one-click. Hide stays one-click, separate from scope-edit authority.
+    share `AccessLevelField`; categories never offer Private. Collection/Board
+    header Show actions confirm the restored audience; category/image shows
+    remain one-click. Hide stays one-click, separate from scope-edit
+    authority.
+  - **Hidden split out of the ladder** (#2028): the four-level radio conflated
+    `hidden` (an overlay flag) with `visibility` (the audience), so a
+    Hidden-restricted item showed live-looking kept scope under a level that
+    claimed staff-only. `AccessLevelField` now lists audiences only —
+    Private/Restricted/Public — and `hidden` rides a `HideShowButton` in each
+    dialog's header, the Edit Image convention (eye + primary "Hide" ↔
+    greyscale eye-off "Show"). Audience and picks stay editable while hidden;
+    `private × hidden` is unreachable via mutual exclusion (Private greys
+    while hidden, the Hide button greys while Private is selected) — no
+    auto-flip, no reason captions. Disabled radio labels render in the
+    distinguishable grey (`text.disabled`), and locked hidden states report
+    as a disabled reason-labelled button ("Hidden by Category").
   - **A curator's hide overrides an owner on Boards too:** hide authority
     (`can_hide_collection`/`can_hide_board`) is any admin or instructor —
     never ownership-bound — and while an item is `hidden`, callers without

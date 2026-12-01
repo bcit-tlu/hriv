@@ -9,7 +9,7 @@ Open **Manage → Categories** to see the full tree.
 
 ## Add a category
 
-1. Click the **+** next to _Root level_ (top level) or next to any category
+1. Click the **+** next to _Top level_ or next to any category
    (makes a sub-category).
 2. Type a name and press **Create**.
 
@@ -37,16 +37,18 @@ order students see it. You can also drag tiles on the **Home** page.
 ## Rename, restrict, or hide a category
 
 Click the **pencil** next to a category to rename it or change who can see
-it — the **Visible to** ladder:
+it — the **Visible to** radio:
 
 - **Public** – everyone (the default).
 - **Restricted** – specific programs and groups. Picking programs or groups
   limits the category to students in them (see
   [Managing Groups](groups)).
-- **Hidden** – admins, staff, and instructors only, not students: hidden categories (and everything
-  inside them) disappear for students but stay visible to you in grey. A
-  Hidden restricted category keeps its program and group picks greyed out
-  — showing it again restores them unchanged.
+
+To hide a category from students, click **Hide Category** next to the
+dialog title: hidden categories (and everything inside them) disappear for
+students but stay visible to you in grey. A hidden restricted category
+keeps its program and group picks — showing it again restores them
+unchanged.
 
 You can also click the **eye** in the list to hide or show a category
 directly.
