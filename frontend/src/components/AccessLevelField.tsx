@@ -6,9 +6,8 @@ import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
 import LockIcon from '@mui/icons-material/Lock'
-import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import type { ReactNode } from 'react'
-import { ACCESS_LEVEL_LABELS, type AccessLevel } from '../accessLevel'
+import { ACCESS_LEVEL_LABELS } from '../accessLevel'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
 import type { CollectionVisibility, Group, Program, Role } from '../types'
 
@@ -21,13 +20,13 @@ const ITEM_NOUNS: Record<AccessLevelItem, string> = {
   category: 'category',
 }
 
-// Lock / eye-off borrow the AccessCue glyphs for the two hard-restriction
-// levels; Restricted and Public stay icon-less — "no cue" is the unrestricted
+// The lock borrows the AccessCue glyph for the one hard-restriction audience;
+// Restricted and Public stay icon-less — "no cue" is the unrestricted
 // signal, and a lone groups glyph reads ambiguously beside scope text.
-// currentColor inherits the disabled grey.
-const LEVEL_ICONS: Partial<Record<AccessLevel, ReactNode>> = {
+// Hidden is not an audience — it rides the dialog header's Hide/Show button
+// (#2028) — so it gets no glyph here. currentColor inherits the disabled grey.
+const LEVEL_ICONS: Partial<Record<CollectionVisibility, ReactNode>> = {
   private: <LockIcon sx={{ fontSize: 16 }} />,
-  hidden: <VisibilityOffIcon sx={{ fontSize: 16 }} />,
 }
 
 export interface AccessLevelFieldProps {
