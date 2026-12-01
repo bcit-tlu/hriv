@@ -132,6 +132,10 @@ spec:
               value: {{ .Values.env.AZURE_BACKUP_PREFIX | quote }}
             - name: TRUSTED_PROXY_HOPS
               value: {{ .Values.env.TRUSTED_PROXY_HOPS | quote }}
+            {{- with .Values.env.FRONTEND_VERSION_URL }}
+            - name: FRONTEND_VERSION_URL
+              value: {{ . | quote }}
+            {{- end }}
             - name: AZURE_READ_SAS_URL
               valueFrom:
                 secretKeyRef:

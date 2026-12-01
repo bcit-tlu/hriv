@@ -19,7 +19,8 @@ retained Kubernetes Job objects.
   only — no Helm chart).
 - **Deployed by:** the `hriv-synthetic-monitoring` CronJob in flux-fleet
   (`apps/base/hriv/synthetic-monitoring/`). The `latest` overlay tracks the
-  rolling `latest` tag; **stable is pinned to a released semver** with
+  rolling `main` tag, updated when CI publishes a new monitor image from
+  `main`; **stable is pinned to a released semver** with
   `imagePullPolicy: IfNotPresent` in
   `apps/overlays/stable/hriv/synthetic-monitoring-pin.yaml` — when a
   `synthetic-monitoring-vX.Y.Z` release ships, bump that pin (otherwise stable
@@ -208,6 +209,11 @@ synthetic result:
 - `hriv_synthetic_result_age_seconds`
 - `hriv_synthetic_step_success{step="frontend|login|category|image|dzi|tile"}`
 - `hriv_synthetic_step_duration_seconds{step="frontend|login|category|image|dzi|tile"}`
+
+The image sends its build commit in the `X-HRIV-Commit-SHA` result-ingest
+header. On the next accepted run, `hriv_build_info{component="synthetic"}`
+reports that commit's first seven characters as `commit_sha`. Reports from
+older images without the header are still accepted.
 
 The gauges never label by account email, image id, category id, URL, or raw
 failure message.

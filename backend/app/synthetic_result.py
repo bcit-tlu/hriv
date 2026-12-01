@@ -96,6 +96,7 @@ class SyntheticJourneyResult(BaseModel):
     duration_ms: float = Field(..., ge=0)
     failure_code: SyntheticFailureCode | None = None
     component_version: str | None = Field(None, min_length=1, max_length=64)
+    commit_sha: str | None = Field(None, pattern=r"^[0-9a-f]{40}$")
     steps: list[SyntheticJourneyStep] = Field(
         ..., min_length=1, max_length=len(SYNTHETIC_STEP_NAMES)
     )
