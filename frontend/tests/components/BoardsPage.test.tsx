@@ -295,7 +295,7 @@ describe('BoardsPage', () => {
     const row = screen.getByRole('region', { name: 'Boards' })
     const chips = within(row).getAllByRole('group')
     expect(Array.from(row.children).slice(1)).toEqual(chips)
-    expect(chip).toHaveStyle({ flex: '0 0 auto', width: '260px' })
+    expect(chip).toHaveStyle({ flex: '0 0 auto', width: '300px' })
     expect(within(chip).queryByTestId('DragIndicatorIcon')).not.toBeInTheDocument()
     fireEvent.click(
       within(chip).getByRole('button', { name: 'Open Board: Architecture inspiration' }),
@@ -634,7 +634,9 @@ describe('BoardsPage', () => {
     expect(loading).toBe(false)
     expect(screen.getByRole('button', { name: 'Open Marker: Rose window' })).toBe(card)
     expect(api.fetchBoards).toHaveBeenCalledTimes(2)
-    expect(api.fetchMarkers).toHaveBeenCalledTimes(4)
+    // One fewer than before #1978's review: the empty Board's cover no longer
+    // fetches members.
+    expect(api.fetchMarkers).toHaveBeenCalledTimes(3)
   })
   it('does not reload or remount the collage for Marker editing, Board creation or Board navigation', async () => {
     const view = await setup()
@@ -645,8 +647,9 @@ describe('BoardsPage', () => {
     expect(card.isConnected).toBe(true)
     expect(cover.isConnected).toBe(true)
     expect(api.fetchBoards).toHaveBeenCalledTimes(2) // overview and the form's Board picker
-    // Overview, two owned Board covers and the form's Saved to cover.
-    expect(api.fetchMarkers).toHaveBeenCalledTimes(4)
+    // Overview, the owned Board cover with Markers and the form's Saved to cover;
+    // the empty Board's cover skips the member lookup (#1978 review).
+    expect(api.fetchMarkers).toHaveBeenCalledTimes(3)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getByRole('button', { name: 'New Board' }))
     expect(card.isConnected).toBe(true)
@@ -672,7 +675,7 @@ describe('BoardsPage', () => {
     expect(cover.isConnected).toBe(true)
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     expect(api.fetchBoards).toHaveBeenCalledTimes(2)
-    expect(api.fetchMarkers).toHaveBeenCalledTimes(4)
+    expect(api.fetchMarkers).toHaveBeenCalledTimes(3)
   })
   it('filters both surfaces by title and restores them with Clear filters', async () => {
     vi.mocked(api.fetchBoards).mockResolvedValue([
@@ -1143,8 +1146,9 @@ describe('BoardsPage', () => {
       expect(screen.getByRole('group', { name: BOARDS_FIXTURES[0].name })).toBeVisible()
       fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
       const dialog = await screen.findByRole('dialog', { name: 'All Boards' })
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
-      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }),
+      )
       fireEvent.click(within(dialog).getByRole('button', { name: `Open Board: ${readOnly.name}` }))
       expect(view.onSelectBoard).toHaveBeenCalledWith(readOnly.id)
     },
@@ -1164,8 +1168,7 @@ describe('BoardsPage', () => {
     expect(screen.getByRole('button', { name: 'New Board' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = await screen.findByRole('dialog', { name: 'All Boards' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }))
     expect(
       within(dialog).getByRole('button', { name: `Open Board: ${readOnly.name}` }),
     ).toBeVisible()
@@ -1207,8 +1210,7 @@ describe('BoardsPage', () => {
     const view = await setup()
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = screen.getByRole('dialog', { name: 'All Boards' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }))
     expect(
       within(dialog).queryByRole('button', { name: 'Open Board: Architecture inspiration' }),
     ).not.toBeInTheDocument()
@@ -1228,27 +1230,23 @@ describe('BoardsPage', () => {
     const dialog = screen.getByRole('dialog', { name: 'All Boards' })
     const tiles = () => within(dialog).getAllByRole('button', { name: /^Open Board:/ })
     expect(tiles()).toHaveLength(BOARDS_FIXTURES.length)
-    // Opening a popover moves focus to its first option (menu semantics); the
-    // inline (unportalled) mount keeps the options inside the dialog's trap.
-    const sharedButton = within(dialog).getByRole('button', { name: 'Public & Shared' })
+    // Show filters are toggle chips: Enter on the focused chip applies the
+    // filter in place — no popover, the dialog stays open throughout.
+    const sharedButton = within(dialog).getByRole('button', {
+      name: 'Public & Shared',
+      pressed: false,
+    })
     sharedButton.focus()
-    await view.user.keyboard('{Enter}')
-    const option = await screen.findByRole('menuitemcheckbox', { name: 'Public & Shared' })
-    await waitFor(() => expect(option).toHaveFocus())
     await view.user.keyboard('{Enter}')
     expect(tiles()).toHaveLength(1)
     expect(
       within(dialog).getByRole('button', { name: 'Open Board: Shared discoveries' }),
     ).toBeVisible()
-    // Escape closes the menu and returns focus to the trigger — the dialog
-    // itself stays open.
-    await view.user.keyboard('{Escape}')
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'All Boards' })).toBeInTheDocument()
     expect(sharedButton).toHaveFocus()
   })
   it.each(['admin', 'instructor', 'staff', 'student'] as const)(
-    'scopes discovery for %s while rendering scope and manager metadata',
+    'scopes discovery for %s while rendering Board cards with scope metadata',
     async (role) => {
       const privateBoard = {
         ...BOARDS_FIXTURES[2],
@@ -1297,12 +1295,19 @@ describe('BoardsPage', () => {
       fireEvent.click(allButton)
       const all = screen.getByRole('dialog', { name: 'All Boards' })
       const tiles = () => within(all).getAllByRole('button', { name: /^Open Board:/ })
+      // The toggle chip, not its removable twin in the active-filter summary.
+      const showChip = (name: string) =>
+        within(all)
+          .getAllByRole('button', { name })
+          .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement
       expect(tiles()).toHaveLength(boards.length)
       const publicTile = within(all).getByRole('button', {
         name: 'Open Board: Shared discoveries',
       })
       expect(within(publicTile).getByRole('heading', { name: 'Shared discoveries' })).toBeVisible()
-      expect(within(publicTile).getByText('Managed by Morgan')).toBeVisible()
+      // Category/Collection-style card (#1978): count + access cue, no owner line.
+      expect(within(publicTile).getByText(/^\d+ Markers?$/)).toBeVisible()
+      expect(within(publicTile).queryByText(/^Managed by/)).not.toBeInTheDocument()
       // #1979: a Public Board renders no access cue — no chip means no
       // restriction of its own (the category "no chip" rule).
       expect(within(publicTile).queryByTestId('access-cue')).not.toBeInTheDocument()
@@ -1315,15 +1320,8 @@ describe('BoardsPage', () => {
       } else {
         expect(within(restrictedTile).getByTestId('access-cue')).toHaveTextContent('Restricted')
       }
-      expect(within(all).getByText('Managed by program Design')).toBeVisible()
-      expect(within(all).getByText('No owner')).toBeVisible()
-      expect(within(all).getByText('Managed by Morgan, Alex')).toBeVisible()
-      // Facet popovers sit under the title and narrow the grid in place; a
-      // popover stays open after a pick, so re-clicking its option toggles off.
-      // userEvent (not fireEvent): the awaited clicks let ClickAwayListener
-      // activate, so opening one popover closes the other like a real browser.
-      await view.user.click(within(all).getByRole('button', { name: 'Public & Shared' }))
-      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
+      // Chip filters sit under the title and narrow the grid in place.
+      fireEvent.click(showChip('Public & Shared'))
       expect(tiles()).toHaveLength(5)
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${privateBoard.name}` }),
@@ -1331,10 +1329,9 @@ describe('BoardsPage', () => {
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${BOARDS_FIXTURES[0].name}` }),
       ).not.toBeInTheDocument()
-      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
+      fireEvent.click(showChip('Public & Shared'))
       expect(tiles()).toHaveLength(boards.length)
-      await view.user.click(within(all).getByRole('button', { name: 'Instructor Boards' }))
-      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Instructor Boards' }))
+      fireEvent.click(showChip('Instructor Boards'))
       expect(tiles()).toHaveLength(5)
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${orphanBoard.name}` }),
@@ -1345,13 +1342,10 @@ describe('BoardsPage', () => {
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${privateBoard.name}` }),
       ).toBeInTheDocument()
-      await view.user.click(within(all).getByRole('button', { name: 'Public & Shared' }))
-      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
+      fireEvent.click(showChip('Public & Shared'))
       expect(tiles()).toHaveLength(6)
-      await view.user.click(within(all).getByRole('button', { name: 'Instructor Boards' }))
-      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Instructor Boards' }))
-      await view.user.click(within(all).getByRole('button', { name: 'Public & Shared' }))
-      await view.user.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
+      fireEvent.click(showChip('Instructor Boards'))
+      fireEvent.click(showChip('Public & Shared'))
       expect(tiles()).toHaveLength(boards.length)
       const privateTile = within(all).getByRole('button', {
         name: `Open Board: ${privateBoard.name}`,
@@ -1361,7 +1355,6 @@ describe('BoardsPage', () => {
       } else {
         expect(within(privateTile).getByTestId('access-cue')).toHaveTextContent('Private')
       }
-      expect(within(privateTile).getByText('Managed by Morgan')).toBeVisible()
       fireEvent.click(privateTile)
       expect(view.onSelectBoard).toHaveBeenCalledWith(privateBoard.id)
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -1380,8 +1373,7 @@ describe('BoardsPage', () => {
     const view = await setup()
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = screen.getByRole('dialog', { name: 'All Boards' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Public & Shared' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }))
     expect(within(dialog).getByText('No matching Boards.')).toBeVisible()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(view.onSelectBoard).not.toHaveBeenCalled()
