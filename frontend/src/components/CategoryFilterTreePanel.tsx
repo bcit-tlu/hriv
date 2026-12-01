@@ -47,6 +47,9 @@ export default function CategoryFilterTreePanel({
               onClick={() => onToggle(option.id)}
               onKeyDown={(event) => {
                 if (event.key === ' ' || event.key === 'Enter') {
+                  // Bubbled activation keys belong to the nested Expand
+                  // button / checkbox input, not the row.
+                  if (event.target !== event.currentTarget) return
                   event.preventDefault()
                   onToggle(option.id)
                   return

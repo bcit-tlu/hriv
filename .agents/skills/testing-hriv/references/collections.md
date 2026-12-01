@@ -192,7 +192,7 @@ Collection destination list must not inherit elevated rows from this toggle.
   Authorized curators can edit retained Restricted picks and audience while hidden.
   Private and Hidden disable each other's controls without auto-flipping the
   audience; changing audience preserves hidden. Bulk show/hide labels are
-  `Shown — visible to students` / `Hidden — admins, staff, and instructors only, not students`, or
+  `Shown — visible to students` / `Hidden — staff/instructors only, not students`, or
   `Hidden (hidden by category)` when locked. Detail-header Show opens an audience
   confirmation before writing; the edit-dialog header Hide/Show button changes
   draft state, writes on Save and does not open that confirmation.

@@ -40,12 +40,12 @@ Rows are keyboard-focusable and open with Enter or Space; nested controls keep t
 Read-only Markers hide the favourite toggle; existing favourites keep a non-interactive star.
 All Boards is outlined at the right of the title row for admins, instructors and
 staff; students have no discovery action. Its large dialog lists all
-API-returned Boards, including private ones, under a horizontal row of filter
-chips beneath the title: Public & Shared keeps public, restricted or
+API-returned Boards, including private ones, under a row of filter popover
+buttons beneath the title: Public & Shared keeps public, restricted or
 co-owned/program-member Boards outside the chip row (never other users'
 private Boards), and Instructor Boards keeps program-owned or
-admin/instructor-owned Boards. Chips toggle independently and combine; no
-active chip restores the full list. Tiles carry title, the shared
+admin/instructor-owned Boards. Facets toggle independently and combine; no
+active facet restores the full list. Tiles carry title, the shared
 access cue and Collections-style Managed by owner text (No owner when orphaned).
 Tile selection opens the existing Board dialog. An editable Board tile also
 carries a top-right image-icon overlay opening `BoardCoverPickerModal` — the
@@ -56,10 +56,9 @@ The hook fetches every page in batches of 200 rather than truncating at 60.
 The overview sorts all those pages together by case-insensitive title, then numeric ID.
 Favourite/membership changes do not reorder it; renames follow alphabetical order.
 Filled favourite stars are white on Cards and Table, against a contrasting background.
-Collections' filter components provide title/description and owner/Mine popovers
-plus visible toggle chips for scope (Private/Restricted/Public, multi-select) and
-Favourites — styled like the Search dialog's chips (outlined by default,
-filled/primary with `aria-pressed` when active) — for both surfaces. A Board
+Collections' filter components provide popover facets for title/description
+(Title), scope (Private/Restricted/Public, multi-select), Hidden, owner/Mine
+(Owner) and Favourite (single-select Favourites only) — for both surfaces. A Board
 matches Favourite when it contains
 a favourite view. Scope matches any visible Board membership of a Marker.
 
