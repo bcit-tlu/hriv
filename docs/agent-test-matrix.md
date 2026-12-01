@@ -30,7 +30,13 @@ fail, in stories marked `a11y.test: 'todo'`).
 - Frontend: `npx vitest run --config vite.config.ts tests/components/InstructorNoteField.test.tsx tests/components/EditImageModal.test.tsx tests/components/UploadImageModal.test.tsx tests/components/BulkEditImagesModal.test.tsx tests/components/ImageDetailsDrawer.test.tsx tests/components/ImageCaptionRow.test.tsx tests/components/ImageViewerInfoBar.test.tsx tests/components/SequenceCollectionViewer.test.tsx tests/components/SynchronizedCollectionViewer.test.tsx tests/components/ManagePage.test.tsx tests/components/SearchModal.test.tsx tests/useImageActions.test.ts`.
 - Check trim/blank-to-null/500-character validation, both fields' update and
   replacement behavior, student scrubbing (direct and nested), staff read-only
-  access, and legacy `note` import/resumed jobs. Captions and Description
+  access, and legacy `note` import/resumed jobs. For #2032, cover `note`-only
+  live JSON create/single/bulk update and multipart upload/replacement/bulk
+  import, blank/null clearing where supported, and image/source-image response
+  echo from `description` (never `instructor_note`). Check mutual exclusion:
+  both JSON keys return 422; both nonempty multipart values return 400.
+  Archive import retains its nonempty-description-first fallback.
+  Captions and Description
   dialogs must never show instructor notes for any role. Use the
   `InstructorNoteField`, `ImageDetailsDrawer`, `ImageViewerInfoBar` and
   collection-viewer stories for visual checks; see
@@ -109,15 +115,24 @@ fail, in stories marked `a11y.test: 'todo'`).
 ### Changed unified Visible to controls (#1982)
 
 - Frontend: `npx vitest run --config vite.config.ts tests/components/AccessLevelField.test.tsx tests/components/ShowItemConfirmDialog.test.tsx tests/components/CollectionEditDialog.test.tsx tests/components/BoardEditDialog.test.tsx tests/components/MarkerFormDialog.test.tsx tests/components/AddCategoryDialog.test.tsx tests/components/EditCategoryDialog.test.tsx tests/components/CollectionsPage.test.tsx tests/components/BoardsPage.test.tsx tests/components/BulkEditCollectionsDialog.test.tsx tests/collectionUtils.test.ts tests/useAddToCollection.test.tsx tests/useCategoryActions.test.ts`.
-- Check role/flag/filing option gates, category absence of Private, empty
+- Check role/flag/filing option gates, category absence of Private,
+  audience-only radio choices (no Hidden option), and the separate header
+  `HideShowButton`. Run `npx vitest run --config vite.config.ts tests/components/HideShowButton.test.tsx tests/components/EditImageModal.test.tsx`
+  alongside the frontend targets above. Check Private disables Hide and hidden
+  disables Private without automatic Private-to-Public conversion; audience
+  changes preserve hidden and authorized curators can edit hidden scope picks.
+  Cover empty
   Restricted scope blocking save, hidden audience/pick retention, scope-lock
   and hide-only payloads, and create defaults. Verify show confirmation names
-  the audience and cancel does not write; category/image show stays one-click.
+  the audience and cancel does not write; category/image show stays one-click;
+  image Hide/Show is a disabled **Hidden by Category** lock under a
+  hidden category; under a visible one it toggles locally and persists on Save.
   Check Hidden/Shown filters, collection graph dimming, Clear all, server-level
   mapping and Board Hidden cues. Verify students can open All Boards with
   only backend-visible rows, and the local overview Hidden facet does not
   narrow discovery. Use `AccessLevelField` and
-  `ShowItemConfirmDialog` stories for presentation checks; see
+  `ShowItemConfirmDialog` stories for presentation checks, plus
+  `HideShowButton.stories.tsx` for separate hidden-state controls. See
   [Access levels](access-levels.md) and TESTING case 11.
 
 ### Changed shared access cues or collection Scope sorting (#1979)
@@ -199,7 +214,11 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   `?item=` in `useShareableImageState.ts`, `reorderImages` /
   `renewCollectionImage` in `useCollectionsData.ts`, detail mount in
   `CollectionsPage.tsx`; #1566 member manager: `CollectionManageDialog.tsx`):
-  `npm test -- SequenceCollectionViewer CollectionManageDialog useCollectionsData useShareableImageState CollectionsPage App.test`
+  `npm test -- SequenceCollectionViewer ImageViewer CollectionManageDialog useCollectionsData useShareableImageState CollectionsPage App.test`
+  Check full-screen chevron and ←/→ stepping preserves full screen; Previous
+  disables at the first available member and Next at the last, with no wrap.
+  Check thumbnail-strip scroll buttons appear only toward off-screen thumbnails,
+  scroll the strip on click and disappear when all thumbnails fit (#1995).
 - Synchronized collection viewer (#1417: `SynchronizedCollectionViewer.tsx`,
   `onViewerReady` in `ImageViewer.tsx`, `viewportStateFromSaved` in
   `imageViewerUtils.ts`, `saveViewport` in `useCollectionsData.ts`, detail
@@ -232,10 +251,27 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 ### Changed Boards page (#1771)
 
 - Frontend: `npm test -- boardUtils useBoardsData BoardsPage BoardEditDialog BoardOwnersDialog CollectionOwnersDialog markerApi useShareableImageState useNavigationHistory App.test AppShell`
+- For #2025 popover/filter and stacked link controls, also run
+  `npx vitest run --config vite.config.ts tests/components/FilterPopoverButton.test.tsx tests/components/CategoryFilterTreePanel.test.tsx tests/components/BoardDialog.test.tsx tests/components/CollectionSlotViewers.test.tsx tests/components/AccessLevelField.test.tsx`.
+  Check overview Scope multi-select, Favourite single-select, popover options,
+  Escape/focus return, Tab inside modal filters, active summary deletion and
+  Clear filters. Check Private's decorative lock does not change its accessible
+  label and synchronized panes stack Link/Unlink below Image details.
+- For #1997 discovery/cards, run
+  `npx vitest run --config vite.config.ts tests/components/AllBoardsDialog.test.tsx tests/components/BoardCard.test.tsx tests/components/BoardCover.test.tsx tests/components/BoardsPage.test.tsx tests/boardUtils.test.ts`.
+  Cover direct Scope/Favourites/Show toggle chips (not #2025's discovery
+  popovers), independent Hidden filtering, clear/reset, loading/error/empty
+  states, Cards/Table, Scope sorting, filter-driven page reset and row keyboard
+  opening with Name hidden. Check category-style covers and student cue gating.
+  Browser stories: `npm run test:storybook -- --run src/components/AllBoardsDialog.stories.tsx src/components/BoardCard.stories.tsx src/components/BoardsPage.stories.tsx`.
+  Include `ReorderInsideOpenBoard`: hidden save drop areas must not intercept
+  member reorder inside an open Board.
 - Browser stories: `npm run test:storybook -- --run src/components/BoardsPage.stories.tsx src/components/BoardEditDialog.stories.tsx src/components/BoardOwnersDialog.stories.tsx`
 - Cover owned/shared lists, restricted attach authority, OCC reload,
   full membership order, failed membership-read safety, last-Board removal,
   orphan-deletion warning, thumbnail renewal and exact saved-view/back navigation.
+- Cover the Board Multi-select hint with zero picks, its disappearance on the
+  first pick and return after deselecting all, and Cancel selection clearing picks.
 - The new DnD provider is separate from Browse. Verify handle-based Board
   and member reorder and cross-Board save; retain
   Browse's [feel-test contract](drag-and-drop.md).
@@ -258,6 +294,10 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 
 ### Changed bulk import
 
+- For worker registration changes (#1998), `tests/test_worker.py` checks the
+  supported task list without the removed legacy bulk-import coordinator.
+  Coordination remains API-hosted; do not restore `bulk_import_task` to fix
+  child processing or durable resume failures.
 - backend: `poetry run pytest tests/test_router_bulk_import.py tests/test_processing.py tests/test_worker.py`
 - frontend: `npm test -- ConfirmImportDialog UploadImageModal`
 - skill: [`.agents/skills/testing-hriv/SKILL.md`](../.agents/skills/testing-hriv/SKILL.md) → `references/upload-processing.md` (bulk import section)
@@ -315,6 +355,14 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 
 ### Changed observability / tracing (OTel)
 
+- Build identity (#2035): `poetry run pytest tests/test_build_info_metrics.py tests/test_telemetry.py`
+  (from `backend/`). Cover frontend header/version preference and unreachable
+  fallback, synthetic header persistence, header validation and old results
+  without a commit header. Chart URL wiring is covered by
+  `bash scripts/test-helm-chart-regressions.sh`. Frontend `/version` header and
+  synthetic SHA build args/alias also require image/workflow validation; Python
+  metric tests alone do not prove those transport/build paths.
+
 - backend: `poetry run pytest tests/test_otel_bootstrap.py tests/test_tracing.py`
 - If changing span attribute conventions or error recording in routers, also run
   the relevant router test (e.g. `tests/test_router_bulk_import.py` for bulk
@@ -365,6 +413,11 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - frontend: `npm test -- useSelectionCounts countPalette CountObjectsButton
 CountProgressSnackbar CountReportDialog CountOutlinesLayer useFeatures
 ImageViewer` (from `frontend/`).
+- For #1996, also run `npx vitest run --config vite.config.ts tests/components/SelectionCountLayer.test.tsx`.
+  Cover removed outlines disappearing and freeing their old hit area, redraw
+  producing a new outline, Reset restoring originals and dropping additions,
+  chosen-group additions versus All groups nearest-size assignment, dimmed
+  groups blocking interaction, zero-count chips and reopen resetting the filter.
 - See [object-counting.md](object-counting.md).
 - **Counting metrics/tracing** (`app/counting/metrics.py`, spans in `pipeline.py`,
   counting gauges in `queue_metrics.py`) → `tests/test_counting_metrics.py` +

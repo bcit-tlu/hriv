@@ -26,6 +26,11 @@ viewer behavior.
   limited to 500 characters and editable only by admin/instructor. Staff can
   read instructor notes; students receive null from the server, including
   nested images. Replacement preserves both fields unless explicitly supplied.
+  The live JSON create/update/bulk-update and multipart upload/replacement/bulk
+  import paths temporarily accept deprecated `note` as `description` only,
+  never `instructor_note` (#2032). `ImageOut`/`SourceImageOut` echo `note` from
+  `description`. Both keys conflict (422 JSON / 400 multipart for supplied
+  values); there is no live-API precedence. Archive import fallback is unchanged.
   Keep instructor notes out of viewport captions and description dialogs;
   their read surface is the separate locked section in image details.
 

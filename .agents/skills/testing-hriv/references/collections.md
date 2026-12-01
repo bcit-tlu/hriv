@@ -25,7 +25,8 @@ Collection destination list must not inherit elevated rows from this toggle.
 
 1. **Create:** Collections tab → **Sequence** or **Synchronized** sub-menu
    item (each opens the same page locked to a type) → **New collection** →
-   name, type, **Visible to** (`AccessLevelField`, not a separate hide link)
+   name, type, **Visible to** (`AccessLevelField`, audience-only) and the
+   header Hide/Show button for callers with hide authority
    (Restricted offers program/group chips; instructors only see options they
    could attach).
 2. **Fill:** open an image → **Add to Collection** in the viewer action bar
@@ -34,6 +35,12 @@ Collection destination list must not inherit elevated rows from this toggle.
 3. **View:** click a card. `synchronized` shows linked panes (link toggles +
    reset); `sequence` shows a filmstrip with Previous/Next, ←/→ keys, and a
    `?item={image_id}` deep-linkable position.
+   Enter the sequence viewer's full-screen mode and move the pointer to reveal
+   the chevrons. Click Next/Previous and press ←/→: each steps the sequence
+   while staying in full screen. At the first available member Previous is
+   disabled; at the last Next is disabled. Arrow keys at either boundary do
+   nothing — navigation never wraps. Close any side panel/dialog before the
+   keyboard check so it does not own the arrow keys.
 4. **Browse:** filed collection tiles render beside category/image tiles
    (fixed 300px width) inside their category scope; the root tile grid
    contains categories and images only. The optional, read-only My collections
@@ -177,13 +184,18 @@ Collection destination list must not inherit elevated rows from this toggle.
   category-hidden rows); row menu button `Actions for {name}`; switch
   `Visibility for {name}`; checkboxes `Select {name}`.
 - Create/edit: `role="radiogroup"` named `Visibility` under the **Visible to**
-  heading; radios include explanatory labels (e.g. `Hidden — admins, staff,
-and instructors only, not students`). A filed edit disables Private;
+  heading; radios include explanatory labels (e.g. `Public — everyone`),
+  never Hidden. The header button has accessible name `Hide Collection from students`
+  or `Show Collection to students`; category-hidden collections instead show a
+  disabled `Hidden by Category` button. A filed edit disables Private;
   a Private create clears filing.
-  Hidden greys retained Restricted picks. Bulk show/hide labels are
+  Authorized curators can edit retained Restricted picks and audience while hidden.
+  Private and Hidden disable each other's controls without auto-flipping the
+  audience; changing audience preserves hidden. Bulk show/hide labels are
   `Shown — visible to students` / `Hidden — staff/instructors only, not students`, or
-  `Hidden (hidden by category)` when locked. Header Show opens an audience
-  confirmation before writing; the former edit-title Hide/Show link is gone.
+  `Hidden (hidden by category)` when locked. Detail-header Show opens an audience
+  confirmation before writing; the edit-dialog header Hide/Show button changes
+  draft state, writes on Save and does not open that confirmation.
 - Detail: `[data-testid="collection-detail"]`, shared access cue
   `[data-testid="access-cue"]` with `data-access-level` (Private lock / Hidden
   eye-off; Public absent, Restricted suppressed beside scope chips), restricted scope chips
@@ -201,6 +213,9 @@ and instructors only, not students`). A filed edit disables Private;
   `Add to collection` (editable collection tiles).
 - Sequence viewer: `[data-testid="sequence-collection-viewer"]`;
   synchronized viewer: `[data-testid="synchronized-collection-viewer"]`.
+  Sequence navigation buttons are named **Previous image** and **Next image**;
+  overflowing thumbnail strips expose **Scroll thumbnails left** and
+  **Scroll thumbnails right** buttons only toward off-screen thumbnails.
 
 ### Orphan round-trip without the API
 
