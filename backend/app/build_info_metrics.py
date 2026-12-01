@@ -53,7 +53,7 @@ async def _read_frontend_build() -> tuple[str, str] | None:
             if isinstance(version, str) and 0 < len(version) <= 64:
                 return version, sha[:7]
     except (httpx.HTTPError, TimeoutError, ValueError):
-        pass
+        return None
     return None
 
 
