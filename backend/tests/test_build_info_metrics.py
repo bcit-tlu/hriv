@@ -6,6 +6,8 @@ import os
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
+import httpx
+
 from app.build_info_metrics import render_build_info_metrics
 from app.synthetic_result import StoredSyntheticJourneyState, SyntheticJourneyResult, SyntheticJourneyStep
 
@@ -76,6 +78,53 @@ async def test_render_build_info_metrics_falls_back_to_unknowns() -> None:
     assert b'component="frontend",version="unknown"' in content
     assert b'component="synthetic",version="unknown"' in content
     assert b'commit_sha="unknown",component="backup"' in content
+
+
+async def test_render_build_info_metrics_prefers_image_reported_builds(monkeypatch) -> None:
+    frontend_sha = "0123456789abcdef0123456789abcdef01234567"
+    synthetic_sha = "fedcba9876543210fedcba9876543210fedcba987"
+    url = "http://hriv-frontend:8080/version"
+    monkeypatch.setenv("FRONTEND_VERSION_URL", url)
+    monkeypatch.setenv("FRONTEND_COMMIT_SHA", "1111111")
+    monkeypatch.setenv("SYNTHETIC_COMMIT_SHA", "2222222")
+    state = _synthetic_state()
+    state.latest_result.commit_sha = synthetic_sha
+
+    def frontend_response(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == url
+        return httpx.Response(
+            200,
+            headers={"X-HRIV-Commit-SHA": frontend_sha},
+            json={"frontend": "4.5.6-rc.g0123456"},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(frontend_response))
+    with patch("app.build_info_metrics.httpx.AsyncClient", return_value=client):
+        content, _ = await render_build_info_metrics(state)
+
+    assert (
+        b'hriv_build_info{commit_sha="0123456",component="frontend",version="4.5.6-rc.g0123456"} 1.0'
+        in content
+    )
+    assert (
+        b'hriv_build_info{commit_sha="fedcba9",component="synthetic",version="2.3.4-rc.abcdef0"} 1.0'
+        in content
+    )
+
+
+async def test_render_build_info_metrics_falls_back_when_frontend_is_unreachable(monkeypatch) -> None:
+    monkeypatch.setenv("FRONTEND_VERSION_URL", "http://hriv-frontend:8080/version")
+    monkeypatch.setenv("FRONTEND_COMMIT_SHA", "def5678")
+    monkeypatch.setenv("FRONTEND_VERSION", "4.5.6")
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("Connection refused", request=request)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(unreachable))
+    with patch("app.build_info_metrics.httpx.AsyncClient", return_value=client):
+        content, _ = await render_build_info_metrics(None)
+
+    assert b'hriv_build_info{commit_sha="def5678",component="frontend",version="4.5.6"} 1.0' in content
 
 
 async def test_render_build_info_metrics_with_explicit_none_skips_reload() -> None:
