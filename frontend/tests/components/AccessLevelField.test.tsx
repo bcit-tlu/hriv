@@ -32,26 +32,27 @@ const GROUPS: Group[] = [
   },
 ]
 
-function levelRadio(name: RegExp) {
+function audienceRadio(name: RegExp) {
   return screen.getByRole('radio', { name })
 }
 
 describe('AccessLevelField — offered options', () => {
-  it('offers the full ladder to a curator on a collection', () => {
+  it('offers the three audiences to a curator on a collection — Hidden is not one', () => {
     render(
       <AccessLevelField
         item="collection"
         audience="public"
         hidden={false}
-        onLevelChange={vi.fn()}
+        onAudienceChange={vi.fn()}
         role="instructor"
       />,
     )
-    expect(levelRadio(/^Private/)).toBeEnabled()
-    expect(levelRadio(/^Hidden/)).toBeEnabled()
-    expect(levelRadio(/^Restricted/)).toBeEnabled()
-    expect(levelRadio(/^Public/)).toBeEnabled()
-    expect(levelRadio(/^Public/)).toBeChecked()
+    expect(audienceRadio(/^Private/)).toBeEnabled()
+    expect(audienceRadio(/^Restricted/)).toBeEnabled()
+    expect(audienceRadio(/^Public/)).toBeEnabled()
+    expect(audienceRadio(/^Public/)).toBeChecked()
+    // Hidden rides the dialog's header Hide/Show button (#2028), not a radio.
+    expect(screen.queryByRole('radio', { name: /^Hidden/ })).toBeNull()
   })
 
   it('offers a student only Private and Public', () => {
@@ -60,12 +61,12 @@ describe('AccessLevelField — offered options', () => {
         item="collection"
         audience="public"
         hidden={false}
-        onLevelChange={vi.fn()}
+        onAudienceChange={vi.fn()}
         role="student"
       />,
     )
-    expect(levelRadio(/^Private/)).toBeEnabled()
-    expect(levelRadio(/^Public/)).toBeEnabled()
+    expect(audienceRadio(/^Private/)).toBeEnabled()
+    expect(audienceRadio(/^Public/)).toBeEnabled()
     expect(screen.queryByRole('radio', { name: /^Hidden/ })).toBeNull()
     expect(screen.queryByRole('radio', { name: /^Restricted/ })).toBeNull()
   })
@@ -76,14 +77,13 @@ describe('AccessLevelField — offered options', () => {
         item="category"
         audience="public"
         hidden={false}
-        onLevelChange={vi.fn()}
+        onAudienceChange={vi.fn()}
         role="admin"
       />,
     )
     expect(screen.queryByRole('radio', { name: /^Private/ })).toBeNull()
-    expect(levelRadio(/^Hidden/)).toBeEnabled()
-    expect(levelRadio(/^Restricted/)).toBeEnabled()
-    expect(levelRadio(/^Public/)).toBeEnabled()
+    expect(audienceRadio(/^Restricted/)).toBeEnabled()
+    expect(audienceRadio(/^Public/)).toBeEnabled()
   })
 
   it('withholds Private from a curator on a collection while the flag is off', () => {
@@ -92,7 +92,7 @@ describe('AccessLevelField — offered options', () => {
         item="collection"
         audience="public"
         hidden={false}
-        onLevelChange={vi.fn()}
+        onAudienceChange={vi.fn()}
         role="instructor"
         accessLevelsEnabled={false}
       />,
@@ -100,20 +100,20 @@ describe('AccessLevelField — offered options', () => {
     expect(screen.queryByRole('radio', { name: /^Private/ })).toBeNull()
   })
 
-  it('still renders the current Private level when the flag is off', () => {
+  it('still renders the current Private audience when the flag is off', () => {
     render(
       <AccessLevelField
         item="collection"
         audience="private"
         hidden={false}
-        onLevelChange={vi.fn()}
+        onAudienceChange={vi.fn()}
         role="instructor"
         accessLevelsEnabled={false}
       />,
     )
-    // The current level always renders — it disappears once the caller
+    // The current audience always renders — it disappears once the caller
     // picks another, so a flag-off curator cannot re-select it.
-    expect(levelRadio(/^Private/)).toBeChecked()
+    expect(audienceRadio(/^Private/)).toBeChecked()
   })
 
   it('disables Private on a filed item with the unfile reason', () => {
@@ -122,12 +122,12 @@ describe('AccessLevelField — offered options', () => {
         item="collection"
         audience="public"
         hidden={false}
-        onLevelChange={vi.fn()}
+        onAudienceChange={vi.fn()}
         role="admin"
         filed
       />,
     )
-    expect(levelRadio(/^Private/)).toBeDisabled()
+    expect(audienceRadio(/^Private/)).toBeDisabled()
     expect(screen.getByText(/remove it from the category to make it Private/)).toBeVisible()
   })
 })
@@ -139,7 +139,7 @@ describe('AccessLevelField — authority rules', () => {
         item="collection"
         audience="public"
         hidden={false}
-        onLevelChange={vi.fn()}
+        onAudienceChange={vi.fn()}
         role="student"
         canChangeScope={false}
       />,
@@ -150,69 +150,68 @@ describe('AccessLevelField — authority rules', () => {
     ).toBeVisible()
   })
 
-  it('keeps the stored audience clickable for a hider so a pure show needs no scope authority', async () => {
-    const onLevelChange = vi.fn()
+  it('keeps the audience locked without scope authority even while hidden', () => {
+    // Showing is the header button's job (hide authority, #2028) — the radio
+    // only writes `visibility`, which stays scope-gated under the flag.
     render(
       <AccessLevelField
         item="collection"
         audience="public"
         hidden
-        onLevelChange={onLevelChange}
+        onAudienceChange={vi.fn()}
         role="instructor"
         canChangeScope={false}
       />,
     )
-    const publicOption = levelRadio(/^Public/)
-    expect(publicOption).toBeEnabled()
-    await userEvent.click(publicOption)
-    expect(onLevelChange).toHaveBeenCalledWith('public')
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled()
   })
 
-  it('renders the current Hidden level disabled for a non-hider with the staff reason', () => {
+  it('greys Private while hidden — the private × hidden mutual exclusion', () => {
     render(
       <AccessLevelField
         item="collection"
         audience="public"
         hidden
-        onLevelChange={vi.fn()}
-        role="student"
-        canHide={false}
+        onAudienceChange={vi.fn()}
+        role="instructor"
       />,
     )
-    const hiddenOption = levelRadio(/^Hidden/)
-    expect(hiddenOption).toBeChecked()
-    expect(hiddenOption).toBeDisabled()
-    expect(screen.getByText(/only admins and instructors can show it/)).toBeVisible()
+    expect(audienceRadio(/^Private/)).toBeDisabled()
+    expect(audienceRadio(/^Public/)).toBeChecked()
   })
 
-  it('disables Hidden with a caller-supplied reason', () => {
+  it('marks a disabled option with the distinguishable grey, no caption', () => {
     render(
       <AccessLevelField
         item="collection"
         audience="public"
-        hidden={false}
-        onLevelChange={vi.fn()}
-        role="admin"
-        hiddenDisabledReason="Already hidden by a hidden category."
+        hidden
+        onAudienceChange={vi.fn()}
+        role="instructor"
       />,
     )
-    expect(levelRadio(/^Hidden/)).toBeDisabled()
-    expect(screen.getByText('Already hidden by a hidden category.')).toBeVisible()
+    // The disabled label renders in the distinguishable grey — its styling
+    // must differ from an enabled option's (#2028 review).
+    const disabledLabel = screen.getByText('Private').closest('p')
+    const enabledLabel = screen.getByText('Public').closest('p')
+    expect(disabledLabel?.className).not.toBe(enabledLabel?.className)
+    // The mutual exclusion greys without explaining — no reason caption.
+    expect(screen.queryByText(/Hidden items/)).toBeNull()
   })
 
-  it('reports the picked level through onLevelChange', async () => {
-    const onLevelChange = vi.fn()
+  it('reports the picked audience through onAudienceChange', async () => {
+    const onAudienceChange = vi.fn()
     render(
       <AccessLevelField
         item="board"
         audience="public"
         hidden={false}
-        onLevelChange={onLevelChange}
+        onAudienceChange={onAudienceChange}
         role="admin"
       />,
     )
-    await userEvent.click(levelRadio(/^Private/))
-    expect(onLevelChange).toHaveBeenCalledWith('private')
+    await userEvent.click(audienceRadio(/^Private/))
+    expect(onAudienceChange).toHaveBeenCalledWith('private')
   })
 })
 
@@ -222,7 +221,7 @@ describe('AccessLevelField — restricted picks', () => {
       item="collection"
       audience="restricted"
       hidden={false}
-      onLevelChange={vi.fn()}
+      onAudienceChange={vi.fn()}
       role="instructor"
       userId={7}
       programs={PROGRAMS}
@@ -258,13 +257,15 @@ describe('AccessLevelField — restricted picks', () => {
     expect(screen.getByText(/You can only restrict to groups you manage/)).toBeVisible()
   })
 
-  it('greys the picks under a hidden restricted audience instead of clearing them', () => {
+  it('keeps the picks editable under a hidden restricted audience', () => {
     render(restricted({ hidden: true, selectedProgramIds: new Set([1]) }))
-    // Hidden keeps the stored picks visible but inert — a show restores them.
-    expect(screen.getByText('Program A').closest('[data-testid="program-chip"]')).toHaveClass(
+    // Hidden keeps the stored audience — including its picks — editable:
+    // preparing a restricted audience while hidden is a real workflow (#2028).
+    expect(screen.getByText('Program A').closest('[data-testid="program-chip"]')).not.toHaveClass(
       'Mui-disabled',
     )
-    expect(screen.getByRole('radio', { name: /^Hidden/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /^Restricted/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
   })
 
   it('warns when Restricted has no picks and no inherited scope', () => {

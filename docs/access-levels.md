@@ -250,16 +250,28 @@ collection write rule, the owners-only Private read gate, and the
 covers — enable it in the `latest` overlay, and remove it in the
 closing issue.
 
-## Frontend Visible to field (#1982)
+## Frontend Visible to field (#1982, split in #2028)
 
-`AccessLevelField` unifies category, collection and Board create/edit access:
-Private / Hidden / Restricted / Public, with no Private for categories.
+`AccessLevelField` unifies category, collection and Board create/edit access
+with an **audience-only** radio — Private / Restricted / Public, no Private
+for categories. `hidden` is no longer a radio level: it rides a
+`HideShowButton` in each dialog's header (the Edit Image convention — eye +
+primary "Hide {Item}" ↔ greyscale eye-off "Show {Item}"), so the two stored
+fields map to two controls. Audience and Restricted picks stay editable
+while hidden — the flag only suppresses the item from students, so preparing
+a restricted audience under Hidden is a real workflow. `private × hidden` is
+unreachable by mutual exclusion (the Private radio greys while hidden; the
+Hide button greys while Private is selected) with no auto-flip and no
+reason captions; disabled radio labels render the distinguishable
+`text.disabled` grey. Locked hidden states report as a disabled,
+reason-labelled button ("Hidden by Category"), and callers without hide
+authority on a hidden item get a disabled "Hidden" button.
+
 Curators' collection Private option is flag-gated; a filed edit disables it,
-and Private on create clears filing. Hidden preserves the stored non-private
-audience and greys Restricted scope picks (Private becomes Public first).
-Other choices clear hidden. Scope and hide authority remain separate; the
-field does not replace backend enforcement. Admin Private opt-in uses the
-separate filter-bar toggle described above, not the Visible to field.
+and Private on create clears filing. Scope and hide authority remain
+separate; the field does not replace backend enforcement. Admin Private
+opt-in uses the separate filter-bar toggle described above, not the Visible
+to field.
 
 Direct collection/Board Show controls use `ShowItemConfirmDialog` to name the
 restored audience; hide remains one-click, as do category/image shows.
