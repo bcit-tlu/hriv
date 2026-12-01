@@ -22,5 +22,6 @@ pkgs.mkShell {
     gh
     jq
     nixd
+    ruby
   ];
 }

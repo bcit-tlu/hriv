@@ -67,11 +67,13 @@ the same level ladder, not stored-audience sorting. See the access-cue entry in
 `docs/agent-test-matrix.md` for unit, story and server-sort checks.
 
 Use `AccessLevelField` for category, collection and Board create/edit access
-(#1982): the Visible to ladder replaces separate audience and hide controls.
-Categories never offer Private; Hidden/Restricted are curatorial, and Private
-collections are flag-gated for curators and disabled on filed edits. Hidden keeps
-the stored audience and greys its Restricted picks; choosing Hidden from
-Private first uses Public. Other levels clear hidden. Preserve hide-only and
+(#1982, split in #2028): Visible to is audience-only — Private/Restricted/Public.
+Categories never offer Private; Restricted and hiding are curatorial, and Private
+collections are flag-gated for curators and disabled on filed edits. Hidden uses
+the dialog-header `HideShowButton`; authorized curators can edit audience and
+Restricted scope picks while hidden. Private and Hidden are mutually exclusive:
+Private is disabled while hidden and Hide is disabled while Private, with no
+automatic Private-to-Public conversion. Audience changes keep hidden. Preserve hide-only and
 pure-show authority separately from scope edits. Collection models map
 `access_level` to `accessLevel`; Boards retain the API's snake_case field.
 Use `ShowItemConfirmDialog` for direct collection/Board Show controls, naming
@@ -79,7 +81,9 @@ the restored audience; hide stays one-click. Bulk Edit and edit-level changes
 write on Save without that confirmation. Category/image shows stay one-click.
 The collections Hidden facet sends `hidden=true/false` independently of
 visibility. Boards filter the overview locally; All Boards discovery and
-assignment pickers retain the unfiltered, caller-visible list.
+assignment pickers receive the unfiltered, caller-visible list. All Boards
+has its own independent filters in `AllBoardsDialog` (#1997), including Hidden;
+do not apply the overview filter state to discovery or assignment pickers.
 
 `GET /api/features` exposes `access_levels`, mapped by `useFeatures` to
 `Features.accessLevels` (false until loaded/enabled). Besides curators choosing

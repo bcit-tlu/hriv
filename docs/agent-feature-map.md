@@ -142,15 +142,21 @@ item switches and collection close.
   ladder; visibility filters still select the stored audience. See
   [Access levels](access-levels.md) for write rules and rollout semantics.
 - **Unified Visible to controls** (#1982): `components/AccessLevelField.tsx`
-  owns the role/flag/filing-aware ladder and Restricted scope chips in category,
+  owns the role/flag/filing-aware audience radio and Restricted scope chips in category,
   collection and Board dialogs (including Marker-form Board creation).
+  `components/HideShowButton.tsx` owns the separate hidden-state control, hosted
+  by `AddCategoryDialog.tsx`, `EditCategoryDialog.tsx`, `CollectionEditDialog.tsx`,
+  `BoardEditDialog.tsx`, `MarkerFormDialog.tsx` and `EditImageModal.tsx`.
+  Authorized curators can edit audience/scope while hidden; Private and Hide
+  disable each other without automatic audience conversion.
   `ShowItemConfirmDialog.tsx` confirms direct collection/Board Show controls with the
   restored audience; category/image shows stay one-click. `collectionUtils.ts`
   maps server `access_level` to `accessLevel`; Boards retain snake_case.
   Collections/Boards expose separate Hidden facets, with collection graph
   dimming sharing the filter. Board overview Hidden filtering is local;
-  All Boards remains unfiltered by that facet and is available to every
-  signed-in role. See [Access levels](access-levels.md).
+  All Boards does not inherit that facet and is available to every
+  signed-in role; its own Hidden filter is independent (#1997).
+  See [Access levels](access-levels.md).
 - **Programs are admin-managed only** (since cohorts were removed in
   [#601](https://github.com/bcit-tlu/hriv/pull/601)). Groups are the
   instructor-managed visibility dimension — see [`docs/groups.md`](groups.md).
@@ -177,6 +183,41 @@ item switches and collection close.
   testing-hriv skills cover authorization and the local validation sequence.
 
 ## Domain model & invariants
+
+### Component build identity (#2035)
+
+`backend/app/build_info_metrics.py` resolves `hriv_build_info` identities via
+`component_versions.py`, optional frontend `/version`, and stored synthetic
+results (`synthetic_result.py`, `routers/telemetry.py`). The header is produced
+by `charts/frontend/files/default.conf.template` and sent by
+`synthetic-monitoring/tests/journeyRecorder.ts`; both images accept
+`BUILD_COMMIT_SHA`. See `backend/tests/test_build_info_metrics.py`,
+`backend/tests/test_telemetry.py`, `scripts/test-helm-chart-regressions.sh` and
+the `build-synthetic-monitoring` / `alias-synthetic-monitoring` jobs in
+`.github/workflows/ci.yaml`.
+
+### Bulk-import coordination (#1998)
+
+Bulk-import execution (#1998): `routers/bulk_import.py` owns the API-hosted
+coordinator and durable resume sweep; `worker.py` runs child image processing,
+not a bulk-import coordinator. The legacy `enqueue_bulk_import` helper and
+`bulk_import_task` registration were removed. See
+[image processing lifecycle](image-processing-lifecycle.md) for legacy-row
+reconciliation versus durable `Job`/`JobItem` resume.
+
+### Boards filter presentation (#2025)
+
+Boards filter presentation (#2025) uses `components/FilterPopoverButton.tsx`
+and `FilterOptionPanel.tsx` in `BoardsPage.tsx`: Title, Scope, Hidden, Owner
+and Favourite. `AllBoardsDialog.tsx` (#1997) owns independent discovery filters,
+Cards/Table, sorting, paging and per-user column preferences. Its Scope,
+Favourites and Show facets use direct toggle chips, not popovers; Title,
+Hidden and Owner use popovers. `BoardCard.tsx` shares the 300px category-style
+card between the overview and discovery, with `BoardCover.tsx` banner covers.
+Modal popover callers use
+`disablePortal` to keep options in the focus trap. `AccessLevelField.tsx`
+adds an aria-hidden Private lock; `SynchronizedCollectionViewer.tsx` stacks
+Link/Unlink under Image details in the top-right viewer control column.
 
 ### Marker viewer (#1772)
 
