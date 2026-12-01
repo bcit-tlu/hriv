@@ -476,6 +476,8 @@ async def replace_image(
     copyright: Annotated[str | None, Form()] = None,
     description: Annotated[str | None, Form()] = None,
     instructor_note: Annotated[str | None, Form()] = None,
+    # Deprecated alias for `description` (frontend <2.0.0).
+    note: Annotated[str | None, Form()] = None,
     active: Annotated[str | None, Form()] = None,
     metadata_extra: Annotated[str | None, Form()] = None,
 ) -> SourceImage:
@@ -510,15 +512,23 @@ async def replace_image(
             # FastAPI turns an empty multipart field into None, same as an
             # omitted one; recover an explicit "" so it clears the value.
             form = await request.form()
-            category_id, copyright, description, instructor_note = (
+            category_id, copyright, description, instructor_note, note = (
                 "" if value is None and key in form else value
                 for key, value in (
                     ("category_id", category_id),
                     ("copyright", copyright),
                     ("description", description),
                     ("instructor_note", instructor_note),
+                    ("note", note),
                 )
             )
+            if note is not None:
+                if description is not None:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="note and description are mutually exclusive",
+                    )
+                description = note
 
             # ── Apply optional metadata updates atomically ──────────
             has_metadata = any(
