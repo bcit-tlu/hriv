@@ -810,6 +810,11 @@ always read-only (`canEditContent={false}`).
   visible per-thumbnail captions. Each button retains its `Go to {slot label or
 image name}` accessible name, including for multiple saved views of one image;
   the caption below the main viewport is unchanged.
+- **Given** the filmstrip overflows its width, **Then** a round **Scroll
+  thumbnails right** arrow overlays its right edge (and **Scroll thumbnails
+  left** on the left once scrolled); each arrow shows only while thumbnails
+  lie off-screen that way, a click smooth-scrolls 80% of the strip, and both
+  stay out of the tab order (#1995). When every thumbnail fits, no arrows show.
 - **Given** `?collection={id}&item={image_id}`, **Then** the viewer opens on
   that image; a non-member `item` id falls back to the first image and
   `?item=` without `?collection=` is ignored.
@@ -824,6 +829,9 @@ image name}` accessible name, including for multiple saved views of one image;
   lightbox-style **Previous** / **Next** chevrons fade in on the left/right
   edges; **Then** after ~2 s idle or on pointer leave they fade out again
   (keyboard focus also reveals them).
+- **Given** the sequence viewer is in full screen, **Then** the same
+  **Previous** / **Next** chevrons fade in on pointer activity over the
+  viewer and step the sequence without leaving full screen (#1841).
 - **Given** the user clicks **Next** / **Previous**, a strip thumbnail, or
   presses ← / → while the collection page is open, **Then** the current image
   changes, the position readout and `?item=` URL update, and the viewer

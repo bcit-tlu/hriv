@@ -72,6 +72,8 @@ visible but can't be changed here.
   press the ← and → arrow keys — they step the sequence from anywhere on
   the page, so they keep working after a dialog closes or a button click
   moves focus elsewhere.
+- In full screen, the **‹** and **›** buttons appear the same way when you
+  move the pointer, and stepping keeps you in full screen.
 - The caption under the viewer shows the image name, its description when
   it has one (longer text clamps behind an **…more** link that opens it in
   full over the viewer), the position
@@ -81,6 +83,10 @@ visible but can't be changed here.
 - Thumbnails above the viewer are image-only, without captions. Screen readers
   identify each thumbnail by its saved-view label or image name; the active
   view's caption remains below the main viewer.
+- When there are more thumbnails than fit, round **‹ ›** arrows appear at the
+  strip's left and right edges; click one to scroll the strip. Each arrow shows
+  only while there are more thumbnails that way. You can also scroll or swipe
+  the strip sideways.
 - If you can edit the collection, a **Manage Images** button in the
   top-right header opens the **Manage Collection Images** dialog — a
   miniature
