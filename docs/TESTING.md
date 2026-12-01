@@ -13,8 +13,9 @@ and verify page one (not a clamp to the last page). Hide Name through **Choose
 columns**. Close/reopen with a filter active: filters clear and Cards returns;
 columns and page size retain user preferences. Distinguish loading, a
 read-error alert, **No Boards available.** and filtered **No matching Boards.**
-rather than accepting any blank dialog as success. Last, open a focused row
-with Enter/Space; this opens the Board and closes All Boards.
+rather than accepting any blank dialog as success. Last, switch back to
+**Table view** (reopening restored Cards, which has no rows) and open a focused
+row with Enter/Space; this opens the Board and closes All Boards.
 
 `MARKERS_ENABLED` defaults to false (Helm `markers.enabled`); local
 Compose defaults it to true. `GET /api/features` must report `markers`

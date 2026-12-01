@@ -249,7 +249,8 @@ matches: it returns to page one rather than clamping. Close/reopen: filters and
 view reset to Cards, but per-user columns and page-size preferences persist.
 Check **No matching Boards.**, **No Boards available.**, **Loading all Boards**
 and the read-error alert separately; errors must not look like an empty list.
-Run the Enter/Space row-open check last: opening a Board closes All Boards.
+Run the Enter/Space row-open check last, after switching back to **Table view**
+(reopen restores Cards): opening a Board closes All Boards.
 With Collections enabled, turn on **Multi-select** in the open Board with zero
 picks: **Select Markers to add to a Collection** appears. Pick one Marker and
 check the hint hides; deselect it and check the hint returns. Pick a Marker
