@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
 import Box from '@mui/material/Box'
-import Checkbox from '@mui/material/Checkbox'
-import Radio from '@mui/material/Radio'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import CheckBoxIcon from '@mui/icons-material/CheckBox'
+import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank'
+import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked'
+import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import { alpha } from '@mui/material/styles'
 
 interface FilterOption {
@@ -132,22 +134,22 @@ export default function FilterOptionPanel({
                   },
                 }}
               >
+                {/*
+                 * The check/radio glyph is decorative — the menuitem role and
+                 * aria-checked carry the state. A real Checkbox/Radio input
+                 * here would nest a focusable unlabeled control inside the
+                 * widget (axe label + nested-interactive).
+                 */}
                 {multiple ? (
-                  <Checkbox
-                    size="small"
-                    checked={selected}
-                    tabIndex={-1}
-                    sx={{ p: 0 }}
-                    color="primary"
-                  />
+                  selected ? (
+                    <CheckBoxIcon sx={{ fontSize: 20, color: 'primary.main' }} />
+                  ) : (
+                    <CheckBoxOutlineBlankIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
+                  )
+                ) : selected ? (
+                  <RadioButtonCheckedIcon sx={{ fontSize: 20, color: 'primary.main' }} />
                 ) : (
-                  <Radio
-                    size="small"
-                    checked={selected}
-                    tabIndex={-1}
-                    sx={{ p: 0 }}
-                    color="primary"
-                  />
+                  <RadioButtonUncheckedIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
                 )}
                 <Typography variant="body2">{option.label}</Typography>
               </Box>

@@ -46,7 +46,18 @@ export default function CategoryFilterTreePanel({
               tabIndex={0}
               onClick={() => onToggle(option.id)}
               onKeyDown={(event) => {
+                // Enter/Space on the nested Expand button activate it natively;
+                // arrow keys still navigate the rows from there.
+                if (
+                  (event.key === ' ' || event.key === 'Enter') &&
+                  event.target !== event.currentTarget
+                ) {
+                  return
+                }
                 if (event.key === ' ' || event.key === 'Enter') {
+                  // Bubbled activation keys belong to the nested Expand
+                  // button / checkbox input, not the row.
+                  if (event.target !== event.currentTarget) return
                   event.preventDefault()
                   onToggle(option.id)
                   return

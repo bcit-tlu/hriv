@@ -781,6 +781,7 @@ export default function GroupManagementModal({
                       label="Search"
                       activeCount={searchInput.trim().length > 0 ? 1 : 0}
                       panelWidth={280}
+                      disablePortal
                     >
                       <FilterTextPanel
                         value={searchInput}
@@ -795,6 +796,7 @@ export default function GroupManagementModal({
                         label="Program"
                         activeCount={selectedProgramOptions.length}
                         panelWidth={280}
+                        disablePortal
                       >
                         <FilterOptionPanel
                           options={programs.map((program) => ({
@@ -840,7 +842,7 @@ export default function GroupManagementModal({
                       {loading ? (
                         <TableRow>
                           <TableCell colSpan={colSpan} align="center" sx={{ py: 8 }}>
-                            <CircularProgress size={24} />
+                            <CircularProgress size={24} aria-label="Loading users" />
                           </TableCell>
                         </TableRow>
                       ) : rows.length === 0 ? (
