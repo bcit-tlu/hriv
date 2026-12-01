@@ -183,7 +183,7 @@ item switches and collection close.
 
 ## Domain model & invariants
 
-### Marker viewer (#1772)
+### Bulk-import coordination (#1998)
 
 Bulk-import execution (#1998): `routers/bulk_import.py` owns the API-hosted
 coordinator and durable resume sweep; `worker.py` runs child image processing,
@@ -192,12 +192,16 @@ not a bulk-import coordinator. The legacy `enqueue_bulk_import` helper and
 [image processing lifecycle](image-processing-lifecycle.md) for legacy-row
 reconciliation versus durable `Job`/`JobItem` resume.
 
+### Boards filter presentation (#2025)
+
 Boards filter presentation (#2025) uses `components/FilterPopoverButton.tsx`
 and `FilterOptionPanel.tsx` in `BoardsPage.tsx`: Title, Scope, Hidden, Owner
 and Favourite, plus All Boards discovery facets. Modal callers use
 `disablePortal` to keep options in the focus trap. `AccessLevelField.tsx`
 adds an aria-hidden Private lock; `SynchronizedCollectionViewer.tsx` stacks
 Link/Unlink under Image details in the top-right viewer control column.
+
+### Marker viewer (#1772)
 
 - Contracts/flag: `frontend/src/types.ts`, `api.ts`, `useFeatures.ts`.
 - Image marker loading and stale-response protection: `useImageMarkers.ts`.
