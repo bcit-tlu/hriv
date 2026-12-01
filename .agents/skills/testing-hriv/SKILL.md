@@ -141,6 +141,12 @@ UI steps (frontend landed with #1667/#1668):
    report — outlines stay on the viewer. Reopen with **View results (N)**
    on the rectangle's button; **Cancel count** lives in its dropdown.
    Clear-all removes selections, outlines and results.
+   For a multi-group result (#1996), use the **Show and add to** group chips:
+   choose **Group n · count**, add an outline and verify it joins that group.
+   Other groups dim and cannot be removed or drawn over. Remove the chosen
+   group's last outline: its chip stays at zero and accepts new outlines.
+   **All groups** restores nearest-size assignment; closing/reopening resets
+   the choice, not the adjustments. A single-group result has no group chips.
 
 ## Devin Secrets Needed
 

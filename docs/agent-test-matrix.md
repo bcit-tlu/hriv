@@ -396,6 +396,11 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - frontend: `npm test -- useSelectionCounts countPalette CountObjectsButton
 CountProgressSnackbar CountReportDialog CountOutlinesLayer useFeatures
 ImageViewer` (from `frontend/`).
+- For #1996, also run `npx vitest run --config vite.config.ts tests/components/SelectionCountLayer.test.tsx`.
+  Cover removed outlines disappearing and freeing their old hit area, redraw
+  producing a new outline, Reset restoring originals and dropping additions,
+  chosen-group additions versus All groups nearest-size assignment, dimmed
+  groups blocking interaction, zero-count chips and reopen resetting the filter.
 - See [object-counting.md](object-counting.md).
 - **Counting metrics/tracing** (`app/counting/metrics.py`, spans in `pipeline.py`,
   counting gauges in `queue_metrics.py`) → `tests/test_counting_metrics.py` +

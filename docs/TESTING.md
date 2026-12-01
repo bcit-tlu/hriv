@@ -1183,7 +1183,16 @@ The synthetic fixture is not expected to produce the epic's ~72 / 4 / 1 counts.
    then the report opens with a preview, clipped coloured outlines, unnamed
    **Group n** legend and total. Total equals the sum of group counts;
    zero detections are a valid empty result, not a failed job.
-2. Close the report. **Assert:** viewer outlines remain clipped to the box;
+2. In adjust mode remove an outline and redraw on its old spot
+   (#1996). **Assert:** removal hides it immediately and the redraw is a new
+   outline, not an undo. **Reset** restores the original result and drops additions.
+   With multiple groups, choose a chip under **Show and add to**, add an outline
+   and verify its group count increases; other groups dim and block interaction.
+   Remove that group's last outline and verify its chip stays at zero. Choose
+   **All groups** to restore nearest-size assignment. Close/reopen: the choice
+   resets to All groups while adjustments remain. A single-group result omits
+   these chips. Close the report. **Assert:** viewer outlines remain clipped to
+   the box;
    **View results (N)** reopens that selection's report. Draw another box
    and choose **Nuclei**. **Assert:** the same lifecycle works; groups are
    appearance clusters, not named cell classifications. On real lab images,
