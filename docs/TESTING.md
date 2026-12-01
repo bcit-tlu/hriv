@@ -6,12 +6,15 @@ For All Boards discovery (#1997), open **All Boards** as a signed-in user.
 Verify category-style cards with full-width covers and Marker counts, then use
 **Cards view** / **Table view** in **All Boards view**. Toggle Scope, Favourites
 and Show chips directly; use Title, Hidden and Owner popovers. Confirm these
-filters do not inherit the overview filters. In Table, sort Scope, page forward,
-then change a filter and verify page one. Hide Name through **Choose columns**
-and open a focused row with Enter/Space. Close/reopen with a filter active:
-filters clear and Cards returns; columns and page size retain user preferences.
-Distinguish loading, a read-error alert, **No Boards available.** and filtered
-**No matching Boards.** rather than accepting any blank dialog as success.
+filters do not inherit the overview filters. The seed data has no Boards, so
+first create enough that two Table pages still match after filtering. In Table,
+sort Scope, page forward, then change a filter that keeps two pages of matches
+and verify page one (not a clamp to the last page). Hide Name through **Choose
+columns**. Close/reopen with a filter active: filters clear and Cards returns;
+columns and page size retain user preferences. Distinguish loading, a
+read-error alert, **No Boards available.** and filtered **No matching Boards.**
+rather than accepting any blank dialog as success. Last, open a focused row
+with Enter/Space; this opens the Board and closes All Boards.
 
 `MARKERS_ENABLED` defaults to false (Helm `markers.enabled`); local
 Compose defaults it to true. `GET /api/features` must report `markers`
