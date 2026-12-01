@@ -1,5 +1,13 @@
 # hriv-backend chart notes
 
+## Frontend build information
+
+Set `env.FRONTEND_VERSION_URL` to the frontend Service's internal `/version`
+URL to report the running frontend image's version and commit in
+`hriv_build_info{component="frontend"}`. When the endpoint is unset or
+unavailable, build information falls back to the existing version ConfigMap
+or environment variables.
+
 ## Password-setup link lifetime
 
 `auth.passwordSetupTokenTtlMinutes` defaults to `10080` (seven days) and injects
