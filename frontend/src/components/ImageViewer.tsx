@@ -290,11 +290,14 @@ export default function ImageViewer({
   }, [markersDrawerOpen, onMarkersDrawerOpenChange])
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null)
   const [viewerInstance, setViewerInstance] = useState<OpenSeadragon.Viewer | null>(null)
-  // Selecting a marker always reveals it on the canvas: a hidden marker the
-  // user explicitly opened (drawer row, Boards & Markers, `?marker=` link)
-  // gets a `markerVisible` override so it doesn't land invisible.
-  const selectMarker = (item: ApiMarker, focus = false) => {
-    if (visibilityPrefs.visibilityFor(item).markerVisible === false)
+  // Selecting a marker via an explicit open intent (edit/delete actions,
+  // `?marker=` focus) reveals it on the canvas: a hidden marker gets a
+  // `markerVisible` override so it doesn't land invisible. Drawer row clicks
+  // pass `reveal: false` — they only navigate and select, leaving the
+  // viewer's visibility choices untouched.
+  const selectMarker = (item: ApiMarker, opts: { focus?: boolean; reveal?: boolean } = {}) => {
+    const { focus = false, reveal = true } = opts
+    if (reveal && visibilityPrefs.visibilityFor(item).markerVisible === false)
       visibilityPrefs.setItem(item, 'markerVisible', true)
     setSelectedMarkerId(item.id)
     setFocusMarkerId(focus ? item.id : null)
@@ -303,14 +306,14 @@ export default function ImageViewer({
   const beginMarkerEdit = (item: ApiMarker) => {
     if (!viewerInstance || (editingMarker && editingMarker.id !== item.id)) return
     navigateToMarker(viewerInstance, item)
-    selectMarker(item, true)
+    selectMarker(item, { focus: true })
     setMarkerDraft(null)
     setInfoMarkerId(item.id)
     setEditingMarker(item)
   }
   const beginMarkerDelete = (item: ApiMarker) => {
     if (editingMarker) return
-    selectMarker(item, true)
+    selectMarker(item, { focus: true })
     setDeleteError(null)
     setDeleteConflict(false)
     setDeletingMarker(item)
@@ -2310,7 +2313,7 @@ export default function ImageViewer({
                       onSelect={(item) => {
                         if (editingMarker) return
                         navigateToMarker(viewerInstance, item)
-                        selectMarker(item)
+                        selectMarker(item, { reveal: false })
                       }}
                       onEdit={(item) => {
                         beginMarkerEdit(item)
@@ -2347,7 +2350,7 @@ export default function ImageViewer({
                   onSelect={(item) => {
                     if (editingMarker) return
                     navigateToMarker(viewerInstance, item)
-                    selectMarker(item)
+                    selectMarker(item, { reveal: false })
                   }}
                   onEdit={(item) => {
                     beginMarkerEdit(item)

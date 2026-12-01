@@ -854,7 +854,7 @@ describe('Marker viewer tool', () => {
     expect(apiMocks.fetchImageMarkers).toHaveBeenCalledTimes(2)
   })
   it.each([true, false])(
-    'reveals a canvas-hidden marker when its drawer row is selected, panel=%s',
+    'navigates to a canvas-hidden marker without revealing it, panel=%s',
     async (viewerPanel) => {
       const classmateBoard = {
         ...BOARD_FIXTURE,
@@ -903,13 +903,19 @@ describe('Marker viewer tool', () => {
       )
       const list = within(await screen.findByRole('complementary'))
       fireEvent.click(list.getByRole('button', { name: 'Public & Shared' }))
-      fireEvent.click(
-        list.getByRole('button', { name: 'View Marker: Other student view (marker hidden)' }),
-      )
-      await waitFor(() =>
-        expect(viewer().container.querySelector('[data-marker-id="9"] button')).not.toBeNull(),
-      )
-      expect(viewer().viewport.panTo).toHaveBeenCalled()
+      const row = list.getByRole('button', {
+        name: 'View Marker: Other student view (marker hidden)',
+      })
+      fireEvent.click(row)
+      // The row navigates and selects but stays canvas-hidden: a row click
+      // does not rewrite the viewer's marker-visibility preferences.
+      await waitFor(() => expect(viewer().viewport.panTo).toHaveBeenCalled())
+      expect(row).toHaveAttribute('aria-pressed', 'true')
+      expect(viewer().container.querySelector('[data-marker-id="9"] button')).toBeNull()
+      const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9') ?? '{}') as {
+        items?: { id: number }[]
+      }
+      expect(stored.items?.find((entry) => entry.id === 9)).toBeUndefined()
     },
   )
   it('copies the live image view and rectangles from the Share View tab', async () => {

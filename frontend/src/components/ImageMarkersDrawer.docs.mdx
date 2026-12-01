@@ -35,9 +35,10 @@ override on every member of that group in one batched update, leaving other
 Boards and other images untouched; a later row action overrides the group.
 Mixed groups show
 accessible “Mixed” states (aria-pressed); clicking a mixed group shows all.
-A row navigates without opening an editor, and selecting a canvas-hidden row
-reveals the marker — selection always lands on a visible marker, matching the
-`?marker=` navigation used by Boards & Markers and search. The explicit owner edit
+A row navigates without opening an editor; selecting a canvas-hidden row
+leaves it hidden — the click preserves the viewer's visibility choices.
+Edit/delete intents and the `?marker=` navigation used by Boards & Markers
+and search still reveal their target. The explicit owner edit
 action selects/focuses and pans to the Marker and opens its top-right in-place
 editor, not a central dialog. Delete opens the shared confirmation dialog alone,
 without the information card. Outside
