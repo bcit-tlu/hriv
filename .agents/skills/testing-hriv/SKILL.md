@@ -88,6 +88,13 @@ on upload, single edit, bulk edit, replacement and import. Check blank-to-null,
 including collection images. As staff, confirm read-only details access; as a
 curator, confirm the note never enters captions or Description dialogs in any
 viewer. Use `--description` / `--instructor-note` for CLI uploads; `--note` fails.
+For the deprecated live API alias (#2032), check `note`-only JSON create,
+single/bulk update and multipart upload/replacement/bulk import writes set
+`description`, never `instructor_note`. Image/source-image responses must echo
+`note` from `description`. Check blank aliases clear update/replacement values
+and explicit JSON null clears too. Sending both keys rejects with 422 for JSON;
+supplying both nonempty multipart values rejects with 400. Archive import keeps
+its existing fallback instead of the live API's mutual-exclusion rule.
 
 Backend API, counting worker (#1665: classical cells + InstanSeg nuclei, built from the `counting-worker` Docker target) and the viewer UI
 (Count objects pop-up, progress snackbar, report modal) are all available.

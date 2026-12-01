@@ -21,12 +21,21 @@ models, schemas, auth dependencies, migrations, or backend tests.
 
 ## Backend Rules
 
-- Image text uses `description` and `instructor_note`, not API `note` (#1925).
+- Image text uses `description` and `instructor_note` (#1925). For older clients,
+  deprecated `note` aliases `description` only, never `instructor_note` (#2032):
+  JSON `ImageCreate`, `ImageUpdate` and `ImageBulkUpdate` accept it on
+  `POST /api/images/`, `PATCH /api/images/{id}` and `PATCH /api/images/bulk`;
+  multipart `POST /api/images/{id}/replace`, `POST /api/source-images/upload`
+  and `POST /api/admin/bulk-import/` also accept it. Both keys are mutually
+  exclusive (422 JSON / 400 multipart for supplied values, not precedence).
+  `ImageOut` and `SourceImageOut` echo `note` from `description`, including null.
   `collection_views.image_out` requires an explicit `scrub_instructor_note`:
   pass true for students on direct and nested image responses. Only
   admin/instructor may edit either field; each is trimmed, blank-to-null and
-  capped at 500 characters. Legacy `note` fallback belongs to import/resumed
-  jobs, not the public image API. See `docs/image-metadata-and-versioning.md`.
+  capped at 500 characters. Archive import/resumed-job fallback is unchanged:
+  archive import prefers nonempty `description`, then `note` (images also
+  fall back to `origin`), rather than rejecting both. Exports still use the
+  canonical fields. See `docs/image-metadata-and-versioning.md`.
 
 - Keep routers thin: request validation and auth in routers, durable behavior in
   helpers such as `admin_ops.py`, `processing.py`, `visibility.py`, or services

@@ -30,7 +30,13 @@ fail, in stories marked `a11y.test: 'todo'`).
 - Frontend: `npx vitest run --config vite.config.ts tests/components/InstructorNoteField.test.tsx tests/components/EditImageModal.test.tsx tests/components/UploadImageModal.test.tsx tests/components/BulkEditImagesModal.test.tsx tests/components/ImageDetailsDrawer.test.tsx tests/components/ImageCaptionRow.test.tsx tests/components/ImageViewerInfoBar.test.tsx tests/components/SequenceCollectionViewer.test.tsx tests/components/SynchronizedCollectionViewer.test.tsx tests/components/ManagePage.test.tsx tests/components/SearchModal.test.tsx tests/useImageActions.test.ts`.
 - Check trim/blank-to-null/500-character validation, both fields' update and
   replacement behavior, student scrubbing (direct and nested), staff read-only
-  access, and legacy `note` import/resumed jobs. Captions and Description
+  access, and legacy `note` import/resumed jobs. For #2032, cover `note`-only
+  live JSON create/single/bulk update and multipart upload/replacement/bulk
+  import, blank/null clearing where supported, and image/source-image response
+  echo from `description` (never `instructor_note`). Check mutual exclusion:
+  both JSON keys return 422; both nonempty multipart values return 400.
+  Archive import retains its nonempty-description-first fallback.
+  Captions and Description
   dialogs must never show instructor notes for any role. Use the
   `InstructorNoteField`, `ImageDetailsDrawer`, `ImageViewerInfoBar` and
   collection-viewer stories for visual checks; see
