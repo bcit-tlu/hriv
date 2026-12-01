@@ -15,9 +15,9 @@ import {
 } from '@mui/material'
 import { ApiError, createBoard, deleteBoard, fetchBoard, updateBoard, userMessage } from '../api'
 import { AuthContext } from '../authContextValue'
-import type { AccessLevel } from '../accessLevel'
 import { getAttachableProgramIds } from '../programAttach'
 import AccessLevelField from './AccessLevelField'
+import HideShowButton from './HideShowButton'
 import type { ApiBoardSummary, BoardVisibility, Group, Program } from '../types'
 
 export interface BoardEditDialogProps {
@@ -39,10 +39,9 @@ export interface BoardFieldsProps {
   onDescriptionChange: (value: string) => void
   visibility: BoardVisibility
   onVisibilityChange: (value: BoardVisibility) => void
-  /** Curatorial flag — Hidden is its own level on the AccessLevelField
-   *  ladder but stays stored as `hidden` (epic #1975 §11, #1982). */
+  /** Curatorial flag — stored as `hidden` and toggled by the host's header
+   *  Hide/Show button, not the radio (epic #1975 §11, #2028). */
   hidden: boolean
-  onHiddenChange: (value: boolean) => void
   programIds: number[]
   onProgramIdsChange: (value: number[]) => void
   groupIds: number[]
@@ -54,9 +53,10 @@ export interface BoardFieldsProps {
 }
 
 /** The editable Board fields shared by BoardEditDialog and MarkerFormDialog's
- *  slide-in Add Board pane: name, description and the unified "Visible to"
- *  control — scope changes need `can_change_scope`, the Hidden level rides
- *  `can_hide` alone (the curatorial carve-out, #1981). */
+ *  slide-in Add Board pane: name, description and the "Visible to" audience
+ *  control — scope changes need `can_change_scope`; the `hidden` flag rides
+ *  `can_hide` alone and toggles from the host's header Hide/Show button
+ *  (the curatorial carve-out, #1981, #2028). */
 export function BoardFields({
   name,
   onNameChange,
@@ -65,7 +65,6 @@ export function BoardFields({
   visibility,
   onVisibilityChange,
   hidden,
-  onHiddenChange,
   programIds,
   onProgramIdsChange,
   groupIds,
@@ -76,27 +75,12 @@ export function BoardFields({
   disabled = false,
 }: BoardFieldsProps) {
   const user = useContext(AuthContext)?.currentUser ?? null
-  const isCurator = user?.role === 'instructor' || user?.role === 'admin'
   const canChangeScope = baseline == null || baseline.permissions.can_change_scope
   const attachable = getAttachableProgramIds(user)
   const nameRef = useRef<HTMLInputElement>(null)
   useInitialFocus(nameRef, !disabled)
   const toggle = (ids: number[], id: number) =>
     ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]
-  // Level → stored fields (epic §11): a hidden Board stores its audience
-  // alongside the flag — a Private row is never hidden, so it upgrades to
-  // Public under the flag; every other level clears it.
-  const applyLevel = (next: AccessLevel) => {
-    if (next === 'hidden') {
-      onHiddenChange(true)
-      if (visibility === 'private') onVisibilityChange('public')
-      return
-    }
-    onHiddenChange(false)
-    if (next === 'private' || next === 'restricted' || next === 'public') {
-      onVisibilityChange(next)
-    }
-  }
   return (
     <>
       <TextField
@@ -119,11 +103,10 @@ export function BoardFields({
         item="board"
         audience={visibility}
         hidden={hidden}
-        onLevelChange={applyLevel}
+        onAudienceChange={onVisibilityChange}
         role={user?.role}
         userId={user?.id}
         canChangeScope={canChangeScope}
-        canHide={baseline == null ? isCurator : baseline.permissions.can_hide}
         hasCoOwners={(baseline?.owners.length ?? 0) > 1}
         disabled={disabled}
         programs={programs}
@@ -260,9 +243,29 @@ export default function BoardEditDialog({
       maxWidth="sm"
       aria-labelledby="board-edit-dialog-title"
     >
-      <DialogTitle id="board-edit-dialog-title" sx={baseline ? undefined : { pb: 1 }}>
-        {baseline ? 'Edit Board' : 'New Board'}
-      </DialogTitle>
+      {/* The button sits beside the title, not inside the h2 — a button in
+          the heading would leak into the dialog's accessible name. */}
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
+        <DialogTitle
+          id="board-edit-dialog-title"
+          sx={{ flex: 1, minWidth: 0, pb: baseline ? undefined : 1 }}
+        >
+          {baseline ? 'Edit Board' : 'New Board'}
+        </DialogTitle>
+        {/* Hidden rides this header button (#2028); Private greys it since
+            the flag can never pair with a private audience. */}
+        {(canHide || hidden) && (
+          <Box sx={{ flexShrink: 0, ml: 'auto' }}>
+            <HideShowButton
+              noun="Board"
+              hidden={hidden}
+              onToggle={setHidden}
+              disabled={busy || visibility === 'private' || !canHide}
+              disabledLabel={!canHide && hidden ? 'Hidden' : undefined}
+            />
+          </Box>
+        )}
+      </Box>
       <DialogContent
         onKeyDown={(event) => {
           if (!canSave || !isSubmitKey(event)) return
@@ -298,7 +301,6 @@ export default function BoardEditDialog({
             visibility={visibility}
             onVisibilityChange={setVisibility}
             hidden={hidden}
-            onHiddenChange={setHidden}
             programIds={programIds}
             onProgramIdsChange={setProgramIds}
             groupIds={groupIds}

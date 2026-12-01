@@ -655,10 +655,10 @@ Only the page heading changes; the Boards & Markers navigation label remains unc
 Below it, **My Markers** contains Collections-style Cards/Table controls and then
 the filter bar. There is no Graph view. Only personally owned Markers appear; both lists are
 fetched in pages of 200 without the former recent-60 cap.
-The overview's Multi-select button is right-aligned on the Filter by row in both views
-(contained while active; pressing it again ends selection), and the resulting
-selection actions render on the same row so engaging Multi-select never pushes
-controls downward.
+The overview has no Multi-select button: Table rows carry checkboxes (with a
+page-wide select-all in the header), and the resulting selection actions render
+above the table. Multi-select lives only in the Board dialog's collage toolbar
+(contained while active; pressing it again ends selection).
 Each card shows the
 image's parent category below its title (`category_name`, null if unfiled).
 The heading uses the same h5/h1 typography as Collections. Marker cards are 234px
@@ -705,10 +705,18 @@ discovery and assignment pickers' caller-visible data unchanged; it does not
 send a `hidden` query parameter from this page.
 A Marker matches any visible Board membership of the selected scopes. A Board
 matches Favourite if it holds a favourite Marker. Active filters have removable
-chips and a Clear filters action. Select sits at the right of the collage toolbar.
+chips and a Clear filters action. Multi-select sits at the right of the collage toolbar.
+While it is on and nothing is picked, a `role="status"` hint — _Select Markers to add to a
+Collection_ — fills the selection slot to its left; the "N selected" toolbar replaces it
+after the first pick (#1976). The status region stays mounted empty in the open Board's
+toolbar, so screen readers announce the hint when Multi-select turns on, and the hint wraps
+rather than overflowing narrow or zoomed dialogs. While selection is on, the button reads
+**Cancel selection** with a close icon; pressing it ends selection and clears the picks. It
+stays outlined in both states — a plain button, not a pressed toggle, because its label
+changes — so the selection's contained Create Collection remains the primary action.
 Opening a Board shows all authorized members, independent of overview filters,
 in a large dialog, full-screen on mobile. Its fixed heading keeps the title,
-editable-only pencil, count and Select visible while members scroll. The exact
+editable-only pencil, count and Multi-select visible while members scroll. The exact
 Collections access cue sits beside the Managed by owner line; its transfer icon
 opens owner management for users with `can_transfer`. A **Hide Board** /
 **Show Board** text button with the eye icon (the collection detail-header
@@ -723,18 +731,20 @@ Markers. Delete uses the form's Board version and explicit 409 reload flow.
 The URL retains `?board=`; Back closes the dialog, and Back from a saved-view
 image returns to that Board dialog.
 
-Board metadata defaults to private. Scope selection uses the same unified
-`AccessLevelField` "Visible to" ladder as Edit Collection (#1982, epic #1975
-§10) — Private, Hidden, Restricted and Public — rather than a dropdown.
-Hidden maps to the `hidden` flag over a non-private audience and is
-curator-only (`permissions.can_hide` on edit; the admin/instructor roles on
-create); on a hidden Restricted Board the program/group picks grey
-underneath so a show restores them unchanged. Restricted scope reuses Collections'
-attach rules: admins may attach any Program/Group, instructors only their own
-Programs and managed Groups, while existing attachments can be removed.
-`can_change_scope` gates the scope fields — without it the audience options
-disable (Hidden stays clickable for a hider, the hidden-only carve-out);
-metadata-only writes omit them.
+Board metadata defaults to private. Scope selection uses the same split
+controls as Edit Collection (#1982, split in #2028): the `AccessLevelField`
+"Visible to" audience radio — Private, Restricted and Public — plus a
+Hide/Show Board button beside the dialog title. The button writes the
+`hidden` flag and is curator-only (`permissions.can_hide` on edit; the
+admin/instructor roles on create); on a hidden Restricted Board the
+program/group picks stay editable so the stored audience can be prepared
+before a show. `private × hidden` is unreachable: the Private radio greys
+while hidden and the Hide button greys while Private is selected. Restricted
+scope reuses Collections' attach rules: admins may attach any Program/Group,
+instructors only their own Programs and managed Groups, while existing
+attachments can be removed. `can_change_scope` gates the scope fields —
+without it the audience options disable (the Hide button stays clickable
+for a hider, the hidden-only carve-out); metadata-only writes omit them.
 Owners/transfer reuse the Collections picker via a Board adapter, and require
 `can_transfer`. Both dialogs carry Board OCC versions and require explicit
 reload on 409; reload replaces the staged draft with current server values.
@@ -832,7 +842,7 @@ snapshots because the old coordinates no longer describe the new source.
 
 ## Collections from saved views (#1774)
 
-Boards now offer a Select toolbar: any selected Markers can seed a Sequence,
+Boards now offer a Multi-select toolbar: any selected Markers can seed a Sequence,
 and 2–4 can seed a Synchronized Collection. Both reuse the existing collection
 form and Add to Collection destination dialog. Board headers create
 ordered Sequences directly through **Create Collection**, while the collection Manage dialog can stage a

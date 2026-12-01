@@ -20,8 +20,9 @@ when available. The **Add Marker** panel's Boards dropdown has checkboxes, alpha
 options and no chips. Selected names show as text (`A, B +1`). A pinned
 **+ Add Board** row sits at the bottom of the fixed-height menu while options
 scroll above it. It slides a New Board pane in from the right with the full Add
-Board fields (name, description, the “Visible to” ladder — Private / Hidden /
-Restricted / Public — and the restricted Program/Group chips); the top-left
+Board fields (name, description, the “Visible to” radio — Private /
+Restricted / Public — the restricted Program/Group chips, and a Hide/Show
+Board button beside the pane title); the top-left
 back arrow or Escape returns with your draft
 intact, and creating selects the new Board. Expand **More options**
 for a description; toggle the outlined/filled star in the title row for Favourite.
@@ -109,8 +110,8 @@ remains authoritative and unchanged.
 The discovery list is independent of the overview filters.
 
 Choose **Cards** or **Table** beside My Markers; the filter bar sits underneath.
-The outlined **Select** button sits at the right of the Filter by row in both views,
-and every selection action — including **Cancel Selection** — stays on the same row.
+In Table, tick the checkboxes beside Markers to select them; the selection
+actions (**Create Collection**, **Add to Collection**) appear above the table.
 Both overview views are alphabetical by title, ignoring case. Favouriting or moving
 a view does not move its position; renaming places it at the new alphabetical position.
 Favourite stars are filled white in Cards and Table, with a contrasting background
@@ -142,9 +143,11 @@ that Markers left without a Board will be permanently deleted. Conflicts require
 Reload latest before saving or deleting. **Create Collection** is an
 outlined button just left of Close (disabled for an empty Board). There is no Board
 **⋮** menu. Reorder cards by dragging them to arrange
-the study. **Select**, at the right of the collage toolbar, enables Collection
-actions and keeps every selection control, including **Cancel Selection**, on
-the same row. Click a saved view to open its image; Back returns to the Board dialog,
+the study. **Multi-select**, at the right of the collage toolbar, turns on
+selection; until you pick a Marker, a hint beside it reads _Select Markers to add
+to a Collection_. Click Markers to pick them, then use **Create Collection** or
+**Add to Collection**. While selecting, the button reads **Cancel selection**; click it to stop
+and clear your picks. Click a saved view to open its image; Back returns to the Board dialog,
 and Back again returns to the overview. Board owners can edit their Boards;
 visibility and program/group restrictions determine who can view them.
 Sharing a Board does not grant access to a restricted source image.
@@ -159,7 +162,7 @@ Boards and Markers you can view.
 ## Turn saved views into a Collection
 
 Use a Board's **Create Collection** action to make an ordered
-walkthrough. In **Select** mode, select any number of cards for a Sequence, or 2–4
+walkthrough. With **Multi-select** on, select any number of cards for a Sequence, or 2–4
 cards for a Synchronized comparison. You can also add selected views to an existing
 Collection, subject to that Collection's limits and your editing permissions.
 
