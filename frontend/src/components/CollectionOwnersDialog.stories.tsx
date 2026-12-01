@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { ApiError } from '../api'
 import { AuthContext, type AuthContextValue } from '../authContextValue'
 import type { CollectionSummary, Program, Role, User } from '../types'
@@ -156,6 +156,29 @@ export const Basic: Story = {
     await expect(body.getByRole('radio', { name: 'User' })).toBeChecked()
     // Nothing changed → confirm stays disabled.
     await expect(body.getByTestId('owners-confirm')).toBeDisabled()
+  },
+}
+
+export const KeyboardFilter: Story = {
+  name: 'Keyboard — filter inside the focus trap',
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    // The filter popovers mount inside the dialog's focus trap (disablePortal):
+    // Enter moves focus into the menu and Escape returns it to the trigger
+    // while the dialog itself stays open.
+    const trigger = body.getByRole('button', { name: 'Role' })
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    const option = await body.findByRole('menuitemradio', { name: 'Students' })
+    await waitFor(() => expect(option).toHaveFocus())
+    await userEvent.keyboard('{Escape}')
+    await expect(body.queryByRole('menu')).not.toBeInTheDocument()
+    await expect(body.getByRole('dialog')).toBeInTheDocument()
+    await expect(trigger).toHaveFocus()
+    // Let the owners table finish loading so the axe scan sees the settled UI.
+    await waitFor(() =>
+      expect(body.queryByRole('progressbar', { name: 'Loading users' })).not.toBeInTheDocument(),
+    )
   },
 }
 

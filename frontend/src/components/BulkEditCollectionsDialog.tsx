@@ -204,7 +204,7 @@ export default function BulkEditCollectionsDialog({
                   ? 'Hidden (hidden by category)'
                   : visible
                     ? 'Shown — visible to students'
-                    : 'Hidden — admins, staff, and instructors only, not students'
+                    : 'Hidden — staff/instructors only, not students'
               }
             />
           </>
