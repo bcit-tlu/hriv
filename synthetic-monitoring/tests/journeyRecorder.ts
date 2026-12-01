@@ -136,6 +136,9 @@ export class SyntheticJourneyRecorder {
     // exists — exactly when the failure report matters (#1495). The shared
     // ingest token validates server-side without touching the database.
     const headers: Record<string, string> = {}
+    if (process.env.BUILD_COMMIT_SHA) {
+      headers['X-HRIV-Commit-SHA'] = process.env.BUILD_COMMIT_SHA
+    }
     const ingestToken = process.env.SYNTHETIC_INGEST_TOKEN?.trim()
     if (ingestToken) {
       headers['X-Synthetic-Ingest-Token'] = ingestToken

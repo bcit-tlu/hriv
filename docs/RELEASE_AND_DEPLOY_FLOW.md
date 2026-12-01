@@ -268,6 +268,23 @@ missed deliveries — it is not the rollout path.
 | Chart artifact missing for a release                                    | `helm-publish.yaml` run for the release tag; parse step rejects malformed tags                                                                                                                                                                                                       |
 | `validation-select` fails `COMPONENT_INCOHERENT` after a backup release | flux-fleet `images.backupChild` pin — likely older than the deployed backup writer; bump both overlays                                                                                                                                                                               |
 
+## Image build commits and synthetic staging alias (#2035)
+
+CI passes `BUILD_COMMIT_SHA` into frontend and synthetic-monitoring images.
+Frontend uses the same-repository PR head SHA for PR builds and `github.sha`
+otherwise; synthetic uses `github.sha`. The frontend nginx `/version` response
+exposes it as `X-HRIV-Commit-SHA`; the synthetic recorder sends that header with
+result ingestion. These identify image builds independently of runtime versions.
+Backend `env.FRONTEND_VERSION_URL` can use the internal frontend `/version`
+endpoint to populate frontend build metrics; see
+[observability conventions](observability-conventions.md#component-build-identity-2035).
+
+On main pushes, `alias-synthetic-monitoring` runs after
+`build-synthetic-monitoring` only when that build reports a change. It promotes
+the existing `sha-<fullsha>` manifest to `main` in the synthetic-monitoring image
+repository, without rebuilding. This staging alias is separate from semver
+release retagging; synthetic-monitoring still has no Helm chart.
+
 ## Counting worker image (#1666)
 
 `hriv-counting-worker` is built by the same `oci-build` reusable

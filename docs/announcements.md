@@ -124,7 +124,8 @@ their own post), the
 distinct union of active program members, group members, group instructors and
 the author for `targeted`). Both counts skip deactivated accounts, so a reader
 who is later deactivated drops out of each and `seen_count` never exceeds
-`audience_size`. Students never receive these fields and no payload ever lists
+`audience_size`. Students receive these fields as `null`, never populated
+counts, and no payload ever lists
 _who_ has seen or reacted — only counts and the caller's own reactions.
 
 ### Response shape (`AnnouncementOut`)

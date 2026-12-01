@@ -90,5 +90,7 @@ ENV TILE_SERVER_URL=http://backend:8000
 # ``os.environ.get("APP_VERSION", "dev")`` fallback so ad-hoc runs
 # surface a consistent "not in a managed deploy" signal across all
 # three components.
+ARG BUILD_COMMIT_SHA
 ENV APP_VERSION=dev \
+    BUILD_COMMIT_SHA=${BUILD_COMMIT_SHA} \
     OTEL_BROWSER_TRACE_ENDPOINT_B64=

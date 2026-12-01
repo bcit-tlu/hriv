@@ -854,6 +854,13 @@ assert_contains "$backend_frontend_version_manifest" 'name: frontend-version' \
 assert_contains "$backend_frontend_version_manifest" 'name: FRONTEND_VERSION_FILE' \
   "backend deployment should expose FRONTEND_VERSION_FILE when the frontend version ConfigMap is enabled"
 
+backend_frontend_version_url_manifest="$(helm template test charts/backend \
+  --set env.FRONTEND_VERSION_URL=http://hriv-frontend:8080/version)"
+assert_contains "$backend_frontend_version_url_manifest" 'name: FRONTEND_VERSION_URL' \
+  "backend deployment should expose FRONTEND_VERSION_URL when configured"
+assert_contains "$backend_frontend_version_url_manifest" 'value: "http://hriv-frontend:8080/version"' \
+  "backend deployment should point build-info metrics to the configured frontend URL"
+
 if backend_colliding_version_mounts_output="$(helm template test charts/backend \
   --set backupVersionConfigMap.enabled=true \
   --set frontendVersionConfigMap.enabled=true \

@@ -13,5 +13,8 @@ RUN npm install -g npm@12.1.0 \
 COPY playwright.config.ts ./
 COPY tests ./tests
 
+ARG BUILD_COMMIT_SHA
+ENV BUILD_COMMIT_SHA=${BUILD_COMMIT_SHA}
+
 ENTRYPOINT ["npx", "playwright", "test"]
 CMD ["--reporter=list"]

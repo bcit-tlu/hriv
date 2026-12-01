@@ -100,6 +100,25 @@ High-cardinality values belong in traces or structured logs. If a proposed
 metric dimension is not on the allowlist, treat it as disallowed until this
 document is intentionally updated.
 
+## Component build identity (#2035)
+
+`/api/metrics` publishes `hriv_build_info{component,version,commit_sha}=1`
+for backend, worker, backup, frontend and synthetic. `version` and `commit_sha`
+are allowed only on this build-identity gauge, not as general metric dimensions.
+For frontend, optional `FRONTEND_VERSION_URL` reads the running frontend's
+`/version` JSON (`frontend`) and `X-HRIV-Commit-SHA` response header. The header
+must be 40 lowercase hexadecimal characters; the metric uses its first seven.
+The fetch has a one-second timeout and ignores environment proxy settings.
+Unset/unreachable URLs or invalid metadata fall back to the existing component
+version/commit resolvers, whose missing identity is `unknown`.
+
+Synthetic results may send the same header on `POST /api/telemetry/synthetic-result`.
+It is an optional request header, not an authentication credential; malformed
+values fail validation (422). A supplied header overrides the submitted payload's
+`commit_sha`; the latest accepted result supplies the metric's seven-character
+commit, with the configured synthetic commit/tag fallback for older results.
+See [synthetic monitoring](synthetic-monitoring.md).
+
 ## Canonical Event Names
 
 Event names use dot-separated verbs and remain stable once published.

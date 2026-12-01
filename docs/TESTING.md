@@ -1,6 +1,34 @@
 # HRIV Test Plan
 
+## Component build identity (#2035)
+
+With versioned frontend/synthetic images, check frontend `/version` returns
+`X-HRIV-Commit-SHA` matching its full lowercase 40-character image build SHA.
+With backend `FRONTEND_VERSION_URL` configured, scrape the backend's
+`/api/metrics` directly (backend service or port-forward; the frontend host
+returns 404 for that path) and check the frontend `hriv_build_info` version and seven-character commit. Test an
+unreachable URL and confirm fallback identities still render. After an accepted
+synthetic run, check its commit label against the runner image's SHA, not the
+frontend SHA. Headerless legacy results remain accepted; an invalid supplied
+synthetic commit header returns 422. Do not infer these headers from a local
+`dev` version alone: image build metadata must actually be configured.
+
 ## Markers and Boards dark launch
+
+For All Boards discovery (#1997), open **All Boards** as a signed-in user.
+Verify category-style cards with full-width covers and Marker counts, then use
+**Cards view** / **Table view** in **All Boards view**. Toggle Scope, Favourites
+and Show chips directly; use Title, Hidden and Owner popovers. Confirm these
+filters do not inherit the overview filters. The seed data has no Boards, so
+first create enough that two Table pages still match after filtering. In Table,
+sort Scope, page forward, then change a filter that keeps two pages of matches
+and verify page one (not a clamp to the last page). Hide Name through **Choose
+columns**. Close/reopen with a filter active: filters clear and Cards returns;
+columns and page size retain user preferences. Distinguish loading, a
+read-error alert, **No Boards available.** and filtered **No matching Boards.**
+rather than accepting any blank dialog as success. Last, switch back to
+**Table view** (reopening restored Cards, which has no rows) and open a focused
+row with Enter/Space; this opens the Board and closes All Boards.
 
 `MARKERS_ENABLED` defaults to false (Helm `markers.enabled`); local
 Compose defaults it to true. `GET /api/features` must report `markers`
@@ -131,7 +159,24 @@ regardless of source address (see `docs/deployment-proxy-chain.md`).
 7. Logout, login as a student in that group. **Assert:** The bell shows a badge; the peek lists the post; clicking it opens the page focused on the card; the badge clears but the card stays listed (quieter). Add a 👍 reaction. **Assert:** the pill count increments.
 8. Login as `admin@example.ca`. **Assert:** The composer offers `Everyone` / `Admins, Instructors, and Staff` / `Admins` / `Instructors` / `Staff` (picking one clears targets), hides the reserved `Administration` / `Synthetic Monitoring` programs, offers all six kinds, and `Show as banner` / `Pin to top` carry a hint line. Edit the instructor's post straight from the stream (admins can edit any post) → `Notify readers again` → `Save`. **Assert:** The student sees it unseen again.
 9. **Assert:** The post shows `Seen by N of M`; Duplicate prefills with "(copy)" and no schedule; Delete asks for confirmation. Post one to `Everyone`. **Assert:** it also shows `Seen by N of M`, with M the number of active users across all roles (#1935).
+   - Have another active account read the Everyone post, then deactivate that
+     reader and refresh as admin. **Assert:** both N and M drop by one.
+   - Retarget a read post to exclude a former recipient without selecting
+     **Notify readers again**; refresh. **Assert:** the former recipient no
+     longer contributes to N. Use a post authored by an admin for the next check:
+     target **Instructors**, have its admin author open it from the bell (the
+     page never marks the author's own post seen), then refresh.
+     **Assert:** the off-role author contributes once to both N and M; N ≤ M
+     throughout these checks. Restore the test account when finished.
 10. **Assert:** Documentation and About are in the profile popover; the bell menu has no `What's New`.
+    - As a student, open **About**. **Assert:** **Frontend**, **Backend** and
+      **Backup** each show a value: in default local Compose, Frontend shows
+      `dev`, and Backend and Backup also default to `dev` when version metadata
+      is not configured. In environments configured with component versions,
+      assert the values match those deployed versions. Repeat as staff and as
+      an instructor. **Assert:** none of these roles sees version strings in
+      the footer; sign in as admin and verify the same three values appear in
+      both About and the footer (including local `dev` values).
 
 ---
 
@@ -640,6 +685,7 @@ Use a non-Private level for the program-transfer steps below.
 14. **Hide/show (#1559, #1566):** as the instructor, open a **public** collection (Private can never be hidden) and click **Hide collection** in the top-right header (or the **Hide Collection** button beside the edit dialog's title, then save). **Assert:** the detail controls desaturate and the grey **Hidden** access cue renders in the header (#1979 — detail surfaces carry the cue), the card desaturates with an eye-off marker (tiles keep that treatment instead of a separate cue), and the row in the Collections Table view shows the same marker. In an incognito student window, the collection's URL now answers 404 and it is gone from lists and Browse — unless the student owns it (a student owner still opens it). Click **Show collection**, cancel its audience confirmation and verify nothing changes, then reopen it and confirm to restore. Repeat from a Restricted audience: Hidden must retain its scope picks (they stay editable — the audience is kept, not frozen, #2028), and Show must name the restored audience. **Assert:** a student owner never sees the Hide/Show link (hide is curatorial), and `PATCH /api/collections/{id}` with only `{"hidden": true, "version": n}` answers 403 for students/staff but 200 for any admin/instructor.
 15. **Tablet check:** repeat steps 3–4 at a tablet viewport (~768px) for both a synchronized and a sequence collection; **Assert:** panes/thumbnails stay usable, the **Open image** action and viewer controls remain reachable, and no horizontal overflow appears.
 16. **Sequence viewer nav (#1561, #1564):** open a multi-image sequence collection. **Assert:** the thumbnail filmstrip sits **above** the viewer and the viewer region already has focus — pressing → steps to the next image and ← back, without clicking first — and the arrows keep stepping even after a dialog closes or a header action moves focus elsewhere (#1567). **Assert:** no Previous/Next buttons sit in a toolbar row; moving the pointer over the viewer fades in chevron buttons on the left and right edges (dimmed at the first/last image), and they fade out again after a couple of seconds idle or when the pointer leaves — while **Previous**/**Next**, the thumbnails, and the ←/→ arrow keys all still navigate. Click the viewer's full-screen button — **Assert:** moving the pointer fades the same chevrons in on the left and right edges, clicking **Next** steps the image while staying in full screen, and with the side panel open the right chevron stays clear of it (#1841). **Assert:** the caption row under the viewport holds the member name left and the `n of N` position plus **Open image** right, and the current thumbnail's highlight ring frames it on all four sides.
+    **Additional Sequence navigation checks (#1995):** with side panels and dialogs closed, press ←/→ in full screen and verify stepping preserves full screen. At the first available member, **Previous image** is disabled and ← does nothing; at the last, **Next image** is disabled and → does nothing — no wrap. Exit full screen and use enough members for the thumbnail strip to overflow: **Scroll thumbnails left/right** buttons appear only toward off-screen thumbnails and clicking them scrolls the strip. At each strip edge the outward button disappears; when all thumbnails fit, neither button appears.
 17. **Conditional GET / ETag (#1619):** `GET /api/collections` returns `ETag` (`W/"collections-{revision}-{hash}"`), `Cache-Control: private, no-cache`, and `X-Browse-Revision` headers. Re-issue the identical request with `curl -H 'If-None-Match: <etag>'` — **Assert:** `304` with the same ETag and no body. Change any list parameter (`?page=2`, `?mine=true`, a different `q`) — **Assert:** a fresh `200` with a different ETag. Create/rename/move an unfiled collection or edit a member image — **Assert:** the previously stored ETag now yields `200`, not `304`.
 18. **Graph View dialog (#1630):** open a sequence collection that shares images with another collection and click **Graph View** in the header — **Assert:** it sits between **Hide collection** and **Manage Images**, appears for a student viewer (no edit rights needed), and opens a dialog titled "‹name› — graph" with a single-item breadcrumb. **Assert:** 1st order draws the collection as the central hub with member-image spokes; switch the overlay toggle to **2nd** — **Assert:** related collections join with image→collection edges and shared images render accent-filled; **3rd** adds the members' category nodes. Click a related collection node — **Assert:** the title and breadcrumb move to it (`A › B`), the URL/detail do **not** change, and an **Open collection** action appears in the title row. Click the first breadcrumb crumb — **Assert:** the perspective pops back to the original collection. Click an image node — **Assert:** the dialog closes and the image opens in the normal viewer; navigate to a related collection and click **Open collection** — **Assert:** the dialog closes and the detail view jumps to that collection. Close and reopen — **Assert:** the stack resets to the page's collection and the order toggle defaults to 1st.
 19. **Student-curated marker:** open the **Collections** tab where a student-created collection exists (e.g. one from step 11). **Assert:** its Cards tile rides the scope cluster with the marble-disc badge — right of the access cue when one renders (a public tile has none — the badge leads the metadata row), or left of the top-most program/group chip on a restricted tile — its Table **Scope** cell shows the same badge right of the cue icon, and in **Graph** view the node draws as the badge artwork — paper disc, `#5B7A8A` marbling, slate rim — with a matching "Student collection" row in the legend. Open the collection — **Assert:** the same badge sits right of the access cue on the detail header (or in the cue's slot between the type chip and the owner line when a restricted collection's scope chips suppress the cue). Also **Assert:** the smaller tile in the **My Collections** drawer shows no badge. In the **Filter by** bar pick **Scope → Student-curated** — **Assert:** only badged rows remain and a `Scope: Student-curated` chip shows; switch to **Instructor/admin-curated** — **Assert:** only badge-free rows remain (both selections together match everything).
@@ -1165,7 +1211,17 @@ The synthetic fixture is not expected to produce the epic's ~72 / 4 / 1 counts.
    then the report opens with a preview, clipped coloured outlines, unnamed
    **Group n** legend and total. Total equals the sum of group counts;
    zero detections are a valid empty result, not a failed job.
-2. Close the report. **Assert:** viewer outlines remain clipped to the box;
+2. In adjust mode remove an outline and redraw on its old spot
+   (#1996). **Assert:** removal hides it immediately and the redraw is a new
+   outline, not an undo. **Reset** restores the original result and drops additions.
+   With multiple groups, choose a chip under **Show and add to**, add an outline
+   and verify its group count increases; other groups dim and block interaction.
+   Remove that group's last outline and verify its chip stays at zero. Choose
+   **All groups** to restore nearest-size assignment. Choose a group chip again,
+   then close and reopen the report with that chip still selected: **All groups**
+   is selected again while adjustments remain. A single-group result omits
+   these chips. Close the report. **Assert:** viewer outlines remain clipped to
+   the box;
    **View results (N)** reopens that selection's report. Draw another box
    and choose **Nuclei**. **Assert:** the same lifecycle works; groups are
    appearance clusters, not named cell classifications. On real lab images,
