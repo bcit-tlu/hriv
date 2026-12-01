@@ -1118,13 +1118,16 @@ visible list also polls every 30 seconds; detail views do not.
 
 **Create / edit (`CollectionEditDialog`).** Name (required), description,
 type (radio on create; read-only chip on edit — the API rejects type changes
-with 422), and the unified **Visible to** ladder — `AccessLevelField`
-(epic #1975 §10, #1982): one radio group offering **Private** (only
-you / only owners), **Hidden** (admins, staff, and instructors only, not students), **Restricted**
-(specific programs and groups) and **Public** (everyone). The level maps to
-stored fields on save: Hidden sets `hidden` over a non-private audience —
-a Private one flips to Public, since the flag never pairs with private —
-and every other level clears `hidden`. `restricted` is only offered to
+with 422), and access split across two controls (#2028): the **Visible to**
+audience radio — `AccessLevelField` (epic #1975 §10, #1982) offering
+**Private** (only you / only owners), **Restricted** (specific programs and
+groups) and **Public** (everyone) — and a **Hide/Show Collection** text
+button beside the dialog title (`HideShowButton`, the Edit Image
+convention). The radio writes `visibility`; the button writes `hidden`.
+Audience and picks stay editable while hidden — the flag only suppresses
+from students. `private × hidden` is unreachable by mutual exclusion (the
+**Private** radio greys while hidden; the Hide button greys while **Private**
+is selected) — no auto-flip, no captions. `restricted` is only offered to
 admins and instructors; students/staff see Private / Public. A curator is
 offered Private on a collection only while `access_levels` is on
 (`useFeatures` — fetched once at App mount and threaded into the
@@ -1149,25 +1152,25 @@ re-seeds the form from the authoritative `CollectionOut` in `detail`.
 On an existing collection the dialog also honours
 `permissions.can_change_scope` (#1531): when it is false (e.g. a student or
 staff co-owner, or any editor on a program-owned collection they don't direct)
-the audience options disable — only **Hidden** stays clickable when the
-caller also has `can_hide`, the curatorial carve-out (#1981: a hidden-only
-PATCH needs hide authority, not scope authority) — while name and
-description stay editable; the backend field-level split enforces
+the audience options disable — only the header Hide button stays clickable
+when the caller also has `can_hide`, the curatorial carve-out (#1981: a
+hidden-only PATCH needs hide authority, not scope authority) — while name
+and description stay editable; the backend field-level split enforces
 the same boundary regardless.
 
 On edits the dialog is the wider variant (same width as the Edit Image and
 Manage Categories dialogs) so the **Category** picker fits (#1566 —
 `CategoryPickerSelect`, admins/instructors only — filing stays
 curatorial): a changed filing turns into a move call after the PATCH. The
-former title-row **Hide Collection** / **Show Collection** link is gone
-(#1982) — the **Visible to** ladder is the dialog's one place to set access,
-and hide authority appears as the offered **Hidden** level (`can_hide` on
-edit; the curator roles on create). The same rules shape both controls:
-the **Hidden** option disables with the "Already hidden by its category."
-caption when the filing category is hidden (the Edit Image contract), and
-a **Private** collection is never in Browse (epic #1975 §5), so the
+title-row **Hide Collection** / **Show Collection** link is back (#2028) —
+`hidden` rides the header `HideShowButton` while the **Visible to** radio
+carries only audiences, and hide authority shows as the enabled button
+(`can_hide` on edit; the curator roles on create). The same rules shape
+both controls: the button reports the inherited state disabled as "Hidden
+by Category" when the filing category is hidden (the Edit Image contract),
+and a **Private** collection is never in Browse (epic #1975 §5), so the
 **Private** option disables on a filed edit with the "remove it from the
-category" caption while the picker itself locks whenever the level is
+category" caption while the picker itself locks whenever the audience is
 Private — on create the pick is cleared on the way in.
 
 **Delete.** Lives inside `CollectionEditDialog` only (#1554 — the

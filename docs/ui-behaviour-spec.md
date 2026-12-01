@@ -469,19 +469,23 @@ returned by the API (UX only — the backend re-checks).
   pick a type and a **Visible to** level and press **Create**, **Then**
   `POST /api/collections` is sent with `image_ids: []` and the new card
   appears in the list.
-- **Given** the create/edit dialog, **Then** access is one **Visible to**
-  radio group — `AccessLevelField` (#1982, epic #1975 §10): **Private**
-  (only you / only owners), **Hidden** (admins, staff, and instructors only, not students),
-  **Restricted** (specific programs and groups) and **Public** (everyone).
-  Hidden maps to `hidden=true` over a non-private audience on save; any
-  other level clears `hidden`. The unified group replaces both the old
-  visibility radio and the dialog title row's Hide/Show link.
+- **Given** the create/edit dialog, **Then** access is a **Visible to**
+  audience radio — `AccessLevelField` (#1982, split in #2028): **Private**
+  (only you / only owners), **Restricted** (specific programs and groups)
+  and **Public** (everyone) — plus a **Hide/Show {Item}** text button beside
+  the dialog title (`HideShowButton`, the Edit Image convention: eye +
+  primary ↔ greyscale eye-off). The button toggles `hidden`; the radio
+  writes `visibility`. Audience and picks stay editable while hidden — the
+  flag only suppresses from students. `private × hidden` is unreachable by
+  mutual exclusion: the **Private** radio greys while hidden, the Hide
+  button greys while **Private** is selected — no auto-flip, no captions.
 - **Given** a student or staff user in the dialog, **Then** the **Restricted**
-  and **Hidden** options are not offered; **Given** an admin or instructor,
-  **When** they choose **Restricted**, **Then** program and group chip pickers
-  appear and **Create**/**Save** stays disabled until at least one is selected.
-  A curator is offered **Private** only while `access_levels` is on —
-  otherwise the create default is Hidden (staff-only).
+  option and the Hide button are not offered; **Given** an admin or
+  instructor, **When** they choose **Restricted**, **Then** program and
+  group chip pickers appear and **Create**/**Save** stays disabled until at
+  least one is selected. A curator is offered **Private** only while
+  `access_levels` is on — otherwise the create default is hidden
+  (staff-only).
 - **Given** an instructor in the restricted pickers, **Then** only programs
   they belong to and groups they manage are selectable (others are disabled),
   except scope already attached to the collection, which stays removable.
@@ -490,16 +494,16 @@ returned by the API (UX only — the backend re-checks).
   and the type is shown as a read-only chip; **Save** sends `PATCH` with the
   current `version` in the body.
 - **Given** the caller lacks `can_change_scope`, **Then** the audience
-  options disable — **Hidden** stays clickable when the caller also has
-  `can_hide` (the hidden-only curatorial carve-out) — with a caption naming
-  the roles that can change it.
+  options disable — the header Hide button stays clickable when the caller
+  also has `can_hide` (the hidden-only curatorial carve-out) — with a
+  caption naming the roles that can change the audience.
 - **Given** a filed collection's edit dialog, **Then** the **Private**
   option disables (a Private item never enters Browse) with the caption
   pointing at the **Category** picker, and picking **Private** on an
   unfiled one locks the picker itself.
-- **Given** a collection filed under a hidden category, **Then** the
-  **Hidden** option disables with the "Already hidden by its category."
-  caption — the image edit dialog's locked-state contract.
+- **Given** a collection filed under a hidden category, **Then** the header
+  button reports the inherited state disabled as "Hidden by Category" — the
+  image edit dialog's locked-state contract.
 - **Given** the edit `PATCH` returns **409**, **Then** the dialog shows the
   "modified by another user" message with a **Reload** action that re-seeds
   the form from the current record in the error `detail`.
@@ -1145,17 +1149,18 @@ committed on Save) in the edit modals.
   Images" last); clicking it opens
   `CollectionEditDialog` in create mode with the current Browse category
   pre-filed (`defaultCategoryId`).
-- **Add/EditCategoryDialog** (#1982) carry the same `AccessLevelField`
-  "Visible to" ladder as the collection dialogs — minus **Private**, which
-  categories never offer: **Hidden — admins, staff, and instructors only, not students** maps to
-  `status='hidden'`, **Restricted — specific programs and groups** to the
-  program/group picks, **Public — everyone** to neither. The ladder is
-  curator-only (admin/instructor); Hidden rides `status` while the picks
-  grey underneath, so a hidden restricted category keeps its audience and a
-  show restores it unchanged. The dialogs commit locally — the `status`
-  change and picks save only when Save is pressed (`onSave`'s fourth arg);
-  an ancestor-hidden category disables the **Hidden** option with the
-  "Already hidden by its parent category." caption.
+- **Add/EditCategoryDialog** (#1982, split in #2028) carry the same
+  `AccessLevelField` "Visible to" audience radio as the collection dialogs —
+  minus **Private**, which categories never offer: **Restricted — specific
+  programs and groups** to the program/group picks, **Public — everyone** to
+  neither. The header's **Hide/Show Category** button (the same
+  `HideShowButton` pattern as the breadcrumb bar's 3-state control above)
+  maps to `status='hidden'`; the radio is curator-only (admin/instructor).
+  Picks stay editable while hidden, so a hidden restricted category keeps
+  its audience and a show restores it unchanged. The dialogs commit locally —
+  the `status` change and picks save only when Save is pressed (`onSave`'s
+  fourth arg); an ancestor-hidden category reports the inherited state as a
+  disabled "Hidden by parent" button.
 
 #### Image visibility — 3-state button (EditImageModal, Image Viewer header)
 
@@ -1693,9 +1698,10 @@ selection MouseTracker ignores their presses.
   Choose a Board row when empty). The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
-  set (name, description, and the `AccessLevelField` "Visible to" ladder —
-  Private/Hidden/Restricted/Public — with the restricted Program/Group
-  chips, #1982); a top-left
+  set (name, description, and the `AccessLevelField` "Visible to" audience radio —
+  Private/Restricted/Public — with the restricted Program/Group
+  chips, #1982) plus a Hide/Show Board button beside the pane title
+  (#2028); a top-left
   back arrow or Escape returns with the draft preserved. Creation selects the new
   Board; empty names and incomplete restricted scopes disable creation.
 - The title-only drawer leaves the bottom toolbar visible. Drawer and panel lists
