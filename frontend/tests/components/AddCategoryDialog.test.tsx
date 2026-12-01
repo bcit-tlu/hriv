@@ -371,27 +371,31 @@ describe('AddCategoryDialog', () => {
     expect(screen.getByText(/restricted by both program and group/i)).toBeInTheDocument()
   })
 
-  // --- Hidden level (#1982) ---
+  // --- Hidden state on the header button (#1982/#2028) ---
 
-  it('submits status "hidden" when the Hidden level is chosen', async () => {
+  it('submits status "hidden" when the header Hide button is clicked', async () => {
     const user = userEvent.setup()
     const { onAdd } = renderDialog()
 
     await user.type(getCategoryInput(), 'Staff Only')
-    await user.click(screen.getByRole('radio', { name: /hidden/i }))
+    await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
     await user.click(getCreateButton())
 
     expect(onAdd).toHaveBeenCalledWith('Staff Only', [], [], 'hidden')
   })
 
-  it('keeps the restricted picks greyed under Hidden and submits them', async () => {
+  it('keeps the restricted picks editable under Hidden and submits them', async () => {
     const user = userEvent.setup()
     const programs = [{ id: 1, name: 'Nursing', oidc_group: null, created_at: '', updated_at: '' }]
     const { onAdd } = renderDialog({ programs, inheritedProgramIds: [1] })
 
     expect(screen.getByRole('radio', { name: /restricted/i })).toBeChecked()
     await user.type(getCategoryInput(), 'Hidden Child')
-    await user.click(screen.getByRole('radio', { name: /hidden/i }))
+    await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
+    // Hidden only suppresses from students — the stored scope stays editable.
+    expect(screen.getByText('Nursing').closest('[data-testid="program-chip"]')).not.toHaveClass(
+      'Mui-disabled',
+    )
     await user.click(getCreateButton())
 
     expect(onAdd).toHaveBeenCalledWith('Hidden Child', [1], [], 'hidden')
