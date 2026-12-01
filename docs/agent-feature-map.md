@@ -212,8 +212,10 @@ and `FilterOptionPanel.tsx` in `BoardsPage.tsx`: Title, Scope, Hidden, Owner
 and Favourite. `AllBoardsDialog.tsx` (#1997) owns independent discovery filters,
 Cards/Table, sorting, paging and per-user column preferences. Its Scope,
 Favourites and Show facets use direct toggle chips, not popovers; Title,
-Hidden and Owner use popovers. `BoardCard.tsx` shares the 300px category-style
-card between the overview and discovery, with `BoardCover.tsx` banner covers.
+Hidden and Owner use popovers. `BoardCard.tsx` shares the compact horizontal
+Board tile (260px in the overview row, 300px in discovery Cards) with a
+flush-left square `BoardCover.tsx` and a 2px Marker-accent border that turns
+brand red when `selected` on the open Board (#2039).
 Modal popover callers use
 `disablePortal` to keep options in the focus trap. `AccessLevelField.tsx`
 adds an aria-hidden Private lock; `SynchronizedCollectionViewer.tsx` stacks

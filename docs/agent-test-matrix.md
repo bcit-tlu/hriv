@@ -262,7 +262,10 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   Cover direct Scope/Favourites/Show toggle chips (not #2025's discovery
   popovers), independent Hidden filtering, clear/reset, loading/error/empty
   states, Cards/Table, Scope sorting, filter-driven page reset and row keyboard
-  opening with Name hidden. Check category-style covers and student cue gating.
+  opening with Name hidden. Check compact horizontal Board tiles (flush-left
+  square cover, 2px Marker-accent border turning brand red on the open Board,
+  accent-blue **New Board** button), the Board dialog's **Open Boards & Markers**
+  link (`?page=boards` without `&board=`), and student cue gating (#2039).
   Browser stories: `npm run test:storybook -- --run src/components/AllBoardsDialog.stories.tsx src/components/BoardCard.stories.tsx src/components/BoardsPage.stories.tsx`.
   Include `ReorderInsideOpenBoard`: hidden save drop areas must not intercept
   member reorder inside an open Board.

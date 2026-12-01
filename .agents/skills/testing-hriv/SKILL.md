@@ -241,7 +241,11 @@ roles `menuitemcheckbox` / `menuitemradio`, Escape returning focus to the
 trigger, and Tab reachability inside the dialog. Open the Board and reopen a
 Marker's coordinates.
 In the dialog named **All Boards**, switch the **All Boards view** group with
-**Cards view** / **Table view**. Cards use `[data-testid="board-card"]` and
+**Cards view** / **Table view**. Cards use `[data-testid="board-card"]` (compact
+horizontal tiles with flush-left square covers and 2px Marker-accent borders;
+the open Board's tile in the My Boards row turns red, **New Board** uses the
+accent-blue outline, and the Board dialog's **Open Boards & Markers** button
+opens `?page=boards` without `&board=`, #2039) and
 buttons named `Open Board: {name}`; Table is named **All Boards**. Seed data
 has no Boards: create enough for two filtered Table pages. Sort Scope and hide
 Name via **Choose columns**. Change a filter after paging, keeping two pages of
