@@ -208,7 +208,11 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   `?item=` in `useShareableImageState.ts`, `reorderImages` /
   `renewCollectionImage` in `useCollectionsData.ts`, detail mount in
   `CollectionsPage.tsx`; #1566 member manager: `CollectionManageDialog.tsx`):
-  `npm test -- SequenceCollectionViewer CollectionManageDialog useCollectionsData useShareableImageState CollectionsPage App.test`
+  `npm test -- SequenceCollectionViewer ImageViewer CollectionManageDialog useCollectionsData useShareableImageState CollectionsPage App.test`
+  Check full-screen chevron and ←/→ stepping preserves full screen; Previous
+  disables at the first available member and Next at the last, with no wrap.
+  Check thumbnail-strip scroll buttons appear only toward off-screen thumbnails,
+  scroll the strip on click and disappear when all thumbnails fit (#1995).
 - Synchronized collection viewer (#1417: `SynchronizedCollectionViewer.tsx`,
   `onViewerReady` in `ImageViewer.tsx`, `viewportStateFromSaved` in
   `imageViewerUtils.ts`, `saveViewport` in `useCollectionsData.ts`, detail

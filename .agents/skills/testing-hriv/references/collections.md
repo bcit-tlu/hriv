@@ -35,6 +35,12 @@ Collection destination list must not inherit elevated rows from this toggle.
 3. **View:** click a card. `synchronized` shows linked panes (link toggles +
    reset); `sequence` shows a filmstrip with Previous/Next, ←/→ keys, and a
    `?item={image_id}` deep-linkable position.
+   Enter the sequence viewer's full-screen mode and move the pointer to reveal
+   the chevrons. Click Next/Previous and press ←/→: each steps the sequence
+   while staying in full screen. At the first available member Previous is
+   disabled; at the last Next is disabled. Arrow keys at either boundary do
+   nothing — navigation never wraps. Close any side panel/dialog before the
+   keyboard check so it does not own the arrow keys.
 4. **Browse:** filed collection tiles render beside category/image tiles
    (fixed 300px width) inside their category scope; the root tile grid
    contains categories and images only. The optional, read-only My collections
@@ -207,6 +213,9 @@ Collection destination list must not inherit elevated rows from this toggle.
   `Add to collection` (editable collection tiles).
 - Sequence viewer: `[data-testid="sequence-collection-viewer"]`;
   synchronized viewer: `[data-testid="synchronized-collection-viewer"]`.
+  Sequence navigation buttons are named **Previous image** and **Next image**;
+  overflowing thumbnail strips expose **Scroll thumbnails left** and
+  **Scroll thumbnails right** buttons only toward off-screen thumbnails.
 
 ### Orphan round-trip without the API
 
