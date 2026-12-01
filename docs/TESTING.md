@@ -539,7 +539,7 @@ staff-only Instructor note never reaches students — in the UI or the API.
 6. As the student, request the image over the API:
 
    ```bash
-   IMAGE_ID=1  # the id from the image URL
+   IMAGE_ID=123  # replace with your test image's id (from its URL)
    curl -s -H "Authorization: Bearer $STUDENT_TOKEN" \
      "http://localhost:8000/api/images/$IMAGE_ID" | python3 -m json.tool
    ```
