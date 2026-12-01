@@ -184,6 +184,54 @@ async def test_upload_source_image_success(tmp_path) -> None:
     assert (src.description, src.instructor_note) == ("A note", "Staff note")
 
 
+async def test_upload_source_image_legacy_note_alias(tmp_path) -> None:
+    """Pre-2.0.0 frontends send `note`; it must land on description."""
+    file = AsyncMock()
+    file.filename = "test.png"
+    file.content_type = "image/png"
+    file.read = AsyncMock(side_effect=[b"fake-png-data", b""])
+
+    db = AsyncMock()
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+
+    with patch("app.routers.upload.settings") as mock_settings:
+        mock_settings.source_images_dir = str(tmp_path)
+        await upload_source_image(
+            file=file,
+            background_tasks=MagicMock(),
+            user=MagicMock(),
+            note="legacy note",
+            db=db,
+        )
+
+    src = db.add.call_args.args[0]
+    assert src.description == "legacy note"
+
+
+async def test_upload_source_image_rejects_note_and_description(tmp_path) -> None:
+    file = AsyncMock()
+    file.filename = "test.png"
+    file.content_type = "image/png"
+    db = AsyncMock()
+
+    with patch("app.routers.upload.settings") as mock_settings:
+        mock_settings.source_images_dir = str(tmp_path)
+        with pytest.raises(HTTPException) as exc:
+            await upload_source_image(
+                file=file,
+                background_tasks=MagicMock(),
+                user=MagicMock(),
+                note="a",
+                description="b",
+                db=db,
+            )
+
+    assert exc.value.status_code == 400
+    file.read.assert_not_called()  # rejected before touching disk
+
+
 async def test_upload_source_image_normalizes_empty_notes(tmp_path) -> None:
     file = AsyncMock()
     file.filename = "test.png"

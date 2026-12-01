@@ -152,7 +152,11 @@ describe('BoardDialog', () => {
   it('renders an empty Board without markers', async () => {
     setup(3)
     await screen.findByRole('heading', { name: 'Next studio project Board' })
-    expect(screen.getByText('No Markers yet. Save a view from an image.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'No Markers yet. Markers save specific points of interest on images. Add a marker from an image.',
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByText('(0 markers)')).toBeInTheDocument()
   })
 })

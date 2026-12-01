@@ -81,6 +81,14 @@ docker compose up -d --build frontend   # or backend, worker, etc.
 
 ## Object counting (epic #1661)
 
+For image text changes (#1925), follow TESTING case 9d and the image-text
+entry in `docs/agent-test-matrix.md`: exercise Description and Instructor note
+on upload, single edit, bulk edit, replacement and import. Check blank-to-null,
+500-character rejection and student `instructor_note: null` in API responses
+including collection images. As staff, confirm read-only details access; as a
+curator, confirm the note never enters captions or Description dialogs in any
+viewer. Use `--description` / `--instructor-note` for CLI uploads; `--note` fails.
+
 Backend API, counting worker (#1665: classical cells + InstanSeg nuclei, built from the `counting-worker` Docker target) and the viewer UI
 (Count objects pop-up, progress snackbar, report modal) are all available.
 Start the dedicated worker via the `counting` compose profile:
@@ -120,8 +128,9 @@ UI steps (frontend landed with #1667/#1668):
    position; the report dialog opens on completion with outlines, an
    unnamed **Group n** legend and a total.
 4. The report opens in adjust mode (#1746): click an outline to remove it
-   (click again to restore), click a missed object or drag to add an
-   outline, **Reset** restores, **Done** leaves view-only. Close the
+   (it disappears, #1977 — clicking the same spot adds a new outline), click
+   a missed object or drag to add an outline, **Reset** returns to the
+   original result (dropping drawn outlines too), **Done** leaves view-only. Close the
    report — outlines stay on the viewer. Reopen with **View results (N)**
    on the rectangle's button; **Cancel count** lives in its dropdown.
    Clear-all removes selections, outlines and results.
@@ -133,6 +142,72 @@ Backup-service S3/Azure testing needs credentials; see `testing-backup-service`.
 
 ## Markers and Boards close-out checks
 
+For collection/Board access presentation (#1979), use the shared `AccessCue`
+stories and test-matrix targets: Private lock, Hidden eye-off, no Public cue,
+and no Restricted cue beside scope chips (fallback otherwise). Check student
+owner-only cues separately from backend visibility: an admitted non-owned
+item may still appear without a cue. Verify the Collections table Scope sort
+requests `sort=access_level`. Collection tiles retain the hidden eye-off by
+the name instead of duplicating it in the metadata row.
+
+For the unified Visible to field (#1982), check category/collection/Board
+create and edit with `AccessLevelField` and `ShowItemConfirmDialog` stories
+and the test-matrix targets. Categories have no Private; curators' collection
+Private option depends on the flag and filing. Hidden retains Restricted
+picks, disables those chips, and showing restores the audience. Check missing
+Restricted scope blocks save; filed Private and category-hidden options show
+their disabled reasons. Collection/Board header show actions require audience
+confirmation (cancel must not write); hide stays one-click. Filter Hidden and
+Shown independently of Visibility in both collections and Boards, including
+graph dimming for collections. See the collections reference for selectors.
+
+Local Compose enables `ACCESS_LEVELS_ENABLED` by default; to test both states,
+set it to `true` or `false` in the Compose environment and recreate the API
+(`docker compose up -d --force-recreate api`), then reload the SPA.
+`GET /api/features` reports `access_levels`; `useFeatures` maps it to
+`accessLevels`. The backend/Helm default is false. The flag gates curator
+Private collection writes, owners-only Private reads for every role and
+associated Marker rules; Board hide/level validation and list filters remain
+active with the flag off. See
+[Access levels](../../../docs/access-levels.md) for the rollout contract.
+
+For the #1985 UI check, sign in as admin with the flag on and enable
+**Admin view** in Collections and Boards & Markers.
+Confirm others' Private collections, Boards and their Markers appear (clear
+other facets if needed), open an elevated item and check its info banner.
+Check authorized edits while opted in, then close the collection detail or
+Board dialog to reach the filter bar. Turn the toggle off and check the list
+returns to normal; enable it again and reopen the item to recheck access.
+Per-row follow-ups after toggle-off need the #1985 automated targets in the
+test matrix: the UI filter is not reachable while detail is open.
+Check the toggle is absent for other roles and with
+the flag off, destination pickers do not gain elevated rows, and image-viewer
+Marker surfaces stay unelevated. Boards Browser Back restores the toggle;
+logout/account switching clears it. See the test matrix's #1985 entry.
+
+With the flag on, create Private collections/Boards with a user owner and
+co-owner. Check each role (including admin): owners can read; unrelated users
+get 404 on detail, writes and saved-view seeding, and no rows in list/search,
+category embeds or graph. Program membership alone must not grant Private
+access. Repeat as admin with `admin_access=true` on collection/Board/Marker
+reads and writes and image-collection membership requests: others' Private
+items become visible and normal admin write authority applies. Check true
+returns 403 for non-admins with the flag on, 404 for any role with it off;
+false/omitted must not elevate. Verify distinct collection ETags, Board owner
+facets (`owner_user_id`, `owner_program_id`, admin-only `orphaned`), and that
+source-less Hidden/Restricted-only Markers stay out of the elevated drawer.
+With the flag off, non-students retain legacy discovery. Private writes
+that remove the last user owner or transfer to a program return 422
+(`private_no_owners` for the collection Private guard; owner replacement with
+no owning program hits the plain-string orphan guard first; Boards also use
+an explanatory string).
+For Markers, check owner-with-no-visible-Board access,
+non-owner denial when all Boards are invisible, visible-only `board_ids`,
+retention of invisible memberships on assignment PATCH, and student drawers
+omitting `public` sources (still readable through a visible Board's detail;
+All Boards discovery is available to students too). Use the
+flag-on regression suites in the test matrix, not cue rendering as proof.
+
 Set `MARKERS_ENABLED=true` on the API and recreate it when changing the flag;
 reload the SPA so `/api/features` refreshes. Local compose already defaults it to
 true; Helm's `markers.enabled` and the backend default remain false. Do not remove
@@ -140,7 +215,17 @@ the flag or change defaults as part of close-out work.
 
 Create a Board with two saved views on one image. Search by title and
 description, use both new chips, open the Board and reopen a Marker's coordinates.
-As a student, check that private/restricted results stay absent. From Collection
+As a non-owner student, check that private and hidden Boards stay absent and
+restricted Boards appear only when both program and group gates pass. Check
+that student owners retain access to hidden Boards, while image visibility
+still filters their Markers. To make the hidden Board fixture, follow
+[Hidden Boards in TESTING.md](../../../docs/TESTING.md#hidden-boards-1980):
+create a public Board as the student (students cannot create restricted Boards;
+`create_board` returns 403), then as an admin/instructor send
+`PATCH /api/boards/{id}` with `hidden: true` and the current `version`.
+`BoardCreate` and `BoardUpdate` accept `hidden`; supplying it requires
+curatorial hide authority, even for a no-op. A hidden-only PATCH does not
+require edit ownership. From Collection
 Manage's search picker, stage a Board and an individual Marker, then save and check
 independent same-image slots. Run SearchModalSavedViews and existing SearchModal/
 CollectionManageDialog tests; the SavedViews story is a deterministic screenshot target.
