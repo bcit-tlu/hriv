@@ -241,9 +241,7 @@ export const PublicSharedBoards: Story = {
       name: 'All Boards',
     })
     await userEvent.click(
-      within(dialog)
-        .getAllByRole('button', { name: 'Public & Shared' })
-        .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement,
+      within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }),
     )
     await waitFor(() =>
       expect(
@@ -418,9 +416,7 @@ export const ReadOnlyOwnedBoard: Story = {
       name: 'All Boards',
     })
     await userEvent.click(
-      within(dialog)
-        .getAllByRole('button', { name: 'Public & Shared' })
-        .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement,
+      within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }),
     )
     await waitFor(() =>
       expect(
