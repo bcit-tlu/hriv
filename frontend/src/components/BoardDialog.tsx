@@ -49,8 +49,8 @@ export interface BoardDialogProps {
   onClose: () => void
   /** Navigates to the marker's saved view — the parent closes this dialog. */
   onOpenMarker: (item: ApiMarker) => void
-  /** Opens the full management surface on Boards & Markers. */
-  onManage?: (boardId: number) => void
+  /** Opens the Boards & Markers page. */
+  onManage?: () => void
   /** Board or Marker data changed — lets the mounted viewer refresh its rows. */
   onChanged?: () => void
 }
@@ -375,9 +375,9 @@ export default function BoardDialog({
                 {board.hidden ? 'Show Board' : 'Hide Board'}
               </Button>
             )}
-            {onManage && boardId != null && (
-              <Button variant="outlined" size="small" onClick={() => onManage(boardId)}>
-                Open in Boards &amp; Markers
+            {onManage && (
+              <Button variant="outlined" size="small" onClick={onManage}>
+                Open Boards &amp; Markers
               </Button>
             )}
             <IconButton aria-label="Close Board" onClick={onClose}>

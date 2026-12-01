@@ -4264,14 +4264,9 @@ export default function App() {
           setBoardDialogId(null)
           handleOpenBoardMarker(item)
         }}
-        onManage={(boardId) => {
+        onManage={() => {
           setBoardDialogId(null)
-          runCanvasNavigation(() => {
-            graphImageEpoch.current++
-            setBoardLocation({ boardId })
-            setPage('boards')
-            pushNavState('boards', [], null, { board: String(boardId) })
-          })
+          handleTabChange('boards')
         }}
       />
 

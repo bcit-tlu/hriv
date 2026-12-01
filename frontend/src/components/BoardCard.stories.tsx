@@ -67,6 +67,12 @@ export const Restricted: Story = {
   },
 }
 
+export const Selected: Story = {
+  args: {
+    selected: true,
+  },
+}
+
 export const LongName: Story = {
   args: {
     board: {

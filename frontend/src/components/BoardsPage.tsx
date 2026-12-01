@@ -254,8 +254,7 @@ function ActiveSortableFrame({
         outline: isDragSource ? '3px solid' : undefined,
         outlineColor: 'primary.main',
         minWidth: 0,
-        // Category/Collection card width (#1978).
-        ...(type === 'board-card' && { flex: '0 0 auto', width: 300 }),
+        ...(type === 'board-card' && { flex: '0 0 auto', width: 260 }),
       }}
     >
       {!hideHandle && (
@@ -1990,7 +1989,10 @@ export default function BoardsPage({
               alignSelf: 'stretch',
               minWidth: 56,
               px: 1,
-              borderRadius: 1,
+              borderRadius: 2,
+              borderWidth: 2,
+              borderColor: markerAccentColor,
+              color: markerAccentColor,
               boxShadow: (theme) => theme.shadows[2],
             }}
           >
@@ -2024,6 +2026,7 @@ export default function BoardsPage({
                   board={row}
                   currentUser={currentUser}
                   titleHeadingLevel="h2"
+                  selected={row.id === boardId}
                   onOpen={(board) => onSelectBoard(board.id)}
                   coverAction={
                     row.permissions.can_edit ? (

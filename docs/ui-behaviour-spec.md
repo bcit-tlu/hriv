@@ -1548,16 +1548,16 @@ selection MouseTracker ignores their presses.
   of All Boards and the Filter by bar rendered under the title like Manage
   Images. The Boards & Markers navigation/tab label is unchanged.
 - One horizontally scrolling owned-Board row begins with New Board (a compact
-  outlined primary button that stretches to the row height). Board tiles are
-  300px `BoardCard`s in the CategoryTile/CollectionCard style (#1978): a
-  full-width 140px cover (pinned cover, else member thumbnail, else the filled
-  Boards icon on brand red), the outlined Boards icon beside a brand-red h6
-  title clamped to two lines (an h2 under the page h1), the Marker count and
-  the shared access cue (none for Public, #1979). **Given** a Board card, **Then** it has no border and
-  no selected state — opening a Board does not outline its card; clicking plays
-  the category card's ripple, with the same hover/focus highlight. Editable
-  cards keep Set cover image on the cover; the row hugs the marker grid closely
-  below.
+  outlined Marker-accent `+` button that stretches to the row height). Board
+  tiles are 260px `BoardCard`s (#1978): a flush-left square cover/placeholder,
+  a larger single-line h6 name in the Image-tile title colour that truncates
+  with an ellipsis (an h2 under the page h1), and a metadata row showing the
+  Marker count left-aligned with the shared access cue right-aligned (none for
+  Public, #1979). Elevated tiles carry a thick 2px accent-blue border (#4A78A7
+  light / #2196F3 dark, the Marker blue) that turns brand red on the open
+  Board's tile; clicking plays the card's ripple, with the same hover/focus
+  highlight. Editable cards keep Set cover image top-right; the row hugs the
+  marker grid closely below.
   Editable chips reorder by surface drag without grip icons; clicking still opens a Board. Read-only
   owned/program Boards are discoverable through the All Boards dialog's Public & Shared
   filter, not the chip row, for every role.
@@ -1573,8 +1573,8 @@ selection MouseTracker ignores their presses.
   Filters toggle independently, combine and reset on each open; none active
   restores the full list, a filter that excludes everything reports “No matching
   Boards.”, and an empty list reports “No Boards available.”. A Cards/Table toggle
-  sits in the dialog title row (#1978): Cards shows the same `BoardCard`s in a
-  300px grid; Table mirrors My Markers with sortable Name, Markers, Scope (the compact access cue), Owners
+  sits in the dialog title row (#1978): Cards shows the same compact
+  `BoardCard`s as the page row in a 300px grid; Table mirrors My Markers with sortable Name, Markers, Scope (the compact access cue), Owners
   (owner/program names, No owner for orphans), Created and Updated columns, Choose
   columns and paging; a filter change returns to the first page. The list is
   independent of overview filters; choosing a card or a table row (click, Enter or
@@ -1725,7 +1725,7 @@ selection MouseTracker ignores their presses.
   group. Group headings are body2 titles, never collapsible and carry no
   counts; Board headings render as a link that opens the Board dialog in place
   over the viewer — the viewer and its URL stay on the image — with an
-  “Open in Boards & Markers” action reaching the full management surface.
+  “Open Boards & Markers” action opening the page (no Board deep-link).
   Group headings carry inline eye and label icon buttons (aria-pressed, Mixed
   states included) instead of an ellipsis menu; the label icon disables while
   every group marker is hidden. Row menus put Show/Hide marker first, then the

@@ -48,7 +48,7 @@ Saving a Marker does not modify the source image.
 The drawer/panel omits the redundant Markers total heading. Rows are grouped by
 their associated Boards: each Board name is a heading-link that opens the Board
 dialog right over the image — marker tiles inside it jump to their saved views,
-and **Open in Boards & Markers** reaches the full management page. The
+and **Open Boards & Markers** reaches the full management page. The
 **Boards & Markers** button in the top bar lists your Boards too: choose one to
 open the same dialog wherever you are, or **Open Boards & Markers** for the full
 page. Your own
@@ -94,8 +94,9 @@ toggling a filter immediately, and active choices appear as summary chips;
 remove filter chips or use Clear filters to reset. Each saved view shows its
 image's parent category under the title.
 The page heading is **My Boards**, aligned like Collections without extra page padding.
-Boards are cards like the category and collection cards on Home: a cover picture
-across the top, the Board's name in red, its Marker count and an access pill (Private, Hidden or Restricted; Public Boards have none). Your row
+Boards are compact horizontal cards: a square cover at the left, the Board's
+name, its Marker count and an access pill (Private, Hidden or Restricted;
+Public Boards have none). The open Board's tile border turns red. Your row
 includes only owned Boards you can edit, including program-owned Boards when permitted.
 Read-only Boards are discoverable through All Boards → **Public & Shared** instead.
 Drag an editable Board chip by its surface to reorder it; there is no grip icon.
