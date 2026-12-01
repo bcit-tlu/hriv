@@ -774,7 +774,7 @@ vi.mock('../src/components/BoardDialog', () => ({
     container?: HTMLElement | null
     onClose: () => void
     onOpenMarker: (item: ApiMarker) => void
-    onManage?: (id: number) => void
+    onManage?: () => void
     onChanged?: () => void
   }) =>
     boardId != null ? (
@@ -784,7 +784,7 @@ vi.mock('../src/components/BoardDialog', () => ({
         data-container={container ? 'viewer' : 'none'}
       >
         <button onClick={onClose}>Close Board dialog</button>
-        <button onClick={() => onManage?.(boardId)}>Manage Board dialog</button>
+        <button onClick={() => onManage?.()}>Manage Board dialog</button>
         <button onClick={() => onChanged?.()}>Trigger Board change</button>
         <button onClick={() => onOpenMarker({ ...MARKER_FIXTURE, image_id: 101, rotation: 90 })}>
           Open dialog saved view
@@ -3917,9 +3917,9 @@ describe('Boards navigation', () => {
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Manage Board dialog' }))
     await waitFor(() =>
-      expect(screen.getByTestId('boards-page')).toHaveAttribute('data-board', '7'),
+      expect(screen.getByTestId('boards-page')).toHaveAttribute('data-board', 'null'),
     )
-    expect(window.location.search).toBe('?page=boards&board=7')
+    expect(window.location.search).toBe('?page=boards')
     expect(screen.queryByTestId('board-dialog')).not.toBeInTheDocument()
   })
   it('does not navigate after a late image fetch if the user left Boards', async () => {

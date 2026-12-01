@@ -1,25 +1,21 @@
 import { useEffect, useState } from 'react'
 import Box from '@mui/material/Box'
-import SpaceDashboard from '@mui/icons-material/SpaceDashboard'
 import SpaceDashboardOutlined from '@mui/icons-material/SpaceDashboardOutlined'
 import { fetchBoard, fetchMarker, fetchMarkers } from '../api'
 import type { ApiBoardSummary, ApiMarker } from '../types'
 import RenewingThumbnail from './RenewingThumbnail'
 
 /** Board cover: the pinned cover, else the first member thumbnail, else the
- *  Boards icon. `banner` fills a card's full width at the 140px cover height
- *  of CategoryTile/CollectionCard, with their brand-red no-cover fallback (#1978). */
+ *  Boards icon. */
 export default function BoardCover({
   board,
   size = 70,
   radius = 0,
-  banner = false,
   adminAccess = false,
 }: {
   board: ApiBoardSummary
   size?: number
   radius?: number
-  banner?: boolean
   /** Keep the admin view-all opt-in (#1985) on lookups and renewals, or another
    *  owner's Private Board 404s and its cover breaks. */
   adminAccess?: boolean
@@ -58,11 +54,11 @@ export default function BoardCover({
   return (
     <Box
       sx={{
-        width: banner ? '100%' : size,
-        height: banner ? 140 : size,
+        width: size,
+        height: size,
         borderRadius: radius,
         flexShrink: 0,
-        bgcolor: banner ? 'primary.main' : 'action.hover',
+        bgcolor: 'action.hover',
         display: 'grid',
         placeItems: 'center',
         overflow: 'hidden',
@@ -85,8 +81,6 @@ export default function BoardCover({
           alt=""
           sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
         />
-      ) : banner ? (
-        <SpaceDashboard sx={{ fontSize: 64, opacity: 0.85, color: 'common.white' }} />
       ) : (
         <SpaceDashboardOutlined
           sx={{ fontSize: Math.round(size * 0.46), color: 'text.secondary' }}

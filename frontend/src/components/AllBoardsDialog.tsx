@@ -447,7 +447,7 @@ export default function AllBoardsDialog({
               {filtered ? 'No matching Boards.' : 'No Boards available.'}
             </Typography>
           ) : view === 'cards' ? (
-            // Category/Collection-style cards at the Collections grid's 300px (#1978).
+            // The same compact BoardCards as the page row, at 300px (#1978).
             <Box data-testid="all-boards-grid" sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
               {matches.map((row) => (
                 <Box key={row.id} sx={{ width: 300, maxWidth: '100%' }}>
