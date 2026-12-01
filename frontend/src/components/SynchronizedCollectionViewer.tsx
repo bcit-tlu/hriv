@@ -688,7 +688,48 @@ export default function SynchronizedCollectionViewer({
                       onTileSourceRenewed={onImageRenewed}
                       onError={(message) => handleViewerError(image, message)}
                       viewerPanel={false}
-                      viewportControl={<CollectionImageDetailsTrigger />}
+                      viewportControl={
+                        <Box
+                          sx={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            gap: 0.5,
+                          }}
+                        >
+                          <CollectionImageDetailsTrigger />
+                          {/* Link toggle stacks under the image-details
+                              trigger in the viewport's top-right OSD
+                              control column (#1564, #1567). Linked =
+                              synced; unlinking detaches this pane's
+                              pan/zoom/rotate. */}
+                          <Tooltip
+                            title={
+                              pinned
+                                ? 'Unlink view — pan, zoom and rotate independently'
+                                : 'Link view — share pan, zoom and rotation with the other panes'
+                            }
+                          >
+                            <IconButton
+                              size="small"
+                              aria-label={pinned ? `Unlink ${image.name}` : `Link ${image.name}`}
+                              aria-pressed={pinned}
+                              onClick={() => handlePinToggle(memberKey(image))}
+                              data-testid={`pin-toggle-${memberKey(image)}`}
+                              data-hriv-canvas-ui
+                              sx={(theme) => ({
+                                color: 'common.white',
+                                bgcolor: alpha(theme.palette.common.black, pinned ? 0.55 : 0.3),
+                                '&:hover': {
+                                  bgcolor: alpha(theme.palette.common.black, pinned ? 0.7 : 0.5),
+                                },
+                              })}
+                            >
+                              {pinned ? <LinkIcon /> : <LinkOffIcon />}
+                            </IconButton>
+                          </Tooltip>
+                        </Box>
+                      }
                       viewportOverlay={
                         <>
                           <CollectionImageDetailsDrawer />
@@ -712,38 +753,6 @@ export default function SynchronizedCollectionViewer({
                       }
                     />
                   </CollectionImageDetails>
-                  {/* Link toggle sits top-right of the viewport (the
-                      ImageViewer's own toolbar docks bottom-left, so no
-                      overlap). Linked = synced; unlinking detaches this
-                      pane's pan/zoom/rotate (#1564, #1567). */}
-                  <Tooltip
-                    title={
-                      pinned
-                        ? 'Unlink view — pan, zoom and rotate independently'
-                        : 'Link view — share pan, zoom and rotation with the other panes'
-                    }
-                  >
-                    <IconButton
-                      size="small"
-                      aria-label={pinned ? `Unlink ${image.name}` : `Link ${image.name}`}
-                      aria-pressed={pinned}
-                      onClick={() => handlePinToggle(memberKey(image))}
-                      data-testid={`pin-toggle-${memberKey(image)}`}
-                      sx={(theme) => ({
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
-                        zIndex: 30,
-                        color: 'common.white',
-                        bgcolor: alpha(theme.palette.common.black, pinned ? 0.55 : 0.3),
-                        '&:hover': {
-                          bgcolor: alpha(theme.palette.common.black, pinned ? 0.7 : 0.5),
-                        },
-                      })}
-                    >
-                      {pinned ? <LinkIcon /> : <LinkOffIcon />}
-                    </IconButton>
-                  </Tooltip>
                 </Paper>
                 <ImageCaptionRow
                   key={`caption-${memberKey(image)}`}

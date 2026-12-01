@@ -64,7 +64,7 @@ API for the [password-management validation flow](docs/password-management.md).
 | Manage announcement                                      | Yes   | Yes        | No    | No      |
 | Read announcements (bell, Inbox, reactions)              | Yes   | Yes        | Yes   | Yes     |
 | Author announcements (Mine, composer)                    | Yes   | Yes        | No    | No      |
-| View component versions (About)                          | Yes   | Yes        | No    | No      |
+| View component versions (About)                          | Yes   | Yes        | Yes   | Yes     |
 | Post release notes / warning announcements               | Yes   | No         | No    | No      |
 | Post announcements (targeted to own programs/groups)     | Yes   | Yes        | No    | No      |
 | Post `everyone`/`staff`/release/warning announcements    | Yes   | No         | No    | No      |
@@ -101,6 +101,16 @@ capabilities additionally require `COLLECTIONS_STUDENT_ACCESS=true` (default).
 The stable overlay pins student access off: students receive 404 even for
 owned collections and see no collections UI; other roles are unchanged.
 
+Collection and Board summaries expose a read-only `access_level`: `private`
+when visibility is private, otherwise `hidden` when the hidden flag is set,
+otherwise `restricted` or `public`. Private items cannot be hidden, and private
+collections cannot be filed in categories. With `MARKERS_ENABLED=true`, Board
+read capabilities follow the same role rule: admins, instructors and staff see
+all Boards with `ACCESS_LEVELS_ENABLED=false`; with it enabled, Private
+Boards are user-owners-only by default; admins can opt in per request with
+`admin_access=true` (see ¹). Students see owned Boards, or non-hidden public/restricted Boards
+whose audience admits them. See [docs/markers-and-boards.md](docs/markers-and-boards.md).
+
 ‖ Collections support multiple user co-owners plus, or instead of, a program
 owner. Every role may create collections (the creator becomes the first user
 owner). Students may own at most 10 collections of each type and may add at
@@ -111,7 +121,11 @@ staff share one rule —
 they may edit collections they co-own, but may change scope or delete only
 when they are the sole user owner and no program owns the collection (`*`
 on the student delete cell; staff follow the same rule). Staff also see
-every collection like instructors, and create collections like students.
+every non-Private collection like instructors (Private is user-owners-only
+when `ACCESS_LEVELS_ENABLED=true`), and create collections like students.
+While a collection is hidden, callers without curatorial hide authority
+cannot change scope even as sole owners; content edits and deletion retain
+their existing authority rules. See [access-level write rules](docs/access-levels.md).
 Instructor authority is program-bound (the `*` rows):
 an instructor may restrict a collection to programs/groups only when they
 belong to the program or manage the group, and may manage owners only for a
