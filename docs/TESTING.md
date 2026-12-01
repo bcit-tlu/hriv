@@ -1189,8 +1189,9 @@ The synthetic fixture is not expected to produce the epic's ~72 / 4 / 1 counts.
    With multiple groups, choose a chip under **Show and add to**, add an outline
    and verify its group count increases; other groups dim and block interaction.
    Remove that group's last outline and verify its chip stays at zero. Choose
-   **All groups** to restore nearest-size assignment. Close/reopen: the choice
-   resets to All groups while adjustments remain. A single-group result omits
+   **All groups** to restore nearest-size assignment. Choose a group chip again,
+   then close and reopen the report with that chip still selected: **All groups**
+   is selected again while adjustments remain. A single-group result omits
    these chips. Close the report. **Assert:** viewer outlines remain clipped to
    the box;
    **View results (N)** reopens that selection's report. Draw another box
