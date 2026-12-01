@@ -545,6 +545,18 @@ staff-only Instructor note never reaches students — in the UI or the API.
 
    **Assert:** `"instructor_note": null` while `"description"` carries the
    text. The same request with the instructor's token returns the note.
+7. Simulate a frontend older than 2.0.0, which still sends `note`, with the
+   instructor's token:
+
+   ```bash
+   curl -s -X PATCH -H "Authorization: Bearer $INSTRUCTOR_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"note": "legacy note text"}' \
+     http://localhost:8000/api/images/<id> | python3 -m json.tool
+   ```
+
+   **Assert:** the response's `"description"` and `"note"` both carry the
+   text. Sending `note` and `description` together returns 422.
 
 ---
 

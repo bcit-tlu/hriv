@@ -439,6 +439,50 @@ async def test_bulk_import_images_rejects_overlong_notes(field, label) -> None:
     assert exc.value.detail == f"{label} must be 500 characters or fewer"
 
 
+async def test_bulk_import_images_legacy_note_alias(tmp_path) -> None:
+    """Pre-2.0.0 frontends send `note`; it must reach the job's description."""
+    category = SimpleNamespace(id=1)
+    db = AsyncMock()
+    db.execute.return_value = MagicMock(scalar_one=MagicMock(return_value=0), all=MagicMock(return_value=[]))
+    db.get = AsyncMock(return_value=category)
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    async def _refresh(obj) -> None:
+        obj.id = 42
+
+    db.refresh = AsyncMock(side_effect=_refresh)
+    bg = MagicMock()
+
+    with patch("app.routers.bulk_import.settings") as mock_settings, patch(
+        "app.routers.bulk_import._create_bulk_import_job", new=AsyncMock()
+    ) as create_job:
+        mock_settings.source_images_dir = str(tmp_path)
+        await bulk_import_images(
+            files=[_make_upload("a.png", [b"png-bytes", b""])],
+            category_id=1,
+            background_tasks=bg,
+            _user=MagicMock(),
+            db=db,
+            note="Week 4 specimens",
+        )
+
+    assert create_job.await_args.kwargs["description"] == "Week 4 specimens"
+
+
+async def test_bulk_import_images_rejects_note_and_description(tmp_path) -> None:
+    with pytest.raises(HTTPException) as exc:
+        await bulk_import_images(
+            files=[_make_upload("one.png")],
+            background_tasks=MagicMock(),
+            _user=MagicMock(),
+            db=AsyncMock(),
+            note="a",
+            description="b",
+        )
+    assert exc.value.status_code == 400
+
+
 async def test_bulk_import_images_rejects_when_no_valid_images(tmp_path) -> None:
     """Non-image files in the upload are silently skipped, so a payload
     consisting entirely of non-images results in a 400."""
