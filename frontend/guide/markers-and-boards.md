@@ -20,8 +20,9 @@ when available. The **Add Marker** panel's Boards dropdown has checkboxes, alpha
 options and no chips. Selected names show as text (`A, B +1`). A pinned
 **+ Add Board** row sits at the bottom of the fixed-height menu while options
 scroll above it. It slides a New Board pane in from the right with the full Add
-Board fields (name, description, the “Visible to” ladder — Private / Hidden /
-Restricted / Public — and the restricted Program/Group chips); the top-left
+Board fields (name, description, the “Visible to” radio — Private /
+Restricted / Public — the restricted Program/Group chips, and a Hide/Show
+Board button beside the pane title); the top-left
 back arrow or Escape returns with your draft
 intact, and creating selects the new Board. Expand **More options**
 for a description; toggle the outlined/filled star in the title row for Favourite.
