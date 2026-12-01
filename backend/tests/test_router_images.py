@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 from fastapi import FastAPI, HTTPException, UploadFile
+from pydantic import ValidationError
 
 import app.auth as auth
 from app.models import Category
@@ -26,7 +27,7 @@ from app.routers.images import (
     delete_image,
     replace_image,
 )
-from app.schemas import ImageCreate, ImageUpdate, ImageBulkUpdate, ImageBulkDelete
+from app.schemas import ImageCreate, ImageUpdate, ImageBulkUpdate, ImageBulkDelete, ImageOut, SourceImageOut
 from app.worker import EnqueueResult, TaskQueueUnavailableError
 
 
@@ -762,6 +763,20 @@ async def test_create_image_persists_description_and_instructor_note() -> None:
     assert (img.description, img.instructor_note) == ("public", "staff only")
 
 
+async def test_create_image_legacy_note_alias() -> None:
+    db = AsyncMock()
+    db.add = MagicMock()
+    body = ImageCreate(
+        name="new-img",
+        thumb="/thumb.jpg",
+        tile_sources="/tiles/new",
+        note="legacy note",
+    )
+    await create_image(body, _make_user(), db)
+    img = db.add.call_args.args[0]
+    assert img.description == "legacy note"
+
+
 async def test_update_image_success() -> None:
     img = _make_image()
     db = AsyncMock()
@@ -804,6 +819,68 @@ async def test_update_image_instructor_note(payload, expected) -> None:
     await update_image(1, ImageUpdate(**payload), _mock_request(), _make_user(), db)
 
     assert img.instructor_note == expected
+
+
+async def test_update_image_legacy_note_alias() -> None:
+    """Pre-2.0.0 frontends send `note`; it must land on description and be
+    echoed back under both keys."""
+    img = _make_image()
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+
+    result = await update_image(
+        1, ImageUpdate(note="Specimen from week 4"), _mock_request(), _make_user(), db
+    )
+
+    assert img.description == "Specimen from week 4"
+    payload = json.loads(result.body)
+    assert payload["description"] == "Specimen from week 4"
+    assert payload["note"] == "Specimen from week 4"
+
+
+async def test_update_image_legacy_note_clears_description() -> None:
+    img = _make_image()
+    img.description = "existing note"
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+
+    await update_image(1, ImageUpdate(note=""), _mock_request(), _make_user(), db)
+
+    assert img.description is None
+
+
+def test_image_update_rejects_note_and_description() -> None:
+    with pytest.raises(ValidationError):
+        ImageUpdate(note="a", description="b")
+
+
+def test_image_update_rejects_overlong_legacy_note() -> None:
+    with pytest.raises(ValidationError):
+        ImageUpdate(note="x" * 501)
+
+
+def test_image_out_echoes_legacy_note() -> None:
+    img = _make_image()
+    img.description = "public text"
+    out = ImageOut.model_validate(img)
+    assert out.note == "public text"
+    assert json.loads(out.model_dump_json())["note"] == "public text"
+
+
+def test_source_image_out_echoes_legacy_note() -> None:
+    now = datetime.now(timezone.utc)
+    src = SimpleNamespace(
+        id=1, original_filename="slide.svs", status="ready", progress=100,
+        error_message=None, status_message=None, name="slide", category_id=None,
+        copyright=None, description="public text", instructor_note=None,
+        active=True, image_id=1, file_size=1, source_checksum=None,
+        tile_settings_hash=None, tiles_generated_at=None,
+        tile_cache_status="current", created_at=now, updated_at=now,
+    )
+    out = SourceImageOut.model_validate(src)
+    assert out.note == "public text"
 
 
 async def test_update_image_not_found() -> None:
@@ -1031,6 +1108,20 @@ async def test_bulk_update_images_instructor_note(payload, expected) -> None:
     await bulk_update_images(ImageBulkUpdate(image_ids=[1, 2], **payload), _make_user(), db)
 
     assert [img.instructor_note for img in imgs] == [expected, expected]
+
+
+async def test_bulk_update_images_legacy_note_alias() -> None:
+    imgs = [_make_image(id=1), _make_image(id=2)]
+    mock_result = MagicMock()
+    mock_result.scalars.return_value.all.return_value = imgs
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=mock_result)
+
+    await bulk_update_images(
+        ImageBulkUpdate(image_ids=[1, 2], note="shared note"), _make_user(), db
+    )
+
+    assert [img.description for img in imgs] == ["shared note", "shared note"]
 
 
 async def test_bulk_update_images_category_move_bumps_scopes() -> None:
@@ -1962,6 +2053,53 @@ async def test_replace_image_http_empty_vs_omitted_fields(
     assert (
         img.description, img.instructor_note, img.copyright, img.category_id
     ) == expected
+
+
+@pytest.mark.parametrize(
+    ("form", "status", "expected"),
+    [
+        # Pre-2.0.0 frontends send `note`; it lands on description.
+        ({"note": "legacy note"}, 201, "legacy note"),
+        ({"note": ""}, 201, None),
+        # Sending both fields is rejected, not silently resolved.
+        ({"note": "a", "description": "b"}, 400, "old description"),
+    ],
+)
+@patch("os.path.getsize", return_value=1024)
+@patch("os.replace")
+@patch("os.makedirs")
+@patch("builtins.open", new_callable=MagicMock)
+async def test_replace_image_http_legacy_note_field(
+    mock_open, mock_makedirs, mock_replace, mock_getsize, form, status, expected
+) -> None:
+    img = _make_image()
+    img.description = "old description"
+
+    def _refresh(obj, *_args, **_kwargs):
+        obj.id = 10
+        obj.progress = 0
+        obj.created_at = obj.updated_at = datetime.now(timezone.utc)
+
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+    db.add = MagicMock()
+    db.refresh = AsyncMock(side_effect=_refresh)
+    mock_enqueue = AsyncMock(return_value=EnqueueResult("queued", "submitted"))
+
+    transport = httpx.ASGITransport(app=_images_test_app("admin", db))
+    with patch.dict("sys.modules", {
+        "app.processing": MagicMock(process_replace_image=MagicMock()),
+        "app.worker": MagicMock(enqueue_replace_image=mock_enqueue),
+    }), patch("app.routers.images.bump_scopes", new=AsyncMock()):
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.post(
+                "/api/images/1/replace",
+                files={"file": ("new.png", b"png-bytes", "image/png")},
+                data=form,
+            )
+
+    assert resp.status_code == status, resp.text
+    assert img.description == expected
 
 
 async def test_replace_image_not_found() -> None:
