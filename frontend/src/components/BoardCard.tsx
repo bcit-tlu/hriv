@@ -89,12 +89,16 @@ export default function BoardCard({
             noWrap
             fontWeight={600}
             title={board.name}
+            // Keep the name short of the cover-picker button's hit area
+            // (~30px wide, 8px from the tile's right edge) when present.
+            sx={{ pr: coverAction ? 4 : 0 }}
           >
             {board.name}
           </Typography>
           <Box
             sx={{
               display: 'flex',
+              flexWrap: 'wrap',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 0.5,
