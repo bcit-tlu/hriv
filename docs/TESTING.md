@@ -556,12 +556,25 @@ staff-only Instructor note never reaches students — in the UI or the API.
 6. As the student, request the image over the API:
 
    ```bash
+   IMAGE_ID=123  # replace with your test image's id (from its URL)
    curl -s -H "Authorization: Bearer $STUDENT_TOKEN" \
-     http://localhost:8000/api/images/<id> | python3 -m json.tool
+     "http://localhost:8000/api/images/$IMAGE_ID" | python3 -m json.tool
    ```
 
    **Assert:** `"instructor_note": null` while `"description"` carries the
    text. The same request with the instructor's token returns the note.
+7. Simulate a frontend older than 2.0.0, which still sends `note`, with the
+   instructor's token:
+
+   ```bash
+   curl -s -X PATCH -H "Authorization: Bearer $INSTRUCTOR_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"note": "legacy note text"}' \
+     "http://localhost:8000/api/images/$IMAGE_ID" | python3 -m json.tool
+   ```
+
+   **Assert:** the response's `"description"` and `"note"` both carry the
+   text. Sending `note` and `description` together returns 422.
 
 ---
 

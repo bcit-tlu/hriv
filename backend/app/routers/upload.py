@@ -54,6 +54,8 @@ async def upload_source_image(
     copyright: Annotated[str | None, Form()] = None,
     description: Annotated[str | None, Form()] = None,
     instructor_note: Annotated[str | None, Form()] = None,
+    # Deprecated alias for `description` (frontend <2.0.0).
+    note: Annotated[str | None, Form()] = None,
     active: Annotated[bool, Form()] = True,
     db: AsyncSession = Depends(get_db),
 ) -> SourceImage:
@@ -70,6 +72,14 @@ async def upload_source_image(
         try:
             # Ensure the source images directory exists
             os.makedirs(settings.source_images_dir, exist_ok=True)
+
+            if note is not None:
+                if description is not None:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="note and description are mutually exclusive",
+                    )
+                description = note
 
             # Validate and normalize notes early (before writing large files to disk).
             try:
