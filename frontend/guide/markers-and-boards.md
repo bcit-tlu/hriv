@@ -4,6 +4,13 @@ An **Marker** bookmarks a precise view of an image: its position, zoom and rotat
 A **Board** arranges these saved views into an ordered study.
 These controls appear only when your deployment enables Markers and Boards.
 
+Admins on deployments with access levels enabled also have **Admin view**
+in the Boards & Markers filter bar. It starts off; enabling
+it includes other owners' Private Boards and their Markers. An opened elevated
+Board shows a notice that only its owners can see it, and stays accessible
+if you turn the toggle off. The choice is not saved across sessions. It does
+not expand Save-to-board choices or the image viewer's Marker surfaces.
+
 ## Save and revisit a view
 
 Open an image and toggle **Add Marker**. You can still drag, scroll or pinch to
@@ -13,8 +20,9 @@ when available. The **Add Marker** panel's Boards dropdown has checkboxes, alpha
 options and no chips. Selected names show as text (`A, B +1`). A pinned
 **+ Add Board** row sits at the bottom of the fixed-height menu while options
 scroll above it. It slides a New Board pane in from the right with the full Add
-Board fields (name, description, the “Visible to” ladder — Private / Hidden /
-Restricted / Public — and the restricted Program/Group chips); the top-left
+Board fields (name, description, the “Visible to” radio — Private /
+Restricted / Public — the restricted Program/Group chips, and a Hide/Show
+Board button beside the pane title); the top-left
 back arrow or Escape returns with your draft
 intact, and creating selects the new Board. Expand **More options**
 for a description; toggle the outlined/filled star in the title row for Favourite.
@@ -82,17 +90,19 @@ image's parent category under the title.
 The page heading is **My Boards**, aligned like Collections without extra page padding.
 Boards are rounded chips with a square cover, a one-line name and a scope pill
 below it. Your row includes only owned Boards you can edit, including program-owned Boards when permitted.
-Read-only Boards are discoverable through All Boards → **Public & Shared** instead, for instructors and admins.
+Read-only Boards are discoverable through All Boards → **Public & Shared** instead.
 Drag an editable Board chip by its surface to reorder it; there is no grip icon.
 Clicking still opens the Board. Active filters disable Board reordering.
 Use the outlined **All Boards** button at the right of the title row — available
-to admins, instructors and staff — for a large dialog listing every Board returned
-by the API, including others' private Boards and Boards already in your chip row.
-Students never see it. Filter chips sit in a row beneath the dialog title:
+to every signed-in user — for a large dialog listing every Board returned
+by the API, including Boards already in your chip row. With the access-level
+rollout enabled, others' Private Boards are excluded by default for every role.
+The overview's Hidden filter does not narrow this list. Filter popover buttons sit in a row beneath the dialog title —
+open one and choose its option to apply it:
 **Public & Shared** keeps public, program/group-restricted or co-owned/program-member
 Boards outside your chip row (other people's private Boards stay excluded for
 every role), and **Instructor Boards** keeps program-owned or
-admin/instructor-owned Boards. Chips toggle independently and combine; clearing
+admin/instructor-owned Boards. Facets toggle independently and combine; clearing
 them all restores the complete list. Tiles show title, scope pill and
 **Managed by {name}** (or program name / No owner). Choose a tile to open its usual
 dialog and see its authorized saved views. These are UX lists; backend visibility
@@ -100,8 +110,8 @@ remains authoritative and unchanged.
 The discovery list is independent of the overview filters.
 
 Choose **Cards** or **Table** beside My Markers; the filter bar sits underneath.
-The outlined **Select** button sits at the right of the Filter by row in both views,
-and every selection action — including **Cancel Selection** — stays on the same row.
+In Table, tick the checkboxes beside Markers to select them; the selection
+actions (**Create Collection**, **Add to Collection**) appear above the table.
 Both overview views are alphabetical by title, ignoring case. Favouriting or moving
 a view does not move its position; renaming places it at the new alphabetical position.
 Favourite stars are filled white in Cards and Table, with a contrasting background
@@ -133,9 +143,11 @@ that Markers left without a Board will be permanently deleted. Conflicts require
 Reload latest before saving or deleting. **Create Collection** is an
 outlined button just left of Close (disabled for an empty Board). There is no Board
 **⋮** menu. Reorder cards by dragging them to arrange
-the study. **Select**, at the right of the collage toolbar, enables Collection
-actions and keeps every selection control, including **Cancel Selection**, on
-the same row. Click a saved view to open its image; Back returns to the Board dialog,
+the study. **Multi-select**, at the right of the collage toolbar, turns on
+selection; until you pick a Marker, a hint beside it reads _Select Markers to add
+to a Collection_. Click Markers to pick them, then use **Create Collection** or
+**Add to Collection**. While selecting, the button reads **Cancel selection**; click it to stop
+and clear your picks. Click a saved view to open its image; Back returns to the Board dialog,
 and Back again returns to the overview. Board owners can edit their Boards;
 visibility and program/group restrictions determine who can view them.
 Sharing a Board does not grant access to a restricted source image.
@@ -150,7 +162,7 @@ Boards and Markers you can view.
 ## Turn saved views into a Collection
 
 Use a Board's **Create Collection** action to make an ordered
-walkthrough. In **Select** mode, select any number of cards for a Sequence, or 2–4
+walkthrough. With **Multi-select** on, select any number of cards for a Sequence, or 2–4
 cards for a Synchronized comparison. You can also add selected views to an existing
 Collection, subject to that Collection's limits and your editing permissions.
 

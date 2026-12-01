@@ -52,7 +52,68 @@ frontend-facing behavior described in docs.
 
 ## Validation
 
+Collection/Board access presentation is shared: `accessLevel.ts` derives the
+level (server `accessLevel` wins; fallback is Private before Hidden before
+stored visibility), gates student cues to user-owned items, and exposes
+`accessCueRenders` for flex-wrapper gating. Use `components/AccessCue.tsx`,
+not local visibility chips: Private lock, Hidden eye-off, no Public cue;
+Restricted has no cue beside scope chips but retains a fallback without them.
+Pass viewer/ownership context at role-aware call sites; an absent viewer is
+treated as non-student. Board call sites pass `hidden` and server `access_level`
+as well as `visibility`, so hidden Boards get an eye-off cue. Collection tiles avoid duplicating their hidden
+eye-off-by-name treatment. Table Scope sorting uses `sort=access_level` via
+`useCollectionsData.ts`; the server's `sort=visibility` is now an alias for
+the same level ladder, not stored-audience sorting. See the access-cue entry in
+`docs/agent-test-matrix.md` for unit, story and server-sort checks.
+
+Use `AccessLevelField` for category, collection and Board create/edit access
+(#1982): the Visible to ladder replaces separate audience and hide controls.
+Categories never offer Private; Hidden/Restricted are curatorial, and Private
+collections are flag-gated for curators and disabled on filed edits. Hidden keeps
+the stored audience and greys its Restricted picks; choosing Hidden from
+Private first uses Public. Other levels clear hidden. Preserve hide-only and
+pure-show authority separately from scope edits. Collection models map
+`access_level` to `accessLevel`; Boards retain the API's snake_case field.
+Use `ShowItemConfirmDialog` for direct collection/Board Show controls, naming
+the restored audience; hide stays one-click. Bulk Edit and edit-level changes
+write on Save without that confirmation. Category/image shows stay one-click.
+The collections Hidden facet sends `hidden=true/false` independently of
+visibility. Boards filter the overview locally; All Boards discovery and
+assignment pickers retain the unfiltered, caller-visible list.
+
+`GET /api/features` exposes `access_levels`, mapped by `useFeatures` to
+`Features.accessLevels` (false until loaded/enabled). Besides curators choosing
+Private collections, it enables owners-only Private reads for every role,
+including admins by default; `admin_access=true` is an explicit per-request
+admin opt-in wired to the Collections and Boards & Markers filter bars as
+**Admin view** (#1985), not an AccessCue. The toggle is
+in-memory only; list requests use it and elevated-row follow-ups retain access
+after it is switched off. Opened elevated items show an information banner.
+Keep destination pickers and image-viewer Marker surfaces unelevated; see
+`docs/access-levels.md` for the isolation contract and the test matrix for
+session-reset and request-propagation checks.
+True is 404 with the flag off and 403 for other roles; false/omitted is not
+elevated. Program ownership is not user ownership. The API applies
+Marker ownership-or-visible-Board reads to every role, returns only visible
+`board_ids`, and omits `public`-source rows from student drawers. Invisible
+Board memberships survive assignment PATCHes; never infer removal from absent
+`board_ids`. These are backend gates, not AccessCue presentation rules.
+Clients must omit locked scope fields during hidden-item content edits;
+`permissions.can_change_scope` is false for callers without hide authority.
+See `docs/access-levels.md` and the flag/write tests in the test matrix.
+
 Run focused Vitest targets for touched components or hooks:
+
+Image text is `description` plus `instructor_note` (#1925), not `note`.
+Keep instructor notes out of captions and the Description dialog in all three
+viewers, even for curators; within viewers, display them in image details'
+separate locked section below metadata. Manage also has an Instructor note
+column with sorting/filtering, and Search has an Instructor note scope.
+Students have no instructor-note field/filter/column;
+staff can read but not edit it. Reuse `InstructorNoteField` for editable forms
+and preserve Edit Details order: Name, Description, Category, Instructor note,
+Copyright. Both fields have a 500-character limit. See
+`docs/image-metadata-and-versioning.md` and the image-text test-matrix entry.
 
 ```bash
 npm test -- <test file or pattern>

@@ -1587,20 +1587,31 @@ export default function BoardsPage({
     )
   }
 
+  // While selecting, the label says how to leave (#1976 review). It is a plain
+  // button, not a pressed toggle, because the label itself changes; outlined so
+  // it doesn't compete with the selection's contained Create Collection.
   const selectAction = collectionsEnabled && (
     <Button
       size="small"
-      variant={selecting ? 'contained' : 'outlined'}
-      startIcon={<SelectAll />}
-      aria-pressed={selecting}
+      variant="outlined"
+      startIcon={selecting ? <Close /> : <SelectAll />}
       sx={{ whiteSpace: 'nowrap' }}
       onClick={() => {
         setSelecting(!selecting)
         setSelection({ boardId, ids: [] })
       }}
     >
-      Multi-select
+      {selecting ? 'Cancel selection' : 'Multi-select'}
     </Button>
+  )
+  // Fills the toolbar's empty slot until the first pick, so users know what Multi-select wants (#1976).
+  // The status region stays mounted (empty) so screen readers announce the text when it appears;
+  // while empty it is absolutely positioned, which keeps it out of the flex row and its gap.
+  // text.secondary measured 3.45:1 on the dark dialog surface (#4D4D4D); primary text passes AA.
+  const selectionHint = collectionsEnabled && (
+    <Typography role="status" variant="body2" sx={{ '&:empty': { position: 'absolute' } }}>
+      {selecting && selectedIds.length === 0 && 'Select Markers to add to a Collection'}
+    </Typography>
   )
   const selectedItems = (board ? board.markers : filteredItems).filter((item) =>
     selectedIds.includes(item.id),
@@ -1671,6 +1682,7 @@ export default function BoardsPage({
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
           {boardId != null && (
             <>
+              {selectionHint}
               {selectionButtons}
               {selectAction}
             </>
@@ -1892,30 +1904,20 @@ export default function BoardsPage({
               ariaLabel="Filter Boards and Markers by title"
             />
           </FilterPopoverButton>
-          <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-              Scope:
-            </Typography>
-            {(['private', 'restricted', 'public'] as const).map((value) => {
-              const active = scopes.includes(value)
-              return (
-                <Chip
-                  key={value}
-                  size="small"
-                  sx={{ px: 0.5 }}
-                  label={value[0].toUpperCase() + value.slice(1)}
-                  variant={active ? 'filled' : 'outlined'}
-                  color={active ? 'primary' : 'default'}
-                  aria-pressed={active}
-                  onClick={() =>
-                    setScopes((current) =>
-                      active ? current.filter((scope) => scope !== value) : [...current, value],
-                    )
-                  }
-                />
-              )
-            })}
-          </Box>
+          <FilterPopoverButton
+            label="Scope"
+            activeCount={scopes.length}
+            sx={{ color: 'text.primary' }}
+          >
+            <FilterOptionPanel
+              options={['private', 'restricted', 'public'].map((value) => ({
+                value,
+                label: value[0].toUpperCase() + value.slice(1),
+              }))}
+              selectedValues={scopes}
+              onChange={setScopes}
+            />
+          </FilterPopoverButton>
           {/* Hidden is its own filter (#1982) — a curatorial flag sent as
               the `hidden` query param, not part of the Scope list. */}
           <FilterPopoverButton
@@ -1953,15 +1955,18 @@ export default function BoardsPage({
               onChange={(values) => setOwner(values[0] ?? 'any')}
             />
           </FilterPopoverButton>
-          <Chip
-            size="small"
-            sx={{ px: 0.5 }}
-            label="Favourites"
-            variant={favourites ? 'filled' : 'outlined'}
-            color={favourites ? 'primary' : 'default'}
-            aria-pressed={favourites}
-            onClick={() => setFavourites(!favourites)}
-          />
+          <FilterPopoverButton
+            label="Favourite"
+            activeCount={favourites ? 1 : 0}
+            sx={{ color: 'text.primary' }}
+          >
+            <FilterOptionPanel
+              multiple={false}
+              options={[{ value: 'favourite', label: 'Favourites only' }]}
+              selectedValues={favourites ? ['favourite'] : []}
+              onChange={(values) => setFavourites(values.length > 0)}
+            />
+          </FilterPopoverButton>
           {adminViewAll && (
             <Chip
               size="small"
@@ -2133,16 +2138,22 @@ export default function BoardsPage({
                 setDiscoveryFilters((current) =>
                   active ? current.filter((value) => value !== filter) : [...current, filter],
                 )
+              const label = filter === 'shared' ? 'Public & Shared' : 'Instructor Boards'
               return (
-                <Chip
+                // Inline mount keeps the options inside the Dialog's focus
+                // trap — a body portal would make them unreachable by Tab.
+                <FilterPopoverButton
                   key={filter}
-                  size="small"
-                  label={filter === 'shared' ? 'Public & Shared' : 'Instructor Boards'}
-                  variant={active ? 'filled' : 'outlined'}
-                  color={active ? 'primary' : 'default'}
-                  aria-pressed={active}
-                  onClick={toggle}
-                />
+                  label={label}
+                  activeCount={active ? 1 : 0}
+                  disablePortal
+                >
+                  <FilterOptionPanel
+                    options={[{ value: filter, label }]}
+                    selectedValues={active ? [filter] : []}
+                    onChange={toggle}
+                  />
+                </FilterPopoverButton>
               )
             })}
           </Box>
@@ -2229,7 +2240,7 @@ export default function BoardsPage({
               <Typography color="text.secondary">
                 {filtered
                   ? 'No matching Markers.'
-                  : 'No Markers yet. Save a view from an image to start your collection.'}
+                  : 'No Markers yet. Markers save specific points of interest on images. Add a marker from an image to start your collection.'}
               </Typography>
             )}
           </>
@@ -2392,7 +2403,8 @@ export default function BoardsPage({
                 </Box>
                 {!board.markers.length && (
                   <Typography color="text.secondary">
-                    No Markers yet. Save a view from an image.
+                    No Markers yet. Markers save specific points of interest on images. Add a marker
+                    from an image.
                   </Typography>
                 )}
               </>

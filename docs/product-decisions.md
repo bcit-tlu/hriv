@@ -12,6 +12,10 @@ specified in detail.
 
 - Only admins can see or download source images; instructors and students
   never can. See [`category-visibility-and-programs.md`](category-visibility-and-programs.md).
+- Every signed-in role sees the deployed component versions (frontend,
+  backend, backup) in the About dialog, so anyone reporting an issue can quote
+  them (#1963). The footer versions stay admin-only. See
+  [`feedback-subsystem.md`](feedback-subsystem.md).
 - Program membership for OIDC users is driven by the OIDC group → program
   mapping (`Program.oidc_group`): login sync adds and removes mapped programs,
   while assignments to programs that have no `oidc_group` are manual and are
@@ -33,10 +37,27 @@ specified in detail.
     and Public are open to every role. A curator may set a _collection_ to
     Private only with `ACCESS_LEVELS_ENABLED` (Boards accept `private`
     from every role), and a curator-created collection defaults to Hidden,
-    not Private. In the edit dialog the flag-gated Private option is
-    disabled for curators while the flag is off, and a curator's create
-    defaults to Public — Private on create clears the category pick so the
+    not Private. The unified Visible to field omits Private for curators
+    while the flag is off (an existing Private value stays visible).
+    A curator's create defaults to Hidden over Public — Private on create clears the category pick so the
     new collection stays unfiled.
+  - **One Visible to ladder** (#1982): category, collection and Board dialogs
+    share `AccessLevelField`; categories never offer Private. Collection/Board
+    header Show actions confirm the restored audience; category/image shows
+    remain one-click. Hide stays one-click, separate from scope-edit
+    authority.
+  - **Hidden split out of the ladder** (#2028): the four-level radio conflated
+    `hidden` (an overlay flag) with `visibility` (the audience), so a
+    Hidden-restricted item showed live-looking kept scope under a level that
+    claimed staff-only. `AccessLevelField` now lists audiences only —
+    Private/Restricted/Public — and `hidden` rides a `HideShowButton` in each
+    dialog's header, the Edit Image convention (eye + primary "Hide" ↔
+    greyscale eye-off "Show"). Audience and picks stay editable while hidden;
+    `private × hidden` is unreachable via mutual exclusion (Private greys
+    while hidden, the Hide button greys while Private is selected) — no
+    auto-flip, no reason captions. Disabled radio labels render in the
+    distinguishable grey (`text.disabled`), and locked hidden states report
+    as a disabled reason-labelled button ("Hidden by Category").
   - **A curator's hide overrides an owner on Boards too:** hide authority
     (`can_hide_collection`/`can_hide_board`) is any admin or instructor —
     never ownership-bound — and while an item is `hidden`, callers without
@@ -52,14 +73,16 @@ specified in detail.
   - **List filters read stored fields** (`visibility`, `hidden`), never
     the derived level; `sort=visibility` orders by the derived level.
   - **Private means user owners only (epic decision 2, #1983):** with
-    `ACCESS_LEVELS_ENABLED` a Private collection or Board is visible only
+    `ACCESS_LEVELS_ENABLED` a Private collection or Board is visible by default only
     to its user-owner rows — program ownership never grants Private
-    access, and non-owners of every role get 404, never 403. Admins get a
-    deliberate per-session view-all opt-in (`?admin_access=true`, #1985):
-    every read/write surface accepts the flag, pickers never offer
-    elevated rows as destinations, and a Marker reachable only through
-    another owner's private Board stays invisible without it. Marker
-    `board_ids` discloses caller-visible Boards
+    access, and non-owners of every role get 404, never 403. An admin can
+    explicitly opt in with `admin_access=true` to admit others' Private items
+    on that request only (#1984), using the UI's session-only
+    "Admin view" toggle (#1985). Pickers never offer
+    elevated rows as destinations. False/omitted does not elevate. True returns
+    404 while the flag is off and 403 for non-admins with the flag on. A Marker
+    reachable only through another owner's private Board is likewise
+    invisible to them unless they use that opt-in. Marker `board_ids` discloses caller-visible Boards
     only, the student drawer omits `public`-source rows, and assignment
     PATCHes retain — never drop — links to Boards the caller cannot see.
     See [`access-levels.md`](access-levels.md) and
@@ -114,6 +137,10 @@ specified in detail.
   (noise amplification; Otsu-invariance). `scripts/counting_regress.py`
   diffs masks/counts across variants on a small corpus — the safety net
   for any future preprocessing change.
+- Removing an outline in the count report is permanent until **Reset**
+  (#1977): removed outlines are not drawn, so the spot can be redrawn. This
+  replaces #1746's click-again-to-restore; there is no per-outline undo. See
+  [`object-counting.md`](object-counting.md).
 
 ## UI conventions
 

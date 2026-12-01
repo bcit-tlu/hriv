@@ -166,6 +166,16 @@ missed deliveries — it is not the rollout path.
   Markers and Boards similarly use `markers.enabled` →
   `MARKERS_ENABLED` (default false); see
   [Markers and Boards](markers-and-boards.md).
+  Unified access levels use `accessLevels.enabled` → `ACCESS_LEVELS_ENABLED`
+  (backend/Helm default false; Compose default true), exposed as `access_levels`
+  by `/api/features` and mapped to SPA `accessLevels`. It gates curator Private
+  collection writes, owners-only Private collection/Board reads (admins
+  included), Private user-owner guards and the associated Marker read/drawer
+  rules. Flag-off keeps legacy non-student reads; hide/scope/level validation
+  remains unflagged. It also enables the per-request admin opt-in
+  `admin_access=true` for Private access (true: 403 non-admin, 404 flag-off;
+  false/omitted: no elevation), not a global bypass or separate chart value.
+  See [Access levels](access-levels.md) before changing rollout values.
   Work that spans more than one release (e.g. the collections epic,
   `collections.enabled` → `COLLECTIONS_ENABLED`, see
   [collections.md](collections.md)) merges to `main` in small PRs behind a

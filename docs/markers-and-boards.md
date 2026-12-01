@@ -43,10 +43,12 @@ does not perform authorization or create endpoints.
 
 With `ACCESS_LEVELS_ENABLED` (epic #1975 §5/§7) both sentences tighten:
 a Private Board is visible only to its user owners — for every role,
-admins included (the admin view-all path is the later epic issue), and
+admins included by default (an admin may opt in with `admin_access=true`), and
 program ownership never grants Private access — and the Marker's
 owner-or-visible-Board rule applies to every role, so a Marker reachable
-only through another owner's Private Board is invisible to admins too.
+only through another owner's Private Board is invisible to admins too unless
+they explicitly opt in. True is 403 for non-admins and 404 while the flag is
+off; false/omitted does not elevate.
 The flag-off behaviour above is unchanged otherwise.
 
 ### Unified access levels (epic #1975, `0051_access_levels`)
@@ -74,9 +76,11 @@ full model lives in [Access levels](access-levels.md):
 - Every role may create/patch `private` and `public`; `restricted` and
   `hidden` are curator-only (admin/instructor) — a student or staff caller
   gets **403** on `restricted` and on supplying `hidden` at all, even as a
-  no-op. Boards keep accepting `private` from every role and ignore
-  `ACCESS_LEVELS_ENABLED` (the flag currently gates only curators setting
-  a **collection** to Private).
+  no-op. Boards keep accepting `private` from every role without the
+  curator-to-Private collection write gate. `ACCESS_LEVELS_ENABLED` does
+  affect Board reads and writes: Private requires user ownership for every
+  role, and writes cannot leave a Private Board without user owners (422).
+  Program ownership alone is insufficient; see the ownership endpoints below.
 - `restricted` with no `program_ids` and no `group_ids` is **422** on
   create and on any PATCH that touches scope (§6 — Restricted needs a
   target); deleting a program or group demotes emptied Restricted Boards
@@ -142,6 +146,15 @@ rotation, padding, missing/corrupt tiles, and file lifecycle.
 
 ## Read API (#1768)
 
+With `accessLevels` enabled, admins can select **Admin view**
+in the Boards & Markers filter bar (#1985). It opts the Board and
+Marker lists into `admin_access=true`; opened elevated Boards show an info
+banner and retain per-item access for follow-up reads/writes after toggle-off.
+The toggle is in-memory, survives Browser Back, and clears on session end or
+account switching. Save-to-board destinations, collection member pickers and
+image-viewer Marker surfaces remain unelevated. See
+[Access levels](access-levels.md) for the frontend isolation contract.
+
 All four reads require an authenticated user and `MARKERS_ENABLED=true`.
 The Board/Marker routers use both the middleware and router dependency;
 the image drawer route explicitly applies `require_markers_enabled`
@@ -157,7 +170,7 @@ because it lives outside those middleware path prefixes. Flag-off returns
 
 Admins, instructors and staff see all Boards, including private Boards —
 with `ACCESS_LEVELS_ENABLED`, a private Board is visible only to its user
-owners for every role (admins included; program ownership never grants
+owners for every role (admins included unless using `admin_access=true`; program ownership never grants
 Private access). Students see Boards they own/co-own, public Boards, and
 restricted Boards passing **both** the program and group gates; empty
 restrictions on a dimension mean unrestricted. An invisible or nonexistent
@@ -170,13 +183,18 @@ gate satisfied, students need ownership of the Marker or a visible Board
 containing it; non-students need no further gate — **with
 `ACCESS_LEVELS_ENABLED` the same owner-or-visible-Board rule applies to
 every role**, so a Marker reachable only through another owner's private
-Board is 404 for admins too. This owner exception
+Board is 404 for admins too unless they explicitly use `admin_access=true`
+to admit that Private Board on the request. False/omitted does not elevate;
+true returns 404 while the flag is off and 403 for non-admins with the flag
+on (see [Access levels](access-levels.md)). This owner exception
 permits an owner to retain access even if all its Boards are private to
-someone else. `board_ids` never discloses those private Boards — it lists
-caller-visible Boards only.
+someone else. `board_ids` lists only Boards visible on that request: it omits
+invisible Private Boards, but includes another owner's Private Board when
+an admin's `admin_access=true` opt-in makes it visible.
 The drawer returns 404 for an invisible or nonexistent image, and with the
 flag on a student's drawer omits `public`-source rows entirely (another
-user's Marker on a public Board stays discoverable through All Boards).
+user's Marker on a public Board stays readable through visible Board detail;
+All Boards discovery is available to students too).
 
 Source tags have strict precedence:
 
@@ -631,16 +649,16 @@ with a tooltip and an accessible name — marks the Board rows of the Marker
 form's **Save to** picker.
 The
 **My Boards** heading shares Collections' unpadded flex header.
-Admins, instructors and staff have an outlined **All Boards** button at its
-right, above the Board row; students never see All Boards.
+Every signed-in role has an outlined **All Boards** button at its
+right, above the Board row; it lists only backend-authorized Boards.
 Only the page heading changes; the Boards & Markers navigation label remains unchanged.
 Below it, **My Markers** contains Collections-style Cards/Table controls and then
 the filter bar. There is no Graph view. Only personally owned Markers appear; both lists are
 fetched in pages of 200 without the former recent-60 cap.
-The overview's Multi-select button is right-aligned on the Filter by row in both views
-(contained while active; pressing it again ends selection), and the resulting
-selection actions render on the same row so engaging Multi-select never pushes
-controls downward.
+The overview has no Multi-select button: Table rows carry checkboxes (with a
+page-wide select-all in the header), and the resulting selection actions render
+above the table. Multi-select lives only in the Board dialog's collage toolbar
+(contained while active; pressing it again ends selection).
 Each card shows the
 image's parent category below its title (`category_name`, null if unfiled).
 The heading uses the same h5/h1 typography as Collections. Marker cards are 234px
@@ -657,14 +675,16 @@ Table uses the same filters, permissions and actions, with Title, Category,
 Boards (navigable), Favourite and Actions columns. View choice
 is local to the page mount and starts on Cards.
 **All Boards** opens a large dialog listing every Board
-returned by the backend for admins, instructors and staff, including others' private Boards
-and editable owned Boards already in the chip row. A horizontal row of filter
-chips sits directly beneath the dialog title: **Public & Shared** narrows to
+returned by the backend for the signed-in user, including editable owned
+Boards already in the chip row. With `ACCESS_LEVELS_ENABLED`, default reads
+exclude others' Private Boards for every role. A row of filter popover
+buttons sits directly beneath the dialog title, one per facet:
+**Public & Shared** narrows to
 server-authorized Boards outside the chip row that are public, restricted by
 program/group, or shared with the current user through co-ownership or program
 ownership/membership (other users' private Boards stay excluded for every role),
 and **Instructor Boards** narrows to program-owned Boards or Boards owned by
-admin/instructor users. Chips toggle independently and combine; with none
+admin/instructor users. Facets toggle independently and combine; with none
 active the complete list shows, and a filter that excludes everything reports
 “No matching Boards.” while an empty list reports “No Boards available.”. The dialog renders clickable
 tiles with title, the shared access cue and the Collections-style **Managed by** owner
@@ -678,14 +698,25 @@ scoping, not a privacy/security boundary; All Boards adds no new API permissions
 The field uses the existing image visibility gate and eagerly loaded category.
 Collections' filter components provide title/description search, Private /
 Restricted / Public scope, a standalone **Hidden** filter (single-select
-Hidden only/Shown only → the `hidden` query param, #1982), owner/Mine, and
+Hidden only/Shown only, #1982), owner/Mine, and
 Favourite filters on both surfaces.
+The Hidden facet filters the Board overview locally, leaving All Boards
+discovery and assignment pickers' caller-visible data unchanged; it does not
+send a `hidden` query parameter from this page.
 A Marker matches any visible Board membership of the selected scopes. A Board
 matches Favourite if it holds a favourite Marker. Active filters have removable
-chips and a Clear filters action. Select sits at the right of the collage toolbar.
+chips and a Clear filters action. Multi-select sits at the right of the collage toolbar.
+While it is on and nothing is picked, a `role="status"` hint — _Select Markers to add to a
+Collection_ — fills the selection slot to its left; the "N selected" toolbar replaces it
+after the first pick (#1976). The status region stays mounted empty in the open Board's
+toolbar, so screen readers announce the hint when Multi-select turns on, and the hint wraps
+rather than overflowing narrow or zoomed dialogs. While selection is on, the button reads
+**Cancel selection** with a close icon; pressing it ends selection and clears the picks. It
+stays outlined in both states — a plain button, not a pressed toggle, because its label
+changes — so the selection's contained Create Collection remains the primary action.
 Opening a Board shows all authorized members, independent of overview filters,
 in a large dialog, full-screen on mobile. Its fixed heading keeps the title,
-editable-only pencil, count and Select visible while members scroll. The exact
+editable-only pencil, count and Multi-select visible while members scroll. The exact
 Collections access cue sits beside the Managed by owner line; its transfer icon
 opens owner management for users with `can_transfer`. A **Hide Board** /
 **Show Board** text button with the eye icon (the collection detail-header
@@ -700,18 +731,20 @@ Markers. Delete uses the form's Board version and explicit 409 reload flow.
 The URL retains `?board=`; Back closes the dialog, and Back from a saved-view
 image returns to that Board dialog.
 
-Board metadata defaults to private. Scope selection uses the same unified
-`AccessLevelField` "Visible to" ladder as Edit Collection (#1982, epic #1975
-§10) — Private, Hidden, Restricted and Public — rather than a dropdown.
-Hidden maps to the `hidden` flag over a non-private audience and is
-curator-only (`permissions.can_hide` on edit; the admin/instructor roles on
-create); on a hidden Restricted Board the program/group picks grey
-underneath so a show restores them unchanged. Restricted scope reuses Collections'
-attach rules: admins may attach any Program/Group, instructors only their own
-Programs and managed Groups, while existing attachments can be removed.
-`can_change_scope` gates the scope fields — without it the audience options
-disable (Hidden stays clickable for a hider, the hidden-only carve-out);
-metadata-only writes omit them.
+Board metadata defaults to private. Scope selection uses the same split
+controls as Edit Collection (#1982, split in #2028): the `AccessLevelField`
+"Visible to" audience radio — Private, Restricted and Public — plus a
+Hide/Show Board button beside the dialog title. The button writes the
+`hidden` flag and is curator-only (`permissions.can_hide` on edit; the
+admin/instructor roles on create); on a hidden Restricted Board the
+program/group picks stay editable so the stored audience can be prepared
+before a show. `private × hidden` is unreachable: the Private radio greys
+while hidden and the Hide button greys while Private is selected. Restricted
+scope reuses Collections' attach rules: admins may attach any Program/Group,
+instructors only their own Programs and managed Groups, while existing
+attachments can be removed. `can_change_scope` gates the scope fields —
+without it the audience options disable (the Hide button stays clickable
+for a hider, the hidden-only carve-out); metadata-only writes omit them.
 Owners/transfer reuse the Collections picker via a Board adapter, and require
 `can_transfer`. Both dialogs carry Board OCC versions and require explicit
 reload on 409; reload replaces the staged draft with current server values.
@@ -809,7 +842,7 @@ snapshots because the old coordinates no longer describe the new source.
 
 ## Collections from saved views (#1774)
 
-Boards now offer a Select toolbar: any selected Markers can seed a Sequence,
+Boards now offer a Multi-select toolbar: any selected Markers can seed a Sequence,
 and 2–4 can seed a Synchronized Collection. Both reuse the existing collection
 form and Add to Collection destination dialog. Board headers create
 ordered Sequences directly through **Create Collection**, while the collection Manage dialog can stage a
