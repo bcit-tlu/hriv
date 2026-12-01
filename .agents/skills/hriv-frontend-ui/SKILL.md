@@ -81,7 +81,9 @@ the restored audience; hide stays one-click. Bulk Edit and edit-level changes
 write on Save without that confirmation. Category/image shows stay one-click.
 The collections Hidden facet sends `hidden=true/false` independently of
 visibility. Boards filter the overview locally; All Boards discovery and
-assignment pickers retain the unfiltered, caller-visible list.
+assignment pickers receive the unfiltered, caller-visible list. All Boards
+has its own independent filters in `AllBoardsDialog` (#1997), including Hidden;
+do not apply the overview filter state to discovery or assignment pickers.
 
 `GET /api/features` exposes `access_levels`, mapped by `useFeatures` to
 `Features.accessLevels` (false until loaded/enabled). Besides curators choosing

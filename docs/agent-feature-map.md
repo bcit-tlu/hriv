@@ -154,8 +154,9 @@ item switches and collection close.
   maps server `access_level` to `accessLevel`; Boards retain snake_case.
   Collections/Boards expose separate Hidden facets, with collection graph
   dimming sharing the filter. Board overview Hidden filtering is local;
-  All Boards remains unfiltered by that facet and is available to every
-  signed-in role. See [Access levels](access-levels.md).
+  All Boards does not inherit that facet and is available to every
+  signed-in role; its own Hidden filter is independent (#1997).
+  See [Access levels](access-levels.md).
 - **Programs are admin-managed only** (since cohorts were removed in
   [#601](https://github.com/bcit-tlu/hriv/pull/601)). Groups are the
   instructor-managed visibility dimension — see [`docs/groups.md`](groups.md).
@@ -196,7 +197,12 @@ reconciliation versus durable `Job`/`JobItem` resume.
 
 Boards filter presentation (#2025) uses `components/FilterPopoverButton.tsx`
 and `FilterOptionPanel.tsx` in `BoardsPage.tsx`: Title, Scope, Hidden, Owner
-and Favourite, plus All Boards discovery facets. Modal callers use
+and Favourite. `AllBoardsDialog.tsx` (#1997) owns independent discovery filters,
+Cards/Table, sorting, paging and per-user column preferences. Its Scope,
+Favourites and Show facets use direct toggle chips, not popovers; Title,
+Hidden and Owner use popovers. `BoardCard.tsx` shares the 300px category-style
+card between the overview and discovery, with `BoardCover.tsx` banner covers.
+Modal popover callers use
 `disablePortal` to keep options in the focus trap. `AccessLevelField.tsx`
 adds an aria-hidden Private lock; `SynchronizedCollectionViewer.tsx` stacks
 Link/Unlink under Image details in the top-right viewer control column.

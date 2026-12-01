@@ -233,12 +233,21 @@ the flag or change defaults as part of close-out work.
 Create a Board with two saved views on one image. Search by title and
 description, open the **Title**, **Scope**, **Hidden**, **Owner** and **Favourite**
 filter popovers, choose options and clear their summary chips (#2025). Scope
-is multi-select; Favourite offers **Favourites only**. In **All Boards**, open
-**Public & Shared** and **Instructor Boards** and choose their menu options;
-do not expect clicking the trigger alone to toggle the filter. Check option
+is multi-select; Favourite offers **Favourites only**. In **All Boards** (#1997),
+Scope, **Favourites**, **Public & Shared** and **Instructor Boards** are direct
+toggle chips (`aria-pressed`), not popover triggers. Title, Hidden and Owner
+remain popovers. Check option
 roles `menuitemcheckbox` / `menuitemradio`, Escape returning focus to the
 trigger, and Tab reachability inside the dialog. Open the Board and reopen a
 Marker's coordinates.
+In the dialog named **All Boards**, switch the **All Boards view** group with
+**Cards view** / **Table view**. Cards use `[data-testid="board-card"]` and
+buttons named `Open Board: {name}`; Table is named **All Boards**. Sort Scope,
+hide Name via **Choose columns**, and open a row with Enter/Space. Change a
+filter after paging: it returns to page one. Close/reopen: filters and view
+reset to Cards, but per-user columns and page-size preferences persist.
+Check **No matching Boards.**, **No Boards available.**, **Loading all Boards**
+and the read-error alert separately; errors must not look like an empty list.
 With Collections enabled, turn on **Multi-select** in the open Board with zero
 picks: **Select Markers to add to a Collection** appears. Pick one Marker and
 check the hint hides; deselect it and check the hint returns. Pick a Marker

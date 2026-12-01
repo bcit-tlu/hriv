@@ -253,10 +253,19 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - Frontend: `npm test -- boardUtils useBoardsData BoardsPage BoardEditDialog BoardOwnersDialog CollectionOwnersDialog markerApi useShareableImageState useNavigationHistory App.test AppShell`
 - For #2025 popover/filter and stacked link controls, also run
   `npx vitest run --config vite.config.ts tests/components/FilterPopoverButton.test.tsx tests/components/CategoryFilterTreePanel.test.tsx tests/components/BoardDialog.test.tsx tests/components/CollectionSlotViewers.test.tsx tests/components/AccessLevelField.test.tsx`.
-  Check Scope multi-select, Favourite single-select, discovery menu options,
+  Check overview Scope multi-select, Favourite single-select, popover options,
   Escape/focus return, Tab inside modal filters, active summary deletion and
   Clear filters. Check Private's decorative lock does not change its accessible
   label and synchronized panes stack Link/Unlink below Image details.
+- For #1997 discovery/cards, run
+  `npx vitest run --config vite.config.ts tests/components/AllBoardsDialog.test.tsx tests/components/BoardCard.test.tsx tests/components/BoardCover.test.tsx tests/components/BoardsPage.test.tsx tests/boardUtils.test.ts`.
+  Cover direct Scope/Favourites/Show toggle chips (not #2025's discovery
+  popovers), independent Hidden filtering, clear/reset, loading/error/empty
+  states, Cards/Table, Scope sorting, filter-driven page reset and row keyboard
+  opening with Name hidden. Check category-style covers and student cue gating.
+  Browser stories: `npm run test:storybook -- --run src/components/AllBoardsDialog.stories.tsx src/components/BoardCard.stories.tsx src/components/BoardsPage.stories.tsx`.
+  Include `ReorderInsideOpenBoard`: hidden save drop areas must not intercept
+  member reorder inside an open Board.
 - Browser stories: `npm run test:storybook -- --run src/components/BoardsPage.stories.tsx src/components/BoardEditDialog.stories.tsx src/components/BoardOwnersDialog.stories.tsx`
 - Cover owned/shared lists, restricted attach authority, OCC reload,
   full membership order, failed membership-read safety, last-Board removal,

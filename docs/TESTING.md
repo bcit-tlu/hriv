@@ -2,6 +2,17 @@
 
 ## Markers and Boards dark launch
 
+For All Boards discovery (#1997), open **All Boards** as a signed-in user.
+Verify category-style cards with full-width covers and Marker counts, then use
+**Cards view** / **Table view** in **All Boards view**. Toggle Scope, Favourites
+and Show chips directly; use Title, Hidden and Owner popovers. Confirm these
+filters do not inherit the overview filters. In Table, sort Scope, page forward,
+then change a filter and verify page one. Hide Name through **Choose columns**
+and open a focused row with Enter/Space. Close/reopen with a filter active:
+filters clear and Cards returns; columns and page size retain user preferences.
+Distinguish loading, a read-error alert, **No Boards available.** and filtered
+**No matching Boards.** rather than accepting any blank dialog as success.
+
 `MARKERS_ENABLED` defaults to false (Helm `markers.enabled`); local
 Compose defaults it to true. `GET /api/features` must report `markers`
 accordingly. With the flag off, all methods on `/api/boards` and

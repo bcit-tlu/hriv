@@ -81,7 +81,7 @@ the new marker. Escape closes an unpinned drawer; pinned drawers stay open.
 
 ## Organize a Board
 
-Open **Boards** to see your owned Board chips across the top and your personally owned
+Open **Boards** to see your owned Board cards across the top and your personally owned
 saved views under **My Markers** below. **New Board** is the first chip. Use Title, Scope
 (Private / Restricted / Public), Hidden (Hidden only / Shown only),
 Owner/Mine or Favourite to narrow both lists;
@@ -104,6 +104,9 @@ Boards. With the access-level rollout enabled, others' Private Boards are left o
 every role; admins see them only after turning on **Include others' Private items**.
 The page's filters don't narrow this list. It has its own filter bar like the page's
 (Title, Scope, Hidden, Owner/Mine and Favourites) plus two **Show:** chips:
+Here Scope, Favourites and Show are toggle chips — click them directly;
+Title, Hidden and Owner open popovers. These controls are independent of
+the overview's popovers, and opening All Boards starts with fresh filters.
 **Public & Shared** keeps public, program/group-restricted or co-owned/program-member
 Boards outside your chip row (other people's private Boards stay excluded for
 every role), and **Instructor Boards** keeps program-owned or
