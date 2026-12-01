@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Annotated, Literal
 
-from pydantic import BaseModel, Field, field_serializer, field_validator, model_serializer, model_validator
+from pydantic import BaseModel, Field, computed_field, field_serializer, field_validator, model_serializer, model_validator
 
 if TYPE_CHECKING:
     from .measurement.detector import DetectorParams
@@ -84,6 +84,21 @@ def normalize_note_value(v: str | None) -> str | None:
             raise ValueError(f"must be {MAX_NOTE_LENGTH} characters or fewer")
         return v or None
     return v
+
+
+def _fold_legacy_note(model: BaseModel) -> BaseModel:
+    """Fold the deprecated ``note`` input into ``description``.
+
+    Frontends released before the #1925 split (frontend <2.0.0) still send
+    ``note`` on image writes; accept it as a temporary compatibility alias
+    until those clients and their cached bundles are gone. Sending both
+    keys is rejected rather than silently choosing one.
+    """
+    if "note" in model.model_fields_set:
+        if "description" in model.model_fields_set:
+            raise ValueError("note and description are mutually exclusive")
+        model.description = model.note
+    return model
 
 
 class ProgramCreate(ProgramBase):
@@ -561,7 +576,12 @@ class ImageBase(BaseModel):
 
 
 class ImageCreate(ImageBase):
-    _validate_note = field_validator("description", "instructor_note", mode="before")(normalize_note_value)
+    # Deprecated input alias for `description` (frontend <2.0.0); excluded
+    # from dumps so it never reaches the ORM as a stray attribute.
+    note: Annotated[str | None, Field(exclude=True)] = None
+
+    _validate_note = field_validator("description", "instructor_note", "note", mode="before")(normalize_note_value)
+    _note_alias = model_validator(mode="after")(_fold_legacy_note)
 
 
 class ImageUpdate(BaseModel):
@@ -572,12 +592,15 @@ class ImageUpdate(BaseModel):
     copyright: str | None = None
     description: str | None = None
     instructor_note: str | None = None
+    # Deprecated input alias for `description` (frontend <2.0.0); see ImageCreate.
+    note: Annotated[str | None, Field(exclude=True)] = None
     active: bool | None = None
     sort_order: int | None = None
     metadata_extra: dict | None = None
     metadata_extra_merge: dict | None = None
 
-    _validate_note = field_validator("description", "instructor_note", mode="before")(normalize_note_value)
+    _validate_note = field_validator("description", "instructor_note", "note", mode="before")(normalize_note_value)
+    _note_alias = model_validator(mode="after")(_fold_legacy_note)
 
     @model_validator(mode="after")
     def validate_overlay_shapes(self) -> "ImageUpdate":
@@ -601,6 +624,13 @@ class ImageOut(ImageBase):
     updated_at: datetime
 
     model_config = {"from_attributes": True, "populate_by_name": True}
+
+    @computed_field
+    @property
+    def note(self) -> str | None:
+        """Deprecated response alias for ``description`` — kept until
+        frontends <2.0.0 and cached bundles stop reading ``note``."""
+        return self.description
 
     @field_serializer("thumb", "tile_sources")
     def _tokenize_tile_url(self, value: str) -> str:
@@ -648,6 +678,12 @@ class SourceImageOut(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @computed_field
+    @property
+    def note(self) -> str | None:
+        """Deprecated response alias for ``description`` (frontend <2.0.0)."""
+        return self.description
 
 
 # ── Tile Rebuild (issue #735) ─────────────────────────────
@@ -834,9 +870,12 @@ class ImageBulkUpdate(BaseModel):
     copyright: str | None = None
     description: str | None = None
     instructor_note: str | None = None
+    # Deprecated input alias for `description` (frontend <2.0.0); see ImageCreate.
+    note: Annotated[str | None, Field(exclude=True)] = None
     active: bool | None = None
 
-    _validate_note = field_validator("description", "instructor_note", mode="before")(normalize_note_value)
+    _validate_note = field_validator("description", "instructor_note", "note", mode="before")(normalize_note_value)
+    _note_alias = model_validator(mode="after")(_fold_legacy_note)
 
 
 class ImageBulkDelete(BaseModel):
