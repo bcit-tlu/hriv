@@ -185,6 +185,13 @@ item switches and collection close.
 
 ### Marker viewer (#1772)
 
+Bulk-import execution (#1998): `routers/bulk_import.py` owns the API-hosted
+coordinator and durable resume sweep; `worker.py` runs child image processing,
+not a bulk-import coordinator. The legacy `enqueue_bulk_import` helper and
+`bulk_import_task` registration were removed. See
+[image processing lifecycle](image-processing-lifecycle.md) for legacy-row
+reconciliation versus durable `Job`/`JobItem` resume.
+
 Boards filter presentation (#2025) uses `components/FilterPopoverButton.tsx`
 and `FilterOptionPanel.tsx` in `BoardsPage.tsx`: Title, Scope, Hidden, Owner
 and Favourite, plus All Boards discovery facets. Modal callers use

@@ -285,6 +285,10 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 
 ### Changed bulk import
 
+- For worker registration changes (#1998), `tests/test_worker.py` checks the
+  supported task list without the removed legacy bulk-import coordinator.
+  Coordination remains API-hosted; do not restore `bulk_import_task` to fix
+  child processing or durable resume failures.
 - backend: `poetry run pytest tests/test_router_bulk_import.py tests/test_processing.py tests/test_worker.py`
 - frontend: `npm test -- ConfirmImportDialog UploadImageModal`
 - skill: [`.agents/skills/testing-hriv/SKILL.md`](../.agents/skills/testing-hriv/SKILL.md) → `references/upload-processing.md` (bulk import section)
