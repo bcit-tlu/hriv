@@ -8,6 +8,10 @@ URL to report the running frontend image's version and commit in
 unavailable, build information falls back to the existing version ConfigMap
 or environment variables.
 
+| Value                      | Default | Purpose                                                                                                                                                                                                                                             |
+| -------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `env.FRONTEND_VERSION_URL` | `""`    | Optional internal frontend `/version` URL; injected only when nonempty. Reads the `frontend` JSON version and a valid 40-character lowercase `X-HRIV-Commit-SHA` header; the metric uses seven commit characters. Invalid metadata also falls back. |
+
 ## Password-setup link lifetime
 
 `auth.passwordSetupTokenTtlMinutes` defaults to `10080` (seven days) and injects

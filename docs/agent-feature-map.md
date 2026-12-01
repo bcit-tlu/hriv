@@ -184,6 +184,18 @@ item switches and collection close.
 
 ## Domain model & invariants
 
+### Component build identity (#2035)
+
+`backend/app/build_info_metrics.py` resolves `hriv_build_info` identities via
+`component_versions.py`, optional frontend `/version`, and stored synthetic
+results (`synthetic_result.py`, `routers/telemetry.py`). The header is produced
+by `charts/frontend/files/default.conf.template` and sent by
+`synthetic-monitoring/tests/journeyRecorder.ts`; both images accept
+`BUILD_COMMIT_SHA`. See `backend/tests/test_build_info_metrics.py`,
+`backend/tests/test_telemetry.py`, `scripts/test-helm-chart-regressions.sh` and
+the `build-synthetic-monitoring` / `alias-synthetic-monitoring` jobs in
+`.github/workflows/ci.yaml`.
+
 ### Bulk-import coordination (#1998)
 
 Bulk-import execution (#1998): `routers/bulk_import.py` owns the API-hosted

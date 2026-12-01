@@ -1,5 +1,17 @@
 # HRIV Test Plan
 
+## Component build identity (#2035)
+
+With versioned frontend/synthetic images, check frontend `/version` returns
+`X-HRIV-Commit-SHA` matching its full lowercase 40-character image build SHA.
+With backend `FRONTEND_VERSION_URL` configured, scrape `/api/metrics` and check
+the frontend `hriv_build_info` version and seven-character commit. Test an
+unreachable URL and confirm fallback identities still render. After an accepted
+synthetic run, check its commit label against the runner image's SHA, not the
+frontend SHA. Headerless legacy results remain accepted; an invalid supplied
+synthetic commit header returns 422. Do not infer these headers from a local
+`dev` version alone: image build metadata must actually be configured.
+
 ## Markers and Boards dark launch
 
 For All Boards discovery (#1997), open **All Boards** as a signed-in user.

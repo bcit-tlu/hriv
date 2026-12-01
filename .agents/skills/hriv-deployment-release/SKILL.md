@@ -69,6 +69,17 @@ bash scripts/test-tiles-nginx-runtime.sh
 
 For backup changes, use `$testing-backup-service`.
 
+## Image build identity (#2035)
+
+For build identity (#2035), preserve `BUILD_COMMIT_SHA` in frontend and
+synthetic images and the `X-HRIV-Commit-SHA` transport: response header on
+frontend `/version`, request header on synthetic result ingestion. Configure
+backend `env.FRONTEND_VERSION_URL` only with the intended internal frontend
+endpoint; unavailable/invalid metadata must retain fallback build information.
+Check `hriv_build_info` frontend/synthetic commit labels against their image
+builds, not a runtime version tag. Main-only `alias-synthetic-monitoring` promotes
+a changed synthetic build's SHA manifest to `main`; it does not publish a chart.
+
 ## Counting worker (#1666)
 
 `hriv-counting-worker` is a separate backend-derived image (Dockerfile

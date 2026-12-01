@@ -355,6 +355,14 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 
 ### Changed observability / tracing (OTel)
 
+- Build identity (#2035): `poetry run pytest tests/test_build_info_metrics.py tests/test_telemetry.py`
+  (from `backend/`). Cover frontend header/version preference and unreachable
+  fallback, synthetic header persistence, header validation and old results
+  without a commit header. Chart URL wiring is covered by
+  `bash scripts/test-helm-chart-regressions.sh`. Frontend `/version` header and
+  synthetic SHA build args/alias also require image/workflow validation; Python
+  metric tests alone do not prove those transport/build paths.
+
 - backend: `poetry run pytest tests/test_otel_bootstrap.py tests/test_tracing.py`
 - If changing span attribute conventions or error recording in routers, also run
   the relevant router test (e.g. `tests/test_router_bulk_import.py` for bulk
