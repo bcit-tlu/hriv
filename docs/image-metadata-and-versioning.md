@@ -118,6 +118,14 @@ return `422`. Uploads and bulk imports stage both fields on the
 apply the same values to every file; supervisor jobs created before #1780
 stored the description under `note`, which a resumed job still reads.
 
+`note` remains accepted as a deprecated alias for `description` on every
+write path above (`never for instructor_note`), and image/source-image
+responses echo `description` under `note`, because stable upgrades each
+component independently — frontends <2.0.0 and cached SPA bundles still
+speak `note`. Sending `note` and `description` together is rejected
+(400/422) rather than silently resolved. Remove the alias once those
+clients are gone.
+
 ### Known metadata keys
 
 | Key                        | Type                            | Source                                                        | Description                                                                                                                                                                            |

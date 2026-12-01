@@ -54,6 +54,28 @@ describe('CategoryFilterTreePanel', () => {
     expect(italianRow).toHaveStyle({ paddingLeft: '32px' })
   })
 
+  it('lets Enter and Space on the expand button toggle the branch, not the filter', async () => {
+    const user = userEvent.setup()
+    const onToggle = vi.fn()
+    render(
+      <CategoryFilterTreePanel
+        categories={makeCategoryTree()}
+        selectedIds={new Set()}
+        onToggle={onToggle}
+      />,
+    )
+    screen.getByRole('button', { name: 'Collapse Architecture' }).focus()
+    await user.keyboard('{Enter}')
+    expect(screen.queryByText('American')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Expand Architecture' })).toHaveFocus()
+    await user.keyboard(' ')
+    expect(screen.getByText('American')).toBeInTheDocument()
+    expect(onToggle).not.toHaveBeenCalled()
+    // Arrow keys still move between rows from the nested button.
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByText('American').closest('[role="menuitemcheckbox"]')).toHaveFocus()
+  })
+
   it('hides descendants when the shared collapse preference is set', () => {
     localStorage.setItem('hrivpref:category-tree-collapsed:user:1', JSON.stringify([1]))
 
@@ -180,6 +202,30 @@ describe('CategoryFilterTreePanel', () => {
     await user.keyboard('{Home}')
     expect(rows[0]).toHaveFocus()
   })
+
+  it.each([' ', '{Enter}'])(
+    'expands via keyboard key %j on the Expand button without toggling the row',
+    async (key) => {
+      const user = userEvent.setup()
+      const onToggle = vi.fn()
+
+      render(
+        <CategoryFilterTreePanel
+          categories={makeCategoryTree()}
+          selectedIds={new Set()}
+          onToggle={onToggle}
+        />,
+      )
+
+      screen.getByRole('button', { name: 'Collapse Architecture' }).focus()
+      await user.keyboard(key)
+
+      // The key activates the Expand button itself — the row's checkbox is
+      // not toggled, and the subtree collapses.
+      expect(onToggle).not.toHaveBeenCalled()
+      expect(screen.queryByText('Italian')).not.toBeInTheDocument()
+    },
+  )
 
   it('collapses and re-expands a subtree via the expand toggle without toggling selection', async () => {
     const user = userEvent.setup()

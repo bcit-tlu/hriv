@@ -51,7 +51,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The unified "Visible to" control (#1975 §10, #1982): one radio group lists the access levels the caller may choose — Private / Hidden / Restricted / Public — and Restricted reveals the program and group chips with the role\'s attach rules. The item\'s current level always shows, disabled when the caller cannot choose it. Callers map the picked level to their own `visibility`/`hidden`/`status` fields.',
+          "The \"Visible to\" audience control (#1975 §10, #1982, reworked #2028): one radio group lists the audiences the caller may choose — Private / Restricted / Public — and Restricted reveals the program and group chips with the role's attach rules. The item's current audience always shows, disabled when the caller cannot choose it. Hidden is not an audience — it rides each dialog's header Hide/Show button; while set, the Private option greys (a private item can never be hidden). Callers map the picked audience to their own `visibility`/`status` fields.",
       },
     },
   },
@@ -61,7 +61,7 @@ const meta = {
     hidden: false,
     role: 'instructor',
     accessLevelsEnabled: true,
-    onLevelChange: () => {},
+    onAudienceChange: () => {},
   },
   argTypes: {
     item: { control: 'radio', options: ['collection', 'board', 'category'] },
@@ -79,9 +79,9 @@ export const Basic: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('radio', { name: /Private/ })).toBeInTheDocument()
-    await expect(canvas.getByRole('radio', { name: /Hidden/ })).toBeInTheDocument()
     await expect(canvas.getByRole('radio', { name: /Restricted/ })).toBeInTheDocument()
     await expect(canvas.getByRole('radio', { name: /Public/ })).toBeChecked()
+    await expect(canvas.queryByRole('radio', { name: /Hidden/ })).not.toBeInTheDocument()
   },
 }
 
@@ -119,7 +119,7 @@ export const InstructorRestricted: Story = {
 }
 
 export const HiddenKeepsPicks: Story = {
-  name: 'Hidden over a Restricted audience — picks greyed, kept',
+  name: 'Hidden over a Restricted audience — picks stay editable',
   args: {
     audience: 'restricted',
     hidden: true,
@@ -134,17 +134,17 @@ export const HiddenKeepsPicks: Story = {
     docs: {
       description: {
         story:
-          'Hidden keeps the audience: the program and group picks grey out without clearing, and showing the item restores them. The Restricted option stays enabled — picking it is a pure show.',
+          'Hidden is not an audience and does not freeze anything: the stored audience stays selected and its picks stay editable, so a restricted audience can be prepared while the item is hidden. The Private option greys — the one unreachable combination (#2028).',
       },
     },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('radio', { name: /Hidden/ })).toBeChecked()
+    await expect(canvas.getByRole('radio', { name: /Restricted/ })).toBeChecked()
+    await expect(canvas.getByRole('radio', { name: /Private/ })).toBeDisabled()
     for (const chip of canvas.getAllByTestId('program-chip')) {
-      await expect(chip).toHaveClass('Mui-disabled')
+      await expect(chip).not.toHaveClass('Mui-disabled')
     }
-    await expect(canvas.getByRole('radio', { name: /Restricted/ })).toBeEnabled()
   },
 }
 
@@ -185,13 +185,13 @@ export const CuratorFlagOff: Story = {
 }
 
 export const BoardItem: Story = {
-  name: 'Board — all four levels',
+  name: 'Board — all three audiences',
   args: { item: 'board', audience: 'private', hasCoOwners: true },
   parameters: {
     docs: {
       description: {
         story:
-          'Boards get all four levels; Private reads "only owners" when the item has co-owners.',
+          'Boards get all three audiences; Private reads "only owners" when the item has co-owners.',
       },
     },
   },
@@ -202,20 +202,21 @@ export const BoardItem: Story = {
 }
 
 export const CategoryItem: Story = {
-  name: 'Category — Hidden / Restricted / Public',
+  name: 'Category — Restricted / Public',
   args: { item: 'category', audience: 'public' },
   parameters: {
     docs: {
       description: {
         story:
-          'Categories have no owner, so no Private — the control offers Hidden, Restricted and Public.',
+          'Categories have no owner, so no Private — the control offers Restricted and Public.',
       },
     },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.queryByRole('radio', { name: /Private/ })).not.toBeInTheDocument()
-    await expect(canvas.getByRole('radio', { name: /Hidden/ })).toBeInTheDocument()
+    await expect(canvas.queryByRole('radio', { name: /Hidden/ })).not.toBeInTheDocument()
+    await expect(canvas.getByRole('radio', { name: /Public/ })).toBeChecked()
   },
 }
 
@@ -244,29 +245,21 @@ export const FiledCollection: Story = {
   },
 }
 
-export const CuratorHiddenLocked: Story = {
-  name: 'Owner without hide authority — Hidden locked',
-  args: {
-    role: 'student',
-    hidden: true,
-    audience: 'public',
-    canHide: false,
-    canChangeScope: false,
-  },
+export const HiddenGreysPrivate: Story = {
+  name: 'Hidden — Private greys without a reason caption',
+  args: { hidden: true, audience: 'public' },
   parameters: {
     docs: {
       description: {
         story:
-          "A curator's hide overrides a non-curator owner (epic #1975 §4): the item's Hidden level is always shown, disabled, and says why.",
+          'While the item is hidden the Private option greys — the mutual exclusion that keeps private × hidden unreachable, without auto-flipping a stored field and without a reason caption (#2028).',
       },
     },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const hiddenRadio = canvas.getByRole('radio', { name: /Hidden/ })
-    await expect(hiddenRadio).toBeChecked()
-    await expect(hiddenRadio).toBeDisabled()
-    await expect(canvas.getByText(/only admins and instructors can show it/)).toBeInTheDocument()
+    await expect(canvas.getByRole('radio', { name: /Private/ })).toBeDisabled()
+    await expect(canvas.getByRole('radio', { name: /Public/ })).toBeChecked()
   },
 }
 
@@ -277,14 +270,14 @@ export const NotOwner: Story = {
     docs: {
       description: {
         story:
-          'Without `can_change_scope` the audience options disable and the control explains only an owner can change who the item is visible to. Hidden stays clickable when the caller has hide authority — showing and hiding ride `hidden` alone.',
+          'Without `can_change_scope` the audience options disable and the control explains only an owner can change who the item is visible to. Showing and hiding are unaffected — they ride the header button under hide authority.',
       },
     },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('radio', { name: /Public/ })).toBeDisabled()
-    await expect(canvas.getByRole('radio', { name: /Hidden/ })).toBeEnabled()
+    await expect(canvas.getByRole('radio', { name: /Restricted/ })).toBeDisabled()
     await expect(canvas.getByText(/Only an owner can change/)).toBeInTheDocument()
   },
 }

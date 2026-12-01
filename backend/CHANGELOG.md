@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.0.0](https://github.com/bcit-tlu/hriv/compare/backend-v1.1.0...backend-v2.0.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* split image note into description and instructor note ([#1925](https://github.com/bcit-tlu/hriv/issues/1925))
+
+### Features
+
+* **backend:** access-level write rules and ACCESS_LEVELS_ENABLED scaffold ([#1981](https://github.com/bcit-tlu/hriv/issues/1981)) ([#2014](https://github.com/bcit-tlu/hriv/issues/2014)) ([7c45271](https://github.com/bcit-tlu/hriv/commit/7c452712152695745234366f91c695bc78f97815))
+* **backend:** admin opt-in Private access via admin_access=true ([#1984](https://github.com/bcit-tlu/hriv/issues/1984)) ([#2017](https://github.com/bcit-tlu/hriv/issues/2017)) ([2d3debd](https://github.com/bcit-tlu/hriv/commit/2d3debd684ebba92d019b4495d377653bbc68b21))
+* **backend:** owners-only Private reads behind ACCESS_LEVELS_ENABLED ([#1983](https://github.com/bcit-tlu/hriv/issues/1983)) ([#2015](https://github.com/bcit-tlu/hriv/issues/2015)) ([81825d9](https://github.com/bcit-tlu/hriv/commit/81825d93272f260dd7bf0addae8f5482487cc0eb))
+* **backend:** show seen counts on Everyone announcements ([#1991](https://github.com/bcit-tlu/hriv/issues/1991)) ([7207300](https://github.com/bcit-tlu/hriv/commit/720730007b86656d16f1d4ea905520e895186309))
+* **backend:** unified access levels schema and data migration ([#1980](https://github.com/bcit-tlu/hriv/issues/1980)) ([#2011](https://github.com/bcit-tlu/hriv/issues/2011)) ([cf87588](https://github.com/bcit-tlu/hriv/commit/cf87588022bacae9c67bf1afa784c145b4b23a85))
+* shared AccessCue component for collection and Board tiles/lists ([#2010](https://github.com/bcit-tlu/hriv/issues/2010)) ([fe0eeec](https://github.com/bcit-tlu/hriv/commit/fe0eeecdbf35baf8d61969c7391b831e36c64adf))
+* split image note into description and instructor note ([#1925](https://github.com/bcit-tlu/hriv/issues/1925)) ([e3aec68](https://github.com/bcit-tlu/hriv/commit/e3aec685f61a645cce315cc4b3fe8dc4910b8c09))
+
+
+### Bug Fixes
+
+* **backend:** accept deprecated note alias for image description ([#2032](https://github.com/bcit-tlu/hriv/issues/2032)) ([a7e6dbd](https://github.com/bcit-tlu/hriv/commit/a7e6dbd1a0aea23322ebd45812385dcce02e0fbb))
+* **backend:** remove the broken legacy bulk_import_task worker path ([#1998](https://github.com/bcit-tlu/hriv/issues/1998)) ([911860f](https://github.com/bcit-tlu/hriv/commit/911860f369203fc63500994ebc4b5194a6d6661d))
+* show component versions in About for every role ([#1990](https://github.com/bcit-tlu/hriv/issues/1990)) ([e08a9a4](https://github.com/bcit-tlu/hriv/commit/e08a9a4254785987d3f46eb290cf82e38d40772b))
+
 ## [1.1.0](https://github.com/bcit-tlu/hriv/compare/backend-v1.0.0...backend-v1.1.0) (2026-11-20)
 
 

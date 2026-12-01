@@ -1,9 +1,10 @@
+import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 
-import CountReportDialog from './CountReportDialog'
+import CountReportDialog, { type CountReportDialogProps } from './CountReportDialog'
 import type { ApiCountObject } from '../api'
-import { circlePolygon } from '../countAdjust'
+import { circlePolygon, countGroups, visibleObjects, type CountObject } from '../countAdjust'
 
 function roundPolygon(cx: number, cy: number, r: number): [number, number][] {
   return Array.from({ length: 14 }, (_, i) => {
@@ -96,8 +97,8 @@ export const NoObjects: Story = {
   },
 }
 
-// #1746: adjust mode — the report opens in it. Two outlines marked
-// removed (dashed/dimmed), one user-drawn circle appended; the legend and
+// #1746: adjust mode — the report opens in it. Two outlines removed
+// (not drawn, #1977), one user-drawn circle appended; the legend and
 // chip show the adjusted counts.
 export const AdjustMode: Story = {
   args: {
@@ -125,7 +126,74 @@ export const AdjustMode: Story = {
     const canvas = within(canvasElement.ownerDocument.body)
     // The dialog fades in from opacity 0; wait for it to finish.
     await waitFor(() =>
-      expect(canvas.getByText(/Click an outline to remove it — click again to undo/)).toBeVisible(),
+      expect(
+        canvas.getByText(/Click an outline to remove it — Reset returns to the original count/),
+      ).toBeVisible(),
     )
+    // Real browser hit test (#1977): a removed outline must not catch clicks,
+    // so the drawing area — not an outline — sits under its centre.
+    const doc = canvasElement.ownerDocument
+    const svg = doc.querySelector<SVGSVGElement>('svg[data-count-outlines]')
+    const ctm = svg?.getScreenCTM()
+    if (!svg || !ctm) throw new Error('Count outlines SVG not rendered')
+    const hitAt = ([x, y]: [number, number]) => {
+      const pt = new DOMPoint(x, y).matrixTransform(ctm)
+      return doc.elementFromPoint(pt.x, pt.y)
+    }
+    // OBJECTS[17] is removed and centred inside the selection (OBJECTS[3] is clipped out).
+    const removedHit = hitAt(OBJECTS[17].centroid)
+    await expect(removedHit?.closest('[data-count-object]')).toBeNull()
+    await expect(removedHit?.closest('svg[data-count-outlines]')).toBe(svg)
+    // Control: a kept outline still catches clicks at its centre.
+    await expect(hitAt(OBJECTS[12].centroid)?.closest('[data-count-object]')).toHaveAttribute(
+      'data-count-object',
+      '12',
+    )
+  },
+}
+
+/** Owns the adjustments like SelectionCountLayer, so counts update live. */
+function PlaygroundDialog(args: CountReportDialogProps) {
+  const [removed, setRemoved] = useState<number[]>([])
+  const [added, setAdded] = useState<CountObject[]>([])
+  const visible = visibleObjects(args.objects, added, removed)
+  return (
+    <CountReportDialog
+      {...args}
+      total={visible.length}
+      groups={countGroups(visible)}
+      removed={removed}
+      added={added}
+      onToggleObject={(i) => setRemoved((prev) => [...prev, i])}
+      onAddObject={(obj) => setAdded((prev) => [...prev, { ...obj, manual: true }])}
+      onResetAdjustments={() => {
+        setRemoved([])
+        setAdded([])
+      }}
+    />
+  )
+}
+
+// #1996: a working report to try the group chips — pick a group to show only
+// its outlines, then click or drag on the image to add to that group.
+export const Playground: Story = {
+  args: {
+    total: 45,
+    groups: GROUPS,
+    objects: OBJECTS,
+  },
+  render: (args) => <PlaygroundDialog {...args} />,
+  parameters: {
+    // Interactive twin of AdjustMode: same first frame, so no extra snapshot.
+    chromatic: { disableSnapshot: true },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body)
+    const group3 = await canvas.findByRole('button', { name: 'Group 3 · 3' })
+    await waitFor(() => expect(group3).toBeVisible())
+    await userEvent.click(group3)
+    await expect(group3).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByText('3 of 45 · Group 3')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'All groups' }))
   },
 }

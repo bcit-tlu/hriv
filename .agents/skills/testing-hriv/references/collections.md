@@ -16,9 +16,16 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
 
 ### Quick flow
 
+Admin view-all (#1985): with `accessLevels` enabled, the filter-bar button
+named **Admin view** uses `aria-pressed` for its state.
+Check it starts off, reveals others' Private collections when enabled, and
+does not appear for other roles or with the flag off. Opened elevated items
+show an info banner and retain follow-up access after toggle-off. The Add to
+Collection destination list must not inherit elevated rows from this toggle.
+
 1. **Create:** Collections tab → **Sequence** or **Synchronized** sub-menu
    item (each opens the same page locked to a type) → **New collection** →
-   name, type, visibility
+   name, type, **Visible to** (`AccessLevelField`, not a separate hide link)
    (Restricted offers program/group chips; instructors only see options they
    could attach).
 2. **Fill:** open an image → **Add to Collection** in the viewer action bar
@@ -101,6 +108,8 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
 - Selecting **My collections** clears the Owner facet. **Visibility** is a
   multi-select (Private/Public/Restricted) sent server-side as repeated
   `visibility=` params in Cards/Table and dims non-matching graph nodes.
+  **Hidden** independently selects Hidden only / Shown only via
+  `hidden=true/false`; it also participates in graph dimming and Clear all.
   **Category** is a multi-select tree sent as repeated `category_id=`
   (ancestor-aware server-side).
 - Cards and Table share server-side paging (#1631): the same
@@ -110,6 +119,10 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
   rows-per-page to 5 and flip pages — watch for `page=2&page_size=5` in
   the network log; sorting a column re-issues the request with
   `sort`/`direction` (Programs and Groups headers are not sortable).
+  Scope specifically sends `sort=access_level` (derived from audience and
+  hidden flag); `sort=visibility` uses the same Private → Hidden → Restricted
+  → Public ladder. The `visibility=` filter still matches the stored audience;
+  `hidden=true/false` independently filters the stored hidden flag.
   Changing a filter, sort or page size resets to page 1; a bulk selection
   survives page changes. The Graph view re-requests the list unpaged and
   uses the facets for highlight only.
@@ -155,7 +168,7 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
   `[data-testid="collection-card-action-area"]`; cover overlay chip
   `[data-testid="collection-type-chip"]`.
 - Filter bar: popover buttons by accessible name (`Name`, `Type`, `Owner`,
-  `Visibility`, `Category`; Table headers share some names, so pick the
+  `Visibility`, `Hidden`, `Category`; Table headers share some names, so pick the
   `aria-haspopup="menu"` button); active-facet summary chips
   `[data-testid="filter-chip"]`; **Clear all** button while any facet is
   active.
@@ -163,9 +176,20 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
   `collections-table-row-{id}` (`data-hidden="true"` on own- or
   category-hidden rows); row menu button `Actions for {name}`; switch
   `Visibility for {name}`; checkboxes `Select {name}`.
-- Detail: `[data-testid="collection-detail"]`, visibility chip
-  `[data-testid="collection-visibility-chip"]`, restricted scope chips
+- Create/edit: `role="radiogroup"` named `Visibility` under the **Visible to**
+  heading; radios include explanatory labels (e.g. `Hidden — admins, staff,
+and instructors only, not students`). A filed edit disables Private;
+  a Private create clears filing.
+  Hidden greys retained Restricted picks. Bulk show/hide labels are
+  `Shown — visible to students` / `Hidden — staff/instructors only, not students`, or
+  `Hidden (hidden by category)` when locked. Header Show opens an audience
+  confirmation before writing; the former edit-title Hide/Show link is gone.
+- Detail: `[data-testid="collection-detail"]`, shared access cue
+  `[data-testid="access-cue"]` with `data-access-level` (Private lock / Hidden
+  eye-off; Public absent, Restricted suppressed beside scope chips), restricted scope chips
   `detail-program-chip` / `detail-group-chip`.
+  Student cues are shown only on user-owned items. Hidden collection tiles
+  keep the eye-off by the name rather than adding a duplicate metadata cue.
 - Owners dialog: `aria-labelledby="collection-owners-title"`; scope tabs
   `aria-label="Owner search scope"`; user picker `owners-select` labelled
   `User owners`; student program filter `owners-program-filter`; program

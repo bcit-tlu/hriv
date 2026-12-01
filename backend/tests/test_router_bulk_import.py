@@ -21,17 +21,20 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from arq.constants import abort_jobs_ss
 from arq.jobs import JobStatus
 from asyncpg.exceptions import UniqueViolationError
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from sqlalchemy.exc import IntegrityError
 
 # Ensure pyvips can be imported even when libvips is not installed (CI)
 if "pyvips" not in sys.modules:
     sys.modules["pyvips"] = MagicMock()
     sys.modules["pyvips.enums"] = MagicMock()
+
+import app.auth as auth
 
 from app.routers import bulk_import as bulk_import_module
 from app.routers.bulk_import import (
@@ -437,6 +440,105 @@ async def test_bulk_import_images_rejects_overlong_notes(field, label) -> None:
         )
     assert exc.value.status_code == 400
     assert exc.value.detail == f"{label} must be 500 characters or fewer"
+
+
+async def test_bulk_import_images_legacy_note_alias(tmp_path) -> None:
+    """Pre-2.0.0 frontends send `note`; it must reach the job's description."""
+    category = SimpleNamespace(id=1)
+    db = AsyncMock()
+    db.execute.return_value = MagicMock(scalar_one=MagicMock(return_value=0), all=MagicMock(return_value=[]))
+    db.get = AsyncMock(return_value=category)
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    async def _refresh(obj) -> None:
+        obj.id = 42
+
+    db.refresh = AsyncMock(side_effect=_refresh)
+    bg = MagicMock()
+
+    with patch("app.routers.bulk_import.settings") as mock_settings, patch(
+        "app.routers.bulk_import._create_bulk_import_job", new=AsyncMock()
+    ) as create_job:
+        mock_settings.source_images_dir = str(tmp_path)
+        await bulk_import_images(
+            files=[_make_upload("a.png", [b"png-bytes", b""])],
+            category_id=1,
+            background_tasks=bg,
+            _user=MagicMock(),
+            db=db,
+            note="Week 4 specimens",
+        )
+
+    assert create_job.await_args.kwargs["description"] == "Week 4 specimens"
+
+
+async def test_bulk_import_images_rejects_note_and_description(tmp_path) -> None:
+    with pytest.raises(HTTPException) as exc:
+        await bulk_import_images(
+            files=[_make_upload("one.png")],
+            background_tasks=MagicMock(),
+            _user=MagicMock(),
+            db=AsyncMock(),
+            note="a",
+            description="b",
+        )
+    assert exc.value.status_code == 400
+
+
+def _bulk_import_test_app(db: AsyncMock) -> FastAPI:
+    app = FastAPI()
+    app.include_router(bulk_import_module.router, prefix="/api")
+
+    async def override_db():
+        yield db
+
+    app.dependency_overrides[auth.get_current_user] = lambda: SimpleNamespace(
+        id=1,
+        role="admin",
+        email="admin@example.ca",
+        programs=[],
+        groups=[],
+        metadata_={},
+    )
+    app.dependency_overrides[bulk_import_module.get_db] = override_db
+    return app
+
+
+async def test_bulk_import_images_http_legacy_note_field(tmp_path) -> None:
+    """Over real multipart parsing, the `note` form field binds and folds
+    onto the job description (frontend <2.0.0)."""
+    category = SimpleNamespace(id=1)
+    db = AsyncMock()
+    db.execute.return_value = MagicMock(
+        scalar_one=MagicMock(return_value=0), all=MagicMock(return_value=[])
+    )
+    db.get = AsyncMock(return_value=category)
+    db.add = MagicMock()
+    db.commit = AsyncMock()
+
+    async def _refresh(obj) -> None:
+        obj.id = 42
+        obj.created_at = obj.updated_at = datetime.now(timezone.utc)
+
+    db.refresh = AsyncMock(side_effect=_refresh)
+
+    transport = httpx.ASGITransport(app=_bulk_import_test_app(db))
+    with patch("app.routers.bulk_import.settings") as mock_settings, patch(
+        "app.routers.bulk_import._create_bulk_import_job", new=AsyncMock()
+    ) as create_job, patch(
+        "app.routers.bulk_import._process_bulk_import", new=MagicMock()
+    ):
+        mock_settings.source_images_dir = str(tmp_path)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.post(
+                "/api/admin/bulk-import/",
+                files=[("files", ("a.png", b"png-bytes", "image/png"))],
+                data={"note": "Week 4 specimens"},
+            )
+
+    assert resp.status_code == 201, resp.text
+    assert create_job.await_args.kwargs["description"] == "Week 4 specimens"
 
 
 async def test_bulk_import_images_rejects_when_no_valid_images(tmp_path) -> None:
