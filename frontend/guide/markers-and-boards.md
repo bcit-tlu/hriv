@@ -85,6 +85,9 @@ Open **Boards** to see your owned Board chips across the top and your personally
 saved views under **My Markers** below. **New Board** is the first chip. Use Title, Scope
 (Private / Restricted / Public), Hidden (Hidden only / Shown only),
 Owner/Mine or Favourite to narrow both lists;
+open a filter button and choose its options. Scope can select multiple levels;
+Favourite offers **Favourites only**. The buttons open menus rather than
+toggling a filter immediately, and active choices appear as summary chips;
 remove filter chips or use Clear filters to reset. Each saved view shows its
 image's parent category under the title.
 The page heading is **My Boards**, aligned like Collections without extra page padding.

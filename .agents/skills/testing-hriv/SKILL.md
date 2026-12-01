@@ -225,7 +225,14 @@ true; Helm's `markers.enabled` and the backend default remain false. Do not remo
 the flag or change defaults as part of close-out work.
 
 Create a Board with two saved views on one image. Search by title and
-description, use both new chips, open the Board and reopen a Marker's coordinates.
+description, open the **Title**, **Scope**, **Hidden**, **Owner** and **Favourite**
+filter popovers, choose options and clear their summary chips (#2025). Scope
+is multi-select; Favourite offers **Favourites only**. In **All Boards**, open
+**Public & Shared** and **Instructor Boards** and choose their menu options;
+do not expect clicking the trigger alone to toggle the filter. Check option
+roles `menuitemcheckbox` / `menuitemradio`, Escape returning focus to the
+trigger, and Tab reachability inside the dialog. Open the Board and reopen a
+Marker's coordinates.
 With Collections enabled, turn on **Multi-select** in the open Board with zero
 picks: **Select Markers to add to a Collection** appears. Pick one Marker and
 check the hint hides; deselect it and check the hint returns. Pick a Marker

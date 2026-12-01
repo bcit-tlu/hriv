@@ -251,6 +251,12 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 ### Changed Boards page (#1771)
 
 - Frontend: `npm test -- boardUtils useBoardsData BoardsPage BoardEditDialog BoardOwnersDialog CollectionOwnersDialog markerApi useShareableImageState useNavigationHistory App.test AppShell`
+- For #2025 popover/filter and stacked link controls, also run
+  `npx vitest run --config vite.config.ts tests/components/FilterPopoverButton.test.tsx tests/components/CategoryFilterTreePanel.test.tsx tests/components/BoardDialog.test.tsx tests/components/CollectionSlotViewers.test.tsx tests/components/AccessLevelField.test.tsx`.
+  Check Scope multi-select, Favourite single-select, discovery menu options,
+  Escape/focus return, Tab inside modal filters, active summary deletion and
+  Clear filters. Check Private's decorative lock does not change its accessible
+  label and synchronized panes stack Link/Unlink below Image details.
 - Browser stories: `npm run test:storybook -- --run src/components/BoardsPage.stories.tsx src/components/BoardEditDialog.stories.tsx src/components/BoardOwnersDialog.stories.tsx`
 - Cover owned/shared lists, restricted attach authority, OCC reload,
   full membership order, failed membership-read safety, last-Board removal,

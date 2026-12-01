@@ -185,6 +185,13 @@ item switches and collection close.
 
 ### Marker viewer (#1772)
 
+Boards filter presentation (#2025) uses `components/FilterPopoverButton.tsx`
+and `FilterOptionPanel.tsx` in `BoardsPage.tsx`: Title, Scope, Hidden, Owner
+and Favourite, plus All Boards discovery facets. Modal callers use
+`disablePortal` to keep options in the focus trap. `AccessLevelField.tsx`
+adds an aria-hidden Private lock; `SynchronizedCollectionViewer.tsx` stacks
+Link/Unlink under Image details in the top-right viewer control column.
+
 - Contracts/flag: `frontend/src/types.ts`, `api.ts`, `useFeatures.ts`.
 - Image marker loading and stale-response protection: `useImageMarkers.ts`.
 - Tool/mode exclusion, coordinate capture and dialog lifecycle:
