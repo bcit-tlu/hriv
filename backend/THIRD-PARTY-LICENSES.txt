@@ -393,7 +393,7 @@ Copyright (C) 2016-present the asyncpg authors and contributors.
    limitations under the License.
 
 ================================================================================
-Authlib@1.9.5
+Authlib@1.9.10
 License: BSD License
 Homepage: https://github.com/authlib/authlib
 ================================================================================
@@ -1373,7 +1373,7 @@ agrees to be bound by the terms and conditions of this License
 Agreement.
 
 ================================================================================
-grpcio@1.85.3
+grpcio@1.85.4
 License: Apache-2.0
 Homepage: https://grpc.io
 ================================================================================
@@ -2165,8 +2165,8 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-httpx@0.28.1
-License: BSD License
+httpx@0.29.0
+License: BSD-3-Clause
 Homepage: https://github.com/encode/httpx
 ================================================================================
 
@@ -5813,7 +5813,7 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-pydantic@2.14.3
+pydantic@2.14.4
 License: MIT
 Homepage: https://github.com/pydantic/pydantic
 ================================================================================
@@ -5841,7 +5841,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-pydantic_core@2.50.4
+pydantic_core@2.50.5
 License: MIT
 Homepage: https://github.com/pydantic
 ================================================================================
@@ -5959,7 +5959,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-python-multipart@0.0.33
+python-multipart@0.0.34
 License: Apache-2.0
 Homepage: https://github.com/Kludex/python-multipart
 ================================================================================
@@ -6435,7 +6435,7 @@ Requests
 Copyright 2019 Kenneth Reitz
 
 ================================================================================
-SQLAlchemy@2.1.8
+SQLAlchemy@2.1.9
 License: MIT
 Homepage: https://www.sqlalchemy.org
 ================================================================================
