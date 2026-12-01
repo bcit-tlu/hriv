@@ -27,7 +27,9 @@ models, schemas, auth dependencies, migrations, or backend tests.
   `POST /api/images/`, `PATCH /api/images/{id}` and `PATCH /api/images/bulk`;
   multipart `POST /api/images/{id}/replace`, `POST /api/source-images/upload`
   and `POST /api/admin/bulk-import/` also accept it. Both keys are mutually
-  exclusive (422 JSON / 400 multipart for supplied values, not precedence).
+  exclusive (422 JSON / 400 multipart, not precedence). Replace recovers an
+  explicit empty form field, so empty `note` plus a `description` is a 400
+  there; upload and bulk import treat an empty `note` as omitted.
   `ImageOut` and `SourceImageOut` echo `note` from `description`, including null.
   `collection_views.image_out` requires an explicit `scrub_instructor_note`:
   pass true for students on direct and nested image responses. Only
