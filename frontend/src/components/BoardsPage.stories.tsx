@@ -240,9 +240,11 @@ export const PublicSharedBoards: Story = {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {
       name: 'All Boards',
     })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
-    const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('menuitemcheckbox', { name: 'Public & Shared' }))
+    await userEvent.click(
+      within(dialog)
+        .getAllByRole('button', { name: 'Public & Shared' })
+        .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement,
+    )
     await waitFor(() =>
       expect(
         within(dialog).getByRole('button', { name: 'Open Board: Shared discoveries' }),
@@ -305,12 +307,12 @@ export const AllBoards: Story = {
       name: 'All Boards',
     })
     await expect(within(dialog).getByRole('button', { name: 'Public & Shared' })).toHaveAttribute(
-      'aria-haspopup',
-      'menu',
+      'aria-pressed',
+      'false',
     )
     await expect(within(dialog).getByRole('button', { name: 'Instructor Boards' })).toHaveAttribute(
-      'aria-haspopup',
-      'menu',
+      'aria-pressed',
+      'false',
     )
     await waitFor(() =>
       expect(
@@ -415,11 +417,10 @@ export const ReadOnlyOwnedBoard: Story = {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {
       name: 'All Boards',
     })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
     await userEvent.click(
-      await within(canvasElement.ownerDocument.body).findByRole('menuitemcheckbox', {
-        name: 'Public & Shared',
-      }),
+      within(dialog)
+        .getAllByRole('button', { name: 'Public & Shared' })
+        .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement,
     )
     await waitFor(() =>
       expect(
