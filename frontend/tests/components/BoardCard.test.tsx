@@ -46,7 +46,7 @@ describe('BoardCard (#1978)', () => {
     await waitFor(() => expect(api.fetchMarkers).toHaveBeenCalled())
   })
 
-  it('shows the summary cover full width without fetching members', () => {
+  it('shows the summary cover without fetching members', () => {
     const { container } = render(
       <BoardCard
         board={{ ...BOARD_FIXTURE, cover_thumb: '/thumb/cover.jpg' }}
@@ -58,7 +58,7 @@ describe('BoardCard (#1978)', () => {
     expect(api.fetchMarkers).not.toHaveBeenCalled()
   })
 
-  it('falls back to the filled Boards icon on a brand cover when there is no cover', () => {
+  it('falls back to the outlined Boards icon when there is no cover', () => {
     const { container } = render(
       <BoardCard
         board={{ ...BOARD_FIXTURE, cover_blank: true }}
@@ -67,8 +67,7 @@ describe('BoardCard (#1978)', () => {
       />,
     )
     expect(container.querySelector('img')).toBeNull()
-    expect(container.querySelector('[data-testid="SpaceDashboardIcon"]')).not.toBeNull()
-    // The outlined icon sits beside the title, like CategoryTile's folder.
+    expect(container.querySelector('[data-testid="SpaceDashboardIcon"]')).toBeNull()
     expect(container.querySelector('[data-testid="SpaceDashboardOutlinedIcon"]')).not.toBeNull()
   })
 

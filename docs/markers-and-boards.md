@@ -634,13 +634,14 @@ The same flag gates direct links and all page requests.
 Frontend telemetry preserves `boards` in both page and from-page dimensions.
 
 The overview has one horizontally scrolling row of Board cards, starting with
-**New Board**. Owned Boards share that row as 300px `BoardCard`s in the
-CategoryTile/CollectionCard style (#1978): a full-width 140px cover (the pinned
-cover, else a renewing member thumbnail, else the filled Boards icon on brand red),
-the outlined Boards icon beside a brand-red title clamped to two lines, the Marker
-count and the shared access cue. Cards have no border and no selected state; like
-category cards, the whole face is a `CardActionArea` with MUI's click ripple and
-hover/focus highlight. Editable Boards keep **Set cover image** on the cover. The cue is the
+**New Board**. Owned Boards share that row as 260px `BoardCard`s (#1978): a
+70px square cover flush left (the pinned cover, else a renewing member
+thumbnail, else the outlined Boards icon), a one-line h6 name that truncates
+with an ellipsis, and a metadata row with the Marker count left-aligned and
+the shared access cue right-aligned. Cards carry a thick 2px Marker-accent
+border that turns brand red on the open Board's tile; the whole face is a
+`CardActionArea` with MUI's click ripple and hover/focus highlight. Editable
+Boards keep **Set cover image** top-right. The cue is the
 unified `AccessCue` (#1979): a grey lock chip for Private, a grey eye-off
 chip for Hidden, nothing for
 Public — no chip means the item has no restriction of its own, the same

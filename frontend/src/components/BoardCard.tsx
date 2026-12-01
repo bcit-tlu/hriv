@@ -1,12 +1,10 @@
 import Box from '@mui/material/Box'
 import Card from '@mui/material/Card'
 import CardActionArea from '@mui/material/CardActionArea'
-import CardContent from '@mui/material/CardContent'
-import Tooltip from '@mui/material/Tooltip'
+import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import SpaceDashboardOutlined from '@mui/icons-material/SpaceDashboardOutlined'
 import type { ReactNode } from 'react'
-import { accessCueRenders } from '../accessLevel'
+import { markerAccentColor } from '../theme'
 import type { ApiBoardSummary, User } from '../types'
 import AccessCue from './AccessCue'
 import BoardCover from './BoardCover'
@@ -23,13 +21,16 @@ export interface BoardCardProps {
   titleHeadingLevel?: 'h2' | 'h3'
   /** Admin view-all opt-in (#1985) for the cover's lookups and renewals. */
   adminAccess?: boolean
+  /** The open Board's tile — trades the Marker-accent border for the brand colour. */
+  selected?: boolean
 }
 
 /**
- * Board card in the CategoryTile/CollectionCard style (#1978): full-width
- * cover, Boards icon + brand-red title, Marker count and access cue. The whole
- * face is a `CardActionArea`, so it gets the same ripple and hover/focus
- * highlight as category cards — there is no persistent selected state.
+ * Compact Board tile (#1978): a horizontal card — 70px cover flush left
+ * (pinned cover, else a member thumbnail, else the Boards icon), the h6 name
+ * beside it and a metadata row with the Marker count left and the shared
+ * access cue right. The whole face is a `CardActionArea`; the thick
+ * Marker-accent border turns brand red on the open Board's tile.
  */
 export default function BoardCard({
   board,
@@ -38,6 +39,7 @@ export default function BoardCard({
   coverAction,
   titleHeadingLevel = 'h3',
   adminAccess = false,
+  selected = false,
 }: BoardCardProps) {
   const markerCount = `${board.marker_count} ${board.marker_count === 1 ? 'Marker' : 'Markers'}`
   // The level rides the server `access_level` when present (#1982); students
@@ -50,7 +52,18 @@ export default function BoardCard({
     owned: board.owners.some((o) => o.user_id === currentUser?.id),
   }
   return (
-    <Card data-testid="board-card" elevation={2} sx={{ height: '100%', position: 'relative' }}>
+    <Card
+      data-testid="board-card"
+      elevation={2}
+      sx={{
+        height: '100%',
+        position: 'relative',
+        borderRadius: 2,
+        borderWidth: 2,
+        borderStyle: 'solid',
+        borderColor: (theme) => (selected ? theme.palette.primary.main : markerAccentColor(theme)),
+      }}
+    >
       {coverAction}
       <CardActionArea
         onClick={() => onOpen(board)}
@@ -58,54 +71,43 @@ export default function BoardCard({
         sx={{
           height: '100%',
           display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'stretch',
           justifyContent: 'flex-start',
+          alignItems: 'stretch',
+          gap: 1,
         }}
       >
-        <BoardCover board={board} banner adminAccess={adminAccess} />
-        <CardContent sx={{ flexGrow: 1, width: '100%' }}>
-          <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5 }}>
-            {/* Centres the icon on the title's first line (CategoryTile's folder). */}
-            <Box
-              component="span"
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                typography: 'h6',
-                height: '1lh',
-                flexShrink: 0,
-              }}
-            >
-              <SpaceDashboardOutlined color="primary" sx={{ fontSize: 24 }} />
-            </Box>
-            <Tooltip title={board.name}>
-              <Typography
-                component={titleHeadingLevel}
-                variant="h6"
-                sx={{
-                  color: 'primary.main',
-                  display: '-webkit-box',
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: 'vertical',
-                  overflow: 'hidden',
-                  wordBreak: 'break-word',
-                }}
-              >
-                {board.name}
-              </Typography>
-            </Tooltip>
-          </Box>
-          <Typography variant="body2" color="text.secondary">
-            {markerCount}
+        <BoardCover board={board} adminAccess={adminAccess} />
+        <Stack
+          // Right padding aligns the scope chip's right edge with the
+          // cover-picker icon's (both 8px from the tile edge).
+          sx={{ justifyContent: 'center', pl: 1.5, pr: 1, minWidth: 0, flex: 1 }}
+          alignItems="stretch"
+        >
+          <Typography
+            variant="h6"
+            component={titleHeadingLevel}
+            noWrap
+            fontWeight={600}
+            title={board.name}
+          >
+            {board.name}
           </Typography>
-          {/* Gate the row too: an empty wrapper would still add a gap (#1567). */}
-          {accessCueRenders(cueProps) && (
-            <Box sx={{ display: 'flex', mt: 0.5 }}>
-              <AccessCue {...cueProps} />
-            </Box>
-          )}
-        </CardContent>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 0.5,
+            }}
+          >
+            <Typography variant="body2" color="text.secondary">
+              {markerCount}
+            </Typography>
+            {/* Compact cue (#1979): the level rides the server `access_level`
+                when present; students see it only on Boards they own. */}
+            <AccessCue {...cueProps} />
+          </Box>
+        </Stack>
       </CardActionArea>
     </Card>
   )
