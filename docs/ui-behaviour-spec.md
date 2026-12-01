@@ -479,6 +479,8 @@ returned by the API (UX only — the backend re-checks).
   flag only suppresses from students. `private × hidden` is unreachable by
   mutual exclusion: the **Private** radio greys while hidden, the Hide
   button greys while **Private** is selected — no auto-flip, no captions.
+  Labels carry `AccessCue` glyphs in parentheses — a lock for Private —
+  after the bolded level word; none for Restricted or Public.
 - **Given** a student or staff user in the dialog, **Then** the **Restricted**
   option and the Hide button are not offered; **Given** an admin or
   instructor, **When** they choose **Restricted**, **Then** program and
@@ -905,7 +907,8 @@ collection description rather than a blocking band above the panes (#1683).
   disabled until a view has been saved (#1567); **When** clicked, **Then**
   every unlinked pane is re-linked (#1684), each pane re-applies its saved
   position and the link baselines re-arm.
-- **Given** each pane's **link** button at the top-right of its viewport
+- **Given** each pane's **link** button stacked under the image-details
+  trigger in the viewport's top-right OSD control
   (#1564 — a link icon when linked, link-off when unlinked), **Then**
   panes start linked; **When** a pane is
   unlinked, **Then** it pans/zooms/rotates independently — it neither leads
@@ -1624,14 +1627,14 @@ selection MouseTracker ignores their presses.
   `hrivpref:table-column-order:markers:user:<id>`) and Actions stays a fixed
   trailing column.
   Program-owned Boards retain program-membership ownership semantics in the main row.
-- The Collections filter bar components provide title/description search and
-  owner/Mine popovers plus visible toggle chips for Private/Restricted/Public
-  scope (multi-select), Hidden (single-select Hidden only/Shown only, its
-  own `hidden` facet — #1982) and Favourites — styled like the Search dialog's chips,
-  outlined by default and filled/primary with `aria-pressed` when active — on
+- The Collections filter bar components provide popover facets for
+  title/description search (Title), Private/Restricted/Public scope
+  (multi-select), Hidden (single-select Hidden only/Shown only, its
+  own `hidden` facet — #1982), owner/Mine (Owner) and Favourite
+  (single-select Favourites only) — on
   both the Board row and overview collage. Scope uses any visible Board
-  membership; Favourite Boards are those holding a favourite Marker. Active chips
-  can be removed, and Clear filters resets all facets.
+  membership; Favourite Boards are those holding a favourite Marker. Active
+  facets show deletable summary chips, and Clear filters resets all facets.
 - Dragging editable overview Marker cards saves onto editable Board chips,
   preserving existing memberships. The dragged tile dims and gains a 3px solid
   primary outline; a valid target carries the shared Category/Image drop-zone

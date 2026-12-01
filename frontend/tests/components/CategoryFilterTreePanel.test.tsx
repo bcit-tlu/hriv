@@ -203,6 +203,30 @@ describe('CategoryFilterTreePanel', () => {
     expect(rows[0]).toHaveFocus()
   })
 
+  it.each([' ', '{Enter}'])(
+    'expands via keyboard key %j on the Expand button without toggling the row',
+    async (key) => {
+      const user = userEvent.setup()
+      const onToggle = vi.fn()
+
+      render(
+        <CategoryFilterTreePanel
+          categories={makeCategoryTree()}
+          selectedIds={new Set()}
+          onToggle={onToggle}
+        />,
+      )
+
+      screen.getByRole('button', { name: 'Collapse Architecture' }).focus()
+      await user.keyboard(key)
+
+      // The key activates the Expand button itself — the row's checkbox is
+      // not toggled, and the subtree collapses.
+      expect(onToggle).not.toHaveBeenCalled()
+      expect(screen.queryByText('Italian')).not.toBeInTheDocument()
+    },
+  )
+
   it('collapses and re-expands a subtree via the expand toggle without toggling selection', async () => {
     const user = userEvent.setup()
     const onToggle = vi.fn()

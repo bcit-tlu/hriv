@@ -724,7 +724,8 @@ describe('BoardsPage', () => {
       { ...BOARD_ITEMS[1], board_ids: [1] },
     ])
     await setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Public' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Scope' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Public' }))
     expect(
       screen.queryByRole('button', { name: 'Open Board: Shared discoveries' }),
     ).not.toBeInTheDocument()
@@ -1145,7 +1146,11 @@ describe('BoardsPage', () => {
       expect(screen.getByRole('group', { name: BOARDS_FIXTURES[0].name })).toBeVisible()
       fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
       const dialog = await screen.findByRole('dialog', { name: 'All Boards' })
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
+      fireEvent.click(
+        within(dialog)
+          .getAllByRole('button', { name: 'Public & Shared' })
+          .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement,
+      )
       fireEvent.click(within(dialog).getByRole('button', { name: `Open Board: ${readOnly.name}` }))
       expect(view.onSelectBoard).toHaveBeenCalledWith(readOnly.id)
     },
@@ -1165,7 +1170,11 @@ describe('BoardsPage', () => {
     expect(screen.getByRole('button', { name: 'New Board' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = await screen.findByRole('dialog', { name: 'All Boards' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
+    fireEvent.click(
+      within(dialog)
+        .getAllByRole('button', { name: 'Public & Shared' })
+        .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement,
+    )
     expect(
       within(dialog).getByRole('button', { name: `Open Board: ${readOnly.name}` }),
     ).toBeVisible()
@@ -1207,7 +1216,11 @@ describe('BoardsPage', () => {
     const view = await setup()
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = screen.getByRole('dialog', { name: 'All Boards' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
+    fireEvent.click(
+      within(dialog)
+        .getAllByRole('button', { name: 'Public & Shared' })
+        .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement,
+    )
     expect(
       within(dialog).queryByRole('button', { name: 'Open Board: Architecture inspiration' }),
     ).not.toBeInTheDocument()
@@ -1220,6 +1233,26 @@ describe('BoardsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open Board: Shared discoveries' }))
     expect(view.onSelectBoard).toHaveBeenCalledWith(2)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+  it('applies All Boards filters by keyboard only', async () => {
+    const view = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
+    const dialog = screen.getByRole('dialog', { name: 'All Boards' })
+    const tiles = () => within(dialog).getAllByRole('button', { name: /^Open Board:/ })
+    expect(tiles()).toHaveLength(BOARDS_FIXTURES.length)
+    // Show filters are toggle chips: Enter on the focused chip applies the
+    // filter in place — no popover, the dialog stays open throughout.
+    const sharedButton = within(dialog)
+      .getAllByRole('button', { name: 'Public & Shared' })
+      .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement
+    sharedButton.focus()
+    await view.user.keyboard('{Enter}')
+    expect(tiles()).toHaveLength(1)
+    expect(
+      within(dialog).getByRole('button', { name: 'Open Board: Shared discoveries' }),
+    ).toBeVisible()
+    expect(screen.getByRole('dialog', { name: 'All Boards' })).toBeInTheDocument()
+    expect(sharedButton).toHaveFocus()
   })
   it.each(['admin', 'instructor', 'staff', 'student'] as const)(
     'scopes discovery for %s while rendering Board cards with scope metadata',
@@ -1349,7 +1382,11 @@ describe('BoardsPage', () => {
     const view = await setup()
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = screen.getByRole('dialog', { name: 'All Boards' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
+    fireEvent.click(
+      within(dialog)
+        .getAllByRole('button', { name: 'Public & Shared' })
+        .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement,
+    )
     expect(within(dialog).getByText('No matching Boards.')).toBeVisible()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(view.onSelectBoard).not.toHaveBeenCalled()
@@ -1375,7 +1412,8 @@ describe('BoardsPage', () => {
   })
   it('filters favourites on the server and toggles them with the Marker version', async () => {
     await setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Favourites' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Favourites only' }))
     await waitFor(() =>
       expect(api.fetchMarkers).toHaveBeenCalledWith(expect.objectContaining({ favourite: true })),
     )

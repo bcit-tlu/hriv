@@ -369,6 +369,7 @@ export default function AllBoardsDialog({
             <FilterPopoverButton
               label="Title"
               activeCount={query ? 1 : 0}
+              disablePortal
               sx={{ color: 'text.primary' }}
             >
               <FilterTextPanel
@@ -391,6 +392,7 @@ export default function AllBoardsDialog({
             <FilterPopoverButton
               label="Hidden"
               activeCount={hidden != null ? 1 : 0}
+              disablePortal
               sx={{ color: 'text.primary' }}
             >
               <FilterOptionPanel
@@ -408,6 +410,7 @@ export default function AllBoardsDialog({
             <FilterPopoverButton
               label="Owner"
               activeCount={owner === 'any' ? 0 : 1}
+              disablePortal
               sx={{ color: 'text.primary' }}
             >
               <FilterOptionPanel
