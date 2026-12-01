@@ -2181,6 +2181,8 @@ async def bulk_import_images(
     copyright: Annotated[str | None, Form()] = None,
     description: Annotated[str | None, Form()] = None,
     instructor_note: Annotated[str | None, Form()] = None,
+    # Deprecated alias for `description` (frontend <2.0.0).
+    note: Annotated[str | None, Form()] = None,
     active: Annotated[bool, Form()] = True,
 ) -> BulkImportJob:
     """Upload multiple image files and/or zip archives for bulk import.
@@ -2198,6 +2200,14 @@ async def bulk_import_images(
         category = await db.get(Category, category_id)
         if category is None:
             raise HTTPException(status_code=400, detail="Category not found")
+
+    if note is not None:
+        if description is not None:
+            raise HTTPException(
+                status_code=400,
+                detail="note and description are mutually exclusive",
+            )
+        description = note
 
     try:
         description = normalize_note_value(description)
