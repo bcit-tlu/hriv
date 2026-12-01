@@ -912,10 +912,23 @@ describe('Marker viewer tool', () => {
       await waitFor(() => expect(viewer().viewport.panTo).toHaveBeenCalled())
       expect(row).toHaveAttribute('aria-pressed', 'true')
       expect(viewer().container.querySelector('[data-marker-id="9"] button')).toBeNull()
-      const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9') ?? '{}') as {
-        items?: { id: number }[]
-      }
-      expect(stored.items?.find((entry) => entry.id === 9)).toBeUndefined()
+      const storedPrefs = () =>
+        JSON.parse(localStorage.getItem('hriv.markerVisibility.9') ?? '{}') as {
+          items?: { id: number; markerVisible?: boolean }[]
+        }
+      expect(storedPrefs().items?.find((entry) => entry.id === 9)).toBeUndefined()
+      // An explicit hide survives a row click too — its override keeps
+      // markerVisible: false instead of being flipped back on.
+      fireEvent.click(list.getByRole('button', { name: 'Rose window options' }))
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
+      expect(viewer().container.querySelector('[data-marker-id="7"] button')).toBeNull()
+      fireEvent.click(
+        list.getByRole('button', { name: 'View Marker: Rose window (marker hidden)' }),
+      )
+      expect(viewer().container.querySelector('[data-marker-id="7"] button')).toBeNull()
+      expect(storedPrefs().items).toContainEqual(
+        expect.objectContaining({ id: 7, markerVisible: false }),
+      )
     },
   )
   it('copies the live image view and rectangles from the Share View tab', async () => {

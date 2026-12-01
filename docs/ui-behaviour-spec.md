@@ -1740,7 +1740,8 @@ selection MouseTracker ignores their presses.
   override when the marker is canvas-hidden, so those selections never land
   on an invisible marker. A drawer row click only navigates and selects — a
   canvas-hidden row stays hidden and the viewer's visibility preferences are
-  untouched. Marker navigation serializes
+  untouched; row clicks never write `?marker=`, so a refresh restores only
+  the viewport. External focus serializes
   `?image=&marker=&x=&y=&zoom=&rotation=`; refresh and Browser Back/Forward
   restore the focused marker alongside the viewport.
 - Hidden-marker row titles use text.disabled (text.secondary in light mode for
