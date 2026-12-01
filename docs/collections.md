@@ -313,8 +313,10 @@ is excluded), and every write surface (`PATCH`, `PUT …/images`,
 `DELETE`, both bulk endpoints) — exactly like a collection that does not
 exist. Program ownership never grants Private access: a program-owned
 Private collection is unreachable even for that program's instructors.
-Co-owners keep full access. Admins get a deliberate view-all opt-in —
-`?admin_access=true` on reads and writes — surfaced in the UI as the
+Co-owners keep full access. Admins can explicitly opt in per request with
+`admin_access=true` (flag on; 403 for non-admins, 404 while flag off) to admit
+Private rows and then use normal admin write authority;
+the opt-in is surfaced in the UI as the
 "Admin view" toggle (#1985); see
 [access-levels.md](access-levels.md). With the flag off the table above is
 unchanged.
@@ -1116,13 +1118,16 @@ visible list also polls every 30 seconds; detail views do not.
 
 **Create / edit (`CollectionEditDialog`).** Name (required), description,
 type (radio on create; read-only chip on edit — the API rejects type changes
-with 422), and the unified **Visible to** ladder — `AccessLevelField`
-(epic #1975 §10, #1982): one radio group offering **Private** (only
-you / only owners), **Hidden** (admins, staff, and instructors only, not students), **Restricted**
-(specific programs and groups) and **Public** (everyone). The level maps to
-stored fields on save: Hidden sets `hidden` over a non-private audience —
-a Private one flips to Public, since the flag never pairs with private —
-and every other level clears `hidden`. `restricted` is only offered to
+with 422), and access split across two controls (#2028): the **Visible to**
+audience radio — `AccessLevelField` (epic #1975 §10, #1982) offering
+**Private** (only you / only owners), **Restricted** (specific programs and
+groups) and **Public** (everyone) — and a **Hide/Show Collection** text
+button beside the dialog title (`HideShowButton`, the Edit Image
+convention). The radio writes `visibility`; the button writes `hidden`.
+Audience and picks stay editable while hidden — the flag only suppresses
+from students. `private × hidden` is unreachable by mutual exclusion (the
+**Private** radio greys while hidden; the Hide button greys while **Private**
+is selected) — no auto-flip, no captions. `restricted` is only offered to
 admins and instructors; students/staff see Private / Public. A curator is
 offered Private on a collection only while `access_levels` is on
 (`useFeatures` — fetched once at App mount and threaded into the
@@ -1147,25 +1152,25 @@ re-seeds the form from the authoritative `CollectionOut` in `detail`.
 On an existing collection the dialog also honours
 `permissions.can_change_scope` (#1531): when it is false (e.g. a student or
 staff co-owner, or any editor on a program-owned collection they don't direct)
-the audience options disable — only **Hidden** stays clickable when the
-caller also has `can_hide`, the curatorial carve-out (#1981: a hidden-only
-PATCH needs hide authority, not scope authority) — while name and
-description stay editable; the backend field-level split enforces
+the audience options disable — only the header Hide button stays clickable
+when the caller also has `can_hide`, the curatorial carve-out (#1981: a
+hidden-only PATCH needs hide authority, not scope authority) — while name
+and description stay editable; the backend field-level split enforces
 the same boundary regardless.
 
 On edits the dialog is the wider variant (same width as the Edit Image and
 Manage Categories dialogs) so the **Category** picker fits (#1566 —
 `CategoryPickerSelect`, admins/instructors only — filing stays
 curatorial): a changed filing turns into a move call after the PATCH. The
-former title-row **Hide Collection** / **Show Collection** link is gone
-(#1982) — the **Visible to** ladder is the dialog's one place to set access,
-and hide authority appears as the offered **Hidden** level (`can_hide` on
-edit; the curator roles on create). The same rules shape both controls:
-the **Hidden** option disables with the "Already hidden by its category."
-caption when the filing category is hidden (the Edit Image contract), and
-a **Private** collection is never in Browse (epic #1975 §5), so the
+title-row **Hide Collection** / **Show Collection** link is back (#2028) —
+`hidden` rides the header `HideShowButton` while the **Visible to** radio
+carries only audiences, and hide authority shows as the enabled button
+(`can_hide` on edit; the curator roles on create). The same rules shape
+both controls: the button reports the inherited state disabled as "Hidden
+by Category" when the filing category is hidden (the Edit Image contract),
+and a **Private** collection is never in Browse (epic #1975 §5), so the
 **Private** option disables on a filed edit with the "remove it from the
-category" caption while the picker itself locks whenever the level is
+category" caption while the picker itself locks whenever the audience is
 Private — on create the pick is cleared on the way in.
 
 **Delete.** Lives inside `CollectionEditDialog` only (#1554 — the
@@ -1329,7 +1334,7 @@ a **Bulk Edit (N selected)** button appears once anything is selected and
 opens `BulkEditCollectionsDialog` (mirroring `BulkEditImagesModal`): a
 **Category** picker (files all selected into a category or the Browse
 root) and a show/hide `Switch` whose label follows the state —
-**Shown — visible to students** / **Hidden — admins, staff, and instructors only, not students**,
+**Shown — visible to students** / **Hidden — staff/instructors only, not students**,
 and **Hidden (hidden by category)** while the switch is locked (#1982) —
 both curator-gated on the
 frontend and enshrined server-side by the admin/instructor dependency on
@@ -1600,7 +1605,12 @@ overlay the viewport's left and right edges (#1561); like the OSD toolbar's
 `autoHideControls`, they fade in on pointer activity over the viewer frame
 and fade back out after ~2 s idle or on pointer leave (keyboard focus also
 reveals them). The buttons stay mounted — only opacity and pointer-events
-toggle — so screen readers and tab focus still reach them. Strip
+toggle — so screen readers and tab focus still reach them. In OSD full-page
+mode the viewer is reparented out of the frame, so while full-page the same
+overlay is portaled into the viewer through `viewportOverlay` and pointer
+activity on `viewer.container` reveals it (#1841); `onViewerReady` and the
+`full-page` event track the mode, including a viewer that opens full-page via
+the full-screen handoff. Strip
 thumbnails (`Go to {name}`) and ←/→ arrow keys change the current item
 too. Arrows are handled by a document-level keydown-capture listener
 (#1567) — focus placement is irrelevant, so a dialog returning focus to a
@@ -1629,6 +1639,14 @@ strip's `overflow-x` scroll port, which cropped the highlight before
 thumbnails' renewal callback flow through `onImageRenewed` →
 `useCollectionsData.renewCollectionImage`, which swaps the refreshed
 `ApiImage` into `detail` so short-lived tile/thumb tokens keep working.
+Because macOS/iOS hide scrollbars until you scroll, round **Scroll thumbnails
+left/right** `IconButton`s overlay the strip's edges (#1995) while thumbnails
+lie off-screen that way (measured from `scrollLeft`/`clientWidth`/`scrollWidth`
+on scroll and via `ResizeObserver`); each click smooth-scrolls 80% of the
+strip width. They are `tabIndex={-1}` pointer shortcuts — keyboard users Tab
+through the thumbnails, which scrolls the strip. The strip uses
+`scrollbar-width: thin` so always-visible scrollbars (Windows) add little
+height below the thumbnails and never cover them.
 
 **Fallback states.** A truly empty editable collection says "This collection
 has no images. Use 'Manage Images' to add some."; a read-only collection says
@@ -1751,7 +1769,8 @@ baseline — a multiplicative zoom ratio and additive centre/rotation deltas —
 onto each pinned follower's baseline, so saved positions around different
 highlights stay aligned while navigation mirrors. For two panes this is
 the pairwise offset the viewer originally captured. **Link toggles**
-(#1564, #1567) — a per-pane button at the top-right of each viewport
+(#1564, #1567) — a per-pane button stacked under the image-details trigger
+in each viewport's top-right OSD control
 rendering a link icon (linked) or link-off icon (unlinked) — replace the
 old global **Link views** switch: panes start linked, unlinking
 detaches one pane's navigation entirely (it neither leads nor follows),

@@ -469,19 +469,25 @@ returned by the API (UX only — the backend re-checks).
   pick a type and a **Visible to** level and press **Create**, **Then**
   `POST /api/collections` is sent with `image_ids: []` and the new card
   appears in the list.
-- **Given** the create/edit dialog, **Then** access is one **Visible to**
-  radio group — `AccessLevelField` (#1982, epic #1975 §10): **Private**
-  (only you / only owners), **Hidden** (admins, staff, and instructors only, not students),
-  **Restricted** (specific programs and groups) and **Public** (everyone).
-  Hidden maps to `hidden=true` over a non-private audience on save; any
-  other level clears `hidden`. The unified group replaces both the old
-  visibility radio and the dialog title row's Hide/Show link.
+- **Given** the create/edit dialog, **Then** access is a **Visible to**
+  audience radio — `AccessLevelField` (#1982, split in #2028): **Private**
+  (only you / only owners), **Restricted** (specific programs and groups)
+  and **Public** (everyone) — plus a **Hide/Show {Item}** text button beside
+  the dialog title (`HideShowButton`, the Edit Image convention: eye +
+  primary ↔ greyscale eye-off). The button toggles `hidden`; the radio
+  writes `visibility`. Audience and picks stay editable while hidden — the
+  flag only suppresses from students. `private × hidden` is unreachable by
+  mutual exclusion: the **Private** radio greys while hidden, the Hide
+  button greys while **Private** is selected — no auto-flip, no captions.
+  Labels carry `AccessCue` glyphs in parentheses — a lock for Private —
+  after the bolded level word; none for Restricted or Public.
 - **Given** a student or staff user in the dialog, **Then** the **Restricted**
-  and **Hidden** options are not offered; **Given** an admin or instructor,
-  **When** they choose **Restricted**, **Then** program and group chip pickers
-  appear and **Create**/**Save** stays disabled until at least one is selected.
-  A curator is offered **Private** only while `access_levels` is on —
-  otherwise the create default is Hidden (staff-only).
+  option and the Hide button are not offered; **Given** an admin or
+  instructor, **When** they choose **Restricted**, **Then** program and
+  group chip pickers appear and **Create**/**Save** stays disabled until at
+  least one is selected. A curator is offered **Private** only while
+  `access_levels` is on — otherwise the create default is hidden
+  (staff-only).
 - **Given** an instructor in the restricted pickers, **Then** only programs
   they belong to and groups they manage are selectable (others are disabled),
   except scope already attached to the collection, which stays removable.
@@ -490,16 +496,16 @@ returned by the API (UX only — the backend re-checks).
   and the type is shown as a read-only chip; **Save** sends `PATCH` with the
   current `version` in the body.
 - **Given** the caller lacks `can_change_scope`, **Then** the audience
-  options disable — **Hidden** stays clickable when the caller also has
-  `can_hide` (the hidden-only curatorial carve-out) — with a caption naming
-  the roles that can change it.
+  options disable — the header Hide button stays clickable when the caller
+  also has `can_hide` (the hidden-only curatorial carve-out) — with a
+  caption naming the roles that can change the audience.
 - **Given** a filed collection's edit dialog, **Then** the **Private**
   option disables (a Private item never enters Browse) with the caption
   pointing at the **Category** picker, and picking **Private** on an
   unfiled one locks the picker itself.
-- **Given** a collection filed under a hidden category, **Then** the
-  **Hidden** option disables with the "Already hidden by its category."
-  caption — the image edit dialog's locked-state contract.
+- **Given** a collection filed under a hidden category, **Then** the header
+  button reports the inherited state disabled as "Hidden by Category" — the
+  image edit dialog's locked-state contract.
 - **Given** the edit `PATCH` returns **409**, **Then** the dialog shows the
   "modified by another user" message with a **Reload** action that re-seeds
   the form from the current record in the error `detail`.
@@ -742,7 +748,7 @@ returned by the API (UX only — the backend re-checks).
   holding only collections, **Then** the empty-state message does not render.
 - **Given** an unfiled collection, **Then** it remains available in
   collection-management views and the `uncategorized=true` API queue, but
-  does not appear in Browse or the root tile-order scope. A root-level
+  does not appear in Browse or the root tile-order scope. A top-level
   category such as **Featured** is the way to feature a collection near the
   top of Browse.
 - **Given** a private collection is filed into a non-null category, **Then**
@@ -757,7 +763,7 @@ returned by the API (UX only — the backend re-checks).
   unfiled one locks the **Category** picker, #1982.)
 - **Given** a collection filing picker, **Then** its null option reads
   **None. Access in Collections.** in Move, Edit, and Bulk Edit;
-  the shared picker default remains **None (root level)**. The Move dialog says:
+  the shared picker default remains **None (top level)**. The Move dialog says:
   “File “<name>” into a Browse category. Collections that aren't filed don't
   appear on Browse.”
 - **Given** a private selection is filed in Bulk Edit, **Then** the warning
@@ -806,6 +812,11 @@ always read-only (`canEditContent={false}`).
   visible per-thumbnail captions. Each button retains its `Go to {slot label or
 image name}` accessible name, including for multiple saved views of one image;
   the caption below the main viewport is unchanged.
+- **Given** the filmstrip overflows its width, **Then** a round **Scroll
+  thumbnails right** arrow overlays its right edge (and **Scroll thumbnails
+  left** on the left once scrolled); each arrow shows only while thumbnails
+  lie off-screen that way, a click smooth-scrolls 80% of the strip, and both
+  stay out of the tab order (#1995). When every thumbnail fits, no arrows show.
 - **Given** `?collection={id}&item={image_id}`, **Then** the viewer opens on
   that image; a non-member `item` id falls back to the first image and
   `?item=` without `?collection=` is ignored.
@@ -820,6 +831,9 @@ image name}` accessible name, including for multiple saved views of one image;
   lightbox-style **Previous** / **Next** chevrons fade in on the left/right
   edges; **Then** after ~2 s idle or on pointer leave they fade out again
   (keyboard focus also reveals them).
+- **Given** the sequence viewer is in full screen, **Then** the same
+  **Previous** / **Next** chevrons fade in on pointer activity over the
+  viewer and step the sequence without leaving full screen (#1841).
 - **Given** the user clicks **Next** / **Previous**, a strip thumbnail, or
   presses ← / → while the collection page is open, **Then** the current image
   changes, the position readout and `?item=` URL update, and the viewer
@@ -893,7 +907,8 @@ collection description rather than a blocking band above the panes (#1683).
   disabled until a view has been saved (#1567); **When** clicked, **Then**
   every unlinked pane is re-linked (#1684), each pane re-applies its saved
   position and the link baselines re-arm.
-- **Given** each pane's **link** button at the top-right of its viewport
+- **Given** each pane's **link** button stacked under the image-details
+  trigger in the viewport's top-right OSD control
   (#1564 — a link icon when linked, link-off when unlinked), **Then**
   panes start linked; **When** a pane is
   unlinked, **Then** it pans/zooms/rotates independently — it neither leads
@@ -1137,17 +1152,18 @@ committed on Save) in the edit modals.
   Images" last); clicking it opens
   `CollectionEditDialog` in create mode with the current Browse category
   pre-filed (`defaultCategoryId`).
-- **Add/EditCategoryDialog** (#1982) carry the same `AccessLevelField`
-  "Visible to" ladder as the collection dialogs — minus **Private**, which
-  categories never offer: **Hidden — admins, staff, and instructors only, not students** maps to
-  `status='hidden'`, **Restricted — specific programs and groups** to the
-  program/group picks, **Public — everyone** to neither. The ladder is
-  curator-only (admin/instructor); Hidden rides `status` while the picks
-  grey underneath, so a hidden restricted category keeps its audience and a
-  show restores it unchanged. The dialogs commit locally — the `status`
-  change and picks save only when Save is pressed (`onSave`'s fourth arg);
-  an ancestor-hidden category disables the **Hidden** option with the
-  "Already hidden by its parent category." caption.
+- **Add/EditCategoryDialog** (#1982, split in #2028) carry the same
+  `AccessLevelField` "Visible to" audience radio as the collection dialogs —
+  minus **Private**, which categories never offer: **Restricted — specific
+  programs and groups** to the program/group picks, **Public — everyone** to
+  neither. The header's **Hide/Show Category** button (the same
+  `HideShowButton` pattern as the breadcrumb bar's 3-state control above)
+  maps to `status='hidden'`; the radio is curator-only (admin/instructor).
+  Picks stay editable while hidden, so a hidden restricted category keeps
+  its audience and a show restores it unchanged. The dialogs commit locally —
+  the `status` change and picks save only when Save is pressed (`onSave`'s
+  fourth arg); an ancestor-hidden category reports the inherited state as a
+  disabled "Hidden by parent" button.
 
 #### Image visibility — 3-state button (EditImageModal, Image Viewer header)
 
@@ -1531,39 +1547,45 @@ selection MouseTracker ignores their presses.
   header exactly, with the Cards/Table toggle in the title row immediately left
   of All Boards and the Filter by bar rendered under the title like Manage
   Images. The Boards & Markers navigation/tab label is unchanged.
-- One short horizontally scrolling owned-Board row begins with New Board (a
-  compact ~136px tile split evenly between its icon block and a regular-weight
-  name). Elevated tiles fixed at 260px (matching Images, Collections and
-  Categories) carry a thick 2px accent-blue border (#4A78A7 light / #2196F3
-  dark, the Marker blue), a flush-left square cover/placeholder, a larger
-  single-line h6 name in the Image-tile title colour that truncates with an
-  ellipsis, and a metadata row showing the Marker count left-aligned with
-  the shared access cue right-aligned; the row hugs the marker grid closely
+- One horizontally scrolling owned-Board row begins with New Board (a compact
+  outlined primary button that stretches to the row height). Board tiles are
+  300px `BoardCard`s in the CategoryTile/CollectionCard style (#1978): a
+  full-width 140px cover (pinned cover, else member thumbnail, else the filled
+  Boards icon on brand red), the outlined Boards icon beside a brand-red h6
+  title clamped to two lines (an h2 under the page h1), the Marker count and
+  the shared access cue (none for Public, #1979). **Given** a Board card, **Then** it has no border and
+  no selected state — opening a Board does not outline its card; clicking plays
+  the category card's ripple, with the same hover/focus highlight. Editable
+  cards keep Set cover image on the cover; the row hugs the marker grid closely
   below.
   Editable chips reorder by surface drag without grip icons; clicking still opens a Board. Read-only
   owned/program Boards are discoverable through the All Boards dialog's Public & Shared
   filter, not the chip row, for every role.
   The chip row requires edit permission as well as ownership, with no instructor/admin exemption.
-- All Boards is an outlined, right-aligned button in the title row for admins,
-  instructors and staff; students never see it. Its large dialog lists every
+- All Boards is an outlined, right-aligned button in the title row for every
+  signed-in role (epic #1975 §7). Its large dialog lists every
   API-returned Board, including others' private and already-chipped Boards.
-  A horizontal row of filter chips sits directly beneath the dialog title, above
-  the content: Public & Shared keeps API-returned public,
+  It uses the page's Filter by bar (Title, Scope, Hidden, Owner/Mine, Favourites) plus
+  two Show chips: Public & Shared keeps API-returned public,
   program/group-restricted or co-owned/program-member Boards outside the chip
   row (other users' private Boards stay excluded for every role), and Instructor
   Boards keeps program-owned Boards or Boards owned by admin/instructor users.
-  Chips toggle independently and combine; no active chip restores the full
-  list, a filter that excludes everything reports “No matching Boards.”, and an
-  empty list reports “No Boards available.”.
-  Tiles carry title, shared access cue and Collections-style Managed by
-  owner/program names (No owner for orphans). The list is independent of overview filters;
-  choosing a tile closes discovery and opens the existing Board dialog. UX filtering
+  Filters toggle independently, combine and reset on each open; none active
+  restores the full list, a filter that excludes everything reports “No matching
+  Boards.”, and an empty list reports “No Boards available.”. A Cards/Table toggle
+  sits in the dialog title row (#1978): Cards shows the same `BoardCard`s in a
+  300px grid; Table mirrors My Markers with sortable Name, Markers, Scope (the compact access cue), Owners
+  (owner/program names, No owner for orphans), Created and Updated columns, Choose
+  columns and paging; a filter change returns to the first page. The list is
+  independent of overview filters; choosing a card or a table row (click, Enter or
+  Space; the name cell is plain text) closes discovery and opens the existing Board
+  dialog. UX filtering
   does not change backend visibility or establish a security boundary.
 - There is no My Markers heading or overview Multi-select; Marker selection
   lives in the Board dialog's header toolbar (no Saved views heading or divider),
-  where every selection action — including the Multi-select toggle, contained
-  while active — renders on the same row so starting selection never pushes it
-  downward. Selectable tiles show their checkbox on a white disc, and a selected
+  where every selection action — including the Multi-select button, which reads
+  Cancel selection (outlined, close icon) while active — renders on the same row
+  so starting selection never pushes it downward. Selectable tiles show their checkbox on a white disc, and a selected
   tile gets a Marker-blue outline.
   The Board-level Create Collection button hides while Multi-select is on, so
   only the selection's Create Collection shows.
@@ -1605,14 +1627,14 @@ selection MouseTracker ignores their presses.
   `hrivpref:table-column-order:markers:user:<id>`) and Actions stays a fixed
   trailing column.
   Program-owned Boards retain program-membership ownership semantics in the main row.
-- The Collections filter bar components provide title/description search and
-  owner/Mine popovers plus visible toggle chips for Private/Restricted/Public
-  scope (multi-select), Hidden (single-select Hidden only/Shown only, its
-  own `hidden` facet — #1982) and Favourites — styled like the Search dialog's chips,
-  outlined by default and filled/primary with `aria-pressed` when active — on
+- The Collections filter bar components provide popover facets for
+  title/description search (Title), Private/Restricted/Public scope
+  (multi-select), Hidden (single-select Hidden only/Shown only, its
+  own `hidden` facet — #1982), owner/Mine (Owner) and Favourite
+  (single-select Favourites only) — on
   both the Board row and overview collage. Scope uses any visible Board
-  membership; Favourite Boards are those holding a favourite Marker. Active chips
-  can be removed, and Clear filters resets all facets.
+  membership; Favourite Boards are those holding a favourite Marker. Active
+  facets show deletable summary chips, and Clear filters resets all facets.
 - Dragging editable overview Marker cards saves onto editable Board chips,
   preserving existing memberships. The dragged tile dims and gains a 3px solid
   primary outline; a valid target carries the shared Category/Image drop-zone
@@ -1643,7 +1665,7 @@ selection MouseTracker ignores their presses.
   version conflicts block mutations until an explicit reload. Its ordered collage
   scrolls independently and does not inherit overview filters. Editable Boards
   retain member reorder. Multi-select sits at the right of each collage toolbar
-  and keeps every selection action, including the toggle itself, on the same row.
+  and keeps every selection action, including that button, on the same row.
 - Board URL/history state is retained: Back closes the Board dialog; opening an
   image at its saved view and returning restores that dialog. Flag-off behavior
   makes no Board/Marker requests.
@@ -1685,9 +1707,10 @@ selection MouseTracker ignores their presses.
   Choose a Board row when empty). The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
-  set (name, description, and the `AccessLevelField` "Visible to" ladder —
-  Private/Hidden/Restricted/Public — with the restricted Program/Group
-  chips, #1982); a top-left
+  set (name, description, and the `AccessLevelField` "Visible to" audience radio —
+  Private/Restricted/Public — with the restricted Program/Group
+  chips, #1982) plus a Hide/Show Board button beside the pane title
+  (#2028); a top-left
   back arrow or Escape returns with the draft preserved. Creation selects the new
   Board; empty names and incomplete restricted scopes disable creation.
 - The title-only drawer leaves the bottom toolbar visible. Drawer and panel lists

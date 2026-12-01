@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 
 import CountReportDialog from '../../src/components/CountReportDialog'
 import { countGroupColor } from '../../src/countPalette'
@@ -39,7 +40,24 @@ const OBJECTS: ApiCountObject[] = [
   },
 ]
 
-function renderDialog(overrides: Partial<Parameters<typeof CountReportDialog>[0]> = {}) {
+type DialogProps = Parameters<typeof CountReportDialog>[0]
+
+/** Owns `removed` like SelectionCountLayer does, so removed outlines really unmount. */
+function StatefulAdjustDialog(props: DialogProps) {
+  const [removed, setRemoved] = useState<number[]>([])
+  return (
+    <CountReportDialog
+      {...props}
+      removed={removed}
+      onToggleObject={(index) => {
+        props.onToggleObject?.(index)
+        setRemoved((prev) => [...prev, index])
+      }}
+    />
+  )
+}
+
+function renderDialog(overrides: Partial<DialogProps> = {}, { stateful = false } = {}) {
   const props = {
     open: true,
     onClose: vi.fn(),
@@ -57,7 +75,7 @@ function renderDialog(overrides: Partial<Parameters<typeof CountReportDialog>[0]
     onLearnMore: vi.fn(),
     ...overrides,
   }
-  render(<CountReportDialog {...props} />)
+  render(stateful ? <StatefulAdjustDialog {...props} /> : <CountReportDialog {...props} />)
   return props
 }
 
@@ -157,7 +175,7 @@ describe('CountReportDialog adjust mode (#1746)', () => {
     const user = userEvent.setup()
     renderDialog(adjustProps())
     expect(
-      screen.getByText(/Click an outline to remove it — click again to undo/),
+      screen.getByText(/Click an outline to remove it — Reset returns to the original count/),
     ).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /outline — activate to remove/ })).toHaveLength(5)
     await user.click(screen.getByRole('button', { name: 'Done' }))
@@ -182,14 +200,70 @@ describe('CountReportDialog adjust mode (#1746)', () => {
     expect(props.onToggleObject).toHaveBeenCalledWith(0)
   })
 
-  it('removed outlines render dimmed with a restore label', () => {
+  it('keyboard removal unmounts the outline and focuses the next, or the previous at the end (#1977)', async () => {
+    const user = userEvent.setup()
+    renderDialog(adjustProps(), { stateful: true })
+    const outline = (i: number) => document.querySelector(`g[data-count-object="${i}"]`)
+    ;(outline(0) as SVGGElement).focus()
+    await user.keyboard('{Enter}')
+    expect(outline(0)).toBeNull()
+    expect(document.activeElement).toBe(outline(1))
+
+    ;(outline(4) as SVGGElement).focus()
+    await user.keyboard('{Enter}')
+    expect(outline(4)).toBeNull()
+    expect(document.activeElement).toBe(outline(3))
+  })
+
+  it('keyboard removal of the only outline focuses the drawing area (#1977)', async () => {
+    const user = userEvent.setup()
+    renderDialog(
+      adjustProps({ objects: [OBJECTS[0]], total: 1, groups: [{ group: 0, count: 1 }] }),
+      { stateful: true },
+    )
+    screen.getByRole('button', { name: /outline — activate to remove/ }).focus()
+    await user.keyboard('{Enter}')
+    expect(document.querySelector('g[data-count-object]')).toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('svg[data-count-outlines]'))
+  })
+
+  it('a held key removes only the first outline (#1977)', () => {
+    const props = renderDialog(adjustProps(), { stateful: true })
+    const first = document.querySelector('g[data-count-object="0"]') as SVGGElement
+    first.focus()
+    fireEvent.keyDown(first, { key: ' ' })
+    // Key repeats now land on the newly focused outline; they must not remove it.
+    const focused = document.activeElement as Element
+    expect(focused).toHaveAttribute('data-count-object', '1')
+    fireEvent.keyDown(focused, { key: ' ', repeat: true })
+    fireEvent.keyDown(focused, { key: ' ', repeat: true })
+    expect(props.onToggleObject).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('g[data-count-object="1"]')).not.toBeNull()
+  })
+
+  it('removed outlines are not drawn, so they cannot be clicked back (#1977)', () => {
     renderDialog(adjustProps({ removed: [1] }))
-    const removedG = document.querySelector('g[data-count-object="1"]')
-    expect(removedG).toHaveAttribute('data-removed')
-    expect(removedG).toHaveAttribute('opacity', '0.3')
-    expect(
-      screen.getByRole('button', { name: /outline — removed; activate to restore/ }),
-    ).toBeInTheDocument()
+    expect(document.querySelector('g[data-count-object="1"]')).toBeNull()
+    expect(document.querySelector('g[data-count-object="0"]')).not.toBeNull()
+    expect(screen.getAllByRole('button', { name: /outline — activate to remove/ })).toHaveLength(4)
+    expect(screen.queryByRole('button', { name: /restore/ })).not.toBeInTheDocument()
+  })
+
+  it('removed outlines added by the user are not drawn either', () => {
+    const added = [
+      {
+        group: 0,
+        centroid: [10, 10],
+        polygon: [
+          [0, 0],
+          [20, 0],
+          [20, 20],
+        ],
+      },
+    ]
+    // Combined index 5 = the first added outline after the 5 detected objects.
+    renderDialog(adjustProps({ added, removed: [5] }))
+    expect(document.querySelector('g[data-count-object="5"]')).toBeNull()
   })
 
   it('a click on empty space adds a median-sized outline there', () => {
@@ -248,5 +322,116 @@ describe('CountReportDialog adjust mode (#1746)', () => {
     const props = renderDialog(adjustProps({ removed: [0] }))
     await user.click(screen.getByRole('button', { name: 'Reset' }))
     expect(props.onResetAdjustments).toHaveBeenCalled()
+  })
+
+  describe('group chips (#1996)', () => {
+    const chip = (name: string | RegExp) => screen.getByRole('button', { name })
+    const removable = () =>
+      screen.queryAllByRole('button', { name: /outline — activate to remove/ })
+
+    it('lists All groups plus each group with its count, All groups pressed', () => {
+      renderDialog(adjustProps())
+      expect(screen.getByRole('group', { name: 'Show and add to' })).toBeInTheDocument()
+      expect(chip('All groups')).toHaveAttribute('aria-pressed', 'true')
+      expect(chip('Group 1 · 3')).toHaveAttribute('aria-pressed', 'false')
+      expect(chip('Group 2 · 1')).toBeInTheDocument()
+      expect(chip('Group 3 · 1')).toBeInTheDocument()
+    })
+
+    it('reads "Show" in the view-only report', async () => {
+      const user = userEvent.setup()
+      renderDialog(adjustProps())
+      await user.click(screen.getByRole('button', { name: 'Done' }))
+      expect(screen.getByRole('group', { name: 'Show' })).toBeInTheDocument()
+    })
+
+    it('is omitted when the result has a single group', () => {
+      renderDialog({ objects: [OBJECTS[0]], total: 1, groups: [{ group: 0, count: 1 }] })
+      expect(screen.queryByRole('button', { name: 'All groups' })).not.toBeInTheDocument()
+    })
+
+    it('focusing a group dims the others: only its outlines stay removable', async () => {
+      const user = userEvent.setup()
+      renderDialog(adjustProps())
+      await user.click(chip('Group 2 · 1'))
+      expect(chip('Group 2 · 1')).toHaveAttribute('aria-pressed', 'true')
+      expect(removable()).toHaveLength(1)
+      expect(document.querySelector('g[data-count-object="0"]')).toHaveAttribute('opacity', '0.25')
+      expect(document.querySelector('g[data-count-object="3"]')).not.toHaveAttribute('opacity')
+      expect(screen.getByText('1 of 5 · Group 2')).toBeInTheDocument()
+      expect(screen.getByText(/Showing Group 2 only/)).toBeInTheDocument()
+
+      await user.click(chip('All groups'))
+      expect(removable()).toHaveLength(5)
+    })
+
+    it('adds new outlines to the focused group, sized like its objects', async () => {
+      const user = userEvent.setup()
+      const props = renderDialog(adjustProps())
+      await user.click(chip('Group 3 · 1'))
+      const svg = stubSvgRect()
+      fireEvent.pointerDown(svg, { button: 0, clientX: 30, clientY: 20 })
+      fireEvent.pointerUp(svg, { button: 0, clientX: 30, clientY: 20 })
+      const obj = props.onAddObject.mock.calls[0][0]
+      // Group 2's (index) only object is the r=12 octagon, not the r=5 majority.
+      expect(obj.group).toBe(2)
+      const r = Math.hypot(obj.polygon[0][0] - 130, obj.polygon[0][1] - 70)
+      expect(r).toBeGreaterThan(10)
+      expect(r).toBeLessThan(12)
+    })
+
+    it('pressing a dimmed outline neither removes it nor draws a new one', async () => {
+      const user = userEvent.setup()
+      const props = renderDialog(adjustProps())
+      await user.click(chip('Group 2 · 1'))
+      stubSvgRect()
+      const dimmed = document.querySelector('g[data-count-object="0"]')!
+      fireEvent.pointerDown(dimmed, { button: 0, clientX: 20, clientY: 10 })
+      fireEvent.pointerUp(dimmed, { button: 0, clientX: 20, clientY: 10 })
+      fireEvent.click(dimmed)
+      expect(props.onAddObject).not.toHaveBeenCalled()
+      expect(props.onToggleObject).not.toHaveBeenCalled()
+    })
+
+    it("draws the focused group's outlines above dimmed ones so overlaps stay removable", async () => {
+      const user = userEvent.setup()
+      renderDialog(adjustProps())
+      const order = () =>
+        [...document.querySelectorAll('g[data-count-object]')].map((g) =>
+          Number(g.getAttribute('data-count-object')),
+        )
+      expect(order()).toEqual([0, 1, 2, 3, 4])
+      await user.click(chip('Group 1 · 3'))
+      // SVG hit-tests the last-painted shape, so group 0 must come last.
+      expect(order()).toEqual([3, 4, 0, 1, 2])
+    })
+
+    it('keyboard removal skips dimmed neighbours to the next focusable outline', async () => {
+      const user = userEvent.setup()
+      // Group 1 (index): detected #3 and added #5 sit either side of group 2's #4 in
+      // result order; focusing the group paints #4 first, so #5 is #3's neighbour.
+      const added = [{ group: 1, centroid: [150, 70], polygon: roundPolygon(150, 70, 8) }]
+      renderDialog(adjustProps({ added }), { stateful: true })
+      await user.click(chip('Group 2 · 1'))
+      const outline = (i: number) => document.querySelector(`g[data-count-object="${i}"]`)
+      ;(outline(3) as SVGGElement).focus()
+      await user.keyboard('{Enter}')
+      expect(outline(3)).toBeNull()
+      expect(document.activeElement).toBe(outline(5))
+    })
+
+    it('keeps a chip at 0 after its last outline is removed', () => {
+      renderDialog(
+        adjustProps({
+          removed: [4],
+          total: 4,
+          groups: [
+            { group: 0, count: 3 },
+            { group: 1, count: 1 },
+          ],
+        }),
+      )
+      expect(chip('Group 3 · 0')).toBeInTheDocument()
+    })
   })
 })

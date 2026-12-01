@@ -59,8 +59,9 @@ changes.
 - Owners-only Private (`ACCESS_LEVELS_ENABLED`, epic #1975 §5/§7):
   `can_view_collection` returns `is_collection_owner` for
   `visibility='private'` before any role check, so a non-owner's Private
-  collection or Board is 404 for every role — admins included (view-all is
-  the later epic issue) — and program ownership never grants access. The
+  collection or Board is 404 by default for every role. Admins can opt in
+  per request with `admin_access=true` (404 if flag off, 403 for non-admins);
+  false/omitted preserves default behavior. Program ownership never grants access. The
   same flag applies the Marker's owner-or-visible-Board read rule to every
   role, drops `public`-source rows from the student drawer, and keeps
   links to invisible Boards on assignment PATCHes. The gate lives in
@@ -68,6 +69,22 @@ changes.
   filters.
 
 ## Validation
+
+For collection/Board access, `access_levels.py` derives `access_level` from
+`visibility` and `hidden`; Private is never hidden and private collections
+cannot be filed. `BoardViewerContext.can_view_board` rejects hidden Boards
+for non-owner students before the audience gate; do not replace it with the
+low-level `authz.can_view_board` helper. Non-students and student owners retain
+access to hidden Boards; the flagged Private user-owner gate still applies
+to every role. Run `test_migration_access_levels.py` with `TEST_DATABASE_URL`
+alongside the collection/Marker suites in the test matrix when changing this
+mapping or its shared legacy-import conversion.
+
+Do not confuse cue visibility with read authorization: `accessLevel.ts`
+(`canSeeAccessCue`) hides cues from students on items they do not user-own;
+it does not hide the item itself. `AccessCue` renders no Public cue and
+suppresses Restricted beside scope chips (fallback otherwise). Backend
+visibility gates still decide which collection/Board rows can be returned.
 
 Use the test matrix, then usually run targeted backend and frontend tests around:
 

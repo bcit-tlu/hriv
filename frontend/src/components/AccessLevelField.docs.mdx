@@ -14,39 +14,45 @@ import * as AccessLevelFieldStories from './AccessLevelField.stories'
 <Title />
 
 <Subtitle>
-  One "Visible to" radio group for collections, Boards and categories — the only place a dialog sets
-  access (epic #1975 §10, issue #1982).
+  One "Visible to" audience radio group for collections, Boards and categories — Hidden rides a
+  separate dialog-header Hide/Show button (epic #1975 §10, issue #1982, reworked #2028).
 </Subtitle>
 
 ## When to use
 
-`AccessLevelField` replaces the per-dialog visibility radios. It lists the access levels
-the caller may choose — Private, Hidden, Restricted, Public — derived from their role,
-the item type and `features.accessLevels`. The item's current level always renders,
-disabled when the caller cannot choose it.
+`AccessLevelField` replaces the per-dialog visibility radios. It lists the audiences
+the caller may choose — Private, Restricted, Public — derived from their role,
+the item type and `features.accessLevels`. The item's current audience always renders,
+disabled when the caller cannot choose it. **Hidden is not an audience** — it is a
+curatorial flag over whichever audience is stored, and it rides each dialog's
+`HideShowButton` in the header, not this radio.
 
-| Option       | Label                                                        | Offered when                                                                                                          |
-| ------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `private`    | `Private — only you` / `only owners`                         | Collections and Boards (categories have no owner, so no Private); curators on collections need the access-levels flag |
-| `hidden`     | `Hidden — admins, staff, and instructors only, not students` | Callers with hide authority (curators); shown disabled when it is the item's level and the caller cannot undo it      |
-| `restricted` | `Restricted — specific programs and groups`                  | Curators (admin/instructor) only                                                                                      |
-| `public`     | `Public — everyone`                                          | Every role                                                                                                            |
+| Option       | Label                                       | Offered when                                                                                                          |
+| ------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `private`    | `Private — only you` / `only owners`        | Collections and Boards (categories have no owner, so no Private); curators on collections need the access-levels flag |
+| `restricted` | `Restricted — specific programs and groups` | Curators (admin/instructor) only                                                                                      |
+| `public`     | `Public — everyone`                         | Every role                                                                                                            |
 
-- **Controlled, level-only contract.** `audience` + `hidden` describe the stored fields;
-  `deriveAccessLevel` folds them into the radio value. `onLevelChange(level)` reports the
-  pick — each caller maps it back (`visibility`/`hidden` on collections and Boards,
-  `status` + picks on categories). Picking the stored audience of a hidden item is a
-  pure show, enabled by hide authority alone; picking Hidden likewise needs only
-  `canHide`, not `canChangeScope`.
+- **Controlled, audience-only contract.** `audience` describes the stored audience;
+  `onAudienceChange(audience)` reports the pick — each caller maps it back
+  (`visibility` on collections and Boards, picks-presence on categories).
+- **`hidden` greys Private.** The `hidden` prop is only the mutual exclusion: a
+  private item can never be hidden, so while the flag is set the Private option
+  greys — and the header button greys while Private is selected. Neither side
+  auto-flips a stored field.
 - **Restricted reveals the picks.** Program and group chips render with the attach
   rules: admins attach anything, instructors only their own programs and managed groups
   (categories add the ancestor-narrowing rules via `inheritedProgramIds` /
-  `inheritedGroupIds`); already-attached rows stay removable.
-- **Hidden greys the picks without clearing them** — the audience is kept and restored
-  on show.
-- **Disabled states explain themselves:** not an owner (`canChangeScope={false}` → the
-  owner caption), a curator hid the item (the disabled Hidden option's caption), a filed
-  collection (`filed` → the Private option's caption).
+  `inheritedGroupIds`); already-attached rows stay removable. The picks stay
+  editable while hidden — the flag only suppresses the item from students.
+- **Labels carry AccessCue glyphs in parentheses** — a lock for Private — after
+  the bolded level word, before the description. Restricted and Public carry no
+  glyph: "no cue" is the unrestricted signal, and icon-less options keep the text
+  flush with no empty gutter.
+- **Disabled states mark themselves clearly:** inactive options render their label
+  in `text.disabled` (the disabled radio alone reads too close to active); the
+  not-an-owner caption appears on `canChangeScope={false}`; a filed collection
+  keeps the Private option's reason caption.
 - `accessLevelsEnabled={false}` drops the Private option entirely for curators on
   collections (the flag-off rule); Boards and categories ignore it.
 - `children` renders after the picks — the category dialogs pass their

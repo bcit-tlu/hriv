@@ -21,7 +21,7 @@ Boundaries, in order of importance:
 1. **Internet → edge**: anything not behind `get_current_user`/`require_role` (allowlist in `docs/unauthenticated-routes.md`).
 2. **Role boundary**: admin > instructor > staff > student (`auth.py`, `authz.py`, `require_role`). OIDC maps IdP groups to roles (`routers/oidc.py` `_resolve_role`, highest wins) and programs (`Program.oidc_group`).
 3. **Student visibility boundary**: dual program AND group gate up the category ancestor chain (`visibility.py`, enforced in `routers/categories.py`, `routers/images.py`, `routers/collections.py`). Frontend filtering is UX only.
-4. **Item-level access boundary** (epic #1975): collection/Board `visibility`+`hidden` derive Private/Hidden/Restricted/Public. With `ACCESS_LEVELS_ENABLED`, `can_view_collection`/`can_view_board` make `private` owners-only for _every_ role — admins get 404 like any non-owner and program ownership never grants access — and `BoardViewerContext.can_view_marker` applies the owner-or-visible-Board rule to every role, so a Marker reachable only through another owner's private Board is 404 for admins too. The admin view-all path is a later epic issue; flag-off keeps the legacy "non-students see all" behaviour.
+4. **Item-level access boundary** (epic #1975): collection/Board `visibility`+`hidden` derive Private/Hidden/Restricted/Public. With `ACCESS_LEVELS_ENABLED`, Private is user-owners-only by default for every role; program ownership never grants access. An admin may explicitly request `admin_access=true` to admit others' Private items on that request, including their Markers through visible Board membership. The shared `admin_access_opt_in` dependency returns 404 for true while the flag is off, 403 for true from non-admins. Once visible, normal admin write authority applies. False/omitted keeps default reads; flag-off keeps legacy non-student access. See [Access levels](docs/access-levels.md).
 5. **Tile content boundary**: stateless HMAC `tile_token` (`tile_tokens.py`), validated DB-free by nginx `auth_request`; `thumb` purpose is restricted to `thumbnail.jpeg`; dot-segment tile paths are rejected by both the sidecar and the validator so the checked path is the served path (`docs/tile-delivery-boundary.md`).
 6. **Cluster-internal**: `/api/metrics`, `/api/health/{ready,storage}`, `/api/_probe` are 404'd by frontend nginx, and the backend API NetworkPolicy (`charts/backend/templates/networkpolicy.yaml`, `networkPolicy.enabled`) is **enabled in both deployment overlays** (2026-11): deny-all ingress on the API pods except the frontend proxy (`http` + `tiles` ports) and the Prometheus metrics scraper. The chart default stays `enabled: false` because the peer selectors are deployment-specific. The latest-only counting worker additionally ships its own policy (deny-all ingress; egress only to Redis, kube-dns and the OTel collector) via `countingWorker.networkPolicy`.
 7. **Worker/file boundary**: user-supplied images and admin archives are parsed by pyvips, `tarfile` (`filter="data"`), `pg_restore`/`psql` subprocesses in `admin_ops.py`.
@@ -40,6 +40,28 @@ Boundaries, in order of importance:
 | **Infrastructure**     | `charts/frontend` (edge nginx `files/default.conf.template`, ingress, NetworkPolicy), `charts/backend`, `docker-compose*.yml`, `docker/`, `.github/workflows/`, Dockerfiles                                                           |
 
 ## Entry points and who can reach them
+
+- **Image instructor notes**: `description` is public image text (the former
+  `note` column); `instructor_note` is readable by admin/instructor/staff and
+  editable, like description, only by admin/instructor. Student image payloads
+  receive `instructor_note: null` server-side via `collection_views.image_out`,
+  including nested collection images; hiding UI fields alone is insufficient.
+  Captions and description dialogs never display instructor notes, even for
+  curators sharing a screen. See [image metadata](docs/image-metadata-and-versioning.md).
+
+- **Board visibility** (`MARKERS_ENABLED`): `BoardViewerContext.can_view_board`
+  in `board_views.py` rejects hidden Boards for students who do not own them
+  before applying `authz.can_view_board`'s owner/public/restricted dual gate.
+  Admins, instructors and staff can read all Boards with the access-level
+  flag off; with `ACCESS_LEVELS_ENABLED`, Private requires user ownership
+  for every role, except an admin explicitly opting in with `admin_access=true`.
+  Student owners retain access to hidden
+  Boards. Marker reads still require image visibility and Marker ownership
+  or a visible Board (students always; every role with the flag on). The low-level authz
+  helper alone does not enforce the hidden flag.
+  Hidden Boards contribute no instructor/public Marker drawer source, even
+  for curators; this does not revoke direct read access to an otherwise
+  visible Marker. See [access levels](docs/access-levels.md).
 
 - Public: `POST /api/auth/login` (Redis rate limit per IP+email and per email), OIDC login/callback, `GET /api/auth/oidc/enabled`, password-setup redemption (purpose-scoped token in body), `/version`, `/runtime-config.js`, health/liveness. `POST /api/telemetry/synthetic-result` takes a static `X-Synthetic-Ingest-Token` or synthetic-account JWT.
 - Signed-credential: `/api/tiles/**` (`tile_token` query string), admin task download (`download-token` cookie).
