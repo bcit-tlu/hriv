@@ -205,12 +205,10 @@ export const Favourites: Story = {
     const canvas = within(canvasElement)
     await canvas.findByRole('button', { name: 'Open Marker: Rose window' })
     const filters = canvas.getByRole('region', { name: 'Filter Boards and Markers' })
-    await userEvent.click(
-      within(filters).getByRole('button', { name: 'Favourites', pressed: false }),
-    )
-    await expect(
-      within(filters).getByRole('button', { name: 'Favourites', pressed: true }),
-    ).toBeVisible()
+    await userEvent.click(within(filters).getByRole('button', { name: 'Favourite' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('menuitemradio', { name: 'Favourites only' }))
+    await expect(within(filters).getByText('Favourites')).toBeVisible()
     await expect(
       canvas.queryByRole('button', { name: 'Open Marker: Stone columns' }),
     ).not.toBeInTheDocument()
@@ -221,10 +219,10 @@ export const ScopeFilter: Story = {
     const canvas = within(canvasElement)
     await canvas.findByRole('button', { name: 'Open Board: Architecture inspiration' })
     const filters = canvas.getByRole('region', { name: 'Filter Boards and Markers' })
-    await userEvent.click(within(filters).getByRole('button', { name: 'Private', pressed: false }))
-    await expect(
-      within(filters).getByRole('button', { name: 'Private', pressed: true }),
-    ).toBeVisible()
+    await userEvent.click(within(filters).getByRole('button', { name: 'Scope' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('menuitemcheckbox', { name: 'Private' }))
+    await expect(within(filters).getByText('Private')).toBeVisible()
     await expect(
       canvas.queryByRole('button', { name: 'Open Board: Shared discoveries' }),
     ).not.toBeInTheDocument()
@@ -243,6 +241,8 @@ export const PublicSharedBoards: Story = {
       name: 'All Boards',
     })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('menuitemcheckbox', { name: 'Public & Shared' }))
     await waitFor(() =>
       expect(
         within(dialog).getByRole('button', { name: 'Open Board: Shared discoveries' }),
@@ -304,12 +304,12 @@ export const AllBoards: Story = {
       name: 'All Boards',
     })
     await expect(within(dialog).getByRole('button', { name: 'Public & Shared' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
+      'aria-haspopup',
+      'menu',
     )
     await expect(within(dialog).getByRole('button', { name: 'Instructor Boards' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
+      'aria-haspopup',
+      'menu',
     )
     await waitFor(() =>
       expect(
@@ -395,6 +395,11 @@ export const ReadOnlyOwnedBoard: Story = {
       name: 'All Boards',
     })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared' }))
+    await userEvent.click(
+      await within(canvasElement.ownerDocument.body).findByRole('menuitemcheckbox', {
+        name: 'Public & Shared',
+      }),
+    )
     await waitFor(() =>
       expect(
         within(dialog).getByRole('button', { name: 'Open Board: Next studio project' }),

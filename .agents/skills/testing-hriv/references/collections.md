@@ -181,7 +181,7 @@ Collection destination list must not inherit elevated rows from this toggle.
 and instructors only, not students`). A filed edit disables Private;
   a Private create clears filing.
   Hidden greys retained Restricted picks. Bulk show/hide labels are
-  `Shown — visible to students` / `Hidden — admins, staff, and instructors only, not students`, or
+  `Shown — visible to students` / `Hidden — staff/instructors only, not students`, or
   `Hidden (hidden by category)` when locked. Header Show opens an audience
   confirmation before writing; the former edit-title Hide/Show link is gone.
 - Detail: `[data-testid="collection-detail"]`, shared access cue

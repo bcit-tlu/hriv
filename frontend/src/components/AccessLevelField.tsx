@@ -5,6 +5,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
+import LockIcon from '@mui/icons-material/Lock'
 import type { ReactNode } from 'react'
 import { ACCESS_LEVEL_LABELS } from '../accessLevel'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
@@ -17,6 +18,15 @@ const ITEM_NOUNS: Record<AccessLevelItem, string> = {
   collection: 'collection',
   board: 'Board',
   category: 'category',
+}
+
+// The lock borrows the AccessCue glyph for the one hard-restriction audience;
+// Restricted and Public stay icon-less — "no cue" is the unrestricted
+// signal, and a lone groups glyph reads ambiguously beside scope text.
+// Hidden is not an audience — it rides the dialog header's Hide/Show button
+// (#2028) — so it gets no glyph here. currentColor inherits the disabled grey.
+const LEVEL_ICONS: Partial<Record<CollectionVisibility, ReactNode>> = {
+  private: <LockIcon sx={{ fontSize: 16 }} />,
 }
 
 export interface AccessLevelFieldProps {
@@ -230,8 +240,24 @@ export default function AccessLevelField({
                       option — MUI's disabled radio alone reads too close to
                       active (#2028 review). */}
                   <Typography variant="body2" color={option.disabled ? 'text.disabled' : undefined}>
-                    <strong>{ACCESS_LEVEL_LABELS[option.audience]}</strong> —{' '}
-                    {audienceDescriptions[option.audience]}
+                    <strong>{ACCESS_LEVEL_LABELS[option.audience]}</strong>
+                    {LEVEL_ICONS[option.audience] && (
+                      <Box component="span" aria-hidden>
+                        {' ('}
+                        <Box
+                          component="span"
+                          sx={{
+                            display: 'inline-flex',
+                            mx: 0.25,
+                            verticalAlign: '-2px',
+                          }}
+                        >
+                          {LEVEL_ICONS[option.audience]}
+                        </Box>
+                        )
+                      </Box>
+                    )}{' '}
+                    — {audienceDescriptions[option.audience]}
                   </Typography>
                   {option.reason && (
                     <Typography variant="caption" color="text.secondary" display="block">

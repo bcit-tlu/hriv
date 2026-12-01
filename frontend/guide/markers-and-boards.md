@@ -97,11 +97,12 @@ Use the outlined **All Boards** button at the right of the title row — availab
 to every signed-in user — for a large dialog listing every Board returned
 by the API, including Boards already in your chip row. With the access-level
 rollout enabled, others' Private Boards are excluded by default for every role.
-The overview's Hidden filter does not narrow this list. Filter chips sit in a row beneath the dialog title:
+The overview's Hidden filter does not narrow this list. Filter popover buttons sit in a row beneath the dialog title —
+open one and choose its option to apply it:
 **Public & Shared** keeps public, program/group-restricted or co-owned/program-member
 Boards outside your chip row (other people's private Boards stay excluded for
 every role), and **Instructor Boards** keeps program-owned or
-admin/instructor-owned Boards. Chips toggle independently and combine; clearing
+admin/instructor-owned Boards. Facets toggle independently and combine; clearing
 them all restores the complete list. Tiles show title, scope pill and
 **Managed by {name}** (or program name / No owner). Choose a tile to open its usual
 dialog and see its authorized saved views. These are UX lists; backend visibility
