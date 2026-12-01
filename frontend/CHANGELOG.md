@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.0.0](https://github.com/bcit-tlu/hriv/compare/frontend-v1.2.0...frontend-v2.0.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* split image note into description and instructor note ([#1925](https://github.com/bcit-tlu/hriv/issues/1925))
+
+### Features
+
+* **backend:** access-level write rules and ACCESS_LEVELS_ENABLED scaffold ([#1981](https://github.com/bcit-tlu/hriv/issues/1981)) ([#2014](https://github.com/bcit-tlu/hriv/issues/2014)) ([7c45271](https://github.com/bcit-tlu/hriv/commit/7c452712152695745234366f91c695bc78f97815))
+* **frontend:** add All Boards filters, Table view and category-style Board cards ([#1997](https://github.com/bcit-tlu/hriv/issues/1997)) ([88085f3](https://github.com/bcit-tlu/hriv/commit/88085f3752c96897116d9e1b52d0eda3207d19cb))
+* **frontend:** admin view-all filter for boards, markers and collections ([#2018](https://github.com/bcit-tlu/hriv/issues/2018)) ([d0a93d2](https://github.com/bcit-tlu/hriv/commit/d0a93d2a531f98db48387611c1ab34ae2fcab4e6))
+* **frontend:** popover Boards filters, stacked unlink toggle, level glyphs ([#2025](https://github.com/bcit-tlu/hriv/issues/2025)) ([3616c1d](https://github.com/bcit-tlu/hriv/commit/3616c1d8d4d7f7ac13a0db390a63454ccf029cc5))
+* **frontend:** split hidden state out of the Visible to radio ([#2028](https://github.com/bcit-tlu/hriv/issues/2028)) ([#2031](https://github.com/bcit-tlu/hriv/issues/2031)) ([7ae8738](https://github.com/bcit-tlu/hriv/commit/7ae87380a5e524ea880adb6cf1d2d6efe7149610))
+* **frontend:** unified "Visible to" access-level field ([#1982](https://github.com/bcit-tlu/hriv/issues/1982)) ([#2016](https://github.com/bcit-tlu/hriv/issues/2016)) ([8340fda](https://github.com/bcit-tlu/hriv/commit/8340fdae3c339d7c05597139f76f610a0b30b7ed))
+* shared AccessCue component for collection and Board tiles/lists ([#2010](https://github.com/bcit-tlu/hriv/issues/2010)) ([fe0eeec](https://github.com/bcit-tlu/hriv/commit/fe0eeecdbf35baf8d61969c7391b831e36c64adf))
+* split image note into description and instructor note ([#1925](https://github.com/bcit-tlu/hriv/issues/1925)) ([e3aec68](https://github.com/bcit-tlu/hriv/commit/e3aec685f61a645cce315cc4b3fe8dc4910b8c09))
+
+
+### Bug Fixes
+
+* **frontend:** center Visible-to radios and align level copy with comms ([#2019](https://github.com/bcit-tlu/hriv/issues/2019)) ([76cbf3a](https://github.com/bcit-tlu/hriv/commit/76cbf3a4e7504a496241a55a12a8bfd697cde31a))
+* **frontend:** fix failing Storybook play tests and run them in CI ([#1964](https://github.com/bcit-tlu/hriv/issues/1964)) ([e0d90cc](https://github.com/bcit-tlu/hriv/commit/e0d90ccbb97fd5bd15d78664f2e5711e4fba8f35))
+* **frontend:** free removed count outlines and let users pick a group to add to ([#1996](https://github.com/bcit-tlu/hriv/issues/1996)) ([a175bb2](https://github.com/bcit-tlu/hriv/commit/a175bb284ae7b734770286d09739361c26559965))
+* **frontend:** replace user-facing "root" wording with "top level" ([#1992](https://github.com/bcit-tlu/hriv/issues/1992)) ([16a127b](https://github.com/bcit-tlu/hriv/commit/16a127bdc4ddcecc120639c16e9b111f6cb06861))
+* **frontend:** show a hint after turning on Multi-select in a Board ([#1993](https://github.com/bcit-tlu/hriv/issues/1993)) ([311bf54](https://github.com/bcit-tlu/hriv/commit/311bf54889bd9c393a07ae95662f2fef10f280e8))
+* **frontend:** show Previous/Next in full-screen Sequence Collections ([#1995](https://github.com/bcit-tlu/hriv/issues/1995)) ([1aa2c48](https://github.com/bcit-tlu/hriv/commit/1aa2c48bcc8940ce9754f57adaf1530ca4fd3222))
+* show component versions in About for every role ([#1990](https://github.com/bcit-tlu/hriv/issues/1990)) ([e08a9a4](https://github.com/bcit-tlu/hriv/commit/e08a9a4254785987d3f46eb290cf82e38d40772b))
+
 ## [1.2.0](https://github.com/bcit-tlu/hriv/compare/frontend-v1.1.0...frontend-v1.2.0) (2026-11-20)
 
 
