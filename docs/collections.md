@@ -1334,7 +1334,7 @@ a **Bulk Edit (N selected)** button appears once anything is selected and
 opens `BulkEditCollectionsDialog` (mirroring `BulkEditImagesModal`): a
 **Category** picker (files all selected into a category or the Browse
 root) and a show/hide `Switch` whose label follows the state —
-**Shown — visible to students** / **Hidden — admins, staff, and instructors only, not students**,
+**Shown — visible to students** / **Hidden — staff/instructors only, not students**,
 and **Hidden (hidden by category)** while the switch is locked (#1982) —
 both curator-gated on the
 frontend and enshrined server-side by the admin/instructor dependency on
@@ -1769,7 +1769,8 @@ baseline — a multiplicative zoom ratio and additive centre/rotation deltas —
 onto each pinned follower's baseline, so saved positions around different
 highlights stay aligned while navigation mirrors. For two panes this is
 the pairwise offset the viewer originally captured. **Link toggles**
-(#1564, #1567) — a per-pane button at the top-right of each viewport
+(#1564, #1567) — a per-pane button stacked under the image-details trigger
+in each viewport's top-right OSD control
 rendering a link icon (linked) or link-off icon (unlinked) — replace the
 old global **Link views** switch: panes start linked, unlinking
 detaches one pane's navigation entirely (it neither leads nor follows),

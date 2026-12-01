@@ -80,7 +80,11 @@ export const Empty: Story = {
     const canvas = within(canvasElement.ownerDocument.body)
     const dialog = await canvas.findByRole('dialog', { name: 'Next studio project Board' })
     await waitFor(() =>
-      expect(within(dialog).getByText('No Markers yet. Save a view from an image.')).toBeVisible(),
+      expect(
+        within(dialog).getByText(
+          'No Markers yet. Markers save specific points of interest on images. Add a marker from an image.',
+        ),
+      ).toBeVisible(),
     )
   },
 }

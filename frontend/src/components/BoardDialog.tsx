@@ -462,7 +462,8 @@ export default function BoardDialog({
               </Box>
               {!board.markers.length && (
                 <Typography color="text.secondary">
-                  No Markers yet. Save a view from an image.
+                  No Markers yet. Markers save specific points of interest on images. Add a marker
+                  from an image.
                 </Typography>
               )}
             </>
