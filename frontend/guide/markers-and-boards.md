@@ -59,9 +59,12 @@ markers stay off the canvas until you show them (the section's eye icon shows
 them all). Headings are not collapsible and
 show no counts; saved views with no visible Board sit under **Other**, and an
 open draft sits under **Unsaved**.
-Choosing a marker — from the drawer, from Boards & Markers, or from search —
-always shows it on the canvas, even if you had hidden it, and recentres on its
-saved view.
+Choosing a marker from Boards & Markers or from search always shows it on the
+canvas, even if you had hidden it, and recentres on its saved view; drawer
+**⋮ → Edit** and **Delete** also show a hidden marker on the canvas. Clicking
+a row in the Markers drawer or panel only recentres on its saved view and
+selects the row — a hidden marker stays off the canvas and your visibility
+preferences remain untouched.
 Markers have white circular backgrounds with blue icons, staying upright and
 the same size as you zoom or rotate; label styling is unchanged.
 
