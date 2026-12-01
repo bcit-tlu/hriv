@@ -563,6 +563,7 @@ staff-only Instructor note never reaches students — in the UI or the API.
 
    **Assert:** `"instructor_note": null` while `"description"` carries the
    text. The same request with the instructor's token returns the note.
+
 7. Simulate a frontend older than 2.0.0, which still sends `note`, with the
    instructor's token:
 
