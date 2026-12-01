@@ -98,6 +98,115 @@ describe('SequenceCollectionViewer', () => {
     expect(screen.getByTestId('sequence-nav-overlay')).toHaveStyle({ right: '0px' })
   })
 
+  describe('full-page mode (#1841)', () => {
+    // A stand-in OSD viewer: tests drive the 'full-page' event by hand.
+    function fakeViewer(initiallyFullPage = false) {
+      let onFullPage: ((event: { fullPage: boolean }) => void) | null = null
+      const viewer = {
+        container: document.createElement('div'),
+        isFullPage: () => initiallyFullPage,
+        addHandler: (name: string, handler: (event: { fullPage: boolean }) => void) => {
+          if (name === 'full-page') onFullPage = handler
+        },
+      }
+      const ready = lastViewerProps?.onViewerReady
+      if (typeof ready !== 'function') throw new Error('Missing onViewerReady')
+      act(() => ready(viewer))
+      return {
+        viewer,
+        setFullPage: (fullPage: boolean) => act(() => onFullPage?.({ fullPage })),
+      }
+    }
+
+    it('moves the edge nav into the viewer while full-page and back on exit', () => {
+      const { props } = renderViewer({ itemId: 101 })
+      const viewerEl = screen.getByTestId('image-viewer')
+      const frame = screen.getByTestId('sequence-viewer-frame')
+      expect(within(viewerEl).queryByTestId('sequence-nav-overlay')).toBeNull()
+      const { setFullPage } = fakeViewer()
+
+      setFullPage(true)
+      const nav = within(viewerEl).getByTestId('sequence-nav-overlay')
+      expect(nav).toHaveStyle({ right: '0px' })
+      expect(screen.getAllByRole('button', { name: 'Next image' })).toHaveLength(1)
+      fireEvent.click(within(viewerEl).getByRole('button', { name: 'Next image' }))
+      expect(props.onSelectItem).toHaveBeenCalledWith(102)
+
+      setFullPage(false)
+      expect(within(viewerEl).queryByTestId('sequence-nav-overlay')).toBeNull()
+      expect(within(frame).getByTestId('sequence-nav-overlay')).toBeInTheDocument()
+    })
+
+    it('shows the nav at once when the viewer opens already full-page', () => {
+      renderViewer({ itemId: 101 })
+      fakeViewer(true)
+      const viewerEl = screen.getByTestId('image-viewer')
+      expect(within(viewerEl).getByTestId('sequence-nav-overlay')).toBeInTheDocument()
+    })
+
+    it('releases a focused chevron hold when a full-page step replaces the viewer', () => {
+      vi.useFakeTimers()
+      try {
+        const { props, rerender } = renderViewer({ itemId: 101 })
+        const { setFullPage } = fakeViewer()
+        setFullPage(true)
+        // Keyboard focus on a chevron holds the nav open with no hide clock.
+        const next = within(screen.getByTestId('image-viewer')).getByRole('button', {
+          name: 'Next image',
+        })
+        act(() => next.focus())
+        fireEvent.click(next)
+        expect(props.onSelectItem).toHaveBeenCalledWith(102)
+
+        // The parent steps to 102: the keyed viewer — and the focused chevron
+        // portaled into it — unmount without a blur.
+        rerender(<SequenceCollectionViewer {...props} itemId={102} />)
+        expect(next).not.toBeInTheDocument()
+        expect(screen.getByTestId('image-viewer')).toHaveAttribute('data-image-id', '102')
+        act(() => {
+          vi.advanceTimersByTime(5000)
+        })
+        // Still held: the stale focus flag survived the unmount.
+        expect(screen.getByTestId('sequence-nav-overlay')).toHaveStyle({ opacity: '1' })
+
+        // The replacement viewer comes up already full-page (the handoff) and
+        // releases the hold, so the nav fades on the normal idle clock.
+        fakeViewer(true)
+        act(() => {
+          vi.advanceTimersByTime(2000)
+        })
+        expect(screen.getByTestId('sequence-nav-overlay')).toHaveStyle({ opacity: '0' })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('reveals the nav on pointer activity over the viewer', () => {
+      vi.useFakeTimers()
+      try {
+        renderViewer({ itemId: 101 })
+        const { viewer, setFullPage } = fakeViewer()
+        setFullPage(true)
+        const nav = screen.getByTestId('sequence-nav-overlay')
+        // Let any reveal from mounting fade out first.
+        act(() => {
+          vi.advanceTimersByTime(2000)
+        })
+        expect(nav).toHaveStyle({ opacity: '0' })
+        act(() => {
+          viewer.container.dispatchEvent(new Event('pointermove'))
+        })
+        expect(nav).toHaveStyle({ opacity: '1' })
+        act(() => {
+          vi.advanceTimersByTime(2000)
+        })
+        expect(nav).toHaveStyle({ opacity: '0' })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   it('keeps navigation from covering an open Markers drawer', () => {
     renderViewer({ markersEnabled: true })
     const frame = screen.getByTestId('sequence-viewer-frame')
@@ -535,6 +644,90 @@ describe('SequenceCollectionViewer', () => {
     renderViewer({ hidden: true })
     expect(screen.getByTestId('sequence-thumbnail-strip')).toHaveStyle({
       filter: 'grayscale(1)',
+    })
+  })
+
+  describe('filmstrip edge arrows (#1995)', () => {
+    // jsdom has no layout, so give the strip its scroll geometry by hand.
+    const setStripGeometry = (scrollLeft: number, clientWidth = 200, scrollWidth = 600) => {
+      const strip = screen.getByTestId('sequence-thumbnail-strip')
+      Object.defineProperties(strip, {
+        scrollLeft: { configurable: true, value: scrollLeft },
+        clientWidth: { configurable: true, value: clientWidth },
+        scrollWidth: { configurable: true, value: scrollWidth },
+      })
+      return strip
+    }
+    const sizeStrip = (scrollLeft: number, clientWidth = 200, scrollWidth = 600) => {
+      const strip = setStripGeometry(scrollLeft, clientWidth, scrollWidth)
+      fireEvent.scroll(strip)
+      return strip
+    }
+    const left = () => screen.queryByRole('button', { name: 'Scroll thumbnails left' })
+    const right = () => screen.queryByRole('button', { name: 'Scroll thumbnails right' })
+
+    it('shows no arrows when every thumbnail fits', () => {
+      renderViewer()
+      sizeStrip(0, 600, 600)
+      expect(left()).toBeNull()
+      expect(right()).toBeNull()
+    })
+
+    it('shows only the arrow toward hidden thumbnails and scrolls by most of a strip', () => {
+      renderViewer()
+      const strip = sizeStrip(0)
+      expect(left()).toBeNull()
+      const scrollBy = vi.fn()
+      strip.scrollBy = scrollBy as typeof strip.scrollBy
+      fireEvent.click(right()!)
+      expect(scrollBy).toHaveBeenCalledWith({ left: 160, behavior: 'smooth' })
+
+      sizeStrip(200)
+      expect(left()).toBeInTheDocument()
+      expect(right()).toBeInTheDocument()
+
+      sizeStrip(400)
+      expect(right()).toBeNull()
+      fireEvent.click(left()!)
+      expect(scrollBy).toHaveBeenLastCalledWith({ left: -160, behavior: 'smooth' })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('measures from the resize observer before any scroll, and on resize', () => {
+      // The setup shim never calls back; capture the callback to drive the
+      // observer's initial report and a later resize by hand.
+      let report: (() => void) | undefined
+      vi.stubGlobal(
+        'ResizeObserver',
+        class implements ResizeObserver {
+          constructor(callback: ResizeObserverCallback) {
+            report = () => callback([], this)
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      )
+      renderViewer()
+      setStripGeometry(0)
+      act(() => report!())
+      expect(right()).toBeInTheDocument()
+      expect(left()).toBeNull()
+
+      // Widened until every thumbnail fits: the arrow goes away.
+      setStripGeometry(0, 600)
+      act(() => report!())
+      expect(right()).toBeNull()
+    })
+
+    it('keeps the arrows out of the tab order', () => {
+      renderViewer()
+      sizeStrip(200)
+      expect(left()).toHaveAttribute('tabindex', '-1')
+      expect(right()).toHaveAttribute('tabindex', '-1')
     })
   })
 })

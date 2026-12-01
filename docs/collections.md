@@ -1605,7 +1605,12 @@ overlay the viewport's left and right edges (#1561); like the OSD toolbar's
 `autoHideControls`, they fade in on pointer activity over the viewer frame
 and fade back out after ~2 s idle or on pointer leave (keyboard focus also
 reveals them). The buttons stay mounted — only opacity and pointer-events
-toggle — so screen readers and tab focus still reach them. Strip
+toggle — so screen readers and tab focus still reach them. In OSD full-page
+mode the viewer is reparented out of the frame, so while full-page the same
+overlay is portaled into the viewer through `viewportOverlay` and pointer
+activity on `viewer.container` reveals it (#1841); `onViewerReady` and the
+`full-page` event track the mode, including a viewer that opens full-page via
+the full-screen handoff. Strip
 thumbnails (`Go to {name}`) and ←/→ arrow keys change the current item
 too. Arrows are handled by a document-level keydown-capture listener
 (#1567) — focus placement is irrelevant, so a dialog returning focus to a
@@ -1634,6 +1639,14 @@ strip's `overflow-x` scroll port, which cropped the highlight before
 thumbnails' renewal callback flow through `onImageRenewed` →
 `useCollectionsData.renewCollectionImage`, which swaps the refreshed
 `ApiImage` into `detail` so short-lived tile/thumb tokens keep working.
+Because macOS/iOS hide scrollbars until you scroll, round **Scroll thumbnails
+left/right** `IconButton`s overlay the strip's edges (#1995) while thumbnails
+lie off-screen that way (measured from `scrollLeft`/`clientWidth`/`scrollWidth`
+on scroll and via `ResizeObserver`); each click smooth-scrolls 80% of the
+strip width. They are `tabIndex={-1}` pointer shortcuts — keyboard users Tab
+through the thumbnails, which scrolls the strip. The strip uses
+`scrollbar-width: thin` so always-visible scrollbars (Windows) add little
+height below the thumbnails and never cover them.
 
 **Fallback states.** A truly empty editable collection says "This collection
 has no images. Use 'Manage Images' to add some."; a read-only collection says
