@@ -15,10 +15,12 @@ synthetic commit header returns 422. Do not infer these headers from a local
 
 ## Markers and Boards dark launch
 
-For All Boards discovery (#1997, #2039), open **All Boards** as a signed-in user.
-Verify compact horizontal Board tiles with flush-left square covers, 2px
-Marker-accent borders, Marker counts and access cues (red border on the open
-Board's tile in the My Boards row, accent-blue **New Board** button), then use
+On **Boards & Markers** (#2039), verify the accent-blue **New Board** button
+and compact horizontal Board tiles in the My Boards row (flush-left square
+covers, 2px Marker-accent borders, Marker counts and access cues; the open
+Board's tile border turns red). For All Boards discovery (#1997, #2039), open
+**All Boards** as a signed-in user, verify the same compact horizontal Board
+tiles in Cards, then use
 **Cards view** / **Table view** in **All Boards view**. Toggle Scope, Favourites
 and Show chips directly; use Title, Hidden and Owner popovers. Confirm these
 filters do not inherit the overview filters. The seed data has no Boards, so
