@@ -1,5 +1,5 @@
 {
-  "frontend": "1.2.0",
+  "frontend": "2.0.0",
   "backend": "2.0.0",
   "backup": "0.18.0",
   "restore-validation": "0.2.3",
