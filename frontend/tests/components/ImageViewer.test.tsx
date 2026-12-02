@@ -1096,7 +1096,7 @@ describe('Marker viewer tool', () => {
     },
   )
   it.each([false, true])(
-    'selects and focuses the created row, opening the Markers tab when needed, panelOpen=%s',
+    'selects the created pin label-hidden and badges the markers surface without auto-opening, panelOpen=%s',
     async (keepOpen) => {
       apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
       render(
@@ -1109,18 +1109,18 @@ describe('Marker viewer tool', () => {
       )
       const previous = await screen.findByRole('button', { name: 'View Marker: Rose window' })
       fireEvent.click(previous)
-      fireEvent.click(
-        screen.getByRole('button', {
-          name: keepOpen ? 'Show image details' : 'Close viewer panel',
-        }),
-      )
+      fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
+      if (!keepOpen) fireEvent.click(screen.getByRole('button', { name: 'Close viewer panel' }))
       act(() => buttonByTooltip('Add Marker').options.onClick())
       act(() => viewer().fire('canvas-click', { quick: true, position: { x: 30, y: 40 } }))
       apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE, CREATED_MARKER])
       const pans = viewer().viewport.panTo.mock.calls.length
       fireEvent.click(screen.getByRole('button', { name: 'Create Marker' }))
-      const created = await screen.findByRole('button', { name: 'View Marker: New saved view' })
-      // Creating a Marker re-orients the viewport onto it.
+      // The saved pin is selected and the viewport re-orients onto it.
+      const pin = await within(viewer().container).findByRole('button', {
+        name: 'View Marker: New saved view',
+      })
+      expect(pin).toHaveAttribute('aria-pressed', 'true')
       expect(viewer().viewport.panTo.mock.calls.length).toBe(pans + 1)
       expect(viewer().viewport.panTo).toHaveBeenLastCalledWith(
         expect.objectContaining({ x: 0.46, y: 0.29 }),
@@ -1128,18 +1128,81 @@ describe('Marker viewer tool', () => {
       )
       expect(viewer().viewport.zoomTo).toHaveBeenLastCalledWith(2.5, undefined, false)
       expect(viewer().viewport.setRotation).toHaveBeenLastCalledWith(0, false)
-      await waitFor(() => expect(created).toHaveFocus())
-      expect(created).toHaveAttribute('aria-pressed', 'true')
+      // …lands as a bare pin (its own label-hidden override) while the
+      // untouched marker keeps its label — states are per-Marker.
+      expect(
+        viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
+      ).toBeNull()
+      expect(
+        viewer().container.querySelector(`[data-marker-id="${MARKER_FIXTURE.id}"] span`),
+      ).toHaveTextContent('Rose window')
+      expect(
+        within(viewer().container).getByRole('region', { name: 'Marker information' }),
+      ).toHaveTextContent('New saved view')
+      // The markers surface stays as the user left it; the badge carries the
+      // "new row" signal until the list is seen.
+      if (keepOpen) {
+        // Placement already returned the open panel to Markers — the list is
+        // visible, so no badge; the new row takes focus directly.
+        expect(screen.queryByRole('button', { name: 'Show Markers (new marker)' })).toBeNull()
+        const created = await screen.findByRole('button', {
+          name: 'View Marker: New saved view',
+        })
+        await waitFor(() => expect(created).toHaveFocus())
+        expect(created).toHaveAttribute('aria-pressed', 'true')
+      } else {
+        expect(screen.queryByRole('complementary', { name: 'Viewer panel' })).toBeNull()
+        // The persisted tab was Details — reopening lands there, so the dot
+        // moves onto the Markers tab until it is seen.
+        fireEvent.click(
+          within(viewer().container).getByRole('button', {
+            name: 'Open viewer panel (new marker)',
+          }),
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'Show Markers (new marker)' }))
+        const created = await screen.findByRole('button', {
+          name: 'View Marker: New saved view',
+        })
+        await waitFor(() => expect(created).toHaveFocus())
+        expect(created).toHaveAttribute('aria-pressed', 'true')
+        // Seeing the list clears the badge.
+        expect(screen.getByRole('button', { name: 'Show Markers' })).toBeTruthy()
+      }
       expect(screen.getByRole('button', { name: 'View Marker: Rose window' })).toHaveAttribute(
         'aria-pressed',
         'false',
       )
-      expect(
-        within(viewer().container).getByRole('region', { name: 'Marker information' }),
-      ).toHaveTextContent('New saved view')
       expect(buttonByTooltip('Add Marker').element).toHaveAttribute('aria-pressed', 'true')
     },
   )
+  it('badges the legacy drawer trigger without opening it on save', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    act(() => buttonByTooltip('Add Marker').options.onClick())
+    act(() => viewer().fire('canvas-click', { quick: true, position: { x: 30, y: 40 } }))
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE, CREATED_MARKER])
+    fireEvent.click(screen.getByRole('button', { name: 'Create Marker' }))
+    const pin = await within(viewer().container).findByRole('button', {
+      name: 'View Marker: New saved view',
+    })
+    expect(pin).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
+    ).toBeNull()
+    // Drawer stays closed; the trigger shows the attention dot.
+    expect(within(viewer().container).queryByRole('complementary', { name: 'Markers' })).toBeNull()
+    const trigger = within(viewer().container).getByRole('button', {
+      name: 'Markers (2, new marker)',
+    })
+    fireEvent.click(trigger)
+    await within(viewer().container).findByRole('complementary', { name: 'Markers' })
+    // Opening the drawer clears the badge — getByRole throws when absent.
+    within(viewer().container).getByRole('button', { name: 'Markers (2)' })
+  })
   it.each([true, false])(
     'confirms drawer Delete without the information card, panelOpen=%s',
     async (viewerPanel) => {

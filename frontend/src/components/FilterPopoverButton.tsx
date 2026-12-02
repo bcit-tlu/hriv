@@ -76,9 +76,12 @@ export default function FilterPopoverButton({
         aria-haspopup="menu"
         aria-controls={open ? menuId : undefined}
         aria-expanded={open ? 'true' : undefined}
-        onClick={(event) =>
-          setAnchorEl((current) => (current === event.currentTarget ? null : event.currentTarget))
-        }
+        onClick={(event) => {
+          // Read currentTarget now — React nullifies it on the synthetic event
+          // before a deferred state updater may run.
+          const target = event.currentTarget
+          setAnchorEl((current) => (current === target ? null : target))
+        }}
         sx={[
           {
             height: 28,

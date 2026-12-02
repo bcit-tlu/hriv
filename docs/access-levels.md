@@ -253,8 +253,9 @@ closing issue.
 ## Frontend Visible to field (#1982, split in #2028)
 
 `AccessLevelField` unifies category, collection and Board create/edit access
-with an **audience-only** radio — Private / Restricted / Public, no Private
-for categories. `hidden` is no longer a radio level: it rides a
+with an **audience-only** radio — Private / Public / Restricted, no Private
+for categories. Restricted renders last so its program/group chips sit
+directly beneath it. `hidden` is no longer a radio level: it rides a
 `HideShowButton` in each dialog's header (the Edit Image convention — eye +
 primary "Hide {Item}" ↔ greyscale eye-off "Show {Item}"), so the two stored
 fields map to two controls. Audience and Restricted picks stay editable

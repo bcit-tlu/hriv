@@ -31,7 +31,10 @@ The Markers story uses Chromatic light, dark and mobile modes to cover the alter
 palette and full-width overlay without duplicating stories.
 
 NewlySaved demonstrates the saved row's exclusive selection and DOM focus. Saving
-a new view opens Markers if needed, expands its group and scrolls the row into view.
+a new view no longer opens the panel: an amber dot badges the closed Open toggle
+(or the Markers tab, when the panel is already up on another tab) until the list
+is seen — SavedBadge covers it. An already-visible Markers list still expands the
+row's group, scrolls it into view and focuses it without needing the dot.
 Rows, metadata and help use footer-sized caption typography. Group headings use
 the slightly larger body2 hierarchy and show saved-view counts in parentheses.
 The Markers tab no longer repeats a total-count heading below its controls;

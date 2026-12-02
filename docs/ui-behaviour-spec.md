@@ -1549,7 +1549,7 @@ selection MouseTracker ignores their presses.
   Images. The Boards & Markers navigation/tab label is unchanged.
 - One horizontally scrolling owned-Board row begins with New Board (a compact
   outlined Marker-accent `+` button that stretches to the row height). Board
-  tiles are 260px `BoardCard`s (#1978): a flush-left square cover/placeholder,
+  tiles are 300px `BoardCard`s (#1978) — the All Boards card grid's width: a flush-left square cover/placeholder,
   a larger single-line h6 name in the Image-tile title colour that truncates
   with an ellipsis (an h2 under the page h1), and a metadata row showing the
   Marker count left-aligned with the shared access cue right-aligned (none for
@@ -1566,7 +1566,7 @@ selection MouseTracker ignores their presses.
   signed-in role (epic #1975 §7). Its large dialog lists every
   API-returned Board, including others' private and already-chipped Boards.
   It uses the page's Filter by bar (Title, Scope, Hidden, Owner/Mine, Favourites) plus
-  two Show chips: Public & Shared keeps API-returned public,
+  a Show facet with two options: Public & Shared keeps API-returned public,
   program/group-restricted or co-owned/program-member Boards outside the chip
   row (other users' private Boards stay excluded for every role), and Instructor
   Boards keeps program-owned Boards or Boards owned by admin/instructor users.
@@ -1574,25 +1574,34 @@ selection MouseTracker ignores their presses.
   restores the full list, a filter that excludes everything reports “No matching
   Boards.”, and an empty list reports “No Boards available.”. A Cards/Table toggle
   sits in the dialog title row (#1978): Cards shows the same compact
-  `BoardCard`s as the page row in a 300px grid; Table mirrors My Markers with sortable Name, Markers, Scope (the compact access cue), Owners
-  (owner/program names, No owner for orphans), Created and Updated columns, Choose
+  `BoardCard`s as the page row in a 300px grid; Table mirrors My Markers with sortable Name, Markers, Scope (the compact access cue plus its level text), Owners
+  (owner/program names, No owner for orphans), Type (the strongest user-owner
+  role, or Program for program-owned Boards), Created and Updated columns —
+  with opt-in Description, Programs and Groups columns under the same Choose
   columns and paging; a filter change returns to the first page. The list is
   independent of overview filters; choosing a card or a table row (click, Enter or
   Space; the name cell is plain text) closes discovery and opens the existing Board
   dialog. UX filtering
   does not change backend visibility or establish a security boundary.
-- There is no My Markers heading or overview Multi-select; Marker selection
-  lives in the Board dialog's header toolbar (no Saved views heading or divider),
+- There is no My Markers heading; overview Cards carry a Multi-select button on
+  a right-aligned row above the grid, while the Table's always-on checkboxes
+  surface the same selection toolbar in that spot once rows are picked — the
+  bar keeps clear spacing above the list, never squeezing against it. Marker selection
+  also lives in the Board dialog's header toolbar (no Saved views heading or divider),
   where every selection action — including the Multi-select button, which reads
   Cancel selection (outlined, close icon) while active — renders on the same row
   so starting selection never pushes it downward. Selectable tiles show their checkbox on a white disc, and a selected
   tile gets a Marker-blue outline.
   The Board-level Create Collection button hides while Multi-select is on, so
   only the selection's Create Collection shows.
-  The row's collection actions are exactly two concise buttons: a contained
-  Create Collection (the Board dialog's flow, seeding CollectionEditDialog with
-  the selected Markers) and an outlined Add to Collection that lists every
-  editable collection and disables full ones; the pair renders only once at
+  The row's actions mirror the row/card menus: a contained
+  Create Collection and an outlined Add to Collection (Collections-enabled only —
+  the Board dialog's flow, seeding CollectionEditDialog with the selected Markers,
+  and listing every editable collection, disabling full ones), plus outlined
+  Favourite/Unfavourite (flips once every editable pick is starred), Move to
+  Board (shared MarkerSaveToDialog; members already on the target are skipped)
+  and Delete (confirm first) — each acting on the permissioned subset
+  (`can_edit` for Favourite/Move, `can_delete` for Delete); the bar renders once at
   least one Marker is selected. In select mode each Marker card carries a
   top-left checkbox overlay on its thumbnail and a primary outline when
   checked, matching the Collection Manage Images tiles.
@@ -1617,8 +1626,8 @@ selection MouseTracker ignores their presses.
   Boards, Favourite, Owner, Created, Modified and a fixed trailing Actions.
   Labelled headers sort via TableSortLabel, rows paginate with a per-user
   rows-per-page preference, and the Select column's checkboxes (with a
-  Select-all header cell for the page) feed the same Create/Add Collection
-  actions. Row clicks — and Enter/Space on the focused row — open the Marker
+  Select-all header cell for the page) feed the same bulk actions (Create/Add
+  Collection plus Favourite, Move to Board and Delete). Row clicks — and Enter/Space on the focused row — open the Marker
   edit dialog; the Thumbnail cell's button navigates to the saved view.
   Board names navigate; actions and filters work in both views. A Choose columns button on
   the filter row (Table view only) opens the shared reorderable visibility
@@ -1665,7 +1674,10 @@ selection MouseTracker ignores their presses.
   version conflicts block mutations until an explicit reload. Its ordered collage
   scrolls independently and does not inherit overview filters. Editable Boards
   retain member reorder. Multi-select sits at the right of each collage toolbar
-  and keeps every selection action, including that button, on the same row.
+  and keeps every selection action, including that button, on the same row. The
+  in-place `BoardDialog` opened from a Markers drawer Board heading carries the
+  same Multi-select and the Favourite/Move/Delete bulk actions (no Collection
+  seeds — those stay on the page).
 - Board URL/history state is retained: Back closes the Board dialog; opening an
   image at its saved view and returning restores that dialog. Flag-off behavior
   makes no Board/Marker requests.
@@ -1689,7 +1701,11 @@ selection MouseTracker ignores their presses.
   pencil replaces its contents with the shared inline edit form, not a central dialog;
   drawer Edit selects/focuses/pans to the same Marker and opens this editor.
   Both modes keep the Marker icon left of the title, with the view-mode pencil
-  immediately beside the title. Authorized users can toggle the view-mode star
+  immediately beside the title. A per-Marker label Show/Hide toggle (Label/LabelOff,
+  aria-pressed, disabled while the marker itself is hidden) rides immediately left
+  of the star for every viewer — the header's trailing state cluster — so labels
+  stay discoverable now that saved Markers start label-hidden. Authorized users
+  can toggle the view-mode star
   through the versioned API; conflicts require Reload current before retrying.
   The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
   Description starts collapsed under More options even when filled. Delete opens
@@ -1703,13 +1719,15 @@ selection MouseTracker ignores their presses.
   to popover of editable Board rows (cover, name, Marker count, checkmark, aria-pressed)
   ordered selected, then recently used (`hrivpref:marker:recentBoards:<userId>`, falling
   back to the legacy lastBoard key), then name with ID ties; Search Boards appears above
-  8 rows. Editing shows a Saved to list with remove × and Save to another Board (a dashed
+  8 rows. With no Boards yet the popover drops the heading and list for a
+  first-run prompt: "You have no Boards yet.", a centered Create Board and
+  Cancel. Editing shows a Saved to list with remove × and Save to another Board (a dashed
   Choose a Board row when empty). The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
   set (name, description, and the `AccessLevelField` "Visible to" audience radio —
-  Private/Restricted/Public — with the restricted Program/Group
-  chips, #1982) plus a Hide/Show Board button beside the pane title
+  Private/Public/Restricted — with the restricted Program/Group
+  chips beneath the Restricted option, #1982) plus a Hide/Show Board button beside the pane title
   (#2028); a top-left
   back arrow or Escape returns with the draft preserved. Creation selects the new
   Board; empty names and incomplete restricted scopes disable creation.
@@ -1732,8 +1750,12 @@ selection MouseTracker ignores their presses.
   label action (disabled while its marker is hidden), then Edit/Delete only when
   permitted. Hide/Show label(s) use LabelOff/Label icons. A hidden marker always
   hides its label; a shown marker's label toggles independently. Public-source
-  markers default to canvas-hidden (labels enabled but inert while hidden);
-  other default/override/Mixed and localStorage
+  markers default to canvas-hidden (labels enabled but inert while hidden).
+  A newly saved Marker writes its own `labelVisible: false` row override — label
+  state is per-Marker, so other Markers and source-group defaults keep theirs and
+  the group "toggle all" remains the only bulk switch. Draft-placement labels still
+  update live as the title is typed.
+  Other default/override/Mixed and localStorage
   semantics remain unchanged.
 - Selecting a marker via an edit/delete intent or an external `?marker=`
   navigation from Boards & Markers or search writes a `markerVisible`
@@ -1792,7 +1814,10 @@ selection MouseTracker ignores their presses.
   Escape leave it open. Menus, draft cancellation and placement keep their Escape
   semantics. Canvas edit mode leaves an already-open panel in place. Its closed
   trigger retains the existing canvas-edit disabled state; the stored preference
-  is unchanged.
+  is unchanged. Saving a Marker never opens the panel — the closed toggle (or the
+  Markers tab button, while the open panel sits on another tab) carries an amber
+  attention dot until the list is seen; the legacy Markers trigger badges the same
+  way. Marker presses alone never open the panel or drawer.
 - Existing grouped row/visibility menus, dimmed hidden titles and stable menu portal
   behavior are reused without per-item metadata. Placement floats beside the image
   and switches an open Details panel to Markers. Closed-panel floating cards leave
@@ -1817,13 +1842,15 @@ selection MouseTracker ignores their presses.
 ### Viewer Marker polish
 
 - Successful creation selects the returned Marker, re-orients the viewport onto
-  it (matching row Edit and marker-click navigation), opens its info card and moves
-  keyboard focus to its list row, expanding and scrolling the group as necessary.
+  it (matching row Edit and marker-click navigation) and opens its info card. When
+  the markers list is already visible, keyboard focus moves to its list row,
+  expanding and scrolling the group as necessary; when it is not, the surface
+  stays untouched and an amber dot badges the trigger until the list is seen —
+  no auto-open on save.
   Drawer Delete opens the shared confirmation dialog alone — never the
-  information card or editor.
-  Saving opens Markers if the panel was closed or on Details. Later reloads do
+  information card or editor. Later reloads do
   not steal focus. Failed saves preserve the draft and previous selection.
-- The card's favourite star is a named, tooltip-equipped read-only indicator
-  immediately left of Close, without a visible status sentence.
+- The card's favourite star is a named, tooltip-equipped indicator immediately
+  right of the label Show/Hide toggle, without a visible status sentence.
 - Dense caption-sized list, metadata and help text follow the page footer scale;
   body2/subtitle2 titles and small form controls preserve the visual hierarchy.

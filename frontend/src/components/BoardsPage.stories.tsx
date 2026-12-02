@@ -14,6 +14,14 @@ import {
 } from './boardsFixtures'
 
 const writes = fn()
+// Opens the All Boards dialog's Show facet, toggles the option, and dismisses
+// the menu (facet popovers render inside the dialog — disablePortal).
+const showFacet = async (dialog: HTMLElement, option: string) => {
+  const bar = within(dialog).getByRole('region', { name: 'Filter All Boards' })
+  await userEvent.click(within(bar).getByRole('button', { name: 'Show' }))
+  await userEvent.click(within(dialog).getByRole('menuitemcheckbox', { name: option }))
+  await userEvent.keyboard('{Escape}')
+}
 function Example({
   initialBoardId = null,
   state = 'ready',
@@ -240,9 +248,7 @@ export const PublicSharedBoards: Story = {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {
       name: 'All Boards',
     })
-    await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }),
-    )
+    await showFacet(dialog, 'Public & Shared')
     await waitFor(() =>
       expect(
         within(dialog).getByRole('button', { name: 'Open Board: Shared discoveries' }),
@@ -304,14 +310,15 @@ export const AllBoards: Story = {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {
       name: 'All Boards',
     })
-    await expect(within(dialog).getByRole('button', { name: 'Public & Shared' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
-    await expect(within(dialog).getByRole('button', { name: 'Instructor Boards' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
+    const bar = within(dialog).getByRole('region', { name: 'Filter All Boards' })
+    await userEvent.click(within(bar).getByRole('button', { name: 'Show' }))
+    await expect(
+      within(dialog).getByRole('menuitemcheckbox', { name: 'Public & Shared' }),
+    ).toHaveAttribute('aria-checked', 'false')
+    await expect(
+      within(dialog).getByRole('menuitemcheckbox', { name: 'Instructor Boards' }),
+    ).toHaveAttribute('aria-checked', 'false')
+    await userEvent.keyboard('{Escape}')
     await waitFor(() =>
       expect(
         within(dialog).getByRole('button', { name: 'Open Board: Morgan’s private studies' }),
@@ -415,9 +422,7 @@ export const ReadOnlyOwnedBoard: Story = {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {
       name: 'All Boards',
     })
-    await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }),
-    )
+    await showFacet(dialog, 'Public & Shared')
     await waitFor(() =>
       expect(
         within(dialog).getByRole('button', { name: 'Open Board: Next studio project' }),

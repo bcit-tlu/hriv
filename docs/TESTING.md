@@ -17,8 +17,8 @@ synthetic commit header returns 422. Do not infer these headers from a local
 
 For All Boards discovery (#1997), open **All Boards** as a signed-in user.
 Verify category-style cards with full-width covers and Marker counts, then use
-**Cards view** / **Table view** in **All Boards view**. Toggle Scope, Favourites
-and Show chips directly; use Title, Hidden and Owner popovers. Confirm these
+**Cards view** / **Table view** in **All Boards view**. Toggle the Scope,
+Favourite and Show facets as well as the Title, Hidden and Owner popovers. Confirm these
 filters do not inherit the overview filters. The seed data has no Boards, so
 first create enough that two Table pages still match after filtering. In Table,
 sort Scope, page forward, then change a filter that keeps two pages of matches

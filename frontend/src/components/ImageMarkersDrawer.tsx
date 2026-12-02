@@ -4,6 +4,7 @@ import { alpha } from '@mui/material/styles'
 import type { PopoverActions } from '@mui/material/Popover'
 import {
   Alert,
+  Badge,
   Box,
   Button,
   Collapse,
@@ -42,6 +43,8 @@ interface TriggerProps {
   open: boolean
   pinned?: boolean
   count: number
+  /** Amber attention dot — a saved Marker waits unseen in the list. */
+  badged?: boolean
   disabled?: boolean
   drawerId: string
   onOpenChange: (open: boolean) => void
@@ -52,6 +55,7 @@ export function ImageMarkersTrigger({
   open,
   pinned = false,
   count,
+  badged = false,
   disabled,
   drawerId,
   onOpenChange,
@@ -69,7 +73,7 @@ export function ImageMarkersTrigger({
         <IconButton
           ref={triggerRef}
           data-hriv-canvas-ui
-          aria-label={`Markers (${count})`}
+          aria-label={`Markers (${count}${badged ? ', new marker' : ''})`}
           aria-expanded={open}
           aria-controls={drawerId}
           disabled={disabled}
@@ -86,7 +90,9 @@ export function ImageMarkersTrigger({
             '&:hover': { bgcolor: (theme) => alpha(theme.palette.common.black, 7 / 15) },
           }}
         >
-          <Room />
+          <Badge variant="dot" color="warning" overlap="circular" invisible={!badged}>
+            <Room />
+          </Badge>
         </IconButton>
       </span>
     </Tooltip>
