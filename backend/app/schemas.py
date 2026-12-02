@@ -647,6 +647,13 @@ class ImageOut(ImageBase):
         return append_tile_token(value)
 
 
+class ImageListItemOut(ImageOut):
+    """``GET /images`` row: adds the uploader's name for admins and
+    instructors (#1657); ``None`` for everyone else."""
+
+    uploaded_by_name: str | None = None
+
+
 class ImageSourceInfoOut(BaseModel):
     original_filename: str | None = None
     file_type: str | None = None

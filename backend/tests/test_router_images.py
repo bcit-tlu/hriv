@@ -256,6 +256,40 @@ async def test_list_images_staff_unfiltered() -> None:
     assert db.execute.await_count == 1
 
 
+@pytest.mark.parametrize("role", ["admin", "instructor"])
+async def test_list_images_includes_uploader_name_for_curators(role: str) -> None:
+    """#1657: one extra query maps each image to its uploader's name."""
+    images_result = MagicMock()
+    images_result.scalars.return_value.all.return_value = [_make_image(id=1), _make_image(id=2)]
+    names_result = MagicMock()
+    names_result.all.return_value = [(1, "Mira Patel")]
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=[images_result, names_result])
+
+    result = await list_images(_make_user(role), db=db)
+
+    assert [item.uploaded_by_name for item in result] == ["Mira Patel", None]
+    assert db.execute.await_count == 2
+
+
+@pytest.mark.parametrize("role", ["student", "staff"])
+async def test_list_images_omits_uploader_name_for_others(role: str) -> None:
+    images_result = MagicMock()
+    images_result.scalars.return_value.all.return_value = [_make_image(id=1)]
+    categories_result = MagicMock()
+    categories_result.scalars.return_value.unique.return_value.all.return_value = []
+    db = AsyncMock()
+    db.execute = AsyncMock(
+        side_effect=[categories_result, images_result] if role == "student" else [images_result]
+    )
+
+    with patch.object(images_router, "uploader_names_by_image") as names:
+        result = await list_images(_make_user(role), db=db)
+
+    names.assert_not_called()
+    assert result[0].uploaded_by_name is None
+
+
 async def test_get_image_staff_inactive_visible() -> None:
     img = _make_image(active=False)
     db = AsyncMock()
