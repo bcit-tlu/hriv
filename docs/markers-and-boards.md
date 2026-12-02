@@ -638,7 +638,8 @@ The same flag gates direct links and all page requests.
 Frontend telemetry preserves `boards` in both page and from-page dimensions.
 
 The overview has one horizontally scrolling row of Board cards, starting with
-**New Board**. Owned Boards share that row as 260px `BoardCard`s (#1978): a
+**New Board**. Owned Boards share that row as 300px `BoardCard`s (#1978) — the
+same width the All Boards dialog's card grid uses: a
 70px square cover flush left (the pinned cover, else a renewing member
 thumbnail, else the outlined Boards icon), a one-line h6 name that truncates
 with an ellipsis, and a metadata row with the Marker count left-aligned and
@@ -690,7 +691,7 @@ already in the chip row (`AllBoardsDialog`, #1978). With `ACCESS_LEVELS_ENABLED`
 default reads exclude others' Private Boards for every role; admins see them only
 through the **Include others' Private items** opt-in. It uses the page's filter
 bar — Title, Scope, Hidden (Hidden only / Shown only), Owner/Mine and Favourites —
-plus two **Show:** chips: **Public & Shared** narrows to
+plus a **Show** facet with two options: **Public & Shared** narrows to
 server-authorized Boards outside the chip row that are public, restricted by
 program/group, or shared with the current user through co-ownership or program
 ownership/membership (other users' private Boards stay excluded for every role),
@@ -701,15 +702,21 @@ the complete list shows, and a filter that excludes everything reports
 “No matching Boards.” while an empty list reports “No Boards available.”. A
 Cards/Table toggle sits in the title row. **Cards** renders the same `BoardCard`s
 as the row, in a 300px wrapping grid. **Table** mirrors the My Markers table:
-sortable Name, Markers, Scope, Owners (program names, co-owner
-names, or No owner — `boardOwnersText`), Created and Updated columns (Scope sorts by the derived level: Private,
-Hidden, Restricted, Public), with
-Created hidden by default, a per-user **Choose columns** chooser and rows-per-page
+sortable Name, Markers, Scope (the compact icon plus its level text), Owners
+(program names, co-owner
+names, or No owner — `boardOwnersText`), Type (the strongest user-owner role —
+Student, Staff, Instructor or Admin — or Program for program-owned Boards),
+Created and Updated columns (Scope sorts by the derived level: Private,
+Hidden, Restricted, Public), plus opt-in Description, Programs and Groups
+columns that resolve restricted-scope ids to their names; Type shows by
+default while
+Created, Description, Programs and Groups stay hidden until picked, all via a
+per-user **Choose columns** chooser and rows-per-page
 preference, and paging. The name cell is plain text and the whole row opens the
 Board (click, Enter or Space), so it still works with Name hidden. Any filter
 change returns the table to its first page. Covers come from the Board summary;
 `BoardCover` only fetches members when the summary has no thumbnail. Cards show the
-shared access cue, and the Scope column its compact icon variant (#1979).
+shared access cue (#1979).
 Selecting a card or name closes the list and opens the existing
 Board dialog; overview filters do not narrow this discovery list. Program-owned
 Boards retain the existing program-membership ownership rules. Backend visibility
@@ -754,7 +761,7 @@ image returns to that Board dialog.
 
 Board metadata defaults to private. Scope selection uses the same split
 controls as Edit Collection (#1982, split in #2028): the `AccessLevelField`
-"Visible to" audience radio — Private, Restricted and Public — plus a
+"Visible to" audience radio — Private, Public and Restricted — plus a
 Hide/Show Board button beside the dialog title. The button writes the
 `hidden` flag and is curator-only (`permissions.can_hide` on edit; the
 admin/instructor roles on create); on a hidden Restricted Board the

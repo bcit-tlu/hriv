@@ -254,7 +254,7 @@ function ActiveSortableFrame({
         outline: isDragSource ? '3px solid' : undefined,
         outlineColor: 'primary.main',
         minWidth: 0,
-        ...(type === 'board-card' && { flex: '0 0 auto', width: 260 }),
+        ...(type === 'board-card' && { flex: '0 0 auto', width: 300 }),
       }}
     >
       {!hideHandle && (
@@ -2076,6 +2076,8 @@ export default function BoardsPage({
           currentUser={currentUser}
           onOpenBoard={onSelectBoard}
           boardIsElevated={boardIsElevated}
+          programs={programs}
+          groups={groups}
         />
         {data.loading && <CircularProgress aria-label="Loading Boards" size={24} />}
         {!data.loading && (!data.error || data.boards.length > 0 || data.recent.length > 0) && (

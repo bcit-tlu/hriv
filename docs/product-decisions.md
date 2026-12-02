@@ -50,7 +50,8 @@ specified in detail.
     `hidden` (an overlay flag) with `visibility` (the audience), so a
     Hidden-restricted item showed live-looking kept scope under a level that
     claimed staff-only. `AccessLevelField` now lists audiences only —
-    Private/Restricted/Public — and `hidden` rides a `HideShowButton` in each
+    Private/Public/Restricted (Restricted last so its program/group picks
+    render directly beneath it) — and `hidden` rides a `HideShowButton` in each
     dialog's header, the Edit Image convention (eye + primary "Hide" ↔
     greyscale eye-off "Show"). Audience and picks stay editable while hidden;
     `private × hidden` is unreachable via mutual exclusion (Private greys

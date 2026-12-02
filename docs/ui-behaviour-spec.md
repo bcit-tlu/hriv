@@ -1549,7 +1549,7 @@ selection MouseTracker ignores their presses.
   Images. The Boards & Markers navigation/tab label is unchanged.
 - One horizontally scrolling owned-Board row begins with New Board (a compact
   outlined Marker-accent `+` button that stretches to the row height). Board
-  tiles are 260px `BoardCard`s (#1978): a flush-left square cover/placeholder,
+  tiles are 300px `BoardCard`s (#1978) — the All Boards card grid's width: a flush-left square cover/placeholder,
   a larger single-line h6 name in the Image-tile title colour that truncates
   with an ellipsis (an h2 under the page h1), and a metadata row showing the
   Marker count left-aligned with the shared access cue right-aligned (none for
@@ -1566,7 +1566,7 @@ selection MouseTracker ignores their presses.
   signed-in role (epic #1975 §7). Its large dialog lists every
   API-returned Board, including others' private and already-chipped Boards.
   It uses the page's Filter by bar (Title, Scope, Hidden, Owner/Mine, Favourites) plus
-  two Show chips: Public & Shared keeps API-returned public,
+  a Show facet with two options: Public & Shared keeps API-returned public,
   program/group-restricted or co-owned/program-member Boards outside the chip
   row (other users' private Boards stay excluded for every role), and Instructor
   Boards keeps program-owned Boards or Boards owned by admin/instructor users.
@@ -1574,8 +1574,10 @@ selection MouseTracker ignores their presses.
   restores the full list, a filter that excludes everything reports “No matching
   Boards.”, and an empty list reports “No Boards available.”. A Cards/Table toggle
   sits in the dialog title row (#1978): Cards shows the same compact
-  `BoardCard`s as the page row in a 300px grid; Table mirrors My Markers with sortable Name, Markers, Scope (the compact access cue), Owners
-  (owner/program names, No owner for orphans), Created and Updated columns, Choose
+  `BoardCard`s as the page row in a 300px grid; Table mirrors My Markers with sortable Name, Markers, Scope (the compact access cue plus its level text), Owners
+  (owner/program names, No owner for orphans), Type (the strongest user-owner
+  role, or Program for program-owned Boards), Created and Updated columns —
+  with opt-in Description, Programs and Groups columns under the same Choose
   columns and paging; a filter change returns to the first page. The list is
   independent of overview filters; choosing a card or a table row (click, Enter or
   Space; the name cell is plain text) closes discovery and opens the existing Board
@@ -1710,8 +1712,8 @@ selection MouseTracker ignores their presses.
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
   set (name, description, and the `AccessLevelField` "Visible to" audience radio —
-  Private/Restricted/Public — with the restricted Program/Group
-  chips, #1982) plus a Hide/Show Board button beside the pane title
+  Private/Public/Restricted — with the restricted Program/Group
+  chips beneath the Restricted option, #1982) plus a Hide/Show Board button beside the pane title
   (#2028); a top-left
   back arrow or Escape returns with the draft preserved. Creation selects the new
   Board; empty names and incomplete restricted scopes disable creation.

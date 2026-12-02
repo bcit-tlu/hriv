@@ -210,9 +210,9 @@ reconciliation versus durable `Job`/`JobItem` resume.
 Boards filter presentation (#2025) uses `components/FilterPopoverButton.tsx`
 and `FilterOptionPanel.tsx` in `BoardsPage.tsx`: Title, Scope, Hidden, Owner
 and Favourite. `AllBoardsDialog.tsx` (#1997) owns independent discovery filters,
-Cards/Table, sorting, paging and per-user column preferences. Its Scope,
-Favourites and Show facets use direct toggle chips, not popovers; Title,
-Hidden and Owner use popovers. `BoardCard.tsx` shares the 300px category-style
+Cards/Table, sorting, paging and per-user column preferences; all of its
+facets — Title, Scope, Hidden, Owner, Favourite and Show — are popovers like
+the page's. `BoardCard.tsx` shares the 300px category-style
 card between the overview and discovery, with `BoardCover.tsx` banner covers.
 Modal popover callers use
 `disablePortal` to keep options in the focus trap. `AccessLevelField.tsx`

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
 import AllBoardsDialog from '../../src/components/AllBoardsDialog'
-import { BOARD_USER } from '../../src/components/boardsFixtures'
+import { BOARD_GROUPS, BOARD_PROGRAMS, BOARD_USER } from '../../src/components/boardsFixtures'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from '../../src/components/markerFixtures'
 import type { ApiBoardSummary } from '../../src/types'
 
@@ -43,10 +43,19 @@ function renderDialog(overrides: Partial<Parameters<typeof AllBoardsDialog>[0]> 
   return { props, dialog: screen.getByRole('dialog', { name: 'All Boards' }) }
 }
 const cards = (dialog: HTMLElement) => within(dialog).queryAllByTestId('board-card')
-const chip = (dialog: HTMLElement, name: string) =>
-  within(dialog)
-    .getAllByRole('button', { name })
-    .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement
+const filterBar = (dialog: HTMLElement) =>
+  within(dialog).getByRole('region', { name: 'Filter All Boards' })
+// Opens the facet popover, toggles the option, and dismisses the menu.
+const facet = (
+  dialog: HTMLElement,
+  button: string,
+  option: string,
+  role: 'menuitemcheckbox' | 'menuitemradio' = 'menuitemcheckbox',
+) => {
+  fireEvent.click(within(filterBar(dialog)).getByRole('button', { name: button }))
+  fireEvent.click(screen.getByRole(role, { name: option }))
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+}
 
 describe('AllBoardsDialog (#1978)', () => {
   beforeEach(() => {
@@ -68,12 +77,12 @@ describe('AllBoardsDialog (#1978)', () => {
     const { dialog } = renderDialog({
       recent: [{ ...MARKER_FIXTURE, favourite: true, board_ids: [2] }],
     })
-    fireEvent.click(chip(dialog, 'Public'))
+    facet(dialog, 'Scope', 'Public')
     expect(cards(dialog)).toHaveLength(1)
     expect(within(dialog).getByRole('heading', { name: 'Histology week 3' })).toBeVisible()
-    fireEvent.click(chip(dialog, 'Public'))
+    facet(dialog, 'Scope', 'Public')
 
-    fireEvent.click(chip(dialog, 'Favourites'))
+    facet(dialog, 'Favourite', 'Favourites only', 'menuitemradio')
     expect(cards(dialog)).toHaveLength(1)
     expect(within(dialog).getByRole('heading', { name: 'Blood smear study' })).toBeVisible()
 
@@ -110,7 +119,7 @@ describe('AllBoardsDialog (#1978)', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((th) => th.textContent),
-    ).toEqual(['Name', 'Markers', 'Scope', 'Owners', 'Updated'])
+    ).toEqual(['Name', 'Markers', 'Scope', 'Owners', 'Type', 'Updated'])
     const names = () =>
       within(table)
         .getAllByRole('row', { name: /^Open Board:/ })
@@ -128,6 +137,56 @@ describe('AllBoardsDialog (#1978)', () => {
     expect(props.onOpenBoard).toHaveBeenCalledWith(3)
   })
 
+  it('renders scope text and a Type column, with opt-in metadata columns', async () => {
+    const scoped = board({
+      id: 4,
+      name: 'Anatomy lab',
+      visibility: 'restricted',
+      description: 'Head & neck',
+      program_ids: [1],
+      group_ids: [1],
+      owners: [{ user_id: 88, program_id: null, name: 'Pat', role: 'student' }, morgan],
+    })
+    const programOwned = board({
+      id: 5,
+      name: 'Course deck',
+      owner_program_id: 2,
+      owners: [{ user_id: null, program_id: 2, name: 'Engineering', role: null }],
+    })
+    const { dialog } = renderDialog({
+      boards: [...BOARDS, scoped, programOwned],
+      programs: BOARD_PROGRAMS,
+      groups: BOARD_GROUPS,
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Table view' }))
+    const table = within(dialog).getByRole('table', { name: 'All Boards' })
+    const row = (name: string) => within(table).getByRole('row', { name: `Open Board: ${name}` })
+
+    // Scope renders the level text beside the cue icon.
+    expect(within(row('Histology week 3')).getByText('Public')).toBeVisible()
+    expect(within(row('Anatomy lab')).getByText('Restricted')).toBeVisible()
+    expect(within(row('My own notes')).getByText('Private')).toBeVisible()
+    // Type is on by default: strongest user-owner role; program-owned → Program.
+    expect(within(row('Anatomy lab')).getByText('Instructor')).toBeVisible()
+    expect(within(row('Course deck')).getByText('Program')).toBeVisible()
+
+    // Description, programs, groups and created are opt-in via Choose columns.
+    expect(within(table).queryByText('Head & neck')).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Choose columns' }))
+    const picker = await screen.findByRole('dialog', { name: 'Choose columns' })
+    for (const name of ['Description', 'Programs', 'Groups']) {
+      fireEvent.click(within(picker).getByRole('checkbox', { name }))
+    }
+    fireEvent.click(within(picker).getByRole('button', { name: 'Done' }))
+    const tableAfter = await within(dialog).findByRole('table', { name: 'All Boards' })
+    const rowAfter = (name: string) =>
+      within(tableAfter).getByRole('row', { name: `Open Board: ${name}` })
+    expect(within(rowAfter('Anatomy lab')).getByText('Head & neck')).toBeVisible()
+    expect(within(rowAfter('Anatomy lab')).getByText('Design')).toBeVisible()
+    expect(within(rowAfter('Anatomy lab')).getByText('Studio A')).toBeVisible()
+    expect(within(rowAfter('Histology week 3')).getAllByText('—')).not.toHaveLength(0)
+  })
+
   it('tells Hidden Boards apart from Public ones in cues, the Hidden filter and Scope sort', () => {
     // A migrated formerly-Private curator Board: audience `public`, hide flag set.
     const answerKey = board({
@@ -142,9 +201,9 @@ describe('AllBoardsDialog (#1978)', () => {
     expect(within(answerCard).getByTestId('access-cue')).toHaveTextContent('Hidden')
 
     // Scope reads the stored audience; Hidden is its own filter (product-decisions).
-    fireEvent.click(chip(dialog, 'Public'))
+    facet(dialog, 'Scope', 'Public')
     expect(cards(dialog)).toHaveLength(2)
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Hidden' }))
+    fireEvent.click(within(filterBar(dialog)).getByRole('button', { name: 'Hidden' }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Shown only' }))
     expect(cards(dialog)).toHaveLength(1)
     expect(within(dialog).getByRole('heading', { name: 'Histology week 3' })).toBeVisible()
@@ -222,7 +281,7 @@ describe('AllBoardsDialog (#1978)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Go to next page' }))
     expect(within(dialog).getByText('26–50 of 60')).toBeVisible()
     // 30 public Boards still span two pages; the filtered list starts at its first.
-    fireEvent.click(chip(dialog, 'Public'))
+    facet(dialog, 'Scope', 'Public')
     expect(within(dialog).getByText('1–25 of 30')).toBeVisible()
   })
 
