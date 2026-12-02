@@ -223,7 +223,7 @@ function BoardPicker({
             {/* First-time creators don't know the Board concept yet — say why
                 they're being asked to make one. */}
             <Typography variant="body2" color="text.secondary">
-              Markers are organized into Boards — every Marker needs one.
+              Markers are organized into Boards.
             </Typography>
           </Box>
           <Button variant="contained" startIcon={<Add />} autoFocus onClick={onCreate}>

@@ -287,9 +287,7 @@ describe('MarkerFormDialog', () => {
     expect(screen.queryByRole('dialog', { name: 'Save to' })).toBeNull()
     expect(within(emptyPicker()).queryByRole('button', { name: 'Done' })).toBeNull()
     expect(
-      within(emptyPicker()).getByText(
-        'Markers are organized into Boards — every Marker needs one.',
-      ),
+      within(emptyPicker()).getByText('Markers are organized into Boards.'),
     ).toBeVisible()
     expect(within(emptyPicker()).getByRole('button', { name: 'Create Board' })).toHaveFocus()
     await user.click(within(emptyPicker()).getByRole('button', { name: 'Cancel' }))
