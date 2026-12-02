@@ -1691,7 +1691,11 @@ selection MouseTracker ignores their presses.
   pencil replaces its contents with the shared inline edit form, not a central dialog;
   drawer Edit selects/focuses/pans to the same Marker and opens this editor.
   Both modes keep the Marker icon left of the title, with the view-mode pencil
-  immediately beside the title. Authorized users can toggle the view-mode star
+  immediately beside the title. A per-Marker label Show/Hide toggle (Label/LabelOff,
+  aria-pressed, disabled while the marker itself is hidden) rides immediately left
+  of the star for every viewer — the header's trailing state cluster — so labels
+  stay discoverable now that saved Markers start label-hidden. Authorized users
+  can toggle the view-mode star
   through the versioned API; conflicts require Reload current before retrying.
   The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
   Description starts collapsed under More options even when filled. Delete opens
@@ -1736,8 +1740,12 @@ selection MouseTracker ignores their presses.
   label action (disabled while its marker is hidden), then Edit/Delete only when
   permitted. Hide/Show label(s) use LabelOff/Label icons. A hidden marker always
   hides its label; a shown marker's label toggles independently. Public-source
-  markers default to canvas-hidden (labels enabled but inert while hidden);
-  other default/override/Mixed and localStorage
+  markers default to canvas-hidden (labels enabled but inert while hidden).
+  A newly saved Marker writes its own `labelVisible: false` row override — label
+  state is per-Marker, so other Markers and source-group defaults keep theirs and
+  the group "toggle all" remains the only bulk switch. Draft-placement labels still
+  update live as the title is typed.
+  Other default/override/Mixed and localStorage
   semantics remain unchanged.
 - Selecting a marker via an edit/delete intent or an external `?marker=`
   navigation from Boards & Markers or search writes a `markerVisible`
@@ -1796,7 +1804,10 @@ selection MouseTracker ignores their presses.
   Escape leave it open. Menus, draft cancellation and placement keep their Escape
   semantics. Canvas edit mode leaves an already-open panel in place. Its closed
   trigger retains the existing canvas-edit disabled state; the stored preference
-  is unchanged.
+  is unchanged. Saving a Marker never opens the panel — the closed toggle (or the
+  Markers tab button, while the open panel sits on another tab) carries an amber
+  attention dot until the list is seen; the legacy Markers trigger badges the same
+  way. Marker presses alone never open the panel or drawer.
 - Existing grouped row/visibility menus, dimmed hidden titles and stable menu portal
   behavior are reused without per-item metadata. Placement floats beside the image
   and switches an open Details panel to Markers. Closed-panel floating cards leave
@@ -1821,13 +1832,15 @@ selection MouseTracker ignores their presses.
 ### Viewer Marker polish
 
 - Successful creation selects the returned Marker, re-orients the viewport onto
-  it (matching row Edit and marker-click navigation), opens its info card and moves
-  keyboard focus to its list row, expanding and scrolling the group as necessary.
+  it (matching row Edit and marker-click navigation) and opens its info card. When
+  the markers list is already visible, keyboard focus moves to its list row,
+  expanding and scrolling the group as necessary; when it is not, the surface
+  stays untouched and an amber dot badges the trigger until the list is seen —
+  no auto-open on save.
   Drawer Delete opens the shared confirmation dialog alone — never the
-  information card or editor.
-  Saving opens Markers if the panel was closed or on Details. Later reloads do
+  information card or editor. Later reloads do
   not steal focus. Failed saves preserve the draft and previous selection.
-- The card's favourite star is a named, tooltip-equipped read-only indicator
-  immediately left of Close, without a visible status sentence.
+- The card's favourite star is a named, tooltip-equipped indicator immediately
+  right of the label Show/Hide toggle, without a visible status sentence.
 - Dense caption-sized list, metadata and help text follow the page footer scale;
   body2/subtitle2 titles and small form controls preserve the visual hierarchy.

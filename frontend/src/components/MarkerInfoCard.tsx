@@ -3,9 +3,10 @@ import { createPortal } from 'react-dom'
 import { Alert, Box, Button, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
-import { Edit, Room, Star, StarBorder } from '@mui/icons-material'
+import { Edit, Label, LabelOff, Room, Star, StarBorder } from '@mui/icons-material'
 import { ApiError, fetchBoards, fetchMarker, updateMarker, userMessage } from '../api'
 import type { ApiBoardSummary, ApiMarker } from '../types'
+import type { MarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
 
 import { markerPanelSx } from './markerPanelStyles'
 import MarkerFormDialog from './MarkerFormDialog'
@@ -17,6 +18,7 @@ export default function MarkerInfoCard({
   onEdit,
   editing = false,
   userId,
+  prefs,
   onCancelEdit,
   onChanged,
 }: {
@@ -26,6 +28,9 @@ export default function MarkerInfoCard({
   onEdit: (item: ApiMarker) => void
   editing?: boolean
   userId?: number
+  /** Viewer marker/label visibility preferences — drives the per-Marker label
+   *  toggle left of the favourite star. Omitted in non-viewer embeds. */
+  prefs?: MarkerVisibilityPrefs
   onCancelEdit?: () => void
   onChanged?: () => Promise<void> | void
 }) {
@@ -38,6 +43,7 @@ export default function MarkerInfoCard({
   const [favouriteError, setFavouriteError] = useState<string | null>(null)
   const [favouriteConflict, setFavouriteConflict] = useState(false)
   const current = savedItem?.id === item.id && savedItem.version > item.version ? savedItem : item
+  const markerVis = prefs?.visibilityFor(current)
   const changeFavourite = async (reload = false) => {
     setBusy(true)
     setFavouriteError(null)
@@ -151,6 +157,34 @@ export default function MarkerInfoCard({
                 </Tooltip>
               )}
             </Box>
+            {markerVis && (
+              <Tooltip
+                title={
+                  !markerVis.markerVisible
+                    ? 'Labels follow marker visibility'
+                    : markerVis.labelVisible
+                      ? 'Hide label'
+                      : 'Show label'
+                }
+              >
+                <span>
+                  <IconButton
+                    size="small"
+                    aria-label={`${current.title} label`}
+                    aria-pressed={markerVis.markerVisible ? markerVis.labelVisible : false}
+                    disabled={!markerVis.markerVisible}
+                    onClick={() => prefs?.setItem(current, 'labelVisible', !markerVis.labelVisible)}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    {markerVis.markerVisible && markerVis.labelVisible ? (
+                      <Label fontSize="small" />
+                    ) : (
+                      <LabelOff fontSize="small" />
+                    )}
+                  </IconButton>
+                </span>
+              </Tooltip>
+            )}
             {current.permissions.can_edit ? (
               <Tooltip title={current.favourite ? 'Remove favourite' : 'Add favourite'}>
                 <IconButton

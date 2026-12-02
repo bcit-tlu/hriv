@@ -16,10 +16,12 @@ function Example({
   initialOpen = false,
   initialTab = 'markers',
   saved = false,
+  badged = false,
 }: {
   initialOpen?: boolean
   initialTab?: ViewerPanelTab
   saved?: boolean
+  badged?: boolean
 }) {
   const [open, setOpen] = useState(initialOpen)
   const [tab, setTab] = useState<ViewerPanelTab>(initialTab)
@@ -43,12 +45,18 @@ function Example({
       />
       {!open && (
         <Box sx={{ position: 'absolute', top: 0, right: 0 }}>
-          <ViewerPanelToggle open={false} onToggle={() => setOpen(true)} panelId="example-panel" />
+          <ViewerPanelToggle
+            open={false}
+            badged={badged}
+            onToggle={() => setOpen(true)}
+            panelId="example-panel"
+          />
         </Box>
       )}
       <ViewerSidePanel
         open={open}
         tab={tab}
+        markersBadged={badged}
         onTabChange={setTab}
         onClose={() => setOpen(false)}
         panelId="example-panel"
@@ -135,6 +143,19 @@ export const SharedView: Story = {
       'aria-pressed',
       'true',
     )
+  },
+}
+/** A saved Marker never auto-opens the panel — the toggle shows an amber
+ *  attention dot until the Markers list is seen (open on another tab, the
+ *  dot moves onto the Markers tab itself). */
+export const SavedBadge: Story = {
+  args: { saved: true, badged: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const toggle = canvas.getByRole('button', { name: 'Open viewer panel (new marker)' })
+    await expect(toggle).toBeVisible()
+    await userEvent.click(toggle)
+    await expect(canvas.getByRole('button', { name: 'View Marker: New saved view' })).toBeVisible()
   },
 }
 export const NewlySaved: Story = {

@@ -439,7 +439,10 @@ viewer layer directly, without separate viewer-level overrides. Clicking a marke
 saved pan/zoom/rotation, highlights it and opens a non-modal information card.
 The card shows title, optional description, visible Board names and favourite
 state, with the Marker icon left of the title and pencil immediately to its right.
-Authorized users can toggle the view-mode star through the versioned API; conflicts
+A per-Marker label Show/Hide toggle (Label/LabelOff, `aria-pressed`) rides
+immediately left of the star for every viewer — it stays interactive for
+read-only users since label visibility is view state, and disables while the
+marker itself is hidden. Authorized users can toggle the view-mode star through the versioned API; conflicts
 require Reload current. It has no close X: outside pointer presses deselect and dismiss it; Escape
 also closes it. Other marker presses select that marker instead. Only authorized
 editors see the pencil, which turns the card itself into the OCC-protected edit
@@ -564,7 +567,11 @@ other images' rows untouched. A subsequent row action overrides it per Marker.
 Mixed states remain
 accessible; toggling a mixed group shows all. Label visibility follows marker
 visibility in the rendered layer — a hidden marker hides its label — while a
-shown marker's label toggles independently. Shared preferences are the
+shown marker's label toggles independently. Saving a new Marker stamps its own
+`labelVisible: false` row override: it enters the viewport as a pin only, while
+other Markers and the group defaults keep their existing label state (the group
+"toggle all" batch action can still reveal it). Draft-placement labels still
+follow the typed title live. Shared preferences are the
 viewer's single source
 of visibility state, so drawer controls always reflect the rendered markers and
 labels. Collection embeds use the same preferences rather than external overrides.
@@ -944,10 +951,16 @@ the current session, including Sequence steps; it cannot survive a page reload.
 ## Viewer polish
 
 After a successful creation, the new Marker replaces the previous selection,
-including its marker and information card. The viewer opens the Markers tab (or
-legacy drawer), expands the row's group, scrolls it into view and gives it keyboard
-focus. Selection does not revert to the previous row; failed saves keep the draft.
-The information card shows a read-only, named star immediately before Close,
+including its marker and information card, and enters the viewport as a pin only
+— its label starts hidden via a `labelVisible` row override. The viewer no longer
+opens the markers surface automatically: when the Markers list is already
+visible it still expands the row's group, scrolls it into view and gives it
+keyboard focus; otherwise an amber dot badges the closed panel toggle (or the
+Markers tab button while the open panel sits on another tab, or the legacy
+drawer trigger) until the list is seen. Marker presses alone never open the
+panel or drawer. Selection does not revert to the previous row; failed saves keep the draft.
+The information card's star sits immediately right of the label Show/Hide
+toggle,
 without a visible Favourite/Not a favourite sentence. Edit still changes favourite.
 Viewer panel rows, group labels, details and help now use caption typography,
 matching the 12px page footer at the default scale. Titles and form inputs use

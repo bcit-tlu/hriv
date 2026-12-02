@@ -193,6 +193,15 @@ specified in detail.
   full-page mode, are available to every role, and are strictly ephemeral:
   ink fades ~10s after each stroke and is never persisted to image metadata,
   share links, or exports (#1876).
+- A newly saved Marker enters the viewport as a pin only — its own
+  `labelVisible: false` row override, never a group-default change — and the
+  viewer never auto-opens the markers surface on save or on marker presses:
+  an amber MUI dot badge marks the closed panel toggle / Markers tab / legacy
+  drawer trigger until the list is seen (attention, not a count). The
+  information card repeats the per-Marker label toggle immediately left of the
+  favourite star — the header's trailing state cluster — and keeps it
+  interactive for read-only users since it is view state, not edit authority
+  (#2043).
 
 ## Telemetry
 
