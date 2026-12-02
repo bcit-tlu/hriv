@@ -186,6 +186,12 @@ uppercase file extension for the latest completed source image. Pending and
 failed sources are ignored. The uploader's name is included only for admin and
 instructor viewers; staff and students receive no uploader name.
 
+`GET /api/images/` carries the same name per row as `uploaded_by_name`
+(#1657), looked up for every image in one query by
+`uploader_names_by_image` and under the same admin/instructor rule; it backs
+the opt-in **Uploaded by** column on the Manage Images table. Who last edited
+an image is not recorded, so there is no "updated by" counterpart.
+
 Migration `0036_image_file_size_backfill` fills null `Image.file_size` values
 from the latest completed source image when it has a size. It preserves existing
 image sizes and does not fall back to an older completed source when the latest

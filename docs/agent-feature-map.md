@@ -81,6 +81,8 @@ Source metadata
 is fetched by
 `frontend/src/useImageSourceInfo.ts` from `/api/images/{id}/source-info`, with
 the backend query and role gate in `backend/app/image_source_info.py`.
+The Manage Images **Uploaded by** column (#1657) reads `uploaded_by_name` from
+`GET /api/images/`, filled by `uploader_names_by_image` in the same module.
 
 Sequence-viewer annotation/overlay editing (#1863) reuses
 `useCanvasAnnotations` / `useOverlayPersistence` — both generalized to a

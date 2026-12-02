@@ -14,6 +14,8 @@ fastest way to find, fix, or tidy a set of images.
   Active filters show as removable chips.
 - **Sort** — click a column heading to sort; click again to reverse.
 - **Choose columns** — the **column icon** shows/hides columns.
+  Turn on **Uploaded by** to see who uploaded each image (`—` when it
+  isn't known).
 - Tick the **checkboxes** on the left to select images for bulk actions.
 
 ![Bulk actions](images/images-bulk.png)
