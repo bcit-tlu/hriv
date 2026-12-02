@@ -566,6 +566,19 @@ export default function BoardsPage({
     setAdminAccessState(on)
   }
   const adminViewAll = accessLevelsEnabled === true && currentUser?.role === 'admin'
+  // The group directory is curator-only, but every viewer's own profile lists
+  // the names of the Groups they belong to — merge them so All Boards can
+  // resolve a student's own restricted-scope group ids (#2043 review).
+  const discoveryGroups = useMemo(() => {
+    if (!currentUser) return groups
+    const known = new Set(groups.map((group) => group.id))
+    const own = (currentUser.group_ids ?? [])
+      .map((id, index) => ({ id, name: currentUser.group_names?.[index] }))
+      .filter(
+        (item): item is { id: number; name: string } => item.name != null && !known.has(item.id),
+      )
+    return own.length ? [...groups, ...own] : groups
+  }, [groups, currentUser])
   const elevatedAccess = adminViewAll && adminAccess
   const data = useBoardsData(boardId, favourites, enabled, elevatedAccess)
   // Follow-up calls keep the flag: the toggle covers list/refetches, and an
@@ -1967,7 +1980,7 @@ export default function BoardsPage({
           onOpenBoard={onSelectBoard}
           boardIsElevated={boardIsElevated}
           programs={programs}
-          groups={groups}
+          groups={discoveryGroups}
         />
         {data.loading && <CircularProgress aria-label="Loading Boards" size={24} />}
         {!data.loading && (!data.error || data.boards.length > 0 || data.recent.length > 0) && (

@@ -46,13 +46,12 @@ describe('useMarkerVisibilityPrefs', () => {
     act(() => result.current.setGroup('mine', 'labelVisible', true))
     expect(result.current.visibilityFor(item)).toEqual({ markerVisible: false, labelVisible: true })
   })
-  it('setItems batches overrides in one write, keeps other dimensions, and skips sourceless rows', () => {
+  it('setItems batches overrides in one write, keeps other dimensions, and includes sourceless rows', () => {
     const other = { id: 8, source: 'instructor' as const }
+    const sourceless = { id: 9, source: null }
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
     act(() => result.current.setItem(item, 'labelVisible', false))
-    act(() =>
-      result.current.setItems([item, other, { id: 9, source: null }], 'markerVisible', false),
-    )
+    act(() => result.current.setItems([item, other, sourceless], 'markerVisible', false))
     expect(result.current.visibilityFor(item)).toEqual({
       markerVisible: false,
       labelVisible: false,
@@ -61,11 +60,28 @@ describe('useMarkerVisibilityPrefs', () => {
       markerVisible: false,
       labelVisible: true,
     })
+    expect(result.current.visibilityFor(sourceless).markerVisible).toBe(false)
     const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
-    expect(stored.items).toHaveLength(2)
-    expect(stored.items).not.toContainEqual(expect.objectContaining({ id: 9 }))
+    expect(stored.items).toHaveLength(3)
+    expect(stored.items).toContainEqual({ id: 9, source: null, markerVisible: false })
     act(() => result.current.setItems([item], 'markerVisible', true))
     expect(result.current.visibilityFor(item).markerVisible).toBe(true)
+  })
+  it('stores and reloads per-Marker overrides for sourceless (Hidden-Board) markers', () => {
+    const sourceless = { id: 9, source: null }
+    const first = renderHook(() => useMarkerVisibilityPrefs(9))
+    act(() => first.result.current.setItem(sourceless, 'labelVisible', false))
+    expect(first.result.current.visibilityFor(sourceless)).toEqual({
+      markerVisible: true,
+      labelVisible: false,
+    })
+    first.unmount()
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
+    expect(result.current.visibilityFor(sourceless).labelVisible).toBe(false)
+    // Group resets never touch a sourceless override.
+    for (const name of ['mine', 'instructor', 'public'] as const)
+      act(() => result.current.setGroup(name, 'labelVisible', true))
+    expect(result.current.visibilityFor(sourceless).labelVisible).toBe(false)
   })
   it('setItems discards the other dimension when a row changed source', () => {
     const moved = { id: 8, source: 'instructor' as const }

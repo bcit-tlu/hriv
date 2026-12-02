@@ -1367,6 +1367,33 @@ describe('BoardsPage', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     },
   )
+  it('resolves the student viewer’s own group names in the All Boards Groups column', async () => {
+    // Students can't read the group directory (`groups` stays empty), but
+    // their profile carries their own memberships — enough to label scope.
+    const scoped = {
+      ...BOARDS_FIXTURES[2],
+      id: 30,
+      name: 'Studio restricted Board',
+      visibility: 'restricted' as const,
+      program_ids: [],
+      group_ids: [17],
+    }
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, scoped])
+    await setup(null, {
+      currentUser: { ...BOARD_USER, role: 'student', group_ids: [17], group_names: ['Studio A'] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
+    const dialog = screen.getByRole('dialog', { name: 'All Boards' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Table view' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Choose columns' }))
+    const picker = await screen.findByRole('dialog', { name: 'Choose columns' })
+    fireEvent.click(within(picker).getByRole('checkbox', { name: 'Groups' }))
+    fireEvent.click(within(picker).getByRole('button', { name: 'Done' }))
+    const table = await within(dialog).findByRole('table', { name: 'All Boards' })
+    const row = within(table).getByRole('row', { name: `Open Board: ${scoped.name}` })
+    expect(within(row).getByText('Studio A')).toBeVisible()
+    expect(within(row).queryByText('#17')).not.toBeInTheDocument()
+  })
   it('shows an empty All Boards dialog', async () => {
     vi.mocked(api.fetchBoards).mockResolvedValue([])
     await setup()

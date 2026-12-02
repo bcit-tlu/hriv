@@ -607,6 +607,10 @@ allows the underlying image interaction to continue.
 Preferences use `hriv.markerVisibility.<userId>`. Parsing validates the shape
 and defaults corrupt values safely; at most 500 recently changed row overrides
 are retained. A source change invalidates an old source-specific row override.
+`source: null` Markers (omitted from the drawer but still pinned on the
+canvas) keep working per-Marker overrides — the info card's label toggle, the
+saved-marker `labelVisible: false` stamp, and select-intent `markerVisible`
+writes — persisted under a null source.
 Mounted synchronized panes share changes immediately, and browser tabs observe
 storage events. Storage failures fall back to memory; anonymous previews use
 memory only. Switching users selects a different preference key immediately.
@@ -720,8 +724,10 @@ names, or No owner — `boardOwnersText`), Type (the strongest user-owner role �
 Student, Staff, Instructor or Admin — or Program for program-owned Boards),
 Created and Updated columns (Scope sorts by the derived level: Private,
 Hidden, Restricted, Public), plus opt-in Description, Programs and Groups
-columns that resolve restricted-scope ids to their names; Type shows by
-default while
+columns that resolve restricted-scope ids to their names (for students and
+staff — who cannot read the group directory — Groups still resolves the
+viewer's own memberships from their profile; unknown ids fall back to `#id`);
+Type shows by default while
 Created, Description, Programs and Groups stay hidden until picked, all via a
 per-user **Choose columns** chooser and rows-per-page
 preference, and paging. The name cell is plain text and the whole row opens the

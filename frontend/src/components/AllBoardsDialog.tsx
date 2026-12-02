@@ -113,9 +113,11 @@ export interface AllBoardsDialogProps {
   onOpenBoard: (boardId: number) => void
   /** True for a Board listed only through the admin view-all opt-in (#1985). */
   boardIsElevated?: (board: ApiBoardSummary) => boolean
-  /** Name lookups for the table's Programs/Groups columns (restricted scope ids). */
+  /** Name lookups for the table's Programs/Groups columns (restricted scope ids).
+      Students and staff cannot read the group directory, so callers may pass
+      minimal `{id, name}` pairs (e.g. from the viewer's own memberships). */
   programs?: Program[]
-  groups?: Group[]
+  groups?: Pick<Group, 'id' | 'name'>[]
 }
 
 /**

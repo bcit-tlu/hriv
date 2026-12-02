@@ -3,7 +3,7 @@ import type { ApiMarker, MarkerSource } from './types'
 
 export type VisibilityKind = 'markerVisible' | 'labelVisible'
 type Visibility = Record<VisibilityKind, boolean>
-type Override = Partial<Visibility> & { id: number; source: MarkerSource }
+type Override = Partial<Visibility> & { id: number; source: MarkerSource | null }
 interface Preferences {
   groups: Record<MarkerSource, Visibility>
   items: Override[]
@@ -46,7 +46,7 @@ function parse(raw: string | null): Preferences {
           typeof item.id !== 'number' ||
           !Number.isSafeInteger(item.id) ||
           item.id < 1 ||
-          !source(item.source)
+          (item.source !== null && !source(item.source))
         )
           continue
         const entry: Override = { id: item.id, source: item.source }
@@ -135,7 +135,7 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
       write(key, persist, next)
     },
     setItem(item: Pick<ApiMarker, 'id' | 'source'>, kind: VisibilityKind, visible: boolean) {
-      if (!enabled || !item.source) return
+      if (!enabled) return
       const next = parse(read(key, persist))
       const existing = next.items.find(
         (entry) => entry.id === item.id && entry.source === item.source,
@@ -146,18 +146,14 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
       write(key, persist, next)
     },
     setItems(rows: Pick<ApiMarker, 'id' | 'source'>[], kind: VisibilityKind, visible: boolean) {
-      if (!enabled) return
-      const eligible = rows.filter(
-        (item): item is { id: number; source: MarkerSource } => item.source != null,
-      )
-      if (!eligible.length) return
+      if (!enabled || !rows.length) return
       const next = parse(read(key, persist))
-      const ids = new Set(eligible.map((item) => item.id))
+      const ids = new Set(rows.map((item) => item.id))
       const previous = new Map(
         next.items.filter((entry) => ids.has(entry.id)).map((entry) => [entry.id, entry]),
       )
       next.items = next.items.filter((entry) => !ids.has(entry.id))
-      for (const item of eligible) {
+      for (const item of rows) {
         const prior = previous.get(item.id)
         next.items.push({
           ...(prior?.source === item.source ? prior : {}),
