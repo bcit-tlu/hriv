@@ -21,10 +21,12 @@ options and no chips. Selected names show as text (`A, B +1`). A pinned
 **+ Add Board** row sits at the bottom of the fixed-height menu while options
 scroll above it. It slides a New Board pane in from the right with the full Add
 Board fields (name, description, the “Visible to” radio — Private /
-Restricted / Public — the restricted Program/Group chips, and a Hide/Show
+Public / Restricted — the restricted Program/Group chips, and a Hide/Show
 Board button beside the pane title); the top-left
 back arrow or Escape returns with your draft
-intact, and creating selects the new Board. Expand **More options**
+intact, and creating selects the new Board. When you have no Boards yet, the
+**Save to** picker shows a first-run prompt (“You have no Boards yet.”) with
+**Create Board** and **Cancel**. Expand **More options**
 for a description; toggle the outlined/filled star in the title row for Favourite.
 **Save** keeps the tool on for
 another placement. **Cancel** or Escape removes the unsaved marker; Escape again,
@@ -107,24 +109,24 @@ including Boards already in your chip row. Students never see other people's Pri
 Boards. With the access-level rollout enabled, others' Private Boards are left out for
 every role; admins see them only after turning on **Include others' Private items**.
 The page's filters don't narrow this list. It has its own filter bar like the page's
-(Title, Scope, Hidden, Owner/Mine and Favourites) plus two **Show:** chips:
-Here Scope, Favourites and Show are toggle chips — click them directly;
-Title, Hidden and Owner open popovers. These controls are independent of
-the overview's popovers, and opening All Boards starts with fresh filters.
+(Title, Scope, Hidden, Owner/Mine and Favourite) plus a **Show** facet — all six
+open popovers like the overview's, and opening All Boards starts with fresh filters.
 **Public & Shared** keeps public, program/group-restricted or co-owned/program-member
 Boards outside your chip row (other people's private Boards stay excluded for
 every role), and **Instructor Boards** keeps program-owned or
 admin/instructor-owned Boards. Filters combine, and **Clear filters** restores the
 complete list. Choose **Cards** to browse Board cards, or **Table** for a sortable
-list with Markers, Scope, Owners and Updated columns (**Choose columns** adds or
-hides columns). Choose a card, or a row in the table, to open its usual
+list with Markers, Scope, Owners, Type and Updated columns (**Choose columns** adds or
+hides columns, including Description, Programs and Groups). Choose a card, or a row in the table, to open its usual
 dialog and see its authorized saved views. These are UX lists; backend visibility
 remains authoritative and unchanged.
 The discovery list is independent of the overview filters.
 
 Choose **Cards** or **Table** beside My Markers; the filter bar sits underneath.
-In Table, tick the checkboxes beside Markers to select them; the selection
-actions (**Create Collection**, **Add to Collection**) appear above the table.
+Use **Multi-select** above Cards — or tick checkboxes beside Markers in Table —
+to act on multiple Markers at once (**Favourite**/**Unfavourite**, **Move to Board**,
+**Delete**, plus **Create Collection** and **Add to Collection** when Collections
+are enabled).
 Both overview views are alphabetical by title, ignoring case. Favouriting or moving
 a view does not move its position; renaming places it at the new alphabetical position.
 Favourite stars are filled white in Cards and Table, with a contrasting background
@@ -157,9 +159,9 @@ Reload latest before saving or deleting. **Create Collection** is an
 outlined button just left of Close (disabled for an empty Board). There is no Board
 **⋮** menu. Reorder cards by dragging them to arrange
 the study. **Multi-select**, at the right of the collage toolbar, turns on
-selection; until you pick a Marker, a hint beside it reads _Select Markers to add
-to a Collection_. Click Markers to pick them, then use **Create Collection** or
-**Add to Collection**. While selecting, the button reads **Cancel selection**; click it to stop
+selection; until you pick a Marker, a hint beside it reads _Select Markers to act
+on_. Click Markers to pick them, then use **Favourite**/**Unfavourite**, **Move to Board**,
+**Delete**, or (when Collections are enabled) **Create Collection** / **Add to Collection**. While selecting, the button reads **Cancel selection**; click it to stop
 and clear your picks. Click a saved view to open its image; Back returns to the Board dialog,
 and Back again returns to the overview. Board owners can edit their Boards;
 visibility and program/group restrictions determine who can view them.
@@ -214,7 +216,10 @@ Escape still cancels a draft before turning off placement, without closing the p
 The earlier pin instructions apply only to the legacy Synchronized-pane drawers;
 flag-off viewers keep their original Details drawer.
 
-Saving a new Marker selects it and opens its information card. Its panel row
-scrolls into view and receives keyboard focus, even if the panel was closed or
-showing Details. The card's star beside Close indicates favourite status; use Edit
-to change it. The panel and forms use compact text and spacing like the page footer.
+Saving a new Marker selects it, opens its information card, and starts its
+label hidden (use the label button left of the star on the card — or the
+drawer's row/group menu — to show or hide it). Saving no longer opens the panel
+automatically: if the Markers list is already visible, its row scrolls into view
+and receives keyboard focus; otherwise an amber dot badges the panel toggle (or
+Markers tab) until you open the list. The panel and forms use compact text and
+spacing like the page footer.

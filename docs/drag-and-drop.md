@@ -311,7 +311,7 @@ their surfaces for dragging without a separate grip icon. Clicking still opens t
   constraints on those roots. Optimistic sorting must not reparent them into
   separate per-chip wrappers. Keyboard reorder stories verify sibling structure
   and horizontal, non-overlapping geometry after the order is saved.
-  Each chip is a 260px compact horizontal `BoardCard` (#2039) and its `save:`
+  Each chip is a 300px compact horizontal `BoardCard` (#2039, #2043) and its `save:`
   `DropArea` fills the row height; the ids, types, collision priorities and
   sensors are unchanged. The `save:` drop areas remain disabled
   (`useDroppable({ disabled })`) while a Board is open, so a member drag inside
