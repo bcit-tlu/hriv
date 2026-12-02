@@ -238,14 +238,16 @@ export default function ImageViewer({
     markersEnabled && !viewerPanel,
   )
   const [drawerFor, setDrawerFor] = useState<string | null>(null)
-  const setMarkersDrawerOpen = (open: boolean) => {
-    drawerState.setOpen(open)
-    setDrawerFor(open ? drawerIdentity : null)
-  }
   // Saving a Marker no longer opens the markers surface — an orange dot badges
   // its trigger (and the Markers tab while the panel sits on another tab) until
-  // the list is seen. Keyed to the image identity like `drawerFor`.
+  // the list is seen. Keyed to the image identity like `drawerFor`; cleared in
+  // the handlers that reveal the list rather than an effect.
   const [badgeFor, setBadgeFor] = useState<string | null>(null)
+  const setMarkersDrawerOpen = (open: boolean) => {
+    drawerState.setOpen(open)
+    if (open) setBadgeFor(null)
+    setDrawerFor(open ? drawerIdentity : null)
+  }
   const markersBadge = badgeFor === drawerIdentity
   const markersTriggerRef = useRef<HTMLButtonElement>(null)
   const [leftControlWrapper, setLeftControlWrapper] = useState<HTMLDivElement | null>(null)
@@ -273,7 +275,10 @@ export default function ImageViewer({
     setFocusMarkerId(null)
     setDraftTitle('New Marker')
     setMarkerDraft({ imageId, view })
-    if (panelEnabled && panelState.open) panelState.setTab('markers')
+    if (panelEnabled && panelState.open) {
+      panelState.setTab('markers')
+      setBadgeFor(null)
+    }
     return true
   })
   const containerRef = useRef<HTMLDivElement>(null)
@@ -292,9 +297,6 @@ export default function ImageViewer({
   const markersListVisible = panelEnabled
     ? panelOpen && panelState.tab === 'markers'
     : markersDrawerOpen
-  useEffect(() => {
-    if (markersListVisible) setBadgeFor(null)
-  }, [markersListVisible])
   useEffect(() => {
     onMarkersDrawerOpenChange?.(markersDrawerOpen)
     return () => onMarkersDrawerOpenChange?.(false)
@@ -2281,7 +2283,10 @@ export default function ImageViewer({
                   open={panelOpen}
                   tab={panelState.tab}
                   markersBadged={markersBadge}
-                  onTabChange={panelState.setTab}
+                  onTabChange={(tab) => {
+                    if (tab === 'markers') setBadgeFor(null)
+                    panelState.setTab(tab)
+                  }}
                   onClose={() => {
                     panelState.setOpen(false)
                     requestAnimationFrame(() => markersTriggerRef.current?.focus())
@@ -2531,7 +2536,10 @@ export default function ImageViewer({
                 panelId={drawerId}
                 triggerRef={markersTriggerRef}
                 disabled={canvasEditMode}
-                onToggle={() => panelState.setOpen(true)}
+                onToggle={() => {
+                  if (panelState.tab === 'markers') setBadgeFor(null)
+                  panelState.setOpen(true)
+                }}
                 tooltipContainer={viewerInstance?.container ?? null}
               />
             ),
