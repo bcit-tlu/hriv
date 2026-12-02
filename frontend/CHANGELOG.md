@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.0.1](https://github.com/bcit-tlu/hriv/compare/frontend-v2.0.0...frontend-v2.0.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **frontend:** keep drawer marker rows from revealing hidden markers ([#2040](https://github.com/bcit-tlu/hriv/issues/2040)) ([5b31011](https://github.com/bcit-tlu/hriv/commit/5b3101123e9f7104d89ad809051494b50f62a335))
+* **frontend:** restore compact Board tiles, accent-blue New Board, and Open Boards & Markers link ([#2039](https://github.com/bcit-tlu/hriv/issues/2039)) ([f22e36c](https://github.com/bcit-tlu/hriv/commit/f22e36c5adfddddd83f4f30b02856f4770a78960))
+* report frontend and synthetic build commits ([#2035](https://github.com/bcit-tlu/hriv/issues/2035)) ([9f17a92](https://github.com/bcit-tlu/hriv/commit/9f17a922f6f6af0f75fb6e3a875dd84b5258a08d))
+
 ## [2.0.0](https://github.com/bcit-tlu/hriv/compare/frontend-v1.2.0...frontend-v2.0.0) (2026-12-01)
 
 
