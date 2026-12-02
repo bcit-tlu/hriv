@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.10](https://github.com/bcit-tlu/hriv/compare/synthetic-monitoring-v1.2.9...synthetic-monitoring-v1.2.10) (2026-12-02)
+
+
+### Bug Fixes
+
+* report frontend and synthetic build commits ([#2035](https://github.com/bcit-tlu/hriv/issues/2035)) ([9f17a92](https://github.com/bcit-tlu/hriv/commit/9f17a922f6f6af0f75fb6e3a875dd84b5258a08d))
+
 ## [1.2.9](https://github.com/bcit-tlu/hriv/compare/synthetic-monitoring-v1.2.8...synthetic-monitoring-v1.2.9) (2026-10-15)
 
 
