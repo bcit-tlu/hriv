@@ -439,7 +439,10 @@ viewer layer directly, without separate viewer-level overrides. Clicking a marke
 saved pan/zoom/rotation, highlights it and opens a non-modal information card.
 The card shows title, optional description, visible Board names and favourite
 state, with the Marker icon left of the title and pencil immediately to its right.
-Authorized users can toggle the view-mode star through the versioned API; conflicts
+A per-Marker label Show/Hide toggle (Label/LabelOff, `aria-pressed`) rides
+immediately left of the star for every viewer — it stays interactive for
+read-only users since label visibility is view state, and disables while the
+marker itself is hidden. Authorized users can toggle the view-mode star through the versioned API; conflicts
 require Reload current. It has no close X: outside pointer presses deselect and dismiss it; Escape
 also closes it. Other marker presses select that marker instead. Only authorized
 editors see the pencil, which turns the card itself into the OCC-protected edit
@@ -478,7 +481,9 @@ opens the **Save to** picker popover: each editable Board as a
 row with cover, name, Marker count and a checkmark when chosen (`aria-pressed`),
 ordered selected, most recently used, then by name (case-insensitive, stable ID
 ties), with **Search Boards** above more than 8 rows, and Create Board / Done in
-its footer. Toggling does not reorder rows. Editing replaces Save with **Save**/**Save changes** and shows a **Saved to** list of Board rows with a
+its footer. When the caller has no Boards yet, the picker instead reduces to a
+first-run prompt: a "You have no Boards yet." message, a centered **Create
+Board** action and **Cancel** — no heading, list or Done. Toggling does not reorder rows. Editing replaces Save with **Save**/**Save changes** and shows a **Saved to** list of Board rows with a
 remove × plus **Save to another Board**, which opens the same picker; with no
 Board left, a dashed **Choose a Board** row replaces both. Create Board
 slides a **New Board** pane in from the right over the form — the same fields
@@ -529,10 +534,13 @@ Board named in its `board_ids`, so a Marker on multiple Boards appears in each
 group. Headings are `body2` titles rendered as a link button labelled
 `Open Board: {name}`; activating one opens the shared `BoardDialog` in place
 over the viewer — the same title, scope and owner chrome, marker grid, Edit
-pencil and owners affordances as the Boards & Markers dialog — without leaving
-the current image. Marker tiles inside it navigate to their saved views, and
-an “Open Boards & Markers” action opens the page itself — home of the full
-management surface (reorder, move/save, remove, selection, Collections) —
+pencil, owners affordances and Multi-select as the Boards & Markers dialog —
+without leaving
+the current image. Marker tiles inside it navigate to their saved views; its
+selection toolbar bulk-favourites, bulk-moves (shared `MarkerSaveToDialog` +
+`saveMarkerToBoard`, destinations lazy-fetched) and bulk-deletes, while
+reorder, remove-from-board and Collection seeds stay on the page via the
+“Open Boards & Markers” action
 without deep-linking the Board. Headings are not
 collapsible and carry no member count. Groups are tiered by Board ownership: the viewer's own Boards first,
 then instructor- or program-owned Boards; every other visible Board (a
@@ -562,7 +570,11 @@ other images' rows untouched. A subsequent row action overrides it per Marker.
 Mixed states remain
 accessible; toggling a mixed group shows all. Label visibility follows marker
 visibility in the rendered layer — a hidden marker hides its label — while a
-shown marker's label toggles independently. Shared preferences are the
+shown marker's label toggles independently. Saving a new Marker stamps its own
+`labelVisible: false` row override: it enters the viewport as a pin only, while
+other Markers and the group defaults keep their existing label state (the group
+"toggle all" batch action can still reveal it). Draft-placement labels still
+follow the typed title live. Shared preferences are the
 viewer's single source
 of visibility state, so drawer controls always reflect the rendered markers and
 labels. Collection embeds use the same preferences rather than external overrides.
@@ -595,6 +607,10 @@ allows the underlying image interaction to continue.
 Preferences use `hriv.markerVisibility.<userId>`. Parsing validates the shape
 and defaults corrupt values safely; at most 500 recently changed row overrides
 are retained. A source change invalidates an old source-specific row override.
+`source: null` Markers (omitted from the drawer but still pinned on the
+canvas) keep working per-Marker overrides — the info card's label toggle, the
+saved-marker `labelVisible: false` stamp, and select-intent `markerVisible`
+writes — persisted under a null source.
 Mounted synchronized panes share changes immediately, and browser tabs observe
 storage events. Storage failures fall back to memory; anonymous previews use
 memory only. Switching users selects a different preference key immediately.
@@ -636,7 +652,8 @@ The same flag gates direct links and all page requests.
 Frontend telemetry preserves `boards` in both page and from-page dimensions.
 
 The overview has one horizontally scrolling row of Board cards, starting with
-**New Board**. Owned Boards share that row as 260px `BoardCard`s (#1978): a
+**New Board**. Owned Boards share that row as 300px `BoardCard`s (#1978) — the
+same width the All Boards dialog's card grid uses: a
 70px square cover flush left (the pinned cover, else a renewing member
 thumbnail, else the outlined Boards icon), a one-line h6 name that truncates
 with an ellipsis, and a metadata row with the Marker count left-aligned and
@@ -662,9 +679,11 @@ Only the page heading changes; the Boards & Markers navigation label remains unc
 Below it, **My Markers** contains Collections-style Cards/Table controls and then
 the filter bar. There is no Graph view. Only personally owned Markers appear; both lists are
 fetched in pages of 200 without the former recent-60 cap.
-The overview has no Multi-select button: Table rows carry checkboxes (with a
-page-wide select-all in the header), and the resulting selection actions render
-above the table. Multi-select lives only in the Board dialog's collage toolbar
+Overview Cards and Table share Multi-select parity: the Cards view gets a
+Multi-select button on a right-aligned row above the grid (Table rows already
+carry always-on checkboxes with a page-wide select-all in the header), and the
+resulting selection actions render on that row — never squeezed against the
+table header. Multi-select also lives in the Board dialog's collage toolbar
 (the button stays outlined; while active its label becomes **Cancel selection**,
 which ends selection and clears the picks).
 Each card shows the
@@ -688,7 +707,7 @@ already in the chip row (`AllBoardsDialog`, #1978). With `ACCESS_LEVELS_ENABLED`
 default reads exclude others' Private Boards for every role; admins see them only
 through the **Include others' Private items** opt-in. It uses the page's filter
 bar — Title, Scope, Hidden (Hidden only / Shown only), Owner/Mine and Favourites —
-plus two **Show:** chips: **Public & Shared** narrows to
+plus a **Show** facet with two options: **Public & Shared** narrows to
 server-authorized Boards outside the chip row that are public, restricted by
 program/group, or shared with the current user through co-ownership or program
 ownership/membership (other users' private Boards stay excluded for every role),
@@ -699,15 +718,23 @@ the complete list shows, and a filter that excludes everything reports
 “No matching Boards.” while an empty list reports “No Boards available.”. A
 Cards/Table toggle sits in the title row. **Cards** renders the same `BoardCard`s
 as the row, in a 300px wrapping grid. **Table** mirrors the My Markers table:
-sortable Name, Markers, Scope, Owners (program names, co-owner
-names, or No owner — `boardOwnersText`), Created and Updated columns (Scope sorts by the derived level: Private,
-Hidden, Restricted, Public), with
-Created hidden by default, a per-user **Choose columns** chooser and rows-per-page
+sortable Name, Markers, Scope (the compact icon plus its level text), Owners
+(program names, co-owner
+names, or No owner — `boardOwnersText`), Type (the strongest user-owner role —
+Student, Staff, Instructor or Admin — or Program for program-owned Boards),
+Created and Updated columns (Scope sorts by the derived level: Private,
+Hidden, Restricted, Public), plus opt-in Description, Programs and Groups
+columns that resolve restricted-scope ids to their names (for students and
+staff — who cannot read the group directory — Groups still resolves the
+viewer's own memberships from their profile; unknown ids fall back to `#id`);
+Type shows by default while
+Created, Description, Programs and Groups stay hidden until picked, all via a
+per-user **Choose columns** chooser and rows-per-page
 preference, and paging. The name cell is plain text and the whole row opens the
 Board (click, Enter or Space), so it still works with Name hidden. Any filter
 change returns the table to its first page. Covers come from the Board summary;
 `BoardCover` only fetches members when the summary has no thumbnail. Cards show the
-shared access cue, and the Scope column its compact icon variant (#1979).
+shared access cue (#1979).
 Selecting a card or name closes the list and opens the existing
 Board dialog; overview filters do not narrow this discovery list. Program-owned
 Boards retain the existing program-membership ownership rules. Backend visibility
@@ -725,9 +752,15 @@ send a `hidden` query parameter from this page.
 A Marker matches any visible Board membership of the selected scopes. A Board
 matches Favourite if it holds a favourite Marker. Active filters have removable
 chips and a Clear filters action. Multi-select sits at the right of the collage toolbar.
-While it is on and nothing is picked, a `role="status"` hint — _Select Markers to add to a
-Collection_ — fills the selection slot to its left; the "N selected" toolbar replaces it
-after the first pick (#1976). The status region stays mounted empty in the open Board's
+While it is on and nothing is picked, a `role="status"` hint — _Select Markers to act
+on_ — fills the selection slot to its left; the "N selected" toolbar replaces it
+after the first pick (#1976). The toolbar's bulk actions mirror the row and card
+menus: **Favourite**/**Unfavourite** (flips once every editable pick is starred),
+**Move to Board** (the shared destination picker; members already on the target
+are skipped) and **Delete** (confirm first), each acting on the permitted subset —
+Favourite/Move need `can_edit`, Delete needs `can_delete` — plus the
+Collections-gated Create/Add to Collection where enabled. The status region stays
+mounted empty in the open Board's
 toolbar, so screen readers announce the hint when Multi-select turns on, and the hint wraps
 rather than overflowing narrow or zoomed dialogs. While selection is on, the button reads
 **Cancel selection** with a close icon; pressing it ends selection and clears the picks. It
@@ -752,7 +785,7 @@ image returns to that Board dialog.
 
 Board metadata defaults to private. Scope selection uses the same split
 controls as Edit Collection (#1982, split in #2028): the `AccessLevelField`
-"Visible to" audience radio — Private, Restricted and Public — plus a
+"Visible to" audience radio — Private, Public and Restricted — plus a
 Hide/Show Board button beside the dialog title. The button writes the
 `hidden` flag and is curator-only (`permissions.can_hide` on edit; the
 admin/instructor roles on create); on a hidden Restricted Board the
@@ -863,7 +896,11 @@ snapshots because the old coordinates no longer describe the new source.
 
 Boards now offer a Multi-select toolbar: any selected Markers can seed a Sequence,
 and 2–4 can seed a Synchronized Collection. Both reuse the existing collection
-form and Add to Collection destination dialog. Board headers create
+form and Add to Collection destination dialog. The same toolbar bulk-favourites,
+bulk-moves (shared `MarkerSaveToDialog` destination picker, looping
+`saveMarkerToBoard` per member) and bulk-deletes selected Markers; the in-place
+`BoardDialog` opened from a drawer Board heading carries the same Multi-select
+and the three bulk actions, but not the Collection seeds. Board headers create
 ordered Sequences directly through **Create Collection**, while the collection Manage dialog can stage a
 Board into its draft.
 The Board dialog title uses Collections-style h6 typography, with its Marker count
@@ -935,10 +972,16 @@ the current session, including Sequence steps; it cannot survive a page reload.
 ## Viewer polish
 
 After a successful creation, the new Marker replaces the previous selection,
-including its marker and information card. The viewer opens the Markers tab (or
-legacy drawer), expands the row's group, scrolls it into view and gives it keyboard
-focus. Selection does not revert to the previous row; failed saves keep the draft.
-The information card shows a read-only, named star immediately before Close,
+including its marker and information card, and enters the viewport as a pin only
+— its label starts hidden via a `labelVisible` row override. The viewer no longer
+opens the markers surface automatically: when the Markers list is already
+visible it still expands the row's group, scrolls it into view and gives it
+keyboard focus; otherwise an amber dot badges the closed panel toggle (or the
+Markers tab button while the open panel sits on another tab, or the legacy
+drawer trigger) until the list is seen. Marker presses alone never open the
+panel or drawer. Selection does not revert to the previous row; failed saves keep the draft.
+The information card's star sits immediately right of the label Show/Hide
+toggle,
 without a visible Favourite/Not a favourite sentence. Edit still changes favourite.
 Viewer panel rows, group labels, details and help now use caption typography,
 matching the 12px page footer at the default scale. Titles and form inputs use

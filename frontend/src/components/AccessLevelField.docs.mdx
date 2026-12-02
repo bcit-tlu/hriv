@@ -21,7 +21,8 @@ import * as AccessLevelFieldStories from './AccessLevelField.stories'
 ## When to use
 
 `AccessLevelField` replaces the per-dialog visibility radios. It lists the audiences
-the caller may choose — Private, Restricted, Public — derived from their role,
+the caller may choose — Private, Public, Restricted (Restricted last, so its
+program/group picks render directly beneath it) — derived from their role,
 the item type and `features.accessLevels`. The item's current audience always renders,
 disabled when the caller cannot choose it. **Hidden is not an audience** — it is a
 curatorial flag over whichever audience is stored, and it rides each dialog's
@@ -30,8 +31,8 @@ curatorial flag over whichever audience is stored, and it rides each dialog's
 | Option       | Label                                       | Offered when                                                                                                          |
 | ------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `private`    | `Private — only you` / `only owners`        | Collections and Boards (categories have no owner, so no Private); curators on collections need the access-levels flag |
-| `restricted` | `Restricted — specific programs and groups` | Curators (admin/instructor) only                                                                                      |
 | `public`     | `Public — everyone`                         | Every role                                                                                                            |
+| `restricted` | `Restricted — specific programs and groups` | Curators (admin/instructor) only                                                                                      |
 
 - **Controlled, audience-only contract.** `audience` describes the stored audience;
   `onAudienceChange(audience)` reports the pick — each caller maps it back

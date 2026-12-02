@@ -109,6 +109,14 @@ async function setup(
     await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
   return { ...view, onSelectBoard, onOpenMarker, user: userEvent.setup() }
 }
+// Opens the All Boards dialog's Show facet, toggles the option, and dismisses
+// the menu (the facet popovers render inside the dialog — disablePortal).
+function showFacet(dialog: HTMLElement, option: string) {
+  const bar = within(dialog).getByRole('region', { name: 'Filter All Boards' })
+  fireEvent.click(within(bar).getByRole('button', { name: 'Show' }))
+  fireEvent.click(within(dialog).getByRole('menuitemcheckbox', { name: option }))
+  fireEvent.keyDown(within(dialog).getByRole('menu'), { key: 'Escape' })
+}
 async function actions() {
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Marker: Rose window' }))
 }
@@ -295,7 +303,7 @@ describe('BoardsPage', () => {
     const row = screen.getByRole('region', { name: 'Boards' })
     const chips = within(row).getAllByRole('group')
     expect(Array.from(row.children).slice(1)).toEqual(chips)
-    expect(chip).toHaveStyle({ flex: '0 0 auto', width: '260px' })
+    expect(chip).toHaveStyle({ flex: '0 0 auto', width: '300px' })
     expect(within(chip).queryByTestId('DragIndicatorIcon')).not.toBeInTheDocument()
     fireEvent.click(
       within(chip).getByRole('button', { name: 'Open Board: Architecture inspiration' }),
@@ -1146,9 +1154,7 @@ describe('BoardsPage', () => {
       expect(screen.getByRole('group', { name: BOARDS_FIXTURES[0].name })).toBeVisible()
       fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
       const dialog = await screen.findByRole('dialog', { name: 'All Boards' })
-      fireEvent.click(
-        within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }),
-      )
+      showFacet(dialog, 'Public & Shared')
       fireEvent.click(within(dialog).getByRole('button', { name: `Open Board: ${readOnly.name}` }))
       expect(view.onSelectBoard).toHaveBeenCalledWith(readOnly.id)
     },
@@ -1168,7 +1174,7 @@ describe('BoardsPage', () => {
     expect(screen.getByRole('button', { name: 'New Board' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = await screen.findByRole('dialog', { name: 'All Boards' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }))
+    showFacet(dialog, 'Public & Shared')
     expect(
       within(dialog).getByRole('button', { name: `Open Board: ${readOnly.name}` }),
     ).toBeVisible()
@@ -1210,7 +1216,7 @@ describe('BoardsPage', () => {
     const view = await setup()
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = screen.getByRole('dialog', { name: 'All Boards' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }))
+    showFacet(dialog, 'Public & Shared')
     expect(
       within(dialog).queryByRole('button', { name: 'Open Board: Architecture inspiration' }),
     ).not.toBeInTheDocument()
@@ -1230,20 +1236,26 @@ describe('BoardsPage', () => {
     const dialog = screen.getByRole('dialog', { name: 'All Boards' })
     const tiles = () => within(dialog).getAllByRole('button', { name: /^Open Board:/ })
     expect(tiles()).toHaveLength(BOARDS_FIXTURES.length)
-    // Show filters are toggle chips: Enter on the focused chip applies the
-    // filter in place — no popover, the dialog stays open throughout.
-    const sharedButton = within(dialog).getByRole('button', {
+    // Show filters live behind a facet popover: Enter opens it and focus
+    // lands on the first option; Enter toggles the filter in place and
+    // Escape returns focus to the trigger — the dialog stays open throughout.
+    const showButton = within(
+      within(dialog).getByRole('region', { name: 'Filter All Boards' }),
+    ).getByRole('button', { name: 'Show' })
+    showButton.focus()
+    await view.user.keyboard('{Enter}')
+    const sharedOption = await screen.findByRole('menuitemcheckbox', {
       name: 'Public & Shared',
-      pressed: false,
     })
-    sharedButton.focus()
+    await waitFor(() => expect(sharedOption).toHaveFocus())
     await view.user.keyboard('{Enter}')
     expect(tiles()).toHaveLength(1)
     expect(
       within(dialog).getByRole('button', { name: 'Open Board: Shared discoveries' }),
     ).toBeVisible()
+    await view.user.keyboard('{Escape}')
+    expect(showButton).toHaveFocus()
     expect(screen.getByRole('dialog', { name: 'All Boards' })).toBeInTheDocument()
-    expect(sharedButton).toHaveFocus()
   })
   it.each(['admin', 'instructor', 'staff', 'student'] as const)(
     'scopes discovery for %s while rendering Board cards with scope metadata',
@@ -1295,11 +1307,6 @@ describe('BoardsPage', () => {
       fireEvent.click(allButton)
       const all = screen.getByRole('dialog', { name: 'All Boards' })
       const tiles = () => within(all).getAllByRole('button', { name: /^Open Board:/ })
-      // The toggle chip, not its removable twin in the active-filter summary.
-      const showChip = (name: string) =>
-        within(all)
-          .getAllByRole('button', { name })
-          .find((el) => el.hasAttribute('aria-pressed')) as HTMLElement
       expect(tiles()).toHaveLength(boards.length)
       const publicTile = within(all).getByRole('button', {
         name: 'Open Board: Shared discoveries',
@@ -1320,8 +1327,8 @@ describe('BoardsPage', () => {
       } else {
         expect(within(restrictedTile).getByTestId('access-cue')).toHaveTextContent('Restricted')
       }
-      // Chip filters sit under the title and narrow the grid in place.
-      fireEvent.click(showChip('Public & Shared'))
+      // Facet filters sit under the title and narrow the grid in place.
+      showFacet(all, 'Public & Shared')
       expect(tiles()).toHaveLength(5)
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${privateBoard.name}` }),
@@ -1329,9 +1336,9 @@ describe('BoardsPage', () => {
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${BOARDS_FIXTURES[0].name}` }),
       ).not.toBeInTheDocument()
-      fireEvent.click(showChip('Public & Shared'))
+      showFacet(all, 'Public & Shared')
       expect(tiles()).toHaveLength(boards.length)
-      fireEvent.click(showChip('Instructor Boards'))
+      showFacet(all, 'Instructor Boards')
       expect(tiles()).toHaveLength(5)
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${orphanBoard.name}` }),
@@ -1342,10 +1349,10 @@ describe('BoardsPage', () => {
       expect(
         within(all).queryByRole('button', { name: `Open Board: ${privateBoard.name}` }),
       ).toBeInTheDocument()
-      fireEvent.click(showChip('Public & Shared'))
+      showFacet(all, 'Public & Shared')
       expect(tiles()).toHaveLength(6)
-      fireEvent.click(showChip('Instructor Boards'))
-      fireEvent.click(showChip('Public & Shared'))
+      showFacet(all, 'Instructor Boards')
+      showFacet(all, 'Public & Shared')
       expect(tiles()).toHaveLength(boards.length)
       const privateTile = within(all).getByRole('button', {
         name: `Open Board: ${privateBoard.name}`,
@@ -1360,6 +1367,33 @@ describe('BoardsPage', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     },
   )
+  it('resolves the student viewer’s own group names in the All Boards Groups column', async () => {
+    // Students can't read the group directory (`groups` stays empty), but
+    // their profile carries their own memberships — enough to label scope.
+    const scoped = {
+      ...BOARDS_FIXTURES[2],
+      id: 30,
+      name: 'Studio restricted Board',
+      visibility: 'restricted' as const,
+      program_ids: [],
+      group_ids: [17],
+    }
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, scoped])
+    await setup(null, {
+      currentUser: { ...BOARD_USER, role: 'student', group_ids: [17], group_names: ['Studio A'] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
+    const dialog = screen.getByRole('dialog', { name: 'All Boards' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Table view' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Choose columns' }))
+    const picker = await screen.findByRole('dialog', { name: 'Choose columns' })
+    fireEvent.click(within(picker).getByRole('checkbox', { name: 'Groups' }))
+    fireEvent.click(within(picker).getByRole('button', { name: 'Done' }))
+    const table = await within(dialog).findByRole('table', { name: 'All Boards' })
+    const row = within(table).getByRole('row', { name: `Open Board: ${scoped.name}` })
+    expect(within(row).getByText('Studio A')).toBeVisible()
+    expect(within(row).queryByText('#17')).not.toBeInTheDocument()
+  })
   it('shows an empty All Boards dialog', async () => {
     vi.mocked(api.fetchBoards).mockResolvedValue([])
     await setup()
@@ -1373,7 +1407,7 @@ describe('BoardsPage', () => {
     const view = await setup()
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = screen.getByRole('dialog', { name: 'All Boards' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }))
+    showFacet(dialog, 'Public & Shared')
     expect(within(dialog).getByText('No matching Boards.')).toBeVisible()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(view.onSelectBoard).not.toHaveBeenCalled()
@@ -1617,7 +1651,7 @@ it('offers collection actions once a Marker is selected in a Board', async () =>
 it('tells users what to select until the first Marker is picked (#1976)', async () => {
   await setup(1)
   const dialog = await screen.findByRole('dialog')
-  const hint = 'Select Markers to add to a Collection'
+  const hint = 'Select Markers to act on'
   // The live region is mounted empty before activation, so the text arrives as an announced update.
   const status = within(dialog).getByRole('status')
   expect(status).toBeEmptyDOMElement()
@@ -1653,7 +1687,14 @@ it('tells users what to select until the first Marker is picked (#1976)', async 
 
 it('does not expose collection controls when collections are disabled', async () => {
   await setup(null, { collectionsEnabled: false })
-  expect(screen.queryByRole('button', { name: 'Multi-select' })).not.toBeInTheDocument()
+  // Multi-select is no longer collection-only — the bulk marker actions stay
+  // available; only the Collection buttons stay gated behind the feature.
+  fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+  fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select / })[0])
+  const toolbar = screen.getByRole('toolbar', { name: 'Selected Markers' })
+  expect(within(toolbar).queryByRole('button', { name: /Collection/ })).not.toBeInTheDocument()
+  expect(within(toolbar).getByRole('button', { name: /favourite/i })).toBeEnabled()
+  expect(within(toolbar).getByRole('button', { name: 'Delete' })).toBeEnabled()
 })
 
 it('creates a Sequence from the Board source and navigates to it', async () => {

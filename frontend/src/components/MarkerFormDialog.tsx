@@ -202,73 +202,111 @@ function BoardPicker({
         },
       }}
     >
-      <Typography id={titleId} variant="subtitle2" component="h2" sx={{ px: 2, pt: 1.5, pb: 1 }}>
-        Save to
-      </Typography>
-      {searchable && (
-        <TextField
-          label="Search Boards"
-          size="small"
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          sx={{ mx: 2, mb: 1, flexShrink: 0 }}
-        />
-      )}
-      <List dense disablePadding component="div" sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-        {matching.map((board) => {
-          const selected = selectedIds.has(board.id)
-          return (
-            <ListItemButton
-              key={board.id}
-              data-board-id={board.id}
-              selected={selected}
-              aria-pressed={selected}
-              autoFocus={!searchable && board === matching[0]}
-              onClick={() => onToggle(board)}
-              sx={{ gap: 1.5, py: 0.5 }}
-            >
-              <BoardCover board={board} size={36} radius={1} />
-              <ListItemText
-                primary={board.name}
-                secondary={`${board.marker_count} ${board.marker_count === 1 ? 'Marker' : 'Markers'}`}
-                slotProps={{ primary: { noWrap: true } }}
-                sx={{ minWidth: 0 }}
-              />
-              {/* Compact access cue (#1979): the icon variant keeps the
+      {boards.length === 0 ? (
+        // First-run path: no heading or list, just the message, a centered
+        // create action and Cancel (nothing to "Done" past).
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 2,
+            px: 2,
+            pt: 3,
+            pb: 1,
+          }}
+        >
+          <Typography id={titleId} variant="body2" color="text.secondary">
+            You have no Boards yet.
+          </Typography>
+          <Button variant="contained" startIcon={<Add />} autoFocus onClick={onCreate}>
+            Create Board
+          </Button>
+          <Button size="small" onClick={onClose} sx={{ alignSelf: 'flex-end' }}>
+            Cancel
+          </Button>
+        </Box>
+      ) : (
+        <>
+          <Typography
+            id={titleId}
+            variant="subtitle2"
+            component="h2"
+            sx={{ px: 2, pt: 1.5, pb: 1 }}
+          >
+            Save to
+          </Typography>
+          {searchable && (
+            <TextField
+              label="Search Boards"
+              size="small"
+              autoFocus
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              sx={{ mx: 2, mb: 1, flexShrink: 0 }}
+            />
+          )}
+          <List
+            dense
+            disablePadding
+            component="div"
+            sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
+          >
+            {matching.map((board) => {
+              const selected = selectedIds.has(board.id)
+              return (
+                <ListItemButton
+                  key={board.id}
+                  data-board-id={board.id}
+                  selected={selected}
+                  aria-pressed={selected}
+                  autoFocus={!searchable && board === matching[0]}
+                  onClick={() => onToggle(board)}
+                  sx={{ gap: 1.5, py: 0.5 }}
+                >
+                  <BoardCover board={board} size={36} radius={1} />
+                  <ListItemText
+                    primary={board.name}
+                    secondary={`${board.marker_count} ${board.marker_count === 1 ? 'Marker' : 'Markers'}`}
+                    slotProps={{ primary: { noWrap: true } }}
+                    sx={{ minWidth: 0 }}
+                  />
+                  {/* Compact access cue (#1979): the icon variant keeps the
                   dense row single-line; the level rides the server
                   `access_level` when present (#1982). */}
-              <AccessCue
-                variant="icon"
-                visibility={board.visibility}
-                hidden={board.hidden}
-                accessLevel={board.access_level}
-                iconSize={16}
-              />
-              {selected ? (
-                <CheckCircle color="primary" fontSize="small" />
-              ) : (
-                <RadioButtonUnchecked fontSize="small" sx={{ color: 'action.disabled' }} />
-              )}
-            </ListItemButton>
-          )
-        })}
-        {matching.length === 0 && (
-          <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1 }}>
-            {boards.length ? 'No matching Boards.' : 'You have no Boards yet.'}
-          </Typography>
-        )}
-      </List>
-      <Divider />
-      <Box sx={{ display: 'flex', alignItems: 'center', px: 1, py: 0.5, flexShrink: 0 }}>
-        <Button size="small" startIcon={<Add />} onClick={onCreate}>
-          Create Board
-        </Button>
-        <Box sx={{ flex: 1 }} />
-        <Button size="small" onClick={onClose}>
-          Done
-        </Button>
-      </Box>
+                  <AccessCue
+                    variant="icon"
+                    visibility={board.visibility}
+                    hidden={board.hidden}
+                    accessLevel={board.access_level}
+                    iconSize={16}
+                  />
+                  {selected ? (
+                    <CheckCircle color="primary" fontSize="small" />
+                  ) : (
+                    <RadioButtonUnchecked fontSize="small" sx={{ color: 'action.disabled' }} />
+                  )}
+                </ListItemButton>
+              )
+            })}
+            {matching.length === 0 && (
+              <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1 }}>
+                No matching Boards.
+              </Typography>
+            )}
+          </List>
+          <Divider />
+          <Box sx={{ display: 'flex', alignItems: 'center', px: 1, py: 0.5, flexShrink: 0 }}>
+            <Button size="small" startIcon={<Add />} onClick={onCreate}>
+              Create Board
+            </Button>
+            <Box sx={{ flex: 1 }} />
+            <Button size="small" onClick={onClose}>
+              Done
+            </Button>
+          </Box>
+        </>
+      )}
     </Popover>
   )
 }

@@ -6,8 +6,10 @@ import * as DrawerStories from './ImageMarkersDrawer.stories'
 <Title />
 
 The Room trigger is an auto-fading TOP_LEFT OpenSeadragon control.
-It has no number badge, matching adjacent white-on-dark viewer controls.
-The left-anchored panel stops above the toolbar and stays inside the viewer in
+It has no number badge, matching adjacent white-on-dark viewer controls — but a
+saved Marker now raises an amber dot on it (and on the panel's Open toggle or
+Markers tab) instead of auto-opening the list; the dot clears once the list is
+seen. The left-anchored panel stops above the toolbar and stays inside the viewer in
 full-page mode and shares its existing image-data request with the markers.
 
 The redundant Markers (total) heading is removed in both the legacy drawer and
@@ -28,7 +30,11 @@ and an open draft sits in a leading Unsaved group.
 Each row's ⋮ menu starts
 with Show/Hide marker, then Show/Hide label and permitted Edit/Delete.
 Hide/Show label(s) use LabelOff/Label icons. Group headings carry inline eye and
-label icon buttons instead of a ⋮ menu. A hidden marker always hides its label —
+label icon buttons instead of a ⋮ menu, and the information card repeats the
+per-Marker toggle immediately left of its star so labels stay discoverable after
+the hidden-by-default start. A newly saved Marker writes its own label-off
+override — other Markers and group defaults keep their existing state, so a
+group "toggle all" remains the only bulk change. A hidden marker always hides its label —
 the row and group label controls disable while markers are hidden — while a shown
 marker's label toggles independently. Group actions write the choice as a row
 override on every member of that group in one batched update, leaving other

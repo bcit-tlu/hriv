@@ -1,0 +1,171 @@
+import { useEffect, useState } from 'react'
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControlLabel,
+  MenuItem,
+  Stack,
+  Switch,
+  TextField,
+} from '@mui/material'
+import { fetchBoard, userMessage } from '../api'
+import { isSubmitKey } from '../formKeys'
+import type { ApiBoard, ApiBoardSummary, ApiMarker } from '../types'
+
+/** "Save … to Board" destination picker for one or more Markers. Multi-Marker
+ *  saves skip targets every selected Marker already sits on; the caller loops
+ *  `onSave(targetId, move)` over the items that still need the link. */
+export default function MarkerSaveToDialog({
+  items,
+  boards,
+  source,
+  onClose,
+  onSave,
+  error,
+  busy,
+  conflict,
+  onReload,
+  container,
+}: {
+  items: ApiMarker[]
+  boards: ApiBoardSummary[]
+  source: ApiBoard | null
+  onClose: () => void
+  onSave: (targetId: number, move: boolean) => void
+  error: string | null
+  busy: boolean
+  conflict: boolean
+  onReload: () => void
+  /** Portal host — forwarded so a Board dialog opened inside a fullscreen
+   *  viewer keeps this picker inside it too. */
+  container?: HTMLElement | null
+}) {
+  const options = boards.filter(
+    (board) =>
+      board.permissions.can_edit && !items.every((item) => item.board_ids.includes(board.id)),
+  )
+  // Destinations can arrive after mount (BoardDialog loads them on demand), so
+  // the target derives: the explicit pick wins while still eligible, else the
+  // first option — a one-shot useState initializer would stay stuck at 0.
+  const [picked, setPicked] = useState<number | null>(null)
+  const targetId =
+    picked != null && options.some((board) => board.id === picked) ? picked : (options[0]?.id ?? 0)
+  const [target, setTarget] = useState<ApiBoard | null>(null)
+  const [move, setMove] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    let active = true
+    if (targetId)
+      void fetchBoard(targetId).then(
+        (board) => {
+          if (active) {
+            setTarget(board)
+            setLoadError(null)
+          }
+        },
+        (err) => {
+          if (active) setLoadError(userMessage(err, 'Unable to load destination.'))
+        },
+      )
+    return () => {
+      active = false
+    }
+  }, [targetId, retry])
+  const ready = target?.id === targetId && !loadError
+  const title =
+    items.length === 1 ? `Save “${items[0].title}” to…` : `Save ${items.length} Markers to…`
+  return (
+    <Dialog
+      open
+      onClose={busy ? undefined : onClose}
+      maxWidth="sm"
+      fullWidth
+      container={container ?? undefined}
+    >
+      <DialogTitle>{title}</DialogTitle>
+      <DialogContent
+        // Capture phase: the Destination Select consumes Enter (opening its
+        // menu) before a bubbling handler sees it; plain Enter still opens it.
+        onKeyDownCapture={(event) => {
+          if (!(event.ctrlKey || event.metaKey) || !isSubmitKey(event)) return
+          if (busy || conflict || !ready || !options.length) return
+          event.preventDefault()
+          event.stopPropagation()
+          onSave(targetId, move)
+        }}
+      >
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          {(error || loadError) && (
+            <Alert
+              severity="error"
+              action={
+                conflict ? (
+                  <Button size="small" onClick={onReload}>
+                    Reload latest
+                  </Button>
+                ) : loadError ? (
+                  <Button size="small" onClick={() => setRetry((value) => value + 1)}>
+                    Retry
+                  </Button>
+                ) : undefined
+              }
+            >
+              {error || loadError}
+            </Alert>
+          )}
+          {!options.length ? (
+            <Alert severity="info">No other editable Boards. Create a Board first.</Alert>
+          ) : (
+            <>
+              <TextField
+                select
+                label="Destination Board"
+                value={targetId}
+                onChange={(e) => {
+                  setPicked(Number(e.target.value))
+                }}
+                disabled={busy}
+              >
+                {options.map((board) => (
+                  <MenuItem key={board.id} value={board.id}>
+                    {board.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+              {source?.permissions.can_edit && (
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={move}
+                      onChange={(e) => setMove(e.target.checked)}
+                      disabled={busy}
+                    />
+                  }
+                  label="Move: also remove from this Board"
+                />
+              )}
+            </>
+          )}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button size="small" onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        <Button
+          size="small"
+          variant="contained"
+          disabled={busy || conflict || !ready || !options.length}
+          onClick={() => onSave(targetId, move)}
+        >
+          Save
+        </Button>
+      </DialogActions>
+    </Dialog>
+  )
+}

@@ -210,12 +210,12 @@ reconciliation versus durable `Job`/`JobItem` resume.
 Boards filter presentation (#2025) uses `components/FilterPopoverButton.tsx`
 and `FilterOptionPanel.tsx` in `BoardsPage.tsx`: Title, Scope, Hidden, Owner
 and Favourite. `AllBoardsDialog.tsx` (#1997) owns independent discovery filters,
-Cards/Table, sorting, paging and per-user column preferences. Its Scope,
-Favourites and Show facets use direct toggle chips, not popovers; Title,
-Hidden and Owner use popovers. `BoardCard.tsx` shares the compact horizontal
-Board tile (260px in the overview row, 300px in discovery Cards) with a
+Cards/Table, sorting, paging and per-user column preferences; all of its
+facets — Title, Scope, Hidden, Owner, Favourite and Show — are popovers like
+the page's (#2043). `BoardCard.tsx` shares the 300px compact horizontal
+Board tile between the overview row and discovery Cards with a
 flush-left square `BoardCover.tsx` and a 2px Marker-accent border that turns
-brand red when `selected` on the open Board (#2039).
+brand red when `selected` on the open Board (#2039, #2043).
 Modal popover callers use
 `disablePortal` to keep options in the focus trap. `AccessLevelField.tsx`
 adds an aria-hidden Private lock; `SynchronizedCollectionViewer.tsx` stacks
@@ -241,9 +241,16 @@ Link/Unlink under Image details in the top-right viewer control column.
 See `frontend/src/components/ImageMarkersDrawer.tsx` for its
 trigger, grouped controls and rows; `frontend/src/useMarkerVisibilityPrefs.ts`
 owns bounded, per-user marker/label defaults and overrides shared across panes.
+Saving a Marker stamps its own `labelVisible: false` override and raises an
+amber dot on the closed panel toggle / Markers tab / legacy trigger instead of
+auto-opening the list; `MarkerInfoCard.tsx` carries a matching per-row label
+toggle left of the star.
 `ImageViewer.tsx` hosts the TOP_LEFT control and reuses `useImageMarkers`;
 `SequenceCollectionViewer.tsx` hides conflicting navigation arrows while open.
-Board headings open `components/BoardDialog.tsx` over the image (#1942);
+Board headings open `components/BoardDialog.tsx` over the image (#1942); it
+shares the page's Multi-select + bulk Favourite/Move/Delete via
+`components/MarkerSaveToDialog.tsx` and `markerSave.ts` (extracted from
+`BoardsPage.tsx`, which keeps the Collection seeds and per-item Undo).
 `?marker={id}` focus links (select, reveal and recentre) flow through
 `useShareableImageState.ts`, `App.tsx` and `ImageViewer.tsx`.
 See [the drawer contract](markers-and-boards.md#markers-drawer-1773).
