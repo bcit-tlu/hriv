@@ -65,6 +65,9 @@ const LAST_BOARD = 'hrivpref:marker:lastBoard:9'
 const RECENT_BOARDS = 'hrivpref:marker:recentBoards:9'
 const BOARDS_BUTTON = /^(Choose a Board|Save to another Board)$/
 const picker = () => screen.getByRole('dialog', { name: 'Save to' })
+// With no selectable Boards the picker drops its heading and the message
+// becomes the dialog's accessible name.
+const emptyPicker = () => screen.getByRole('dialog', { name: 'You have no Boards yet.' })
 const row = (name: string) =>
   within(picker()).getByText(name, { exact: true }).closest('[role="button"]') as HTMLElement
 const rowNames = () =>
@@ -108,6 +111,11 @@ async function setup(props: Partial<React.ComponentProps<typeof MarkerFormDialog
 async function openCreate(user: ReturnType<typeof userEvent.setup>) {
   await openPicker(user)
   await user.click(within(picker()).getByRole('button', { name: 'Create Board' }))
+}
+// Board loading failures leave the picker in its first-run (empty) shape.
+async function openCreateEmpty(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: BOARDS_BUTTON }))
+  await user.click(within(emptyPicker()).getByRole('button', { name: 'Create Board' }))
 }
 describe('MarkerFormDialog', () => {
   it('focuses Title and saves on Enter, or Ctrl+Enter from Description', async () => {
@@ -253,7 +261,7 @@ describe('MarkerFormDialog', () => {
       else api.fetchBoard.mockRejectedValue(new Error('offline'))
       const { user, onClose, onChanged } = await setup({ services: api, item: MARKER_FIXTURE })
       expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
-      await openCreate(user)
+      await openCreateEmpty(user)
       await user.type(screen.getByLabelText('Name *'), 'My new Board')
       await user.click(screen.getByRole('button', { name: 'Create Board' }))
       await waitFor(() => expect(screen.getByText(/My new Board/)).toBeVisible())
@@ -273,9 +281,18 @@ describe('MarkerFormDialog', () => {
     await user.type(screen.getByLabelText('Title *'), 'A view')
     // Without a Board the main button opens the picker instead of saving.
     await user.click(screen.getByRole('button', { name: 'Choose a Board' }))
-    expect(within(picker()).getByText('You have no Boards yet.')).toBeVisible()
+    // First run: no "Save to" heading or list — just the message, a centered
+    // Create Board action and Cancel in place of Done.
+    expect(screen.queryByRole('dialog', { name: 'Save to' })).toBeNull()
+    expect(within(emptyPicker()).queryByRole('button', { name: 'Done' })).toBeNull()
+    expect(within(emptyPicker()).getByRole('button', { name: 'Create Board' })).toHaveFocus()
+    await user.click(within(emptyPicker()).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'You have no Boards yet.' })).toBeNull(),
+    )
     expect(api.createMarker).not.toHaveBeenCalled()
-    await user.click(within(picker()).getByRole('button', { name: 'Create Board' }))
+    await user.click(screen.getByRole('button', { name: 'Choose a Board' }))
+    await user.click(within(emptyPicker()).getByRole('button', { name: 'Create Board' }))
     await waitFor(() => expect(screen.getByLabelText('Name *')).toHaveFocus())
   })
   it('selects only editable Boards, captures all form values and persists the last Board', async () => {
@@ -592,7 +609,7 @@ describe('MarkerFormDialog', () => {
     api.fetchBoards.mockRejectedValue(new ApiError(403, 'Cannot load Boards'))
     const { user, onClose } = await setup({ services: api })
     expect(screen.getByRole('alert')).toHaveTextContent('Cannot load Boards')
-    await openCreate(user)
+    await openCreateEmpty(user)
     await user.type(screen.getByLabelText('Name *'), 'Test Board')
     api.createBoard.mockRejectedValueOnce(new ApiError(422, 'Board limit reached'))
     await user.click(screen.getByRole('button', { name: 'Create Board' }))

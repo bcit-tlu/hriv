@@ -101,6 +101,36 @@ export const SaveToPicker: Story = {
     await expect(histology).toHaveAttribute('aria-pressed', 'true')
   },
 }
+export const SaveToPickerEmpty: Story = {
+  args: {
+    item: null,
+    placement: true,
+    services: { ...services, fetchBoards: async () => [] },
+  },
+  decorators: [
+    (Story) => (
+      <div
+        style={{
+          position: 'relative',
+          height: 560,
+          background: 'url(/hriv-splash2.jpg) center/cover',
+        }}
+      >
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    // First run: the picker drops the "Save to" heading and list for a
+    // centered Create Board action and Cancel.
+    await waitFor(() => expect(page.getByRole('button', { name: 'Choose a Board' })).toBeEnabled())
+    await userEvent.click(page.getByRole('button', { name: 'Choose a Board' }))
+    const picker = await page.findByRole('dialog', { name: 'You have no Boards yet.' })
+    await expect(within(picker).queryByRole('button', { name: 'Done' })).toBeNull()
+    await expect(within(picker).getByRole('button', { name: 'Create Board' })).toHaveFocus()
+  },
+}
 export const ManyBoards: Story = {
   args: {
     item: null,

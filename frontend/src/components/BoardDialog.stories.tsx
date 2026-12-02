@@ -72,6 +72,26 @@ export const ReadOnly: Story = {
   },
 }
 
+/** Multi-select: checkbox overlays and the bulk-action toolbar. */
+export const Selecting: Story = {
+  args: { boardId: 1 },
+  render: (args) => <Wrapper {...args} />,
+  play: async ({ canvasElement, userEvent }) => {
+    const canvas = within(canvasElement.ownerDocument.body)
+    const dialog = await canvas.findByRole('dialog', { name: 'Architecture inspiration Board' })
+    const page = within(dialog)
+    await userEvent.click(await page.findByRole('button', { name: 'Multi-select' }))
+    const checks = await page.findAllByRole('checkbox', { name: /^Select / })
+    await userEvent.click(checks[0])
+    await userEvent.click(checks[2])
+    const toolbar = await page.findByRole('toolbar', { name: 'Selected Markers' })
+    await waitFor(() => expect(toolbar).toHaveTextContent('2 selected'))
+    await waitFor(() =>
+      expect(within(toolbar).getByRole('button', { name: 'Move to Board' })).toBeVisible(),
+    )
+  },
+}
+
 /** A Board with no markers yet. */
 export const Empty: Story = {
   args: { boardId: 3 },

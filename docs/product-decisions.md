@@ -50,7 +50,8 @@ specified in detail.
     `hidden` (an overlay flag) with `visibility` (the audience), so a
     Hidden-restricted item showed live-looking kept scope under a level that
     claimed staff-only. `AccessLevelField` now lists audiences only —
-    Private/Restricted/Public — and `hidden` rides a `HideShowButton` in each
+    Private/Public/Restricted (Restricted last so its program/group picks
+    render directly beneath it) — and `hidden` rides a `HideShowButton` in each
     dialog's header, the Edit Image convention (eye + primary "Hide" ↔
     greyscale eye-off "Show"). Audience and picks stay editable while hidden;
     `private × hidden` is unreachable via mutual exclusion (Private greys
@@ -192,6 +193,23 @@ specified in detail.
   full-page mode, are available to every role, and are strictly ephemeral:
   ink fades ~10s after each stroke and is never persisted to image metadata,
   share links, or exports (#1876).
+- Tile overlay action icons (top-right of image/collection/category/board/marker
+  tiles) sit on a 55% black disc, 75% on hover — translucent enough to read the
+  thumbnail, opaque enough to discern the glyph; the favourite star's off state
+  shares the same face via `markerFavouriteButtonSx` (#2043).
+- Marker multi-select bulk actions mirror the row/card menus across every
+  surface — Favourite/Unfavourite, Move to Board, Delete — acting on the
+  permissioned subset of picks; Collection seeds stay extra where Collections
+  are enabled, and Multi-select itself is no longer Collections-gated (#2043).
+- A newly saved Marker enters the viewport as a pin only — its own
+  `labelVisible: false` row override, never a group-default change — and the
+  viewer never auto-opens the markers surface on save or on marker presses:
+  an amber MUI dot badge marks the closed panel toggle / Markers tab / legacy
+  drawer trigger until the list is seen (attention, not a count). The
+  information card repeats the per-Marker label toggle immediately left of the
+  favourite star — the header's trailing state cluster — and keeps it
+  interactive for read-only users since it is view state, not edit authority
+  (#2043).
 
 ## Telemetry
 

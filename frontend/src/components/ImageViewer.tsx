@@ -238,10 +238,17 @@ export default function ImageViewer({
     markersEnabled && !viewerPanel,
   )
   const [drawerFor, setDrawerFor] = useState<string | null>(null)
+  // Saving a Marker no longer opens the markers surface — an orange dot badges
+  // its trigger (and the Markers tab while the panel sits on another tab) until
+  // the list is seen. Keyed to the image identity like `drawerFor`; cleared in
+  // the handlers that reveal the list rather than an effect.
+  const [badgeFor, setBadgeFor] = useState<string | null>(null)
   const setMarkersDrawerOpen = (open: boolean) => {
     drawerState.setOpen(open)
+    if (open) setBadgeFor(null)
     setDrawerFor(open ? drawerIdentity : null)
   }
+  const markersBadge = badgeFor === drawerIdentity
   const markersTriggerRef = useRef<HTMLButtonElement>(null)
   const [leftControlWrapper, setLeftControlWrapper] = useState<HTMLDivElement | null>(null)
   const [markerDraft, setMarkerDraft] = useState<{ imageId: number; view: MarkerView } | null>(null)
@@ -268,7 +275,10 @@ export default function ImageViewer({
     setFocusMarkerId(null)
     setDraftTitle('New Marker')
     setMarkerDraft({ imageId, view })
-    if (panelEnabled && panelState.open) panelState.setTab('markers')
+    if (panelEnabled && panelState.open) {
+      panelState.setTab('markers')
+      setBadgeFor(null)
+    }
     return true
   })
   const containerRef = useRef<HTMLDivElement>(null)
@@ -284,6 +294,9 @@ export default function ImageViewer({
     drawerState.open &&
     (drawerState.pinned || drawerFor === drawerIdentity) &&
     !canvasEditMode
+  const markersListVisible = panelEnabled
+    ? panelOpen && panelState.tab === 'markers'
+    : markersDrawerOpen
   useEffect(() => {
     onMarkersDrawerOpenChange?.(markersDrawerOpen)
     return () => onMarkersDrawerOpenChange?.(false)
@@ -2254,6 +2267,7 @@ export default function ImageViewer({
               <ImageMarkersTrigger
                 open={markersDrawerOpen}
                 count={markers.items.length}
+                badged={markersBadge}
                 disabled={canvasEditMode}
                 drawerId={drawerId}
                 triggerRef={markersTriggerRef}
@@ -2268,7 +2282,11 @@ export default function ImageViewer({
                 <ViewerSidePanel
                   open={panelOpen}
                   tab={panelState.tab}
-                  onTabChange={panelState.setTab}
+                  markersBadged={markersBadge}
+                  onTabChange={(tab) => {
+                    if (tab === 'markers') setBadgeFor(null)
+                    panelState.setTab(tab)
+                  }}
                   onClose={() => {
                     panelState.setOpen(false)
                     requestAnimationFrame(() => markersTriggerRef.current?.focus())
@@ -2394,6 +2412,7 @@ export default function ImageViewer({
                   container={viewerInstance.container}
                   editing={editingMarker?.id === item.id}
                   userId={auth?.currentUser?.id}
+                  prefs={visibilityPrefs}
                   onChanged={markers.reload}
                   onCancelEdit={() => setEditingMarker(null)}
                   onClose={() => {
@@ -2420,16 +2439,18 @@ export default function ImageViewer({
               onChanged={async (created) => {
                 await markers.reload()
                 if (!created) return
+                // A newly saved Marker lands as a bare pin: labels are a
+                // per-Marker state, so the hidden start is an individual
+                // override — other Markers and group defaults are untouched.
+                visibilityPrefs.setItem(created, 'labelVisible', false)
                 navigateToMarker(viewerInstance, created)
                 setSelectedMarkerId(created.id)
                 setInfoMarkerId(created.id)
                 setFocusMarkerId(created.id)
-                if (panelEnabled) {
-                  panelState.setTab('markers')
-                  panelState.setOpen(true)
-                } else {
-                  setMarkersDrawerOpen(true)
-                }
+                // Never auto-open the markers surface; the badge marks the
+                // new row until the list is seen. A visible list needs no
+                // dot — its row focus effect already draws the eye.
+                if (!markersListVisible) setBadgeFor(drawerIdentity)
               }}
               onClose={() => {
                 setEditingMarker(null)
@@ -2511,10 +2532,14 @@ export default function ImageViewer({
             !panelOpen && (
               <ViewerPanelToggle
                 open={false}
+                badged={markersBadge}
                 panelId={drawerId}
                 triggerRef={markersTriggerRef}
                 disabled={canvasEditMode}
-                onToggle={() => panelState.setOpen(true)}
+                onToggle={() => {
+                  if (panelState.tab === 'markers') setBadgeFor(null)
+                  panelState.setOpen(true)
+                }}
                 tooltipContainer={viewerInstance?.container ?? null}
               />
             ),

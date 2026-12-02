@@ -87,7 +87,6 @@ export default function BoardCard({
             variant="h6"
             component={titleHeadingLevel}
             noWrap
-            fontWeight={600}
             title={board.name}
             // Keep the name short of the cover-picker button's hit area
             // (~30px wide, 8px from the tile's right edge) when present.

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import {
+  Badge,
   Box,
   Button,
   IconButton,
@@ -22,6 +23,7 @@ export function ViewerPanelToggle({
   panelId,
   triggerRef,
   disabled = false,
+  badged = false,
   tooltipContainer,
 }: {
   open: boolean
@@ -29,6 +31,8 @@ export function ViewerPanelToggle({
   panelId: string
   triggerRef?: RefObject<HTMLButtonElement | null>
   disabled?: boolean
+  /** Amber attention dot — a saved Marker waits unseen in the Markers tab. */
+  badged?: boolean
   tooltipContainer?: HTMLElement | (() => HTMLElement | null) | null
 }) {
   const label = open ? 'Close viewer panel' : 'Open viewer panel'
@@ -41,7 +45,7 @@ export function ViewerPanelToggle({
     >
       <IconButton
         ref={triggerRef}
-        aria-label={label}
+        aria-label={`${label}${badged ? ' (new marker)' : ''}`}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={onToggle}
@@ -61,20 +65,22 @@ export function ViewerPanelToggle({
           },
         }}
       >
-        <SvgIcon>
-          <rect
-            x="3"
-            y="4"
-            width="18"
-            height="16"
-            rx="2"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          />
-          <path d="M16 4v16" fill="none" stroke="currentColor" strokeWidth="2" />
-          {open && <path d="M17 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2z" />}
-        </SvgIcon>
+        <Badge variant="dot" color="warning" overlap="circular" invisible={!badged}>
+          <SvgIcon>
+            <rect
+              x="3"
+              y="4"
+              width="18"
+              height="16"
+              rx="2"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+            <path d="M16 4v16" fill="none" stroke="currentColor" strokeWidth="2" />
+            {open && <path d="M17 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2z" />}
+          </SvgIcon>
+        </Badge>
       </IconButton>
     </Tooltip>
   )
@@ -83,6 +89,9 @@ export function ViewerPanelToggle({
 export interface ViewerSidePanelProps {
   open: boolean
   tab: ViewerPanelTab
+  /** Amber dot on the Markers tab — a saved Marker waits unseen while the
+   *  panel is open on another tab. */
+  markersBadged?: boolean
   onTabChange: (tab: ViewerPanelTab) => void
   onClose: () => void
   panelId: string
@@ -94,6 +103,7 @@ export interface ViewerSidePanelProps {
 export default function ViewerSidePanel({
   open,
   tab,
+  markersBadged = false,
   onTabChange,
   onClose,
   panelId,
@@ -179,12 +189,23 @@ export default function ViewerSidePanel({
                 },
               }}
             >
-              <ToggleButton disableRipple value="markers" aria-label="Show Markers">
+              <ToggleButton
+                disableRipple
+                value="markers"
+                aria-label={markersBadged ? 'Show Markers (new marker)' : 'Show Markers'}
+              >
                 <Tooltip
                   title="Markers"
                   slotProps={{ popper: { container: () => ref.current?.parentElement ?? null } }}
                 >
-                  <Room />
+                  <Badge
+                    variant="dot"
+                    color="warning"
+                    overlap="circular"
+                    invisible={!markersBadged}
+                  >
+                    <Room />
+                  </Badge>
                 </Tooltip>
               </ToggleButton>
               <ToggleButton disableRipple value="share" aria-label="Show Share View">

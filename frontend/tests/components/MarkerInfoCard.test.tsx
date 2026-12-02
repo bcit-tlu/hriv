@@ -2,6 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
 import MarkerInfoCard from '../../src/components/MarkerInfoCard'
+import {
+  resetMarkerVisibilityPrefsForTests,
+  useMarkerVisibilityPrefs,
+} from '../../src/useMarkerVisibilityPrefs'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from '../../src/components/markerFixtures'
 
 vi.mock('../../src/api', async (importOriginal) => ({
@@ -177,6 +181,54 @@ describe('MarkerInfoCard', () => {
       }
     },
   )
+  it('toggles the marker label from the card header, independent of edit rights', async () => {
+    resetMarkerVisibilityPrefsForTests()
+    vi.mocked(api.fetchBoards).mockResolvedValue([BOARD_FIXTURE])
+    function Harness({ canEdit }: { canEdit: boolean }) {
+      const prefs = useMarkerVisibilityPrefs()
+      return (
+        <MarkerInfoCard
+          item={{
+            ...MARKER_FIXTURE,
+            permissions: { can_edit: canEdit, can_delete: canEdit },
+          }}
+          container={document.body}
+          onClose={() => {}}
+          onEdit={() => {}}
+          prefs={prefs}
+        />
+      )
+    }
+    const { rerender } = render(<Harness canEdit={false} />)
+    // The label sits left of the (read-only) star for non-editors too —
+    // label visibility is view state, not edit authority.
+    const toggle = await screen.findByRole('button', { name: 'Rose window label' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    // The toggle sits immediately left of the star in the header's trailing
+    // state cluster (its Tooltip span is the sibling of the star's wrapper).
+    expect(toggle.parentElement?.nextElementSibling).toContainElement(
+      screen.getByRole('img', { name: 'Favourite' }),
+    )
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      ),
+    )
+    rerender(<Harness canEdit />)
+    expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Rose window label' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    )
+  })
   it('keeps the card usable when Board names cannot be loaded', async () => {
     vi.mocked(api.fetchBoards).mockRejectedValue(new Error('offline'))
     render(

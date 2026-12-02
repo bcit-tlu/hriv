@@ -424,8 +424,8 @@ function CategoryTile({
                 size="small"
                 sx={{
                   color: 'white',
-                  bgcolor: 'rgba(0,0,0,0.25)',
-                  '&:hover': { bgcolor: 'rgba(0,0,0,0.45)' },
+                  bgcolor: 'rgba(0,0,0,0.55)',
+                  '&:hover': { bgcolor: 'rgba(0,0,0,0.75)' },
                 }}
                 onClick={(e) => {
                   e.stopPropagation()
@@ -443,8 +443,8 @@ function CategoryTile({
               size="small"
               sx={{
                 color: 'white',
-                bgcolor: 'rgba(0,0,0,0.25)',
-                '&:hover': { bgcolor: 'rgba(0,0,0,0.45)' },
+                bgcolor: 'rgba(0,0,0,0.55)',
+                '&:hover': { bgcolor: 'rgba(0,0,0,0.75)' },
               }}
               onClick={(e) => {
                 e.stopPropagation()
