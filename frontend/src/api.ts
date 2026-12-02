@@ -441,6 +441,8 @@ export interface ApiImage {
   file_size: number | null
   created_at: string
   updated_at: string
+  /** Uploader's name, on list rows for admins and instructors only (#1657). */
+  uploaded_by_name?: string | null
 }
 
 interface ApiImageSourceInfo {
