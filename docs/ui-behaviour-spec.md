@@ -1583,18 +1583,25 @@ selection MouseTracker ignores their presses.
   Space; the name cell is plain text) closes discovery and opens the existing Board
   dialog. UX filtering
   does not change backend visibility or establish a security boundary.
-- There is no My Markers heading or overview Multi-select; Marker selection
-  lives in the Board dialog's header toolbar (no Saved views heading or divider),
+- There is no My Markers heading; overview Cards carry a Multi-select button on
+  a right-aligned row above the grid, while the Table's always-on checkboxes
+  surface the same selection toolbar in that spot once rows are picked — the
+  bar keeps clear spacing above the list, never squeezing against it. Marker selection
+  also lives in the Board dialog's header toolbar (no Saved views heading or divider),
   where every selection action — including the Multi-select button, which reads
   Cancel selection (outlined, close icon) while active — renders on the same row
   so starting selection never pushes it downward. Selectable tiles show their checkbox on a white disc, and a selected
   tile gets a Marker-blue outline.
   The Board-level Create Collection button hides while Multi-select is on, so
   only the selection's Create Collection shows.
-  The row's collection actions are exactly two concise buttons: a contained
-  Create Collection (the Board dialog's flow, seeding CollectionEditDialog with
-  the selected Markers) and an outlined Add to Collection that lists every
-  editable collection and disables full ones; the pair renders only once at
+  The row's actions mirror the row/card menus: a contained
+  Create Collection and an outlined Add to Collection (Collections-enabled only —
+  the Board dialog's flow, seeding CollectionEditDialog with the selected Markers,
+  and listing every editable collection, disabling full ones), plus outlined
+  Favourite/Unfavourite (flips once every editable pick is starred), Move to
+  Board (shared MarkerSaveToDialog; members already on the target are skipped)
+  and Delete (confirm first) — each acting on the permissioned subset
+  (`can_edit` for Favourite/Move, `can_delete` for Delete); the bar renders once at
   least one Marker is selected. In select mode each Marker card carries a
   top-left checkbox overlay on its thumbnail and a primary outline when
   checked, matching the Collection Manage Images tiles.
@@ -1619,8 +1626,8 @@ selection MouseTracker ignores their presses.
   Boards, Favourite, Owner, Created, Modified and a fixed trailing Actions.
   Labelled headers sort via TableSortLabel, rows paginate with a per-user
   rows-per-page preference, and the Select column's checkboxes (with a
-  Select-all header cell for the page) feed the same Create/Add Collection
-  actions. Row clicks — and Enter/Space on the focused row — open the Marker
+  Select-all header cell for the page) feed the same bulk actions (Create/Add
+  Collection plus Favourite, Move to Board and Delete). Row clicks — and Enter/Space on the focused row — open the Marker
   edit dialog; the Thumbnail cell's button navigates to the saved view.
   Board names navigate; actions and filters work in both views. A Choose columns button on
   the filter row (Table view only) opens the shared reorderable visibility
@@ -1667,7 +1674,10 @@ selection MouseTracker ignores their presses.
   version conflicts block mutations until an explicit reload. Its ordered collage
   scrolls independently and does not inherit overview filters. Editable Boards
   retain member reorder. Multi-select sits at the right of each collage toolbar
-  and keeps every selection action, including that button, on the same row.
+  and keeps every selection action, including that button, on the same row. The
+  in-place `BoardDialog` opened from a Markers drawer Board heading carries the
+  same Multi-select and the Favourite/Move/Delete bulk actions (no Collection
+  seeds — those stay on the page).
 - Board URL/history state is retained: Back closes the Board dialog; opening an
   image at its saved view and returning restores that dialog. Flag-off behavior
   makes no Board/Marker requests.

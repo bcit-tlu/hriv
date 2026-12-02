@@ -1624,7 +1624,7 @@ it('offers collection actions once a Marker is selected in a Board', async () =>
 it('tells users what to select until the first Marker is picked (#1976)', async () => {
   await setup(1)
   const dialog = await screen.findByRole('dialog')
-  const hint = 'Select Markers to add to a Collection'
+  const hint = 'Select Markers to act on'
   // The live region is mounted empty before activation, so the text arrives as an announced update.
   const status = within(dialog).getByRole('status')
   expect(status).toBeEmptyDOMElement()
@@ -1660,7 +1660,14 @@ it('tells users what to select until the first Marker is picked (#1976)', async 
 
 it('does not expose collection controls when collections are disabled', async () => {
   await setup(null, { collectionsEnabled: false })
-  expect(screen.queryByRole('button', { name: 'Multi-select' })).not.toBeInTheDocument()
+  // Multi-select is no longer collection-only — the bulk marker actions stay
+  // available; only the Collection buttons stay gated behind the feature.
+  fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+  fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select / })[0])
+  const toolbar = screen.getByRole('toolbar', { name: 'Selected Markers' })
+  expect(within(toolbar).queryByRole('button', { name: /Collection/ })).not.toBeInTheDocument()
+  expect(within(toolbar).getByRole('button', { name: /favourite/i })).toBeEnabled()
+  expect(within(toolbar).getByRole('button', { name: 'Delete' })).toBeEnabled()
 })
 
 it('creates a Sequence from the Board source and navigates to it', async () => {

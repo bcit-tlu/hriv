@@ -193,6 +193,14 @@ specified in detail.
   full-page mode, are available to every role, and are strictly ephemeral:
   ink fades ~10s after each stroke and is never persisted to image metadata,
   share links, or exports (#1876).
+- Tile overlay action icons (top-right of image/collection/category/board/marker
+  tiles) sit on a 55% black disc, 75% on hover — translucent enough to read the
+  thumbnail, opaque enough to discern the glyph; the favourite star's off state
+  shares the same face via `markerFavouriteButtonSx` (#2043).
+- Marker multi-select bulk actions mirror the row/card menus across every
+  surface — Favourite/Unfavourite, Move to Board, Delete — acting on the
+  permissioned subset of picks; Collection seeds stay extra where Collections
+  are enabled, and Multi-select itself is no longer Collections-gated (#2043).
 - A newly saved Marker enters the viewport as a pin only — its own
   `labelVisible: false` row override, never a group-default change — and the
   viewer never auto-opens the markers surface on save or on marker presses:

@@ -474,8 +474,8 @@ export default function CollectionCard({
               size="small"
               sx={{
                 color: 'white',
-                bgcolor: 'rgba(0,0,0,0.25)',
-                '&:hover': { bgcolor: 'rgba(0,0,0,0.45)' },
+                bgcolor: 'rgba(0,0,0,0.55)',
+                '&:hover': { bgcolor: 'rgba(0,0,0,0.75)' },
               }}
               aria-label={`Set ${collection.name} cover image`}
               onClick={(e) => {
@@ -494,8 +494,8 @@ export default function CollectionCard({
               size="small"
               sx={{
                 color: 'white',
-                bgcolor: 'rgba(0,0,0,0.25)',
-                '&:hover': { bgcolor: 'rgba(0,0,0,0.45)' },
+                bgcolor: 'rgba(0,0,0,0.55)',
+                '&:hover': { bgcolor: 'rgba(0,0,0,0.75)' },
               }}
               aria-label={`Move ${collection.name} to a category`}
               onClick={(e) => {

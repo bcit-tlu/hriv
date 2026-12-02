@@ -534,10 +534,13 @@ Board named in its `board_ids`, so a Marker on multiple Boards appears in each
 group. Headings are `body2` titles rendered as a link button labelled
 `Open Board: {name}`; activating one opens the shared `BoardDialog` in place
 over the viewer — the same title, scope and owner chrome, marker grid, Edit
-pencil and owners affordances as the Boards & Markers dialog — without leaving
-the current image. Marker tiles inside it navigate to their saved views, and
-an “Open Boards & Markers” action opens the page itself — home of the full
-management surface (reorder, move/save, remove, selection, Collections) —
+pencil, owners affordances and Multi-select as the Boards & Markers dialog —
+without leaving
+the current image. Marker tiles inside it navigate to their saved views; its
+selection toolbar bulk-favourites, bulk-moves (shared `MarkerSaveToDialog` +
+`saveMarkerToBoard`, destinations lazy-fetched) and bulk-deletes, while
+reorder, remove-from-board and Collection seeds stay on the page via the
+“Open Boards & Markers” action
 without deep-linking the Board. Headings are not
 collapsible and carry no member count. Groups are tiered by Board ownership: the viewer's own Boards first,
 then instructor- or program-owned Boards; every other visible Board (a
@@ -672,9 +675,11 @@ Only the page heading changes; the Boards & Markers navigation label remains unc
 Below it, **My Markers** contains Collections-style Cards/Table controls and then
 the filter bar. There is no Graph view. Only personally owned Markers appear; both lists are
 fetched in pages of 200 without the former recent-60 cap.
-The overview has no Multi-select button: Table rows carry checkboxes (with a
-page-wide select-all in the header), and the resulting selection actions render
-above the table. Multi-select lives only in the Board dialog's collage toolbar
+Overview Cards and Table share Multi-select parity: the Cards view gets a
+Multi-select button on a right-aligned row above the grid (Table rows already
+carry always-on checkboxes with a page-wide select-all in the header), and the
+resulting selection actions render on that row — never squeezed against the
+table header. Multi-select also lives in the Board dialog's collage toolbar
 (the button stays outlined; while active its label becomes **Cancel selection**,
 which ends selection and clears the picks).
 Each card shows the
@@ -741,9 +746,15 @@ send a `hidden` query parameter from this page.
 A Marker matches any visible Board membership of the selected scopes. A Board
 matches Favourite if it holds a favourite Marker. Active filters have removable
 chips and a Clear filters action. Multi-select sits at the right of the collage toolbar.
-While it is on and nothing is picked, a `role="status"` hint — _Select Markers to add to a
-Collection_ — fills the selection slot to its left; the "N selected" toolbar replaces it
-after the first pick (#1976). The status region stays mounted empty in the open Board's
+While it is on and nothing is picked, a `role="status"` hint — _Select Markers to act
+on_ — fills the selection slot to its left; the "N selected" toolbar replaces it
+after the first pick (#1976). The toolbar's bulk actions mirror the row and card
+menus: **Favourite**/**Unfavourite** (flips once every editable pick is starred),
+**Move to Board** (the shared destination picker; members already on the target
+are skipped) and **Delete** (confirm first), each acting on the permitted subset —
+Favourite/Move need `can_edit`, Delete needs `can_delete` — plus the
+Collections-gated Create/Add to Collection where enabled. The status region stays
+mounted empty in the open Board's
 toolbar, so screen readers announce the hint when Multi-select turns on, and the hint wraps
 rather than overflowing narrow or zoomed dialogs. While selection is on, the button reads
 **Cancel selection** with a close icon; pressing it ends selection and clears the picks. It
@@ -879,7 +890,11 @@ snapshots because the old coordinates no longer describe the new source.
 
 Boards now offer a Multi-select toolbar: any selected Markers can seed a Sequence,
 and 2–4 can seed a Synchronized Collection. Both reuse the existing collection
-form and Add to Collection destination dialog. Board headers create
+form and Add to Collection destination dialog. The same toolbar bulk-favourites,
+bulk-moves (shared `MarkerSaveToDialog` destination picker, looping
+`saveMarkerToBoard` per member) and bulk-deletes selected Markers; the in-place
+`BoardDialog` opened from a drawer Board heading carries the same Multi-select
+and the three bulk actions, but not the Collection seeds. Board headers create
 ordered Sequences directly through **Create Collection**, while the collection Manage dialog can stage a
 Board into its draft.
 The Board dialog title uses Collections-style h6 typography, with its Marker count

@@ -13,7 +13,6 @@ import type { Category, CollectionType } from '../types'
 import type { CollectionSources } from '../api'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { isSubmitKey } from '../formKeys'
 import {
   Alert,
   Box,
@@ -27,7 +26,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControlLabel,
   IconButton,
   Link,
   ListItemIcon,
@@ -35,10 +33,8 @@ import {
   Menu,
   MenuItem,
   Stack,
-  Switch,
   Snackbar,
   useMediaQuery,
-  TextField,
   Typography,
   Paper,
   Table,
@@ -77,6 +73,8 @@ import ViewColumn from '@mui/icons-material/ViewColumn'
 import ImageIcon from '@mui/icons-material/Image'
 import { alpha, getContrastRatio, useTheme } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
+import { saveMarkerToBoard } from '../markerSave'
+import MarkerSaveToDialog from './MarkerSaveToDialog'
 import { formatRelativeTime } from '../formatUtils'
 import FilterBar from './FilterBar'
 import FilterPopoverButton, { filterSurfaceBg } from './FilterPopoverButton'
@@ -411,169 +409,8 @@ async function saveToBoard(
   sourceId: number | null,
   adminAccess?: boolean,
 ): Promise<NoticeUndo> {
-  const fresh = await fetchMarker(item.id, undefined, adminAccess)
-  const boards = await Promise.all(
-    fresh.board_ids.map((fetchBoardId) => fetchBoard(fetchBoardId, undefined, adminAccess)),
-  )
-  const previous: BoardAssignment[] = []
-  const assignments: BoardAssignment[] = []
-  for (const board of boards) {
-    if (!board.permissions.can_edit) continue
-    const link = board.markers.find((member) => member.id === fresh.id)
-    if (!link) throw new Error('Board membership changed. Reload before saving.')
-    const assignment = { board_id: board.id, sort_order: link.sort_order }
-    previous.push(assignment)
-    if (board.id !== sourceId && board.id !== targetId) assignments.push(assignment)
-  }
-  assignments.push({ board_id: targetId })
-  const saved = await updateMarker(
-    fresh.id,
-    {
-      version: fresh.version,
-      board_assignments: assignments,
-    },
-    adminAccess,
-  )
-  return {
-    kind: 'assignments',
-    markerId: saved.id,
-    version: saved.version,
-    assignments: previous,
-    adminAccess,
-  }
-}
-
-function SaveToDialog({
-  item,
-  boards,
-  source,
-  onClose,
-  onSave,
-  error,
-  busy,
-  conflict,
-  onReload,
-}: {
-  item: ApiMarker
-  boards: ApiBoardSummary[]
-  source: ApiBoard | null
-  onClose: () => void
-  onSave: (targetId: number, move: boolean) => void
-  error: string | null
-  busy: boolean
-  conflict: boolean
-  onReload: () => void
-}) {
-  const options = boards.filter(
-    (board) => board.permissions.can_edit && !item.board_ids.includes(board.id),
-  )
-  const [targetId, setTargetId] = useState(options[0]?.id ?? 0)
-  const [target, setTarget] = useState<ApiBoard | null>(null)
-  const [move, setMove] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [retry, setRetry] = useState(0)
-  useEffect(() => {
-    let active = true
-    if (targetId)
-      void fetchBoard(targetId).then(
-        (board) => {
-          if (active) {
-            setTarget(board)
-            setLoadError(null)
-          }
-        },
-        (err) => {
-          if (active) setLoadError(userMessage(err, 'Unable to load destination.'))
-        },
-      )
-    return () => {
-      active = false
-    }
-  }, [targetId, retry])
-  const ready = target?.id === targetId && !loadError
-  return (
-    <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Save “{item.title}” to…</DialogTitle>
-      <DialogContent
-        // Capture phase: the Destination Select consumes Enter (opening its
-        // menu) before a bubbling handler sees it; plain Enter still opens it.
-        onKeyDownCapture={(event) => {
-          if (!(event.ctrlKey || event.metaKey) || !isSubmitKey(event)) return
-          if (busy || conflict || !ready || !options.length) return
-          event.preventDefault()
-          event.stopPropagation()
-          onSave(targetId, move)
-        }}
-      >
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          {(error || loadError) && (
-            <Alert
-              severity="error"
-              action={
-                conflict ? (
-                  <Button size="small" onClick={onReload}>
-                    Reload latest
-                  </Button>
-                ) : loadError ? (
-                  <Button size="small" onClick={() => setRetry((value) => value + 1)}>
-                    Retry
-                  </Button>
-                ) : undefined
-              }
-            >
-              {error || loadError}
-            </Alert>
-          )}
-          {!options.length ? (
-            <Alert severity="info">No other editable Boards. Create a Board first.</Alert>
-          ) : (
-            <>
-              <TextField
-                select
-                label="Destination Board"
-                value={targetId}
-                onChange={(e) => {
-                  setTargetId(Number(e.target.value))
-                }}
-                disabled={busy}
-              >
-                {options.map((board) => (
-                  <MenuItem key={board.id} value={board.id}>
-                    {board.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-              {source?.permissions.can_edit && (
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={move}
-                      onChange={(e) => setMove(e.target.checked)}
-                      disabled={busy}
-                    />
-                  }
-                  label="Move: also remove from this Board"
-                />
-              )}
-            </>
-          )}
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button size="small" onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button
-          size="small"
-          variant="contained"
-          disabled={busy || conflict || !ready || !options.length}
-          onClick={() => onSave(targetId, move)}
-        >
-          Save
-        </Button>
-      </DialogActions>
-    </Dialog>
-  )
+  const { undo } = await saveMarkerToBoard(item, targetId, sourceId, adminAccess)
+  return { kind: 'assignments', ...undo }
 }
 
 export default function BoardsPage({
@@ -754,6 +591,8 @@ export default function BoardsPage({
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [menuItem, setMenuItem] = useState<ApiMarker | null>(null)
   const [deletingItem, setDeletingItem] = useState<ApiMarker | null>(null)
+  const [bulkSave, setBulkSave] = useState<ApiMarker[] | null>(null)
+  const [bulkDelete, setBulkDelete] = useState<ApiMarker[] | null>(null)
   const [removingItem, setRemovingItem] = useState<ApiMarker | null>(null)
   const [editingItem, setEditingItem] = useState<ApiMarker | null>(null)
   const [coverPicker, setCoverPicker] = useState<ApiBoardSummary | null>(null)
@@ -1311,8 +1150,8 @@ export default function BoardsPage({
             gap: 0.5,
             '& .MuiIconButton-root:not([data-favourite-star])': {
               color: theme.palette.common.white,
-              bgcolor: alpha(theme.palette.common.black, 0.25),
-              '&:hover': { bgcolor: alpha(theme.palette.common.black, 0.45) },
+              bgcolor: alpha(theme.palette.common.black, 0.55),
+              '&:hover': { bgcolor: alpha(theme.palette.common.black, 0.75) },
             },
           })}
         >
@@ -1582,7 +1421,7 @@ export default function BoardsPage({
   // While selecting, the label says how to leave (#1976 review). It is a plain
   // button, not a pressed toggle, because the label itself changes; outlined so
   // it doesn't compete with the selection's contained Create Collection.
-  const selectAction = collectionsEnabled && (
+  const selectAction = (
     <Button
       size="small"
       variant="outlined"
@@ -1600,15 +1439,21 @@ export default function BoardsPage({
   // The status region stays mounted (empty) so screen readers announce the text when it appears;
   // while empty it is absolutely positioned, which keeps it out of the flex row and its gap.
   // text.secondary measured 3.45:1 on the dark dialog surface (#4D4D4D); primary text passes AA.
-  const selectionHint = collectionsEnabled && (
+  const selectionHint = (
     <Typography role="status" variant="body2" sx={{ '&:empty': { position: 'absolute' } }}>
-      {selecting && selectedIds.length === 0 && 'Select Markers to add to a Collection'}
+      {selecting && selectedIds.length === 0 && 'Select Markers to act on'}
     </Typography>
   )
   const selectedItems = (board ? board.markers : filteredItems).filter((item) =>
     selectedIds.includes(item.id),
   )
-  const selectionButtons = collectionsEnabled && selectedIds.length > 0 && (
+  // Bulk actions act on the actionable subset — a read-only pick never blocks
+  // or receives an edit it isn't permitted to get.
+  const selectedEditable = selectedItems.filter((item) => item.permissions.can_edit)
+  const selectedDeletable = selectedItems.filter((item) => item.permissions.can_delete)
+  const allFavourited =
+    selectedEditable.length > 0 && selectedEditable.every((item) => item.favourite)
+  const selectionButtons = selectedIds.length > 0 && (
     <Box
       role="toolbar"
       aria-label="Selected Markers"
@@ -1617,22 +1462,67 @@ export default function BoardsPage({
       <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>
         {selectedIds.length} selected
       </Typography>
+      {collectionsEnabled && (
+        <>
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<ViewCarousel />}
+            disabled={selectedItems.length === 0}
+            onClick={() => beginCollection(selectedItems, 'sequence')}
+          >
+            Create Collection
+          </Button>
+          <Button
+            variant="outlined"
+            size="small"
+            disabled={selectedItems.length === 0}
+            onClick={() => beginCollection(selectedItems, 'sequence', true)}
+          >
+            Add to Collection
+          </Button>
+        </>
+      )}
       <Button
-        variant="contained"
+        variant="outlined"
         size="small"
-        startIcon={<ViewCarousel />}
-        disabled={selectedItems.length === 0}
-        onClick={() => beginCollection(selectedItems, 'sequence')}
+        startIcon={allFavourited ? <Star /> : <StarBorder />}
+        disabled={selectedEditable.length === 0}
+        onClick={() => {
+          const value = !allFavourited
+          void run(() =>
+            Promise.all(
+              selectedEditable.map((item) =>
+                updateMarker(
+                  item.id,
+                  { version: item.version, favourite: value },
+                  elevatedAccess || boardAccess(board),
+                ),
+              ),
+            ),
+          )
+        }}
       >
-        Create Collection
+        {allFavourited ? 'Unfavourite' : 'Favourite'}
       </Button>
       <Button
         variant="outlined"
         size="small"
-        disabled={selectedItems.length === 0}
-        onClick={() => beginCollection(selectedItems, 'sequence', true)}
+        startIcon={<DriveFileMove />}
+        disabled={selectedEditable.length === 0}
+        onClick={() => setBulkSave(selectedEditable)}
       >
-        Add to Collection
+        Move to Board
+      </Button>
+      <Button
+        variant="outlined"
+        size="small"
+        startIcon={<DeleteIcon />}
+        disabled={selectedDeletable.length === 0}
+        onClick={() => setBulkDelete(selectedDeletable)}
+        sx={{ color: 'primary.main' }}
+      >
+        Delete
       </Button>
     </Box>
   )
@@ -2048,9 +1938,9 @@ export default function BoardsPage({
                             right: 8,
                             zIndex: 1,
                             color: 'common.white',
-                            bgcolor: (theme) => alpha(theme.palette.common.black, 0.25),
+                            bgcolor: (theme) => alpha(theme.palette.common.black, 0.55),
                             '&:hover': {
-                              bgcolor: (theme) => alpha(theme.palette.common.black, 0.45),
+                              bgcolor: (theme) => alpha(theme.palette.common.black, 0.75),
                             },
                           }}
                         >
@@ -2082,7 +1972,26 @@ export default function BoardsPage({
         {data.loading && <CircularProgress aria-label="Loading Boards" size={24} />}
         {!data.loading && (!data.error || data.boards.length > 0 || data.recent.length > 0) && (
           <>
-            {boardId == null && view === 'table' && selectionButtons}
+            {/* Selection chrome sits on its own right-aligned row with a clear
+                gap to the list — never squeezed against the table header. Cards
+                get the Multi-select affordance; the table's checkboxes are
+                always live so it only needs the action bar once rows are picked. */}
+            {boardId == null && (view === 'cards' || selectedIds.length > 0) && (
+              <Box
+                sx={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  alignItems: 'center',
+                  gap: 1.5,
+                  flexWrap: 'wrap',
+                  mb: 1,
+                }}
+              >
+                {selectionHint}
+                {selectionButtons}
+                {view === 'cards' && selectAction}
+              </Box>
+            )}
             {view === 'cards' ? (
               <Box
                 sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 234px)', gap: 2 }}
@@ -2504,8 +2413,8 @@ export default function BoardsPage({
         </Dialog>
       )}
       {savingItem && (
-        <SaveToDialog
-          item={savingItem}
+        <MarkerSaveToDialog
+          items={[savingItem]}
           // Elevated Boards never reach pickers (#1985): saving another
           // owner's Private board as a target isn't an opt-in action.
           boards={data.boards.filter(
@@ -2538,6 +2447,87 @@ export default function BoardsPage({
             })
           }}
         />
+      )}
+      {bulkSave && (
+        <MarkerSaveToDialog
+          items={bulkSave}
+          boards={data.boards.filter(
+            (row) => !(adminViewAll && boardNeedsAdminAccess(row, currentUser)),
+          )}
+          source={board}
+          busy={busy}
+          conflict={conflict}
+          onReload={() => void reload()}
+          error={error}
+          onClose={() => setBulkSave(null)}
+          onSave={(targetId, move) => {
+            const destination = data.boards.find((row) => row.id === targetId)
+            const items = bulkSave.filter((item) => !item.board_ids.includes(targetId))
+            const access = elevatedAccess || boardAccess(board) || boardAccess(destination)
+            void run(() =>
+              Promise.all(
+                items.map((item) =>
+                  saveMarkerToBoard(item, targetId, move ? boardId : null, access),
+                ),
+              ),
+            ).then((ok) => {
+              if (!ok) return
+              setBulkSave(null)
+              setSelection({ boardId, ids: [] })
+              notify(
+                `${items.length === 1 ? '1 Marker' : `${items.length} Markers`} ${
+                  move ? 'moved' : 'saved'
+                } to ${destination?.name ?? 'Board'}`,
+                'success',
+              )
+            })
+          }}
+        />
+      )}
+      {bulkDelete && (
+        <Dialog open onClose={busy ? undefined : () => setBulkDelete(null)}>
+          <DialogTitle>
+            Delete {bulkDelete.length === 1 ? 'Marker' : `${bulkDelete.length} Markers`}?
+          </DialogTitle>
+          <DialogContent>
+            {error && <Alert severity="error">{error}</Alert>}
+            {bulkDelete.length === 1
+              ? `“${bulkDelete[0].title}” will be`
+              : `The ${bulkDelete.length} selected Markers will be`}{' '}
+            permanently deleted from all their Boards. This cannot be undone.
+          </DialogContent>
+          <DialogActions>
+            <Button size="small" onClick={() => setBulkDelete(null)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              size="small"
+              color="error"
+              variant="contained"
+              disabled={busy || conflict}
+              onClick={() => {
+                const items = bulkDelete
+                void run(() =>
+                  Promise.all(
+                    items.map((item) =>
+                      deleteMarker(item.id, item.version, elevatedAccess || boardAccess(board)),
+                    ),
+                  ),
+                ).then((ok) => {
+                  if (!ok) return
+                  setBulkDelete(null)
+                  setSelection({ boardId, ids: [] })
+                  notify(
+                    `${items.length === 1 ? '1 Marker' : `${items.length} Markers`} deleted`,
+                    'success',
+                  )
+                })
+              }}
+            >
+              Delete
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
       {removingItem && board && (
         <Dialog open onClose={busy ? undefined : () => setRemovingItem(null)}>

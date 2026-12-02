@@ -216,7 +216,7 @@ export default function MarkerInfoCard({
                     bgcolor: (theme) =>
                       current.favourite
                         ? markerAccentColor(theme)
-                        : alpha(theme.palette.common.black, 0.25),
+                        : alpha(theme.palette.common.black, 0.55),
                   }}
                 >
                   {current.favourite ? (

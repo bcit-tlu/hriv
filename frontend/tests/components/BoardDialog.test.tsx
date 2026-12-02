@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
 import { ApiError } from '../../src/api'
@@ -14,6 +14,7 @@ vi.mock('../../src/api', async (importOriginal) => ({
   fetchPrograms: vi.fn(),
   fetchGroups: vi.fn(),
   updateMarker: vi.fn(),
+  deleteMarker: vi.fn(),
 }))
 
 beforeEach(() => {
@@ -26,6 +27,7 @@ beforeEach(() => {
   vi.mocked(api.fetchPrograms).mockResolvedValue([])
   vi.mocked(api.fetchGroups).mockResolvedValue([])
   vi.mocked(api.updateMarker).mockResolvedValue(BOARDS_FIXTURES[0].markers[0])
+  vi.mocked(api.deleteMarker).mockResolvedValue(undefined)
 })
 
 function setup(boardId: number | null = 1, props: Partial<Parameters<typeof BoardDialog>[0]> = {}) {
@@ -147,6 +149,51 @@ describe('BoardDialog', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Reload latest' }))
     await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+  })
+
+  it('multi-selects markers for bulk favourite, move and delete', async () => {
+    setup()
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    const checks = screen.getAllByRole('checkbox', { name: /^Select / })
+    expect(checks).toHaveLength(6)
+    fireEvent.click(checks[0])
+    fireEvent.click(checks[1])
+    const toolbar = screen.getByRole('toolbar', { name: 'Selected Markers' })
+    expect(toolbar).toHaveTextContent('2 selected')
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Favourite' }))
+    await waitFor(() => expect(api.updateMarker).toHaveBeenCalledTimes(2))
+    expect(api.updateMarker).toHaveBeenCalledWith(7, {
+      version: expect.any(Number),
+      favourite: true,
+    })
+    // The bulk Move picker lazy-loads destination Boards.
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Move to Board' }))
+    expect(await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })).toBeInTheDocument()
+    await waitFor(() => expect(api.fetchBoards).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    // Delete asks before acting on the picked rows.
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Delete' }))
+    const confirm = await screen.findByRole('dialog', { name: 'Delete 2 Markers?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(api.deleteMarker).toHaveBeenCalledTimes(2))
+    // Cancelling selection mode drops the picks (the confirm dialog's exit
+    // transition briefly aria-hides the Board dialog — wait it out).
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel selection' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: /^Select / })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('keeps bulk actions disabled for read-only markers', async () => {
+    setup(2)
+    await screen.findByRole('heading', { name: 'Shared discoveries Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Morgan’s shared view' }))
+    const toolbar = screen.getByRole('toolbar', { name: 'Selected Markers' })
+    expect(within(toolbar).getByRole('button', { name: 'Favourite' })).toBeDisabled()
+    expect(within(toolbar).getByRole('button', { name: 'Move to Board' })).toBeDisabled()
+    expect(within(toolbar).getByRole('button', { name: 'Delete' })).toBeDisabled()
   })
 
   it('renders an empty Board without markers', async () => {

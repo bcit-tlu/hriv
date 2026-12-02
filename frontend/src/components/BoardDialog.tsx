@@ -6,8 +6,10 @@ import {
   Card,
   CardActionArea,
   CardContent,
+  Checkbox,
   CircularProgress,
   Dialog,
+  DialogActions,
   DialogContent,
   DialogTitle,
   IconButton,
@@ -18,8 +20,11 @@ import {
   useTheme,
 } from '@mui/material'
 import Close from '@mui/icons-material/Close'
+import DeleteIcon from '@mui/icons-material/Delete'
+import DriveFileMove from '@mui/icons-material/DriveFileMove'
 import Edit from '@mui/icons-material/Edit'
 import Room from '@mui/icons-material/Room'
+import SelectAll from '@mui/icons-material/SelectAll'
 import Star from '@mui/icons-material/Star'
 import StarBorder from '@mui/icons-material/StarBorder'
 import SwapHoriz from '@mui/icons-material/SwapHoriz'
@@ -27,13 +32,24 @@ import Visibility from '@mui/icons-material/Visibility'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import { alpha } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
-import { ApiError, fetchBoard, fetchMarker, updateBoard, updateMarker, userMessage } from '../api'
-import type { ApiBoard, ApiMarker, Group, Program, User } from '../types'
+import {
+  ApiError,
+  deleteMarker,
+  fetchBoard,
+  fetchBoards,
+  fetchMarker,
+  updateBoard,
+  updateMarker,
+  userMessage,
+} from '../api'
+import { saveMarkerToBoard } from '../markerSave'
+import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
 import { boardManagerText } from '../boardUtils'
 import AccessCue from './AccessCue'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
 import MarkerFormDialog from './MarkerFormDialog'
+import MarkerSaveToDialog from './MarkerSaveToDialog'
 import RenewingThumbnail from './RenewingThumbnail'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 
@@ -88,6 +104,11 @@ export default function BoardDialog({
   const [owners, setOwners] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [editingItem, setEditingItem] = useState<ApiMarker | null>(null)
+  const [selecting, setSelecting] = useState(false)
+  const [selection, setSelection] = useState<number[]>([])
+  const [bulkSave, setBulkSave] = useState<ApiMarker[] | null>(null)
+  const [bulkDelete, setBulkDelete] = useState<ApiMarker[] | null>(null)
+  const [destBoards, setDestBoards] = useState<ApiBoardSummary[] | null>(null)
 
   const load = useCallback(async () => {
     const token = ++generation.current
@@ -129,6 +150,11 @@ export default function BoardDialog({
     setOwners(false)
     setShowConfirm(false)
     setEditingItem(null)
+    setSelecting(false)
+    setSelection([])
+    setBulkSave(null)
+    setBulkDelete(null)
+    setDestBoards(null)
     setBusy(false)
     setError(null)
     setConflict(false)
@@ -137,6 +163,31 @@ export default function BoardDialog({
   const board = state?.id === boardId ? state.board : null
   const boardError = state?.id === boardId ? state.error : null
   const loading = boardId != null && state?.id !== boardId
+
+  // Bulk-move destinations load lazily — only while the picker is open.
+  useEffect(() => {
+    let active = true
+    if (bulkSave != null)
+      void fetchBoards().then(
+        (rows) => {
+          if (active) setDestBoards(rows)
+        },
+        () => {
+          if (active) setDestBoards([])
+        },
+      )
+    return () => {
+      active = false
+    }
+  }, [bulkSave])
+
+  const toggleSelected = (id: number) =>
+    setSelection((ids) => (ids.includes(id) ? ids.filter((key) => key !== id) : [...ids, id]))
+  const selectedItems = (board?.markers ?? []).filter((item) => selection.includes(item.id))
+  const selectedEditable = selectedItems.filter((item) => item.permissions.can_edit)
+  const selectedDeletable = selectedItems.filter((item) => item.permissions.can_delete)
+  const allFavourited =
+    selectedEditable.length > 0 && selectedEditable.every((item) => item.favourite)
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true)
@@ -216,7 +267,12 @@ export default function BoardDialog({
       key={item.id}
       elevation={2}
       data-testid="marker-card"
-      sx={{ position: 'relative', height: '100%' }}
+      sx={{
+        position: 'relative',
+        height: '100%',
+        outline: selecting && selection.includes(item.id) ? '3px solid' : 'none',
+        outlineColor: markerAccentColor,
+      }}
     >
       {/* Whole-face action area like ImageTile/CollectionCard: hovering
           anywhere on the tile lights the entire card, not just the
@@ -225,8 +281,8 @@ export default function BoardDialog({
         component="div"
         role="button"
         tabIndex={0}
-        onClick={() => onOpenMarker(item)}
-        aria-label={`Open Marker: ${item.title}`}
+        onClick={() => (selecting ? toggleSelected(item.id) : onOpenMarker(item))}
+        aria-label={selecting ? `Select ${item.title}` : `Open Marker: ${item.title}`}
         sx={{ display: 'flex', flexDirection: 'column', height: '100%', alignItems: 'stretch' }}
       >
         {item.thumb ? (
@@ -279,6 +335,29 @@ export default function BoardDialog({
           </Typography>
         </CardContent>
       </CardActionArea>
+      {selecting && (
+        // Same top-left select indicator as the Boards & Markers tiles: an
+        // opaque white fill inside the outline so it reads over any thumbnail.
+        <Checkbox
+          size="small"
+          checked={selection.includes(item.id)}
+          onChange={() => toggleSelected(item.id)}
+          inputProps={{ 'aria-label': `Select ${item.title}` }}
+          sx={(theme) => ({
+            position: 'absolute',
+            top: 6,
+            left: 6,
+            zIndex: 1,
+            p: 0.5,
+            borderRadius: '50%',
+            color: 'grey.700',
+            bgcolor: alpha(theme.palette.common.white, 0.92),
+            boxShadow: theme.shadows[2],
+            '&:hover': { bgcolor: theme.palette.common.white },
+            '&.Mui-checked': { color: markerAccentColor(theme) },
+          })}
+        />
+      )}
       <Box
         sx={(theme) => ({
           position: 'absolute',
@@ -288,8 +367,8 @@ export default function BoardDialog({
           gap: 0.5,
           '& .MuiIconButton-root:not([data-favourite-star])': {
             color: theme.palette.common.white,
-            bgcolor: alpha(theme.palette.common.black, 0.25),
-            '&:hover': { bgcolor: alpha(theme.palette.common.black, 0.45) },
+            bgcolor: alpha(theme.palette.common.black, 0.55),
+            '&:hover': { bgcolor: alpha(theme.palette.common.black, 0.75) },
           },
         })}
       >
@@ -375,6 +454,20 @@ export default function BoardDialog({
                 {board.hidden ? 'Show Board' : 'Hide Board'}
               </Button>
             )}
+            {board && board.markers.length > 0 && (
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={selecting ? <Close /> : <SelectAll />}
+                sx={{ whiteSpace: 'nowrap' }}
+                onClick={() => {
+                  setSelecting(!selecting)
+                  setSelection([])
+                }}
+              >
+                {selecting ? 'Cancel selection' : 'Multi-select'}
+              </Button>
+            )}
             {onManage && (
               <Button variant="outlined" size="small" onClick={onManage}>
                 Open Boards &amp; Markers
@@ -435,6 +528,76 @@ export default function BoardDialog({
                 >
                   {board.description}
                 </Typography>
+              )}
+              {/* Same selection chrome as the Boards & Markers Board dialog:
+                  a right-aligned row under the header with a live hint, the
+                  count and the bulk actions once Markers are picked. */}
+              {selecting && (
+                <Box
+                  sx={{
+                    display: 'flex',
+                    justifyContent: 'flex-end',
+                    alignItems: 'center',
+                    gap: 1.5,
+                    flexWrap: 'wrap',
+                    mt: 1,
+                  }}
+                >
+                  <Typography role="status" variant="body2">
+                    {selection.length === 0 && 'Select Markers to act on'}
+                  </Typography>
+                  {selection.length > 0 && (
+                    <Box
+                      role="toolbar"
+                      aria-label="Selected Markers"
+                      sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}
+                    >
+                      <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>
+                        {selection.length} selected
+                      </Typography>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        startIcon={allFavourited ? <Star /> : <StarBorder />}
+                        disabled={selectedEditable.length === 0 || busy || conflict}
+                        onClick={() => {
+                          const value = !allFavourited
+                          void run(() =>
+                            Promise.all(
+                              selectedEditable.map((item) =>
+                                updateMarker(item.id, {
+                                  version: item.version,
+                                  favourite: value,
+                                }),
+                              ),
+                            ),
+                          )
+                        }}
+                      >
+                        {allFavourited ? 'Unfavourite' : 'Favourite'}
+                      </Button>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        startIcon={<DriveFileMove />}
+                        disabled={selectedEditable.length === 0 || busy || conflict}
+                        onClick={() => setBulkSave(selectedEditable)}
+                      >
+                        Move to Board
+                      </Button>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        startIcon={<DeleteIcon />}
+                        disabled={selectedDeletable.length === 0 || busy || conflict}
+                        onClick={() => setBulkDelete(selectedDeletable)}
+                        sx={{ color: 'primary.main' }}
+                      >
+                        Delete
+                      </Button>
+                    </Box>
+                  )}
+                </Box>
               )}
             </>
           )}
@@ -525,6 +688,75 @@ export default function BoardDialog({
             onChanged?.()
           }}
         />
+      )}
+      {bulkSave && board && (
+        <MarkerSaveToDialog
+          items={bulkSave}
+          boards={destBoards ?? []}
+          source={board}
+          busy={busy}
+          conflict={conflict}
+          onReload={() => void reloadLatest()}
+          error={error}
+          onClose={() => {
+            setBulkSave(null)
+            setDestBoards(null)
+          }}
+          onSave={(targetId, move) => {
+            const items = bulkSave.filter((item) => !item.board_ids.includes(targetId))
+            void run(() =>
+              Promise.all(
+                items.map((item) => saveMarkerToBoard(item, targetId, move ? board.id : null)),
+              ),
+            ).then((ok) => {
+              if (!ok) return
+              setBulkSave(null)
+              setDestBoards(null)
+              setSelection((ids) => ids.filter((id) => !items.some((m) => m.id === id)))
+            })
+          }}
+        />
+      )}
+      {bulkDelete && (
+        <Dialog
+          open
+          container={container ?? undefined}
+          onClose={busy ? undefined : () => setBulkDelete(null)}
+        >
+          <DialogTitle>
+            Delete {bulkDelete.length === 1 ? 'Marker' : `${bulkDelete.length} Markers`}?
+          </DialogTitle>
+          <DialogContent>
+            {error && <Alert severity="error">{error}</Alert>}
+            {bulkDelete.length === 1
+              ? `“${bulkDelete[0].title}” will be`
+              : `The ${bulkDelete.length} selected Markers will be`}{' '}
+            permanently deleted from all their Boards. This cannot be undone.
+          </DialogContent>
+          <DialogActions>
+            <Button size="small" onClick={() => setBulkDelete(null)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              size="small"
+              color="error"
+              variant="contained"
+              disabled={busy || conflict}
+              onClick={() => {
+                const items = bulkDelete
+                void run(() =>
+                  Promise.all(items.map((item) => deleteMarker(item.id, item.version))),
+                ).then((ok) => {
+                  if (!ok) return
+                  setBulkDelete(null)
+                  setSelection((ids) => ids.filter((id) => !items.some((m) => m.id === id)))
+                })
+              }}
+            >
+              Delete
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
     </>
   )

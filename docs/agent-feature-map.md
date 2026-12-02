@@ -245,7 +245,10 @@ auto-opening the list; `MarkerInfoCard.tsx` carries a matching per-row label
 toggle left of the star.
 `ImageViewer.tsx` hosts the TOP_LEFT control and reuses `useImageMarkers`;
 `SequenceCollectionViewer.tsx` hides conflicting navigation arrows while open.
-Board headings open `components/BoardDialog.tsx` over the image (#1942);
+Board headings open `components/BoardDialog.tsx` over the image (#1942); it
+shares the page's Multi-select + bulk Favourite/Move/Delete via
+`components/MarkerSaveToDialog.tsx` and `markerSave.ts` (extracted from
+`BoardsPage.tsx`, which keeps the Collection seeds and per-item Undo).
 `?marker={id}` focus links (select, reveal and recentre) flow through
 `useShareableImageState.ts`, `App.tsx` and `ImageViewer.tsx`.
 See [the drawer contract](markers-and-boards.md#markers-drawer-1773).
