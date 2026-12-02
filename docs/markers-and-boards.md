@@ -482,7 +482,9 @@ row with cover, name, Marker count and a checkmark when chosen (`aria-pressed`),
 ordered selected, most recently used, then by name (case-insensitive, stable ID
 ties), with **Search Boards** above more than 8 rows, and Create Board / Done in
 its footer. When the caller has no Boards yet, the picker instead reduces to a
-first-run prompt: a "You have no Boards yet." message, a centered **Create
+first-run prompt: a "You have no Boards yet." message plus a "Markers are
+organized into Boards — every Marker needs one." supporting line (first-time
+creators haven't met the Board concept), a centered **Create
 Board** action and **Cancel** — no heading, list or Done. Toggling does not reorder rows. Editing replaces Save with **Save**/**Save changes** and shows a **Saved to** list of Board rows with a
 remove × plus **Save to another Board**, which opens the same picker; with no
 Board left, a dashed **Choose a Board** row replaces both. Create Board

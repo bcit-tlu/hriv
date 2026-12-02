@@ -1720,7 +1720,8 @@ selection MouseTracker ignores their presses.
   ordered selected, then recently used (`hrivpref:marker:recentBoards:<userId>`, falling
   back to the legacy lastBoard key), then name with ID ties; Search Boards appears above
   8 rows. With no Boards yet the popover drops the heading and list for a
-  first-run prompt: "You have no Boards yet.", a centered Create Board and
+  first-run prompt: "You have no Boards yet." with a "Markers are organized into
+  Boards — every Marker needs one." supporting line, a centered Create Board and
   Cancel. Editing shows a Saved to list with remove × and Save to another Board (a dashed
   Choose a Board row when empty). The
   picker's Create Board slides a New Board
