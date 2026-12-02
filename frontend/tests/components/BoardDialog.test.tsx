@@ -169,9 +169,17 @@ describe('BoardDialog', () => {
     })
     // The bulk Move picker lazy-loads destination Boards.
     fireEvent.click(within(toolbar).getByRole('button', { name: 'Move to Board' }))
-    expect(await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })).toBeInTheDocument()
+    const picker = await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })
     await waitFor(() => expect(api.fetchBoards).toHaveBeenCalled())
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    // Destinations arrive after the picker mounts — the first eligible Board
+    // still preselects, fetches its detail, and enables Save.
+    await waitFor(() => expect(api.fetchBoard).toHaveBeenCalledWith(3))
+    const destination = await within(picker).findByRole('combobox', {
+      name: 'Destination Board',
+    })
+    expect(destination).toHaveTextContent('Next studio project')
+    expect(within(picker).getByRole('button', { name: 'Save' })).toBeEnabled()
+    fireEvent.click(within(picker).getByRole('button', { name: 'Cancel' }))
     // Delete asks before acting on the picked rows.
     fireEvent.click(within(toolbar).getByRole('button', { name: 'Delete' }))
     const confirm = await screen.findByRole('dialog', { name: 'Delete 2 Markers?' })

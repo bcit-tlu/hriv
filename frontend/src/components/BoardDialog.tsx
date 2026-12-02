@@ -693,6 +693,7 @@ export default function BoardDialog({
         <MarkerSaveToDialog
           items={bulkSave}
           boards={destBoards ?? []}
+          container={container}
           source={board}
           busy={busy}
           conflict={conflict}

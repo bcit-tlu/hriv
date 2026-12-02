@@ -29,6 +29,7 @@ export default function MarkerSaveToDialog({
   busy,
   conflict,
   onReload,
+  container,
 }: {
   items: ApiMarker[]
   boards: ApiBoardSummary[]
@@ -39,12 +40,20 @@ export default function MarkerSaveToDialog({
   busy: boolean
   conflict: boolean
   onReload: () => void
+  /** Portal host — forwarded so a Board dialog opened inside a fullscreen
+   *  viewer keeps this picker inside it too. */
+  container?: HTMLElement | null
 }) {
   const options = boards.filter(
     (board) =>
       board.permissions.can_edit && !items.every((item) => item.board_ids.includes(board.id)),
   )
-  const [targetId, setTargetId] = useState(options[0]?.id ?? 0)
+  // Destinations can arrive after mount (BoardDialog loads them on demand), so
+  // the target derives: the explicit pick wins while still eligible, else the
+  // first option — a one-shot useState initializer would stay stuck at 0.
+  const [picked, setPicked] = useState<number | null>(null)
+  const targetId =
+    picked != null && options.some((board) => board.id === picked) ? picked : (options[0]?.id ?? 0)
   const [target, setTarget] = useState<ApiBoard | null>(null)
   const [move, setMove] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -71,7 +80,13 @@ export default function MarkerSaveToDialog({
   const title =
     items.length === 1 ? `Save “${items[0].title}” to…` : `Save ${items.length} Markers to…`
   return (
-    <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth>
+    <Dialog
+      open
+      onClose={busy ? undefined : onClose}
+      maxWidth="sm"
+      fullWidth
+      container={container ?? undefined}
+    >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent
         // Capture phase: the Destination Select consumes Enter (opening its
@@ -112,7 +127,7 @@ export default function MarkerSaveToDialog({
                 label="Destination Board"
                 value={targetId}
                 onChange={(e) => {
-                  setTargetId(Number(e.target.value))
+                  setPicked(Number(e.target.value))
                 }}
                 disabled={busy}
               >
