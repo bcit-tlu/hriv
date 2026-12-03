@@ -10,8 +10,8 @@ It has no number badge, matching adjacent white-on-dark viewer controls — but 
 saved Marker now raises a 10px amber dot ringed in the surface colour (the
 AppBar bell convention) on it (and on the panel's Open toggle or
 Markers tab) instead of auto-opening the list; the dot clears once the list is
-seen. At the top of the list, a Marker labels trigger (Label/LabelOff glyph)
-opens a session-wide switch — Automatic follows each Marker's saved preference,
+seen. At the foot of the list, a "Marker labels" link opens a session-wide
+switch — Automatic follows each Marker's saved preference,
 All on / All off flip the whole image at once for presenting or quizzing; it is
 not persisted and resets with the viewer. The left-anchored panel stops above
 the toolbar and stays inside the viewer in
@@ -69,8 +69,8 @@ hidden marker > explicit choice > session mode > attention > resting override
 
 Pin/Unpin mirrors My collections: pinned panels have no close button and stay open
 across image and sequence navigation, and reopen on new viewer pages. Unpinning
-keeps the panel open. The user-scoped localStorage preference is
-`hrivpref:markers-drawer:pinned:user:<id>` (anonymous previews use `anonymous`).
+keeps the panel open. The pin lives in a per-user session map (anonymous
+previews use `anonymous`) — a reload always starts closed; nothing persists.
 Unpinned panels retract on outside presses/clicks, including the OSD canvas, without
 consuming placement clicks. Their menu portals count as inside; the stable viewer
 portal container survives menu exit transitions. Escape closes temporary panels only.

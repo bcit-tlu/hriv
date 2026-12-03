@@ -1712,8 +1712,8 @@ selection MouseTracker ignores their presses.
   of the star for every viewer — the header's trailing state cluster. Labels
   default on; a selected, focused, hovered or keyboard-focused pin names
   itself even when its own label is hidden, and a
-  session Marker labels trigger at the top of the markers list (Label/LabelOff
-  icon in the drawer header / panel Markers tab) offers an Automatic / All on /
+  session Marker labels link at the foot of the markers list (drawer and panel
+  Markers tab alike) offers an Automatic / All on /
   All off menu that flips
   the whole image for presenting or quizzing without writing preferences.
   Every label control — the card icon, the row menu, the group icons — mirrors
@@ -1790,8 +1790,9 @@ selection MouseTracker ignores their presses.
 - Drawer row hover backgrounds span the full width, including the separate
   options button; it does not nest inside the row action.
 - Pin/Unpin matches My collections (filled selected pin, no pinned close action,
-  unpin does not close). The shared state hook persists
-  `hrivpref:markers-drawer:pinned:user:<id>`; pinning survives image/sequence
+  unpin does not close). The shared state hook keeps pinned per user for the
+  session (an in-memory map — nothing reaches localStorage, so a reload always
+  starts closed); pinning survives image/sequence
   navigation and new viewer pages. Unpinned drawers close on outside presses/clicks,
   including OSD, without consuming placement. Menu portal content is inside;
   its stable container prevents leftover modal backdrops. Pinned drawers ignore

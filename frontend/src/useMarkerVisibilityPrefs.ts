@@ -5,9 +5,10 @@ export type VisibilityKind = 'markerVisible' | 'labelVisible'
 export type MarkerLabelMode = 'auto' | 'all' | 'none'
 type Visibility = Record<VisibilityKind, boolean>
 /** A per-Marker override row. `labelUserSet` distinguishes an intentional
- *  label choice (card icon, drawer menu, batch toggles) from the automatic
- *  label-hidden stamp a new Marker saves with — only an explicit choice
- *  suppresses the attention state that names a focused/hovered pin. */
+ *  label choice (card icon, drawer menu, batch toggles) from automatic
+ *  writes — only an explicit choice pins a label on or off. Automation rows
+ *  (the retired save-stamp) carry no flag and fall back to the group default;
+ *  the attention state can still name a focused/hovered pin either way. */
 type Override = Partial<Visibility> & {
   id: number
   source: MarkerSource | null
@@ -147,7 +148,12 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
     )
     return {
       markerVisible: override?.markerVisible ?? group.markerVisible,
-      labelVisible: override?.labelVisible ?? group.labelVisible,
+      // Only an intentional choice counts for labels — automation rows such
+      // as the retired save-stamp revert to the group default (#2046).
+      labelVisible:
+        override?.labelUserSet === true && override.labelVisible !== undefined
+          ? override.labelVisible
+          : group.labelVisible,
       labelUserSet: override?.labelVisible !== undefined && override.labelUserSet === true,
     }
   }

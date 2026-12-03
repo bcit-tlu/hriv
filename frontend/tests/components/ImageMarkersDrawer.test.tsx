@@ -156,14 +156,12 @@ describe('ImageMarkersDrawer', () => {
       expect(close).toHaveFocus()
     },
   )
-  it('flips the session label mode from a menu at the top of the drawer', async () => {
+  it('flips the session label mode from a link at the foot of the drawer', async () => {
     const onLabelModeChange = vi.fn()
     render(<Example onLabelModeChange={onLabelModeChange} />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
     const drawer = await screen.findByRole('complementary', { name: 'Markers' })
-    fireEvent.click(
-      await within(drawer).findByRole('button', { name: 'Marker labels (automatic)' }),
-    )
+    fireEvent.click(await within(drawer).findByRole('button', { name: 'Marker labels: automatic' }))
     // The menu portals inside the drawer so it never counts as an outside press.
     fireEvent.click(await screen.findByRole('menuitem', { name: 'All on' }))
     expect(onLabelModeChange).toHaveBeenCalledWith('all')

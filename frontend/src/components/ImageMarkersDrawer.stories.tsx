@@ -9,6 +9,8 @@ import SequenceCollectionViewer from './SequenceCollectionViewer'
 import SynchronizedCollectionViewer from './SynchronizedCollectionViewer'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from './markerFixtures'
 import { BOARDS_FIXTURES } from './boardsFixtures'
+import { resetViewerPanelPrefsForTests } from '../useViewerPanelState'
+import { resetPinnedDrawerStateForTests } from '../usePinnedDrawerState'
 
 const classmateBoard: ApiBoard = {
   ...BOARDS_FIXTURES[2],
@@ -155,11 +157,9 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   beforeEach: ({ args }) => {
     localStorage.removeItem('hriv.markerVisibility.9')
-    localStorage.setItem(
-      'hrivpref:viewer-panel:user:9',
-      JSON.stringify({ open: false, tab: 'markers' }),
-    )
-    localStorage.removeItem('hrivpref:markers-drawer:pinned:user:9')
+    resetViewerPanelPrefsForTests()
+    resetPinnedDrawerStateForTests()
+    localStorage.removeItem('hrivpref:viewer-panel:user:9')
     const original = globalThis.fetch
     globalThis.fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url

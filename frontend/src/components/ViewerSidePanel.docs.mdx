@@ -15,8 +15,9 @@ the navigator, toolbar, floating cards and Sequence arrows remain in the image a
 At xs it overlays the full frame. Outside presses and Escape never close the panel;
 Escape still belongs to placement, editing and menus.
 
-Open state and selected content persist under `hrivpref:viewer-panel:user:<id>`.
-New users start closed on Markers. Anonymous previews and storage failures use memory.
+The selected tab persists under `hrivpref:viewer-panel:user:<id>` while `open`
+is session-only — remounts keep it for the session, a reload starts closed.
+New users start on Markers. Anonymous previews and storage failures use memory.
 The list reuses the existing grouped visibility and row menus with a stable menu
 portal container; the Details fields and Viewer controls reuse the legacy drawer's
 content. Flag-off viewers and Synchronized panes retain their previous UI.

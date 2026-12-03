@@ -9,6 +9,7 @@ import {
   Button,
   Collapse,
   IconButton,
+  Link,
   List,
   ListItem,
   ListItemButton,
@@ -114,10 +115,11 @@ const markerLabelModeTitle: Record<MarkerLabelMode, string> = {
   none: 'all off',
 }
 
-/** Session-wide label override at the top of the markers list — Automatic
-    keeps each Marker's saved preference, All on / All off flip the whole image
-    at once for presenting or quizzing (#2046). Not persisted: it resets with
-    the viewer, unlike the row and info-card per-Marker toggles. */
+/** Session-wide label override — a quiet text link at the foot of the
+    markers list opening the Automatic / All on / All off menu, which flips
+    the whole image at once for presenting or quizzing (#2046). Not persisted:
+    it resets with the viewer, unlike the row and info-card per-Marker
+    toggles. */
 export function MarkerLabelsTrigger({
   mode,
   onModeChange,
@@ -137,24 +139,19 @@ export function MarkerLabelsTrigger({
   const modeTitle = markerLabelModeTitle[mode]
   return (
     <>
-      <Tooltip
-        title={`Marker labels: ${modeTitle}`}
-        slotProps={{
-          popper: tooltipContainer ? { container: tooltipContainer } : { disablePortal: true },
-        }}
+      <Link
+        component="button"
+        type="button"
+        variant="caption"
+        underline="hover"
+        color="text.secondary"
+        aria-haspopup="menu"
+        aria-expanded={anchor != null || undefined}
+        disabled={disabled}
+        onClick={(event) => setAnchor(event.currentTarget)}
       >
-        <span>
-          <IconButton
-            aria-label={`Marker labels (${modeTitle})`}
-            aria-haspopup="menu"
-            aria-expanded={anchor != null || undefined}
-            disabled={disabled}
-            onClick={(event) => setAnchor(event.currentTarget)}
-          >
-            {mode === 'none' ? <LabelOff /> : <Label />}
-          </IconButton>
-        </span>
-      </Tooltip>
+        Marker labels: {modeTitle}
+      </Link>
       <Menu
         open={anchor != null}
         anchorEl={anchor}
@@ -187,8 +184,8 @@ export interface ImageMarkersListProps {
    *  menus render this so an icon never disagrees with the canvas (#2046).
    *  Falls back to the saved preference in non-viewer embeds. */
   labelShown?: (item: ApiMarker) => boolean
-  /** Session label mode + setter — renders the Marker labels menu at the top
-   *  of the list when both are provided (#2046). */
+  /** Session label mode + setter — renders the Marker labels link and menu at
+   *  the foot of the list when both are provided (#2046). */
   labelMode?: MarkerLabelMode
   onLabelModeChange?: (mode: MarkerLabelMode) => void
   selectedId?: number | null
@@ -566,13 +563,6 @@ export default function ImageMarkersDrawer({
           }}
         >
           <Box sx={{ display: 'flex' }}>
-            {labelMode != null && onLabelModeChange && (
-              <MarkerLabelsTrigger
-                mode={labelMode}
-                onModeChange={onLabelModeChange}
-                tooltipContainer={() => drawerRef.current}
-              />
-            )}
             <IconButton
               aria-label={pinned ? 'Unpin Markers' : 'Pin Markers'}
               aria-pressed={pinned}
@@ -587,25 +577,6 @@ export default function ImageMarkersDrawer({
               </IconButton>
             )}
           </Box>
-        </Box>
-      )}
-      {embedded && labelMode != null && onLabelModeChange && (
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'flex-end',
-            px: 1.5,
-            py: 0.25,
-            borderBottom: 1,
-            borderColor: 'divider',
-          }}
-        >
-          <MarkerLabelsTrigger
-            mode={labelMode}
-            onModeChange={onLabelModeChange}
-            tooltipContainer={() => drawerRef.current}
-          />
         </Box>
       )}
       <Box sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }} tabIndex={0}>
@@ -670,6 +641,23 @@ export default function ImageMarkersDrawer({
         )}
         {otherGroup && renderGroup(otherGroup)}
       </Box>
+      {labelMode != null && onLabelModeChange && (
+        <Box
+          sx={{
+            px: 1.5,
+            py: 0.5,
+            borderTop: 1,
+            borderColor: 'divider',
+            textAlign: 'right',
+          }}
+        >
+          <MarkerLabelsTrigger
+            mode={labelMode}
+            onModeChange={onLabelModeChange}
+            tooltipContainer={() => drawerRef.current}
+          />
+        </Box>
+      )}
       <Menu
         action={menuActions}
         slotProps={{

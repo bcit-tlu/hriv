@@ -444,6 +444,7 @@ vi.mock('../../src/components/MarkerFormDialog', async (importOriginal) => ({
 import type { ApiImage } from '../../src/api'
 import { resetTileTokenRenewalCacheForTests } from '../../src/tileTokenRenewal'
 import { resetViewerPanelPrefsForTests } from '../../src/useViewerPanelState'
+import { resetPinnedDrawerStateForTests } from '../../src/usePinnedDrawerState'
 import { resetMarkerVisibilityPrefsForTests } from '../../src/useMarkerVisibilityPrefs'
 
 const viewer = () => osdState.viewers[osdState.viewers.length - 1]
@@ -512,6 +513,7 @@ beforeEach(() => {
   canvasOverlayMockState.cancelKeepsEditing = false
   resetTileTokenRenewalCacheForTests()
   resetViewerPanelPrefsForTests()
+  resetPinnedDrawerStateForTests()
   resetMarkerVisibilityPrefsForTests()
   setFullscreenElement(null)
   vi.useRealTimers()
@@ -1059,9 +1061,9 @@ describe('Marker viewer tool', () => {
       expect(
         await within(viewer().container).findByRole('button', { name: 'Markers (0)' }),
       ).toHaveAttribute('aria-expanded', String(pinned))
-      expect(localStorage.getItem('hrivpref:markers-drawer:pinned:user:9')).toBe(
-        pinned ? 'true' : null,
-      )
+      // Pinned is session-only — it survives the remount but never reaches
+      // localStorage.
+      expect(localStorage.getItem('hrivpref:markers-drawer:pinned:user:9')).toBeNull()
     },
   )
   it('closes the unpinned drawer on a canvas press without suppressing quick-click placement', async () => {
@@ -1248,10 +1250,10 @@ describe('Marker viewer tool', () => {
         </AuthContext.Provider>,
       )
       const canvas = within(viewer().container)
-      // The switch sits at the top of the markers list — the legacy drawer
-      // portals into the detached viewer container while the panel list mounts
-      // in the document. Any outside click dismisses an unpinned drawer, so it
-      // is re-opened before each switch; the panel persists on its own.
+      // The switch is a link at the foot of the markers list — the legacy
+      // drawer portals into the detached viewer container while the panel list
+      // mounts in the document. Any outside click dismisses an unpinned drawer,
+      // so it is re-opened before each switch; the panel persists on its own.
       const surface = viewerPanel ? screen : within(viewer().container)
       const labelSpan = () => viewer().container.querySelector('[data-marker-id="7"] span')
       const openSurface = async () => {
@@ -1259,7 +1261,7 @@ describe('Marker viewer tool', () => {
         fireEvent.click(await canvas.findByRole('button', { name: 'Markers (1)' }))
       }
       const pickMode = async (name: string) => {
-        fireEvent.click(await surface.findByRole('button', { name: /^Marker labels \(/ }))
+        fireEvent.click(await surface.findByRole('button', { name: /^Marker labels:/ }))
         fireEvent.click(await surface.findByRole('menuitem', { name }))
       }
       const markerRow = () =>

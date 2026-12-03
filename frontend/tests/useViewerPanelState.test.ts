@@ -11,14 +11,15 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-it('defaults closed on Markers and restores both preferences after remounting', () => {
+it('defaults closed on Markers; open is session-only while the tab persists', () => {
   const first = renderHook(() => useViewerPanelState(userId))
   expect(first.result.current).toMatchObject({ open: false, tab: 'markers' })
   act(() => {
     first.result.current.setOpen(true)
     first.result.current.setTab('details')
   })
-  expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ open: true, tab: 'details' })
+  // Only the tab reaches localStorage — open rides the session map.
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ tab: 'details' })
   first.unmount()
   expect(renderHook(() => useViewerPanelState(userId)).result.current).toMatchObject({
     open: true,
@@ -27,20 +28,22 @@ it('defaults closed on Markers and restores both preferences after remounting', 
 })
 
 it('isolates users without writing the previous users preference to the new key', () => {
-  localStorage.setItem(key, JSON.stringify({ open: true, tab: 'details' }))
+  localStorage.setItem(key, JSON.stringify({ tab: 'details' }))
   const { result, rerender } = renderHook(({ user }) => useViewerPanelState(user), {
     initialProps: { user: userId },
   })
+  act(() => result.current.setOpen(true))
   rerender({ user: userId + 1000 })
   expect(result.current).toMatchObject({ open: false, tab: 'markers' })
-  expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ open: true, tab: 'details' })
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ tab: 'details' })
   rerender({ user: userId })
   expect(result.current).toMatchObject({ open: true, tab: 'details' })
 })
-it('restores the Shared View tab', () => {
+it('restores the Shared View tab but never a stored open flag', () => {
+  // A pre-change payload may still carry open — it is ignored on load.
   localStorage.setItem(key, JSON.stringify({ open: true, tab: 'share' }))
   expect(renderHook(() => useViewerPanelState(userId)).result.current).toMatchObject({
-    open: true,
+    open: false,
     tab: 'share',
   })
 })

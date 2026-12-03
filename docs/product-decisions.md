@@ -206,7 +206,7 @@ specified in detail.
   labelled after dismissal, following its group default (#2046). Any selected,
   focused, hovered or
   keyboard-focused pin names itself the same way — attention, not preference,
-  drives that layer — and a session-only Marker labels trigger at the top of
+  drives that layer — and a session-only "Marker labels" link at the foot of
   the markers list (Automatic / All on / All off) flips the whole image for
   guided tours or quizzes without writing prefs. Every label control —
   info-card icon, drawer row menu, group icons — renders the _live_ state so
@@ -214,7 +214,9 @@ specified in detail.
   toggle (`labelUserSet`) beats every automatic layer. Precedence: hidden
   Marker > intentional per-Marker choice > session mode > attention
   (selected/focused/hovered/keyboard-focused) > resting per-Marker override >
-  group default; a group-default reset returns rows to automatic. Pressing a
+  group default; a group-default reset returns rows to automatic, and a
+  resting `labelVisible` override counts only when it was an intentional
+  choice — automation rows fall back to the group default. Pressing a
   drawer/panel row opens the Marker's information card, not just focus. The
   viewer never auto-opens the markers surface on save or on marker presses:
   an amber MUI dot badge — 10px with a surface ring, matching the AppBar bell

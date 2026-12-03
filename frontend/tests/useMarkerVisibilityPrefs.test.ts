@@ -36,13 +36,13 @@ describe('useMarkerVisibilityPrefs', () => {
     const first = renderHook(() => useMarkerVisibilityPrefs(9))
     act(() => first.result.current.setGroup('mine', 'markerVisible', false))
     act(() => first.result.current.setItem(item, 'markerVisible', true))
-    act(() => first.result.current.setItem(item, 'labelVisible', false))
+    act(() => first.result.current.setItem(item, 'labelVisible', false, { user: true }))
     first.unmount()
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
     expect(result.current.visibilityFor(item)).toEqual({
       markerVisible: true,
       labelVisible: false,
-      labelUserSet: false,
+      labelUserSet: true,
     })
     expect(result.current.visibilityFor({ id: 8, source: 'mine' })).toEqual({
       markerVisible: false,
@@ -53,7 +53,7 @@ describe('useMarkerVisibilityPrefs', () => {
     expect(result.current.visibilityFor(item)).toEqual({
       markerVisible: false,
       labelVisible: false,
-      labelUserSet: false,
+      labelUserSet: true,
     })
     act(() => result.current.setGroup('mine', 'labelVisible', true))
     expect(result.current.visibilityFor(item)).toEqual({
@@ -66,12 +66,12 @@ describe('useMarkerVisibilityPrefs', () => {
     const other = { id: 8, source: 'instructor' as const }
     const sourceless = { id: 9, source: null }
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
-    act(() => result.current.setItem(item, 'labelVisible', false))
+    act(() => result.current.setItem(item, 'labelVisible', false, { user: true }))
     act(() => result.current.setItems([item, other, sourceless], 'markerVisible', false))
     expect(result.current.visibilityFor(item)).toEqual({
       markerVisible: false,
       labelVisible: false,
-      labelUserSet: false,
+      labelUserSet: true,
     })
     expect(result.current.visibilityFor(other)).toEqual({
       markerVisible: false,
@@ -88,11 +88,11 @@ describe('useMarkerVisibilityPrefs', () => {
   it('stores and reloads per-Marker overrides for sourceless (Hidden-Board) markers', () => {
     const sourceless = { id: 9, source: null }
     const first = renderHook(() => useMarkerVisibilityPrefs(9))
-    act(() => first.result.current.setItem(sourceless, 'labelVisible', false))
+    act(() => first.result.current.setItem(sourceless, 'labelVisible', false, { user: true }))
     expect(first.result.current.visibilityFor(sourceless)).toEqual({
       markerVisible: true,
       labelVisible: false,
-      labelUserSet: false,
+      labelUserSet: true,
     })
     first.unmount()
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
@@ -195,6 +195,34 @@ describe('useMarkerVisibilityPrefs', () => {
       labelVisible: true,
       labelUserSet: false,
     })
+  })
+  it('rests labels on for automation rows; only intentional choices pin the state', () => {
+    // The retired save-stamp persisted labelVisible:false without the user
+    // flag — it must not hold labels off after the default-on revert.
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({
+        groups: { mine: { markerVisible: true, labelVisible: true } },
+        items: [
+          { id: 7, source: 'mine', labelVisible: false },
+          { id: 8, source: 'mine', labelVisible: false, labelUserSet: true },
+        ],
+      }),
+    )
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
+    expect(result.current.visibilityFor(item)).toEqual({
+      markerVisible: true,
+      labelVisible: true,
+      labelUserSet: false,
+    })
+    expect(result.current.visibilityFor({ id: 8, source: 'mine' })).toEqual({
+      markerVisible: true,
+      labelVisible: false,
+      labelUserSet: true,
+    })
+    // A non-user label write releases the pin to the group default too.
+    act(() => result.current.setItem(item, 'labelVisible', false))
+    expect(result.current.visibilityFor(item).labelVisible).toBe(true)
   })
   it('markerLabelShown orders marker gate, intent, session mode, attention, preference', () => {
     const auto = { markerVisible: true, labelVisible: false, labelUserSet: false }

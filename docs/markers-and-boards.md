@@ -437,13 +437,16 @@ never outlives marker visibility, though an on-marker label may still be
 toggled off independently. The drawer's shared visibility preferences supply
 each row's saved state; above it, a selected, focused, hovered or
 keyboard-focused pin always names itself, and a session `labelMode`
-(Automatic / All on / All off) from the markers-list Marker labels trigger
-overrides the whole layer for presenting or quizzing without writing
-preferences. Every label control renders this _live_ state — including
+(Automatic / All on / All off) from the Marker labels link at the foot of the
+markers list overrides the whole layer for presenting or quizzing without
+writing preferences. Every label control renders this _live_ state — including
 attention — so an icon never disagrees with the canvas, and an intentional
 per-Marker toggle (`labelUserSet` on the override row) beats every automatic
 layer: hidden marker > explicit choice > session mode > attention > resting
-override > group default. Clicking a marker smoothly restores its
+override > group default. A `labelVisible` override only counts as resting
+state when it was an intentional choice — automation rows like the retired
+save-stamp fall back to the group default rather than holding labels off.
+Clicking a marker smoothly restores its
 saved pan/zoom/rotation, highlights it and opens a non-modal information card;
 pressing a drawer/panel row does the same.
 The card shows title, optional description, visible Board names and favourite
@@ -535,7 +538,7 @@ the marker stories exercise the real viewer with fixture API responses.
 The feature-gated Room trigger lives in an OSD **TOP_LEFT** control,
 participates in auto-fade, and keeps keyboard-focused controls visible. Its white
 glyph and dark translucent background match adjacent OSD controls, without a badge.
-At the top of the list a Marker labels trigger (Label/LabelOff glyph) opens a
+At the foot of the list a "Marker labels" link opens a
 session `labelMode` menu — Automatic follows each Marker's saved preference,
 while All on / All off flip every label at once for guided tours or quizzes;
 the choice resets with the viewer and is present in both the drawer and panel
@@ -612,9 +615,10 @@ options control, without nesting interactive elements.
 The Pin/Unpin control mirrors `MyCollectionsDrawer.tsx`: a selected filled pin,
 no close button while pinned, and unpinning leaves the panel open. Both drawers
 use `usePinnedDrawerState` (via `useMyCollectionsDrawerState` for collections).
-Markers persist `hrivpref:markers-drawer:pinned:user:<id>`, matching collections'
-`hrivpref:my-collections-drawer:pinned:user:<id>` pattern; anonymous previews use
-`anonymous`. Pinned drawers stay open across image/sequence navigation and new
+Markers keep the pin in a per-user session map (`markers-drawer` scope,
+matching collections' `my-collections-drawer`); anonymous previews use
+`anonymous`. A reload always starts closed — nothing reaches localStorage.
+Pinned drawers stay open across image/sequence navigation and new
 viewer pages. Unpinned drawers close immediately on any outside press/click,
 including OSD canvas presses, without consuming the event: placement still works.
 Menu content is inside for click-away purposes; its viewer portal container stays
@@ -956,8 +960,9 @@ There is no pin or click-away in this panel. At sm and above it reserves 256px b
 resizing OSD's actual container, so the minimap, toolbar and sequence arrows stay
 inside the image area. At xs it overlays the entire frame and closes via its toggle.
 
-Open state and selected tab persist at `hrivpref:viewer-panel:user:<id>`; new users
-start closed on Markers. Anonymous viewers and unavailable storage use memory.
+The selected tab persists at `hrivpref:viewer-panel:user:<id>` while `open` is
+session-only — remounts within the session keep it, but a reload always starts
+closed. Anonymous viewers and unavailable storage use memory.
 Placement and information cards stay over the image, offset from the closed toggle.
 Starting placement with Details open selects Markers; Escape still cancels drafts,
 disarms placement and dismisses menus, but does not close this permanent panel.

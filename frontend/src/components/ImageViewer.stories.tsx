@@ -6,6 +6,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { MARKER_FIXTURE, BOARD_FIXTURE } from './markerFixtures'
 import { BOARD_AUTH } from './boardsFixtures'
 import { AuthContext } from '../authContextValue'
+import { resetViewerPanelPrefsForTests } from '../useViewerPanelState'
 import ImageDetailsDrawer, { ImageDetailsTrigger, ImageDetailsContent } from './ImageDetailsDrawer'
 
 const IMAGE = {
@@ -59,10 +60,8 @@ const meta = {
   component: ImageViewerExample,
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
-    localStorage.setItem(
-      'hrivpref:viewer-panel:user:9',
-      JSON.stringify({ open: false, tab: 'markers' }),
-    )
+    resetViewerPanelPrefsForTests()
+    localStorage.removeItem('hrivpref:viewer-panel:user:9')
     localStorage.removeItem('hriv.markerVisibility.9')
     const original = globalThis.fetch
     globalThis.fetch = async (input, init) => {

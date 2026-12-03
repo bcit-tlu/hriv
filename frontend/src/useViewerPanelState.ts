@@ -6,21 +6,29 @@ interface Preference {
   tab: ViewerPanelTab
 }
 const defaults: Preference = { open: false, tab: 'markers' }
+// Session-only `open`: the in-memory map carries it across viewer remounts
+// for the session's duration, but a page reload always starts closed (#2046).
+// Only the last-used tab persists to localStorage.
 const preferences = new Map<string, Preference>()
+
+function loadTab(key: string): ViewerPanelTab {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
+    return record(value) && (value.tab === 'details' || value.tab === 'share')
+      ? value.tab
+      : 'markers'
+  } catch {
+    return 'markers'
+  }
+}
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
 
 function load(key: string | null): Preference {
   if (!key) return defaults
-  try {
-    const stored = localStorage.getItem(key)
-    if (stored == null) return preferences.get(key) ?? defaults
-    const value = JSON.parse(stored)
-    return {
-      open: value?.open === true,
-      tab: value?.tab === 'details' || value?.tab === 'share' ? value.tab : 'markers',
-    }
-  } catch {
-    return preferences.get(key) ?? defaults
-  }
+  const session = preferences.get(key)
+  return { open: session?.open ?? false, tab: session?.tab ?? loadTab(key) }
 }
 
 export function resetViewerPanelPrefsForTests() {
@@ -35,7 +43,7 @@ export function useViewerPanelState(userId: number | undefined, enableStorageSyn
     if (!key || key !== state.key) return
     preferences.set(key, { open: state.open, tab: state.tab })
     try {
-      localStorage.setItem(key, JSON.stringify({ open: state.open, tab: state.tab }))
+      localStorage.setItem(key, JSON.stringify({ tab: state.tab }))
     } catch {
       /* Keep the in-memory preference. */
     }
