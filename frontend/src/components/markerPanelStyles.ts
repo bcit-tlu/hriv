@@ -8,3 +8,16 @@ export const markerPanelSx = {
   overflowY: 'auto',
   zIndex: 31,
 } as const
+
+/** The amber "new Marker" dot — larger than MUI's 8px default so it reads on
+ *  the viewer's canvas controls, with a surface-coloured ring (the
+ *  AnnouncementsBell convention) so it pops on the dark triggers and the
+ *  light panel tab alike (#2046). */
+export const markerBadgeDotSx = {
+  '& .MuiBadge-dot': {
+    width: 10,
+    height: 10,
+    boxShadow: (theme: { palette: { background: { paper: string } } }) =>
+      `0 0 0 2px ${theme.palette.background.paper}`,
+  },
+} as const

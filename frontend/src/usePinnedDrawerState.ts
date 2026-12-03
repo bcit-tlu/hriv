@@ -7,12 +7,17 @@ interface DrawerState {
   open: boolean
 }
 
+// Session-only: the pinned flag rides an in-memory map keyed per user scope,
+// so it survives remounts for the session's duration but a page reload always
+// starts closed and unpinned (#2046). No localStorage.
+const sessionPinned = new Map<string, boolean>()
+
 function loadPinned(userScope: string): boolean {
-  try {
-    return localStorage.getItem(userScope) === 'true'
-  } catch {
-    return false
-  }
+  return sessionPinned.get(userScope) === true
+}
+
+export function resetPinnedDrawerStateForTests() {
+  sessionPinned.clear()
 }
 
 export function usePinnedDrawerState(user: string, drawer: string, enableStorageSync = true) {
@@ -41,12 +46,7 @@ export function usePinnedDrawerState(user: string, drawer: string, enableStorage
         pinned: nextPinned,
         open: current.open,
       }))
-      if (!enableStorageSync) return
-      try {
-        localStorage.setItem(userScope, String(nextPinned))
-      } catch {
-        // Ignore localStorage write failures and keep the in-memory preference.
-      }
+      if (enableStorageSync) sessionPinned.set(userScope, nextPinned)
     },
     [userScope, enableStorageSync],
   )

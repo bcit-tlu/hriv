@@ -7,9 +7,11 @@ import * as DrawerStories from './ImageMarkersDrawer.stories'
 
 The Room trigger is an auto-fading TOP_LEFT OpenSeadragon control.
 It has no number badge, matching adjacent white-on-dark viewer controls — but a
-saved Marker now raises an amber dot on it (and on the panel's Open toggle or
+saved Marker now raises a 10px amber dot ringed in the surface colour (the
+AppBar bell convention) on it (and on the panel's Open toggle or
 Markers tab) instead of auto-opening the list; the dot clears once the list is
-seen. The left-anchored panel stops above the toolbar and stays inside the viewer in
+seen. The left-anchored panel stops above
+the toolbar and stays inside the viewer in
 full-page mode and shares its existing image-data request with the markers.
 
 The redundant Markers (total) heading is removed in both the legacy drawer and
@@ -31,34 +33,41 @@ Each row's ⋮ menu starts
 with Show/Hide marker, then Show/Hide label and permitted Edit/Delete.
 Hide/Show label(s) use LabelOff/Label icons. Group headings carry inline eye and
 label icon buttons instead of a ⋮ menu, and the information card repeats the
-per-Marker toggle immediately left of its star so labels stay discoverable after
-the hidden-by-default start. A newly saved Marker writes its own label-off
-override — other Markers and group defaults keep their existing state, so a
-group "toggle all" remains the only bulk change. A hidden marker always hides its label —
-the row and group label controls disable while markers are hidden — while a shown
-marker's label toggles independently. Group actions write the choice as a row
-override on every member of that group in one batched update, leaving other
-Boards and other images untouched; a later row action overrides the group.
-Mixed groups show
-accessible “Mixed” states (aria-pressed); clicking a mixed group shows all.
-A row navigates without opening an editor; selecting a canvas-hidden row
-leaves it hidden — the click preserves the viewer's visibility choices.
-Edit/delete intents and the `?marker=` navigation used by Boards & Markers
-and search still reveal their target. The explicit owner edit
-action selects/focuses and pans to the Marker and opens its top-right in-place
-editor, not a central dialog. Delete opens the shared confirmation dialog alone,
-without the information card. Outside
-presses preserve an open editor until Save/Cancel or explicit Escape. The
-information card has no close X. Rows have titles only; drafts appear in a
-leading Unsaved group. Escape restores focus to the trigger when no draft needs cancelling.
-Hover backgrounds span the full row, including the separate options button.
-Hidden-marker titles use text.disabled (contrast-safe text.secondary in light mode)
-and an accessible “marker hidden” suffix; the row stays navigable.
+per-Marker toggle immediately left of its star. Labels default on, so a newly
+saved Marker carries no override — it lands focused with its information card
+open and stays labelled after dismissal like any other Marker (a group "toggle
+all" still hides it with its peers). Any selected, focused, hovered or keyboard-focused pin
+names itself the same way regardless of its saved preference. Every label
+control — the card icon, the row menu and the group icons — mirrors the live
+canvas state, so an icon never disagrees with what is on the image; and an
+intentional per-Marker toggle (`labelUserSet`) beats every automatic layer:
+hidden marker > explicit choice > attention > resting override
+
+> group default (a group-default reset returns rows to automatic). A hidden marker always hides its label —
+> the row and group label controls disable while markers are hidden — while a shown
+> marker's label toggles independently. Group actions write the choice as a row
+> override on every member of that group in one batched update, leaving other
+> Boards and other images untouched; a later row action overrides the group.
+> Mixed groups show
+> accessible “Mixed” states (aria-pressed); clicking a mixed group shows all.
+> A row navigates, focuses the pin and opens its information card; selecting a canvas-hidden row
+> leaves it hidden — the click preserves the viewer's visibility choices.
+> Edit/delete intents and the `?marker=` navigation used by Boards & Markers
+> and search still reveal their target. The explicit owner edit
+> action selects/focuses and pans to the Marker and opens its top-right in-place
+> editor, not a central dialog. Delete opens the shared confirmation dialog alone,
+> without the information card. Outside
+> presses preserve an open editor until Save/Cancel or explicit Escape. The
+> information card has no close X. Rows have titles only; drafts appear in a
+> leading Unsaved group. Escape restores focus to the trigger when no draft needs cancelling.
+> Hover backgrounds span the full row, including the separate options button.
+> Hidden-marker titles use text.disabled (contrast-safe text.secondary in light mode)
+> and an accessible “marker hidden” suffix; the row stays navigable.
 
 Pin/Unpin mirrors My collections: pinned panels have no close button and stay open
 across image and sequence navigation, and reopen on new viewer pages. Unpinning
-keeps the panel open. The user-scoped localStorage preference is
-`hrivpref:markers-drawer:pinned:user:<id>` (anonymous previews use `anonymous`).
+keeps the panel open. The pin lives in a per-user session map (anonymous
+previews use `anonymous`) — a reload always starts closed; nothing persists.
 Unpinned panels retract on outside presses/clicks, including the OSD canvas, without
 consuming placement clicks. Their menu portals count as inside; the stable viewer
 portal container survives menu exit transitions. Escape closes temporary panels only.

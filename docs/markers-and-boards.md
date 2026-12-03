@@ -434,9 +434,19 @@ rotate and flip. Each marker accepts `markerVisible` and
 `labelVisible` props, both true by default. A hidden marker always hides its
 label: labels render only while `markerVisible` is on, so label visibility
 never outlives marker visibility, though an on-marker label may still be
-toggled off independently. The drawer's shared visibility preferences drive the
-viewer layer directly, without separate viewer-level overrides. Clicking a marker smoothly restores its
-saved pan/zoom/rotation, highlights it and opens a non-modal information card.
+toggled off independently. The drawer's shared visibility preferences supply
+each row's saved state; above it, a selected, focused, hovered or
+keyboard-focused pin always names itself. Every label control renders this
+_live_ state — including
+attention — so an icon never disagrees with the canvas, and an intentional
+per-Marker toggle (`labelUserSet` on the override row) beats every automatic
+layer: hidden marker > explicit choice > attention > resting
+override > group default. A `labelVisible` override only counts as resting
+state when it was an intentional choice — automation rows like the retired
+save-stamp fall back to the group default rather than holding labels off.
+Clicking a marker smoothly restores its
+saved pan/zoom/rotation, highlights it and opens a non-modal information card;
+pressing a drawer/panel row does the same.
 The card shows title, optional description, visible Board names and favourite
 state, with the Marker icon left of the title and pencil immediately to its right.
 A per-Marker label Show/Hide toggle (Label/LabelOff, `aria-pressed`) rides
@@ -482,7 +492,9 @@ row with cover, name, Marker count and a checkmark when chosen (`aria-pressed`),
 ordered selected, most recently used, then by name (case-insensitive, stable ID
 ties), with **Search Boards** above more than 8 rows, and Create Board / Done in
 its footer. When the caller has no Boards yet, the picker instead reduces to a
-first-run prompt: a "You have no Boards yet." message, a centered **Create
+first-run prompt: a "You have no Boards yet." message plus a "Markers are
+organized into Boards." supporting line (first-time
+creators haven't met the Board concept), a centered **Create
 Board** action and **Cancel** — no heading, list or Done. Toggling does not reorder rows. Editing replaces Save with **Save**/**Save changes** and shows a **Saved to** list of Board rows with a
 remove × plus **Save to another Board**, which opens the same picker; with no
 Board left, a dashed **Choose a Board** row replaces both. Create Board
@@ -523,8 +535,8 @@ the marker stories exercise the real viewer with fixture API responses.
 
 The feature-gated Room trigger lives in an OSD **TOP_LEFT** control,
 participates in auto-fade, and keeps keyboard-focused controls visible. Its white
-glyph and dark translucent background match adjacent OSD controls, without a badge. The
-left-anchored panel and its dialogs are portaled into the viewer, including in
+glyph and dark translucent background match adjacent OSD controls, without a badge.
+The left-anchored panel and its dialogs are portaled into the viewer, including in
 OSD full-page mode. It reuses `useImageMarkers`; opening the drawer does not
 issue another image request.
 
@@ -570,10 +582,11 @@ other images' rows untouched. A subsequent row action overrides it per Marker.
 Mixed states remain
 accessible; toggling a mixed group shows all. Label visibility follows marker
 visibility in the rendered layer — a hidden marker hides its label — while a
-shown marker's label toggles independently. Saving a new Marker stamps its own
-`labelVisible: false` row override: it enters the viewport as a pin only, while
-other Markers and the group defaults keep their existing label state (the group
-"toggle all" batch action can still reveal it). Draft-placement labels still
+shown marker's label toggles independently. Labels default on: a newly saved
+Marker carries no override — it lands selected, focused and with its
+information card open, and stays labelled after dismissal, following its
+group default like any other Marker (the group "toggle all" batch action can
+still hide it). Draft-placement labels still
 follow the typed title live. Shared preferences are the
 viewer's single source
 of visibility state, so drawer controls always reflect the rendered markers and
@@ -595,9 +608,10 @@ options control, without nesting interactive elements.
 The Pin/Unpin control mirrors `MyCollectionsDrawer.tsx`: a selected filled pin,
 no close button while pinned, and unpinning leaves the panel open. Both drawers
 use `usePinnedDrawerState` (via `useMyCollectionsDrawerState` for collections).
-Markers persist `hrivpref:markers-drawer:pinned:user:<id>`, matching collections'
-`hrivpref:my-collections-drawer:pinned:user:<id>` pattern; anonymous previews use
-`anonymous`. Pinned drawers stay open across image/sequence navigation and new
+Markers keep the pin in a per-user session map (`markers-drawer` scope,
+matching collections' `my-collections-drawer`); anonymous previews use
+`anonymous`. A reload always starts closed — nothing reaches localStorage.
+Pinned drawers stay open across image/sequence navigation and new
 viewer pages. Unpinned drawers close immediately on any outside press/click,
 including OSD canvas presses, without consuming the event: placement still works.
 Menu content is inside for click-away purposes; its viewer portal container stays
@@ -608,9 +622,8 @@ Preferences use `hriv.markerVisibility.<userId>`. Parsing validates the shape
 and defaults corrupt values safely; at most 500 recently changed row overrides
 are retained. A source change invalidates an old source-specific row override.
 `source: null` Markers (omitted from the drawer but still pinned on the
-canvas) keep working per-Marker overrides — the info card's label toggle, the
-saved-marker `labelVisible: false` stamp, and select-intent `markerVisible`
-writes — persisted under a null source.
+canvas) keep working per-Marker overrides — the info card's label toggle and
+select-intent `markerVisible` writes — persisted under a null source.
 Mounted synchronized panes share changes immediately, and browser tabs observe
 storage events. Storage failures fall back to memory; anonymous previews use
 memory only. Switching users selects a different preference key immediately.
@@ -934,14 +947,22 @@ compose default true. This close-out does not remove the flag or alter its defau
 
 With `features.markers`, the image page and Sequence viewer use a single right-side
 panel instead of the earlier Details overlay and left Markers drawer described
-above. Its sidebar toggle opens/closes it; the header selects Markers, Share View or Details.
-MUI rounded-square action states replace the prototype's navigation-rail pills.
-There is no pin or click-away in this panel. At sm and above it reserves 256px by
+above. Its sidebar toggle opens/closes it; a pin button sits top-left beside the
+close control, and the Markers, Share View and Details buttons select content
+from a row below. MUI rounded-square action states replace the prototype's
+navigation-rail pills.
+There is no click-away in this panel. At sm and above it reserves 256px by
 resizing OSD's actual container, so the minimap, toolbar and sequence arrows stay
 inside the image area. At xs it overlays the entire frame and closes via its toggle.
 
-Open state and selected tab persist at `hrivpref:viewer-panel:user:<id>`; new users
-start closed on Markers. Anonymous viewers and unavailable storage use memory.
+`open` never persists — every mount starts closed unless the panel is pinned,
+which shares the drawers' pinned-session semantics: a pinned panel remounts
+open for the session (a reload always starts closed) and drops its close
+control until unpinned.
+The selected tab persists at `hrivpref:viewer-panel:user:<id>` — a fresh read
+wins on remount so another browser tab's newer choice is never overwritten,
+with a session map fallback when storage is unavailable.
+Anonymous viewers and unavailable storage use memory.
 Placement and information cards stay over the image, offset from the closed toggle.
 Starting placement with Details open selects Markers; Escape still cancels drafts,
 disarms placement and dismisses menus, but does not close this permanent panel.
@@ -972,11 +993,13 @@ the current session, including Sequence steps; it cannot survive a page reload.
 ## Viewer polish
 
 After a successful creation, the new Marker replaces the previous selection,
-including its marker and information card, and enters the viewport as a pin only
-— its label starts hidden via a `labelVisible` row override. The viewer no longer
+lands selected and focused with its information card open — and stays
+labelled afterwards, since labels default on and no override is written. The
+viewer no longer
 opens the markers surface automatically: when the Markers list is already
 visible it still expands the row's group, scrolls it into view and gives it
-keyboard focus; otherwise an amber dot badges the closed panel toggle (or the
+keyboard focus; otherwise a 10px amber dot ringed in the surface colour (the
+AppBar bell convention) badges the closed panel toggle (or the
 Markers tab button while the open panel sits on another tab, or the legacy
 drawer trigger) until the list is seen. Marker presses alone never open the
 panel or drawer. Selection does not revert to the previous row; failed saves keep the draft.

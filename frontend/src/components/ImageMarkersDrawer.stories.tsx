@@ -9,6 +9,8 @@ import SequenceCollectionViewer from './SequenceCollectionViewer'
 import SynchronizedCollectionViewer from './SynchronizedCollectionViewer'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from './markerFixtures'
 import { BOARDS_FIXTURES } from './boardsFixtures'
+import { resetViewerPanelPrefsForTests } from '../useViewerPanelState'
+import { resetPinnedDrawerStateForTests } from '../usePinnedDrawerState'
 
 const classmateBoard: ApiBoard = {
   ...BOARDS_FIXTURES[2],
@@ -155,11 +157,9 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   beforeEach: ({ args }) => {
     localStorage.removeItem('hriv.markerVisibility.9')
-    localStorage.setItem(
-      'hrivpref:viewer-panel:user:9',
-      JSON.stringify({ open: false, tab: 'markers' }),
-    )
-    localStorage.removeItem('hrivpref:markers-drawer:pinned:user:9')
+    resetViewerPanelPrefsForTests()
+    resetPinnedDrawerStateForTests()
+    localStorage.removeItem('hrivpref:viewer-panel:user:9')
     const original = globalThis.fetch
     globalThis.fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -245,11 +245,12 @@ export const LabelOnly: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Rose window options' }))
     await userEvent.click(canvas.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Rose window options' }))
+    // The label checkbox mirrors live state — off while the marker is hidden.
     await expect(
       within(canvasElement.ownerDocument.body).getByRole('menuitemcheckbox', {
         name: 'Rose window labels',
       }),
-    ).toHaveAttribute('aria-checked', 'true')
+    ).toHaveAttribute('aria-checked', 'false')
     await userEvent.keyboard('{Escape}')
     await expect(
       canvas.getAllByRole('button', { name: 'View Marker: Rose window (marker hidden)' }),
@@ -290,10 +291,18 @@ export const Persistent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    // Open state never persists — navigating remounts the panel closed…
     await userEvent.click(canvas.getByRole('button', { name: 'Go to Architecture 43' }))
-    await expect(await canvas.findByRole('button', { name: 'Close viewer panel' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Open viewer panel' })).toBeVisible()
+    // …until the user pins it: a pinned panel survives navigation and drops
+    // its close control, matching the drawers.
+    await userEvent.click(canvas.getByRole('button', { name: 'Open viewer panel' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Pin viewer panel' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Go to Architecture 42' }))
+    await expect(await canvas.findByRole('button', { name: 'Unpin viewer panel' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Close viewer panel' })).toBeNull()
     await userEvent.keyboard('{Escape}')
-    await expect(canvas.getByRole('button', { name: 'Close viewer panel' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Unpin viewer panel' })).toBeVisible()
   },
 }
 export const Permanent: Story = {

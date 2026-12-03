@@ -229,6 +229,43 @@ describe('MarkerInfoCard', () => {
       ),
     )
   })
+  it('dismisses on presses inside another viewers chrome but not its own', async () => {
+    vi.mocked(api.fetchBoards).mockResolvedValue([])
+    const close = vi.fn()
+    // Mirror the real DOM: the viewer root holds the OSD container and the
+    // side-panel chrome side by side; a second root is another pane.
+    const viewerRoot = document.createElement('div')
+    const osd = document.createElement('div')
+    const panel = document.createElement('div')
+    panel.setAttribute('data-hriv-canvas-ui', '')
+    viewerRoot.append(osd, panel)
+    const otherRoot = document.createElement('div')
+    const otherChrome = document.createElement('div')
+    otherChrome.setAttribute('data-hriv-canvas-ui', '')
+    otherRoot.appendChild(otherChrome)
+    document.body.append(viewerRoot, otherRoot)
+    try {
+      render(
+        <MarkerInfoCard
+          item={MARKER_FIXTURE}
+          container={osd}
+          chromeRoot={viewerRoot}
+          onClose={close}
+          onEdit={() => {}}
+        />,
+      )
+      await screen.findByRole('region', { name: 'Marker information' })
+      fireEvent.pointerDown(panel)
+      expect(close).not.toHaveBeenCalled()
+      // A pin press in the other pane is a real outside press — its chrome
+      // subtree belongs to a different viewer root.
+      fireEvent.pointerDown(otherChrome)
+      expect(close).toHaveBeenCalledOnce()
+    } finally {
+      viewerRoot.remove()
+      otherRoot.remove()
+    }
+  })
   it('keeps the card usable when Board names cannot be loaded', async () => {
     vi.mocked(api.fetchBoards).mockRejectedValue(new Error('offline'))
     render(

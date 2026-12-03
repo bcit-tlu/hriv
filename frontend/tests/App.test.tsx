@@ -20,6 +20,7 @@ import {
   type ApiImage,
 } from '../src/api'
 import { makeApiCollection, makeApiCollectionSummary, makeCollection } from './helpers/fixtures'
+import { resetPinnedDrawerStateForTests } from '../src/usePinnedDrawerState'
 
 const apiMocks = vi.hoisted(() => ({
   fetchUsers: vi.fn(),
@@ -210,7 +211,7 @@ function resetFixtures() {
     canViewPeople: false,
   }
   mockInitialPath = []
-  localStorage.removeItem('hrivpref:my-collections-drawer:pinned:user:anonymous')
+  resetPinnedDrawerStateForTests()
   collectionsDataMocks.filters = { type: 'all', mine: false, owner: 'any' }
   collectionsDataMocks.useRealHook = false
   visibleJobsMock = []
