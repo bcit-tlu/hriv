@@ -485,9 +485,10 @@ returned by the API (UX only — the backend re-checks).
   option and the Hide button are not offered; **Given** an admin or
   instructor, **When** they choose **Restricted**, **Then** program and
   group chip pickers appear and **Create**/**Save** stays disabled until at
-  least one is selected. A curator is offered **Private** only while
-  `access_levels` is on — otherwise the create default is hidden
-  (staff-only).
+  least one is selected. The create's default audience is **Private** —
+  going public is a deliberate pick — except a curator while
+  `access_levels` is off, who is not offered Private at all and whose
+  create default stays hidden (staff-only).
 - **Given** an instructor in the restricted pickers, **Then** only programs
   they belong to and groups they manage are selectable (others are disabled),
   except scope already attached to the collection, which stays removable.

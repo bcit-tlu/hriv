@@ -111,10 +111,11 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByText('New Collection')).toBeInTheDocument()
       expect(screen.getByRole('radio', { name: /Sequence/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /Synchronized/ })).not.toBeChecked()
-      // A curator's create defaults to hidden (#1982) — reported by the
-      // header Show button now that hidden rides the Hide/Show control, not
-      // the audience radio (#2028). Private is the flag-gated choice, not
-      // offered at all to a curator while accessLevels is off.
+      // A curator's flag-off create still defaults to hidden (#1982) —
+      // reported by the header Show button now that hidden rides the
+      // Hide/Show control, not the audience radio (#2028). Private is the
+      // flag-gated choice, not offered at all to a curator while
+      // accessLevels is off.
       expect(screen.getByRole('button', { name: /show \w+ to students/i })).toBeInTheDocument()
       expect(screen.queryByRole('radio', { name: /^Hidden/ })).not.toBeInTheDocument()
       expect(screen.queryByRole('radio', { name: /^Private/ })).not.toBeInTheDocument()
@@ -127,14 +128,16 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
     })
 
-    it('offers Private to a curator while the access-levels flag is on', async () => {
-      const user = userEvent.setup()
+    it('defaults a flagged curator create to Private — public is a deliberate pick', () => {
       renderDialog({ accessLevelsEnabled: true })
-      // The create defaults to hidden, so Private greys under the mutual
-      // exclusion until the collection is shown (#2028).
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
-      await user.click(screen.getByRole('button', { name: /show \w+ to students/i }))
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
+      // Private × hidden is unreachable (#2028): the Hide button greys while
+      // the Private audience is selected, so there is no Show button to flip.
+      expect(screen.getByRole('button', { name: /hide \w+ from students/i })).toBeDisabled()
+      expect(
+        screen.queryByRole('button', { name: /show \w+ to students/i }),
+      ).not.toBeInTheDocument()
     })
 
     it('keeps a Private create unfiled — picker disabled, null categoryId (#1981)', async () => {
@@ -145,9 +148,9 @@ describe('CollectionEditDialog', () => {
       })
       // Picking a category first, then switching to Private, must not let a
       // filing slip through — the API would reject private_collection_filed.
-      // The create defaults to hidden, so unhide before Private is reachable
-      // (#2028 mutual exclusion).
-      await user.click(screen.getByRole('button', { name: /show \w+ to students/i }))
+      // The flagged create defaults to Private, so widen the audience before
+      // the picker unlocks, then flip back.
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       await user.click(screen.getByRole('option', { name: /^Histology/ }))
       await user.click(screen.getByRole('radio', { name: /^Private/ }))

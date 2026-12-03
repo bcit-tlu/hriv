@@ -116,18 +116,19 @@ Browse tile.
 
 1. Click **New collection**.
 2. Give it a name (a description is optional).
-   Admins and instructors also choose a category; students' and staff
-   collections remain unfiled until a curator files them.
+   New collections start **Private**, so widening the audience is a
+   deliberate pick. Admins and instructors also choose a category when
+   they widen the audience; students' and staff collections remain
+   unfiled until a curator files them.
 3. Pick the **type** and who it's **visible to**:
-   - **Private** – only you.
+   - **Private** – only you (the default).
    - **Restricted** – only students in the programs or groups you pick.
      Instructors can choose from the programs they belong to and the groups
      they manage; this option isn't offered to students or staff.
    - **Public** – everyone who can sign in.
      Instructors and admins also see a **Hide Collection** button next to the
      title — hidden collections are visible to admins, staff, and instructors
-     only, not students (it's their default, since curators file what they
-     publish).
+     only, not students.
 4. Click **Create**.
 
 Students can own up to 10 collections of each type. Co-owned collections
