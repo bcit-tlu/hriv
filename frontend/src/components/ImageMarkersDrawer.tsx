@@ -114,10 +114,10 @@ const markerLabelModeTitle: Record<MarkerLabelMode, string> = {
   none: 'all off',
 }
 
-/** Session-wide label override next to the markers trigger — Automatic keeps
-    each Marker's saved preference, All on / All off flip the whole image at
-    once for presenting or quizzing (#2046). Not persisted: it resets with the
-    viewer, unlike the drawer and info-card per-Marker toggles. */
+/** Session-wide label override at the top of the markers list — Automatic
+    keeps each Marker's saved preference, All on / All off flip the whole image
+    at once for presenting or quizzing (#2046). Not persisted: it resets with
+    the viewer, unlike the row and info-card per-Marker toggles. */
 export function MarkerLabelsTrigger({
   mode,
   onModeChange,
@@ -127,7 +127,7 @@ export function MarkerLabelsTrigger({
   mode: MarkerLabelMode
   onModeChange: (mode: MarkerLabelMode) => void
   disabled?: boolean
-  tooltipContainer?: HTMLElement | null
+  tooltipContainer?: HTMLElement | (() => HTMLElement | null) | null
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const pick = (value: MarkerLabelMode) => () => {
@@ -145,20 +145,11 @@ export function MarkerLabelsTrigger({
       >
         <span>
           <IconButton
-            data-hriv-canvas-ui
             aria-label={`Marker labels (${modeTitle})`}
             aria-haspopup="menu"
             aria-expanded={anchor != null || undefined}
             disabled={disabled}
             onClick={(event) => setAnchor(event.currentTarget)}
-            sx={{
-              width: 48,
-              height: 48,
-              borderRadius: 0,
-              bgcolor: (theme) => alpha(theme.palette.common.black, 1 / 3),
-              color: 'common.white',
-              '&:hover': { bgcolor: (theme) => alpha(theme.palette.common.black, 7 / 15) },
-            }}
           >
             {mode === 'none' ? <LabelOff /> : <Label />}
           </IconButton>
@@ -196,6 +187,10 @@ export interface ImageMarkersListProps {
    *  menus render this so an icon never disagrees with the canvas (#2046).
    *  Falls back to the saved preference in non-viewer embeds. */
   labelShown?: (item: ApiMarker) => boolean
+  /** Session label mode + setter — renders the Marker labels menu at the top
+   *  of the list when both are provided (#2046). */
+  labelMode?: MarkerLabelMode
+  onLabelModeChange?: (mode: MarkerLabelMode) => void
   selectedId?: number | null
   focusId?: number | null
   error?: string | null
@@ -236,6 +231,8 @@ export default function ImageMarkersDrawer({
   drawerId,
   prefs,
   labelShown,
+  labelMode,
+  onLabelModeChange,
   selectedId,
   focusId,
   error,
@@ -569,6 +566,13 @@ export default function ImageMarkersDrawer({
           }}
         >
           <Box sx={{ display: 'flex' }}>
+            {labelMode != null && onLabelModeChange && (
+              <MarkerLabelsTrigger
+                mode={labelMode}
+                onModeChange={onLabelModeChange}
+                tooltipContainer={() => drawerRef.current}
+              />
+            )}
             <IconButton
               aria-label={pinned ? 'Unpin Markers' : 'Pin Markers'}
               aria-pressed={pinned}
@@ -583,6 +587,25 @@ export default function ImageMarkersDrawer({
               </IconButton>
             )}
           </Box>
+        </Box>
+      )}
+      {embedded && labelMode != null && onLabelModeChange && (
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            px: 1.5,
+            py: 0.25,
+            borderBottom: 1,
+            borderColor: 'divider',
+          }}
+        >
+          <MarkerLabelsTrigger
+            mode={labelMode}
+            onModeChange={onLabelModeChange}
+            tooltipContainer={() => drawerRef.current}
+          />
         </Box>
       )}
       <Box sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }} tabIndex={0}>

@@ -243,7 +243,7 @@ Saving a Marker writes no override — labels default on — and raises an
 amber dot on the closed panel toggle / Markers tab / legacy trigger instead of
 auto-opening the list; `MarkerInfoCard.tsx` carries a matching per-row label
 toggle left of the star. A `MarkerLabelsTrigger` (also in
-`ImageMarkersDrawer.tsx`) portals beside the TOP_LEFT trigger in both layouts —
+`ImageMarkersDrawer.tsx`) sits at the top of the markers list in both layouts —
 its Automatic / All on / All off menu flips the session `labelMode` on
 `MarkersLayer`, which also shows any selected, focused, hovered or
 keyboard-focused pin's label regardless of its saved preference. All label

@@ -1712,8 +1712,9 @@ selection MouseTracker ignores their presses.
   of the star for every viewer — the header's trailing state cluster. Labels
   default on; a selected, focused, hovered or keyboard-focused pin names
   itself even when its own label is hidden, and a
-  session Marker labels trigger beside the markers trigger (Label/LabelOff icon
-  button, same chrome) offers an Automatic / All on / All off menu that flips
+  session Marker labels trigger at the top of the markers list (Label/LabelOff
+  icon in the drawer header / panel Markers tab) offers an Automatic / All on /
+  All off menu that flips
   the whole image for presenting or quizzing without writing preferences.
   Every label control — the card icon, the row menu, the group icons — mirrors
   the live canvas state, and an intentional per-Marker toggle beats every

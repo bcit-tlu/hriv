@@ -58,6 +58,7 @@ function Example({
   focusId,
   selectedId,
   draftTitle,
+  onLabelModeChange,
 }: {
   items?: ApiMarker[]
   boards?: typeof boards
@@ -70,6 +71,7 @@ function Example({
   focusId?: number
   selectedId?: number
   draftTitle?: string
+  onLabelModeChange?: (mode: 'auto' | 'all' | 'none') => void
 }) {
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState(false)
@@ -103,6 +105,8 @@ function Example({
         onEdit={onEdit}
         onOpenBoard={onOpenBoard}
         draftTitle={draftTitle}
+        labelMode={onLabelModeChange ? 'auto' : undefined}
+        onLabelModeChange={onLabelModeChange}
       />
     </div>
   )
@@ -152,6 +156,18 @@ describe('ImageMarkersDrawer', () => {
       expect(close).toHaveFocus()
     },
   )
+  it('flips the session label mode from a menu at the top of the drawer', async () => {
+    const onLabelModeChange = vi.fn()
+    render(<Example onLabelModeChange={onLabelModeChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const drawer = await screen.findByRole('complementary', { name: 'Markers' })
+    fireEvent.click(
+      await within(drawer).findByRole('button', { name: 'Marker labels (automatic)' }),
+    )
+    // The menu portals inside the drawer so it never counts as an outside press.
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'All on' }))
+    expect(onLabelModeChange).toHaveBeenCalledWith('all')
+  })
   it('focuses and scrolls the requested saved row without re-focusing on reload', async () => {
     const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
     const scroll = vi.fn()

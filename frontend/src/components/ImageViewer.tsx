@@ -16,11 +16,7 @@ import { usePinnedDrawerState } from '../usePinnedDrawerState'
 import ViewerSidePanel, { ViewerPanelToggle } from './ViewerSidePanel'
 import { useViewerPanelState } from '../useViewerPanelState'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import ImageMarkersDrawer, {
-  ImageMarkersTrigger,
-  ImageMarkersList,
-  MarkerLabelsTrigger,
-} from './ImageMarkersDrawer'
+import ImageMarkersDrawer, { ImageMarkersTrigger, ImageMarkersList } from './ImageMarkersDrawer'
 import type { MarkerLabelMode } from './ImageMarkersDrawer'
 import MarkerFormDialog, { MarkerDeleteDialog } from './MarkerFormDialog'
 import MarkersLayer from './MarkersLayer'
@@ -337,6 +333,12 @@ export default function ImageViewer({
       attention:
         item.id === selectedMarkerId || item.id === focusMarkerId || item.id === activeMarkerId,
     })
+  // Session label mode lives at the top of the markers list (drawer header /
+  // panel Markers tab) — a menu, never a preference write (#2046).
+  const onLabelModeChange = (mode: MarkerLabelMode) => {
+    setLabelMode(mode)
+    emitToolbarAction(`marker_labels_${mode}`)
+  }
   const [savedToast, setSavedToast] = useState<{ marker: ApiMarker; names: string[] } | null>(null)
   const beginMarkerEdit = (item: ApiMarker) => {
     if (!viewerInstance || (editingMarker && editingMarker.id !== item.id)) return
@@ -2299,15 +2301,6 @@ export default function ImageViewer({
                     tooltipContainer={viewerInstance.container}
                   />
                 )}
-                <MarkerLabelsTrigger
-                  mode={labelMode}
-                  onModeChange={(mode) => {
-                    setLabelMode(mode)
-                    emitToolbarAction(`marker_labels_${mode}`)
-                  }}
-                  disabled={canvasEditMode}
-                  tooltipContainer={viewerInstance.container}
-                />
               </>,
               leftControlWrapper,
             )}
@@ -2359,6 +2352,8 @@ export default function ImageViewer({
                       draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}
                       prefs={visibilityPrefs}
                       labelShown={labelShownFor}
+                      labelMode={labelMode}
+                      onLabelModeChange={onLabelModeChange}
                       selectedId={selectedMarkerId}
                       focusId={focusMarkerId}
                       error={markers.error}
@@ -2398,6 +2393,8 @@ export default function ImageViewer({
                   drawerId={drawerId}
                   prefs={visibilityPrefs}
                   labelShown={labelShownFor}
+                  labelMode={labelMode}
+                  onLabelModeChange={onLabelModeChange}
                   selectedId={selectedMarkerId}
                   focusId={focusMarkerId}
                   error={markers.error}

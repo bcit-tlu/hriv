@@ -1234,7 +1234,7 @@ describe('Marker viewer tool', () => {
     ).toBeTruthy()
   })
   it.each([true, false])(
-    'flips every label from the toolbar session switch, viewerPanel=%s',
+    'flips every label from the markers-list session switch, viewerPanel=%s',
     async (viewerPanel) => {
       apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
       render(
@@ -1248,26 +1248,44 @@ describe('Marker viewer tool', () => {
         </AuthContext.Provider>,
       )
       const canvas = within(viewer().container)
+      // The switch sits at the top of the markers list — the legacy drawer
+      // portals into the detached viewer container while the panel list mounts
+      // in the document. Any outside click dismisses an unpinned drawer, so it
+      // is re-opened before each switch; the panel persists on its own.
+      const surface = viewerPanel ? screen : within(viewer().container)
       const labelSpan = () => viewer().container.querySelector('[data-marker-id="7"] span')
-      const labelsButton = () => canvas.getByRole('button', { name: /^Marker labels \(/ })
+      const openSurface = async () => {
+        if (viewerPanel) return
+        fireEvent.click(await canvas.findByRole('button', { name: 'Markers (1)' }))
+      }
+      const pickMode = async (name: string) => {
+        fireEvent.click(await surface.findByRole('button', { name: /^Marker labels \(/ }))
+        fireEvent.click(await surface.findByRole('menuitem', { name }))
+      }
+      const markerRow = () =>
+        (viewerPanel ? document.body : viewer().container).querySelector(
+          '[data-marker-row="7"]',
+        ) as HTMLElement
+      fireEvent.click(
+        await canvas.findByRole('button', {
+          name: viewerPanel ? 'Open viewer panel' : 'Markers (1)',
+        }),
+      )
       // Automatic follows the saved preference — the fixture's label shows.
-      fireEvent.click(await canvas.findByRole('button', { name: 'Marker labels (automatic)' }))
-      fireEvent.click(await canvas.findByRole('menuitem', { name: 'All off' }))
+      await pickMode('All off')
       expect(labelSpan()).toBeNull()
       // A card-toggle is an intentional choice: it beats the session switch
       // and attention alike, so the pin stays bare until the user re-shows it.
-      fireEvent.click(labelsButton())
-      fireEvent.click(await canvas.findByRole('menuitem', { name: 'Automatic' }))
-      fireEvent.click(canvas.getByRole('button', { name: 'View Marker: Rose window' }))
+      await pickMode('Automatic')
+      fireEvent.click(markerRow())
       fireEvent.click(canvas.getByRole('button', { name: 'Rose window label' }))
       fireEvent.keyDown(document.body, { key: 'Escape' })
       expect(labelSpan()).toBeNull()
-      fireEvent.click(labelsButton())
-      fireEvent.click(await canvas.findByRole('menuitem', { name: 'All on' }))
+      await openSurface()
+      await pickMode('All on')
       expect(labelSpan()).toBeNull()
-      fireEvent.click(labelsButton())
-      fireEvent.click(await canvas.findByRole('menuitem', { name: 'Automatic' }))
-      fireEvent.click(canvas.getByRole('button', { name: 'View Marker: Rose window' }))
+      await pickMode('Automatic')
+      fireEvent.click(markerRow())
       expect(labelSpan()).toBeNull()
       // Toggling it back on is just as deliberate: the label persists through
       // deselect and even the All off switch.
@@ -1275,8 +1293,8 @@ describe('Marker viewer tool', () => {
       expect(labelSpan()).toHaveTextContent('Rose window')
       fireEvent.keyDown(document.body, { key: 'Escape' })
       expect(labelSpan()).toHaveTextContent('Rose window')
-      fireEvent.click(labelsButton())
-      fireEvent.click(await canvas.findByRole('menuitem', { name: 'All off' }))
+      await openSurface()
+      await pickMode('All off')
       expect(labelSpan()).toHaveTextContent('Rose window')
     },
   )

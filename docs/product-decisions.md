@@ -206,8 +206,8 @@ specified in detail.
   labelled after dismissal, following its group default (#2046). Any selected,
   focused, hovered or
   keyboard-focused pin names itself the same way — attention, not preference,
-  drives that layer — and a session-only Marker labels trigger beside the
-  markers trigger (Automatic / All on / All off) flips the whole image for
+  drives that layer — and a session-only Marker labels trigger at the top of
+  the markers list (Automatic / All on / All off) flips the whole image for
   guided tours or quizzes without writing prefs. Every label control —
   info-card icon, drawer row menu, group icons — renders the _live_ state so
   an icon never disagrees with the canvas, and an intentional per-Marker
