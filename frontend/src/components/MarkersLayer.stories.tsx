@@ -6,6 +6,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ImageViewer from './ImageViewer'
 import { useMarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
+import { resetPinnedDrawerStateForTests } from '../usePinnedDrawerState'
 import type { ApiMarker } from '../types'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from './markerFixtures'
 
@@ -65,7 +66,7 @@ const meta = {
   component: MarkerViewer,
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
-    localStorage.removeItem('hrivpref:markers-drawer:pinned:user:anonymous')
+    resetPinnedDrawerStateForTests()
     const original = globalThis.fetch
     globalThis.fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url

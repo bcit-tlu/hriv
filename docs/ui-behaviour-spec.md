@@ -1545,8 +1545,14 @@ selection MouseTracker ignores their presses.
 
 - The Boards and Markers page title uses Collections' h5/h1 and unpadded flex
   header exactly, with the Cards/Table toggle in the title row immediately left
-  of All Boards and the Filter by bar rendered under the title like Manage
-  Images. The Boards & Markers navigation/tab label is unchanged.
+  of All Boards. Under the title, one controls row holds a left-aligned
+  **Filter by** toggle button (FilterList icon, `aria-expanded`) that unfolds
+  the FilterBar beneath it — collapsed by default, with active-filter chips and
+  Clear filters still visible in the row while collapsed — plus the
+  right-aligned Multi-select button for Cards / Choose columns button for
+  Table and the selection toolbar, all aligned on that same row. The facets
+  (Title, Scope, Hidden, Owner, Favourite) narrow both the Boards row and the
+  Markers list. The Boards & Markers navigation/tab label is unchanged.
 - One horizontally scrolling owned-Board row begins with New Board (a compact
   outlined Marker-accent `+` button that stretches to the row height). Board
   tiles are 300px `BoardCard`s (#1978) — the All Boards card grid's width: a flush-left square cover/placeholder,
@@ -1583,10 +1589,10 @@ selection MouseTracker ignores their presses.
   Space; the name cell is plain text) closes discovery and opens the existing Board
   dialog. UX filtering
   does not change backend visibility or establish a security boundary.
-- There is no My Markers heading; overview Cards carry a Multi-select button on
-  a right-aligned row above the grid, while the Table's always-on checkboxes
-  surface the same selection toolbar in that spot once rows are picked — the
-  bar keeps clear spacing above the list, never squeezing against it. Marker selection
+- There is no My Markers heading; the overview Multi-select button shares the
+  controls row with Filter by above the Boards row, while the Table's always-on
+  checkboxes surface the same selection toolbar in that spot once rows are
+  picked — the row keeps clear spacing above the surfaces it governs. Marker selection
   also lives in the Board dialog's header toolbar (no Saved views heading or divider),
   where every selection action — including the Multi-select button, which reads
   Cancel selection (outlined, close icon) while active — renders on the same row
@@ -1703,16 +1709,22 @@ selection MouseTracker ignores their presses.
   Both modes keep the Marker icon left of the title, with the view-mode pencil
   immediately beside the title. A per-Marker label Show/Hide toggle (Label/LabelOff,
   aria-pressed, disabled while the marker itself is hidden) rides immediately left
-  of the star for every viewer — the header's trailing state cluster — so labels
-  stay discoverable now that saved Markers start label-hidden. Authorized users
-  can toggle the view-mode star
-  through the versioned API; conflicts require Reload current before retrying.
-  The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
-  Description starts collapsed under More options even when filled. Delete opens
-  a secondary confirmation dialog whose Cancel/Escape preserves the editor draft.
-  Outside presses keep the editor open, including presses on other markers/rows;
-  Save/Cancel finish, and explicit Escape cancels/closes. The portalled Save to Board picker remains usable.
-  OCC/error/reload behavior is shared with the existing form; BoardsPage retains its modal editor.
+  of the star for every viewer — the header's trailing state cluster. Labels
+  default on; a selected, focused, hovered or keyboard-focused pin names
+  itself even when its own label is hidden.
+  Every label control — the card icon, the row menu, the group icons — mirrors
+  the live canvas state, and an intentional per-Marker toggle beats every
+  automatic layer: hidden Marker > explicit choice > attention
+  > resting override > group default.
+  > Authorized users
+  > can toggle the view-mode star
+  > through the versioned API; conflicts require Reload current before retrying.
+  > The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
+  > Description starts collapsed under More options even when filled. Delete opens
+  > a secondary confirmation dialog whose Cancel/Escape preserves the editor draft.
+  > Outside presses keep the editor open, including presses on other markers/rows;
+  > Save/Cancel finish, and explicit Escape cancels/closes. The portalled Save to Board picker remains usable.
+  > OCC/error/reload behavior is shared with the existing form; BoardsPage retains its modal editor.
 - New Markers save first, change after: Save uses the default (most recently used)
   Board, then a "Saved to {Board} · Change" snackbar's Change opens the inline editor;
   with no default the button reads Choose a Board and opens a Save
@@ -1720,7 +1732,8 @@ selection MouseTracker ignores their presses.
   ordered selected, then recently used (`hrivpref:marker:recentBoards:<userId>`, falling
   back to the legacy lastBoard key), then name with ID ties; Search Boards appears above
   8 rows. With no Boards yet the popover drops the heading and list for a
-  first-run prompt: "You have no Boards yet.", a centered Create Board and
+  first-run prompt: "You have no Boards yet." with a "Markers are organized into
+  Boards." supporting line, a centered Create Board and
   Cancel. Editing shows a Saved to list with remove × and Save to another Board (a dashed
   Choose a Board row when empty). The
   picker's Create Board slides a New Board
@@ -1751,8 +1764,8 @@ selection MouseTracker ignores their presses.
   permitted. Hide/Show label(s) use LabelOff/Label icons. A hidden marker always
   hides its label; a shown marker's label toggles independently. Public-source
   markers default to canvas-hidden (labels enabled but inert while hidden).
-  A newly saved Marker writes its own `labelVisible: false` row override — label
-  state is per-Marker, so other Markers and source-group defaults keep theirs and
+  A newly saved Marker carries no row override — labels default on and state
+  is per-Marker, so other Markers and source-group defaults keep theirs and
   the group "toggle all" remains the only bulk switch. Draft-placement labels still
   update live as the title is typed.
   Other default/override/Mixed and localStorage
@@ -1773,8 +1786,9 @@ selection MouseTracker ignores their presses.
 - Drawer row hover backgrounds span the full width, including the separate
   options button; it does not nest inside the row action.
 - Pin/Unpin matches My collections (filled selected pin, no pinned close action,
-  unpin does not close). The shared state hook persists
-  `hrivpref:markers-drawer:pinned:user:<id>`; pinning survives image/sequence
+  unpin does not close). The shared state hook keeps pinned per user for the
+  session (an in-memory map — nothing reaches localStorage, so a reload always
+  starts closed); pinning survives image/sequence
   navigation and new viewer pages. Unpinned drawers close on outside presses/clicks,
   including OSD, without consuming placement. Menu portal content is inside;
   its stable container prevents leftover modal backdrops. Pinned drawers ignore
@@ -1802,11 +1816,18 @@ selection MouseTracker ignores their presses.
 - With `features.markers`, image and Sequence viewers replace the old Details
   and top-left Markers controls with one top-right Open/Close viewer panel toggle.
   Flag-off and Synchronized per-pane interfaces retain their previous behavior.
-- The panel starts closed with Markers selected; open state and selected content
-  persist per signed-in user across images, Sequence steps and reloads. Corrupt or
-  blocked storage falls back safely; anonymous previews never write user preferences.
-- The open header places exclusive Markers/Share View/Details content buttons left and the
-  close toggle right. Selection uses MUI rounded-square action states and exposes
+- The panel starts closed with Markers selected and `open` never persists —
+  every mount starts closed unless the user pins the panel, which shares the
+  drawers' pinned-session semantics: a pinned panel remounts open for the
+  session (a reload always starts closed) and drops its close control until
+  unpinned. The selected tab persists per signed-in user across images,
+  Sequence steps and reloads; a fresh storage read wins on remount so another
+  browser tab's newer choice is never overwritten. Corrupt or blocked storage
+  falls back to session memory; anonymous previews never write user preferences.
+- The open header places a Pin/Unpin button top-left with the close toggle
+  opposite it on the first row (the pinned panel drops its close action), and
+  the exclusive Markers/Share View/Details content buttons on a row of their
+  own below. Selection uses MUI rounded-square action states and exposes
   `aria-pressed`; toggle controls expose expanded state and their panel id.
 - At sm+ the 256px permanent panel narrows OSD's image container; navigator, toolbar
   and Sequence edge arrows remain in that area. At xs it overlays the full frame.
@@ -1815,11 +1836,13 @@ selection MouseTracker ignores their presses.
   semantics. Canvas edit mode leaves an already-open panel in place. Its closed
   trigger retains the existing canvas-edit disabled state; the stored preference
   is unchanged. Saving a Marker never opens the panel — the closed toggle (or the
-  Markers tab button, while the open panel sits on another tab) carries an amber
-  attention dot until the list is seen; the legacy Markers trigger badges the same
+  Markers tab button, while the open panel sits on another tab) carries a 10px
+  amber attention dot ringed in the surface colour (the AppBar bell convention)
+  until the list is seen; the legacy Markers trigger badges the same
   way. Marker presses alone never open the panel or drawer.
 - Existing grouped row/visibility menus, dimmed hidden titles and stable menu portal
-  behavior are reused without per-item metadata. Placement floats beside the image
+  behavior are reused without per-item metadata; a row press selects, pans and
+  opens the Marker's information card. Placement floats beside the image
   and switches an open Details panel to Markers. Closed-panel floating cards leave
   room for the toggle. Details retains its metadata and Viewer controls help text.
   The panel's Details lists every metadata field (copyright, programs, groups,
@@ -1842,7 +1865,8 @@ selection MouseTracker ignores their presses.
 ### Viewer Marker polish
 
 - Successful creation selects the returned Marker, re-orients the viewport onto
-  it (matching row Edit and marker-click navigation) and opens its info card. When
+  it (matching row Edit and marker-click navigation) and opens its info card —
+  labels default on, so it stays labelled after the card is dismissed. When
   the markers list is already visible, keyboard focus moves to its list row,
   expanding and scrolling the group as necessary; when it is not, the surface
   stays untouched and an amber dot badges the trigger until the list is seen —

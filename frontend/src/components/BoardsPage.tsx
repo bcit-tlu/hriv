@@ -11,7 +11,16 @@ import { collectionNeedsAdminAccess, studentTypesAtCap } from '../collectionUtil
 import { readViewAllSession, writeViewAllSession } from '../viewAllSession'
 import type { Category, CollectionType } from '../types'
 import type { CollectionSources } from '../api'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useId,
+  useState,
+} from 'react'
 import type { ReactNode } from 'react'
 import {
   Alert,
@@ -22,6 +31,7 @@ import {
   CardContent,
   Chip,
   CircularProgress,
+  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
@@ -71,6 +81,9 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import ViewCarousel from '@mui/icons-material/ViewCarousel'
 import ViewColumn from '@mui/icons-material/ViewColumn'
 import ImageIcon from '@mui/icons-material/Image'
+import FilterListIcon from '@mui/icons-material/FilterList'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import { alpha, getContrastRatio, useTheme } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
 import { saveMarkerToBoard } from '../markerSave'
@@ -561,6 +574,8 @@ export default function BoardsPage({
   // shared slot keeps it across page unmounts (Browser Back) while
   // clearUserStorage clears it on logout, expiry and account switches.
   const [adminAccess, setAdminAccessState] = useState(() => readViewAllSession(currentUser?.id))
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filtersId = useId()
   const setAdminAccess = (on: boolean) => {
     writeViewAllSession(currentUser?.id ?? -1, on)
     setAdminAccessState(on)
@@ -1539,6 +1554,153 @@ export default function BoardsPage({
       </Button>
     </Box>
   )
+  const clearFilters = () => {
+    setQuery('')
+    setScopes([])
+    setHiddenFilter(null)
+    setOwner('any')
+    setFavourites(false)
+  }
+  const filterChips = filtered ? (
+    <Stack direction="row" gap={1} flexWrap="wrap">
+      {query && <Chip size="small" label={`Title: ${query}`} onDelete={() => setQuery('')} />}
+      {scopes.map((scope) => (
+        <Chip
+          key={scope}
+          size="small"
+          label={scope[0].toUpperCase() + scope.slice(1)}
+          onDelete={() => setScopes(scopes.filter((s) => s !== scope))}
+        />
+      ))}
+      {hiddenFilter != null && (
+        <Chip
+          size="small"
+          label={hiddenFilter ? 'Hidden only' : 'Shown only'}
+          onDelete={() => setHiddenFilter(null)}
+        />
+      )}
+      {owner !== 'any' && (
+        <Chip
+          size="small"
+          label={owner === 'mine' ? 'Mine' : ownerOptions.find((o) => o.value === owner)?.label}
+          onDelete={() => setOwner('any')}
+        />
+      )}
+      {favourites && <Chip size="small" label="Favourites" onDelete={() => setFavourites(false)} />}
+    </Stack>
+  ) : undefined
+  const adminViewChip = adminViewAll ? (
+    <Chip
+      size="small"
+      sx={{ px: 0.5 }}
+      label="Admin view"
+      title="Admin view-all — Boards and Markers owned privately by others become visible"
+      variant={adminAccess ? 'filled' : 'outlined'}
+      color={adminAccess ? 'primary' : 'default'}
+      aria-pressed={adminAccess}
+      onClick={() => setAdminAccess(!adminAccess)}
+    />
+  ) : null
+  const chooseColumnsButton = (
+    <Button
+      size="small"
+      startIcon={<ViewColumn fontSize="small" />}
+      aria-label="Choose columns"
+      sx={{ whiteSpace: 'nowrap' }}
+      onClick={() => setColumnDialogOpen(true)}
+    >
+      Choose columns
+    </Button>
+  )
+  // The facets narrow both the Boards row and the Markers list, so the
+  // controls row stays above both surfaces; the FilterBar itself collapses
+  // to a Filter-by toggle, unfolding beneath the row (#2046).
+  const filterControls = (
+    <FilterBar
+      ariaLabel="Filter Boards and Markers"
+      clearAction={
+        !mobile && filtered ? (
+          <Button size="small" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        ) : undefined
+      }
+      summaryActions={
+        mobile && filtered ? (
+          <Button size="small" sx={{ whiteSpace: 'nowrap' }} onClick={clearFilters}>
+            Clear filters
+          </Button>
+        ) : undefined
+      }
+      summary={filterChips}
+    >
+      <FilterPopoverButton label="Title" activeCount={query ? 1 : 0} sx={{ color: 'text.primary' }}>
+        <FilterTextPanel
+          value={query}
+          onChange={setQuery}
+          placeholder="Filter by title or description"
+          ariaLabel="Filter Boards and Markers by title"
+        />
+      </FilterPopoverButton>
+      <FilterPopoverButton label="Scope" activeCount={scopes.length} sx={{ color: 'text.primary' }}>
+        <FilterOptionPanel
+          options={['private', 'restricted', 'public'].map((value) => ({
+            value,
+            label: value[0].toUpperCase() + value.slice(1),
+          }))}
+          selectedValues={scopes}
+          onChange={setScopes}
+        />
+      </FilterPopoverButton>
+      {/* Hidden is its own filter (#1982) — a curatorial flag sent as
+          the `hidden` query param, not part of the Scope list. */}
+      <FilterPopoverButton
+        label="Hidden"
+        activeCount={hiddenFilter != null ? 1 : 0}
+        sx={{ color: 'text.primary' }}
+      >
+        <FilterOptionPanel
+          multiple={false}
+          options={[
+            { value: 'hidden', label: 'Hidden only' },
+            { value: 'shown', label: 'Shown only' },
+          ]}
+          selectedValues={hiddenFilter == null ? [] : [hiddenFilter ? 'hidden' : 'shown']}
+          onChange={(values) =>
+            setHiddenFilter(values[0] === 'hidden' ? true : values[0] === 'shown' ? false : null)
+          }
+        />
+      </FilterPopoverButton>
+      <FilterPopoverButton
+        label="Owner"
+        activeCount={owner === 'any' ? 0 : 1}
+        sx={{ color: 'text.primary' }}
+      >
+        <FilterOptionPanel
+          multiple={false}
+          options={[
+            { value: 'any', label: 'Anyone' },
+            { value: 'mine', label: 'Mine' },
+            ...ownerOptions,
+          ]}
+          selectedValues={[owner]}
+          onChange={(values) => setOwner(values[0] ?? 'any')}
+        />
+      </FilterPopoverButton>
+      <FilterPopoverButton
+        label="Favourite"
+        activeCount={favourites ? 1 : 0}
+        sx={{ color: 'text.primary' }}
+      >
+        <FilterOptionPanel
+          multiple={false}
+          options={[{ value: 'favourite', label: 'Favourites only' }]}
+          selectedValues={favourites ? ['favourite'] : []}
+          onChange={(values) => setFavourites(values.length > 0)}
+        />
+      </FilterPopoverButton>
+    </FilterBar>
+  )
   const viewToggle = (
     <ToggleButtonGroup
       size="small"
@@ -1599,7 +1761,7 @@ export default function BoardsPage({
           mb: 3,
           flexShrink: 0,
           // Buttons are size="small" (30.75px) — keep the row at the
-          // historical 36.5px so the FilterBar position doesn't shift.
+          // historical 36.5px so the controls row below doesn't shift.
           minHeight: 36.5,
         }}
       >
@@ -1700,207 +1862,85 @@ export default function BoardsPage({
         }}
         onDragEnd={dragEnd}
       >
-        <FilterBar
-          ariaLabel="Filter Boards and Markers"
-          actions={
-            // Always rendered so the bar keeps the same height in every
-            // view — hidden-but-space-reserving outside table view.
-            <Button
-              size="small"
-              startIcon={<ViewColumn fontSize="small" />}
-              aria-label="Choose columns"
-              aria-hidden={boardId != null || view !== 'table'}
-              tabIndex={boardId == null && view === 'table' ? undefined : -1}
-              sx={boardId == null && view === 'table' ? undefined : { visibility: 'hidden' }}
-              onClick={() => setColumnDialogOpen(true)}
+        {boardId == null && (
+          <>
+            {/* One controls row above the surfaces it governs — the facets
+                narrow both the Boards row and the Markers list. Filter-by
+                unfolds the FilterBar below; selection chrome and the view
+                control (Multi-select for cards, Choose columns for the
+                table) sit right-aligned. */}
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1.5,
+                flexWrap: 'wrap',
+                mb: 1,
+              }}
             >
-              Choose columns
-            </Button>
-          }
-          clearAction={
-            !mobile && filtered ? (
               <Button
                 size="small"
-                onClick={() => {
-                  setQuery('')
-                  setScopes([])
-                  setHiddenFilter(null)
-                  setOwner('any')
-                  setFavourites(false)
-                }}
-              >
-                Clear filters
-              </Button>
-            ) : undefined
-          }
-          summaryActions={
-            mobile && filtered ? (
-              <Button
-                size="small"
+                variant="outlined"
+                startIcon={<FilterListIcon fontSize="small" />}
+                endIcon={
+                  filtersOpen ? (
+                    <ExpandLessIcon fontSize="small" />
+                  ) : (
+                    <ExpandMoreIcon fontSize="small" />
+                  )
+                }
+                aria-expanded={filtersOpen}
+                aria-controls={filtersId}
                 sx={{ whiteSpace: 'nowrap' }}
-                onClick={() => {
-                  setQuery('')
-                  setScopes([])
-                  setHiddenFilter(null)
-                  setOwner('any')
-                  setFavourites(false)
-                }}
+                onClick={() => setFiltersOpen((open) => !open)}
               >
-                Clear filters
+                Filter
               </Button>
-            ) : undefined
-          }
-          summary={
-            filtered ? (
-              <Stack direction="row" gap={1} flexWrap="wrap">
-                {query && (
-                  <Chip size="small" label={`Title: ${query}`} onDelete={() => setQuery('')} />
-                )}
-                {scopes.map((scope) => (
-                  <Chip
-                    key={scope}
-                    size="small"
-                    label={scope[0].toUpperCase() + scope.slice(1)}
-                    onDelete={() => setScopes(scopes.filter((s) => s !== scope))}
-                  />
-                ))}
-                {hiddenFilter != null && (
-                  <Chip
-                    size="small"
-                    label={hiddenFilter ? 'Hidden only' : 'Shown only'}
-                    onDelete={() => setHiddenFilter(null)}
-                  />
-                )}
-                {owner !== 'any' && (
-                  <Chip
-                    size="small"
-                    label={
-                      owner === 'mine' ? 'Mine' : ownerOptions.find((o) => o.value === owner)?.label
-                    }
-                    onDelete={() => setOwner('any')}
-                  />
-                )}
-                {favourites && (
-                  <Chip size="small" label="Favourites" onDelete={() => setFavourites(false)} />
-                )}
-              </Stack>
-            ) : undefined
-          }
-        >
-          <FilterPopoverButton
-            label="Title"
-            activeCount={query ? 1 : 0}
-            sx={{ color: 'text.primary' }}
-          >
-            <FilterTextPanel
-              value={query}
-              onChange={setQuery}
-              placeholder="Filter by title or description"
-              ariaLabel="Filter Boards and Markers by title"
-            />
-          </FilterPopoverButton>
-          <FilterPopoverButton
-            label="Scope"
-            activeCount={scopes.length}
-            sx={{ color: 'text.primary' }}
-          >
-            <FilterOptionPanel
-              options={['private', 'restricted', 'public'].map((value) => ({
-                value,
-                label: value[0].toUpperCase() + value.slice(1),
-              }))}
-              selectedValues={scopes}
-              onChange={setScopes}
-            />
-          </FilterPopoverButton>
-          {/* Hidden is its own filter (#1982) — a curatorial flag sent as
-              the `hidden` query param, not part of the Scope list. */}
-          <FilterPopoverButton
-            label="Hidden"
-            activeCount={hiddenFilter != null ? 1 : 0}
-            sx={{ color: 'text.primary' }}
-          >
-            <FilterOptionPanel
-              multiple={false}
-              options={[
-                { value: 'hidden', label: 'Hidden only' },
-                { value: 'shown', label: 'Shown only' },
-              ]}
-              selectedValues={hiddenFilter == null ? [] : [hiddenFilter ? 'hidden' : 'shown']}
-              onChange={(values) =>
-                setHiddenFilter(
-                  values[0] === 'hidden' ? true : values[0] === 'shown' ? false : null,
-                )
-              }
-            />
-          </FilterPopoverButton>
-          <FilterPopoverButton
-            label="Owner"
-            activeCount={owner === 'any' ? 0 : 1}
-            sx={{ color: 'text.primary' }}
-          >
-            <FilterOptionPanel
-              multiple={false}
-              options={[
-                { value: 'any', label: 'Anyone' },
-                { value: 'mine', label: 'Mine' },
-                ...ownerOptions,
-              ]}
-              selectedValues={[owner]}
-              onChange={(values) => setOwner(values[0] ?? 'any')}
-            />
-          </FilterPopoverButton>
-          <FilterPopoverButton
-            label="Favourite"
-            activeCount={favourites ? 1 : 0}
-            sx={{ color: 'text.primary' }}
-          >
-            <FilterOptionPanel
-              multiple={false}
-              options={[{ value: 'favourite', label: 'Favourites only' }]}
-              selectedValues={favourites ? ['favourite'] : []}
-              onChange={(values) => setFavourites(values.length > 0)}
-            />
-          </FilterPopoverButton>
-          {adminViewAll && (
-            <Chip
-              size="small"
-              sx={{ px: 0.5 }}
-              label="Admin view"
-              title="Admin view-all — Boards and Markers owned privately by others become visible"
-              variant={adminAccess ? 'filled' : 'outlined'}
-              color={adminAccess ? 'primary' : 'default'}
-              aria-pressed={adminAccess}
-              onClick={() => setAdminAccess(!adminAccess)}
-            />
-          )}
-        </FilterBar>
+              {adminViewChip}
+              {!filtersOpen && filterChips}
+              {!filtersOpen && filtered && (
+                <Button size="small" sx={{ whiteSpace: 'nowrap' }} onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              )}
+              <Box sx={{ flex: 1, minWidth: 0 }} />
+              {selectionHint}
+              {selectionButtons}
+              {view === 'table' ? chooseColumnsButton : selectAction}
+            </Box>
+            <Collapse id={filtersId} in={filtersOpen} unmountOnExit>
+              {filterControls}
+            </Collapse>
+          </>
+        )}
         <Box
           role="region"
           aria-label="Boards"
           sx={{ display: 'flex', gap: 1.5, overflowX: 'auto', pt: 1.25, pb: 2, mb: 1 }}
         >
-          <Button
-            variant="outlined"
-            aria-label="New Board"
-            onClick={() => {
-              setError(null)
-              setEdit('new')
-            }}
-            sx={{
-              flexShrink: 0,
-              alignSelf: 'stretch',
-              minWidth: 56,
-              px: 1,
-              borderRadius: 2,
-              borderWidth: 2,
-              borderColor: markerAccentColor,
-              color: markerAccentColor,
-              boxShadow: (theme) => theme.shadows[2],
-            }}
-          >
-            <Add />
-          </Button>
+          <Tooltip title="New Board">
+            <Button
+              variant="outlined"
+              aria-label="New Board"
+              onClick={() => {
+                setError(null)
+                setEdit('new')
+              }}
+              sx={{
+                flexShrink: 0,
+                alignSelf: 'stretch',
+                minWidth: 56,
+                px: 1,
+                borderRadius: 2,
+                borderWidth: 2,
+                borderColor: markerAccentColor,
+                color: markerAccentColor,
+                boxShadow: (theme) => theme.shadows[2],
+              }}
+            >
+              <Add />
+            </Button>
+          </Tooltip>
           {rows.map((row) => (
             <SortableFrame
               key={row.id}
@@ -1985,26 +2025,8 @@ export default function BoardsPage({
         {data.loading && <CircularProgress aria-label="Loading Boards" size={24} />}
         {!data.loading && (!data.error || data.boards.length > 0 || data.recent.length > 0) && (
           <>
-            {/* Selection chrome sits on its own right-aligned row with a clear
-                gap to the list — never squeezed against the table header. Cards
-                get the Multi-select affordance; the table's checkboxes are
-                always live so it only needs the action bar once rows are picked. */}
-            {boardId == null && (view === 'cards' || selectedIds.length > 0) && (
-              <Box
-                sx={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  alignItems: 'center',
-                  gap: 1.5,
-                  flexWrap: 'wrap',
-                  mb: 1,
-                }}
-              >
-                {selectionHint}
-                {selectionButtons}
-                {view === 'cards' && selectAction}
-              </Box>
-            )}
+            {/* Selection chrome and filtering live in the controls row above
+                the Boards row — nothing sits between it and the list. */}
             {view === 'cards' ? (
               <Box
                 sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 234px)', gap: 2 }}

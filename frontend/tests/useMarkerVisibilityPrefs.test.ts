@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_MARKER_VISIBILITY_ENTRIES,
+  markerLabelShown,
   useMarkerVisibilityPrefs,
 } from '../src/useMarkerVisibilityPrefs'
 import { MARKER_FIXTURE as item } from '../src/components/markerFixtures'
@@ -17,48 +18,65 @@ describe('useMarkerVisibilityPrefs', () => {
   ])('safely defaults corrupt/empty data %s', (raw) => {
     if (raw) localStorage.setItem('hriv.markerVisibility.9', raw)
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
-    expect(result.current.visibilityFor(item)).toEqual({ markerVisible: true, labelVisible: true })
+    expect(result.current.visibilityFor(item)).toEqual({
+      markerVisible: true,
+      labelVisible: true,
+      labelUserSet: false,
+    })
   })
   it('hides public markers by default while leaving their labels enabled', () => {
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
     expect(result.current.visibilityFor({ id: 7, source: 'public' })).toEqual({
       markerVisible: false,
       labelVisible: true,
+      labelUserSet: false,
     })
   })
   it('persists independent overrides across remounts; group resets only its own dimension', () => {
     const first = renderHook(() => useMarkerVisibilityPrefs(9))
     act(() => first.result.current.setGroup('mine', 'markerVisible', false))
     act(() => first.result.current.setItem(item, 'markerVisible', true))
-    act(() => first.result.current.setItem(item, 'labelVisible', false))
+    act(() => first.result.current.setItem(item, 'labelVisible', false, { user: true }))
     first.unmount()
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
-    expect(result.current.visibilityFor(item)).toEqual({ markerVisible: true, labelVisible: false })
+    expect(result.current.visibilityFor(item)).toEqual({
+      markerVisible: true,
+      labelVisible: false,
+      labelUserSet: true,
+    })
     expect(result.current.visibilityFor({ id: 8, source: 'mine' })).toEqual({
       markerVisible: false,
       labelVisible: true,
+      labelUserSet: false,
     })
     act(() => result.current.setGroup('mine', 'markerVisible', false))
     expect(result.current.visibilityFor(item)).toEqual({
       markerVisible: false,
       labelVisible: false,
+      labelUserSet: true,
     })
     act(() => result.current.setGroup('mine', 'labelVisible', true))
-    expect(result.current.visibilityFor(item)).toEqual({ markerVisible: false, labelVisible: true })
+    expect(result.current.visibilityFor(item)).toEqual({
+      markerVisible: false,
+      labelVisible: true,
+      labelUserSet: false,
+    })
   })
   it('setItems batches overrides in one write, keeps other dimensions, and includes sourceless rows', () => {
     const other = { id: 8, source: 'instructor' as const }
     const sourceless = { id: 9, source: null }
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
-    act(() => result.current.setItem(item, 'labelVisible', false))
+    act(() => result.current.setItem(item, 'labelVisible', false, { user: true }))
     act(() => result.current.setItems([item, other, sourceless], 'markerVisible', false))
     expect(result.current.visibilityFor(item)).toEqual({
       markerVisible: false,
       labelVisible: false,
+      labelUserSet: true,
     })
     expect(result.current.visibilityFor(other)).toEqual({
       markerVisible: false,
       labelVisible: true,
+      labelUserSet: false,
     })
     expect(result.current.visibilityFor(sourceless).markerVisible).toBe(false)
     const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
@@ -70,10 +88,11 @@ describe('useMarkerVisibilityPrefs', () => {
   it('stores and reloads per-Marker overrides for sourceless (Hidden-Board) markers', () => {
     const sourceless = { id: 9, source: null }
     const first = renderHook(() => useMarkerVisibilityPrefs(9))
-    act(() => first.result.current.setItem(sourceless, 'labelVisible', false))
+    act(() => first.result.current.setItem(sourceless, 'labelVisible', false, { user: true }))
     expect(first.result.current.visibilityFor(sourceless)).toEqual({
       markerVisible: true,
       labelVisible: false,
+      labelUserSet: true,
     })
     first.unmount()
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
@@ -92,6 +111,7 @@ describe('useMarkerVisibilityPrefs', () => {
     expect(result.current.visibilityFor(moved)).toEqual({
       markerVisible: false,
       labelVisible: true,
+      labelUserSet: false,
     })
     const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
     expect(stored.items).toEqual([{ id: 8, source: 'instructor', markerVisible: false }])
@@ -109,6 +129,7 @@ describe('useMarkerVisibilityPrefs', () => {
     expect(a.result.current.visibilityFor(item)).toEqual({
       markerVisible: false,
       labelVisible: true,
+      labelUserSet: false,
     })
     act(() => {
       localStorage.removeItem('hriv.markerVisibility.9')
@@ -135,7 +156,12 @@ describe('useMarkerVisibilityPrefs', () => {
     act(() => result.current.setItem({ id: 1, source: 'mine' }, 'labelVisible', false))
     const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
     expect(stored.items).toHaveLength(MAX_MARKER_VISIBILITY_ENTRIES)
-    expect(stored.items.at(-1)).toEqual({ id: 1, source: 'mine', labelVisible: false })
+    expect(stored.items.at(-1)).toEqual({
+      id: 1,
+      source: 'mine',
+      labelVisible: false,
+      labelUserSet: false,
+    })
   })
   it('works in memory when storage is blocked and does not touch storage when disabled', () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -150,5 +176,91 @@ describe('useMarkerVisibilityPrefs', () => {
     act(() => disabled.result.current.setGroup('mine', 'markerVisible', false))
     expect(read).not.toHaveBeenCalled()
     read.mockRestore()
+  })
+  it('marks intentional label choices user-set; auto writes and group resets stay automatic', () => {
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
+    act(() => result.current.setItem(item, 'labelVisible', false))
+    expect(result.current.visibilityFor(item).labelUserSet).toBe(false)
+    act(() => result.current.setItem(item, 'labelVisible', true, { user: true }))
+    expect(result.current.visibilityFor(item).labelUserSet).toBe(true)
+    const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
+    expect(stored.items.at(-1).labelUserSet).toBe(true)
+    // A marker-visibility write keeps the flag; a group reset returns the row
+    // to automatic (attention can label it again).
+    act(() => result.current.setItem(item, 'markerVisible', false))
+    expect(result.current.visibilityFor(item).labelUserSet).toBe(true)
+    act(() => result.current.setGroup('mine', 'labelVisible', true))
+    expect(result.current.visibilityFor(item)).toEqual({
+      markerVisible: false,
+      labelVisible: true,
+      labelUserSet: false,
+    })
+  })
+  it('rests labels on for automation rows; only intentional choices pin the state', () => {
+    // The retired save-stamp persisted labelVisible:false without the user
+    // flag — it must not hold labels off after the default-on revert.
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({
+        groups: { mine: { markerVisible: true, labelVisible: true } },
+        items: [
+          { id: 7, source: 'mine', labelVisible: false },
+          { id: 8, source: 'mine', labelVisible: false, labelUserSet: true },
+        ],
+      }),
+    )
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
+    expect(result.current.visibilityFor(item)).toEqual({
+      markerVisible: true,
+      labelVisible: true,
+      labelUserSet: false,
+    })
+    expect(result.current.visibilityFor({ id: 8, source: 'mine' })).toEqual({
+      markerVisible: true,
+      labelVisible: false,
+      labelUserSet: true,
+    })
+    // A non-user label write releases the pin to the group default too.
+    act(() => result.current.setItem(item, 'labelVisible', false))
+    expect(result.current.visibilityFor(item).labelVisible).toBe(true)
+  })
+  it('keeps unflagged true rows — the stamp only ever wrote false, so true is manual', () => {
+    // A legacy "show label" choice predates the flag; it survives against a
+    // group default of hidden, while a same-shape false is stamp-ambiguous.
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({
+        groups: { mine: { markerVisible: true, labelVisible: false } },
+        items: [
+          { id: 7, source: 'mine', labelVisible: true },
+          { id: 8, source: 'mine', labelVisible: false },
+        ],
+      }),
+    )
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
+    expect(result.current.visibilityFor(item)).toEqual({
+      markerVisible: true,
+      labelVisible: true,
+      labelUserSet: false,
+    })
+    expect(result.current.visibilityFor({ id: 8, source: 'mine' })).toEqual({
+      markerVisible: true,
+      labelVisible: false,
+      labelUserSet: false,
+    })
+  })
+  it('markerLabelShown orders marker gate, intent, attention, preference', () => {
+    const auto = { markerVisible: true, labelVisible: false, labelUserSet: false }
+    const userOff = { markerVisible: true, labelVisible: false, labelUserSet: true }
+    const userOn = { markerVisible: true, labelVisible: true, labelUserSet: true }
+    // A hidden marker never labels itself, whatever else is true.
+    expect(markerLabelShown({ ...userOn, markerVisible: false }, { attention: true })).toBe(false)
+    // An intentional choice always wins over attention and the resting state.
+    expect(markerLabelShown(userOff, { attention: true })).toBe(false)
+    expect(markerLabelShown(userOn)).toBe(true)
+    // Attention beats the resting preference; nothing beats an explicit choice.
+    expect(markerLabelShown(auto, { attention: true })).toBe(true)
+    expect(markerLabelShown(auto)).toBe(false)
+    expect(markerLabelShown({ ...auto, labelVisible: true })).toBe(true)
   })
 })

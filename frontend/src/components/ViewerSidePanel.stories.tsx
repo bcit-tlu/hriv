@@ -25,6 +25,7 @@ function Example({
 }) {
   const [open, setOpen] = useState(initialOpen)
   const [tab, setTab] = useState<ViewerPanelTab>(initialTab)
+  const [pinned, setPinned] = useState(false)
   const prefs = useMarkerVisibilityPrefs()
   const items = saved
     ? [MARKER_FIXTURE, { ...MARKER_FIXTURE, id: 8, title: 'New saved view' }]
@@ -56,6 +57,8 @@ function Example({
       <ViewerSidePanel
         open={open}
         tab={tab}
+        pinned={pinned}
+        onPinnedChange={setPinned}
         markersBadged={badged}
         onTabChange={setTab}
         onClose={() => setOpen(false)}

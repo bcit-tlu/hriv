@@ -216,9 +216,16 @@ function BoardPicker({
             pb: 1,
           }}
         >
-          <Typography id={titleId} variant="body2" color="text.secondary">
-            You have no Boards yet.
-          </Typography>
+          <Box sx={{ textAlign: 'center' }}>
+            <Typography id={titleId} variant="body2" color="text.secondary">
+              You have no Boards yet.
+            </Typography>
+            {/* First-time creators don't know the Board concept yet — say why
+                they're being asked to make one. */}
+            <Typography variant="body2" color="text.secondary">
+              Markers are organized into Boards.
+            </Typography>
+          </Box>
           <Button variant="contained" startIcon={<Add />} autoFocus onClick={onCreate}>
             Create Board
           </Button>

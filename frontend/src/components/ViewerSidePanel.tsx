@@ -13,8 +13,9 @@ import {
   Typography,
 } from '@mui/material'
 import { alpha } from '@mui/material/styles'
-import { InfoOutlined, Link, Room } from '@mui/icons-material'
+import { InfoOutlined, Link, PushPin, PushPinOutlined, Room } from '@mui/icons-material'
 import { ViewerControlHints } from './ImageDetailsDrawer'
+import { markerBadgeDotSx } from './markerPanelStyles'
 import type { ViewerPanelTab } from '../useViewerPanelState'
 
 export function ViewerPanelToggle({
@@ -65,7 +66,13 @@ export function ViewerPanelToggle({
           },
         }}
       >
-        <Badge variant="dot" color="warning" overlap="circular" invisible={!badged}>
+        <Badge
+          variant="dot"
+          color="warning"
+          overlap="circular"
+          invisible={!badged}
+          sx={markerBadgeDotSx}
+        >
           <SvgIcon>
             <rect
               x="3"
@@ -89,6 +96,11 @@ export function ViewerPanelToggle({
 export interface ViewerSidePanelProps {
   open: boolean
   tab: ViewerPanelTab
+  /** Pinned panels stay open across viewer remounts for the session — the
+   *  close control disappears until the pin is released (Collections drawer
+   *  semantics). */
+  pinned?: boolean
+  onPinnedChange?: (pinned: boolean) => void
   /** Amber dot on the Markers tab — a saved Marker waits unseen while the
    *  panel is open on another tab. */
   markersBadged?: boolean
@@ -103,6 +115,8 @@ export interface ViewerSidePanelProps {
 export default function ViewerSidePanel({
   open,
   tab,
+  pinned = false,
+  onPinnedChange,
   markersBadged = false,
   onTabChange,
   onClose,
@@ -165,6 +179,26 @@ export default function ViewerSidePanel({
               py: 0.5,
             }}
           >
+            <IconButton
+              aria-label={pinned ? 'Unpin viewer panel' : 'Pin viewer panel'}
+              aria-pressed={pinned}
+              onClick={() => onPinnedChange?.(!pinned)}
+              sx={{ ml: 0.5, bgcolor: pinned ? 'action.selected' : undefined }}
+            >
+              {pinned ? <PushPin /> : <PushPinOutlined />}
+            </IconButton>
+            {/* The pinned panel is page furniture with no close control — it
+            only goes away via unpin + close, matching the drawers. */}
+            {!pinned && (
+              <ViewerPanelToggle
+                open
+                onToggle={onClose}
+                panelId={panelId}
+                tooltipContainer={() => ref.current?.parentElement ?? null}
+              />
+            )}
+          </Box>
+          <Box sx={{ display: 'flex', flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}>
             <ToggleButtonGroup
               exclusive
               value={tab}
@@ -203,6 +237,7 @@ export default function ViewerSidePanel({
                     color="warning"
                     overlap="circular"
                     invisible={!markersBadged}
+                    sx={markerBadgeDotSx}
                   >
                     <Room />
                   </Badge>
@@ -225,12 +260,6 @@ export default function ViewerSidePanel({
                 </Tooltip>
               </ToggleButton>
             </ToggleButtonGroup>
-            <ViewerPanelToggle
-              open
-              onToggle={onClose}
-              panelId={panelId}
-              tooltipContainer={() => ref.current?.parentElement ?? null}
-            />
           </Box>
           {tab !== 'markers' && (
             <Typography

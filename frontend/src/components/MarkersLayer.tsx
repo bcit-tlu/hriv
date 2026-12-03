@@ -1,30 +1,56 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
 import OpenSeadragon from 'openseadragon'
 import { Room } from '@mui/icons-material'
 import { alpha, useTheme } from '@mui/material/styles'
 import type { MarkerView } from '../types'
 import { adjustMarkerPixelForFlip, navigateToMarker } from '../markerViewport'
+import { markerLabelShown } from '../useMarkerVisibilityPrefs'
 
 export interface Marker extends MarkerView {
   id: number
   title: string
   markerVisible?: boolean
   labelVisible?: boolean
+  /** An intentional label choice suppresses the attention state. */
+  labelUserSet?: boolean
 }
 
 export default function MarkersLayer({
   viewer,
   items,
   selectedId,
+  focusId,
+  activeId: activeIdProp,
+  onActiveChange,
   onSelect,
 }: {
   viewer: OpenSeadragon.Viewer
   items: Marker[]
   selectedId?: number | null
+  focusId?: number | null
+  /** The pin under the pointer or keyboard focus — controlled by the viewer so
+   *  the drawer/card label controls reflect the same live state; falls back to
+   *  internal state when no controller is given. */
+  activeId?: number | null
+  onActiveChange?: Dispatch<SetStateAction<number | null>>
   onSelect?: (item: Marker) => void
 }) {
   const theme = useTheme()
+  const [innerActive, setInnerActive] = useState<number | null>(null)
+  const activeId = activeIdProp !== undefined ? activeIdProp : innerActive
+  const setActive = onActiveChange ?? setInnerActive
+  const showsLabel = (item: Marker) =>
+    markerLabelShown(
+      {
+        markerVisible: item.markerVisible !== false,
+        labelVisible: item.labelVisible !== false,
+        labelUserSet: item.labelUserSet === true,
+      },
+      {
+        attention: item.id === selectedId || item.id === focusId || item.id === activeId,
+      },
+    )
   const anchors = useRef(new Map<number, HTMLDivElement>())
   useLayoutEffect(() => {
     const position = () => {
@@ -69,6 +95,10 @@ export default function MarkersLayer({
                 navigateToMarker(viewer, item)
                 onSelect?.(item)
               }}
+              onMouseEnter={() => setActive(item.id)}
+              onMouseLeave={() => setActive((id) => (id === item.id ? null : id))}
+              onFocus={() => setActive(item.id)}
+              onBlur={() => setActive((id) => (id === item.id ? null : id))}
               style={{
                 position: 'absolute',
                 left: -13.5,
@@ -91,7 +121,7 @@ export default function MarkersLayer({
               <Room sx={{ fontSize: 27, display: 'block' }} />
             </button>
           )}
-          {item.markerVisible !== false && item.labelVisible !== false && (
+          {showsLabel(item) && (
             <span
               style={{
                 position: 'absolute',
