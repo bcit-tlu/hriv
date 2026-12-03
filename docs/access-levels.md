@@ -125,12 +125,15 @@ See the ownership APIs in [Collections](collections.md) and
 rows remain unreadable by default under the flag; admins can recover them
 using the explicit opt-in.
 
-Omitted `visibility` on collection create keeps the schema default
-`private` — **except** a curator's collection is created Hidden
-(`visibility='public'`, `hidden=true`): curators file what they publish,
-and an unfiled Hidden item stays out of every student's way until a
-curator finishes it. A curator-created Private collection stays unfiled —
-the curators-must-file rule does not apply to a level that never enters
+The create dialog defaults the audience to **Private** for every role —
+a wider audience is a deliberate pick — except a curator while the flag
+is off, whose create still opens Hidden. Omitted `visibility` on an API
+collection create keeps the schema default `private` — **except** a
+curator's collection is created Hidden (`visibility='public'`,
+`hidden=true`): curators file what they publish, and an unfiled Hidden
+item stays out of every student's way until a curator finishes it. A
+curator-created Private collection stays unfiled — the
+curators-must-file rule does not apply to a level that never enters
 Browse.
 
 Hide authority is curatorial-global — `can_hide_collection` /

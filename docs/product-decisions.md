@@ -36,11 +36,15 @@ specified in detail.
   - **Levels by role:** Hidden and Restricted are curator-only; Private
     and Public are open to every role. A curator may set a _collection_ to
     Private only with `ACCESS_LEVELS_ENABLED` (Boards accept `private`
-    from every role), and a curator-created collection defaults to Hidden,
-    not Private. The unified Visible to field omits Private for curators
+    from every role). The unified Visible to field omits Private for curators
     while the flag is off (an existing Private value stays visible).
-    A curator's create defaults to Hidden over Public — Private on create clears the category pick so the
-    new collection stays unfiled.
+    The create dialog's default audience is Private for every role —
+    going public is a deliberate pick (#1986 QA) — except a curator while
+    the flag is off, whose create still defaults to Hidden; an API create
+    that omits `visibility` likewise lands Hidden for a curator. Private
+    on create clears the category pick so the new collection stays
+    unfiled; widening the audience again restores the Browse scope the
+    dialog was opened from.
   - **One Visible to ladder** (#1982): category, collection and Board dialogs
     share `AccessLevelField`; categories never offer Private. Collection/Board
     header Show actions confirm the restored audience; category/image shows
