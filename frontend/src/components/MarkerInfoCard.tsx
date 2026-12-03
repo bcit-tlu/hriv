@@ -14,6 +14,7 @@ import MarkerFormDialog from './MarkerFormDialog'
 export default function MarkerInfoCard({
   item,
   container,
+  chromeRoot,
   onClose,
   onEdit,
   editing = false,
@@ -25,6 +26,11 @@ export default function MarkerInfoCard({
 }: {
   item: ApiMarker
   container: HTMLElement
+  /** Bounds the data-hriv-canvas-ui outside-press exemption to this viewer's
+   *  own chrome — without it, pins and panels in a second (Synchronized)
+   *  viewer would count as "inside" and never dismiss this card. Defaults to
+   *  the portal container. */
+  chromeRoot?: HTMLElement | null
   onClose: () => void
   onEdit: (item: ApiMarker) => void
   editing?: boolean
@@ -32,9 +38,9 @@ export default function MarkerInfoCard({
   /** Viewer marker/label visibility preferences — drives the per-Marker label
    *  toggle left of the favourite star. Omitted in non-viewer embeds. */
   prefs?: MarkerVisibilityPrefs
-  /** Live label state including attention/session overrides, so the toggle
-   *  icon never disagrees with the canvas (#2046). Falls back to the saved
-   *  preference when omitted. */
+  /** Live label state including attention, so the toggle icon never
+   *  disagrees with the canvas (#2046). Falls back to the saved preference
+   *  when omitted. */
   labelShown?: boolean
   onCancelEdit?: () => void
   onChanged?: () => Promise<void> | void
@@ -78,16 +84,14 @@ export default function MarkerInfoCard({
   useEffect(() => {
     const document = container.ownerDocument
     const outside = (event: PointerEvent) => {
-      if (
-        !editing &&
-        event.target instanceof Element &&
-        !cardRef.current?.contains(event.target) &&
-        // Presses on viewer chrome (drawer, panel, menus, toolbar) are not
-        // canvas presses — dismissing on them would clear selection mid-gesture
-        // before the control's own click handler runs.
-        !event.target.closest('[data-hriv-canvas-ui]')
-      )
-        onClose()
+      if (editing || !(event.target instanceof Element)) return
+      // Presses on this viewer's chrome (drawer, panel, menus, toolbar) are
+      // not canvas presses — dismissing on them would clear selection
+      // mid-gesture before the control's own click handler runs. Chrome in
+      // another viewer's subtree does not count (Synchronized panes).
+      const chrome = event.target.closest('[data-hriv-canvas-ui]')
+      const ownChrome = chrome != null && (chromeRoot ?? container).contains(chrome)
+      if (!cardRef.current?.contains(event.target) && !ownChrome) onClose()
     }
     const escape = (event: KeyboardEvent) => {
       if (!editing && event.key === 'Escape' && !event.defaultPrevented) {
@@ -101,7 +105,7 @@ export default function MarkerInfoCard({
       document.removeEventListener('pointerdown', outside, true)
       document.removeEventListener('keydown', escape)
     }
-  }, [container, editing, onClose])
+  }, [container, chromeRoot, editing, onClose])
   useEffect(() => {
     if (editing) return
     let cancelled = false

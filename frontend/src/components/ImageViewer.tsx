@@ -2433,6 +2433,7 @@ export default function ImageViewer({
                   key={item.id}
                   item={item}
                   container={viewerInstance.container}
+                  chromeRoot={panelHost}
                   editing={editingMarker?.id === item.id}
                   userId={auth?.currentUser?.id}
                   prefs={visibilityPrefs}

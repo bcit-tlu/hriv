@@ -80,6 +80,16 @@ it('serves a newer stored tab on remount instead of this tab memory', () => {
   expect(write).not.toHaveBeenCalledWith(key, expect.anything())
 })
 
+it('honours a stored Markers choice instead of falling back to tab memory', () => {
+  const first = renderHook(() => useViewerPanelState(userId))
+  act(() => first.result.current.setTab('details'))
+  first.unmount()
+  // Another browser tab switched back to Markers — a stored 'markers' is a
+  // real choice, not an absent value to back-fill from this tab's memory.
+  localStorage.setItem(key, JSON.stringify({ tab: 'markers' }))
+  expect(renderHook(() => useViewerPanelState(userId)).result.current.tab).toBe('markers')
+})
+
 it.each(['{bad json', 'null', '{"open":"yes","tab":"bad"}'])(
   'handles invalid storage %s',
   (value) => {

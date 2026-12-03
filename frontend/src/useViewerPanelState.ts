@@ -17,7 +17,10 @@ function record(value: unknown): value is Record<string, unknown> {
 function storedTab(key: string): ViewerPanelTab | null {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
-    return record(value) && (value.tab === 'details' || value.tab === 'share') ? value.tab : null
+    return record(value) &&
+      (value.tab === 'markers' || value.tab === 'details' || value.tab === 'share')
+      ? value.tab
+      : null
   } catch {
     return null
   }

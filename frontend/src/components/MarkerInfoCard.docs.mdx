@@ -8,7 +8,10 @@ Marker clicks open a non-modal place card at the viewer's top-right, not an edit
 It shows the title, optional description, visible Board names and favourite state.
 Only API-authorized editors see the pencil. There is no close X: outside pointer
 presses deselect and dismiss it, while Escape also closes it. Marker presses select
-that marker instead. Board-loading failures leave outside/Escape dismissal usable.
+that marker instead. Presses on this viewer's own `data-hriv-canvas-ui` chrome
+(its drawer, panel, menus and pins, bounded by the viewer root) never count as
+outside presses; chrome belonging to a second Synchronized viewer does.
+Board-loading failures leave outside/Escape dismissal usable.
 
 The header keeps the Marker icon to the left of its subtitle2 title in both modes.
 The pencil is immediately beside the title; the star stays at the far right,
