@@ -224,6 +224,31 @@ describe('useMarkerVisibilityPrefs', () => {
     act(() => result.current.setItem(item, 'labelVisible', false))
     expect(result.current.visibilityFor(item).labelVisible).toBe(true)
   })
+  it('keeps unflagged true rows — the stamp only ever wrote false, so true is manual', () => {
+    // A legacy "show label" choice predates the flag; it survives against a
+    // group default of hidden, while a same-shape false is stamp-ambiguous.
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({
+        groups: { mine: { markerVisible: true, labelVisible: false } },
+        items: [
+          { id: 7, source: 'mine', labelVisible: true },
+          { id: 8, source: 'mine', labelVisible: false },
+        ],
+      }),
+    )
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
+    expect(result.current.visibilityFor(item)).toEqual({
+      markerVisible: true,
+      labelVisible: true,
+      labelUserSet: false,
+    })
+    expect(result.current.visibilityFor({ id: 8, source: 'mine' })).toEqual({
+      markerVisible: true,
+      labelVisible: false,
+      labelUserSet: false,
+    })
+  })
   it('markerLabelShown orders marker gate, intent, session mode, attention, preference', () => {
     const auto = { markerVisible: true, labelVisible: false, labelUserSet: false }
     const userOff = { markerVisible: true, labelVisible: false, labelUserSet: true }

@@ -954,15 +954,22 @@ compose default true. This close-out does not remove the flag or alter its defau
 
 With `features.markers`, the image page and Sequence viewer use a single right-side
 panel instead of the earlier Details overlay and left Markers drawer described
-above. Its sidebar toggle opens/closes it; the header selects Markers, Share View or Details.
-MUI rounded-square action states replace the prototype's navigation-rail pills.
-There is no pin or click-away in this panel. At sm and above it reserves 256px by
+above. Its sidebar toggle opens/closes it; a pin button sits top-left beside the
+close control, and the Markers, Share View and Details buttons select content
+from a row below. MUI rounded-square action states replace the prototype's
+navigation-rail pills.
+There is no click-away in this panel. At sm and above it reserves 256px by
 resizing OSD's actual container, so the minimap, toolbar and sequence arrows stay
 inside the image area. At xs it overlays the entire frame and closes via its toggle.
 
-The selected tab persists at `hrivpref:viewer-panel:user:<id>` while `open` is
-session-only — remounts within the session keep it, but a reload always starts
-closed. Anonymous viewers and unavailable storage use memory.
+`open` never persists — every mount starts closed unless the panel is pinned,
+which shares the drawers' pinned-session semantics: a pinned panel remounts
+open for the session (a reload always starts closed) and drops its close
+control until unpinned.
+The selected tab persists at `hrivpref:viewer-panel:user:<id>` — a fresh read
+wins on remount so another browser tab's newer choice is never overwritten,
+with a session map fallback when storage is unavailable.
+Anonymous viewers and unavailable storage use memory.
 Placement and information cards stay over the image, offset from the closed toggle.
 Starting placement with Details open selects Markers; Escape still cancels drafts,
 disarms placement and dismisses menus, but does not close this permanent panel.

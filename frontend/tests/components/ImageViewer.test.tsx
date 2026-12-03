@@ -973,7 +973,7 @@ describe('Marker viewer tool', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Share View' }))
     expect(copy).toHaveBeenCalledTimes(1)
   })
-  it('persists the permanent right panel across images and remounts, without dismissing on canvas presses or Escape', async () => {
+  it('remounts the right panel closed unless pinned, never dismissing on canvas presses or Escape', async () => {
     const view = (imageId: number) => (
       <AuthContext.Provider value={BOARD_AUTH}>
         <ImageViewer
@@ -1001,15 +1001,33 @@ describe('Marker viewer tool', () => {
     expect(screen.getByRole('complementary', { name: 'Viewer panel' })).toBeVisible()
     expect(viewer().container.style.width).toBe('calc(100% - 256px)')
     fireEvent.click(screen.getByRole('button', { name: 'Overlay done' }))
+    // Open state survives a new image within the mount, but a remount starts
+    // closed — reopening lands on the persisted tab.
     first.rerender(view(43))
     expect(screen.getByText('Metadata')).toBeVisible()
     first.unmount()
-    render(view(44))
-    expect(await screen.findByRole('button', { name: 'Close viewer panel' })).toBeVisible()
+    const second = render(view(44))
+    expect(screen.queryByRole('complementary', { name: 'Viewer panel' })).toBeNull()
+    fireEvent.click(
+      await within(viewer().container).findByRole('button', { name: 'Open viewer panel' }),
+    )
+    expect(screen.getByText('Metadata')).toBeVisible()
+    // Pinning is the user-selected persistence — a pinned panel remounts open
+    // for the session (and never reaches localStorage).
+    fireEvent.click(screen.getByRole('button', { name: 'Pin viewer panel' }))
+    expect(screen.queryByRole('button', { name: 'Close viewer panel' })).toBeNull()
+    second.unmount()
+    render(view(45))
+    expect(screen.getByRole('button', { name: 'Unpin viewer panel' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByRole('complementary', { name: 'Viewer panel' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Show image details' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
+    expect(localStorage.getItem('hrivpref:viewer-panel:pinned:user:9')).toBeNull()
     const add = osdState.buttons.filter((button) => button.options.tooltip === 'Add Marker').at(-1)!
     act(() => add.options.onClick())
     act(() => viewer().fire('canvas-click', { quick: true, position: { x: 30, y: 40 } }))
@@ -1019,6 +1037,8 @@ describe('Marker viewer tool', () => {
     )
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.getByRole('complementary', { name: 'Viewer panel' })).toBeVisible()
+    // Closing is only possible once unpinned — the pin is released first.
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin viewer panel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Close viewer panel' }))
     expect(viewer().container.style.width).toBe('100%')
     expect(viewer().container.style.getPropertyValue('--hriv-marker-panel-right')).toBe('56px')
@@ -1425,6 +1445,48 @@ describe('Marker viewer tool', () => {
     expect(instance.container.querySelector('[data-marker-id="8"] span')).not.toBeNull()
     expect(osdState.viewers).toHaveLength(1)
     expect(apiMocks.fetchImageMarkers).toHaveBeenCalledTimes(1)
+  })
+  it('hides labels on a real pointer press even when selection supplies the only label', async () => {
+    // The resting label is off via the group default (no intentional
+    // override), so selecting the pin is the only thing making it show.
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({
+        groups: { mine: { markerVisible: true, labelVisible: false } },
+        items: [],
+      }),
+    )
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    fireEvent.click(
+      await within(viewer().container).findByRole('button', { name: 'Open viewer panel' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'View Marker: Rose window' }))
+    expect(viewer().container.querySelector('[data-marker-id="7"] span')).toHaveTextContent(
+      'Rose window',
+    )
+    const groupLabels = screen.getByRole('button', {
+      name: 'Architecture inspiration labels',
+    })
+    // A real press begins with pointerdown — it must not clear the selection
+    // (and the live state it supplies) before click decides what to write.
+    fireEvent.pointerDown(groupLabels)
+    fireEvent.click(groupLabels)
+    expect(viewer().container.querySelector('[data-marker-id="7"] span')).toBeNull()
+    // The card survives — the press was panel chrome, not a canvas press.
+    expect(
+      within(viewer().container).getByRole('region', { name: 'Marker information' }),
+    ).toBeTruthy()
+    const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9') ?? '{}') as {
+      items: Array<{ id: number; labelVisible?: boolean; labelUserSet?: boolean }>
+    }
+    expect(stored.items).toContainEqual(
+      expect.objectContaining({ id: 7, labelVisible: false, labelUserSet: true }),
+    )
   })
   it('shares one image request with the right viewer panel, navigates, highlights and independently hides markers', async () => {
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])

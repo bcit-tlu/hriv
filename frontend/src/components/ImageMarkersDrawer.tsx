@@ -318,11 +318,15 @@ export default function ImageMarkersDrawer({
   }, [focusId, items, boards, open, sharedOpen])
   const visibilityToggles = (rows: ApiMarker[], title: string) => {
     const labelOn = (item: ApiMarker) =>
-      labelShown?.(item) ?? prefs.visibilityFor(item).labelVisible
+      prefs.visibilityFor(item).markerVisible &&
+      (labelShown?.(item) ?? prefs.visibilityFor(item).labelVisible)
     const markerAll = rows.every((item) => prefs.visibilityFor(item).markerVisible)
     const markerSome = rows.some((item) => prefs.visibilityFor(item).markerVisible)
-    const labelAll = rows.every(labelOn)
-    const labelSome = rows.some(labelOn)
+    // Labels belong to visible pins only — a hidden pin can never carry one,
+    // so counting it would leave the group toggle stuck on "Show" forever.
+    const shownRows = rows.filter((item) => prefs.visibilityFor(item).markerVisible)
+    const labelAll = shownRows.length > 0 && shownRows.every(labelOn)
+    const labelSome = shownRows.some(labelOn)
     return (
       <>
         <Tooltip title={markerAll ? 'Hide markers' : 'Show markers'}>

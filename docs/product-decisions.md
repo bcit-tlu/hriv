@@ -216,7 +216,10 @@ specified in detail.
   (selected/focused/hovered/keyboard-focused) > resting per-Marker override >
   group default; a group-default reset returns rows to automatic, and a
   resting `labelVisible` override counts only when it was an intentional
-  choice — automation rows fall back to the group default. Pressing a
+  choice — unflagged `true` rows are provably manual (the retired save-stamp
+  only wrote `false`) and stay effective, while ambiguous unflagged `false`
+  rows fall back to the group default; a re-hide writes `labelUserSet` and
+  sticks. Pressing a
   drawer/panel row opens the Marker's information card, not just focus. The
   viewer never auto-opens the markers surface on save or on marker presses:
   an amber MUI dot badge — 10px with a surface ring, matching the AppBar bell
@@ -231,6 +234,12 @@ specified in detail.
   Filter by toggle button in a shared controls row (active-filter chips and
   Clear stay visible while collapsed); Multi-select / Choose columns and the
   selection toolbar align right in that same row (#2046).
+- The viewer panel's open state never persists — remembering furniture was
+  surprising on a fresh stack. The pin in its header is the user-selected
+  persistence: pinned panels share the drawers' session-scoped pin (remounts
+  open for the session, reloads start closed, no close control while pinned).
+  Only the selected tab persists to storage, and a fresh storage read wins on
+  remount so a second browser tab's newer choice is never clobbered (#2046).
 
 ## Telemetry
 

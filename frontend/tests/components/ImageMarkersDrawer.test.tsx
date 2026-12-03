@@ -377,7 +377,9 @@ describe('ImageMarkersDrawer', () => {
       ),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window labels' }))
-    expect(groupLabels).toHaveAttribute('aria-pressed', 'mixed')
+    // Hidden pins no longer count toward the group label state — with 'My
+    // second' hidden, Rose window's toggle-off leaves the group all-off.
+    expect(groupLabels).toHaveAttribute('aria-pressed', 'false')
     expect(within(groupLabels).getByTestId('LabelOffIcon')).toBeInTheDocument()
     fireEvent.click(groupLabels)
     expect(groupLabels).toHaveAttribute('aria-pressed', 'true')
@@ -417,6 +419,21 @@ describe('ImageMarkersDrawer', () => {
     expect(groupLabels).toBeEnabled()
     fireEvent.click(groupLabels)
     expect(groupLabels).toHaveAttribute('aria-pressed', 'false')
+  })
+  it('lets a partially hidden group still hide its visible labels', () => {
+    render(<Example />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    // One pin hidden must not pin the toggle on "Show" — labels belong to
+    // visible markers only.
+    toggleMarker('My second')
+    const groupLabels = screen.getByRole('button', {
+      name: 'Architecture inspiration labels',
+    })
+    expect(groupLabels).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(groupLabels)
+    expect(groupLabels).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(groupLabels)
+    expect(groupLabels).toHaveAttribute('aria-pressed', 'true')
   })
   it('restores focus on Escape and persists label-only state through remount', async () => {
     const first = render(<Example />)

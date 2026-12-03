@@ -2309,6 +2309,8 @@ export default function ImageViewer({
                 <ViewerSidePanel
                   open={panelOpen}
                   tab={panelState.tab}
+                  pinned={panelState.pinned}
+                  onPinnedChange={panelState.setPinned}
                   markersBadged={markersBadge}
                   onTabChange={(tab) => {
                     if (tab === 'markers') setBadgeFor(null)

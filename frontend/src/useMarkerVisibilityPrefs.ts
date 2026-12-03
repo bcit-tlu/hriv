@@ -6,8 +6,10 @@ export type MarkerLabelMode = 'auto' | 'all' | 'none'
 type Visibility = Record<VisibilityKind, boolean>
 /** A per-Marker override row. `labelUserSet` distinguishes an intentional
  *  label choice (card icon, drawer menu, batch toggles) from automatic
- *  writes — only an explicit choice pins a label on or off. Automation rows
- *  (the retired save-stamp) carry no flag and fall back to the group default;
+ *  writes — an explicit choice pins a label on or off above every other
+ *  layer. Unflagged rows predate the flag: a `true` is provably manual (the
+ *  retired save-stamp only wrote `false`) and stays effective as the resting
+ *  preference, while an ambiguous `false` falls back to the group default;
  *  the attention state can still name a focused/hovered pin either way. */
 type Override = Partial<Visibility> & {
   id: number
@@ -148,11 +150,17 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
     )
     return {
       markerVisible: override?.markerVisible ?? group.markerVisible,
-      // Only an intentional choice counts for labels — automation rows such
-      // as the retired save-stamp revert to the group default (#2046).
+      // A flagged choice wins outright. Unflagged rows predate the flag: the
+      // retired save-stamp only ever wrote `false`, so an unflagged `true` is
+      // provably a manual choice and stays effective as the resting
+      // preference. An unflagged `false` is ambiguous (stamp residue vs a
+      // legacy hide) and falls back to the group default — the labels-on
+      // revert (#2046) favours clearing stamp residue, and a re-hide writes
+      // `labelUserSet` so the new choice sticks.
       labelVisible:
-        override?.labelUserSet === true && override.labelVisible !== undefined
-          ? override.labelVisible
+        override?.labelVisible === true ||
+        (override?.labelUserSet === true && override.labelVisible === false)
+          ? (override?.labelVisible ?? group.labelVisible)
           : group.labelVisible,
       labelUserSet: override?.labelVisible !== undefined && override.labelUserSet === true,
     }

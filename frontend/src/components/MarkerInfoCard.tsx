@@ -78,7 +78,15 @@ export default function MarkerInfoCard({
   useEffect(() => {
     const document = container.ownerDocument
     const outside = (event: PointerEvent) => {
-      if (!editing && event.target instanceof Node && !cardRef.current?.contains(event.target))
+      if (
+        !editing &&
+        event.target instanceof Element &&
+        !cardRef.current?.contains(event.target) &&
+        // Presses on viewer chrome (drawer, panel, menus, toolbar) are not
+        // canvas presses — dismissing on them would clear selection mid-gesture
+        // before the control's own click handler runs.
+        !event.target.closest('[data-hriv-canvas-ui]')
+      )
         onClose()
     }
     const escape = (event: KeyboardEvent) => {

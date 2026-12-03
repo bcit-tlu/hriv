@@ -291,10 +291,18 @@ export const Persistent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    // Open state never persists — navigating remounts the panel closed…
     await userEvent.click(canvas.getByRole('button', { name: 'Go to Architecture 43' }))
-    await expect(await canvas.findByRole('button', { name: 'Close viewer panel' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Open viewer panel' })).toBeVisible()
+    // …until the user pins it: a pinned panel survives navigation and drops
+    // its close control, matching the drawers.
+    await userEvent.click(canvas.getByRole('button', { name: 'Open viewer panel' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Pin viewer panel' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Go to Architecture 42' }))
+    await expect(await canvas.findByRole('button', { name: 'Unpin viewer panel' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Close viewer panel' })).toBeNull()
     await userEvent.keyboard('{Escape}')
-    await expect(canvas.getByRole('button', { name: 'Close viewer panel' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Unpin viewer panel' })).toBeVisible()
   },
 }
 export const Permanent: Story = {

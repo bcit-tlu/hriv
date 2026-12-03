@@ -1820,11 +1820,18 @@ selection MouseTracker ignores their presses.
 - With `features.markers`, image and Sequence viewers replace the old Details
   and top-left Markers controls with one top-right Open/Close viewer panel toggle.
   Flag-off and Synchronized per-pane interfaces retain their previous behavior.
-- The panel starts closed with Markers selected; open state and selected content
-  persist per signed-in user across images, Sequence steps and reloads. Corrupt or
-  blocked storage falls back safely; anonymous previews never write user preferences.
-- The open header places exclusive Markers/Share View/Details content buttons left and the
-  close toggle right. Selection uses MUI rounded-square action states and exposes
+- The panel starts closed with Markers selected and `open` never persists —
+  every mount starts closed unless the user pins the panel, which shares the
+  drawers' pinned-session semantics: a pinned panel remounts open for the
+  session (a reload always starts closed) and drops its close control until
+  unpinned. The selected tab persists per signed-in user across images,
+  Sequence steps and reloads; a fresh storage read wins on remount so another
+  browser tab's newer choice is never overwritten. Corrupt or blocked storage
+  falls back to session memory; anonymous previews never write user preferences.
+- The open header places a Pin/Unpin button top-left with the close toggle
+  opposite it on the first row (the pinned panel drops its close action), and
+  the exclusive Markers/Share View/Details content buttons on a row of their
+  own below. Selection uses MUI rounded-square action states and exposes
   `aria-pressed`; toggle controls expose expanded state and their panel id.
 - At sm+ the 256px permanent panel narrows OSD's image container; navigator, toolbar
   and Sequence edge arrows remain in that area. At xs it overlays the full frame.
