@@ -19,6 +19,7 @@ export default function MarkerInfoCard({
   editing = false,
   userId,
   prefs,
+  labelShown,
   onCancelEdit,
   onChanged,
 }: {
@@ -31,6 +32,10 @@ export default function MarkerInfoCard({
   /** Viewer marker/label visibility preferences — drives the per-Marker label
    *  toggle left of the favourite star. Omitted in non-viewer embeds. */
   prefs?: MarkerVisibilityPrefs
+  /** Live label state including attention/session overrides, so the toggle
+   *  icon never disagrees with the canvas (#2046). Falls back to the saved
+   *  preference when omitted. */
+  labelShown?: boolean
   onCancelEdit?: () => void
   onChanged?: () => Promise<void> | void
 }) {
@@ -44,6 +49,7 @@ export default function MarkerInfoCard({
   const [favouriteConflict, setFavouriteConflict] = useState(false)
   const current = savedItem?.id === item.id && savedItem.version > item.version ? savedItem : item
   const markerVis = prefs?.visibilityFor(current)
+  const labelOn = labelShown ?? markerVis?.labelVisible ?? false
   const changeFavourite = async (reload = false) => {
     setBusy(true)
     setFavouriteError(null)
@@ -162,7 +168,7 @@ export default function MarkerInfoCard({
                 title={
                   !markerVis.markerVisible
                     ? 'Labels follow marker visibility'
-                    : markerVis.labelVisible
+                    : labelOn
                       ? 'Hide label'
                       : 'Show label'
                 }
@@ -171,12 +177,14 @@ export default function MarkerInfoCard({
                   <IconButton
                     size="small"
                     aria-label={`${current.title} label`}
-                    aria-pressed={markerVis.markerVisible ? markerVis.labelVisible : false}
+                    aria-pressed={markerVis.markerVisible ? labelOn : false}
                     disabled={!markerVis.markerVisible}
-                    onClick={() => prefs?.setItem(current, 'labelVisible', !markerVis.labelVisible)}
+                    onClick={() =>
+                      prefs?.setItem(current, 'labelVisible', !labelOn, { user: true })
+                    }
                     sx={{ flexShrink: 0 }}
                   >
-                    {markerVis.markerVisible && markerVis.labelVisible ? (
+                    {markerVis.markerVisible && labelOn ? (
                       <Label fontSize="small" />
                     ) : (
                       <LabelOff fontSize="small" />

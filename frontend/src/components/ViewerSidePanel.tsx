@@ -15,6 +15,7 @@ import {
 import { alpha } from '@mui/material/styles'
 import { InfoOutlined, Link, Room } from '@mui/icons-material'
 import { ViewerControlHints } from './ImageDetailsDrawer'
+import { markerBadgeDotSx } from './markerPanelStyles'
 import type { ViewerPanelTab } from '../useViewerPanelState'
 
 export function ViewerPanelToggle({
@@ -65,7 +66,13 @@ export function ViewerPanelToggle({
           },
         }}
       >
-        <Badge variant="dot" color="warning" overlap="circular" invisible={!badged}>
+        <Badge
+          variant="dot"
+          color="warning"
+          overlap="circular"
+          invisible={!badged}
+          sx={markerBadgeDotSx}
+        >
           <SvgIcon>
             <rect
               x="3"
@@ -203,6 +210,7 @@ export default function ViewerSidePanel({
                     color="warning"
                     overlap="circular"
                     invisible={!markersBadged}
+                    sx={markerBadgeDotSx}
                   >
                     <Room />
                   </Badge>

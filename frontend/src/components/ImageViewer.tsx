@@ -11,7 +11,7 @@ import { AuthContext } from '../authContextValue'
 import type { ApiMarker, MarkerView } from '../types'
 import { useImageMarkers } from '../useImageMarkers'
 import { adjustMarkerPixelForFlip, navigateToMarker, navigateToView } from '../markerViewport'
-import { useMarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
+import { markerLabelShown, useMarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
 import { usePinnedDrawerState } from '../usePinnedDrawerState'
 import ViewerSidePanel, { ViewerPanelToggle } from './ViewerSidePanel'
 import { useViewerPanelState } from '../useViewerPanelState'
@@ -264,6 +264,9 @@ export default function ImageViewer({
   // preference; All on / All off flip the whole image for presenting or
   // quizzing (#2046). Resets with the viewer, not per image.
   const [labelMode, setLabelMode] = useState<MarkerLabelMode>('auto')
+  // The pin under the pointer/keyboard focus — lifted out of MarkersLayer so
+  // the drawer and card label icons render the same live state (#2046).
+  const [activeMarkerId, setActiveMarkerId] = useState<number | null>(null)
   const [infoMarkerId, setInfoMarkerId] = useState<number | null>(null)
   const [draftTitle, setDraftTitle] = useState('New Marker')
   const [deletingMarker, setDeletingMarker] = useState<ApiMarker | null>(null)
@@ -324,6 +327,16 @@ export default function ImageViewer({
     setSelectedMarkerId(item.id)
     setFocusMarkerId(focus ? item.id : null)
   }
+  // The one live label state shared by the canvas, the drawer/list controls
+  // and the info-card icon: an intentional per-Marker choice wins, then the
+  // session labelMode, then attention (selected/focused/hovered), then the
+  // saved preference (#2046).
+  const labelShownFor = (item: ApiMarker) =>
+    markerLabelShown(visibilityPrefs.visibilityFor(item), {
+      mode: labelMode,
+      attention:
+        item.id === selectedMarkerId || item.id === focusMarkerId || item.id === activeMarkerId,
+    })
   const [savedToast, setSavedToast] = useState<{ marker: ApiMarker; names: string[] } | null>(null)
   const beginMarkerEdit = (item: ApiMarker) => {
     if (!viewerInstance || (editingMarker && editingMarker.id !== item.id)) return
@@ -2345,6 +2358,7 @@ export default function ImageViewer({
                       currentUser={auth?.currentUser ?? null}
                       draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}
                       prefs={visibilityPrefs}
+                      labelShown={labelShownFor}
                       selectedId={selectedMarkerId}
                       focusId={focusMarkerId}
                       error={markers.error}
@@ -2353,6 +2367,7 @@ export default function ImageViewer({
                         if (editingMarker) return
                         navigateToMarker(viewerInstance, item)
                         selectMarker(item, { reveal: false })
+                        setInfoMarkerId(item.id)
                       }}
                       onEdit={(item) => {
                         beginMarkerEdit(item)
@@ -2382,6 +2397,7 @@ export default function ImageViewer({
                   triggerRef={markersTriggerRef}
                   drawerId={drawerId}
                   prefs={visibilityPrefs}
+                  labelShown={labelShownFor}
                   selectedId={selectedMarkerId}
                   focusId={focusMarkerId}
                   error={markers.error}
@@ -2390,6 +2406,7 @@ export default function ImageViewer({
                     if (editingMarker) return
                     navigateToMarker(viewerInstance, item)
                     selectMarker(item, { reveal: false })
+                    setInfoMarkerId(item.id)
                   }}
                   onEdit={(item) => {
                     beginMarkerEdit(item)
@@ -2414,6 +2431,8 @@ export default function ImageViewer({
             selectedId={selectedMarkerId}
             focusId={focusMarkerId}
             labelMode={labelMode}
+            activeId={activeMarkerId}
+            onActiveChange={setActiveMarkerId}
             onSelect={(marker) => {
               if (editingMarker) return
               const item = displayItems.find((value) => value.id === marker.id)
@@ -2436,6 +2455,7 @@ export default function ImageViewer({
                   editing={editingMarker?.id === item.id}
                   userId={auth?.currentUser?.id}
                   prefs={visibilityPrefs}
+                  labelShown={labelShownFor(item)}
                   onChanged={markers.reload}
                   onCancelEdit={() => setEditingMarker(null)}
                   onClose={() => {

@@ -208,11 +208,17 @@ specified in detail.
   keyboard-focused pin names itself the same way — attention, not preference,
   drives that layer — and a session-only Marker labels trigger beside the
   markers trigger (Automatic / All on / All off) flips the whole image for
-  guided tours or quizzes without writing prefs. Precedence: session mode >
-  attention (selected/focused/hovered/focused-by-keyboard) > per-Marker
-  override > group default. The
+  guided tours or quizzes without writing prefs. Every label control —
+  info-card icon, drawer row menu, group icons — renders the _live_ state so
+  an icon never disagrees with the canvas, and an intentional per-Marker
+  toggle (`labelUserSet`) beats every automatic layer. Precedence: hidden
+  Marker > intentional per-Marker choice > session mode > attention
+  (selected/focused/hovered/keyboard-focused) > resting per-Marker override >
+  group default; a group-default reset returns rows to automatic. Pressing a
+  drawer/panel row opens the Marker's information card, not just focus. The
   viewer never auto-opens the markers surface on save or on marker presses:
-  an amber MUI dot badge marks the closed panel toggle / Markers tab / legacy
+  an amber MUI dot badge — 10px with a surface ring, matching the AppBar bell
+  convention — marks the closed panel toggle / Markers tab / legacy
   drawer trigger until the list is seen (attention, not a count). The
   information card repeats the per-Marker label toggle immediately left of the
   favourite star — the header's trailing state cluster — and keeps it

@@ -439,8 +439,13 @@ each row's saved state; above it, a selected, focused, hovered or
 keyboard-focused pin always names itself, and a session `labelMode`
 (Automatic / All on / All off) from the viewport's Marker labels trigger
 overrides the whole layer for presenting or quizzing without writing
-preferences. Clicking a marker smoothly restores its
-saved pan/zoom/rotation, highlights it and opens a non-modal information card.
+preferences. Every label control renders this _live_ state — including
+attention — so an icon never disagrees with the canvas, and an intentional
+per-Marker toggle (`labelUserSet` on the override row) beats every automatic
+layer: hidden marker > explicit choice > session mode > attention > resting
+override > group default. Clicking a marker smoothly restores its
+saved pan/zoom/rotation, highlights it and opens a non-modal information card;
+pressing a drawer/panel row does the same.
 The card shows title, optional description, visible Board names and favourite
 state, with the Marker icon left of the title and pencil immediately to its right.
 A per-Marker label Show/Hide toggle (Label/LabelOff, `aria-pressed`) rides
@@ -985,11 +990,13 @@ the current session, including Sequence steps; it cannot survive a page reload.
 ## Viewer polish
 
 After a successful creation, the new Marker replaces the previous selection,
-including its marker and information card, and enters the viewport as a pin only
-— its label starts hidden via a `labelVisible` row override. The viewer no longer
+lands selected and focused with its information card open — so its label shows
+until dismissed — and then settles as a pin only via a `labelVisible` row
+override. The viewer no longer
 opens the markers surface automatically: when the Markers list is already
 visible it still expands the row's group, scrolls it into view and gives it
-keyboard focus; otherwise an amber dot badges the closed panel toggle (or the
+keyboard focus; otherwise a 10px amber dot ringed in the surface colour (the
+AppBar bell convention) badges the closed panel toggle (or the
 Markers tab button while the open panel sits on another tab, or the legacy
 drawer trigger) until the list is seen. Marker presses alone never open the
 panel or drawer. Selection does not revert to the previous row; failed saves keep the draft.

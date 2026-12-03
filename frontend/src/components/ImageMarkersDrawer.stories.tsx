@@ -245,11 +245,12 @@ export const LabelOnly: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Rose window options' }))
     await userEvent.click(canvas.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Rose window options' }))
+    // The label checkbox mirrors live state — off while the marker is hidden.
     await expect(
       within(canvasElement.ownerDocument.body).getByRole('menuitemcheckbox', {
         name: 'Rose window labels',
       }),
-    ).toHaveAttribute('aria-checked', 'true')
+    ).toHaveAttribute('aria-checked', 'false')
     await userEvent.keyboard('{Escape}')
     await expect(
       canvas.getAllByRole('button', { name: 'View Marker: Rose window (marker hidden)' }),

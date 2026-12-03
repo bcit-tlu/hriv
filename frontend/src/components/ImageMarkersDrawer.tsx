@@ -38,6 +38,8 @@ import {
 import type { ApiBoardSummary, ApiMarker, User } from '../types'
 import { ownsBoard } from '../boardUtils'
 import type { MarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
+import type { MarkerLabelMode } from '../useMarkerVisibilityPrefs'
+import { markerBadgeDotSx } from './markerPanelStyles'
 
 interface TriggerProps {
   open: boolean
@@ -90,7 +92,13 @@ export function ImageMarkersTrigger({
             '&:hover': { bgcolor: (theme) => alpha(theme.palette.common.black, 7 / 15) },
           }}
         >
-          <Badge variant="dot" color="warning" overlap="circular" invisible={!badged}>
+          <Badge
+            variant="dot"
+            color="warning"
+            overlap="circular"
+            invisible={!badged}
+            sx={markerBadgeDotSx}
+          >
             <Room />
           </Badge>
         </IconButton>
@@ -99,7 +107,7 @@ export function ImageMarkersTrigger({
   )
 }
 
-export type MarkerLabelMode = 'auto' | 'all' | 'none'
+export type { MarkerLabelMode }
 const markerLabelModeTitle: Record<MarkerLabelMode, string> = {
   auto: 'automatic',
   all: 'all on',
@@ -184,6 +192,10 @@ export interface ImageMarkersListProps {
   currentUser?: User | null
   drawerId: string
   prefs: MarkerVisibilityPrefs
+  /** Live label state including attention/session overrides — the drawers and
+   *  menus render this so an icon never disagrees with the canvas (#2046).
+   *  Falls back to the saved preference in non-viewer embeds. */
+  labelShown?: (item: ApiMarker) => boolean
   selectedId?: number | null
   focusId?: number | null
   error?: string | null
@@ -223,6 +235,7 @@ export default function ImageMarkersDrawer({
   triggerRef,
   drawerId,
   prefs,
+  labelShown,
   selectedId,
   focusId,
   error,
@@ -310,10 +323,12 @@ export default function ImageMarkersDrawer({
     focusedId.current = focusId
   }, [focusId, items, boards, open, sharedOpen])
   const visibilityToggles = (rows: ApiMarker[], title: string) => {
+    const labelOn = (item: ApiMarker) =>
+      labelShown?.(item) ?? prefs.visibilityFor(item).labelVisible
     const markerAll = rows.every((item) => prefs.visibilityFor(item).markerVisible)
     const markerSome = rows.some((item) => prefs.visibilityFor(item).markerVisible)
-    const labelAll = rows.every((item) => prefs.visibilityFor(item).labelVisible)
-    const labelSome = rows.some((item) => prefs.visibilityFor(item).labelVisible)
+    const labelAll = rows.every(labelOn)
+    const labelSome = rows.some(labelOn)
     return (
       <>
         <Tooltip title={markerAll ? 'Hide markers' : 'Show markers'}>
@@ -343,7 +358,7 @@ export default function ImageMarkersDrawer({
               aria-label={`${title} labels`}
               aria-pressed={markerSome ? (!labelAll && labelSome ? 'mixed' : labelAll) : false}
               disabled={!markerSome}
-              onClick={() => prefs.setItems(rows, 'labelVisible', !labelAll)}
+              onClick={() => prefs.setItems(rows, 'labelVisible', !labelAll, { user: true })}
             >
               {markerSome && labelAll ? <Label fontSize="small" /> : <LabelOff fontSize="small" />}
             </IconButton>
@@ -647,7 +662,10 @@ export default function ImageMarkersDrawer({
         {menu &&
           (['markerVisible', 'labelVisible'] as const).map((field) => {
             const visible = prefs.visibilityFor(menu.item)
-            const all = visible[field]
+            const all =
+              field === 'labelVisible'
+                ? (labelShown?.(menu.item) ?? visible.labelVisible)
+                : visible[field]
             const marker = field === 'markerVisible'
             return (
               <MenuItem
@@ -657,7 +675,7 @@ export default function ImageMarkersDrawer({
                 aria-checked={all}
                 disabled={!marker && !visible.markerVisible}
                 onClick={() => {
-                  prefs.setItem(menu.item, field, !all)
+                  prefs.setItem(menu.item, field, !all, { user: true })
                   setMenu(null)
                 }}
               >

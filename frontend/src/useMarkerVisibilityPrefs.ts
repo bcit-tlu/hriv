@@ -2,8 +2,35 @@ import { useMemo, useSyncExternalStore } from 'react'
 import type { ApiMarker, MarkerSource } from './types'
 
 export type VisibilityKind = 'markerVisible' | 'labelVisible'
+export type MarkerLabelMode = 'auto' | 'all' | 'none'
 type Visibility = Record<VisibilityKind, boolean>
-type Override = Partial<Visibility> & { id: number; source: MarkerSource | null }
+/** A per-Marker override row. `labelUserSet` distinguishes an intentional
+ *  label choice (card icon, drawer menu, batch toggles) from the automatic
+ *  label-hidden stamp a new Marker saves with — only an explicit choice
+ *  suppresses the attention state that names a focused/hovered pin. */
+type Override = Partial<Visibility> & {
+  id: number
+  source: MarkerSource | null
+  labelUserSet?: boolean
+}
+export interface MarkerVisibility extends Visibility {
+  labelUserSet: boolean
+}
+/** Live label state shared by the viewport layer, the drawers/list and the
+ *  info-card icon: marker gate, then an intentional per-Marker choice, then
+ *  the session labelMode, then attention (selected/focused/hovered), then the
+ *  saved preference. */
+export function markerLabelShown(
+  state: MarkerVisibility,
+  opts: { mode?: MarkerLabelMode; attention?: boolean } = {},
+): boolean {
+  if (!state.markerVisible) return false
+  if (state.labelUserSet) return state.labelVisible
+  if (opts.mode === 'all') return true
+  if (opts.mode === 'none') return false
+  if (opts.attention) return true
+  return state.labelVisible
+}
 interface Preferences {
   groups: Record<MarkerSource, Visibility>
   items: Override[]
@@ -52,6 +79,8 @@ function parse(raw: string | null): Preferences {
         const entry: Override = { id: item.id, source: item.source }
         if (typeof item.markerVisible === 'boolean') entry.markerVisible = item.markerVisible
         if (typeof item.labelVisible === 'boolean') entry.labelVisible = item.labelVisible
+        if (typeof item.labelUserSet === 'boolean' && entry.labelVisible !== undefined)
+          entry.labelUserSet = item.labelUserSet
         items.set(entry.id, entry)
       }
       result.items = [...items.values()]
@@ -109,7 +138,7 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
     () => null,
   )
   const prefs = useMemo(() => parse(raw), [raw])
-  const visibilityFor = (item: Pick<ApiMarker, 'id' | 'source'>): Visibility => {
+  const visibilityFor = (item: Pick<ApiMarker, 'id' | 'source'>): MarkerVisibility => {
     const group = item.source
       ? prefs.groups[item.source]
       : { markerVisible: true, labelVisible: true }
@@ -119,6 +148,7 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
     return {
       markerVisible: override?.markerVisible ?? group.markerVisible,
       labelVisible: override?.labelVisible ?? group.labelVisible,
+      labelUserSet: override?.labelVisible !== undefined && override.labelUserSet === true,
     }
   }
   return {
@@ -128,24 +158,44 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
       if (!enabled) return
       const next = parse(read(key, persist))
       next.groups[name][kind] = visible
-      for (const item of next.items) if (item.source === name) delete item[kind]
+      for (const item of next.items)
+        if (item.source === name) {
+          delete item[kind]
+          if (kind === 'labelVisible') delete item.labelUserSet
+        }
       next.items = next.items.filter(
         (item) => item.markerVisible !== undefined || item.labelVisible !== undefined,
       )
       write(key, persist, next)
     },
-    setItem(item: Pick<ApiMarker, 'id' | 'source'>, kind: VisibilityKind, visible: boolean) {
+    setItem(
+      item: Pick<ApiMarker, 'id' | 'source'>,
+      kind: VisibilityKind,
+      visible: boolean,
+      opts?: { user?: boolean },
+    ) {
       if (!enabled) return
       const next = parse(read(key, persist))
       const existing = next.items.find(
         (entry) => entry.id === item.id && entry.source === item.source,
       )
       next.items = next.items.filter((entry) => entry.id !== item.id)
-      next.items.push({ ...existing, id: item.id, source: item.source, [kind]: visible })
+      next.items.push({
+        ...existing,
+        id: item.id,
+        source: item.source,
+        [kind]: visible,
+        ...(kind === 'labelVisible' ? { labelUserSet: opts?.user === true } : {}),
+      })
       next.items = next.items.slice(-MAX_MARKER_VISIBILITY_ENTRIES)
       write(key, persist, next)
     },
-    setItems(rows: Pick<ApiMarker, 'id' | 'source'>[], kind: VisibilityKind, visible: boolean) {
+    setItems(
+      rows: Pick<ApiMarker, 'id' | 'source'>[],
+      kind: VisibilityKind,
+      visible: boolean,
+      opts?: { user?: boolean },
+    ) {
       if (!enabled || !rows.length) return
       const next = parse(read(key, persist))
       const ids = new Set(rows.map((item) => item.id))
@@ -160,6 +210,7 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
           id: item.id,
           source: item.source,
           [kind]: visible,
+          ...(kind === 'labelVisible' ? { labelUserSet: opts?.user === true } : {}),
         })
       }
       next.items = next.items.slice(-MAX_MARKER_VISIBILITY_ENTRIES)

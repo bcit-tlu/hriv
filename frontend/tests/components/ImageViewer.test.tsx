@@ -1204,15 +1204,35 @@ describe('Marker viewer tool', () => {
     expect(
       viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
     ).toHaveTextContent('New saved view')
+    // The card's icon mirrors the live state: on while the fresh Marker has
+    // attention — and an intentional toggle beats it, pinning the pin bare.
+    const labelToggle = within(viewer().container).getByRole('button', {
+      name: 'New saved view label',
+    })
+    expect(labelToggle).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(labelToggle)
+    expect(labelToggle).toHaveAttribute('aria-pressed', 'false')
+    expect(
+      viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
+    ).toBeNull()
     // Drawer stays closed; the trigger shows the attention dot.
     expect(within(viewer().container).queryByRole('complementary', { name: 'Markers' })).toBeNull()
     const trigger = within(viewer().container).getByRole('button', {
       name: 'Markers (2, new marker)',
     })
     fireEvent.click(trigger)
-    await within(viewer().container).findByRole('complementary', { name: 'Markers' })
+    const drawer = await within(viewer().container).findByRole('complementary', {
+      name: 'Markers',
+    })
     // Opening the drawer clears the badge — getByRole throws when absent.
     within(viewer().container).getByRole('button', { name: 'Markers (2)' })
+    // Pressing a row focuses the pin and opens its information card — the card
+    // portals into the detached viewer container, so toBeTruthy, not
+    // toBeInTheDocument.
+    fireEvent.click(within(drawer).getByRole('button', { name: 'View Marker: Rose window' }))
+    expect(
+      await within(viewer().container).findByRole('heading', { name: 'Rose window' }),
+    ).toBeTruthy()
   })
   it.each([true, false])(
     'flips every label from the toolbar session switch, viewerPanel=%s',
@@ -1235,7 +1255,8 @@ describe('Marker viewer tool', () => {
       fireEvent.click(await canvas.findByRole('button', { name: 'Marker labels (automatic)' }))
       fireEvent.click(await canvas.findByRole('menuitem', { name: 'All off' }))
       expect(labelSpan()).toBeNull()
-      // A per-Marker hidden label stays off under Automatic but joins All on.
+      // A card-toggle is an intentional choice: it beats the session switch
+      // and attention alike, so the pin stays bare until the user re-shows it.
       fireEvent.click(labelsButton())
       fireEvent.click(await canvas.findByRole('menuitem', { name: 'Automatic' }))
       fireEvent.click(canvas.getByRole('button', { name: 'View Marker: Rose window' }))
@@ -1244,13 +1265,19 @@ describe('Marker viewer tool', () => {
       expect(labelSpan()).toBeNull()
       fireEvent.click(labelsButton())
       fireEvent.click(await canvas.findByRole('menuitem', { name: 'All on' }))
-      expect(labelSpan()).toHaveTextContent('Rose window')
-      // Back on Automatic the hidden preference returns — but a selected pin
-      // always names itself while it has attention.
+      expect(labelSpan()).toBeNull()
       fireEvent.click(labelsButton())
       fireEvent.click(await canvas.findByRole('menuitem', { name: 'Automatic' }))
-      expect(labelSpan()).toBeNull()
       fireEvent.click(canvas.getByRole('button', { name: 'View Marker: Rose window' }))
+      expect(labelSpan()).toBeNull()
+      // Toggling it back on is just as deliberate: the label persists through
+      // deselect and even the All off switch.
+      fireEvent.click(canvas.getByRole('button', { name: 'Rose window label' }))
+      expect(labelSpan()).toHaveTextContent('Rose window')
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(labelSpan()).toHaveTextContent('Rose window')
+      fireEvent.click(labelsButton())
+      fireEvent.click(await canvas.findByRole('menuitem', { name: 'All off' }))
       expect(labelSpan()).toHaveTextContent('Rose window')
     },
   )
@@ -1410,6 +1437,11 @@ describe('Marker viewer tool', () => {
       false,
     )
     expect(viewer().viewport.zoomTo).toHaveBeenCalledWith(2.5, undefined, false)
+    // A row press opens the Marker's information card as well as focusing it —
+    // portaled into the (detached) viewer container, so query there directly.
+    expect(
+      await within(viewer().container).findByRole('heading', { name: 'Rose window' }),
+    ).toBeTruthy()
     expect(
       canvas
         .getAllByRole('button', { name: 'View Marker: Rose window' })
@@ -1424,9 +1456,10 @@ describe('Marker viewer tool', () => {
       'aria-disabled',
       'true',
     )
+    // The checkbox mirrors live state: a hidden marker's label cannot show.
     expect(canvas.getByRole('menuitemcheckbox', { name: 'Rose window labels' })).toHaveAttribute(
       'aria-checked',
-      'true',
+      'false',
     )
     fireEvent.keyDown(canvas.getByRole('menu'), { key: 'Escape' })
     expect(

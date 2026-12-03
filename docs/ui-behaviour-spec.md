@@ -1715,15 +1715,19 @@ selection MouseTracker ignores their presses.
   session Marker labels trigger beside the markers trigger (Label/LabelOff icon
   button, same chrome) offers an Automatic / All on / All off menu that flips
   the whole image for presenting or quizzing without writing preferences.
-  Authorized users
-  can toggle the view-mode star
-  through the versioned API; conflicts require Reload current before retrying.
-  The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
-  Description starts collapsed under More options even when filled. Delete opens
-  a secondary confirmation dialog whose Cancel/Escape preserves the editor draft.
-  Outside presses keep the editor open, including presses on other markers/rows;
-  Save/Cancel finish, and explicit Escape cancels/closes. The portalled Save to Board picker remains usable.
-  OCC/error/reload behavior is shared with the existing form; BoardsPage retains its modal editor.
+  Every label control — the card icon, the row menu, the group icons — mirrors
+  the live canvas state, and an intentional per-Marker toggle beats every
+  automatic layer: hidden Marker > explicit choice > session mode > attention
+  > resting override > group default.
+  > Authorized users
+  > can toggle the view-mode star
+  > through the versioned API; conflicts require Reload current before retrying.
+  > The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
+  > Description starts collapsed under More options even when filled. Delete opens
+  > a secondary confirmation dialog whose Cancel/Escape preserves the editor draft.
+  > Outside presses keep the editor open, including presses on other markers/rows;
+  > Save/Cancel finish, and explicit Escape cancels/closes. The portalled Save to Board picker remains usable.
+  > OCC/error/reload behavior is shared with the existing form; BoardsPage retains its modal editor.
 - New Markers save first, change after: Save uses the default (most recently used)
   Board, then a "Saved to {Board} · Change" snackbar's Change opens the inline editor;
   with no default the button reads Choose a Board and opens a Save
@@ -1827,11 +1831,13 @@ selection MouseTracker ignores their presses.
   semantics. Canvas edit mode leaves an already-open panel in place. Its closed
   trigger retains the existing canvas-edit disabled state; the stored preference
   is unchanged. Saving a Marker never opens the panel — the closed toggle (or the
-  Markers tab button, while the open panel sits on another tab) carries an amber
-  attention dot until the list is seen; the legacy Markers trigger badges the same
+  Markers tab button, while the open panel sits on another tab) carries a 10px
+  amber attention dot ringed in the surface colour (the AppBar bell convention)
+  until the list is seen; the legacy Markers trigger badges the same
   way. Marker presses alone never open the panel or drawer.
 - Existing grouped row/visibility menus, dimmed hidden titles and stable menu portal
-  behavior are reused without per-item metadata. Placement floats beside the image
+  behavior are reused without per-item metadata; a row press selects, pans and
+  opens the Marker's information card. Placement floats beside the image
   and switches an open Details panel to Markers. Closed-panel floating cards leave
   room for the toggle. Details retains its metadata and Viewer controls help text.
   The panel's Details lists every metadata field (copyright, programs, groups,
