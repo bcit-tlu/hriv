@@ -239,7 +239,7 @@ Link/Unlink under Image details in the top-right viewer control column.
 See `frontend/src/components/ImageMarkersDrawer.tsx` for its
 trigger, grouped controls and rows; `frontend/src/useMarkerVisibilityPrefs.ts`
 owns bounded, per-user marker/label defaults and overrides shared across panes.
-Saving a Marker stamps its own `labelVisible: false` override and raises an
+Saving a Marker writes no override — labels default on — and raises an
 amber dot on the closed panel toggle / Markers tab / legacy trigger instead of
 auto-opening the list; `MarkerInfoCard.tsx` carries a matching per-row label
 toggle left of the star. A `MarkerLabelsTrigger` (also in

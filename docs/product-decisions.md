@@ -201,10 +201,10 @@ specified in detail.
   surface — Favourite/Unfavourite, Move to Board, Delete — acting on the
   permissioned subset of picks; Collection seeds stay extra where Collections
   are enabled, and Multi-select itself is no longer Collections-gated (#2043).
-- A newly saved Marker keeps a `labelVisible: false` row override as its
-  resting state, never a group-default change — but it lands selected, focused
-  and with its information card open, so the label shows until dismissed and
-  the pin settles bare (#2046). Any selected, focused, hovered or
+- Marker labels default on: a newly saved Marker carries no row override — it
+  lands selected, focused and with its information card open and stays
+  labelled after dismissal, following its group default (#2046). Any selected,
+  focused, hovered or
   keyboard-focused pin names itself the same way — attention, not preference,
   drives that layer — and a session-only Marker labels trigger beside the
   markers trigger (Automatic / All on / All off) flips the whole image for

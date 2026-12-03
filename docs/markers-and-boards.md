@@ -586,12 +586,11 @@ other images' rows untouched. A subsequent row action overrides it per Marker.
 Mixed states remain
 accessible; toggling a mixed group shows all. Label visibility follows marker
 visibility in the rendered layer — a hidden marker hides its label — while a
-shown marker's label toggles independently. Saving a new Marker stamps its own
-`labelVisible: false` row override: it lands selected, focused and with its
-information card open, so it still names itself until dismissed — after which
-it settles to a pin only. Other Markers and the group defaults keep their
-existing label state (the group
-"toggle all" batch action can still reveal it). Draft-placement labels still
+shown marker's label toggles independently. Labels default on: a newly saved
+Marker carries no override — it lands selected, focused and with its
+information card open, and stays labelled after dismissal, following its
+group default like any other Marker (the group "toggle all" batch action can
+still hide it). Draft-placement labels still
 follow the typed title live. Shared preferences are the
 viewer's single source
 of visibility state, so drawer controls always reflect the rendered markers and
@@ -626,9 +625,8 @@ Preferences use `hriv.markerVisibility.<userId>`. Parsing validates the shape
 and defaults corrupt values safely; at most 500 recently changed row overrides
 are retained. A source change invalidates an old source-specific row override.
 `source: null` Markers (omitted from the drawer but still pinned on the
-canvas) keep working per-Marker overrides — the info card's label toggle, the
-saved-marker `labelVisible: false` stamp, and select-intent `markerVisible`
-writes — persisted under a null source.
+canvas) keep working per-Marker overrides — the info card's label toggle and
+select-intent `markerVisible` writes — persisted under a null source.
 Mounted synchronized panes share changes immediately, and browser tabs observe
 storage events. Storage failures fall back to memory; anonymous previews use
 memory only. Switching users selects a different preference key immediately.
@@ -990,9 +988,9 @@ the current session, including Sequence steps; it cannot survive a page reload.
 ## Viewer polish
 
 After a successful creation, the new Marker replaces the previous selection,
-lands selected and focused with its information card open — so its label shows
-until dismissed — and then settles as a pin only via a `labelVisible` row
-override. The viewer no longer
+lands selected and focused with its information card open — and stays
+labelled afterwards, since labels default on and no override is written. The
+viewer no longer
 opens the markers surface automatically: when the Markers list is already
 visible it still expands the row's group, scrolls it into view and gives it
 keyboard focus; otherwise a 10px amber dot ringed in the surface colour (the

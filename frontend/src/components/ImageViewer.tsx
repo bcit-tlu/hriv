@@ -2482,10 +2482,8 @@ export default function ImageViewer({
               onChanged={async (created) => {
                 await markers.reload()
                 if (!created) return
-                // A newly saved Marker lands as a bare pin: labels are a
-                // per-Marker state, so the hidden start is an individual
-                // override — other Markers and group defaults are untouched.
-                visibilityPrefs.setItem(created, 'labelVisible', false)
+                // Labels default on: a new Marker carries no override and
+                // follows its group preference like any other Marker.
                 navigateToMarker(viewerInstance, created)
                 setSelectedMarkerId(created.id)
                 setInfoMarkerId(created.id)

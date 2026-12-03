@@ -1096,7 +1096,7 @@ describe('Marker viewer tool', () => {
     },
   )
   it.each([false, true])(
-    'selects the created pin label-hidden and badges the markers surface without auto-opening, panelOpen=%s',
+    'selects the created pin and badges the markers surface without auto-opening, panelOpen=%s',
     async (keepOpen) => {
       apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
       render(
@@ -1128,9 +1128,8 @@ describe('Marker viewer tool', () => {
       )
       expect(viewer().viewport.zoomTo).toHaveBeenLastCalledWith(2.5, undefined, false)
       expect(viewer().viewport.setRotation).toHaveBeenLastCalledWith(0, false)
-      // …lands focused with its card open, so the label shows while it is the
-      // centre of attention — its saved preference stays label-hidden, and the
-      // untouched marker keeps its own label: states are per-Marker.
+      // …lands focused with its card open and its label on — labels default
+      // on, so no override is stamped and states stay per-Marker.
       expect(
         viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
       ).toHaveTextContent('New saved view')
@@ -1174,13 +1173,13 @@ describe('Marker viewer tool', () => {
         'false',
       )
       expect(buttonByTooltip('Add Marker').element).toHaveAttribute('aria-pressed', 'true')
-      // Dismiss the card and the pin settles to a bare marker — the saved
-      // label-hidden preference takes back over once focus leaves.
+      // Dismissing the card drops the attention but not the label — the
+      // resting group default keeps it on.
       fireEvent.keyDown(document.body, { key: 'Escape' })
       await waitFor(() =>
         expect(
           viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
-        ).toBeNull(),
+        ).toHaveTextContent('New saved view'),
       )
     },
   )

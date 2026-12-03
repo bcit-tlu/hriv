@@ -1709,9 +1709,9 @@ selection MouseTracker ignores their presses.
   Both modes keep the Marker icon left of the title, with the view-mode pencil
   immediately beside the title. A per-Marker label Show/Hide toggle (Label/LabelOff,
   aria-pressed, disabled while the marker itself is hidden) rides immediately left
-  of the star for every viewer — the header's trailing state cluster — so labels
-  stay discoverable now that saved Markers start label-hidden — though a
-  selected, focused, hovered or keyboard-focused pin always names itself, and a
+  of the star for every viewer — the header's trailing state cluster. Labels
+  default on; a selected, focused, hovered or keyboard-focused pin names
+  itself even when its own label is hidden, and a
   session Marker labels trigger beside the markers trigger (Label/LabelOff icon
   button, same chrome) offers an Automatic / All on / All off menu that flips
   the whole image for presenting or quizzing without writing preferences.
@@ -1767,8 +1767,8 @@ selection MouseTracker ignores their presses.
   permitted. Hide/Show label(s) use LabelOff/Label icons. A hidden marker always
   hides its label; a shown marker's label toggles independently. Public-source
   markers default to canvas-hidden (labels enabled but inert while hidden).
-  A newly saved Marker writes its own `labelVisible: false` row override — label
-  state is per-Marker, so other Markers and source-group defaults keep theirs and
+  A newly saved Marker carries no row override — labels default on and state
+  is per-Marker, so other Markers and source-group defaults keep theirs and
   the group "toggle all" remains the only bulk switch. Draft-placement labels still
   update live as the title is typed.
   Other default/override/Mixed and localStorage
@@ -1861,8 +1861,7 @@ selection MouseTracker ignores their presses.
 
 - Successful creation selects the returned Marker, re-orients the viewport onto
   it (matching row Edit and marker-click navigation) and opens its info card —
-  while focused, its label shows despite the saved label-hidden stamp, settling
-  to a bare pin once dismissed. When
+  labels default on, so it stays labelled after the card is dismissed. When
   the markers list is already visible, keyboard focus moves to its list row,
   expanding and scrolling the group as necessary; when it is not, the surface
   stays untouched and an amber dot badges the trigger until the list is seen —
