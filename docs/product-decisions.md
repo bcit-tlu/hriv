@@ -206,13 +206,11 @@ specified in detail.
   labelled after dismissal, following its group default (#2046). Any selected,
   focused, hovered or
   keyboard-focused pin names itself the same way — attention, not preference,
-  drives that layer — and a session-only "Marker labels" link at the foot of
-  the markers list (Automatic / All on / All off) flips the whole image for
-  guided tours or quizzes without writing prefs. Every label control —
+  drives that layer. Every label control —
   info-card icon, drawer row menu, group icons — renders the _live_ state so
   an icon never disagrees with the canvas, and an intentional per-Marker
   toggle (`labelUserSet`) beats every automatic layer. Precedence: hidden
-  Marker > intentional per-Marker choice > session mode > attention
+  Marker > intentional per-Marker choice > attention
   (selected/focused/hovered/keyboard-focused) > resting per-Marker override >
   group default; a group-default reset returns rows to automatic, and a
   resting `labelVisible` override counts only when it was an intentional

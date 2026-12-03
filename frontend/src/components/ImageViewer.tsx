@@ -17,7 +17,6 @@ import ViewerSidePanel, { ViewerPanelToggle } from './ViewerSidePanel'
 import { useViewerPanelState } from '../useViewerPanelState'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import ImageMarkersDrawer, { ImageMarkersTrigger, ImageMarkersList } from './ImageMarkersDrawer'
-import type { MarkerLabelMode } from './ImageMarkersDrawer'
 import MarkerFormDialog, { MarkerDeleteDialog } from './MarkerFormDialog'
 import MarkersLayer from './MarkersLayer'
 import MarkerInfoCard from './MarkerInfoCard'
@@ -256,10 +255,6 @@ export default function ImageViewer({
   const [editingMarker, setEditingMarker] = useState<ApiMarker | null>(null)
   const [selectedMarkerId, setSelectedMarkerId] = useState<number | null>(null)
   const [focusMarkerId, setFocusMarkerId] = useState<number | null>(null)
-  // Session label override — Automatic follows each Marker's saved
-  // preference; All on / All off flip the whole image for presenting or
-  // quizzing (#2046). Resets with the viewer, not per image.
-  const [labelMode, setLabelMode] = useState<MarkerLabelMode>('auto')
   // The pin under the pointer/keyboard focus — lifted out of MarkersLayer so
   // the drawer and card label icons render the same live state (#2046).
   const [activeMarkerId, setActiveMarkerId] = useState<number | null>(null)
@@ -324,21 +319,13 @@ export default function ImageViewer({
     setFocusMarkerId(focus ? item.id : null)
   }
   // The one live label state shared by the canvas, the drawer/list controls
-  // and the info-card icon: an intentional per-Marker choice wins, then the
-  // session labelMode, then attention (selected/focused/hovered), then the
-  // saved preference (#2046).
+  // and the info-card icon: an intentional per-Marker choice wins, then
+  // attention (selected/focused/hovered), then the saved preference (#2046).
   const labelShownFor = (item: ApiMarker) =>
     markerLabelShown(visibilityPrefs.visibilityFor(item), {
-      mode: labelMode,
       attention:
         item.id === selectedMarkerId || item.id === focusMarkerId || item.id === activeMarkerId,
     })
-  // Session label mode lives at the top of the markers list (drawer header /
-  // panel Markers tab) — a menu, never a preference write (#2046).
-  const onLabelModeChange = (mode: MarkerLabelMode) => {
-    setLabelMode(mode)
-    emitToolbarAction(`marker_labels_${mode}`)
-  }
   const [savedToast, setSavedToast] = useState<{ marker: ApiMarker; names: string[] } | null>(null)
   const beginMarkerEdit = (item: ApiMarker) => {
     if (!viewerInstance || (editingMarker && editingMarker.id !== item.id)) return
@@ -2354,8 +2341,6 @@ export default function ImageViewer({
                       draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}
                       prefs={visibilityPrefs}
                       labelShown={labelShownFor}
-                      labelMode={labelMode}
-                      onLabelModeChange={onLabelModeChange}
                       selectedId={selectedMarkerId}
                       focusId={focusMarkerId}
                       error={markers.error}
@@ -2395,8 +2380,6 @@ export default function ImageViewer({
                   drawerId={drawerId}
                   prefs={visibilityPrefs}
                   labelShown={labelShownFor}
-                  labelMode={labelMode}
-                  onLabelModeChange={onLabelModeChange}
                   selectedId={selectedMarkerId}
                   focusId={focusMarkerId}
                   error={markers.error}
@@ -2429,7 +2412,6 @@ export default function ImageViewer({
             ]}
             selectedId={selectedMarkerId}
             focusId={focusMarkerId}
-            labelMode={labelMode}
             activeId={activeMarkerId}
             onActiveChange={setActiveMarkerId}
             onSelect={(marker) => {

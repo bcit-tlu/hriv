@@ -436,13 +436,11 @@ label: labels render only while `markerVisible` is on, so label visibility
 never outlives marker visibility, though an on-marker label may still be
 toggled off independently. The drawer's shared visibility preferences supply
 each row's saved state; above it, a selected, focused, hovered or
-keyboard-focused pin always names itself, and a session `labelMode`
-(Automatic / All on / All off) from the Marker labels link at the foot of the
-markers list overrides the whole layer for presenting or quizzing without
-writing preferences. Every label control renders this _live_ state — including
+keyboard-focused pin always names itself. Every label control renders this
+_live_ state — including
 attention — so an icon never disagrees with the canvas, and an intentional
 per-Marker toggle (`labelUserSet` on the override row) beats every automatic
-layer: hidden marker > explicit choice > session mode > attention > resting
+layer: hidden marker > explicit choice > attention > resting
 override > group default. A `labelVisible` override only counts as resting
 state when it was an intentional choice — automation rows like the retired
 save-stamp fall back to the group default rather than holding labels off.
@@ -538,12 +536,7 @@ the marker stories exercise the real viewer with fixture API responses.
 The feature-gated Room trigger lives in an OSD **TOP_LEFT** control,
 participates in auto-fade, and keeps keyboard-focused controls visible. Its white
 glyph and dark translucent background match adjacent OSD controls, without a badge.
-At the foot of the list a "Marker labels" link opens a
-session `labelMode` menu — Automatic follows each Marker's saved preference,
-while All on / All off flip every label at once for guided tours or quizzes;
-the choice resets with the viewer and is present in both the drawer and panel
-layouts. The
-left-anchored panel and its dialogs are portaled into the viewer, including in
+The left-anchored panel and its dialogs are portaled into the viewer, including in
 OSD full-page mode. It reuses `useImageMarkers`; opening the drawer does not
 issue another image request.
 

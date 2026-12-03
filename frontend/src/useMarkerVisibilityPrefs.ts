@@ -2,7 +2,6 @@ import { useMemo, useSyncExternalStore } from 'react'
 import type { ApiMarker, MarkerSource } from './types'
 
 export type VisibilityKind = 'markerVisible' | 'labelVisible'
-export type MarkerLabelMode = 'auto' | 'all' | 'none'
 type Visibility = Record<VisibilityKind, boolean>
 /** A per-Marker override row. `labelUserSet` distinguishes an intentional
  *  label choice (card icon, drawer menu, batch toggles) from automatic
@@ -21,16 +20,13 @@ export interface MarkerVisibility extends Visibility {
 }
 /** Live label state shared by the viewport layer, the drawers/list and the
  *  info-card icon: marker gate, then an intentional per-Marker choice, then
- *  the session labelMode, then attention (selected/focused/hovered), then the
- *  saved preference. */
+ *  attention (selected/focused/hovered), then the saved preference. */
 export function markerLabelShown(
   state: MarkerVisibility,
-  opts: { mode?: MarkerLabelMode; attention?: boolean } = {},
+  opts: { attention?: boolean } = {},
 ): boolean {
   if (!state.markerVisible) return false
   if (state.labelUserSet) return state.labelVisible
-  if (opts.mode === 'all') return true
-  if (opts.mode === 'none') return false
   if (opts.attention) return true
   return state.labelVisible
 }

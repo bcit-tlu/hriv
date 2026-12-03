@@ -121,7 +121,7 @@ async function actions() {
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Marker: Rose window' }))
 }
 function openFilters() {
-  fireEvent.click(screen.getByRole('button', { name: 'Filter by' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
 }
 function dropOnBoard(boardId: number) {
   drag.end?.({
@@ -336,7 +336,7 @@ describe('BoardsPage', () => {
     // No My Markers heading; the controls row sits above the Boards row and
     // the FilterBar unfolds from it — the Multi-select shares that row.
     expect(screen.queryByRole('heading', { name: 'My Markers' })).not.toBeInTheDocument()
-    const filterBy = screen.getByRole('button', { name: 'Filter by' })
+    const filterBy = screen.getByRole('button', { name: 'Filter' })
     expect(filterBy.parentElement).toBe(
       screen.getByRole('button', { name: 'Multi-select' }).parentElement,
     )
@@ -451,7 +451,7 @@ describe('BoardsPage', () => {
       const chooseColumns = screen.getByRole('button', { name: 'Choose columns' })
       // The control shares the collapsed filter bar's row, right-aligned.
       expect(chooseColumns.parentElement).toBe(
-        screen.getByRole('button', { name: 'Filter by' }).parentElement,
+        screen.getByRole('button', { name: 'Filter' }).parentElement,
       )
       await user.click(chooseColumns)
       const dialog = await screen.findByRole('dialog')
@@ -721,7 +721,7 @@ describe('BoardsPage', () => {
       screen.queryByRole('button', { name: 'Open Marker: Stone columns' }),
     ).not.toBeInTheDocument()
     // Collapsing keeps the active filter's chip and Clear visible in the row.
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
     await waitFor(() =>
       expect(
         screen.queryByRole('region', { name: 'Filter Boards and Markers' }),

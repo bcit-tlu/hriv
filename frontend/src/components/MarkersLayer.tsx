@@ -5,7 +5,7 @@ import { Room } from '@mui/icons-material'
 import { alpha, useTheme } from '@mui/material/styles'
 import type { MarkerView } from '../types'
 import { adjustMarkerPixelForFlip, navigateToMarker } from '../markerViewport'
-import { markerLabelShown, type MarkerLabelMode } from '../useMarkerVisibilityPrefs'
+import { markerLabelShown } from '../useMarkerVisibilityPrefs'
 
 export interface Marker extends MarkerView {
   id: number
@@ -21,7 +21,6 @@ export default function MarkersLayer({
   items,
   selectedId,
   focusId,
-  labelMode = 'auto',
   activeId: activeIdProp,
   onActiveChange,
   onSelect,
@@ -30,9 +29,6 @@ export default function MarkersLayer({
   items: Marker[]
   selectedId?: number | null
   focusId?: number | null
-  /** Session label override (#2046): 'auto' follows each Marker's saved
-   *  preference; 'all'/'none' force the whole image either way. */
-  labelMode?: MarkerLabelMode
   /** The pin under the pointer or keyboard focus — controlled by the viewer so
    *  the drawer/card label controls reflect the same live state; falls back to
    *  internal state when no controller is given. */
@@ -52,7 +48,6 @@ export default function MarkersLayer({
         labelUserSet: item.labelUserSet === true,
       },
       {
-        mode: labelMode,
         attention: item.id === selectedId || item.id === focusId || item.id === activeId,
       },
     )

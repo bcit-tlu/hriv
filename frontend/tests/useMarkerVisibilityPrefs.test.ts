@@ -249,22 +249,15 @@ describe('useMarkerVisibilityPrefs', () => {
       labelUserSet: false,
     })
   })
-  it('markerLabelShown orders marker gate, intent, session mode, attention, preference', () => {
+  it('markerLabelShown orders marker gate, intent, attention, preference', () => {
     const auto = { markerVisible: true, labelVisible: false, labelUserSet: false }
     const userOff = { markerVisible: true, labelVisible: false, labelUserSet: true }
     const userOn = { markerVisible: true, labelVisible: true, labelUserSet: true }
     // A hidden marker never labels itself, whatever else is true.
-    expect(
-      markerLabelShown({ ...userOn, markerVisible: false }, { mode: 'all', attention: true }),
-    ).toBe(false)
-    // Intentional choices win over the session switch and attention alike.
-    expect(markerLabelShown(userOff, { mode: 'all', attention: true })).toBe(false)
-    expect(markerLabelShown(userOn, { mode: 'none' })).toBe(true)
-    // The session switch beats attention and the resting preference.
-    expect(markerLabelShown(auto, { mode: 'all' })).toBe(true)
-    expect(
-      markerLabelShown({ ...auto, labelVisible: true }, { mode: 'none', attention: true }),
-    ).toBe(false)
+    expect(markerLabelShown({ ...userOn, markerVisible: false }, { attention: true })).toBe(false)
+    // An intentional choice always wins over attention and the resting state.
+    expect(markerLabelShown(userOff, { attention: true })).toBe(false)
+    expect(markerLabelShown(userOn)).toBe(true)
     // Attention beats the resting preference; nothing beats an explicit choice.
     expect(markerLabelShown(auto, { attention: true })).toBe(true)
     expect(markerLabelShown(auto)).toBe(false)

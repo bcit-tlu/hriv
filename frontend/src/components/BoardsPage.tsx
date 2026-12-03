@@ -1894,7 +1894,7 @@ export default function BoardsPage({
                 sx={{ whiteSpace: 'nowrap' }}
                 onClick={() => setFiltersOpen((open) => !open)}
               >
-                Filter by
+                Filter
               </Button>
               {adminViewChip}
               {!filtersOpen && filterChips}
@@ -1918,27 +1918,29 @@ export default function BoardsPage({
           aria-label="Boards"
           sx={{ display: 'flex', gap: 1.5, overflowX: 'auto', pt: 1.25, pb: 2, mb: 1 }}
         >
-          <Button
-            variant="outlined"
-            aria-label="New Board"
-            onClick={() => {
-              setError(null)
-              setEdit('new')
-            }}
-            sx={{
-              flexShrink: 0,
-              alignSelf: 'stretch',
-              minWidth: 56,
-              px: 1,
-              borderRadius: 2,
-              borderWidth: 2,
-              borderColor: markerAccentColor,
-              color: markerAccentColor,
-              boxShadow: (theme) => theme.shadows[2],
-            }}
-          >
-            <Add />
-          </Button>
+          <Tooltip title="New Board">
+            <Button
+              variant="outlined"
+              aria-label="New Board"
+              onClick={() => {
+                setError(null)
+                setEdit('new')
+              }}
+              sx={{
+                flexShrink: 0,
+                alignSelf: 'stretch',
+                minWidth: 56,
+                px: 1,
+                borderRadius: 2,
+                borderWidth: 2,
+                borderColor: markerAccentColor,
+                color: markerAccentColor,
+                boxShadow: (theme) => theme.shadows[2],
+              }}
+            >
+              <Add />
+            </Button>
+          </Tooltip>
           {rows.map((row) => (
             <SortableFrame
               key={row.id}

@@ -10,10 +10,7 @@ It has no number badge, matching adjacent white-on-dark viewer controls — but 
 saved Marker now raises a 10px amber dot ringed in the surface colour (the
 AppBar bell convention) on it (and on the panel's Open toggle or
 Markers tab) instead of auto-opening the list; the dot clears once the list is
-seen. At the foot of the list, a "Marker labels" link opens a session-wide
-switch — Automatic follows each Marker's saved preference,
-All on / All off flip the whole image at once for presenting or quizzing; it is
-not persisted and resets with the viewer. The left-anchored panel stops above
+seen. The left-anchored panel stops above
 the toolbar and stays inside the viewer in
 full-page mode and shares its existing image-data request with the markers.
 
@@ -44,7 +41,7 @@ names itself the same way regardless of its saved preference. Every label
 control — the card icon, the row menu and the group icons — mirrors the live
 canvas state, so an icon never disagrees with what is on the image; and an
 intentional per-Marker toggle (`labelUserSet`) beats every automatic layer:
-hidden marker > explicit choice > session mode > attention > resting override
+hidden marker > explicit choice > attention > resting override
 
 > group default (a group-default reset returns rows to automatic). A hidden marker always hides its label —
 > the row and group label controls disable while markers are hidden — while a shown

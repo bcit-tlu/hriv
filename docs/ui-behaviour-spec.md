@@ -1711,14 +1711,10 @@ selection MouseTracker ignores their presses.
   aria-pressed, disabled while the marker itself is hidden) rides immediately left
   of the star for every viewer — the header's trailing state cluster. Labels
   default on; a selected, focused, hovered or keyboard-focused pin names
-  itself even when its own label is hidden, and a
-  session Marker labels link at the foot of the markers list (drawer and panel
-  Markers tab alike) offers an Automatic / All on /
-  All off menu that flips
-  the whole image for presenting or quizzing without writing preferences.
+  itself even when its own label is hidden.
   Every label control — the card icon, the row menu, the group icons — mirrors
   the live canvas state, and an intentional per-Marker toggle beats every
-  automatic layer: hidden Marker > explicit choice > session mode > attention
+  automatic layer: hidden Marker > explicit choice > attention
   > resting override > group default.
   > Authorized users
   > can toggle the view-mode star

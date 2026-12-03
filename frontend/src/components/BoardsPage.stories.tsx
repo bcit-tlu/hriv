@@ -207,7 +207,7 @@ export const Favourites: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByRole('button', { name: 'Open Marker: Rose window' })
-    await userEvent.click(canvas.getByRole('button', { name: 'Filter by' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Filter' }))
     const filters = canvas.getByRole('region', { name: 'Filter Boards and Markers' })
     await userEvent.click(within(filters).getByRole('button', { name: 'Favourite' }))
     const body = within(canvasElement.ownerDocument.body)
@@ -222,7 +222,7 @@ export const ScopeFilter: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByRole('button', { name: 'Open Board: Architecture inspiration' })
-    await userEvent.click(canvas.getByRole('button', { name: 'Filter by' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Filter' }))
     const filters = canvas.getByRole('region', { name: 'Filter Boards and Markers' })
     await userEvent.click(within(filters).getByRole('button', { name: 'Scope' }))
     const body = within(canvasElement.ownerDocument.body)

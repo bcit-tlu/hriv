@@ -242,15 +242,11 @@ owns bounded, per-user marker/label defaults and overrides shared across panes.
 Saving a Marker writes no override — labels default on — and raises an
 amber dot on the closed panel toggle / Markers tab / legacy trigger instead of
 auto-opening the list; `MarkerInfoCard.tsx` carries a matching per-row label
-toggle left of the star. A `MarkerLabelsTrigger` (also in
-`ImageMarkersDrawer.tsx`) is a text link at the foot of the markers list in
-both layouts —
-its Automatic / All on / All off menu flips the session `labelMode` on
-`MarkersLayer`, which also shows any selected, focused, hovered or
+toggle left of the star. `MarkersLayer` shows any selected, focused, hovered or
 keyboard-focused pin's label regardless of its saved preference. All label
 controls mirror one live `markerLabelShown` state (`useMarkerVisibilityPrefs`)
 so icons never disagree with the canvas; an intentional per-Marker toggle
-(`labelUserSet`) beats the session mode, attention and resting preference,
+(`labelUserSet`) beats attention and resting preference,
 and a drawer/panel row press opens the information card.
 `ImageViewer.tsx` hosts the TOP_LEFT control and reuses `useImageMarkers`;
 `SequenceCollectionViewer.tsx` hides conflicting navigation arrows while open.
