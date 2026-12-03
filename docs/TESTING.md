@@ -769,8 +769,11 @@ Italian_, public, instructor-owned). See
     member.
 12. On the Browse toolbar, click **New collection** (between **Add Category**
     and **Add Images**). **Assert:** `CollectionEditDialog` opens in create
-    mode with the current category already filed in the **Category** picker;
-    create — **Assert:** the new tile lands in this Browse scope.
+    mode with **Visible to** defaulting to **Private** and no category filed
+    (#2047; with `ACCESS_LEVELS_ENABLED=false` a curator's create still opens
+    Hidden with the category filed). Pick **Public** — **Assert:** the current
+    category is filed in the **Category** picker; create — **Assert:** the new
+    tile lands in this Browse scope.
 13. Login as `student@example.ca` and browse to _Italian_. **Assert:** the
     public collection tile is visible and opens, but no **Move** affordance
     renders on it (filing is curatorial); students no longer have a root-tile
