@@ -75,7 +75,9 @@ export interface CollectionEditDialogProps {
   /**
    * Initial category for a new collection — e.g. the Browse scope the
    * "+ New collection" button was clicked from. Ignored when editing (the
-   * collection's own `categoryId` wins).
+   * collection's own `categoryId` wins) and while the create's audience is
+   * the Private default (a Private collection is never filed); it applies
+   * once the audience is widened.
    */
   defaultCategoryId?: number | null
   /** Collection types at the student's create limit. */
@@ -202,11 +204,14 @@ export default function CollectionEditDialog({
           : 'sequence'
         : defaultType)
     setType(initialType)
-    // Create default (epic #1975 §3): 'private' for students/staff; curators
-    // get Hidden — stored as `visibility='public'` with the `hidden` flag set.
-    setVisibility(source?.visibility ?? (canFile ? 'public' : 'private'))
-    setCategoryId(source ? source.categoryId : defaultCategoryId)
-    setHidden(source?.hidden ?? (source == null && canFile))
+    // Create default: Private — a wider audience is a deliberate pick. The
+    // exception is a curator while the access-levels flag is off, whose
+    // Private writes the API still rejects (#1981): that create keeps the
+    // older Hidden default — `visibility='public'` with `hidden` set.
+    const hiddenDefault = source == null && canFile && accessLevelsEnabled !== true
+    setVisibility(source?.visibility ?? (hiddenDefault ? 'public' : 'private'))
+    setCategoryId(source ? source.categoryId : hiddenDefault ? defaultCategoryId : null)
+    setHidden(source?.hidden ?? hiddenDefault)
     setSelectedProgramIds(new Set(source?.programIds ?? []))
     setSelectedGroupIds(new Set(source?.groupIds ?? []))
     setVersion(source?.version ?? null)
@@ -277,10 +282,15 @@ export default function CollectionEditDialog({
   // The audience radio writes `visibility` only — `hidden` rides the header
   // button (#2028), and the Private radio is unreachable while it is set.
   // Picking Private on create clears the filing rather than 422ing on a
-  // filed Private create.
+  // filed Private create; widening again restores the Browse scope the
+  // dialog was opened from (the pre-#1986 default), never a stale pick —
+  // the create picker offers no 'None' to clear with.
   const applyAudience = (next: CollectionVisibility) => {
     setVisibility(next)
-    if (!isEdit && next === 'private') setCategoryId(null)
+    if (!isEdit) {
+      if (next === 'private') setCategoryId(null)
+      else if (categoryId === null) setCategoryId(defaultCategoryId)
+    }
   }
 
   // Attach authority mirrors the category dialogs: instructors may only add

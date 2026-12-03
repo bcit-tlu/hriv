@@ -408,7 +408,10 @@ and the scaffold flag keeps them off until the rollout. Students and staff
 are unaffected (their own items are Private by design). When `visibility`
 is omitted on create, a **curator's** collection is created Hidden
 (`visibility='public'`, `hidden=true`) instead of Private — curators file
-what they publish, and every other new collection is Private.
+what they publish, and every other new collection is Private. The create
+dialog sends `visibility` explicitly and defaults to Private wherever the
+option is offered, so this Hidden fallback only covers API callers that
+omit the field — and a curator's dialog create while the flag is off.
 
 Cross-field rules on create and update:
 
