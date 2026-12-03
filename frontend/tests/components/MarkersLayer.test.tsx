@@ -136,6 +136,41 @@ describe('MarkersLayer', () => {
     expect(!!within(v.container).queryByRole('button')).toBe(markerVisible)
     expect(!!within(v.container).queryByText('Rose window')).toBe(markerVisible && labelVisible)
   })
+  it('forces every label on or off via the session label mode', () => {
+    const v = fakeViewer()
+    const items = [
+      MARKER_FIXTURE,
+      { ...MARKER_FIXTURE, id: 8, title: 'Pinned only', labelVisible: false },
+    ]
+    const rendered = render(<MarkersLayer viewer={v.instance} items={items} labelMode="none" />)
+    expect(within(v.container).queryByText('Rose window')).toBeNull()
+    rendered.rerender(<MarkersLayer viewer={v.instance} items={items} labelMode="all" />)
+    expect(within(v.container).getByText('Pinned only')).toBeTruthy()
+    rendered.rerender(<MarkersLayer viewer={v.instance} items={items} />)
+    expect(within(v.container).queryByText('Pinned only')).toBeNull()
+    expect(within(v.container).getByText('Rose window')).toBeTruthy()
+  })
+  it('names a pin while selected, focused, hovered or keyboard-focused despite its preference', () => {
+    const v = fakeViewer()
+    const item = { ...MARKER_FIXTURE, labelVisible: false }
+    const rendered = render(<MarkersLayer viewer={v.instance} items={[item]} />)
+    expect(within(v.container).queryByText('Rose window')).toBeNull()
+    rendered.rerender(<MarkersLayer viewer={v.instance} items={[item]} selectedId={7} />)
+    expect(within(v.container).getByText('Rose window')).toBeTruthy()
+    rendered.rerender(<MarkersLayer viewer={v.instance} items={[item]} focusId={7} />)
+    expect(within(v.container).getByText('Rose window')).toBeTruthy()
+    rendered.rerender(<MarkersLayer viewer={v.instance} items={[item]} />)
+    expect(within(v.container).queryByText('Rose window')).toBeNull()
+    const pin = within(v.container).getByRole('button')
+    fireEvent.mouseEnter(pin)
+    expect(within(v.container).getByText('Rose window')).toBeTruthy()
+    fireEvent.mouseLeave(pin)
+    expect(within(v.container).queryByText('Rose window')).toBeNull()
+    fireEvent.focus(pin)
+    expect(within(v.container).getByText('Rose window')).toBeTruthy()
+    fireEvent.blur(pin)
+    expect(within(v.container).queryByText('Rose window')).toBeNull()
+  })
   it('renders an empty layer for no Markers', () => {
     const v = fakeViewer()
     render(<MarkersLayer viewer={v.instance} items={[]} />)

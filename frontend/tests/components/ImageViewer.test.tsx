@@ -1128,11 +1128,12 @@ describe('Marker viewer tool', () => {
       )
       expect(viewer().viewport.zoomTo).toHaveBeenLastCalledWith(2.5, undefined, false)
       expect(viewer().viewport.setRotation).toHaveBeenLastCalledWith(0, false)
-      // …lands as a bare pin (its own label-hidden override) while the
-      // untouched marker keeps its label — states are per-Marker.
+      // …lands focused with its card open, so the label shows while it is the
+      // centre of attention — its saved preference stays label-hidden, and the
+      // untouched marker keeps its own label: states are per-Marker.
       expect(
         viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
-      ).toBeNull()
+      ).toHaveTextContent('New saved view')
       expect(
         viewer().container.querySelector(`[data-marker-id="${MARKER_FIXTURE.id}"] span`),
       ).toHaveTextContent('Rose window')
@@ -1173,6 +1174,14 @@ describe('Marker viewer tool', () => {
         'false',
       )
       expect(buttonByTooltip('Add Marker').element).toHaveAttribute('aria-pressed', 'true')
+      // Dismiss the card and the pin settles to a bare marker — the saved
+      // label-hidden preference takes back over once focus leaves.
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      await waitFor(() =>
+        expect(
+          viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
+        ).toBeNull(),
+      )
     },
   )
   it('badges the legacy drawer trigger without opening it on save', async () => {
@@ -1190,9 +1199,11 @@ describe('Marker viewer tool', () => {
       name: 'View Marker: New saved view',
     })
     expect(pin).toHaveAttribute('aria-pressed', 'true')
+    // Focused + selected on save, the pin names itself until dismissed — its
+    // saved label-hidden preference resumes afterwards.
     expect(
       viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
-    ).toBeNull()
+    ).toHaveTextContent('New saved view')
     // Drawer stays closed; the trigger shows the attention dot.
     expect(within(viewer().container).queryByRole('complementary', { name: 'Markers' })).toBeNull()
     const trigger = within(viewer().container).getByRole('button', {
@@ -1203,6 +1214,46 @@ describe('Marker viewer tool', () => {
     // Opening the drawer clears the badge — getByRole throws when absent.
     within(viewer().container).getByRole('button', { name: 'Markers (2)' })
   })
+  it.each([true, false])(
+    'flips every label from the toolbar session switch, viewerPanel=%s',
+    async (viewerPanel) => {
+      apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+      render(
+        <AuthContext.Provider value={BOARD_AUTH}>
+          <ImageViewer
+            tileSources="/test.dzi"
+            imageId={42}
+            markersEnabled
+            viewerPanel={viewerPanel}
+          />
+        </AuthContext.Provider>,
+      )
+      const canvas = within(viewer().container)
+      const labelSpan = () => viewer().container.querySelector('[data-marker-id="7"] span')
+      const labelsButton = () => canvas.getByRole('button', { name: /^Marker labels \(/ })
+      // Automatic follows the saved preference — the fixture's label shows.
+      fireEvent.click(await canvas.findByRole('button', { name: 'Marker labels (automatic)' }))
+      fireEvent.click(await canvas.findByRole('menuitem', { name: 'All off' }))
+      expect(labelSpan()).toBeNull()
+      // A per-Marker hidden label stays off under Automatic but joins All on.
+      fireEvent.click(labelsButton())
+      fireEvent.click(await canvas.findByRole('menuitem', { name: 'Automatic' }))
+      fireEvent.click(canvas.getByRole('button', { name: 'View Marker: Rose window' }))
+      fireEvent.click(canvas.getByRole('button', { name: 'Rose window label' }))
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(labelSpan()).toBeNull()
+      fireEvent.click(labelsButton())
+      fireEvent.click(await canvas.findByRole('menuitem', { name: 'All on' }))
+      expect(labelSpan()).toHaveTextContent('Rose window')
+      // Back on Automatic the hidden preference returns — but a selected pin
+      // always names itself while it has attention.
+      fireEvent.click(labelsButton())
+      fireEvent.click(await canvas.findByRole('menuitem', { name: 'Automatic' }))
+      expect(labelSpan()).toBeNull()
+      fireEvent.click(canvas.getByRole('button', { name: 'View Marker: Rose window' }))
+      expect(labelSpan()).toHaveTextContent('Rose window')
+    },
+  )
   it.each([true, false])(
     'confirms drawer Delete without the information card, panelOpen=%s',
     async (viewerPanel) => {

@@ -16,7 +16,12 @@ import { usePinnedDrawerState } from '../usePinnedDrawerState'
 import ViewerSidePanel, { ViewerPanelToggle } from './ViewerSidePanel'
 import { useViewerPanelState } from '../useViewerPanelState'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import ImageMarkersDrawer, { ImageMarkersTrigger, ImageMarkersList } from './ImageMarkersDrawer'
+import ImageMarkersDrawer, {
+  ImageMarkersTrigger,
+  ImageMarkersList,
+  MarkerLabelsTrigger,
+} from './ImageMarkersDrawer'
+import type { MarkerLabelMode } from './ImageMarkersDrawer'
 import MarkerFormDialog, { MarkerDeleteDialog } from './MarkerFormDialog'
 import MarkersLayer from './MarkersLayer'
 import MarkerInfoCard from './MarkerInfoCard'
@@ -255,6 +260,10 @@ export default function ImageViewer({
   const [editingMarker, setEditingMarker] = useState<ApiMarker | null>(null)
   const [selectedMarkerId, setSelectedMarkerId] = useState<number | null>(null)
   const [focusMarkerId, setFocusMarkerId] = useState<number | null>(null)
+  // Session label override — Automatic follows each Marker's saved
+  // preference; All on / All off flip the whole image for presenting or
+  // quizzing (#2046). Resets with the viewer, not per image.
+  const [labelMode, setLabelMode] = useState<MarkerLabelMode>('auto')
   const [infoMarkerId, setInfoMarkerId] = useState<number | null>(null)
   const [draftTitle, setDraftTitle] = useState('New Marker')
   const [deletingMarker, setDeletingMarker] = useState<ApiMarker | null>(null)
@@ -1786,8 +1795,7 @@ export default function ImageViewer({
     const topRightControl = document.createElement('div')
     topRightControl.style.display = 'inline-block'
     topRightControl.style.lineHeight = '0'
-    const topLeftControl =
-      markersEnabled && !viewerPanel && imageId != null ? document.createElement('div') : null
+    const topLeftControl = markersEnabled && imageId != null ? document.createElement('div') : null
     if (topLeftControl) {
       topLeftControl.style.display = 'inline-block'
       topLeftControl.style.lineHeight = '0'
@@ -2264,17 +2272,30 @@ export default function ImageViewer({
         <>
           {leftControlWrapper &&
             createPortal(
-              <ImageMarkersTrigger
-                open={markersDrawerOpen}
-                count={markers.items.length}
-                badged={markersBadge}
-                disabled={canvasEditMode}
-                drawerId={drawerId}
-                triggerRef={markersTriggerRef}
-                pinned={drawerState.pinned}
-                onOpenChange={setMarkersDrawerOpen}
-                tooltipContainer={viewerInstance.container}
-              />,
+              <>
+                {!viewerPanel && (
+                  <ImageMarkersTrigger
+                    open={markersDrawerOpen}
+                    count={markers.items.length}
+                    badged={markersBadge}
+                    disabled={canvasEditMode}
+                    drawerId={drawerId}
+                    triggerRef={markersTriggerRef}
+                    pinned={drawerState.pinned}
+                    onOpenChange={setMarkersDrawerOpen}
+                    tooltipContainer={viewerInstance.container}
+                  />
+                )}
+                <MarkerLabelsTrigger
+                  mode={labelMode}
+                  onModeChange={(mode) => {
+                    setLabelMode(mode)
+                    emitToolbarAction(`marker_labels_${mode}`)
+                  }}
+                  disabled={canvasEditMode}
+                  tooltipContainer={viewerInstance.container}
+                />
+              </>,
               leftControlWrapper,
             )}
           {panelEnabled && panelHost
@@ -2391,6 +2412,8 @@ export default function ImageViewer({
                 : []),
             ]}
             selectedId={selectedMarkerId}
+            focusId={focusMarkerId}
+            labelMode={labelMode}
             onSelect={(marker) => {
               if (editingMarker) return
               const item = displayItems.find((value) => value.id === marker.id)

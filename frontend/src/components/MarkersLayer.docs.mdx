@@ -11,7 +11,11 @@ and icons remain upright.
 
 **Rotate and zoom** demonstrates constant sizing. **Toggle independent
 visibility** leaves one label without its marker and another marker without its
-label. Both default to visible. Clicking a marker restores its saved position,
+label. Both default to visible, and a hidden marker always hides its label. A
+selected, focused, hovered or keyboard-focused pin names itself regardless of
+its saved label preference, and the session `labelMode` (Automatic / All on /
+All off from the viewport's labels trigger) overrides the layer-wide defaults
+without touching them. Clicking a marker restores its saved position,
 zoom and rotation, highlights it, and opens its details. The toolbar's pin
 button arms persistent quick-click placement while pan/zoom stay available.
 Escape cancels the draft first, then disarms the tool. Markers are 27px white

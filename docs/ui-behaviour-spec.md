@@ -1545,8 +1545,14 @@ selection MouseTracker ignores their presses.
 
 - The Boards and Markers page title uses Collections' h5/h1 and unpadded flex
   header exactly, with the Cards/Table toggle in the title row immediately left
-  of All Boards and the Filter by bar rendered under the title like Manage
-  Images. The Boards & Markers navigation/tab label is unchanged.
+  of All Boards. Under the title, one controls row holds a left-aligned
+  **Filter by** toggle button (FilterList icon, `aria-expanded`) that unfolds
+  the FilterBar beneath it — collapsed by default, with active-filter chips and
+  Clear filters still visible in the row while collapsed — plus the
+  right-aligned Multi-select button for Cards / Choose columns button for
+  Table and the selection toolbar, all aligned on that same row. The facets
+  (Title, Scope, Hidden, Owner, Favourite) narrow both the Boards row and the
+  Markers list. The Boards & Markers navigation/tab label is unchanged.
 - One horizontally scrolling owned-Board row begins with New Board (a compact
   outlined Marker-accent `+` button that stretches to the row height). Board
   tiles are 300px `BoardCard`s (#1978) — the All Boards card grid's width: a flush-left square cover/placeholder,
@@ -1583,10 +1589,10 @@ selection MouseTracker ignores their presses.
   Space; the name cell is plain text) closes discovery and opens the existing Board
   dialog. UX filtering
   does not change backend visibility or establish a security boundary.
-- There is no My Markers heading; overview Cards carry a Multi-select button on
-  a right-aligned row above the grid, while the Table's always-on checkboxes
-  surface the same selection toolbar in that spot once rows are picked — the
-  bar keeps clear spacing above the list, never squeezing against it. Marker selection
+- There is no My Markers heading; the overview Multi-select button shares the
+  controls row with Filter by above the Boards row, while the Table's always-on
+  checkboxes surface the same selection toolbar in that spot once rows are
+  picked — the row keeps clear spacing above the surfaces it governs. Marker selection
   also lives in the Board dialog's header toolbar (no Saved views heading or divider),
   where every selection action — including the Multi-select button, which reads
   Cancel selection (outlined, close icon) while active — renders on the same row
@@ -1704,7 +1710,12 @@ selection MouseTracker ignores their presses.
   immediately beside the title. A per-Marker label Show/Hide toggle (Label/LabelOff,
   aria-pressed, disabled while the marker itself is hidden) rides immediately left
   of the star for every viewer — the header's trailing state cluster — so labels
-  stay discoverable now that saved Markers start label-hidden. Authorized users
+  stay discoverable now that saved Markers start label-hidden — though a
+  selected, focused, hovered or keyboard-focused pin always names itself, and a
+  session Marker labels trigger beside the markers trigger (Label/LabelOff icon
+  button, same chrome) offers an Automatic / All on / All off menu that flips
+  the whole image for presenting or quizzing without writing preferences.
+  Authorized users
   can toggle the view-mode star
   through the versioned API; conflicts require Reload current before retrying.
   The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
@@ -1843,7 +1854,9 @@ selection MouseTracker ignores their presses.
 ### Viewer Marker polish
 
 - Successful creation selects the returned Marker, re-orients the viewport onto
-  it (matching row Edit and marker-click navigation) and opens its info card. When
+  it (matching row Edit and marker-click navigation) and opens its info card —
+  while focused, its label shows despite the saved label-hidden stamp, settling
+  to a bare pin once dismissed. When
   the markers list is already visible, keyboard focus moves to its list row,
   expanding and scrolling the group as necessary; when it is not, the surface
   stays untouched and an amber dot badges the trigger until the list is seen —

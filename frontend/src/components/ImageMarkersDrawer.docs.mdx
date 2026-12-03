@@ -9,7 +9,11 @@ The Room trigger is an auto-fading TOP_LEFT OpenSeadragon control.
 It has no number badge, matching adjacent white-on-dark viewer controls — but a
 saved Marker now raises an amber dot on it (and on the panel's Open toggle or
 Markers tab) instead of auto-opening the list; the dot clears once the list is
-seen. The left-anchored panel stops above the toolbar and stays inside the viewer in
+seen. Beside it, a Marker labels trigger (same chrome, Label/LabelOff glyph)
+opens a session-wide switch — Automatic follows each Marker's saved preference,
+All on / All off flip the whole image at once for presenting or quizzing; it is
+not persisted and resets with the viewer. The left-anchored panel stops above
+the toolbar and stays inside the viewer in
 full-page mode and shares its existing image-data request with the markers.
 
 The redundant Markers (total) heading is removed in both the legacy drawer and
@@ -34,7 +38,10 @@ label icon buttons instead of a ⋮ menu, and the information card repeats the
 per-Marker toggle immediately left of its star so labels stay discoverable after
 the hidden-by-default start. A newly saved Marker writes its own label-off
 override — other Markers and group defaults keep their existing state, so a
-group "toggle all" remains the only bulk change. A hidden marker always hides its label —
+group "toggle all" remains the only bulk change — but it lands focused with its
+information card open, so its label still shows until dismissed, after which it
+settles to a bare pin. Any selected, focused, hovered or keyboard-focused pin
+names itself the same way regardless of its saved preference. A hidden marker always hides its label —
 the row and group label controls disable while markers are hidden — while a shown
 marker's label toggles independently. Group actions write the choice as a row
 override on every member of that group in one batched update, leaving other

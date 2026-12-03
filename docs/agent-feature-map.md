@@ -242,7 +242,11 @@ owns bounded, per-user marker/label defaults and overrides shared across panes.
 Saving a Marker stamps its own `labelVisible: false` override and raises an
 amber dot on the closed panel toggle / Markers tab / legacy trigger instead of
 auto-opening the list; `MarkerInfoCard.tsx` carries a matching per-row label
-toggle left of the star.
+toggle left of the star. A `MarkerLabelsTrigger` (also in
+`ImageMarkersDrawer.tsx`) portals beside the TOP_LEFT trigger in both layouts —
+its Automatic / All on / All off menu flips the session `labelMode` on
+`MarkersLayer`, which also shows any selected, focused, hovered or
+keyboard-focused pin's label regardless of its saved preference.
 `ImageViewer.tsx` hosts the TOP_LEFT control and reuses `useImageMarkers`;
 `SequenceCollectionViewer.tsx` hides conflicting navigation arrows while open.
 Board headings open `components/BoardDialog.tsx` over the image (#1942); it

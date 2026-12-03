@@ -434,8 +434,12 @@ rotate and flip. Each marker accepts `markerVisible` and
 `labelVisible` props, both true by default. A hidden marker always hides its
 label: labels render only while `markerVisible` is on, so label visibility
 never outlives marker visibility, though an on-marker label may still be
-toggled off independently. The drawer's shared visibility preferences drive the
-viewer layer directly, without separate viewer-level overrides. Clicking a marker smoothly restores its
+toggled off independently. The drawer's shared visibility preferences supply
+each row's saved state; above it, a selected, focused, hovered or
+keyboard-focused pin always names itself, and a session `labelMode`
+(Automatic / All on / All off) from the viewport's Marker labels trigger
+overrides the whole layer for presenting or quizzing without writing
+preferences. Clicking a marker smoothly restores its
 saved pan/zoom/rotation, highlights it and opens a non-modal information card.
 The card shows title, optional description, visible Board names and favourite
 state, with the Marker icon left of the title and pencil immediately to its right.
@@ -525,7 +529,12 @@ the marker stories exercise the real viewer with fixture API responses.
 
 The feature-gated Room trigger lives in an OSD **TOP_LEFT** control,
 participates in auto-fade, and keeps keyboard-focused controls visible. Its white
-glyph and dark translucent background match adjacent OSD controls, without a badge. The
+glyph and dark translucent background match adjacent OSD controls, without a badge.
+Beside it a Marker labels trigger (Label/LabelOff glyph, same chrome) opens a
+session `labelMode` menu — Automatic follows each Marker's saved preference,
+while All on / All off flip every label at once for guided tours or quizzes;
+the choice resets with the viewer and is present in both the drawer and panel
+layouts. The
 left-anchored panel and its dialogs are portaled into the viewer, including in
 OSD full-page mode. It reuses `useImageMarkers`; opening the drawer does not
 issue another image request.
@@ -573,8 +582,10 @@ Mixed states remain
 accessible; toggling a mixed group shows all. Label visibility follows marker
 visibility in the rendered layer — a hidden marker hides its label — while a
 shown marker's label toggles independently. Saving a new Marker stamps its own
-`labelVisible: false` row override: it enters the viewport as a pin only, while
-other Markers and the group defaults keep their existing label state (the group
+`labelVisible: false` row override: it lands selected, focused and with its
+information card open, so it still names itself until dismissed — after which
+it settles to a pin only. Other Markers and the group defaults keep their
+existing label state (the group
 "toggle all" batch action can still reveal it). Draft-placement labels still
 follow the typed title live. Shared preferences are the
 viewer's single source

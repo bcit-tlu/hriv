@@ -201,8 +201,16 @@ specified in detail.
   surface — Favourite/Unfavourite, Move to Board, Delete — acting on the
   permissioned subset of picks; Collection seeds stay extra where Collections
   are enabled, and Multi-select itself is no longer Collections-gated (#2043).
-- A newly saved Marker enters the viewport as a pin only — its own
-  `labelVisible: false` row override, never a group-default change — and the
+- A newly saved Marker keeps a `labelVisible: false` row override as its
+  resting state, never a group-default change — but it lands selected, focused
+  and with its information card open, so the label shows until dismissed and
+  the pin settles bare (#2046). Any selected, focused, hovered or
+  keyboard-focused pin names itself the same way — attention, not preference,
+  drives that layer — and a session-only Marker labels trigger beside the
+  markers trigger (Automatic / All on / All off) flips the whole image for
+  guided tours or quizzes without writing prefs. Precedence: session mode >
+  attention (selected/focused/hovered/focused-by-keyboard) > per-Marker
+  override > group default. The
   viewer never auto-opens the markers surface on save or on marker presses:
   an amber MUI dot badge marks the closed panel toggle / Markers tab / legacy
   drawer trigger until the list is seen (attention, not a count). The
@@ -210,6 +218,11 @@ specified in detail.
   favourite star — the header's trailing state cluster — and keeps it
   interactive for read-only users since it is view state, not edit authority
   (#2043).
+- The Boards & Markers FilterBar stays above the surfaces it filters — its
+  facets narrow both the Boards row and the Markers list — but collapses to a
+  Filter by toggle button in a shared controls row (active-filter chips and
+  Clear stay visible while collapsed); Multi-select / Choose columns and the
+  selection toolbar align right in that same row (#2046).
 
 ## Telemetry
 

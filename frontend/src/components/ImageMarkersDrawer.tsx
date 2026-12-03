@@ -98,6 +98,84 @@ export function ImageMarkersTrigger({
     </Tooltip>
   )
 }
+
+export type MarkerLabelMode = 'auto' | 'all' | 'none'
+const markerLabelModeTitle: Record<MarkerLabelMode, string> = {
+  auto: 'automatic',
+  all: 'all on',
+  none: 'all off',
+}
+
+/** Session-wide label override next to the markers trigger — Automatic keeps
+    each Marker's saved preference, All on / All off flip the whole image at
+    once for presenting or quizzing (#2046). Not persisted: it resets with the
+    viewer, unlike the drawer and info-card per-Marker toggles. */
+export function MarkerLabelsTrigger({
+  mode,
+  onModeChange,
+  disabled,
+  tooltipContainer,
+}: {
+  mode: MarkerLabelMode
+  onModeChange: (mode: MarkerLabelMode) => void
+  disabled?: boolean
+  tooltipContainer?: HTMLElement | null
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const pick = (value: MarkerLabelMode) => () => {
+    onModeChange(value)
+    setAnchor(null)
+  }
+  const modeTitle = markerLabelModeTitle[mode]
+  return (
+    <>
+      <Tooltip
+        title={`Marker labels: ${modeTitle}`}
+        slotProps={{
+          popper: tooltipContainer ? { container: tooltipContainer } : { disablePortal: true },
+        }}
+      >
+        <span>
+          <IconButton
+            data-hriv-canvas-ui
+            aria-label={`Marker labels (${modeTitle})`}
+            aria-haspopup="menu"
+            aria-expanded={anchor != null || undefined}
+            disabled={disabled}
+            onClick={(event) => setAnchor(event.currentTarget)}
+            sx={{
+              width: 48,
+              height: 48,
+              borderRadius: 0,
+              bgcolor: (theme) => alpha(theme.palette.common.black, 1 / 3),
+              color: 'common.white',
+              '&:hover': { bgcolor: (theme) => alpha(theme.palette.common.black, 7 / 15) },
+            }}
+          >
+            {mode === 'none' ? <LabelOff /> : <Label />}
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Menu
+        open={anchor != null}
+        anchorEl={anchor}
+        onClose={() => setAnchor(null)}
+        container={tooltipContainer ?? undefined}
+        aria-label="Marker labels"
+      >
+        <MenuItem selected={mode === 'auto'} onClick={pick('auto')}>
+          Automatic
+        </MenuItem>
+        <MenuItem selected={mode === 'all'} onClick={pick('all')}>
+          All on
+        </MenuItem>
+        <MenuItem selected={mode === 'none'} onClick={pick('none')}>
+          All off
+        </MenuItem>
+      </Menu>
+    </>
+  )
+}
 export interface ImageMarkersListProps {
   items: ApiMarker[]
   /** Boards used to group the rows; `undefined` while the list is loading. */

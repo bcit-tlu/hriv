@@ -133,12 +133,7 @@ export const Table: Story = {
       canvas.getByRole('button', { name: 'Favourite Rose window' }).querySelector('svg'),
     ).toHaveStyle({ color: 'rgb(255, 255, 255)' })
     await expect(canvas.getByRole('columnheader', { name: 'Boards' })).toBeVisible()
-    await expect(
-      within(canvas.getByRole('region', { name: 'Filter Boards and Markers' })).getByRole(
-        'button',
-        { name: 'Choose columns' },
-      ),
-    ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Choose columns' })).toBeVisible()
   },
 }
 export const SelectedBoard: Story = {
@@ -212,6 +207,7 @@ export const Favourites: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByRole('button', { name: 'Open Marker: Rose window' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Filter by' }))
     const filters = canvas.getByRole('region', { name: 'Filter Boards and Markers' })
     await userEvent.click(within(filters).getByRole('button', { name: 'Favourite' }))
     const body = within(canvasElement.ownerDocument.body)
@@ -226,6 +222,7 @@ export const ScopeFilter: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByRole('button', { name: 'Open Board: Architecture inspiration' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Filter by' }))
     const filters = canvas.getByRole('region', { name: 'Filter Boards and Markers' })
     await userEvent.click(within(filters).getByRole('button', { name: 'Scope' }))
     const body = within(canvasElement.ownerDocument.body)

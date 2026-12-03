@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import OpenSeadragon from 'openseadragon'
 import { Room } from '@mui/icons-material'
 import { alpha, useTheme } from '@mui/material/styles'
 import type { MarkerView } from '../types'
 import { adjustMarkerPixelForFlip, navigateToMarker } from '../markerViewport'
+import type { MarkerLabelMode } from './ImageMarkersDrawer'
 
 export interface Marker extends MarkerView {
   id: number
@@ -17,14 +18,31 @@ export default function MarkersLayer({
   viewer,
   items,
   selectedId,
+  focusId,
+  labelMode = 'auto',
   onSelect,
 }: {
   viewer: OpenSeadragon.Viewer
   items: Marker[]
   selectedId?: number | null
+  focusId?: number | null
+  /** Session label override (#2046): 'auto' follows each Marker's saved
+   *  preference; 'all'/'none' force the whole image either way. */
+  labelMode?: MarkerLabelMode
   onSelect?: (item: Marker) => void
 }) {
   const theme = useTheme()
+  // The pin under the pointer (or keyboard focus) always names itself — the
+  // saved label preference only governs pins at rest.
+  const [activeId, setActiveId] = useState<number | null>(null)
+  const showsLabel = (item: Marker) =>
+    item.markerVisible !== false &&
+    (labelMode === 'all' ||
+      (labelMode !== 'none' &&
+        (item.labelVisible !== false ||
+          item.id === selectedId ||
+          item.id === focusId ||
+          item.id === activeId)))
   const anchors = useRef(new Map<number, HTMLDivElement>())
   useLayoutEffect(() => {
     const position = () => {
@@ -69,6 +87,10 @@ export default function MarkersLayer({
                 navigateToMarker(viewer, item)
                 onSelect?.(item)
               }}
+              onMouseEnter={() => setActiveId(item.id)}
+              onMouseLeave={() => setActiveId((id) => (id === item.id ? null : id))}
+              onFocus={() => setActiveId(item.id)}
+              onBlur={() => setActiveId((id) => (id === item.id ? null : id))}
               style={{
                 position: 'absolute',
                 left: -13.5,
@@ -91,7 +113,7 @@ export default function MarkersLayer({
               <Room sx={{ fontSize: 27, display: 'block' }} />
             </button>
           )}
-          {item.markerVisible !== false && item.labelVisible !== false && (
+          {showsLabel(item) && (
             <span
               style={{
                 position: 'absolute',
