@@ -5,7 +5,7 @@ A **Board** arranges these saved views into an ordered study.
 These controls appear only when your deployment enables Markers and Boards.
 
 Admins on deployments with access levels enabled also have **Admin view**
-in the Boards & Markers filter bar. It starts off; enabling
+beside the **Filter** button on Boards & Markers. It starts off; enabling
 it includes other owners' Private Boards and their Markers. An opened elevated
 Board shows a notice that only its owners can see it, and stays accessible
 if you turn the toggle off. The choice is not saved across sessions. It does
@@ -25,8 +25,8 @@ Public / Restricted — the restricted Program/Group chips, and a Hide/Show
 Board button beside the pane title); the top-left
 back arrow or Escape returns with your draft
 intact, and creating selects the new Board. When you have no Boards yet, the
-**Save to** picker shows a first-run prompt (“You have no Boards yet.”) with
-**Create Board** and **Cancel**. Expand **More options**
+**Save to** picker shows a first-run prompt — “You have no Boards yet.” above
+“Markers are organized into Boards.” — with **Create Board** and **Cancel**. Expand **More options**
 for a description; toggle the outlined/filled star in the title row for Favourite.
 **Save** keeps the tool on for
 another placement. **Cancel** or Escape removes the unsaved marker; Escape again,
@@ -64,9 +64,9 @@ open draft sits under **Unsaved**.
 Choosing a marker from Boards & Markers or from search always shows it on the
 canvas, even if you had hidden it, and recentres on its saved view; drawer
 **⋮ → Edit** and **Delete** also show a hidden marker on the canvas. Clicking
-a row in the Markers drawer or panel only recentres on its saved view and
-selects the row — a hidden marker stays off the canvas and your visibility
-preferences remain untouched.
+a row in the Markers drawer or panel recentres on its saved view, selects the
+row and opens its information card — a hidden marker stays off the canvas and
+your visibility preferences remain untouched.
 Markers have white circular backgrounds with blue icons, staying upright and
 the same size as you zoom or rotate; label styling is unchanged.
 
@@ -78,7 +78,8 @@ views in that Board; a Mixed group action shows all.
 These display preferences are remembered for your account.
 Hidden-marker titles are dimmed and identified as hidden to screen readers.
 **Pin Markers** keeps the drawer open between images, through sequence navigation
-and when opening another image page. The pin is remembered for your account.
+and when opening another image page. The pin lasts for your session; reloading
+the page starts with the drawer closed.
 Unpinning keeps it open until you press elsewhere; outside presses (including
 on the image) then retract it immediately. Drawer menus do not count as outside.
 In placement mode, pressing the image closes an unpinned drawer and still places
@@ -122,7 +123,10 @@ dialog and see its authorized saved views. These are UX lists; backend visibilit
 remains authoritative and unchanged.
 The discovery list is independent of the overview filters.
 
-Choose **Cards** or **Table** beside My Markers; the filter bar sits underneath.
+Choose **Cards** or **Table** beside All Boards. Filters start collapsed: click
+**Filter** under the title to unfold them (active filters still show as chips
+with **Clear filters** while collapsed); they narrow both the Boards row and
+your Markers.
 Use **Multi-select** above Cards — or tick checkboxes beside Markers in Table —
 to act on multiple Markers at once (**Favourite**/**Unfavourite**, **Move to Board**,
 **Delete**, plus **Create Collection** and **Add to Collection** when Collections
@@ -193,9 +197,12 @@ the original Marker. See [Collections](collections) for the viewer controls.
 
 When Markers is enabled, use **Open viewer panel** at the image's top-right.
 Choose the pin for **Markers**, the link icon for **Share View**, or the info icon for **Image details**.
-The panel stays open until you choose **Close viewer panel**; it does not need
-pinning and canvas clicks do not retract it. Your open state and selected content
-carry across images, Sequence steps and reloads for your account.
+The panel stays open until you choose **Close viewer panel**; canvas clicks do
+not retract it. Each new image or Sequence step starts with it closed unless you
+choose **Pin viewer panel** (top-left of the panel): a pinned panel stays open
+for your session and hides its close button until unpinned, and reloading the
+page starts closed. Your selected content carries across images, Sequence steps
+and reloads for your account.
 The panel is 256px wide on larger screens. The **Share View** tab's **Share View** button
 copies the current image location, zoom and selection boxes; it replaces the old
 Share View button. In Sequence it creates a standalone image link at that view.
@@ -216,9 +223,11 @@ Escape still cancels a draft before turning off placement, without closing the p
 The earlier pin instructions apply only to the legacy Synchronized-pane drawers;
 flag-off viewers keep their original Details drawer.
 
-Saving a new Marker selects it, opens its information card, and starts its
-label hidden (use the label button left of the star on the card — or the
-drawer's row/group menu — to show or hide it). Saving no longer opens the panel
+Saving a new Marker selects it and opens its information card; its label stays
+shown, like other Markers' labels by default. A selected, focused or hovered
+marker always shows its label; use the label button left of the star on the
+card — or the drawer's row/group menu — to show or hide it, and your choice
+wins over that automatic display. Saving no longer opens the panel
 automatically: if the Markers list is already visible, its row scrolls into view
 and receives keyboard focus; otherwise an amber dot badges the panel toggle (or
 Markers tab) until you open the list. The panel and forms use compact text and

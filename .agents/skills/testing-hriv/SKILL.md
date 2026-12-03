@@ -230,7 +230,10 @@ reload the SPA so `/api/features` refreshes. Local compose already defaults it t
 true; Helm's `markers.enabled` and the backend default remain false. Do not remove
 the flag or change defaults as part of close-out work.
 
-Create a Board with two saved views on one image. Search by title and
+Create a Board with two saved views on one image. On Boards & Markers the
+filters start collapsed: click **Filter** (`aria-expanded`) in the controls
+row to unfold them (#2046; active-filter chips and **Clear filters** stay in the
+row while collapsed). Search by title and
 description, open the **Title**, **Scope**, **Hidden**, **Owner** and **Favourite**
 filter popovers, choose options and clear their summary chips (#2025). Scope
 is multi-select; Favourite offers **Favourites only**. In **All Boards** (#1997, #2043),

@@ -266,10 +266,12 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   Board tiles (flush-left square cover, 2px Marker-accent border turning brand
   red on the open Board, accent-blue **New Board** button), the Board dialog's
   **Open Boards & Markers** link (`?page=boards` without `&board=`), the
-  no-Boards **Save to** first-run prompt, hidden-by-default newly saved Marker
-  labels + info-card label toggle, amber save badge (no panel auto-open),
+  no-Boards **Save to** first-run prompt (with #2046's "Markers are organized
+  into Boards." supporting line), amber save badge (no panel auto-open),
   Multi-select bulk actions (`MarkerSaveToDialog`, `_Select Markers to act on_`
-  hint), and student cue gating (#2039, #2043).
+  hint), the collapsed-by-default **Filter** toggle sharing the overview's
+  controls row with Multi-select / Choose columns (#2046), and student cue
+  gating (#2039, #2043, #2046).
   Browser stories: `npm run test:storybook -- --run src/components/AllBoardsDialog.stories.tsx src/components/BoardCard.stories.tsx src/components/BoardsPage.stories.tsx`.
   Include `ReorderInsideOpenBoard`: hidden save drop areas must not intercept
   member reorder inside an open Board.
@@ -447,6 +449,12 @@ ImageViewer` (from `frontend/`).
 
 - Preferences, groups, independent eyes/switches, remount/storage events:
   `npm test -- useMarkerVisibilityPrefs ImageMarkersDrawer`.
+- Live label state (#2046): labels default on with no save-stamp override,
+  attention (selected/focused/hovered) labels, `labelUserSet` precedence, and
+  every label control (info card, row menu, group icons) mirroring the canvas;
+  row presses open the information card; session-only drawer/panel pins and
+  non-persisted panel `open`:
+  `npm test -- useMarkerVisibilityPrefs usePinnedDrawerState useViewerPanelState MarkerInfoCard MarkersLayer ViewerSidePanel ImageViewer`.
 - In-place Board dialog and `?marker=` focus links (#1942):
   `npm test -- BoardDialog useShareableImageState ImageViewer App.test`.
 - OSD control portal, gating, navigation, single-fetch integration and embeds:
