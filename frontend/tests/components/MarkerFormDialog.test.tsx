@@ -281,10 +281,12 @@ describe('MarkerFormDialog', () => {
     await user.type(screen.getByLabelText('Title *'), 'A view')
     // Without a Board the main button opens the picker instead of saving.
     await user.click(screen.getByRole('button', { name: 'Choose a Board' }))
-    // First run: no "Save to" heading or list — just the message, a centered
-    // Create Board action and Cancel in place of Done.
+    // First run: no "Save to" heading or list — just the message and its
+    // why-a-Board line, a centered Create Board action and Cancel in place
+    // of Done.
     expect(screen.queryByRole('dialog', { name: 'Save to' })).toBeNull()
     expect(within(emptyPicker()).queryByRole('button', { name: 'Done' })).toBeNull()
+    expect(within(emptyPicker()).getByText('Markers are organized into Boards.')).toBeVisible()
     expect(within(emptyPicker()).getByRole('button', { name: 'Create Board' })).toHaveFocus()
     await user.click(within(emptyPicker()).getByRole('button', { name: 'Cancel' }))
     await waitFor(() =>

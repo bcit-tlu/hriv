@@ -11,7 +11,7 @@ import { AuthContext } from '../authContextValue'
 import type { ApiMarker, MarkerView } from '../types'
 import { useImageMarkers } from '../useImageMarkers'
 import { adjustMarkerPixelForFlip, navigateToMarker, navigateToView } from '../markerViewport'
-import { useMarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
+import { markerLabelShown, useMarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
 import { usePinnedDrawerState } from '../usePinnedDrawerState'
 import ViewerSidePanel, { ViewerPanelToggle } from './ViewerSidePanel'
 import { useViewerPanelState } from '../useViewerPanelState'
@@ -255,6 +255,9 @@ export default function ImageViewer({
   const [editingMarker, setEditingMarker] = useState<ApiMarker | null>(null)
   const [selectedMarkerId, setSelectedMarkerId] = useState<number | null>(null)
   const [focusMarkerId, setFocusMarkerId] = useState<number | null>(null)
+  // The pin under the pointer/keyboard focus — lifted out of MarkersLayer so
+  // the drawer and card label icons render the same live state (#2046).
+  const [activeMarkerId, setActiveMarkerId] = useState<number | null>(null)
   const [infoMarkerId, setInfoMarkerId] = useState<number | null>(null)
   const [draftTitle, setDraftTitle] = useState('New Marker')
   const [deletingMarker, setDeletingMarker] = useState<ApiMarker | null>(null)
@@ -315,6 +318,14 @@ export default function ImageViewer({
     setSelectedMarkerId(item.id)
     setFocusMarkerId(focus ? item.id : null)
   }
+  // The one live label state shared by the canvas, the drawer/list controls
+  // and the info-card icon: an intentional per-Marker choice wins, then
+  // attention (selected/focused/hovered), then the saved preference (#2046).
+  const labelShownFor = (item: ApiMarker) =>
+    markerLabelShown(visibilityPrefs.visibilityFor(item), {
+      attention:
+        item.id === selectedMarkerId || item.id === focusMarkerId || item.id === activeMarkerId,
+    })
   const [savedToast, setSavedToast] = useState<{ marker: ApiMarker; names: string[] } | null>(null)
   const beginMarkerEdit = (item: ApiMarker) => {
     if (!viewerInstance || (editingMarker && editingMarker.id !== item.id)) return
@@ -1786,8 +1797,7 @@ export default function ImageViewer({
     const topRightControl = document.createElement('div')
     topRightControl.style.display = 'inline-block'
     topRightControl.style.lineHeight = '0'
-    const topLeftControl =
-      markersEnabled && !viewerPanel && imageId != null ? document.createElement('div') : null
+    const topLeftControl = markersEnabled && imageId != null ? document.createElement('div') : null
     if (topLeftControl) {
       topLeftControl.style.display = 'inline-block'
       topLeftControl.style.lineHeight = '0'
@@ -2264,17 +2274,21 @@ export default function ImageViewer({
         <>
           {leftControlWrapper &&
             createPortal(
-              <ImageMarkersTrigger
-                open={markersDrawerOpen}
-                count={markers.items.length}
-                badged={markersBadge}
-                disabled={canvasEditMode}
-                drawerId={drawerId}
-                triggerRef={markersTriggerRef}
-                pinned={drawerState.pinned}
-                onOpenChange={setMarkersDrawerOpen}
-                tooltipContainer={viewerInstance.container}
-              />,
+              <>
+                {!viewerPanel && (
+                  <ImageMarkersTrigger
+                    open={markersDrawerOpen}
+                    count={markers.items.length}
+                    badged={markersBadge}
+                    disabled={canvasEditMode}
+                    drawerId={drawerId}
+                    triggerRef={markersTriggerRef}
+                    pinned={drawerState.pinned}
+                    onOpenChange={setMarkersDrawerOpen}
+                    tooltipContainer={viewerInstance.container}
+                  />
+                )}
+              </>,
               leftControlWrapper,
             )}
           {panelEnabled && panelHost
@@ -2282,6 +2296,8 @@ export default function ImageViewer({
                 <ViewerSidePanel
                   open={panelOpen}
                   tab={panelState.tab}
+                  pinned={panelState.pinned}
+                  onPinnedChange={panelState.setPinned}
                   markersBadged={markersBadge}
                   onTabChange={(tab) => {
                     if (tab === 'markers') setBadgeFor(null)
@@ -2324,6 +2340,7 @@ export default function ImageViewer({
                       currentUser={auth?.currentUser ?? null}
                       draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}
                       prefs={visibilityPrefs}
+                      labelShown={labelShownFor}
                       selectedId={selectedMarkerId}
                       focusId={focusMarkerId}
                       error={markers.error}
@@ -2332,6 +2349,7 @@ export default function ImageViewer({
                         if (editingMarker) return
                         navigateToMarker(viewerInstance, item)
                         selectMarker(item, { reveal: false })
+                        setInfoMarkerId(item.id)
                       }}
                       onEdit={(item) => {
                         beginMarkerEdit(item)
@@ -2361,6 +2379,7 @@ export default function ImageViewer({
                   triggerRef={markersTriggerRef}
                   drawerId={drawerId}
                   prefs={visibilityPrefs}
+                  labelShown={labelShownFor}
                   selectedId={selectedMarkerId}
                   focusId={focusMarkerId}
                   error={markers.error}
@@ -2369,6 +2388,7 @@ export default function ImageViewer({
                     if (editingMarker) return
                     navigateToMarker(viewerInstance, item)
                     selectMarker(item, { reveal: false })
+                    setInfoMarkerId(item.id)
                   }}
                   onEdit={(item) => {
                     beginMarkerEdit(item)
@@ -2391,6 +2411,9 @@ export default function ImageViewer({
                 : []),
             ]}
             selectedId={selectedMarkerId}
+            focusId={focusMarkerId}
+            activeId={activeMarkerId}
+            onActiveChange={setActiveMarkerId}
             onSelect={(marker) => {
               if (editingMarker) return
               const item = displayItems.find((value) => value.id === marker.id)
@@ -2410,9 +2433,11 @@ export default function ImageViewer({
                   key={item.id}
                   item={item}
                   container={viewerInstance.container}
+                  chromeRoot={panelHost}
                   editing={editingMarker?.id === item.id}
                   userId={auth?.currentUser?.id}
                   prefs={visibilityPrefs}
+                  labelShown={labelShownFor(item)}
                   onChanged={markers.reload}
                   onCancelEdit={() => setEditingMarker(null)}
                   onClose={() => {
@@ -2439,10 +2464,8 @@ export default function ImageViewer({
               onChanged={async (created) => {
                 await markers.reload()
                 if (!created) return
-                // A newly saved Marker lands as a bare pin: labels are a
-                // per-Marker state, so the hidden start is an individual
-                // override — other Markers and group defaults are untouched.
-                visibilityPrefs.setItem(created, 'labelVisible', false)
+                // Labels default on: a new Marker carries no override and
+                // follows its group preference like any other Marker.
                 navigateToMarker(viewerInstance, created)
                 setSelectedMarkerId(created.id)
                 setInfoMarkerId(created.id)

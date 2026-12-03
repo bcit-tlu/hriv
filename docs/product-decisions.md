@@ -36,11 +36,15 @@ specified in detail.
   - **Levels by role:** Hidden and Restricted are curator-only; Private
     and Public are open to every role. A curator may set a _collection_ to
     Private only with `ACCESS_LEVELS_ENABLED` (Boards accept `private`
-    from every role), and a curator-created collection defaults to Hidden,
-    not Private. The unified Visible to field omits Private for curators
+    from every role). The unified Visible to field omits Private for curators
     while the flag is off (an existing Private value stays visible).
-    A curator's create defaults to Hidden over Public — Private on create clears the category pick so the
-    new collection stays unfiled.
+    The create dialog's default audience is Private for every role —
+    going public is a deliberate pick (#1986 QA) — except a curator while
+    the flag is off, whose create still defaults to Hidden; an API create
+    that omits `visibility` likewise lands Hidden for a curator. Private
+    on create clears the category pick so the new collection stays
+    unfiled; widening the audience again restores the Browse scope the
+    dialog was opened from.
   - **One Visible to ladder** (#1982): category, collection and Board dialogs
     share `AccessLevelField`; categories never offer Private. Collection/Board
     header Show actions confirm the restored audience; category/image shows
@@ -201,15 +205,43 @@ specified in detail.
   surface — Favourite/Unfavourite, Move to Board, Delete — acting on the
   permissioned subset of picks; Collection seeds stay extra where Collections
   are enabled, and Multi-select itself is no longer Collections-gated (#2043).
-- A newly saved Marker enters the viewport as a pin only — its own
-  `labelVisible: false` row override, never a group-default change — and the
+- Marker labels default on: a newly saved Marker carries no row override — it
+  lands selected, focused and with its information card open and stays
+  labelled after dismissal, following its group default (#2046). Any selected,
+  focused, hovered or
+  keyboard-focused pin names itself the same way — attention, not preference,
+  drives that layer. Every label control —
+  info-card icon, drawer row menu, group icons — renders the _live_ state so
+  an icon never disagrees with the canvas, and an intentional per-Marker
+  toggle (`labelUserSet`) beats every automatic layer. Precedence: hidden
+  Marker > intentional per-Marker choice > attention
+  (selected/focused/hovered/keyboard-focused) > resting per-Marker override >
+  group default; a group-default reset returns rows to automatic, and a
+  resting `labelVisible` override counts only when it was an intentional
+  choice — unflagged `true` rows are provably manual (the retired save-stamp
+  only wrote `false`) and stay effective, while ambiguous unflagged `false`
+  rows fall back to the group default; a re-hide writes `labelUserSet` and
+  sticks. Pressing a
+  drawer/panel row opens the Marker's information card, not just focus. The
   viewer never auto-opens the markers surface on save or on marker presses:
-  an amber MUI dot badge marks the closed panel toggle / Markers tab / legacy
+  an amber MUI dot badge — 10px with a surface ring, matching the AppBar bell
+  convention — marks the closed panel toggle / Markers tab / legacy
   drawer trigger until the list is seen (attention, not a count). The
   information card repeats the per-Marker label toggle immediately left of the
   favourite star — the header's trailing state cluster — and keeps it
   interactive for read-only users since it is view state, not edit authority
   (#2043).
+- The Boards & Markers FilterBar stays above the surfaces it filters — its
+  facets narrow both the Boards row and the Markers list — but collapses to a
+  Filter by toggle button in a shared controls row (active-filter chips and
+  Clear stay visible while collapsed); Multi-select / Choose columns and the
+  selection toolbar align right in that same row (#2046).
+- The viewer panel's open state never persists — remembering furniture was
+  surprising on a fresh stack. The pin in its header is the user-selected
+  persistence: pinned panels share the drawers' session-scoped pin (remounts
+  open for the session, reloads start closed, no close control while pinned).
+  Only the selected tab persists to storage, and a fresh storage read wins on
+  remount so a second browser tab's newer choice is never clobbered (#2046).
 
 ## Telemetry
 
