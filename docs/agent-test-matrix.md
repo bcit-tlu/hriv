@@ -203,7 +203,8 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - Unified Collections page — view toggle, Table view, Graph view, view
   preference, `?type=` filter seed (#1629; graph endpoints #1628/#1633):
   `npm test -- CollectionsPage CollectionsTable collectionsGraphModel useCollectionsViewPreference useCollectionsData navigation AppShell App.test`
-- Collection Graph View dialog — detail-header button, perspective stack,
+- Collection Graph View dialog — synchronized detail-header button / sequence
+  viewer panel **Links** tab (#2048), perspective stack,
   order toggle, image/collection clicks (#1630; `CollectionGraphDialog.tsx`,
   `buildCollectionModel.ts`, `fetchCollectionGraph` in `api.ts`):
   `npm test -- CollectionGraphDialog collectionGraphModel CollectionsGraph CollectionsPage`
@@ -211,14 +212,22 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   `useAddToCollection.ts`, the viewer action bar in `App.tsx`):
   `npm test -- AddToCollectionDialog useAddToCollection App.test`
 - Sequence collection viewer (#1416: `SequenceCollectionViewer.tsx`,
+  `SequenceInfoDrawer.tsx`, `SequenceThumbnailStrip.tsx`, `ViewerSidePanel.tsx`,
   `?item=` in `useShareableImageState.ts`, `reorderImages` /
   `renewCollectionImage` in `useCollectionsData.ts`, detail mount in
-  `CollectionsPage.tsx`; #1566 member manager: `CollectionManageDialog.tsx`):
-  `npm test -- SequenceCollectionViewer ImageViewer CollectionManageDialog useCollectionsData useShareableImageState CollectionsPage App.test`
+  `CollectionsPage.tsx`; #1566 member manager: `CollectionManageDialog.tsx`;
+  #2048 persisted drawers and thumbnail toggle):
+  `npm test -- SequenceCollectionViewer ViewerSidePanel ImageViewer CollectionManageDialog useCollectionsData useShareableImageState CollectionsPage App.test`
   Check full-screen chevron and ←/→ stepping preserves full screen; Previous
   disables at the first available member and Next at the last, with no wrap.
   Check thumbnail-strip scroll buttons appear only toward off-screen thumbnails,
   scroll the strip on click and disappear when all thumbnails fit (#1995).
+  Check `SequenceInfoDrawer` (left-anchored name/description, persisted open
+  state), `ViewerSidePanel` mounted on every sequence viewer (**Links** with
+  Share View + Graph View, **Image details** with metadata + Open image,
+  persisted open state), right-aligned `n of N` on `SequenceThumbnailStrip`,
+  and the persisted **Show/Hide thumbnails** header toggle with an always-on
+  full-screen overlay filmstrip (#2048).
 - Synchronized collection viewer (#1417: `SynchronizedCollectionViewer.tsx`,
   `onViewerReady` in `ImageViewer.tsx`, `viewportStateFromSaved` in
   `imageViewerUtils.ts`, `saveViewport` in `useCollectionsData.ts`, detail
@@ -449,11 +458,13 @@ ImageViewer` (from `frontend/`).
 
 - Preferences, groups, independent eyes/switches, remount/storage events:
   `npm test -- useMarkerVisibilityPrefs ImageMarkersDrawer`.
-- Live label state (#2046): labels default on with no save-stamp override,
-  attention (selected/focused/hovered) labels, `labelUserSet` precedence, and
-  every label control (info card, row menu, group icons) mirroring the canvas;
-  row presses open the information card; session-only drawer/panel pins and
-  non-persisted panel `open`:
+- Live label state (#2046) and persisted viewer drawers (#2048): labels default
+  on with no save-stamp override, attention (selected/focused/hovered) labels,
+  `labelUserSet` precedence, and every label control (info card, row menu,
+  group icons) mirroring the canvas; row presses open the information card;
+  every viewer drawer's `open`+`pinned` state persists per user in `localStorage`
+  across remounts, image changes and reloads (#2048, reversing #2046's
+  session-scoped ruling):
   `npm test -- useMarkerVisibilityPrefs usePinnedDrawerState useViewerPanelState MarkerInfoCard MarkersLayer ViewerSidePanel ImageViewer`.
 - In-place Board dialog and `?marker=` focus links (#1942):
   `npm test -- BoardDialog useShareableImageState ImageViewer App.test`.

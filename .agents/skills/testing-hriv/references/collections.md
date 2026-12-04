@@ -33,8 +33,17 @@ Collection destination list must not inherit elevated rows from this toggle.
    (after **Share View**), or **Search** → click **Select** → check images →
    **Add to collection** in the sticky footer.
 3. **View:** click a card. `synchronized` shows linked panes (link toggles +
-   reset); `sequence` shows a filmstrip with Previous/Next, ←/→ keys, and a
-   `?item={image_id}` deep-linkable position.
+   reset, independent persisted per-pane details drawers, and **Graph View** in
+   the header); `sequence` shows a top-left `SequenceInfoDrawer` (member name +
+   full description, persisted per user), a right-hand `ViewerSidePanel`
+   mounted flag-off too (**Links** tab with Share View + Graph View; **Image
+   details** tab with metadata + Open image; persisted per user), and a
+   filmstrip (`SequenceThumbnailStrip`, `n of N` right-aligned) with
+   Previous/Next, ←/→ keys, a persisted header **Show/Hide thumbnails** toggle
+   (full screen always overlays the strip), and a `?item={image_id}`
+   deep-linkable position (#2048). The detail header has no type pill, a solid
+   contained **Manage Images** button, and the owner line right-aligned under
+   actions.
    Enter the sequence viewer's full-screen mode and move the pointer to reveal
    the chevrons. Click Next/Previous and press ←/→: each steps the sequence
    while staying in full screen. At the first available member Previous is
@@ -219,6 +228,9 @@ Collection destination list must not inherit elevated rows from this toggle.
   Sequence navigation buttons are named **Previous image** and **Next image**;
   overflowing thumbnail strips expose **Scroll thumbnails left** and
   **Scroll thumbnails right** buttons only toward off-screen thumbnails.
+  Viewer drawers (`SequenceInfoDrawer`, `ViewerSidePanel`, `ImageMarkersDrawer`,
+  synchronized per-pane details) persist `open`+`pinned` per user in
+  `localStorage` across remounts, image changes and reloads (#2048).
 
 ### Orphan round-trip without the API
 
