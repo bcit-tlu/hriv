@@ -2337,7 +2337,13 @@ export default function ImageViewer({
                     }}
                     onClose={() => {
                       panelState.setOpen(false)
-                      requestAnimationFrame(() => markersTriggerRef.current?.focus())
+                      // preventScroll: the remnant is still translated over
+                      // the container's right edge mid-exit — a default
+                      // focus scrolls .openseadragon-container right and
+                      // leaves the whole control dock visibly offset.
+                      requestAnimationFrame(() =>
+                        markersTriggerRef.current?.focus({ preventScroll: true }),
+                      )
                     }}
                     panelId={drawerId}
                     details={sidePanelDetails}
