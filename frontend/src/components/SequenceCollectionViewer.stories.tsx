@@ -301,7 +301,8 @@ export const SameImageSlots: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByTestId('sequence-thumbnail-strip').textContent).toBe('')
+    // The strip shows position chips (digits) but no caption text.
+    await expect(canvas.getByTestId('sequence-thumbnail-strip').textContent).not.toContain('study')
     await userEvent.click(canvas.getByRole('button', { name: 'Go to Right study' }))
     await expect(canvas.getByRole('button', { name: 'Go to Right study' })).toHaveAttribute(
       'aria-current',
