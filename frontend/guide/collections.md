@@ -83,7 +83,8 @@ visible but can't be changed here.
   without replaying its slide-in as you step through images.
 - A right-hand panel (sidebar icon in the viewer's top-right corner)
   holds the **Links** tab — **Share View** copies a link to the exact
-  image and view you're on, and **Graph View** maps the collection — and
+  image and view you're on, **Graph View** maps the collection, and a
+  list below links to every other collection this image belongs to — and
   the **Image details** tab, which lists the image's metadata. The tab's
   header row carries the **Open** action (jumping to the normal image
   view where you can edit annotations with the usual permissions) and,
@@ -391,7 +392,8 @@ usual.
 
 Sequence viewers share the image page's right
 panel. The sidebar toggle opens it; the tab buttons select **Links**
-(Share View and Graph View) or **Image details** (metadata plus Open
+(Share View, Graph View, and links to the image's other collections) or
+**Image details** (metadata plus Open
 image) — with Markers enabled a third tab lists saved views. The minimap
 and edge arrows stay beside the panel rather than
 under it. Open state and selected tab carry between steps and visits —

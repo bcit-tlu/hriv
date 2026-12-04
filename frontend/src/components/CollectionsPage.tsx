@@ -1362,6 +1362,7 @@ export default function CollectionsPage({
             onOpenImage={onOpenImage}
             onEditImage={onEditImage}
             onOpenGraph={() => setGraphDialogOpen(true)}
+            onOpenCollection={onOpenCollection}
             thumbnailsVisible={sequenceThumbnails.open}
             onOpenBoard={onOpenBoard}
             markersReloadSignal={markersReloadSignal}

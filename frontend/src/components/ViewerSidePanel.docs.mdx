@@ -38,11 +38,13 @@ content. Flag-off image viewers and Synchronized panes retain their previous UI.
 My and Instructor items are the only markers returned to viewer lists and markers,
 which the drawer then groups by Board; other people's public views remain behind
 the All Boards dialog's Public & Shared filter. The middle Links
-tab reuses the image page's copy action and can host extra actions such as
-Graph View — the `linksHint` prop appends a one-line caption to the About
-Links footer. Sequence copies a standalone image view
-with live viewport and selection boxes. The Links story demonstrates the copy
-action; SequencePanel shows the no-markers tab set.
+tab reuses the image page's copy action and stacks its content left-aligned:
+Share View with the share caption below, then extra actions (`linksActions`)
+such as Graph View each with a caption (`linksHint`), then a membership slot
+(`linksMembership` — the sequence viewer's list of collections holding the
+current member). There is no instructive footer on this tab. Sequence copies
+a standalone image view with live viewport and selection boxes. The Links
+story demonstrates the copy action; SequencePanel shows the no-markers tab set.
 
 Basic shows the closed control; Markers and Details exercise content and menus;
 The Markers story uses Chromatic light, dark and mobile modes to cover the alternate

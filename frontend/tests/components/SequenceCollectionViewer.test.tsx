@@ -78,6 +78,7 @@ vi.mock('../../src/components/ImageViewer', async () => {
               onShareView={props.onShareView as (() => void) | undefined}
               linksActions={props.sidePanelLinks as ReactNode}
               linksHint={props.sidePanelLinksHint as ReactNode}
+              linksMembership={props.sidePanelLinksMembership as ReactNode}
               details={props.sidePanelDetails as ReactNode}
               detailsActions={props.sidePanelDetailsActions as ReactNode}
               onEditDetails={props.onSidePanelEditDetails as (() => void) | undefined}
@@ -95,9 +96,15 @@ vi.mock('../../src/components/ImageViewer', async () => {
 // updateImage is the annotation/overlay write path (#1863).
 vi.mock('../../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/api')>()
-  return { ...actual, fetchImageSourceInfo: vi.fn(), updateImage: vi.fn() }
+  return {
+    ...actual,
+    fetchImageSourceInfo: vi.fn(),
+    fetchImageCollections: vi.fn(),
+    updateImage: vi.fn(),
+  }
 })
 const fetchImageSourceInfoMock = vi.mocked(api.fetchImageSourceInfo)
+const fetchImageCollectionsMock = vi.mocked(api.fetchImageCollections)
 const updateImageMock = vi.mocked(api.updateImage)
 
 function images(count: number): ImageItem[] {
@@ -137,6 +144,10 @@ beforeEach(() => {
     fileType: null,
     uploadedByName: null,
   })
+  fetchImageCollectionsMock.mockReset()
+  // The Links tab's membership list lazy-fetches per member — empty by
+  // default; membership tests set their own rows.
+  fetchImageCollectionsMock.mockResolvedValue([])
   updateImageMock.mockReset()
   // Viewer drawers persist their open state in localStorage now — keep the
   // runs hermetic.
@@ -659,6 +670,39 @@ describe('SequenceCollectionViewer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
     expect(screen.queryByRole('button', { name: 'Edit image details' })).not.toBeInTheDocument()
+  })
+
+  it("lists the current member's collection memberships in the Links tab", async () => {
+    fetchImageCollectionsMock.mockResolvedValue([
+      { id: 7, name: 'Italian Cathedrals' } as api.ApiCollectionSummary,
+      { id: 9, name: 'Lab 2' } as api.ApiCollectionSummary,
+    ])
+    const onOpenCollection = vi.fn()
+    renderViewer({ itemId: 101, onOpenCollection })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    await screen.findByText('This image is also in these collections:')
+    expect(fetchImageCollectionsMock).toHaveBeenCalledWith(101)
+    const links = screen.getAllByRole('link')
+    expect(links.map((l) => l.textContent)).toEqual(['Italian Cathedrals', 'Lab 2'])
+    // A real href backs every name (modifier-click opens a new tab); a plain
+    // click navigates in-app instead.
+    expect(links[0]).toHaveAttribute('href', expect.stringContaining('?collection=7'))
+    fireEvent.click(links[0])
+    expect(onOpenCollection).toHaveBeenCalledWith(7)
+  })
+
+  it('hides the membership block without a handler or rows', async () => {
+    // No onOpenCollection — no fetch at all.
+    renderViewer({ itemId: 101 })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    await screen.findByRole('button', { name: 'Share View' })
+    expect(fetchImageCollectionsMock).not.toHaveBeenCalled()
+    expect(screen.queryByText('This image is also in these collections:')).not.toBeInTheDocument()
+    // Empty membership — the section never mounts.
+    fetchImageCollectionsMock.mockResolvedValue([])
+    renderViewer({ itemId: 101, onOpenCollection: vi.fn() })
+    await waitFor(() => expect(fetchImageCollectionsMock).toHaveBeenCalledWith(101))
+    expect(screen.queryByText('This image is also in these collections:')).not.toBeInTheDocument()
   })
 
   it('navigates by clicking a strip thumbnail and marks the current one', () => {

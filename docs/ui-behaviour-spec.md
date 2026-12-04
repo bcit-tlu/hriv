@@ -843,10 +843,12 @@ image name}` accessible name, including for multiple saved views of one image;
   panel toggle; its open state and last tab persist per user. The paper
   alone slides over the right edge; the same panel glyph sits at the
   header row's right edge as the close control, while the corner's own
-  translucent toggle shows whenever the panel is closed. **Links** holds
-  the identically styled **Share View** (copies the shareable URL, toast
-  inside the viewport) and **Graph View** buttons, with a one-line Graph
-  View caption in the About Links footer; **Image details** holds the
+  translucent toggle shows whenever the panel is closed. **Links** stacks
+  its content left-aligned: **Share View** (copies the shareable URL,
+  toast inside the viewport) with its caption below, then **Graph View**
+  with its own caption, then a "This image is also in these collections:"
+  list linking to each collection the current member belongs to — with no
+  instructive footer; **Image details** holds the
   member metadata rows. Its header row carries an **Edit image details**
   pencil beside the heading for users with image-edit capability (opens
   the image's edit-details dialog) and the right-aligned **Open** action
@@ -1912,12 +1914,13 @@ selection MouseTracker ignores their presses.
   Other users' public/shared views remain discoverable through the All Boards
   dialog's Public & Shared filter;
   this display scope does not change backend visibility.
-- The link icon between Markers and Image details selects the Links tab. Its centred outlined
-  Share View button reuses the image page clipboard action, with an optional
-  Graph View action below it on sequence collections; the old header Share View is hidden only
-  with the panel enabled. Sequence copies a standalone image view with live viewport
-  and selection rectangles. Flag-off and Synchronized sharing controls are unchanged.
-  The tab's footer briefly explains why to share a view.
+- The link icon between Markers and Image details selects the Links tab. Its left-aligned outlined
+  Share View button reuses the image page clipboard action with the share caption below it, with an optional
+  Graph View action and its own caption below that on sequence collections, followed there by the
+  current member's collection-membership links (`GET /api/images/{id}/collections`); the old header
+  Share View is hidden only with the panel enabled. Sequence copies a standalone image view with live
+  viewport and selection rectangles. Flag-off and Synchronized sharing controls are unchanged.
+  The tab carries no instructive footer.
 
 ### Viewer Marker polish
 

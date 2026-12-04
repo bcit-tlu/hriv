@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import ViewerSidePanel, { ViewerPanelToggle } from '../../src/components/ViewerSidePanel'
 import type { ViewerPanelTab } from '../../src/useViewerPanelState'
@@ -138,6 +138,35 @@ it('keeps the header row plain on Links and without the affordances', () => {
   )
   expect(screen.getByRole('heading', { name: 'Links' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Edit image details' })).not.toBeInTheDocument()
+})
+
+it('stacks Links content left-aligned with inline captions and no footer', () => {
+  render(
+    <ViewerSidePanel
+      panelId="panel"
+      open
+      tab="links"
+      onTabChange={() => {}}
+      onClose={() => {}}
+      onShareView={() => {}}
+      linksActions={<button type="button">Graph View</button>}
+      linksHint={<p>Graph View maps the collection.</p>}
+      linksMembership={<p>Membership block</p>}
+      markers={<p>No Markers on this image.</p>}
+    />,
+  )
+  const region = screen.getByRole('region', { name: 'Links' })
+  const share = within(region).getByRole('button', { name: 'Share View' })
+  const shareCaption = within(region).getByText(/Share View copies a link/)
+  const graph = within(region).getByRole('button', { name: 'Graph View' })
+  const graphCaption = within(region).getByText('Graph View maps the collection.')
+  const membership = within(region).getByText('Membership block')
+  // Vertical order: Share → its caption → Graph → its caption → membership.
+  const order = [share, shareCaption, graph, graphCaption, membership]
+  for (let i = 0; i < order.length - 1; i += 1) {
+    expect(order[i].compareDocumentPosition(order[i + 1]) & 4).toBeTruthy()
+  }
+  expect(screen.queryByRole('region', { name: 'About Links' })).not.toBeInTheDocument()
 })
 
 it('disables copying when no view action is available', () => {
