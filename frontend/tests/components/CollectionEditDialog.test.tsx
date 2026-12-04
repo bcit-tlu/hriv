@@ -613,6 +613,36 @@ describe('CollectionEditDialog', () => {
       expect(onSave.mock.calls[0][0]).toMatchObject({ hidden: true })
     })
 
+    it('saves a Private unhide directly — no student audience to confirm (#2051)', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      renderDialog({
+        onSave,
+        accessLevelsEnabled: true,
+        collection: makeCollection({
+          name: 'Mine',
+          visibility: 'public',
+          hidden: true,
+          categoryId: null,
+          permissions: {
+            canEdit: true,
+            canDelete: false,
+            canTransfer: false,
+            canHide: true,
+            canChangeScope: true,
+          },
+        }),
+      })
+      // Show first (unstages hidden so Private unlocks), then Private, then
+      // Save — no audience is restored to students, so no confirmation.
+      await user.click(screen.getByRole('button', { name: 'Show Collection to students' }))
+      await user.click(screen.getByRole('radio', { name: /^Private/ }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+      expect(onSave.mock.calls[0][0]).toMatchObject({ hidden: false, visibility: 'private' })
+      expect(screen.queryByRole('dialog', { name: 'Show collection?' })).not.toBeInTheDocument()
+    })
+
     it('greys the Hide button while Private is selected — no auto-flip (#2028)', () => {
       renderDialog({
         collection: makeCollection({

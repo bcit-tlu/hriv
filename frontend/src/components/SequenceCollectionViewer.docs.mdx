@@ -133,7 +133,8 @@ the live image viewport and selection boxes
 as a standalone image link rather than changing the collection's saved slot —
 with its caption, then the collection's Graph View button with its caption,
 then a "This image is also in these collections:" list linking to each
-collection the current member belongs to (re-fetched per member via
+OTHER collection the current member belongs to — the open one is excluded
+so its link cannot reset the sequence position (re-fetched per member via
 `onOpenCollection` for in-app navigation). When no member can render
 (empty or all failed/restricted), the empty-state alert carries that Graph
 View action instead so the collection graph stays reachable.

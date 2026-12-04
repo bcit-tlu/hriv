@@ -385,8 +385,11 @@ export default function CollectionEditDialog({
     if (!canSubmit) return
     const values = buildValues()
     // Unhiding names the audience it restores — the same gate the table's
-    // visibility switch applies, now that Show lives only on this form.
-    if (baseline?.hidden === true && !values.hidden) {
+    // visibility switch applies, now that Show lives only on this form. A
+    // Private draft restores no student audience, so it saves directly —
+    // confirming would announce "all students" and its Cancel would strand
+    // a Private+hidden combination the API rejects.
+    if (baseline?.hidden === true && !values.hidden && values.visibility !== 'private') {
       setConfirmShow(true)
       return
     }
