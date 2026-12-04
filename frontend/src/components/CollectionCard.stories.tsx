@@ -102,7 +102,7 @@ export const StudentCurated: Story = {
     docs: {
       description: {
         story:
-          "Student-curated collection — the marble badge rides the scope cluster (right of the access cue; left of the top-most program chip on a restricted tile): the same marker the table's Scope cell and the graph legend carry.",
+          "Student-curated collection — the marble badge sits at the media's bottom-right corner. The same disc prefixes student owner names everywhere names appear (Managed by lines, owner pickers, people tables) and marks student collection nodes in the graph.",
       },
     },
     a11y: { test: 'todo' },

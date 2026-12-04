@@ -44,7 +44,7 @@ import {
 } from '../api'
 import { saveMarkerToBoard } from '../markerSave'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
-import { boardManagerText } from '../boardUtils'
+import { boardOwners } from '../boardUtils'
 import AccessCue from './AccessCue'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
@@ -52,6 +52,7 @@ import MarkerFormDialog from './MarkerFormDialog'
 import MarkerSaveToDialog from './MarkerSaveToDialog'
 import RenewingThumbnail from './RenewingThumbnail'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
+import { OwnerNames } from './UserName'
 
 export interface BoardDialogProps {
   /** Board to show; `null` keeps the dialog closed. */
@@ -503,7 +504,13 @@ export default function BoardDialog({
                 />
                 <Box sx={{ flex: '1 1 240px', minWidth: 0, display: 'flex', alignItems: 'center' }}>
                   <Typography variant="body2" color="text.secondary">
-                    {boardManagerText(board)}
+                    {boardOwners(board).length ? (
+                      <>
+                        Managed by <OwnerNames owners={boardOwners(board)} />
+                      </>
+                    ) : (
+                      'No owner'
+                    )}
                   </Typography>
                   {board.permissions.can_transfer && (
                     <Tooltip title="Manage owners">

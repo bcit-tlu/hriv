@@ -152,7 +152,7 @@ export const SelectedBoard: Story = {
     await waitFor(() => expect(dialog).toBeVisible())
     const metadata = within(dialog).getByRole('group', { name: 'Board scope and owners' })
     await expect(within(metadata).getByTestId('access-cue')).toHaveTextContent('Private')
-    await expect(within(metadata).getByText('Managed by Alex')).toBeVisible()
+    await expect(within(metadata).getByText(/Managed by/)).toHaveTextContent('Managed by Alex')
     await expect(within(metadata).getByRole('button', { name: 'Manage owners' })).toBeVisible()
     await expect(
       within(dialog).queryByRole('button', { name: 'Board options' }),

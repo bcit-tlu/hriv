@@ -224,7 +224,7 @@ describe('CollectionsTable', () => {
     expect(screen.getByText('Created')).toBeInTheDocument()
   })
 
-  it('trails the Scope cue with the student-curated badge', () => {
+  it('prefixes student owner names in the Managed by column with the badge', () => {
     const { container } = render(
       <CollectionsTable
         collections={[
@@ -246,22 +246,23 @@ describe('CollectionsTable', () => {
         currentUser={USER}
         onOpenCollection={vi.fn()}
         {...defaultPaging}
-        columns={['name', 'scope']}
+        columns={['name', 'scope', 'owner']}
       />,
     )
     const student = screen.getByTestId('collections-table-row-1')
-    const badge = within(student).getByTestId('student-curated-badge')
-    // The badge renders inside the Scope cell, right of the compact cue.
-    const cell = badge.closest('td')!
-    const cue = within(cell).getByTestId('access-cue')
-    expect(badge.compareDocumentPosition(cue)).toBe(Node.DOCUMENT_POSITION_PRECEDING)
+    // The 'Student' disc prefixes the name inside the owner cell — the
+    // Scope cell carries the compact cue only.
+    const badge = within(student).getByLabelText('Student')
+    expect(within(badge.closest('td')!).getByText('Sam')).toBeInTheDocument()
+    const cue = within(student).getByTestId('access-cue')
+    expect(within(cue.closest('td')!).queryByLabelText('Student')).toBeNull()
 
     const faculty = screen.getByTestId('collections-table-row-2')
     // #1979: a public row renders no cue — no chip means no restriction.
     expect(within(faculty).queryByTestId('access-cue')).not.toBeInTheDocument()
-    expect(within(faculty).queryByTestId('student-curated-badge')).toBeNull()
+    expect(within(faculty).queryByLabelText('Student')).toBeNull()
     // No Role column survives — 'role' is no longer a column key.
-    expect(container.querySelectorAll('th')).toHaveLength(2)
+    expect(container.querySelectorAll('th')).toHaveLength(3)
   })
 
   it('requests ID descending on first click (#1631)', () => {

@@ -546,22 +546,21 @@ returned by the API (UX only — the backend re-checks).
   Students see cues only on items they own (a user owner-row).
 - **Given** a collection created or co-owned by a student
   (`student_curated` in the API payload), **Then** the marble-disc badge
-  (`#5B7A8A`, `StudentCollectionBadge`) rides its scope cluster wherever
-  scope chips render — right of the access cue on collection tiles (or
-  left of the top-most program/group chip when a restricted
-  collection's scope chips replace the cue — on a public tile it mounts
-  the cluster row alone), at the end of the table's
-  Scope cell, and right of the detail header's access cue (the cue
-  slot on the left of the second row — the owner line sits right-aligned
-  under the actions — when a restricted
-  collection's scope chips suppress the cue) — so student-curated work
-  reads at a glance without naming the owner. `minimal` tiles (the My
-  Collections drawer) drop every metadata row, so they never render it.
+  (`#5B7A8A`, `StudentCollectionBadge`) marks it at the bottom-right
+  corner of the tile's cover image — and the same disc doubles as the
+  student-person marker across the app: `UserName`/`OwnerNames` prefix
+  any displayed user's name with it when that user's `role` is
+  `student` (the "Managed by" line, the table's Owner column, the
+  owners dialog caption and user picker, owner facet options and the
+  active-filter chip, search results, board owner lines, announcement
+  authors, the image drawer's "Uploaded by" via `uploaded_by_role`,
+  group member pickers, the People table's Name column, and the profile
+  popover). `minimal` tiles (the My Collections drawer) drop every
+  metadata row, so they never render it.
 - **Given** any user opens the Collections tab's **Table** view, **Then** a
   table of every API-visible collection renders (cover, ID, name, type,
-  compact access cue — the student-curated badge trails it on
-  `student_curated` rows — description, category breadcrumb, image count, owner with a
-  "You" chip, programs, groups, visibility switch,
+  compact access cue, description, category breadcrumb, image count, owner with a
+  "You" chip and the student-disc name prefix, programs, groups, visibility switch,
   created, updated, actions) filtered by the shared filter bar, with
   sortable columns,
   per-user persisted column visibility and ordering via **Choose columns**

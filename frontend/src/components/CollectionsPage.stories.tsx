@@ -145,8 +145,8 @@ const summaries: CollectionSummary[] = [
     coverThumb: null,
     coverImageId: null,
     coverBlank: false,
-    // Student-curated: badge rides the tile's scope cluster and the
-    // table's Scope cell; marble-disc node + legend row in the graph.
+    // Student-curated: badge on the tile's media corner + disc prefix on
+    // the student owner's name; marble-disc node + legend row in the graph.
     studentCurated: true,
     owners: [{ kind: 'user', userId: 9, name: 'Sam Student', role: 'student' }],
   }),

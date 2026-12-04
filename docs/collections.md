@@ -874,10 +874,10 @@ Invalid stored values fall back to defaults:
   FilterBar's **Choose columns** button (table view only) opens
   `ColumnVisibilityDialog` with per-user persisted visibility and drag
   order (`useTableColumnPreferences`, `tableKey: 'collections'`). Columns:
-  Cover, ID, Name, Type, Scope (the compact `AccessCue` icon — the
-  student-curated badge trails the cue on `student_curated` rows,
-  matching the tile's scope cluster), Description
-  (truncated at 280px, full text on hover), Category, Images, Owner,
+  Cover, ID, Name, Type, Scope (the compact `AccessCue` icon), Description
+  (truncated at 280px, full text on hover), Category, Images, Owner
+  (owner names — student users carry the marble-disc badge as an inline
+  name prefix via `OwnerNames`),
   Programs, Groups (restricted-scope names), Created, Updated; default
   visible set is `cover, name, type, category, images, owner,
 updated`.
@@ -1051,14 +1051,11 @@ all (#1567) — neither program nor user names appear on the card — and the
 collection type shows as a bare icon left of the title, the same spot the
 category tile's folder glyph occupies (`titleAccess` names it for screen
 readers). A student-curated collection (`student_curated` on the summary)
-additionally rides the scope cluster with the shared marble-disc
-`StudentCollectionBadge` (`#5B7A8A`) — right of the access cue (alone on
-the cluster row for a public tile), or
-left of the top-most program/group chip when a restricted collection's
-own scope chips replace the cue (`minimal` tiles never render it — the
-drawer's title-only look). The badge sits inside the card's click target, so it
-never swallows the open click; it carries only a tooltip, still no owner
-name on the card. **Move** stays in the
+carries the shared marble-disc `StudentCollectionBadge` (`#5B7A8A`) at
+the bottom-right corner of the cover image area (`minimal` tiles never
+render it — the drawer's title-only look). The badge sits inside the
+card's click target, so it never swallows the open click; it carries
+only a tooltip, still no owner name on the card. **Move** stays in the
 top-right `absolute` overlay using the
 white-on-`rgba(0,0,0,0.25)` scrim convention of `CategoryTile` (#1554) —
 owners/transfer lives on the detail header and the manage table. A curatorially
@@ -1224,10 +1221,9 @@ staged list once or **Cancel** discards it; #1566/#1567). **Edit** is a pencil o
 breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
 `canEdit` or filing rights (`canFile`), and the owners affordance is the
 transfer-horizontal (`SwapHoriz`) icon beside the
-"Managed by …" line (`canTransfer`) — a student-curated collection rides
-the second row with the marble-disc badge: right of the access cue, or
-in the cue's slot on the row's left when a
-restricted collection's scope chips suppress the cue. Filing moved into the edit dialog's
+"Managed by …" line (`canTransfer`) — student owners in that line carry
+the marble-disc badge as an inline name prefix (`UserName`). Filing
+moved into the edit dialog's
 **Category** picker —
 the header carries no **Move** button (#1566). The detail header carries
 no type pill (the shared `CollectionTypeChip` still marks tiles and the

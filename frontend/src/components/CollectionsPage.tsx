@@ -102,7 +102,7 @@ import type {
 import CollectionCard from './CollectionCard'
 import AccessCue from './AccessCue'
 import { accessCueRenders } from '../accessLevel'
-import StudentCollectionBadge, { STUDENT_CURATED_BADGE_LABEL } from './StudentCollectionBadge'
+import UserName, { OwnerNames } from './UserName'
 import CollectionEditDialog, { type CollectionFormValues } from './CollectionEditDialog'
 import CollectionGraphDialog from './CollectionGraphDialog'
 import CollectionManageDialog, { type StageAddImages } from './CollectionManageDialog'
@@ -364,11 +364,15 @@ function CollectionDetailHeader({
   const programOwner = collection.owners.find((o) => o.kind === 'program')
   // 'Managed by …' for program- and user-managed collections alike (#1567);
   // an ownerless collection keeps the bare 'No owner' readout.
-  const ownerText = programOwner
-    ? `Managed by program ${programOwner.name}`
-    : collection.owners.length > 0
-      ? `Managed by ${describeCollectionOwners(collection.owners)}`
-      : 'No owner'
+  const ownerLabel = programOwner ? (
+    `Managed by program ${programOwner.name}`
+  ) : collection.owners.length > 0 ? (
+    <>
+      Managed by <OwnerNames owners={collection.owners} />
+    </>
+  ) : (
+    'No owner'
+  )
   // Hidden collections desaturate their controls like the hidden-image view's
   // `inactiveViewerActionSx` (#1566) — chips, Manage/Edit/Owners, and the
   // Hide link; the viewer imagery stays in color (same as the image page).
@@ -638,17 +642,6 @@ function CollectionDetailHeader({
               <AccessCue {...cueProps} />
             </Box>
           )}
-          {/* Student-curated marker — the same badge as the tile scope
-              cluster, the table Scope cell and the graph legend. A
-              restricted+scoped collection suppresses the pill, so the
-              badge lands beside the access cue. */}
-          {collection.studentCurated && (
-            <Box sx={{ display: 'inline-flex', flexShrink: 0, ...hiddenSx }}>
-              <Tooltip title={STUDENT_CURATED_BADGE_LABEL}>
-                <StudentCollectionBadge size={18} />
-              </Tooltip>
-            </Box>
-          )}
           {collection.description && (
             <Typography variant="body1" sx={{ minWidth: 0, whiteSpace: 'pre-wrap' }}>
               {collection.description}
@@ -683,7 +676,7 @@ function CollectionDetailHeader({
         >
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
             <Typography variant="body2" color="text.secondary">
-              {ownerText}
+              {ownerLabel}
             </Typography>
             {/* Owners management lives on the owner line — the
                 transfer-horizontal glyph beside the name opens the owners
@@ -1294,6 +1287,7 @@ export default function CollectionsPage({
   const ownerFacetOptions: {
     value: string
     label: string
+    labelNode?: ReactNode
     filter: CollectionOwnerFilter | 'mine'
   }[] = [
     { value: 'mine', label: 'My collections', filter: 'mine' },
@@ -1301,6 +1295,8 @@ export default function CollectionsPage({
       ? ownerOptions.map((o) => ({
           value: ownerFilterKey(o),
           label: describeCollectionOwner(o),
+          // The disc marks a person — only user owners can be students.
+          labelNode: o.kind === 'user' ? <UserName name={o.name} role={o.role} /> : undefined,
           filter: o as CollectionOwnerFilter,
         }))
       : []),
@@ -1638,7 +1634,15 @@ export default function CollectionsPage({
                 {(filters.mine || filters.owner !== 'any') && (
                   <Chip
                     data-testid="filter-chip"
-                    label={`Owner: ${ownerSummaryLabel}`}
+                    label={
+                      typeof filters.owner === 'object' && filters.owner.kind === 'user' ? (
+                        <>
+                          Owner: <UserName name={filters.owner.name} role={filters.owner.role} />
+                        </>
+                      ) : (
+                        `Owner: ${ownerSummaryLabel}`
+                      )
+                    }
                     size="small"
                     onDelete={() => onFiltersChange({ ...filters, mine: false, owner: 'any' })}
                   />
@@ -1777,7 +1781,11 @@ export default function CollectionsPage({
           >
             <FilterOptionPanel
               multiple={false}
-              options={ownerFacetOptions.map((o) => ({ value: o.value, label: o.label }))}
+              options={ownerFacetOptions.map((o) => ({
+                value: o.value,
+                label: o.label,
+                labelNode: o.labelNode,
+              }))}
               selectedValues={ownerSelected}
               onChange={(values) => {
                 const choice = ownerFacetOptions.find((o) => o.value === values[0])

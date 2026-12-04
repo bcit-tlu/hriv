@@ -447,6 +447,7 @@ interface ApiImageSourceInfo {
   original_filename: string | null
   file_type: string | null
   uploaded_by_name: string | null
+  uploaded_by_role: string | null
 }
 
 export interface ApiUser {
@@ -652,6 +653,7 @@ export async function fetchImageSourceInfo(imageId: number): Promise<ImageSource
     originalFilename: info.original_filename,
     fileType: info.file_type,
     uploadedByName: info.uploaded_by_name,
+    uploadedByRole: info.uploaded_by_role,
   }
 }
 
@@ -1603,6 +1605,7 @@ export interface ApiAnnouncement {
   audience: AnnouncementAudience
   author_id: number | null
   author_name: string
+  author_role?: string | null
   program_ids: number[]
   program_names: string[]
   group_ids: number[]

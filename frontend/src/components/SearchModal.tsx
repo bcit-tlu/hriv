@@ -40,8 +40,8 @@ import type {
   Program,
 } from '../types'
 import type { ApiImage, ApiUser } from '../api'
-import { describeCollectionOwners } from '../collectionUtils'
 import { buildGuideIndex, type GuideSearchSection } from '../guideSearch'
+import UserName, { OwnerNames } from './UserName'
 import { parseSearchQuery } from '../searchQuery'
 import RenewingThumbnail from './RenewingThumbnail'
 
@@ -121,6 +121,8 @@ interface UserPayload {
   kind: 'user'
   userId: number
   programNames: string[]
+  /** Current role — drives the student disc prefix on the result name. */
+  role?: string
 }
 
 interface GuidePayload {
@@ -845,7 +847,12 @@ export default function SearchModal({
                 fieldValue: value,
                 matchIndex: m.index,
                 matchLength: m.length,
-                payload: { kind: 'user', userId: user.id, programNames: user.program_names ?? [] },
+                payload: {
+                  kind: 'user',
+                  userId: user.id,
+                  programNames: user.program_names ?? [],
+                  role: user.role,
+                },
               })
             }
           }
@@ -1433,6 +1440,15 @@ export default function SearchModal({
                               label={result.label}
                               size="small"
                             />
+                          ) : result.kind === 'user' ? (
+                            <Typography variant="subtitle2" noWrap>
+                              <UserName
+                                name={result.label}
+                                role={
+                                  result.payload.kind === 'user' ? result.payload.role : undefined
+                                }
+                              />
+                            </Typography>
                           ) : (
                             <Typography variant="subtitle2" noWrap>
                               {result.label}
@@ -1548,7 +1564,7 @@ export default function SearchModal({
                               : 'Sequence'}{' '}
                             · {result.payload.collection.imageCount}{' '}
                             {result.payload.collection.imageCount === 1 ? 'image' : 'images'} ·{' '}
-                            {describeCollectionOwners(result.payload.collection.owners)}
+                            <OwnerNames owners={result.payload.collection.owners} />
                           </Typography>
                         )}
                       </Box>
