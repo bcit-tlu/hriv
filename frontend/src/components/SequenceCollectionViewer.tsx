@@ -642,6 +642,13 @@ export default function SequenceCollectionViewer({
   const position = `${images.indexOf(current) + 1} of ${images.length}`
   const infoTitle = markersEnabled ? current.slot?.label || current.name : current.name
 
+  // "Also in" means OTHER collections — the endpoint returns the open one
+  // too, and its link would reset the sequence to the first slide.
+  const otherMemberships =
+    memberCollections?.imageId === current.id
+      ? memberCollections.rows.filter((c) => c.id !== collectionId)
+      : []
+
   // Two independent instances when the full-page overlay shows — the
   // overlay strip scrolls and measures itself separately from the page one.
   const thumbnailStrip = (overlay = false) => (
@@ -754,15 +761,13 @@ export default function SequenceCollectionViewer({
               ) : undefined
             }
             sidePanelLinksMembership={
-              onOpenCollection != null &&
-              memberCollections?.imageId === current.id &&
-              memberCollections.rows.length > 0 ? (
+              onOpenCollection != null && otherMemberships.length > 0 ? (
                 <Box>
                   <Typography component="p" variant="body2" sx={{ fontWeight: 'medium' }}>
                     This image is also in these collections:
                   </Typography>
                   <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
-                    {memberCollections.rows.map((c) => (
+                    {otherMemberships.map((c) => (
                       <Box component="li" key={c.id}>
                         <Link
                           href={`${window.location.pathname}?collection=${c.id}`}
