@@ -22,7 +22,7 @@ import * as CollectionGraphDialogStories from './CollectionGraphDialog.stories'
 ## When to use
 
 `CollectionsPage` renders `CollectionGraphDialog` from the collection detail header — the
-outlined "Graph View" button between "Hide collection" and "Manage Images", available to every
+outlined "Graph View" button before "Manage Images", available to every
 viewer on both collection types (#1630). Data comes from
 `GET /api/collections/{id}/graph?order=` via `fetchCollectionGraph`; the model is built by
 `buildCollectionGraphModel` and drawn by the shared `CollectionsGraph` canvas.

@@ -2872,6 +2872,7 @@ export default function App() {
               selectedCollectionItemId={selectedCollectionItemId}
               selectedCollectionSlotId={features?.markers ? selectedCollectionSlotId : null}
               onSelectCollectionItem={handleSelectCollectionItem}
+              onEditImage={canEditContent ? setBrowseEditImage : undefined}
               onReorderImages={collectionsData.reorderImages}
               onCollectionImageRenewed={handleCollectionImageRenewed}
               onViewerError={setErrorSnack}
@@ -3926,13 +3927,24 @@ export default function App() {
         open={browseEditImage != null}
         onClose={() => setBrowseEditImage(null)}
         onSave={async (data) => {
-          if (await handleSaveBrowseImage(data)) bumpMeasurementRefresh()
+          if (await handleSaveBrowseImage(data)) {
+            bumpMeasurementRefresh()
+            // The pencil in a collection viewer's details tab reuses this
+            // modal — refetch the open detail so member name/description
+            // fields don't show the pre-edit record.
+            if (selectedCollectionId != null) {
+              void loadCollectionDetail(selectedCollectionId).catch(() => {})
+            }
+          }
         }}
         onDelete={
           browseEditImage
             ? async () => {
                 await handleDeleteBrowseImage()
                 bumpMeasurementRefresh()
+                if (selectedCollectionId != null) {
+                  void loadCollectionDetail(selectedCollectionId).catch(() => {})
+                }
               }
             : undefined
         }

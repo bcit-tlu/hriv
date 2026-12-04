@@ -41,10 +41,11 @@ browser history.
 
 ## Implementation guidance
 
-- **Read-only.** `ImageViewer` is mounted with `canEditContent={false}` and no annotation
-  mutation callbacks; "Open image" lives at the top of the panel's Image details tab and sends
-  the user to the normal `?image={id}` browse view,
-  where annotations can be edited with the usual permissions.
+- **Read-only by default.** The right-aligned "Open" action (launch icon) in the Image details
+  header row sends the user to the normal `?image={id}` browse view,
+  where annotations can be edited with the usual permissions. Curators also get an
+  **Edit image details** pencil beside the heading (`onEditImage` → the browse
+  `EditImageModal`; the collection detail refetches on save).
 - **Per-image reset.** The viewer is keyed by image id, so switching items remounts it — no
   viewport state bleeds between images.
 - **Layout.** The thumbnail filmstrip sits _above_ the viewer (#1564) as `SequenceThumbnailStrip`,

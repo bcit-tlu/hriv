@@ -99,6 +99,47 @@ it('places Links between Markers and Details and invokes the existing copy actio
   fireEvent.click(screen.getByRole('button', { name: 'Share View' }))
   expect(copy).toHaveBeenCalledTimes(1)
 })
+it('renders the details header row: pencil for editors, right-aligned actions', () => {
+  const onEdit = vi.fn()
+  render(
+    <ViewerSidePanel
+      panelId="panel"
+      open
+      tab="details"
+      onTabChange={() => {}}
+      onClose={() => {}}
+      markers={<p>No Markers on this image.</p>}
+      details={<p>Copyright: none</p>}
+      onEditDetails={onEdit}
+      detailsActions={<button type="button">Open</button>}
+    />,
+  )
+  const heading = screen.getByRole('heading', { name: 'Image details' })
+  expect(heading).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit image details' }))
+  expect(onEdit).toHaveBeenCalledTimes(1)
+  // Actions slot sits at the row's right edge, after the heading.
+  const openButton = screen.getByRole('button', { name: 'Open' })
+  expect(
+    heading.compareDocumentPosition(openButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})
+
+it('keeps the header row plain on Links and without the affordances', () => {
+  render(
+    <ViewerSidePanel
+      panelId="panel"
+      open
+      tab="links"
+      onTabChange={() => {}}
+      onClose={() => {}}
+      markers={<p>No Markers on this image.</p>}
+    />,
+  )
+  expect(screen.getByRole('heading', { name: 'Links' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Edit image details' })).not.toBeInTheDocument()
+})
+
 it('disables copying when no view action is available', () => {
   render(<Example />)
   fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))

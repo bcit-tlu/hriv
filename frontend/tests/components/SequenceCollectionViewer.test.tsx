@@ -79,6 +79,8 @@ vi.mock('../../src/components/ImageViewer', async () => {
               linksActions={props.sidePanelLinks as ReactNode}
               linksHint={props.sidePanelLinksHint as ReactNode}
               details={props.sidePanelDetails as ReactNode}
+              detailsActions={props.sidePanelDetailsActions as ReactNode}
+              onEditDetails={props.onSidePanelEditDetails as (() => void) | undefined}
               markers={<p>No Markers on this image.</p>}
             />
           </>
@@ -618,21 +620,45 @@ describe('SequenceCollectionViewer', () => {
     expect(props.onSelectItem).not.toHaveBeenCalled()
   })
 
-  it('opens the current image in the regular ?image= view from the details tab', () => {
+  it('opens the current image in the regular ?image= view from the details header', () => {
     const collection = seqCollection()
     const { props } = renderViewer({ collection, itemId: 101 })
-    // The "Open image" action moved into the panel's Image details tab.
+    // "Open" lives right-aligned in the panel's Image details header row.
     fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
-    const openButton = screen.getByRole('button', { name: 'Open image' })
-    // Same-tab, in-app navigation (#1624): the image icon, not the "open in new"
-    // icon, and no href/target that would open a new tab.
-    expect(openButton.querySelector('[data-testid="ImageIcon"]')).not.toBeNull()
-    expect(openButton.querySelector('[data-testid="OpenInNewIcon"]')).toBeNull()
+    const openButton = screen.getByRole('button', { name: 'Open' })
+    // Same-tab, in-app navigation (#1624): the launch icon, and no href/target
+    // that would open a new tab.
+    expect(openButton.querySelector('[data-testid="LaunchIcon"]')).not.toBeNull()
     expect(openButton).not.toHaveAttribute('href')
     expect(openButton).not.toHaveAttribute('target')
     fireEvent.click(openButton)
     expect(props.onOpenImage).toHaveBeenCalledWith(collection.images[1])
+  })
+
+  it('routes the details-tab pencil to onEditImage for editors only', () => {
+    const collection = seqCollection()
+    const onEditImage = vi.fn()
+    renderViewer({ collection, itemId: 101, canEditContent: true, onEditImage })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit image details' }))
+    expect(onEditImage).toHaveBeenCalledWith(collection.images[1])
+  })
+
+  it('omits the details-tab pencil without edit capability or a handler', () => {
+    // No handler at all.
+    renderViewer({ itemId: 101, canEditContent: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
+    expect(screen.queryByRole('button', { name: 'Edit image details' })).not.toBeInTheDocument()
+  })
+
+  it('omits the details-tab pencil for read-only viewers', () => {
+    renderViewer({ itemId: 101, canEditContent: false, onEditImage: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
+    expect(screen.queryByRole('button', { name: 'Edit image details' })).not.toBeInTheDocument()
   })
 
   it('navigates by clicking a strip thumbnail and marks the current one', () => {

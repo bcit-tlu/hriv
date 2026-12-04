@@ -591,8 +591,8 @@ returned by the API (UX only — the backend re-checks).
   same desaturation a curatorially hidden card gets, but **without** the
   eye-off marker, which is reserved for the collection's own hidden flag —
   and its detail header greys the action
-  controls while the hide/show control locks to the disabled **Hidden by
-  Category** state the image view and edit dialog share; the sequence
+  controls (the locked **Hidden by Category** state shows in the edit
+  dialog's header); the sequence
   filmstrip desaturates too.
 - **Given** the `accessLevels` flag and an admin on the Collections or
   Boards & Markers page, **Then** the filter bar shows an **Admin
@@ -660,19 +660,19 @@ returned by the API (UX only — the backend re-checks).
   at the root — and there is no "All collections" back link) shares one row
   with the action buttons on the right; each breadcrumb link navigates
   Browse to that spot. **Then**
-  the actions order: **Hide
-  collection** / **Show collection** (`canHide` — admins and instructors
-  only; PATCHes `hidden` with the OCC version). Hide applies on click;
-  **Show** opens `ShowItemConfirmDialog` first, naming the audience the
-  show restores ("…visible to **everyone** again" or "…to the listed
-  programs and groups again", #1982). On a synchronized detail,
-  **Graph View** (read-only, shown to everyone, #1630) sits between Hide
-  and Manage — on a sequence detail it lives in the viewer panel's
+  the actions order: on a synchronized detail,
+  **Graph View** (read-only, shown to everyone, #1630) leads —
+  on a sequence detail it lives in the viewer panel's
   **Links** tab instead. Then **Manage Images** (`canEdit` —
   a solid contained button — opens `CollectionManageDialog` for
   reorder/add/remove, #1566),
   **Edit** (`canEdit`), and an owners pencil beside the owner name
-  (`canTransfer`). The header no longer
+  (`canTransfer`). Hiding/showing the collection lives in the Edit
+  dialog's `HideShowButton` (PATCHes `hidden` with the OCC version;
+  **Show** opens `ShowItemConfirmDialog` first, naming the audience the
+  show restores, #1982) — the header carries no one-click control. The
+  table's per-row Visibility switch keeps direct hide/show on the list.
+  The header no longer
   carries **Move** — filing happens in the edit dialog's category picker
   (#1566).
 - **Given** a curatorially hidden collection, **Then** non-students see it
@@ -847,7 +847,10 @@ image name}` accessible name, including for multiple saved views of one image;
   the identically styled **Share View** (copies the shareable URL, toast
   inside the viewport) and **Graph View** buttons, with a one-line Graph
   View caption in the About Links footer; **Image details** holds the
-  member metadata rows plus the **Open image** action. A panel left open
+  member metadata rows. Its header row carries an **Edit image details**
+  pencil beside the heading for users with image-edit capability (opens
+  the image's edit-details dialog) and the right-aligned **Open** action
+  (launch icon → the normal `?image={id}` view). A panel left open
   keeps showing the current member's details as the sequence steps. When
   no member can render (empty or all failed/restricted), the empty-state
   alert carries the **Graph View** action instead so the collection graph

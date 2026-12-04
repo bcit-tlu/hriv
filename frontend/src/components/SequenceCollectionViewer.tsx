@@ -21,7 +21,7 @@ import { alpha, type Theme } from '@mui/material/styles'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import HubIcon from '@mui/icons-material/Hub'
-import ImageIcon from '@mui/icons-material/Image'
+import LaunchIcon from '@mui/icons-material/Launch'
 import type OpenSeadragon from 'openseadragon'
 
 import { type ApiImage } from '../api'
@@ -57,6 +57,10 @@ export interface SequenceCollectionViewerProps {
   onSelectItem: (imageId: number, slotId?: number) => void
   /** "Open image" → the regular `?image={id}` view where annotations can be edited. */
   onOpenImage: (image: ImageItem) => void
+  /** Pencil beside the panel's "Image details" heading → the image's edit
+   *  details dialog. Only passed for users with image edit capability —
+   *  the pencil is absent otherwise. */
+  onEditImage?: (image: ImageItem) => void
   /** Opens the collection graph dialog — surfaced as Graph View in the
    *  panel's Links tab. */
   onOpenGraph?: () => void
@@ -133,6 +137,7 @@ export default function SequenceCollectionViewer({
   itemId,
   slotId = null,
   onSelectItem,
+  onEditImage,
   onOpenImage,
   onOpenGraph,
   onImageRenewed,
@@ -679,20 +684,19 @@ export default function SequenceCollectionViewer({
             onMarkersDrawerOpenChange={setMarkersDrawerOpen}
             sidePanelEnabled
             panelDrawerName="sequence-viewer-panel"
-            sidePanelDetails={
-              <>
-                <Box sx={{ display: 'flex', pb: 1 }}>
-                  <Button
-                    size="small"
-                    variant="text"
-                    endIcon={<ImageIcon />}
-                    onClick={() => onOpenImage(current)}
-                  >
-                    Open image
-                  </Button>
-                </Box>
-                <CollectionImageDetailsPanel />
-              </>
+            sidePanelDetails={<CollectionImageDetailsPanel />}
+            sidePanelDetailsActions={
+              <Button
+                size="small"
+                variant="text"
+                endIcon={<LaunchIcon />}
+                onClick={() => onOpenImage(current)}
+              >
+                Open
+              </Button>
+            }
+            onSidePanelEditDetails={
+              canEditContent && onEditImage ? () => onEditImage(current) : undefined
             }
             sidePanelLinks={
               onOpenGraph ? (

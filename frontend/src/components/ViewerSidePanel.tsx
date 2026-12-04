@@ -13,7 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import { alpha, type SxProps, type Theme } from '@mui/material/styles'
-import { InfoOutlined, Link, Room } from '@mui/icons-material'
+import { Edit, InfoOutlined, Link, Room } from '@mui/icons-material'
 import { ViewerControlHints } from './ImageDetailsDrawer'
 import { markerBadgeDotSx } from './markerPanelStyles'
 import type { ViewerPanelTab } from '../useViewerPanelState'
@@ -141,6 +141,11 @@ export interface ViewerSidePanelProps {
   onShareView?: () => void
   /** Extra actions in the Links tab under Share View (e.g. Graph View). */
   linksActions?: ReactNode
+  /** Edit-details affordance beside the "Image details" heading — present
+   *  only for callers whose users can edit the image (curators). */
+  onEditDetails?: () => void
+  /** Right-aligned content in the "Image details" header row (e.g. Open). */
+  detailsActions?: ReactNode
   /** Extra caption in the Links tab's "About Links" footer (e.g. what the
    *  Graph View action does). */
   linksHint?: ReactNode
@@ -163,6 +168,8 @@ export default function ViewerSidePanel({
   details,
   onShareView,
   linksActions,
+  onEditDetails,
+  detailsActions,
   linksHint,
   topInset = 0,
 }: ViewerSidePanelProps) {
@@ -321,13 +328,42 @@ export default function ViewerSidePanel({
           />
         </Box>
         {activeTab !== 'markers' && (
-          <Typography
-            component="h2"
-            variant="body2"
-            sx={{ px: 1.5, py: 0.75, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 0.5,
+              px: 1.5,
+              py: 0.75,
+              borderBottom: 1,
+              borderColor: 'divider',
+              flexShrink: 0,
+            }}
           >
-            {activeTab === 'links' ? 'Links' : 'Image details'}
-          </Typography>
+            <Typography component="h2" variant="body2">
+              {activeTab === 'links' ? 'Links' : 'Image details'}
+            </Typography>
+            {activeTab === 'details' && onEditDetails && (
+              <Tooltip
+                title="Edit image details"
+                slotProps={{
+                  popper: { container: () => ref.current?.parentElement ?? null },
+                }}
+              >
+                <IconButton
+                  size="small"
+                  aria-label="Edit image details"
+                  onClick={onEditDetails}
+                  sx={{ p: 0.25 }}
+                >
+                  <Edit sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Tooltip>
+            )}
+            {activeTab === 'details' && detailsActions && (
+              <Box sx={{ ml: 'auto' }}>{detailsActions}</Box>
+            )}
+          </Box>
         )}
         <Box
           tabIndex={0}

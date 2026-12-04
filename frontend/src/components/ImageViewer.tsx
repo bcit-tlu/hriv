@@ -176,6 +176,11 @@ interface ImageViewerProps {
   panelDrawerName?: string
   /** Metadata rendered lazily when the feature-on panel selects Details. */
   sidePanelDetails?: ReactNode
+  /** Right-aligned content in the Details tab's header row (e.g. Open). */
+  sidePanelDetailsActions?: ReactNode
+  /** Edit-details affordance beside the Details heading — curator-only at
+   *  the call site; absent for read-only viewers. */
+  onSidePanelEditDetails?: () => void
   /** Extra actions rendered in the Links tab under Share View. */
   sidePanelLinks?: ReactNode
   /** Extra caption in the Links tab's "About Links" footer (e.g. what the
@@ -241,6 +246,8 @@ export default function ImageViewer({
   sidePanelEnabled = false,
   panelDrawerName = 'viewer-panel',
   sidePanelDetails,
+  sidePanelDetailsActions,
+  onSidePanelEditDetails,
   sidePanelLinks,
   sidePanelLinksHint,
   onShareView,
@@ -2359,6 +2366,8 @@ export default function ImageViewer({
                     }}
                     panelId={drawerId}
                     details={sidePanelDetails}
+                    detailsActions={sidePanelDetailsActions}
+                    onEditDetails={onSidePanelEditDetails}
                     linksActions={sidePanelLinks}
                     linksHint={sidePanelLinksHint}
                     onShareView={
