@@ -135,6 +135,10 @@ export default function SequenceInfoDrawer({
           pl: `${ICON_COLUMN}px`,
           zIndex: 30,
           color: 'common.white',
+          // Paper's own background.paper would sit between the ::before and
+          // the imagery — keep it transparent so the blur samples the
+          // viewport, not an opaque sheet.
+          bgcolor: 'transparent',
           // The translucent surface rides an oversized ::before clipped by
           // overflow:hidden — a backdrop blur drawn at the element's own
           // edge leaves a ~1px un-blurred fringe that reads as a bright
