@@ -950,7 +950,7 @@ describe('Marker viewer tool', () => {
     viewer().viewport.getCenter.mockReturnValue({ x: 0.46, y: 0.29 })
     viewer().viewport.getZoom.mockReturnValue(2.5)
     viewer().viewport.getRotation.mockReturnValue(35)
-    fireEvent.click(screen.getByRole('button', { name: 'Show Share View' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show Links' }))
     fireEvent.click(screen.getByRole('button', { name: 'Share View' }))
     await screen.findByText('Link copied to clipboard')
     const url = new URL(writeText.mock.calls[0][0])
@@ -969,11 +969,11 @@ describe('Marker viewer tool', () => {
     fireEvent.click(
       await within(viewer().container).findByRole('button', { name: 'Open viewer panel' }),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Show Share View' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show Links' }))
     fireEvent.click(screen.getByRole('button', { name: 'Share View' }))
     expect(copy).toHaveBeenCalledTimes(1)
   })
-  it('remounts the right panel closed unless pinned, never dismissing on canvas presses or Escape', async () => {
+  it('remounts the right panel in its persisted state, never dismissing on canvas presses or Escape', async () => {
     const view = (imageId: number) => (
       <AuthContext.Provider value={BOARD_AUTH}>
         <ImageViewer
@@ -1001,19 +1001,16 @@ describe('Marker viewer tool', () => {
     expect(screen.getByRole('complementary', { name: 'Viewer panel' })).toBeVisible()
     expect(viewer().container.style.width).toBe('calc(100% - 256px)')
     fireEvent.click(screen.getByRole('button', { name: 'Overlay done' }))
-    // Open state survives a new image within the mount, but a remount starts
-    // closed — reopening lands on the persisted tab.
+    // Open state survives a new image within the mount — and a remount too:
+    // the open flag persists per user until the panel is intentionally
+    // closed, and the tab comes back with it.
     first.rerender(view(43))
     expect(screen.getByText('Metadata')).toBeVisible()
     first.unmount()
     const second = render(view(44))
-    expect(screen.queryByRole('complementary', { name: 'Viewer panel' })).toBeNull()
-    fireEvent.click(
-      await within(viewer().container).findByRole('button', { name: 'Open viewer panel' }),
-    )
+    expect(screen.getByRole('complementary', { name: 'Viewer panel' })).toBeVisible()
     expect(screen.getByText('Metadata')).toBeVisible()
-    // Pinning is the user-selected persistence — a pinned panel remounts open
-    // for the session (and never reaches localStorage).
+    // Pinning rides the same persisted record — a pinned panel remounts open.
     fireEvent.click(screen.getByRole('button', { name: 'Pin viewer panel' }))
     expect(screen.queryByRole('button', { name: 'Close viewer panel' })).toBeNull()
     second.unmount()
@@ -1027,7 +1024,10 @@ describe('Marker viewer tool', () => {
       'aria-pressed',
       'true',
     )
-    expect(localStorage.getItem('hrivpref:viewer-panel:pinned:user:9')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('hrivpref:viewer-panel:state:user:9')!)).toEqual({
+      open: true,
+      pinned: true,
+    })
     const add = osdState.buttons.filter((button) => button.options.tooltip === 'Add Marker').at(-1)!
     act(() => add.options.onClick())
     act(() => viewer().fire('canvas-click', { quick: true, position: { x: 30, y: 40 } }))

@@ -168,8 +168,16 @@ interface ImageViewerProps {
   viewportOverlay?: ReactNode
   /** False for Synchronized panes, which retain their independent legacy drawers. */
   viewerPanel?: boolean
+  /** Offer the tabbed side panel even without the markers feature — the
+   *  sequence viewer uses it for Links / Image details. */
+  sidePanelEnabled?: boolean
+  /** localStorage namespace for the panel's open/pinned/tab prefs —
+   *  surfaces that should not share the image viewer's state pass their own. */
+  panelDrawerName?: string
   /** Metadata rendered lazily when the feature-on panel selects Details. */
   sidePanelDetails?: ReactNode
+  /** Extra actions rendered in the Links tab under Share View. */
+  sidePanelLinks?: ReactNode
   onShareView?: () => void
   /** Reports the reserved desktop width; closed panels and xs overlays report zero. */
   onViewerPanelWidthChange?: (width: number) => void
@@ -178,6 +186,9 @@ interface ImageViewerProps {
    * (OSD `autoFade`) and also survives full-page mode.
    */
   viewportControl?: ReactNode
+  /** UI portaled into a top-left OSD control — same lifecycle as
+   *  `viewportControl`, opposite corner. */
+  viewportControlLeft?: ReactNode
 }
 
 interface DragState {
@@ -218,8 +229,12 @@ export default function ImageViewer({
   onViewerReady,
   viewportOverlay,
   viewportControl,
+  viewportControlLeft,
   viewerPanel = true,
+  sidePanelEnabled = false,
+  panelDrawerName = 'viewer-panel',
   sidePanelDetails,
+  sidePanelLinks,
   onShareView,
   onViewerPanelWidthChange,
 }: ImageViewerProps) {
@@ -229,8 +244,11 @@ export default function ImageViewer({
   const markers = useImageMarkers(imageId, markersEnabled)
   const visibilityPrefs = useMarkerVisibilityPrefs(auth?.currentUser?.id, markersEnabled)
   const drawerId = useId()
-  const panelEnabled = markersEnabled && viewerPanel && imageId != null
-  const panelState = useViewerPanelState(auth?.currentUser?.id, panelEnabled)
+  const panelEnabled = viewerPanel && imageId != null && (markersEnabled || sidePanelEnabled)
+  const panelState = useViewerPanelState(auth?.currentUser?.id, panelEnabled, panelDrawerName)
+  // Stable presence flag — the mount effect creates the top-left OSD control
+  // once; the ReactNode itself portals in per render.
+  const hasViewportLeftControl = viewportControlLeft != null
   const drawerIdentity = `${auth?.currentUser?.id ?? 'session'}:${imageId}`
   const drawerState = usePinnedDrawerState(
     auth?.currentUser?.id != null ? String(auth.currentUser.id) : 'anonymous',
@@ -1797,7 +1815,10 @@ export default function ImageViewer({
     const topRightControl = document.createElement('div')
     topRightControl.style.display = 'inline-block'
     topRightControl.style.lineHeight = '0'
-    const topLeftControl = markersEnabled && imageId != null ? document.createElement('div') : null
+    const topLeftControl =
+      imageId != null && (markersEnabled || hasViewportLeftControl)
+        ? document.createElement('div')
+        : null
     if (topLeftControl) {
       topLeftControl.style.display = 'inline-block'
       topLeftControl.style.lineHeight = '0'
@@ -2154,6 +2175,7 @@ export default function ImageViewer({
     markersEnabled,
     viewerPanel,
     imageId,
+    hasViewportLeftControl,
     initialViewport,
     initialOverlays,
     emitViewport,
@@ -2270,75 +2292,122 @@ export default function ImageViewer({
         onClose={() => setShareCopied(false)}
         message="Link copied to clipboard"
       />
-      {viewerInstance && imageId != null && markersEnabled && (
-        <>
-          {leftControlWrapper &&
-            createPortal(
-              <>
-                {!viewerPanel && (
-                  <ImageMarkersTrigger
-                    open={markersDrawerOpen}
-                    count={markers.items.length}
-                    badged={markersBadge}
-                    disabled={canvasEditMode}
-                    drawerId={drawerId}
-                    triggerRef={markersTriggerRef}
-                    pinned={drawerState.pinned}
-                    onOpenChange={setMarkersDrawerOpen}
-                    tooltipContainer={viewerInstance.container}
-                  />
-                )}
-              </>,
-              leftControlWrapper,
-            )}
-          {panelEnabled && panelHost
-            ? createPortal(
-                <ViewerSidePanel
-                  open={panelOpen}
-                  tab={panelState.tab}
-                  pinned={panelState.pinned}
-                  onPinnedChange={panelState.setPinned}
-                  markersBadged={markersBadge}
-                  onTabChange={(tab) => {
-                    if (tab === 'markers') setBadgeFor(null)
-                    panelState.setTab(tab)
-                  }}
-                  onClose={() => {
-                    panelState.setOpen(false)
-                    requestAnimationFrame(() => markersTriggerRef.current?.focus())
-                  }}
-                  panelId={drawerId}
-                  details={sidePanelDetails}
-                  onShareView={
-                    onShareView ??
-                    (() => {
-                      const viewport = viewerInstance.viewport
-                      const center = viewport.getCenter()
-                      const url = new URL(window.location.pathname, window.location.origin)
-                      url.searchParams.set('image', String(imageId))
-                      url.searchParams.set('zoom', viewport.getZoom().toFixed(4))
-                      url.searchParams.set('x', center.x.toFixed(6))
-                      url.searchParams.set('y', center.y.toFixed(6))
-                      url.searchParams.set('rotation', viewport.getRotation().toFixed(1))
-                      shareOverlaysRef.current
-                        .slice(0, MAX_SHARE_OVERLAYS)
-                        .forEach((rect, index) => {
-                          url.searchParams.set(
-                            `ov${index}`,
-                            [rect.x, rect.y, rect.w, rect.h].map((n) => n.toPrecision(8)).join(','),
-                          )
-                        })
-                      copyViewLink(url.href, () => setShareCopied(true), imageId, categoryId)
-                    })
-                  }
-                  markers={
-                    <ImageMarkersList
+      {viewerInstance &&
+        imageId != null &&
+        (markersEnabled || panelEnabled || hasViewportLeftControl) && (
+          <>
+            {leftControlWrapper &&
+              createPortal(
+                <>
+                  {viewportControlLeft}
+                  {markersEnabled && !viewerPanel && (
+                    <ImageMarkersTrigger
+                      open={markersDrawerOpen}
+                      count={markers.items.length}
+                      badged={markersBadge}
+                      disabled={canvasEditMode}
+                      drawerId={drawerId}
+                      triggerRef={markersTriggerRef}
+                      pinned={drawerState.pinned}
+                      onOpenChange={setMarkersDrawerOpen}
+                      tooltipContainer={viewerInstance.container}
+                    />
+                  )}
+                </>,
+                leftControlWrapper,
+              )}
+            {panelEnabled && panelHost
+              ? createPortal(
+                  <ViewerSidePanel
+                    open={panelOpen}
+                    tab={panelState.tab}
+                    pinned={panelState.pinned}
+                    onPinnedChange={panelState.setPinned}
+                    markersTab={markersEnabled}
+                    markersBadged={markersBadge}
+                    onTabChange={(tab) => {
+                      if (tab === 'markers') setBadgeFor(null)
+                      panelState.setTab(tab)
+                    }}
+                    onClose={() => {
+                      panelState.setOpen(false)
+                      requestAnimationFrame(() => markersTriggerRef.current?.focus())
+                    }}
+                    panelId={drawerId}
+                    details={sidePanelDetails}
+                    linksActions={sidePanelLinks}
+                    onShareView={
+                      onShareView ??
+                      (() => {
+                        const viewport = viewerInstance.viewport
+                        const center = viewport.getCenter()
+                        const url = new URL(window.location.pathname, window.location.origin)
+                        url.searchParams.set('image', String(imageId))
+                        url.searchParams.set('zoom', viewport.getZoom().toFixed(4))
+                        url.searchParams.set('x', center.x.toFixed(6))
+                        url.searchParams.set('y', center.y.toFixed(6))
+                        url.searchParams.set('rotation', viewport.getRotation().toFixed(1))
+                        shareOverlaysRef.current
+                          .slice(0, MAX_SHARE_OVERLAYS)
+                          .forEach((rect, index) => {
+                            url.searchParams.set(
+                              `ov${index}`,
+                              [rect.x, rect.y, rect.w, rect.h]
+                                .map((n) => n.toPrecision(8))
+                                .join(','),
+                            )
+                          })
+                        copyViewLink(url.href, () => setShareCopied(true), imageId, categoryId)
+                      })
+                    }
+                    markers={
+                      <ImageMarkersList
+                        key={drawerIdentity}
+                        drawerId={drawerId + '-list'}
+                        items={markers.items}
+                        boards={markers.boards ?? undefined}
+                        currentUser={auth?.currentUser ?? null}
+                        draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}
+                        prefs={visibilityPrefs}
+                        labelShown={labelShownFor}
+                        selectedId={selectedMarkerId}
+                        focusId={focusMarkerId}
+                        error={markers.error}
+                        onOpenBoard={handleOpenBoard}
+                        onSelect={(item) => {
+                          if (editingMarker) return
+                          navigateToMarker(viewerInstance, item)
+                          selectMarker(item, { reveal: false })
+                          setInfoMarkerId(item.id)
+                        }}
+                        onEdit={(item) => {
+                          beginMarkerEdit(item)
+                        }}
+                        onDelete={(item) => {
+                          beginMarkerDelete(item)
+                        }}
+                      />
+                    }
+                  />,
+                  panelHost,
+                )
+              : markersEnabled
+                ? createPortal(
+                    <ImageMarkersDrawer
                       key={drawerIdentity}
-                      drawerId={drawerId + '-list'}
                       items={markers.items}
                       boards={markers.boards ?? undefined}
                       currentUser={auth?.currentUser ?? null}
                       draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}
+                      open={markersDrawerOpen}
+                      pinned={drawerState.pinned}
+                      onPinnedChange={(pinned) => {
+                        drawerState.setPinned(pinned)
+                        setDrawerFor(drawerIdentity)
+                      }}
+                      onOpenChange={setMarkersDrawerOpen}
+                      triggerRef={markersTriggerRef}
+                      drawerId={drawerId}
                       prefs={visibilityPrefs}
                       labelShown={labelShownFor}
                       selectedId={selectedMarkerId}
@@ -2357,176 +2426,142 @@ export default function ImageViewer({
                       onDelete={(item) => {
                         beginMarkerDelete(item)
                       }}
-                    />
-                  }
-                />,
-                panelHost,
-              )
-            : createPortal(
-                <ImageMarkersDrawer
-                  key={drawerIdentity}
-                  items={markers.items}
-                  boards={markers.boards ?? undefined}
-                  currentUser={auth?.currentUser ?? null}
-                  draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}
-                  open={markersDrawerOpen}
-                  pinned={drawerState.pinned}
-                  onPinnedChange={(pinned) => {
-                    drawerState.setPinned(pinned)
-                    setDrawerFor(drawerIdentity)
-                  }}
-                  onOpenChange={setMarkersDrawerOpen}
-                  triggerRef={markersTriggerRef}
-                  drawerId={drawerId}
-                  prefs={visibilityPrefs}
-                  labelShown={labelShownFor}
+                    />,
+                    viewerInstance.container,
+                  )
+                : null}
+            {markersEnabled && (
+              <>
+                <MarkersLayer
+                  viewer={viewerInstance}
+                  items={[
+                    ...displayItems.map((item) => ({
+                      ...item,
+                      ...visibilityPrefs.visibilityFor(item),
+                    })),
+                    ...(markerDraft?.imageId === imageId
+                      ? [{ ...markerDraft.view, id: -1, title: draftTitle || 'New Marker' }]
+                      : []),
+                  ]}
                   selectedId={selectedMarkerId}
                   focusId={focusMarkerId}
-                  error={markers.error}
-                  onOpenBoard={handleOpenBoard}
-                  onSelect={(item) => {
+                  activeId={activeMarkerId}
+                  onActiveChange={setActiveMarkerId}
+                  onSelect={(marker) => {
                     if (editingMarker) return
-                    navigateToMarker(viewerInstance, item)
-                    selectMarker(item, { reveal: false })
+                    const item = displayItems.find((value) => value.id === marker.id)
+                    if (!item) return
+                    setSelectedMarkerId(item.id)
+                    setFocusMarkerId(null)
+                    setMarkerDraft(null)
+                    setEditingMarker(null)
                     setInfoMarkerId(item.id)
                   }}
-                  onEdit={(item) => {
-                    beginMarkerEdit(item)
-                  }}
-                  onDelete={(item) => {
-                    beginMarkerDelete(item)
-                  }}
-                />,
-                viewerInstance.container,
-              )}
-          <MarkersLayer
-            viewer={viewerInstance}
-            items={[
-              ...displayItems.map((item) => ({
-                ...item,
-                ...visibilityPrefs.visibilityFor(item),
-              })),
-              ...(markerDraft?.imageId === imageId
-                ? [{ ...markerDraft.view, id: -1, title: draftTitle || 'New Marker' }]
-                : []),
-            ]}
-            selectedId={selectedMarkerId}
-            focusId={focusMarkerId}
-            activeId={activeMarkerId}
-            onActiveChange={setActiveMarkerId}
-            onSelect={(marker) => {
-              if (editingMarker) return
-              const item = displayItems.find((value) => value.id === marker.id)
-              if (!item) return
-              setSelectedMarkerId(item.id)
-              setFocusMarkerId(null)
-              setMarkerDraft(null)
-              setEditingMarker(null)
-              setInfoMarkerId(item.id)
-            }}
-          />
-          {infoMarkerId != null &&
-            displayItems
-              .filter((item) => item.id === infoMarkerId)
-              .map((item) => (
-                <MarkerInfoCard
-                  key={item.id}
-                  item={item}
-                  container={viewerInstance.container}
-                  chromeRoot={panelHost}
-                  editing={editingMarker?.id === item.id}
-                  userId={auth?.currentUser?.id}
-                  prefs={visibilityPrefs}
-                  labelShown={labelShownFor(item)}
-                  onChanged={markers.reload}
-                  onCancelEdit={() => setEditingMarker(null)}
-                  onClose={() => {
-                    setInfoMarkerId(null)
-                    setSelectedMarkerId(null)
-                    setFocusMarkerId(null)
-                    setEditingMarker(null)
-                  }}
-                  onEdit={(current) => {
-                    beginMarkerEdit(current)
-                  }}
                 />
-              ))}
-          {markerDraft?.imageId === imageId && (
-            <MarkerFormDialog
-              key="new"
-              imageId={imageId}
-              view={markerDraft.view}
-              userId={auth?.currentUser?.id}
-              placement
-              onTitleChange={setDraftTitle}
-              container={viewerInstance.container}
-              onSaved={(marker, names) => setSavedToast({ marker, names })}
-              onChanged={async (created) => {
-                await markers.reload()
-                if (!created) return
-                // Labels default on: a new Marker carries no override and
-                // follows its group preference like any other Marker.
-                navigateToMarker(viewerInstance, created)
-                setSelectedMarkerId(created.id)
-                setInfoMarkerId(created.id)
-                setFocusMarkerId(created.id)
-                // Never auto-open the markers surface; the badge marks the
-                // new row until the list is seen. A visible list needs no
-                // dot — its row focus effect already draws the eye.
-                if (!markersListVisible) setBadgeFor(drawerIdentity)
-              }}
-              onClose={() => {
-                setEditingMarker(null)
-                setMarkerDraft(null)
-              }}
-            />
-          )}
-          {markers.error &&
-            createPortal(
-              <Alert
-                severity="error"
-                data-hriv-canvas-ui
-                sx={{ position: 'absolute', bottom: 64, left: 8, zIndex: 25 }}
-              >
-                {markers.error}
-              </Alert>,
-              viewerInstance.container,
-            )}
-          {deletingMarker && (
-            <MarkerDeleteDialog
-              title={deletingMarker.title}
-              container={viewerInstance.container}
-              busy={deleteBusy}
-              confirmDisabled={deleteConflict}
-              error={
-                deleteError ? (
-                  <Alert
-                    severity="error"
-                    action={
-                      deleteConflict ? (
-                        <Button
-                          size="small"
-                          color="inherit"
-                          onClick={() => {
-                            void markers.reload()
-                            clearDelete()
-                          }}
+                {infoMarkerId != null &&
+                  displayItems
+                    .filter((item) => item.id === infoMarkerId)
+                    .map((item) => (
+                      <MarkerInfoCard
+                        key={item.id}
+                        item={item}
+                        container={viewerInstance.container}
+                        chromeRoot={panelHost}
+                        editing={editingMarker?.id === item.id}
+                        userId={auth?.currentUser?.id}
+                        prefs={visibilityPrefs}
+                        labelShown={labelShownFor(item)}
+                        onChanged={markers.reload}
+                        onCancelEdit={() => setEditingMarker(null)}
+                        onClose={() => {
+                          setInfoMarkerId(null)
+                          setSelectedMarkerId(null)
+                          setFocusMarkerId(null)
+                          setEditingMarker(null)
+                        }}
+                        onEdit={(current) => {
+                          beginMarkerEdit(current)
+                        }}
+                      />
+                    ))}
+                {markerDraft?.imageId === imageId && (
+                  <MarkerFormDialog
+                    key="new"
+                    imageId={imageId}
+                    view={markerDraft.view}
+                    userId={auth?.currentUser?.id}
+                    placement
+                    onTitleChange={setDraftTitle}
+                    container={viewerInstance.container}
+                    onSaved={(marker, names) => setSavedToast({ marker, names })}
+                    onChanged={async (created) => {
+                      await markers.reload()
+                      if (!created) return
+                      // Labels default on: a new Marker carries no override and
+                      // follows its group preference like any other Marker.
+                      navigateToMarker(viewerInstance, created)
+                      setSelectedMarkerId(created.id)
+                      setInfoMarkerId(created.id)
+                      setFocusMarkerId(created.id)
+                      // Never auto-open the markers surface; the badge marks the
+                      // new row until the list is seen. A visible list needs no
+                      // dot — its row focus effect already draws the eye.
+                      if (!markersListVisible) setBadgeFor(drawerIdentity)
+                    }}
+                    onClose={() => {
+                      setEditingMarker(null)
+                      setMarkerDraft(null)
+                    }}
+                  />
+                )}
+                {markers.error &&
+                  createPortal(
+                    <Alert
+                      severity="error"
+                      data-hriv-canvas-ui
+                      sx={{ position: 'absolute', bottom: 64, left: 8, zIndex: 25 }}
+                    >
+                      {markers.error}
+                    </Alert>,
+                    viewerInstance.container,
+                  )}
+                {deletingMarker && (
+                  <MarkerDeleteDialog
+                    title={deletingMarker.title}
+                    container={viewerInstance.container}
+                    busy={deleteBusy}
+                    confirmDisabled={deleteConflict}
+                    error={
+                      deleteError ? (
+                        <Alert
+                          severity="error"
+                          action={
+                            deleteConflict ? (
+                              <Button
+                                size="small"
+                                color="inherit"
+                                onClick={() => {
+                                  void markers.reload()
+                                  clearDelete()
+                                }}
+                              >
+                                Reload list
+                              </Button>
+                            ) : undefined
+                          }
                         >
-                          Reload list
-                        </Button>
+                          {deleteError}
+                        </Alert>
                       ) : undefined
                     }
-                  >
-                    {deleteError}
-                  </Alert>
-                ) : undefined
-              }
-              onCancel={clearDelete}
-              onConfirm={() => void confirmMarkerDelete()}
-            />
-          )}
-        </>
-      )}
+                    onCancel={clearDelete}
+                    onConfirm={() => void confirmMarkerDelete()}
+                  />
+                )}
+              </>
+            )}
+          </>
+        )}
       {/* Like CanvasOverlay, portal into viewer.container so the overlay
           survives OSD full-page reparenting; positioned children anchor to
           the position:relative container. */}

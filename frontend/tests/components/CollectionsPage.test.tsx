@@ -1573,7 +1573,7 @@ describe('CollectionsPage', () => {
       expect(badge.compareDocumentPosition(pill)).toBe(Node.DOCUMENT_POSITION_PRECEDING)
     })
 
-    it('seats the badge between the type chip and the owner line on a restricted detail', () => {
+    it('seats the badge in the cue slot before the owner line on a restricted detail', () => {
       renderPage({
         selectedCollectionId: 9,
         programs: [{ id: 1, name: 'Radiography' }],
@@ -1585,16 +1585,10 @@ describe('CollectionsPage', () => {
         }),
       })
       // The cue suppresses itself on a scoped restricted collection, so
-      // the badge drops into the cue slot — after the type chip, before
-      // the "Managed by" line (never beside the breadcrumb scope chips).
-      // The badge wrapper must also be the type chip's direct sibling: an
-      // empty cue wrapper would still count as a flex item and double
-      // the row gap.
+      // the badge drops into the cue slot — before the right-aligned
+      // "Managed by" line (never beside the breadcrumb scope chips).
       expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
       const badge = screen.getByLabelText('Student-curated collection')
-      const typeChip = screen.getByTestId('collection-type-chip')
-      expect(typeChip.compareDocumentPosition(badge)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-      expect(typeChip.nextElementSibling).toContainElement(badge)
       const ownerLine = screen.getByText(/Managed by/)
       expect(badge.compareDocumentPosition(ownerLine)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     })
@@ -1872,10 +1866,10 @@ describe('CollectionsPage', () => {
       expect(screen.queryByRole('button', { name: 'Manage Images' })).not.toBeInTheDocument()
     })
 
-    it('renders Graph View between Hide and Manage for every viewer (#1630)', async () => {
+    it('renders Graph View between Hide and Manage on a synchronized detail (#1630)', async () => {
       const detail = makeCollection({
         id: 9,
-        type: 'sequence',
+        type: 'synchronized',
         permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
       })
       renderPage({ selectedCollectionId: 9, detail })
@@ -1890,11 +1884,22 @@ describe('CollectionsPage', () => {
       expect(collectionGraphDialogProps.current?.collectionId).toBe(9)
     })
 
+    it('routes the sequence Graph View through the viewer panel Links tab (#1630)', async () => {
+      const detail = makeCollection({ id: 9, type: 'sequence' })
+      renderPage({ selectedCollectionId: 9, detail })
+      // No header button — the sequence viewer carries it in its Links tab.
+      expect(screen.queryByTestId('collection-graph-open')).not.toBeInTheDocument()
+      expect(sequenceViewerProps.current?.onOpenGraph).toEqual(expect.any(Function))
+      act(() => (sequenceViewerProps.current!.onOpenGraph as () => void)())
+      expect(await screen.findByTestId('collection-graph-dialog')).toBeInTheDocument()
+      expect(collectionGraphDialogProps.current?.collectionId).toBe(9)
+    })
+
     it('closes the graph dialog when the detail collection changes (#1638)', async () => {
       const detail9 = makeCollection({ id: 9, type: 'sequence' })
       const detail5 = makeCollection({ id: 5, type: 'sequence' })
       const { rerender } = renderPage({ selectedCollectionId: 9, detail: detail9 })
-      fireEvent.click(screen.getByTestId('collection-graph-open'))
+      act(() => (sequenceViewerProps.current!.onOpenGraph as () => void)())
       expect(await screen.findByTestId('collection-graph-dialog')).toBeInTheDocument()
 
       const rerenderWith = (overrides: Partial<CollectionsPageProps>) => {
@@ -1927,7 +1932,7 @@ describe('CollectionsPage', () => {
       expect(screen.queryByRole('button', { name: 'Manage Images' })).not.toBeInTheDocument()
     })
 
-    it('keeps the actions on the breadcrumb row and the pills above the description (#1564)', () => {
+    it('keeps the actions on the breadcrumb row and the cue above the description (#1564)', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({ id: 9, visibility: 'private', description: 'Two views' }),
@@ -1936,19 +1941,15 @@ describe('CollectionsPage', () => {
       const manage = screen.getByRole('button', { name: 'Manage Images' })
       // Breadcrumb precedes the action buttons in the shared top row…
       expect(crumb.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      const typeChip = screen.getByText('Synchronized')
       const visChip = screen.getByTestId('access-cue')
       const description = screen.getByText('Two views')
-      // …and the pills row sits between them: type, then access cue, then
-      // the description below.
-      expect(
-        typeChip.compareDocumentPosition(visChip) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy()
+      // …and the cue sits before the description on the second row (the
+      // type pill is gone — the collection type is the viewer's business).
       expect(
         visChip.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
       expect(
-        manage.compareDocumentPosition(typeChip) & Node.DOCUMENT_POSITION_FOLLOWING,
+        manage.compareDocumentPosition(visChip) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     })
 

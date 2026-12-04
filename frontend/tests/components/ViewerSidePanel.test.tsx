@@ -83,7 +83,7 @@ it('surfaces list loading errors without removing the panel controls', () => {
   expect(screen.getByRole('alert')).toHaveTextContent('Unable to load Markers.')
   expect(screen.getByRole('button', { name: 'Close viewer panel' })).toBeEnabled()
 })
-it('places Share View between Markers and Details and invokes the existing copy action', () => {
+it('places Links between Markers and Details and invokes the existing copy action', () => {
   const copy = vi.fn()
   render(<Example onShareView={copy} />)
   fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
@@ -93,16 +93,42 @@ it('places Share View between Markers and Details and invokes the existing copy 
     .querySelectorAll('button')
   expect([...tabs].map((tab) => tab.getAttribute('aria-label'))).toEqual([
     'Show Markers',
-    'Show Share View',
+    'Show Links',
     'Show image details',
   ])
-  fireEvent.click(screen.getByRole('button', { name: 'Show Share View' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Show Links' }))
   fireEvent.click(screen.getByRole('button', { name: 'Share View' }))
   expect(copy).toHaveBeenCalledTimes(1)
 })
 it('disables copying when no view action is available', () => {
   render(<Example />)
   fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Show Share View' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Show Links' }))
   expect(screen.getByRole('button', { name: 'Share View' })).toBeDisabled()
+})
+it('hides the Markers tab and falls back to Links when the markers feature is off', () => {
+  function NoMarkersExample() {
+    const [open, setOpen] = useState(true)
+    const [tab, setTab] = useState<ViewerPanelTab>('markers')
+    return (
+      <ViewerSidePanel
+        panelId="panel"
+        open={open}
+        tab={tab}
+        markersTab={false}
+        onTabChange={setTab}
+        onClose={() => setOpen(false)}
+        onShareView={vi.fn()}
+        linksActions={<button type="button">Graph View</button>}
+        markers={<p>No Markers on this image.</p>}
+      />
+    )
+  }
+  render(<NoMarkersExample />)
+  expect(screen.queryByRole('button', { name: 'Show Markers' })).toBeNull()
+  // A persisted 'markers' selection falls back to Links rather than a blank panel.
+  expect(screen.getByRole('button', { name: 'Show Links' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: 'Graph View' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
+  expect(screen.getByText('No details available.')).toBeVisible()
 })

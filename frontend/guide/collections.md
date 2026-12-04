@@ -74,15 +74,26 @@ visible but can't be changed here.
   moves focus elsewhere.
 - In full screen, the **‹** and **›** buttons appear the same way when you
   move the pointer, and stepping keeps you in full screen.
-- The caption under the viewer shows the image name, its description when
-  it has one (longer text clamps behind an **…more** link that opens it in
-  full over the viewer), the position
-  (`n of N` — part of the page link, so copying the URL shares the exact
-  image you're looking at), and **Open image**, which jumps to the normal
-  image view where you can edit annotations with the usual permissions.
+- An info card inside the viewer's left edge shows the image name and its
+  full description — toggle it with the panel icon in the viewer's
+  top-left corner, close it with its **✕** or Escape. It opens on your
+  first visit and then remembers whether you left it open.
+- A right-hand panel (sidebar icon in the viewer's top-right corner)
+  holds the **Links** tab — **Share View** copies a link to the exact
+  image and view you're on, and **Graph View** maps the collection — and
+  the **Image details** tab, which lists the image's metadata and the
+  **Open image** action jumping to the normal image view where you can
+  edit annotations with the usual permissions. The panel stays open until
+  you close it, across images and visits.
+- The position (`n of N`) sits at the right edge of the thumbnail strip —
+  it's part of the page link, so copying the URL shares the exact image
+  you're looking at.
+- **Show thumbnails** / **Hide thumbnails** in the page header (right
+  side, under the "Managed by" line) toggles the strip; your choice is
+  remembered. In full screen the strip always overlays the top of the
+  viewer either way.
 - Thumbnails above the viewer are image-only, without captions. Screen readers
-  identify each thumbnail by its saved-view label or image name; the active
-  view's caption remains below the main viewer.
+  identify each thumbnail by its saved-view label or image name.
 - When there are more thumbnails than fit, round **‹ ›** arrows appear at the
   strip's left and right edges; click one to scroll the strip. Each arrow shows
   only while there are more thumbnails that way. You can also scroll or swipe
@@ -144,7 +155,7 @@ limit is reached.
 While viewing an image, click **Add to Collection** and pick one of your collections
 — or one owned by a program you teach in. It sits next to **Share View**
 when the legacy viewer is active. With Markers enabled, Add to Collection stays
-in the header and sharing moves to the right panel's **Share View** link tab.
+in the header and sharing moves to the right panel's **Links** tab.
 Type in the filter box to narrow a long list.
 
 - The image is added to the end of the collection. If it is already there,
@@ -370,11 +381,14 @@ share; anyone who can see the collection lands straight on it. Your browser's
 back and forward buttons move between the library, images, and collections as
 usual.
 
-### Saved-view panel in Sequence collections
+### Side panel in Sequence collections
 
-With Markers enabled, Sequence viewers share the image page's permanent right
-panel. The sidebar toggle opens it; pin/info buttons select saved views or
-image details. The minimap and edge arrows stay beside the panel rather than
-under it. Open state and selected content carry between steps. On phones the
+Sequence viewers share the image page's right
+panel. The sidebar toggle opens it; the tab buttons select **Links**
+(Share View and Graph View) or **Image details** (metadata plus Open
+image) — with Markers enabled a third tab lists saved views. The minimap
+and edge arrows stay beside the panel rather than
+under it. Open state and selected tab carry between steps and visits —
+the panel stays open until you close it. On phones the
 panel covers the image until closed. Synchronized panes retain their existing
 independent Details and Markers controls.

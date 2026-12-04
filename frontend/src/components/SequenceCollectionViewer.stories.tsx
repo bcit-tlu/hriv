@@ -120,9 +120,11 @@ interface StoryArgs {
   itemId: number | null
   onSelectItem: (id: number, slotId?: number) => void
   onOpenImage: (image: ImageItem) => void
+  onOpenGraph?: () => void
   onImageRenewed: (image: ApiImage) => void
   onError: (message: string) => void
   canEditContent?: boolean
+  thumbnailsVisible?: boolean
 }
 
 function SequenceViewerExample(args: StoryArgs) {
@@ -143,9 +145,11 @@ function SequenceViewerExample(args: StoryArgs) {
           else args.onSelectItem(id)
         }}
         onOpenImage={args.onOpenImage}
+        onOpenGraph={args.onOpenGraph}
         onImageRenewed={args.onImageRenewed}
         onError={args.onError}
         canEditContent={args.canEditContent}
+        thumbnailsVisible={args.thumbnailsVisible}
       />
     </AuthContext.Provider>
   )
@@ -162,7 +166,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'One-image-at-a-time viewer for sequence collections: a filmstrip above the image, lightbox-style Previous/Next edge buttons that appear on pointer activity, a caption row with the member name, position readout and Open image button, and autofocused arrow-key support. Member management (reorder/add/remove) lives in the Manage dialog on the collection page (#1566). With canEditContent (admin/instructor) the viewer also offers canvas annotation editing and overlay locking on the active member (#1863).',
+          'One-image-at-a-time viewer for sequence collections: a filmstrip above the image (with the position readout pinned to its right edge), lightbox-style Previous/Next edge buttons that appear on pointer activity, a left-anchored info drawer holding the member title and description, a right-anchored tabbed panel (Markers/Links/Image details — Links holds Share View and Graph View, details holds Open image), and autofocused arrow-key support. Member management (reorder/add/remove) lives in the Manage dialog on the collection page (#1566). With canEditContent (admin/instructor) the viewer also offers canvas annotation editing and overlay locking on the active member (#1863).',
       },
     },
   },
@@ -238,12 +242,23 @@ export const EmptySequenceReadOnly: Story = {
   args: { collection: EMPTY_READ_ONLY },
 }
 
+export const HiddenThumbnails: Story = {
+  name: 'Hidden Thumbnails',
+  args: { collection: MANY_IMAGES, thumbnailsVisible: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByTestId('sequence-thumbnail-strip')).not.toBeInTheDocument()
+    // The info drawer still carries the member title.
+    await expect(canvas.getByRole('heading', { name: 'Skull — frontal' })).toBeInTheDocument()
+  },
+}
+
 export const SameImageSlots: Story = {
   parameters: {
     docs: {
       description: {
         story:
-          'Two saved views of one image. The filmstrip is image-only; each button keeps its slot label as an accessible name, and the active view caption remains below the viewport.',
+          'Two saved views of one image. The filmstrip is image-only; each button keeps its slot label as an accessible name, and the active view title shows in the info drawer.',
       },
     },
   },

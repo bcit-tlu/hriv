@@ -945,10 +945,11 @@ updated`.
   single-line hint below the canvas (right-aligned) reads "Scroll or pinch
   to zoom, and drag to pan."
 
-**Graph View dialog (#1630).** The collection detail header carries an
-outlined **Graph View** button (`collection-graph-open`) between the
-Hide/Show toggle and **Manage Images** — read-only, shown to every viewer
-on both collection types. It opens `components/CollectionGraphDialog.tsx`
+**Graph View dialog (#1630).** On a synchronized detail the header carries
+an outlined **Graph View** button (`collection-graph-open`) between the
+Hide/Show toggle and **Manage Images**; on a sequence detail the same
+button lives in the viewer panel's **Links** tab — read-only, shown to
+every viewer on both collection types. It opens `components/CollectionGraphDialog.tsx`
 (`Dialog maxWidth="md"`, ~70vh canvas) rendering the same
 `CollectionsGraph` component over `GET /api/collections/{id}/graph?order=`
 (`fetchCollectionGraph`, `buildCollectionGraphModel`): the collection is
@@ -1224,19 +1225,23 @@ breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
 `canEdit` or filing rights (`canFile`), and the owners affordance is the
 transfer-horizontal (`SwapHoriz`) icon beside the
 "Managed by …" line (`canTransfer`) — a student-curated collection rides
-the pill row with the marble-disc badge: right of the access cue, or
-in the cue's slot between the type chip and the owner line when a
+the second row with the marble-disc badge: right of the access cue, or
+in the cue's slot on the row's left when a
 restricted collection's scope chips suppress the cue. Filing moved into the edit dialog's
 **Category** picker —
-the header carries no **Move** button (#1566). Below the top row, the **type
-pill** — the shared `CollectionTypeChip` with the type's icon
-(Synchronized / Sequence, #1567) — and the **access cue** (`AccessCue`,
+the header carries no **Move** button (#1566). The detail header carries
+no type pill (the shared `CollectionTypeChip` still marks tiles and the
+manage table) — the **access cue** (`AccessCue`,
 #1979: a grey lock chip for Private, a grey eye-off chip for Hidden —
 restricted renders no cue when program/group scope chips carry the
 restriction, an unscoped restricted collection still gets the fallback
-cue, and public renders no cue at all) sit to the
-left of the owner line; the description renders below the pills,
-left-aligned (#1567) — for `synchronized` collections the viewer's
+cue, and public renders no cue at all) sits on the left
+of the second row beside the left-aligned description, while the owner
+line sits right-aligned in a column under the action buttons — on a
+sequence detail the **Show/Hide thumbnails** toggle
+(`PhotoSizeSelectLarge` icon, persisted per user) stacks beneath it.
+**Manage Images** is a solid contained button. For `synchronized`
+collections the viewer's
 **Restore/Set as default view** controls sit beside the description on the
 same wrapping row via a portal into the header (#1683). Hidden state shows
 through greyscale plus the grey eye-off cue — and the same desaturation
@@ -1527,8 +1532,13 @@ label is rendered by the fitted cell;
 `CollectionsPage` for `type === 'sequence'` below the shared detail header.
 `App`/`useShareableImageState` own the selected item (`?item={image_id}`)
 and pass it down, so the position is shareable and participates in history.
-The member's metadata drawer is `components/CollectionImageDetails.tsx`
-(#1862) around `components/ImageDetailsDrawer.tsx`.
+The member's metadata lives in the tabbed `ViewerSidePanel`
+(`components/ViewerSidePanel.tsx`) — the same right-anchored panel the
+marked-image viewer uses — fed per member by the
+`components/CollectionImageDetails.tsx` provider (#1862). The member's
+title and description sit in the left-anchored
+`components/SequenceInfoDrawer.tsx`, and the filmstrip is
+`components/SequenceThumbnailStrip.tsx`.
 
 **Viewer surface.** One `ImageViewer` at a time, `key={image.id}` so
 switching items remounts it and no viewport state bleeds between images.
@@ -1538,7 +1548,8 @@ Canvas annotations, locked overlays and measurement metadata from
 (`components/imageViewerUtils.ts`). For students the surface stays
 read-only — `canEditContent={false}` and no mutation callbacks — while
 admins/instructors get the full editing prop set (below). **Open image**
-navigates to the normal `?image={id}` view of the same image.
+lives at the top of the panel's **Image details** tab and navigates to
+the normal `?image={id}` view of the same image.
 
 **Annotation and overlay editing (#1863).** `CollectionsPage` forwards
 App's auth-resolved `canEditContent` (admin/instructor only — collection
@@ -1552,8 +1563,8 @@ categories/uncategorized, while the viewer's `onImageRenewed` →
 `renewCollectionImage` swaps the saved `ApiImage` into `detail.images` —
 annotations live on the image record, so edits appear everywhere the image
 shows up (this collection, other collections, the image view). Entering
-canvas edit mode disables the details trigger and closes the drawer and
-description dialog; an overlay lock auto-engages when the member stores
+canvas edit mode disables the drawer toggles and closes the info drawer;
+an overlay lock auto-engages when the member stores
 `locked_overlays` and disengages when the saved member no longer does.
 Unsaved edits are guarded like the image viewer's: the viewer registers a
 `CanvasDraftHandle` (`{dirty, saving, discard}`) on App's shared
@@ -1572,30 +1583,45 @@ selection and are cancelled when an item change remounts the viewer.
 Member visibility already matches the count endpoint's gate, so no extra
 authorization is needed.
 
-**Image details (#1862).** The same "i" trigger + metadata drawer the image
-viewer has is mounted here through `ImageViewer`'s `viewportControl` /
-`viewportOverlay` slots via `CollectionImageDetails` — a provider that
-carries the open state, focus ref and lazy `useImageSourceInfo` fetch
-between the two slots (source info loads only on first open). The provider
-is keyed `key={current.id}` like the viewer, so stepping to the next member
-resets the drawer closed. `CollectionsPage` resolves each member's
+**Viewer panel.** `ImageViewer` mounts the tabbed `ViewerSidePanel` when
+`sidePanelEnabled` — the same right-anchored drawer the marked-image
+viewer uses, namespaced here as `sequence-viewer-panel` so its persisted
+open/pinned state is independent (every viewer drawer's open and pinned
+state now persists per user in localStorage — an open drawer stays open
+across member switches, remounts and reloads until intentionally closed).
+Tabs: **Markers** (only when the markers flag is on), **Links**, **Image
+details**. Links holds **Share View** (`copyViewLink` on the current
+`?item=` URL, with an inline toast inside `viewer.container` so it stays
+visible in OSD full-page mode) plus a **Graph View** button when the
+parent supplies `onOpenGraph`. The panel's `ViewerPanelToggle` sits in
+the OSD top-right control; during canvas edit mode the toggle is
+disabled.
+
+**Image details (#1862).** The details tab renders
+`CollectionImageDetailsPanel` (`ViewerImageDetails`) inside the
+`CollectionImageDetails` provider that wraps the viewer — the provider
+carries the member's program/group names and measurement, keyed
+`key={current.id}` like the viewer so stepping members refreshes the rows
+(the panel's open state survives — the drawer no longer closes on image
+change). `CollectionsPage` resolves each member's
 **Program**/**Group** rows into a `memberInfoNames` map — the member's
 filed-category path narrowed with `narrowProgramIds`/`narrowGroupIds`,
-mapped to names with the `String(id)` fallback — so the drawer shows the
+mapped to names with the `String(id)` fallback — so the tab shows the
 same names the browse breadcrumb would; unfiled members and categories
-absent from the caller's tree get no entry and those rows are omitted.
+absent from the caller's tree get no entry and those rows render as '—'.
 
-**Caption.** A caption row under the viewport — the same `ImageCaptionRow`
-the synchronized panes and the image-view info bar use — holds the member
-name as an `h2` (left), then, when the image has a description, a visible
-**Description:** label plus the text clamped to one line (`ClampedContent`),
-whose "…more" opens a **Description** `ViewportDialog` over the viewer. The
-staff-only instructor note never shows in the caption or the dialog — the
-viewer is shared on projectors — only in the image details. The title is
-capped at min(468px, 40%) when a description is present. At the
-right, the `n of N` live region plus the **Open image** action. Member
-management moved into the detail header's **Manage Images** dialog
-(#1566/#1567).
+**Info drawer.** `SequenceInfoDrawer` replaces the old caption row — a
+left-anchored card inside the viewport (the panel's mirror image, toggled
+by a mirrored `ViewerPanelToggle` in `ImageViewer`'s `viewportControlLeft`
+slot) holding the member name as an `h2` and the full description in a
+scrollable region. The staff-only instructor note never shows here — the
+viewer is shared on projectors — only in the image details. Its open
+state persists per user (`sequence-info-drawer`, default open on a fresh
+stack); Escape, the card's ✕, or the toggle closes it, returning focus to
+the trigger. In OSD full-page mode the card switches to a translucent
+OSD-furniture variant (55% black, like the viewer's translucent buttons)
+so imagery shows through below it. Canvas edit mode disables the trigger
+and closes the card on entry.
 
 **Viewport fit.** At MUI `md` and up, the regular image viewer and loaded
 sequence/synchronized collection detail fill the window, with only the OSD
@@ -1632,8 +1658,16 @@ back, but opening a different collection focuses it again.
 Full screen persists across ←/→ changes; pressing Esc or leaving the
 collection restores the normal page.
 
-**Thumbnail strip.** `RenewingThumbnail` buttons _above_ the viewer
-(#1564); the
+**Thumbnail strip.** `SequenceThumbnailStrip` renders `RenewingThumbnail`
+buttons _above_ the viewer
+(#1564), with the `n of N` live-region position readout right-aligned on
+the strip's edge. The detail header's **Show/Hide thumbnails** toggle
+(`PhotoSizeSelectLarge` icon, right-aligned under the owner line) removes
+the strip here; the preference persists per user. In OSD full-page mode a
+second, independent strip instance overlays the top of the viewport —
+always shown regardless of the preference, in the translucent
+OSD-furniture style — so filmstrip navigation never leaves full screen.
+The
 current item is marked `aria-current` and framed by a 3 px primary ring —
 an `outline` pulled inside the thumbnail box with a negative
 `outline-offset` (an outward outline was clipped asymmetrically by the
@@ -1749,7 +1783,9 @@ and do not sync to the other panes
 **Image details (#1862).** Each pane wraps its `ImageViewer` in its own
 `CollectionImageDetails` provider, so every pane gets an independent "i"
 trigger, drawer and lazy source-info fetch — opening one pane's drawer does
-not affect the others. Names resolve from the same `memberInfoNames` map the
+not affect the others. Each provider gets a per-pane `drawerName`, so every
+drawer's open state persists per user like the other viewer drawers.
+Names resolve from the same `memberInfoNames` map the
 sequence viewer uses. Because two drawers can be open at once, the provider
 also gives each drawer a unique `drawerId` and member-qualified landmark
 names (`Image details — ‹member› (‹id›)`, `Viewer controls — ‹member›
@@ -1933,9 +1969,11 @@ styles (#1567) — "Managed by program _X_" for program-owned collections and
 "Managed by _A, B_" for user-owned ones (names joined via
 `describeCollectionOwners`) — with _No owner_ left bare for orphans. The
 `canTransfer` owners affordance beside it is the transfer-horizontal
-(`SwapHoriz`) icon, not a pencil. The line sits beside the visibility
-chip and — for `restricted` — a chip per attached program and group using
-the shared group-chip palette.
+(`SwapHoriz`) icon, not a pencil. The line sits right-aligned in a column
+under the action buttons — the sequence-only thumbnails toggle stacks
+beneath it — while the access cue and — for `restricted` — a chip per
+attached program and group using the shared group-chip palette sit on the
+row's left.
 
 ## Tests
 
@@ -2010,8 +2048,9 @@ the shared group-chip palette.
   is a real tab navigating via `onTabChange`; drawer Collections items),
   `CollectionsPage.test.tsx` (`Home`/category
   breadcrumb navigation, name + `(N images)` count as the breadcrumb's
-  trailing item, actions share the breadcrumb row, type chip + access cue
-  above the description, Manage Images button wiring for editable detail,
+  trailing item, actions share the breadcrumb row, access cue beside the
+  description, right-aligned owner line + thumbnails toggle, contained
+  Manage Images button wiring for editable detail,
   Hidden
   cue + Hide/Show link on
   `canHide`, `onToggleHidden` call + error surface),

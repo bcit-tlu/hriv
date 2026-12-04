@@ -66,8 +66,9 @@ hidden marker > explicit choice > attention > resting override
 
 Pin/Unpin mirrors My collections: pinned panels have no close button and stay open
 across image and sequence navigation, and reopen on new viewer pages. Unpinning
-keeps the panel open. The pin lives in a per-user session map (anonymous
-previews use `anonymous`) — a reload always starts closed; nothing persists.
+keeps the panel open. Open+pinned live in per-user localStorage (anonymous
+previews use `anonymous`) — an open drawer survives a reload until intentionally
+closed.
 Unpinned panels retract on outside presses/clicks, including the OSD canvas, without
 consuming placement clicks. Their menu portals count as inside; the stable viewer
 portal container survives menu exit transitions. Escape closes temporary panels only.

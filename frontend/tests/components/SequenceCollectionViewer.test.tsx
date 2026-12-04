@@ -18,21 +18,71 @@ import MyCollectionsDrawer from '../../src/components/MyCollectionsDrawer'
 import SequenceCollectionViewer, {
   type SequenceCollectionViewerProps,
 } from '../../src/components/SequenceCollectionViewer'
+import { resetPinnedDrawerStateForTests } from '../../src/usePinnedDrawerState'
+import { resetViewerPanelPrefsForTests } from '../../src/useViewerPanelState'
 import type { CanvasDraftHandle } from '../../src/useCanvasAnnotations'
 
 // ── ImageViewer mock — records the latest props ─────────────────────────
+// The mock wires a real ViewerSidePanel + useViewerPanelState so the panel's
+// open/tab laziness (details mount only when shown) matches production.
 let lastViewerProps: Record<string, unknown> | null = null
-vi.mock('../../src/components/ImageViewer', () => ({
-  default: (props: Record<string, unknown>) => {
-    lastViewerProps = props
-    return (
-      <div data-testid="image-viewer" data-image-id={String(props.imageId)}>
-        {props.viewportControl as ReactNode}
-        {props.viewportOverlay as ReactNode}
-      </div>
-    )
-  },
-}))
+vi.mock('../../src/components/ImageViewer', async () => {
+  const { useState } = await import('react')
+  const { default: ViewerSidePanel, ViewerPanelToggle } =
+    await import('../../src/components/ViewerSidePanel')
+  const { useViewerPanelState } = await import('../../src/useViewerPanelState')
+  return {
+    default: (props: Record<string, unknown>) => {
+      // The real ImageViewer tracks canvas edit mode internally and disables
+      // its panel trigger; the mock mirrors that by observing the callback.
+      const [editActive, setEditActive] = useState(false)
+      // A real (non-null) user id so open state AND tab persist like they do
+      // for signed-in users — storage is cleared per test.
+      const panel = useViewerPanelState(0, true, props.panelDrawerName as string | undefined)
+      lastViewerProps = {
+        ...props,
+        onCanvasEditModeChange: (active: boolean) => {
+          setEditActive(active)
+          ;(props.onCanvasEditModeChange as ((active: boolean) => void) | undefined)?.(active)
+        },
+      }
+      const panelEnabled = Boolean(props.sidePanelEnabled || props.markersEnabled)
+      return (
+        <div data-testid="image-viewer" data-image-id={String(props.imageId)}>
+          {props.viewportControl as ReactNode}
+          {props.viewportControlLeft as ReactNode}
+          {props.viewportOverlay as ReactNode}
+          {panelEnabled && (
+            <>
+              {!panel.open && (
+                <ViewerPanelToggle
+                  open={false}
+                  onToggle={() => panel.setOpen(true)}
+                  panelId="mock-panel"
+                  disabled={editActive}
+                />
+              )}
+              <ViewerSidePanel
+                panelId="mock-panel"
+                open={panel.open}
+                tab={panel.tab}
+                pinned={panel.pinned}
+                onPinnedChange={panel.setPinned}
+                markersTab={Boolean(props.markersEnabled)}
+                onTabChange={panel.setTab}
+                onClose={() => panel.setOpen(false)}
+                onShareView={props.onShareView as (() => void) | undefined}
+                linksActions={props.sidePanelLinks as ReactNode}
+                details={props.sidePanelDetails as ReactNode}
+                markers={<p>No Markers on this image.</p>}
+              />
+            </>
+          )}
+        </div>
+      )
+    },
+  }
+})
 
 // Source info is lazy-fetched when the details drawer opens (#1862);
 // updateImage is the annotation/overlay write path (#1863).
@@ -73,7 +123,19 @@ function renderViewer(overrides: Partial<SequenceCollectionViewerProps> = {}) {
 beforeEach(() => {
   lastViewerProps = null
   fetchImageSourceInfoMock.mockReset()
+  // The details tab mounts its source-info fetch on show — resolve empty by
+  // default; tests that assert rows set their own payload.
+  fetchImageSourceInfoMock.mockResolvedValue({
+    originalFilename: null,
+    fileType: null,
+    uploadedByName: null,
+  })
   updateImageMock.mockReset()
+  // Viewer drawers persist their open state in localStorage now — keep the
+  // runs hermetic.
+  localStorage.clear()
+  resetPinnedDrawerStateForTests()
+  resetViewerPanelPrefsForTests()
 })
 
 describe('SequenceCollectionViewer', () => {
@@ -92,7 +154,8 @@ describe('SequenceCollectionViewer', () => {
     if (typeof resize !== 'function') throw new Error('Missing panel width callback')
     act(() => resize(256))
     expect(screen.getByTestId('sequence-nav-overlay')).toHaveStyle({ right: '256px' })
-    expect(lastViewerProps?.viewportControl).toBeNull()
+    expect(lastViewerProps?.viewportControl).toBeUndefined()
+    expect(lastViewerProps?.viewportControlLeft).toBeTruthy()
     expect(lastViewerProps?.sidePanelDetails).toBeTruthy()
     act(() => resize(0))
     expect(screen.getByTestId('sequence-nav-overlay')).toHaveStyle({ right: '0px' })
@@ -516,9 +579,12 @@ describe('SequenceCollectionViewer', () => {
     expect(props.onSelectItem).not.toHaveBeenCalled()
   })
 
-  it('opens the current image in the regular ?image= view', () => {
+  it('opens the current image in the regular ?image= view from the details tab', () => {
     const collection = seqCollection()
     const { props } = renderViewer({ collection, itemId: 101 })
+    // The "Open image" action moved into the panel's Image details tab.
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
     const openButton = screen.getByRole('button', { name: 'Open image' })
     // Same-tab, in-app navigation (#1624): the image icon, not the "open in new"
     // icon, and no href/target that would open a new tab.
@@ -732,75 +798,48 @@ describe('SequenceCollectionViewer', () => {
   })
 })
 
-describe('caption note', () => {
+// The title/description card the caption row became — a left-anchored drawer
+// inside the OSD viewport (default open, closeable via its 'Close image info'
+// control or the mirrored viewport toggle).
+describe('info drawer', () => {
   const note = 'Fracture line visible.\nCallus forming medially.'
   const noted = () =>
     seqCollection({ images: [makeImage({ id: 1, name: 'Slice A', description: note })] })
-
-  const originalScrollHeight = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    'scrollHeight',
-  )
-  const originalClientHeight = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    'clientHeight',
-  )
-  const originalScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
-  const originalClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
-  // The caption clamp is 1 line: it overflows horizontally (scrollWidth).
-  function stubOverflow() {
-    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
-      configurable: true,
-      get: () => 500,
-    })
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      get: () => 100,
-    })
-  }
-  afterEach(() => {
-    for (const [prop, descriptor] of [
-      ['scrollHeight', originalScrollHeight],
-      ['clientHeight', originalClientHeight],
-      ['scrollWidth', originalScrollWidth],
-      ['clientWidth', originalClientWidth],
-    ] as const) {
-      if (descriptor) {
-        Object.defineProperty(HTMLElement.prototype, prop, descriptor)
-      } else {
-        delete (HTMLElement.prototype as unknown as Record<string, unknown>)[prop]
-      }
-    }
-  })
 
   it('renders the image name as a level-2 heading', () => {
     renderViewer({ collection: noted() })
     expect(screen.getByRole('heading', { level: 2, name: 'Slice A' })).toBeInTheDocument()
   })
 
-  it('shows the flattened note between the title and the position counter', () => {
+  it('shows the full multi-line note under the title inside the drawer', () => {
     renderViewer({ collection: noted() })
     const heading = screen.getByRole('heading', { level: 2, name: 'Slice A' })
-    const noteEl = screen.getByText('Fracture line visible. Callus forming medially.')
-    const position = screen.getByTestId('sequence-position')
+    const drawer = heading.parentElement!.parentElement!
+    const noteEl = within(drawer).getByText(/Fracture line/)
+    expect(noteEl.textContent).toContain('Fracture line visible.\nCallus forming medially.')
     expect(heading.compareDocumentPosition(noteEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(noteEl.compareDocumentPosition(position) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The position counter lives in the thumbnail strip, not the caption.
+    expect(screen.getByTestId('sequence-position')).toBeInTheDocument()
   })
 
-  it('keeps the instructor note out of the caption (it is shared on projectors)', () => {
+  it('keeps the instructor note out of the drawer (it is shared on projectors)', () => {
     renderViewer({
       collection: seqCollection({
-        images: [makeImage({ id: 1, name: 'Slice A', instructorNote: 'Staff only' })],
+        images: [
+          makeImage({ id: 1, name: 'Slice A', description: note, instructorNote: 'Staff only' }),
+        ],
       }),
     })
-    const caption = screen.getByRole('heading', { level: 2, name: 'Slice A' }).parentElement!
-    expect(within(caption).queryByText('Staff only')).not.toBeInTheDocument()
-    expect(within(caption).queryByText(/Instructor note/)).not.toBeInTheDocument()
+    const drawer = screen.getByRole('heading', { level: 2, name: 'Slice A' }).parentElement!
+      .parentElement!
+    expect(within(drawer).getByText(/Fracture line/)).toBeInTheDocument()
+    expect(within(drawer).queryByText('Staff only')).not.toBeInTheDocument()
+    expect(within(drawer).queryByText(/Instructor note/)).not.toBeInTheDocument()
   })
 
-  it('offers no "Show full description" control without a note', () => {
+  it('renders no description block without a note', () => {
     renderViewer()
-    expect(screen.queryByRole('button', { name: 'Show full description' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Fracture/)).not.toBeInTheDocument()
   })
 
   it('treats a whitespace-only note as absent', () => {
@@ -809,40 +848,30 @@ describe('caption note', () => {
         images: [makeImage({ id: 1, name: 'Slice A', description: '  \n  ' })],
       }),
     })
-    expect(screen.queryByRole('button', { name: 'Show full description' })).not.toBeInTheDocument()
     expect(screen.queryByText(/^Description:/)).not.toBeInTheDocument()
+    // Only the title row renders — the drawer holds nothing but the name.
+    const drawer = screen.getByRole('heading', { level: 2, name: 'Slice A' }).parentElement!
+      .parentElement!
+    expect(drawer.textContent).toBe('Slice A')
   })
 
-  it('opens a dialog inside the viewer with the full multi-line note on overflow', () => {
-    stubOverflow()
+  it('closes and reopens via its mirrored viewport control', async () => {
     renderViewer({ collection: noted() })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show full description' }))
     const viewer = screen.getByTestId('image-viewer')
-    const dialog = within(viewer).getByRole('dialog', { name: 'Description' })
-    expect(within(dialog).getByText(/Fracture line/).textContent).toContain(
-      'Fracture line visible.\nCallus forming medially.',
+    expect(within(viewer).getByRole('heading', { level: 2, name: 'Slice A' })).toBeInTheDocument()
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Close image info' }))
+    await waitFor(() =>
+      expect(within(viewer).queryByRole('heading', { level: 2, name: 'Slice A' })).toBeNull(),
     )
-  })
-
-  it('keeps the instructor note out of the description dialog over the viewer', () => {
-    stubOverflow()
-    renderViewer({
-      collection: seqCollection({
-        images: [
-          makeImage({ id: 1, name: 'Slice A', description: note, instructorNote: 'Staff only' }),
-        ],
-      }),
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show full description' }))
-    const dialog = screen.getByRole('dialog', { name: 'Description' })
-    expect(within(dialog).getByText(/Fracture line/)).toBeInTheDocument()
-    expect(within(dialog).queryByText('Staff only')).not.toBeInTheDocument()
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Open image info' }))
+    await within(viewer).findByRole('heading', { level: 2, name: 'Slice A' })
   })
 })
 
-describe('image details drawer (#1862)', () => {
+// The details surface the caption-era drawer became: a tab inside the right
+// viewer panel. Content mounts lazily — only while the panel is open on the
+// Image details tab — and the keyed provider refreshes rows per member.
+describe('image details tab (#1862)', () => {
   const detailed = () =>
     seqCollection({
       images: [
@@ -858,13 +887,18 @@ describe('image details drawer (#1862)', () => {
       ],
     })
 
-  it('mounts the Image details trigger via viewportControl', () => {
+  function openDetailsTab(viewer = screen.getByTestId('image-viewer')) {
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Open viewer panel' }))
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Show image details' }))
+  }
+
+  it('mounts the viewer panel trigger inside the viewer', () => {
     renderViewer({ collection: detailed() })
     const viewer = screen.getByTestId('image-viewer')
-    expect(within(viewer).getByRole('button', { name: 'Image details' })).toBeInTheDocument()
+    expect(within(viewer).getByRole('button', { name: 'Open viewer panel' })).toBeInTheDocument()
   })
 
-  it('opens the drawer with member metadata and lazy-fetches source info', async () => {
+  it('opens the details tab with member metadata and lazy-fetches source info', async () => {
     fetchImageSourceInfoMock.mockResolvedValue({
       originalFilename: 'slice-1.svs',
       fileType: 'SVS',
@@ -873,9 +907,9 @@ describe('image details drawer (#1862)', () => {
     renderViewer({ collection: detailed() })
     expect(fetchImageSourceInfoMock).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Image details' }))
+    openDetailsTab()
     const viewer = screen.getByTestId('image-viewer')
-    // Drawer rows render `<strong>label</strong> value` — assert on the row.
+    // Panel rows render `<strong>label</strong> value` — assert on the row.
     const row = (label: string) => within(viewer).getByText(label).parentElement!
     await within(viewer).findByText('Copyright:')
     expect(row('Copyright:')).toHaveTextContent('Copyright: CC-BY-4.0')
@@ -896,7 +930,7 @@ describe('image details drawer (#1862)', () => {
       collection: detailed(),
       memberInfoNames: new Map([[100, { programNames: ['Histology'], groupNames: ['Block A'] }]]),
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Image details' }))
+    openDetailsTab()
     const viewer = screen.getByTestId('image-viewer')
     const row = (label: string) => within(viewer).getByText(label).parentElement!
     await within(viewer).findByText('Program:')
@@ -904,21 +938,18 @@ describe('image details drawer (#1862)', () => {
     expect(row('Group:')).toHaveTextContent('Group: Block A')
   })
 
-  it('omits program/group rows when the member has no names entry', async () => {
-    fetchImageSourceInfoMock.mockResolvedValue({
-      originalFilename: null,
-      fileType: null,
-      uploadedByName: null,
-    })
+  it('shows placeholder rows when the member has no names entry', async () => {
     renderViewer({ collection: detailed(), memberInfoNames: new Map() })
-    fireEvent.click(screen.getByRole('button', { name: 'Image details' }))
+    openDetailsTab()
     const viewer = screen.getByTestId('image-viewer')
-    await within(viewer).findByText(/Copyright:/)
-    expect(within(viewer).queryByText(/Programs?:/)).not.toBeInTheDocument()
-    expect(within(viewer).queryByText(/Groups?:/)).not.toBeInTheDocument()
+    // The details tab shows every field — unrecorded values render '—'.
+    const row = (label: string) => within(viewer).getByText(label).parentElement!
+    await within(viewer).findByText('Program:')
+    expect(row('Program:')).toHaveTextContent('Program: —')
+    expect(row('Group:')).toHaveTextContent('Group: —')
   })
 
-  it('closes the drawer when the member changes', async () => {
+  it('keeps the panel open and refreshes the rows when the member changes', async () => {
     fetchImageSourceInfoMock.mockResolvedValue({
       originalFilename: null,
       fileType: null,
@@ -933,17 +964,18 @@ describe('image details drawer (#1862)', () => {
       onError: vi.fn(),
     }
     const { rerender } = render(<SequenceCollectionViewer {...props} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Image details' }))
+    openDetailsTab()
     const viewer = screen.getByTestId('image-viewer')
-    await within(viewer).findByText(/Copyright:/)
+    const row = (label: string, el: HTMLElement) => within(el).getByText(label).parentElement!
+    await within(viewer).findByText('Copyright:')
+    expect(row('Copyright:', viewer)).toHaveTextContent('Copyright: CC-BY-4.0')
 
-    // The parent swapping ?item= remounts the keyed provider — the drawer
-    // reverts to closed (same contract as the note dialog).
+    // Drawer state persists by design — the keyed details provider remounts,
+    // so an open panel swaps to the new member's rows rather than closing.
     rerender(<SequenceCollectionViewer {...props} itemId={101} />)
     const nextViewer = screen.getByTestId('image-viewer')
-    const trigger = within(nextViewer).getByRole('button', { name: 'Image details' })
-    expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    expect(within(nextViewer).queryByText(/Copyright:/)).not.toBeInTheDocument()
+    await waitFor(() => expect(row('Copyright:', nextViewer)).toHaveTextContent('Copyright: —'))
+    await waitFor(() => expect(fetchImageSourceInfoMock).toHaveBeenCalledWith(101))
   })
 })
 
@@ -1101,12 +1133,12 @@ describe('annotation and overlay editing (#1863)', () => {
     act(() => viewerProp<(a: unknown) => void>('onCanvasAnnotationsChange')(draftAnnotations))
     act(() => viewerProp<(active: boolean) => void>('onCanvasEditModeChange')(true))
     const viewer = screen.getByTestId('image-viewer')
-    expect(within(viewer).getByRole('button', { name: 'Image details' })).toBeDisabled()
+    expect(within(viewer).getByRole('button', { name: 'Open viewer panel' })).toBeDisabled()
 
     rerender(<SequenceCollectionViewer {...props} itemId={101} />)
 
     const nextViewer = screen.getByTestId('image-viewer')
-    expect(within(nextViewer).getByRole('button', { name: 'Image details' })).toBeEnabled()
+    expect(within(nextViewer).getByRole('button', { name: 'Open viewer panel' })).toBeEnabled()
     expect(lastViewerProps!.canvasDraftDirty).toBe(false)
     expect(lastViewerProps!.canvasAnnotations).toEqual([])
     expect(draftRef.current?.dirty).toBe(false)
@@ -1246,41 +1278,30 @@ describe('annotation and overlay editing (#1863)', () => {
     expect(lastViewerProps!.initialOverlays).toEqual([overlayRect])
   })
 
-  it('disables the details trigger and closes the note dialog on edit-mode entry', async () => {
-    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
-      configurable: true,
-      get: () => 500,
+  it('disables the triggers and closes the info drawer on edit-mode entry', async () => {
+    renderViewer({
+      collection: seqCollection({
+        images: [makeImage({ id: 100, name: 'Slice 1', description: 'Long note\nwith lines' })],
+      }),
+      canEditContent: true,
     })
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      get: () => 100,
-    })
-    try {
-      renderViewer({
-        collection: seqCollection({
-          images: [makeImage({ id: 100, name: 'Slice 1', description: 'Long note\nwith lines' })],
-        }),
-        canEditContent: true,
-      })
-      fireEvent.click(screen.getByRole('button', { name: 'Show full description' }))
-      const viewer = screen.getByTestId('image-viewer')
-      expect(within(viewer).getByRole('dialog', { name: 'Description' })).toBeInTheDocument()
+    const viewer = screen.getByTestId('image-viewer')
+    // The info drawer defaults to open.
+    expect(within(viewer).getByRole('heading', { level: 2, name: 'Slice 1' })).toBeInTheDocument()
 
-      act(() => viewerProp<(active: boolean) => void>('onCanvasEditModeChange')(true))
+    act(() => viewerProp<(active: boolean) => void>('onCanvasEditModeChange')(true))
 
-      await waitFor(() =>
-        expect(
-          within(viewer).queryByRole('dialog', { name: 'Description' }),
-        ).not.toBeInTheDocument(),
-      )
-      expect(within(viewer).getByRole('button', { name: 'Image details' })).toBeDisabled()
+    await waitFor(() =>
+      expect(
+        within(viewer).queryByRole('heading', { level: 2, name: 'Slice 1' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(within(viewer).getByRole('button', { name: 'Open image info' })).toBeDisabled()
+    expect(within(viewer).getByRole('button', { name: 'Open viewer panel' })).toBeDisabled()
 
-      act(() => viewerProp<(active: boolean) => void>('onCanvasEditModeChange')(false))
-      expect(within(viewer).getByRole('button', { name: 'Image details' })).toBeEnabled()
-    } finally {
-      delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth
-      delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth
-    }
+    act(() => viewerProp<(active: boolean) => void>('onCanvasEditModeChange')(false))
+    expect(within(viewer).getByRole('button', { name: 'Open image info' })).toBeEnabled()
+    expect(within(viewer).getByRole('button', { name: 'Open viewer panel' })).toBeEnabled()
   })
 
   it('registers no handle when canvasDraftRef is not provided', () => {

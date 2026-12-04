@@ -183,10 +183,11 @@ images> / Empty` format used on category tiles.
   fetched lazily; closing and re-opening the same image version reuses the
   cached result, while a version change fetches fresh information without
   exposing stale data.
-- The drawer is closed on every image change, including leaving and
-  returning to the same image (no persisted preference). In canvas edit mode
-  the "i" button is disabled and an open drawer closes; it stays closed when
-  edit mode exits.
+- The drawer's open state persists per user like every viewer drawer: it
+  stays open across image changes — rows refreshing to the current image —
+  and across remounts/reloads until intentionally closed. In canvas edit
+  mode the "i" button is disabled and an open drawer closes; it stays
+  closed when edit mode exits.
 - The info bar is a plain row (no background) shared with the collection
   viewers (`ImageCaptionRow`): the image title as an `h2` left, a
   **Description:** cell (bold label plus the description clamped to one
@@ -551,7 +552,8 @@ returned by the API (UX only — the backend re-checks).
   collection's scope chips replace the cue — on a public tile it mounts
   the cluster row alone), at the end of the table's
   Scope cell, and right of the detail header's access cue (the cue
-  slot between the type chip and the owner line when a restricted
+  slot on the left of the second row — the owner line sits right-aligned
+  under the actions — when a restricted
   collection's scope chips suppress the cue) — so student-curated work
   reads at a glance without naming the owner. `minimal` tiles (the My
   Collections drawer) drop every metadata row, so they never render it.
@@ -634,16 +636,18 @@ returned by the API (UX only — the backend re-checks).
   `PUT /api/collections/{id}/owners` is sent and the card leaves the
   filtered list.
 - **Given** the collection detail, **Then** below the top container the
-  pills row shows the icon-bearing type pill (Synchronized / Sequence — the
-  shared `CollectionTypeChip` used on tiles and in the manage table) and
-  the visibility
-  chip, and — when `restricted` — a chip per
+  second row shows the visibility cue on the left — there is no type pill
+  on the detail header (tiles and the manage table still carry the shared
+  `CollectionTypeChip`) — and — when `restricted` — a chip per
   attached program and group sits right after the breadcrumb; the owner
   line ("Managed by program _X_" or "Managed by _A, B_" —
   `describeCollectionOwners`, `No owner` when orphaned, with the
   transfer-horizontal owners icon beside it
-  when `canTransfer`) sits beside the pills and the description renders
-  below the pills, left-aligned. **Edit** is a pencil on the final
+  when `canTransfer`) sits right-aligned in a column under the action
+  buttons — the sequence-only **Show/Hide thumbnails** toggle
+  (`PhotoSizeSelectLarge` icon, persisted per user) stacks beneath it —
+  and the description renders on the left beside the cue. **Edit** is a
+  pencil on the final
   breadcrumb item, like Edit Category — there is no right-side Edit button
   (#1567). Hidden state shows through greyscale
   plus the **Hidden** access cue — the header is a detail surface, so the
@@ -662,8 +666,12 @@ returned by the API (UX only — the backend re-checks).
   only; PATCHes `hidden` with the OCC version). Hide applies on click;
   **Show** opens `ShowItemConfirmDialog` first, naming the audience the
   show restores ("…visible to **everyone** again" or "…to the listed
-  programs and groups again", #1982). Then **Manage** (`canEdit` —
-  opens `CollectionManageDialog` for reorder/add/remove, #1566),
+  programs and groups again", #1982). On a synchronized detail,
+  **Graph View** (read-only, shown to everyone, #1630) sits between Hide
+  and Manage — on a sequence detail it lives in the viewer panel's
+  **Links** tab instead. Then **Manage Images** (`canEdit` —
+  a solid contained button — opens `CollectionManageDialog` for
+  reorder/add/remove, #1566),
   **Edit** (`canEdit`), and an owners pencil beside the owner name
   (`canTransfer`). The header no longer
   carries **Move** — filing happens in the edit dialog's category picker
@@ -723,7 +731,8 @@ returned by the API (UX only — the backend re-checks).
   last Browse row stays reachable. The same sheet stays mounted across both
   modes — pinning does not reload it — and unpinning leaves the drawer open
   (the pin is not
-  a close control). The drawer never renders on the Manage,
+  a close control). Both the open and pinned states persist per user across
+  remounts and reloads. The drawer never renders on the Manage,
   People, Admin, or Guide pages and has no drag,
   reorder, or drop targets.
 - **Given** an admin or instructor, **Then** collection tiles offer **Move**
@@ -799,20 +808,37 @@ full contract. Mounted by the collection detail for `sequence` collections;
 always read-only (`canEditContent={false}`).
 
 - **Given** a sequence collection is open with no `?item=`, **Then** the
-  thumbnail filmstrip renders _above_ the viewer (#1564), the first member
-  renders with the caption row under the viewport (member name `h2` left;
-  when the image has a description, a visible **Description:** label plus
-  the text clamped to one line in the middle — "…more" opens the
-  **Description** `ViewportDialog` centered over the viewer; the
-  instructor note never shows here — the title capped at min(468px, 40%);
-  `1 of N` position readout and **Open image** right — the synchronized
-  pane pattern), the edge-overlay
-  **Previous** button disabled, and the member's canvas annotations /
-  locked overlays / measurement shown read-only.
+  thumbnail filmstrip renders _above_ the viewer (#1564) with the `1 of N`
+  position readout right-aligned on its edge, and the first member
+  renders with the left-anchored **info drawer** inside the viewport
+  (member name `h2`, the full description in a scrollable region —
+  the instructor note never shows here). The header's
+  **Hide thumbnails** toggle removes the strip. The edge-overlay
+  **Previous** button starts disabled, and the member's canvas annotations /
+  locked overlays / measurement show read-only.
+- **Given** the sequence info drawer, **Then** it mirrors the right viewer
+  panel — a left-anchored card toggled by a mirrored panel icon in the
+  OSD top-left corner, closed via its ✕, Escape, or the toggle, and its
+  open state persists per user like every viewer drawer (default open on
+  a fresh stack). In OSD full-page mode it switches to a translucent
+  OSD-furniture variant (55% black like the viewer's translucent buttons)
+  so the image shows through below the card.
 - **Given** a sequence filmstrip, **Then** thumbnails show images only, with no
   visible per-thumbnail captions. Each button retains its `Go to {slot label or
 image name}` accessible name, including for multiple saved views of one image;
-  the caption below the main viewport is unchanged.
+  the info drawer inside the viewport is unchanged.
+- **Given** the sequence viewer's right panel, **Then** it is the tabbed
+  `ViewerSidePanel` — **Markers** (only when the markers flag is on),
+  **Links**, **Image details** — opened by the viewport's right-edge
+  panel toggle; its open/pinned state and last tab persist per user.
+  **Links** holds **Share View** (copies the shareable URL, toast inside
+  the viewport) and **Graph View**; **Image details** holds the member
+  metadata rows plus the **Open image** action. A panel left open keeps
+  showing the current member's details as the sequence steps.
+- **Given** the sequence viewer is in OSD full-page mode, **Then** an
+  independent filmstrip overlays the top of the viewport — always
+  visible regardless of the Show/Hide thumbnails preference — with the
+  same `Go to {name}` thumbnails and right-aligned position readout.
 - **Given** the filmstrip overflows its width, **Then** a round **Scroll
   thumbnails right** arrow overlays its right edge (and **Scroll thumbnails
   left** on the left once scrolled); each arrow shows only while thumbnails
@@ -1787,9 +1813,9 @@ selection MouseTracker ignores their presses.
 - Drawer row hover backgrounds span the full width, including the separate
   options button; it does not nest inside the row action.
 - Pin/Unpin matches My collections (filled selected pin, no pinned close action,
-  unpin does not close). The shared state hook keeps pinned per user for the
-  session (an in-memory map — nothing reaches localStorage, so a reload always
-  starts closed); pinning survives image/sequence
+  unpin does not close). The shared state hook keeps open+pinned per user in
+  localStorage — an open drawer survives a reload and stays open until
+  intentionally closed; pinning survives image/sequence
   navigation and new viewer pages. Unpinned drawers close on outside presses/clicks,
   including OSD, without consuming placement. Menu portal content is inside;
   its stable container prevents leftover modal backdrops. Pinned drawers ignore
@@ -1814,20 +1840,22 @@ selection MouseTracker ignores their presses.
 
 ## Permanent image/Sequence side panel (Markers flag)
 
-- With `features.markers`, image and Sequence viewers replace the old Details
-  and top-left Markers controls with one top-right Open/Close viewer panel toggle.
-  Flag-off and Synchronized per-pane interfaces retain their previous behavior.
-- The panel starts closed with Markers selected and `open` never persists —
-  every mount starts closed unless the user pins the panel, which shares the
-  drawers' pinned-session semantics: a pinned panel remounts open for the
-  session (a reload always starts closed) and drops its close control until
-  unpinned. The selected tab persists per signed-in user across images,
+- Image and Sequence viewers carry one top-right Open/Close viewer panel
+  toggle — with `features.markers` it replaces the old Details and top-left
+  Markers controls; the Sequence viewer mounts the panel flag-off too
+  (its Markers tab simply hides). Flag-off image viewers and Synchronized
+  per-pane interfaces retain their previous behavior.
+- The panel's `open` state persists per signed-in user like every viewer
+  drawer — an open panel stays open across remounts, image changes and
+  reloads until intentionally closed, and a pinned panel is pinned-open
+  (it drops its close control until unpinned; closing drops the pin). The
+  selected tab persists per signed-in user across images,
   Sequence steps and reloads; a fresh storage read wins on remount so another
   browser tab's newer choice is never overwritten. Corrupt or blocked storage
   falls back to session memory; anonymous previews never write user preferences.
 - The open header places a Pin/Unpin button top-left with the close toggle
   opposite it on the first row (the pinned panel drops its close action), and
-  the exclusive Markers/Share View/Details content buttons on a row of their
+  the exclusive Markers/Links/Image details content buttons on a row of their
   own below. Selection uses MUI rounded-square action states and exposes
   `aria-pressed`; toggle controls expose expanded state and their panel id.
 - At sm+ the 256px permanent panel narrows OSD's image container; navigator, toolbar
@@ -1857,8 +1885,9 @@ selection MouseTracker ignores their presses.
   Other users' public/shared views remain discoverable through the All Boards
   dialog's Public & Shared filter;
   this display scope does not change backend visibility.
-- The link icon between pin and info selects Share View. Its centred outlined
-  Share View button reuses the image page clipboard action; the old header Share View is hidden only
+- The link icon between pin and info selects the Links tab. Its centred outlined
+  Share View button reuses the image page clipboard action, with an optional
+  Graph View action below it on sequence collections; the old header Share View is hidden only
   with the panel enabled. Sequence copies a standalone image view with live viewport
   and selection rectangles. Flag-off and Synchronized sharing controls are unchanged.
   The tab's footer briefly explains why to share a view.

@@ -48,6 +48,8 @@ vi.mock('../../src/components/ImageViewer', () => ({
     imageId: number
     initialViewport?: SlotViewport
     viewportControl?: ReactNode
+    viewportControlLeft?: ReactNode
+    viewportOverlay?: ReactNode
     onViewerReady?: (viewer: ReturnType<typeof fakeViewer> | null) => void
   }) {
     const [instance] = useState(() => fakeViewer(props.initialViewport))
@@ -68,6 +70,8 @@ vi.mock('../../src/components/ImageViewer', () => ({
         data-x={props.initialViewport?.x}
       >
         {props.viewportControl}
+        {props.viewportControlLeft}
+        {props.viewportOverlay}
       </div>
     )
   },

@@ -25,6 +25,9 @@ export function ViewerPanelToggle({
   triggerRef,
   disabled = false,
   badged = false,
+  side = 'right',
+  label,
+  hidden = false,
   tooltipContainer,
 }: {
   open: boolean
@@ -34,19 +37,25 @@ export function ViewerPanelToggle({
   disabled?: boolean
   /** Amber attention dot — a saved Marker waits unseen in the Markers tab. */
   badged?: boolean
+  /** Icon glyph anchor — 'left' mirrors the panel icon for left drawers. */
+  side?: 'left' | 'right'
+  /** Accessible name — defaults to the viewer panel wording. */
+  label?: string
+  /** Visually hide while the drawer it controls covers the trigger. */
+  hidden?: boolean
   tooltipContainer?: HTMLElement | (() => HTMLElement | null) | null
 }) {
-  const label = open ? 'Close viewer panel' : 'Open viewer panel'
+  const resolvedLabel = label ?? (open ? 'Close viewer panel' : 'Open viewer panel')
   return (
     <Tooltip
-      title={label}
+      title={resolvedLabel}
       slotProps={{
         popper: tooltipContainer ? { container: tooltipContainer } : { disablePortal: true },
       }}
     >
       <IconButton
         ref={triggerRef}
-        aria-label={`${label}${badged ? ' (new marker)' : ''}`}
+        aria-label={`${resolvedLabel}${badged ? ' (new marker)' : ''}`}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={onToggle}
@@ -56,6 +65,7 @@ export function ViewerPanelToggle({
           width: 48,
           height: 48,
           borderRadius: 0,
+          visibility: hidden ? 'hidden' : 'visible',
           color: open ? 'text.secondary' : 'common.white',
           bgcolor: open ? 'transparent' : (theme) => alpha(theme.palette.common.black, 1 / 3),
           '&:hover, &:focus-visible': {
@@ -84,8 +94,17 @@ export function ViewerPanelToggle({
               stroke="currentColor"
               strokeWidth="2"
             />
-            <path d="M16 4v16" fill="none" stroke="currentColor" strokeWidth="2" />
-            {open && <path d="M17 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2z" />}
+            {side === 'right' ? (
+              <>
+                <path d="M16 4v16" fill="none" stroke="currentColor" strokeWidth="2" />
+                {open && <path d="M17 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2z" />}
+              </>
+            ) : (
+              <>
+                <path d="M8 4v16" fill="none" stroke="currentColor" strokeWidth="2" />
+                {open && <path d="M7 5H5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h2z" />}
+              </>
+            )}
           </SvgIcon>
         </Badge>
       </IconButton>
@@ -101,6 +120,9 @@ export interface ViewerSidePanelProps {
    *  semantics). */
   pinned?: boolean
   onPinnedChange?: (pinned: boolean) => void
+  /** Whether the Markers tab is offered at all — viewers without the
+   *  markers feature still get the Links / Image details tabs. */
+  markersTab?: boolean
   /** Amber dot on the Markers tab — a saved Marker waits unseen while the
    *  panel is open on another tab. */
   markersBadged?: boolean
@@ -110,6 +132,8 @@ export interface ViewerSidePanelProps {
   markers: ReactNode
   details?: ReactNode
   onShareView?: () => void
+  /** Extra actions in the Links tab under Share View (e.g. Graph View). */
+  linksActions?: ReactNode
 }
 
 export default function ViewerSidePanel({
@@ -117,6 +141,7 @@ export default function ViewerSidePanel({
   tab,
   pinned = false,
   onPinnedChange,
+  markersTab = true,
   markersBadged = false,
   onTabChange,
   onClose,
@@ -124,8 +149,12 @@ export default function ViewerSidePanel({
   markers,
   details,
   onShareView,
+  linksActions,
 }: ViewerSidePanelProps) {
   const ref = useRef<HTMLElement>(null)
+  // A persisted 'markers' selection outlives the markers flag — without the
+  // tab the panel falls back to Links rather than rendering empty content.
+  const activeTab = !markersTab && tab === 'markers' ? 'links' : tab
   useEffect(() => {
     if (open) {
       const panel = ref.current
@@ -201,7 +230,7 @@ export default function ViewerSidePanel({
           <Box sx={{ display: 'flex', flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}>
             <ToggleButtonGroup
               exclusive
-              value={tab}
+              value={activeTab}
               aria-label="Viewer panel content"
               onChange={(_, value: ViewerPanelTab | null) => {
                 if (value) onTabChange(value)
@@ -223,29 +252,31 @@ export default function ViewerSidePanel({
                 },
               }}
             >
-              <ToggleButton
-                disableRipple
-                value="markers"
-                aria-label={markersBadged ? 'Show Markers (new marker)' : 'Show Markers'}
-              >
-                <Tooltip
-                  title="Markers"
-                  slotProps={{ popper: { container: () => ref.current?.parentElement ?? null } }}
+              {markersTab && (
+                <ToggleButton
+                  disableRipple
+                  value="markers"
+                  aria-label={markersBadged ? 'Show Markers (new marker)' : 'Show Markers'}
                 >
-                  <Badge
-                    variant="dot"
-                    color="warning"
-                    overlap="circular"
-                    invisible={!markersBadged}
-                    sx={markerBadgeDotSx}
+                  <Tooltip
+                    title="Markers"
+                    slotProps={{ popper: { container: () => ref.current?.parentElement ?? null } }}
                   >
-                    <Room />
-                  </Badge>
-                </Tooltip>
-              </ToggleButton>
-              <ToggleButton disableRipple value="share" aria-label="Show Share View">
+                    <Badge
+                      variant="dot"
+                      color="warning"
+                      overlap="circular"
+                      invisible={!markersBadged}
+                      sx={markerBadgeDotSx}
+                    >
+                      <Room />
+                    </Badge>
+                  </Tooltip>
+                </ToggleButton>
+              )}
+              <ToggleButton disableRipple value="links" aria-label="Show Links">
                 <Tooltip
-                  title="Share View"
+                  title="Links"
                   slotProps={{ popper: { container: () => ref.current?.parentElement ?? null } }}
                 >
                   <Link />
@@ -261,32 +292,44 @@ export default function ViewerSidePanel({
               </ToggleButton>
             </ToggleButtonGroup>
           </Box>
-          {tab !== 'markers' && (
+          {activeTab !== 'markers' && (
             <Typography
               component="h2"
               variant="body2"
               sx={{ px: 1.5, py: 0.75, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}
             >
-              {tab === 'share' ? 'Share View' : 'Image details'}
+              {activeTab === 'links' ? 'Links' : 'Image details'}
             </Typography>
           )}
           <Box
             tabIndex={0}
             role="region"
             aria-label={
-              tab === 'markers' ? 'Markers list' : tab === 'share' ? 'Share View' : 'Image metadata'
+              activeTab === 'markers'
+                ? 'Markers list'
+                : activeTab === 'links'
+                  ? 'Links'
+                  : 'Image metadata'
             }
             sx={{
               flex: 1,
               minHeight: 0,
               overflowY: 'auto',
-              ...(tab !== 'markers' ? { px: 1.5, py: 1 } : {}),
+              ...(activeTab !== 'markers' ? { px: 1.5, py: 1 } : {}),
             }}
           >
-            {tab === 'markers' ? (
+            {activeTab === 'markers' ? (
               markers
-            ) : tab === 'share' ? (
-              <Box sx={{ display: 'flex', justifyContent: 'center', pt: 1 }}>
+            ) : activeTab === 'links' ? (
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 1,
+                  pt: 1,
+                }}
+              >
                 <Button
                   variant="outlined"
                   size="small"
@@ -296,6 +339,7 @@ export default function ViewerSidePanel({
                 >
                   Share View
                 </Button>
+                {linksActions}
               </Box>
             ) : (
               (details ?? (
@@ -318,26 +362,26 @@ export default function ViewerSidePanel({
             tabIndex={0}
             role="region"
             aria-label={
-              tab === 'markers'
+              activeTab === 'markers'
                 ? 'About Markers'
-                : tab === 'share'
-                  ? 'About Share View'
+                : activeTab === 'links'
+                  ? 'About Links'
                   : 'Viewer controls'
             }
           >
             <Typography component="h3" variant="caption" sx={{ mb: 0.5, fontWeight: 'medium' }}>
-              {tab === 'markers'
+              {activeTab === 'markers'
                 ? 'About Markers:'
-                : tab === 'share'
-                  ? 'About Share View'
+                : activeTab === 'links'
+                  ? 'About Links:'
                   : 'Viewer controls'}
             </Typography>
-            {tab === 'markers' ? (
+            {activeTab === 'markers' ? (
               <Typography variant="caption" component="p" color="text.secondary">
                 Markers save a location and zoom level so you can return to important areas of an
                 image.
               </Typography>
-            ) : tab === 'share' ? (
+            ) : activeTab === 'links' ? (
               <Typography variant="caption" component="p" color="text.secondary">
                 Share View copies a link to this exact position and zoom, so when you share the link
                 with others, they can see the same thing.
