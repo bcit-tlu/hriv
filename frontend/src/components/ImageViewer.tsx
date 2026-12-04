@@ -503,21 +503,22 @@ export default function ImageViewer({
   }, [panelOpen, mobilePanel, onViewerPanelWidthChange])
   useEffect(() => {
     const container = viewerRef.current?.container
-    if (!container || !panelEnabled) return
-    const previousWidth = container.style.width
-    const previousTransition = container.style.transition
-    container.style.width = panelOpen && !mobilePanel ? 'calc(100% - 256px)' : '100%'
+    if (!container) return
+    const shrink = panelEnabled && panelOpen && !mobilePanel
+    // The effect owns width/transition outright — restoring prior values
+    // in cleanup re-applied '100%' under the old (empty) transition, which
+    // snapped the close resize instantly instead of sliding with the drawer.
+    container.style.width = shrink ? 'calc(100% - 256px)' : '100%'
     container.style.transition = theme.transitions.create('width', {
       easing: theme.transitions.easing.sharp,
-      duration: panelOpen
+      duration: shrink
         ? theme.transitions.duration.enteringScreen
         : theme.transitions.duration.leavingScreen,
     })
+    if (!panelEnabled) return
     container.style.setProperty('--hriv-marker-panel-right', panelOpen ? '8px' : '56px')
     container.dataset.viewerImageArea = 'true'
     return () => {
-      container.style.width = previousWidth
-      container.style.transition = previousTransition
       container.style.removeProperty('--hriv-marker-panel-right')
       delete container.dataset.viewerImageArea
     }
