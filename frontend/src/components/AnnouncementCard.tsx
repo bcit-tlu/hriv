@@ -23,6 +23,7 @@ import { announcementTimeLabel, formatAbsolute } from '../announcementUtils'
 import { KindIcon } from './AnnouncementBanner'
 import AnnouncementReactions from './AnnouncementReactions'
 import MarkdownContent from './MarkdownContent'
+import UserName from './UserName'
 
 export interface AnnouncementCardProps {
   announcement: ApiAnnouncement
@@ -217,7 +218,7 @@ export default function AnnouncementCard({
             sx={{ flexWrap: 'wrap', mt: 0.25, mb: 1 }}
           >
             <Typography variant="caption" color="text.secondary">
-              {a.author_name || 'Site'}
+              {a.author_name ? <UserName name={a.author_name} role={a.author_role} /> : 'Site'}
               {manage && !a.can_edit ? ' (co-managed)' : ''}
             </Typography>
             <Typography variant="caption" color="text.secondary">

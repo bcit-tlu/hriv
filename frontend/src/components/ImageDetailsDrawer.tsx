@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import Box from '@mui/material/Box'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
@@ -15,6 +15,7 @@ import { formatFileSize } from '../formatUtils'
 import type { MeasurementConfig } from './imageViewerUtils'
 import { objectiveFromMetadata, objectiveLabel } from '../measurementUnits'
 import { INSTRUCTOR_NOTE_VISIBILITY } from './InstructorNoteField'
+import UserName from './UserName'
 
 export interface ImageDetailsTriggerProps {
   open: boolean
@@ -127,12 +128,16 @@ export interface ImageDetailsDrawerProps {
 function DetailField({
   label,
   value,
+  valueNode,
   title,
   tooltip,
   dense = false,
 }: {
   label: string
   value: string
+  /** Rendered in place of `value` when set (e.g. a badged person name) —
+   *  `value` still drives the title tooltip string. */
+  valueNode?: ReactNode
   title?: string
   /** Tooltip shown on hover, tap or focus (touch-friendly timestamps). */
   tooltip?: string
@@ -147,7 +152,7 @@ function DetailField({
       title={tooltip ? undefined : (title ?? `${label} ${value}`)}
       tabIndex={tooltip ? 0 : undefined}
     >
-      <strong>{label}</strong> {value}
+      <strong>{label}</strong> {valueNode ?? value}
     </Typography>
   )
   if (!tooltip) return text
@@ -308,11 +313,17 @@ export function ImageDetailsContent({
   showAll?: boolean
 }) {
   const instructorNote = image.instructorNote?.trim() ?? ''
-  const fields: { label: string; value: string; title?: string; tooltip?: string }[] = []
+  const fields: {
+    label: string
+    value: string
+    valueNode?: ReactNode
+    title?: string
+    tooltip?: string
+  }[] = []
   const add = (
     label: string,
     value: string | null | undefined,
-    extra: { title?: string; tooltip?: string } = {},
+    extra: { valueNode?: ReactNode; title?: string; tooltip?: string } = {},
   ) => {
     if (value) fields.push({ label, value, ...extra })
     else if (showAll) fields.push({ label, value: '—', title: `${label} not recorded` })
@@ -360,7 +371,12 @@ export function ImageDetailsContent({
   add('Objective:', objective ? objectiveLabel(objective) : null)
   add('Original file:', sourceInfo?.originalFilename)
   add('File type:', sourceInfo?.fileType)
-  add('Uploaded by:', sourceInfo?.uploadedByName)
+  add('Uploaded by:', sourceInfo?.uploadedByName, {
+    valueNode:
+      sourceInfo?.uploadedByName != null ? (
+        <UserName name={sourceInfo.uploadedByName} role={sourceInfo.uploadedByRole} />
+      ) : undefined,
+  })
 
   return (
     <Stack spacing={dense ? 0.5 : 0.75}>
@@ -374,6 +390,7 @@ export function ImageDetailsContent({
             key={field.label}
             label={field.label}
             value={field.value}
+            valueNode={field.valueNode}
             title={field.title}
             tooltip={field.tooltip}
             dense={dense}

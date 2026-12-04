@@ -26,9 +26,17 @@ export const STUDENT_CURATED_BADGE_LABEL = 'Student-curated collection'
 export default function StudentCollectionBadge({
   size = 20,
   sx,
+  label = STUDENT_CURATED_BADGE_LABEL,
+  decorative = false,
 }: {
   size?: number
   sx?: SxProps<Theme>
+  /** Accessible name — 'Student' when the disc prefixes a person's name. */
+  label?: string
+  /** Presentational copy of the disc — when an ancestor already carries the
+   *  accessible name (e.g. a Tooltip-wrapped trigger), hide this copy so the
+   *  label isn't announced twice. */
+  decorative?: boolean
 }) {
   const theme = useTheme()
   // `useId` may contain ':' — strip it so the id is safe inside url(#…).
@@ -36,8 +44,7 @@ export default function StudentCollectionBadge({
   return (
     <Box
       component="span"
-      role="img"
-      aria-label={STUDENT_CURATED_BADGE_LABEL}
+      {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
       sx={[{ display: 'inline-flex', lineHeight: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}
     >
       <svg

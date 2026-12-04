@@ -127,6 +127,11 @@ export interface ImageMarkersListProps {
   /** Opens the Board dialog for a group heading (same as the Boards page tile). */
   onOpenBoard?: (boardId: number) => void
   draftTitle?: string
+  /** Actual visibility of the host panel — false while the panel is closed
+   *  (CSS-hidden but still mounted) so the focus/scroll effect can't focus
+   *  an invisible row and scroll the page toward it. Default true keeps
+   *  non-panel embeds (stories) behaving as before. */
+  open?: boolean
 }
 
 interface Props extends ImageMarkersListProps {
@@ -670,7 +675,7 @@ export function ImageMarkersList(props: ImageMarkersListProps) {
     <ImageMarkersDrawer
       {...props}
       embedded
-      open
+      open={props.open ?? true}
       pinned
       onPinnedChange={() => {}}
       onOpenChange={() => {}}

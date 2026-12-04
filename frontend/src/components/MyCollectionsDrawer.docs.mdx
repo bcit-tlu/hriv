@@ -26,7 +26,8 @@ only the cover and title (`density="minimal"`, ~110 px media) to keep the drawer
 The temporary state shows a backdrop, locks document scrolling, and closes on Escape, backdrop
 click, the header's close button, or a second press of the title button. Pinning swaps the backdrop
 and close control for reserved page bottom space — the same sheet stays mounted in both modes, so
-pinning never reloads tiles. Unpinning keeps the drawer open (the pin is not a close control). The
+pinning never reloads tiles. Unpinning keeps the drawer open (the pin is not a close control), and
+both the open and pinned states persist per user across reloads. The
 sheet renders inside the sticky footer dock directly above the footer, so it moves with it on
 overscroll and never covers it. Compact tiles are 160–180 px wide and scroll
 horizontally below about 1424 px.

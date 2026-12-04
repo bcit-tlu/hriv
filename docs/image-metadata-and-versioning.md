@@ -94,7 +94,8 @@ endpoint that returns `ImageOut` to students must go through `image_out`.
 
 Staff see the instructor note only in the image details (the **i** drawer and
 the viewer sidebar), in its own section below the metadata. It never shows in
-the caption row under the viewer or the **…more** description dialog over it,
+the caption row under the viewer, the sequence viewer's info card, or the
+**…more** description dialog over them,
 because instructors share the viewer on a projector (see
 [`product-decisions.md`](product-decisions.md)). In **Edit Details**, Category
 sits between Description and Instructor note so the two notes aren't mixed up.

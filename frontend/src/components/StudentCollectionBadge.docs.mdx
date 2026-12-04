@@ -14,24 +14,24 @@ import * as StudentCollectionBadgeStories from './StudentCollectionBadge.stories
 <Title />
 
 <Subtitle>
-  Marble-disc badge marking student-curated collections — the creator or any co-owner is a student.
+  Marble-disc badge marking student-curated collections and prefixing student users' names.
 </Subtitle>
 
 ## When to use
 
-`StudentCollectionBadge` is the shared visual marker for student curation so users can tell
-student-curated collections from instructor- or admin-curated ones at a glance. Everywhere a
-collection's scope cluster renders, the badge rides it:
+`StudentCollectionBadge` is the shared visual marker for student curation, and it doubles as
+the student-person marker: anywhere a user's name is displayed, `UserName` (and `OwnerNames`
+for owner lists) prefixes the name with this disc when that user's `role` is `student`. On
+collections themselves it renders as:
 
-- `CollectionCard` shows it right of the visibility pill — or left of the top-most
-  program/group chip when a restricted collection's scope chips replace the pill. `minimal`
-  tiles (the My Collections drawer) drop every metadata row, so they never render it.
-- `CollectionsTable` renders it at the end of the Scope cell, right of the visibility pill.
-- The collection detail header shows it right of the visibility pill — and when a restricted
-  collection's scope chips suppress the pill, the badge takes the pill slot between the type
-  chip and the "Managed by" line.
-- The collections graph lists it in the Legend — and the canvas renderer paints the same
+- `CollectionCard` — an absolutely positioned disc at the bottom-right corner of the cover
+  image area, inside the click target so it never swallows the open click. `minimal` tiles
+  (the My Collections drawer) drop it.
+- The collections graph — the Legend lists it and the canvas renderer paints the same
   geometry inside student-curated collection nodes.
+
+When a parent element already carries the accessible name (e.g. a Tooltip-wrapped trigger
+span), pass `decorative` so the disc is `aria-hidden` and the label isn't announced twice.
 
 The artwork — curved bands and ellipses clipped to a disc, stroked `#5B7A8A` on a paper
 background — lives in `src/studentCollectionBadge.ts`, so this DOM icon and the canvas overlay

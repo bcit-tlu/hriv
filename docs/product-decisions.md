@@ -25,7 +25,8 @@ specified in detail.
 - Instructor-set collection visibility overrides student scope.
   See [`collections.md`](collections.md).
 - The staff-only instructor note never shows on or under the image viewport
-  (the caption row and its **…more** dialog): instructors share the viewer on
+  (the caption row, the sequence viewer's info card and the **…more**
+  dialog): instructors share the viewer on
   a projector in class. It shows only in the image details, in its own section
   below the metadata. See
   [`image-metadata-and-versioning.md`](image-metadata-and-versioning.md).
@@ -236,12 +237,17 @@ specified in detail.
   Filter by toggle button in a shared controls row (active-filter chips and
   Clear stay visible while collapsed); Multi-select / Choose columns and the
   selection toolbar align right in that same row (#2046).
-- The viewer panel's open state never persists — remembering furniture was
-  surprising on a fresh stack. The pin in its header is the user-selected
-  persistence: pinned panels share the drawers' session-scoped pin (remounts
-  open for the session, reloads start closed, no close control while pinned).
-  Only the selected tab persists to storage, and a fresh storage read wins on
-  remount so a second browser tab's newer choice is never clobbered (#2046).
+- Every viewer drawer persists its open state per user in localStorage —
+  an open panel, info card or details drawer stays open across remounts,
+  image changes and reloads until the user intentionally closes it, and an
+  intentionally closed one stays closed. Where a drawer still carries a pin
+  (the Markers drawer and My collections), it rides the same record:
+  a pinned drawer is pinned-open and drops its close control; closing drops
+  the pin. The viewer side panel carries no pin. The selected tab persists alongside on its
+  own key, and a fresh storage read wins on remount so a second browser
+  tab's newer choice is never clobbered. This reverses the earlier
+  session-scoped ruling — remembering furniture is the preference, not a
+  surprise (#2046, sequence-viewer drawer redesign).
 
 ## Telemetry
 

@@ -1,3 +1,19 @@
+import { alpha, type Theme } from '@mui/material/styles'
+
+/** Translucent OSD-furniture button — the same 55% black + blur the viewer's
+ *  translucent buttons use, so imagery shows through. Riding drawer toggles
+ *  (info card cap, side-panel edge icon) share it so the icon keeps the
+ *  toolbar look in both open and closed states while it sits over imagery. */
+export const translucentToolbarButtonSx = {
+  color: 'common.white',
+  bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.55),
+  backdropFilter: 'blur(2px)',
+  '&:hover, &:focus-visible': {
+    bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.75),
+  },
+  '&:active': { bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.85) },
+} as const
+
 export const markerPanelSx = {
   position: 'absolute',
   top: 8,

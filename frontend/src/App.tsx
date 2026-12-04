@@ -166,6 +166,7 @@ import type { ViewportState } from './components/imageViewerUtils'
 import { useCanvasAnnotations } from './useCanvasAnnotations'
 import type { CanvasDraftHandle } from './useCanvasAnnotations'
 import { useOverlayPersistence } from './useOverlayPersistence'
+import { usePinnedDrawerState } from './usePinnedDrawerState'
 import { useCategoryActions } from './useCategoryActions'
 import { useImageActions } from './useImageActions'
 import { useAnnouncements } from './useAnnouncements'
@@ -447,9 +448,13 @@ export default function App() {
     if (markerFocus && prevFocusImageId === markerFocus.imageId) setMarkerFocus(null)
   }
   const graphImageEpoch = useRef(0)
-  // "Image details" drawer open state; closed on every image change
-  // (including leave -> return to the same image) and on canvas edit entry.
-  const [imageDetailsOpen, setImageDetailsOpen] = useState(false)
+  // "Image details" drawer open state — per-user furniture: stays open
+  // across image changes and reloads until intentionally closed; canvas
+  // edit entry still closes it.
+  const { open: imageDetailsOpen, setOpen: setImageDetailsOpen } = usePinnedDrawerState(
+    currentUser?.id != null ? String(currentUser.id) : 'anonymous',
+    'image-details',
+  )
   const imageDetailsTriggerRef = useRef<HTMLButtonElement>(null)
   const [imageDetailsImageId, setImageDetailsImageId] = useState<number | null>(null)
   // Which dialog is open over the image viewport (notes / collections).
@@ -457,10 +462,8 @@ export default function App() {
   const [viewerDialog, setViewerDialog] = useState<'note' | 'collections' | null>(null)
   const currentImageId = selectedImage?.id ?? null
   if (currentImageId !== imageDetailsImageId) {
-    // React "adjust state when a prop changes" pattern: closes on every image
-    // change, including leaving and coming back to the same image.
+    // React "adjust state when a prop changes" pattern.
     setImageDetailsImageId(currentImageId)
-    setImageDetailsOpen(false)
     setViewerDialog(null)
   }
   const imageSourceInfo = useImageSourceInfo(
