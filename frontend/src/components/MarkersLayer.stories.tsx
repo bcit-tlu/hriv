@@ -105,21 +105,21 @@ export const IndependentVisibility: Story = {
         name: 'Stone columns labels',
       }),
     )
-    // The close toggle rides beside the panel — it's a sibling of the
-    // complementary, not inside it.
     await userEvent.click(canvas.getByRole('button', { name: 'Close viewer panel' }))
-    // aria-hidden hides it from role queries mid-exit — wait for the
-    // unmount so the marker rows are really gone.
-    await waitFor(() =>
-      expect(canvas.queryByRole('complementary', { hidden: true })).not.toBeInTheDocument(),
-    )
+    // The paper stays mounted but goes visibility:hidden at the exit's
+    // end — the default role query filters it once the slide completes.
+    await waitFor(() => expect(canvas.queryByRole('complementary')).not.toBeInTheDocument())
     await expect(
       canvas.queryByRole('button', { name: 'View Marker: Rose window' }),
     ).not.toBeInTheDocument()
     // A hidden marker always hides its label (docs/markers-and-boards.md).
-    await expect(canvas.queryByText('Rose window')).not.toBeInTheDocument()
+    // The panel stays mounted under visibility:hidden and still carries the
+    // row text, so assert no *visible* copy remains rather than absence.
+    await waitFor(() =>
+      canvas.queryAllByText('Rose window').forEach((el) => expect(el).not.toBeVisible()),
+    )
     await expect(canvas.getByRole('button', { name: 'View Marker: Stone columns' })).toBeVisible()
-    await expect(canvas.queryByText('Stone columns')).not.toBeInTheDocument()
+    canvas.queryAllByText('Stone columns').forEach((el) => expect(el).not.toBeVisible())
   },
 }
 export const Placement: Story = {

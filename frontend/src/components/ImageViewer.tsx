@@ -2594,20 +2594,36 @@ export default function ImageViewer({
         : null}
       {controlWrapper && panelEnabled
         ? createPortal(
-            !panelOpen && (
-              <ViewerPanelToggle
-                open={false}
-                badged={markersBadge}
-                panelId={drawerId}
-                triggerRef={markersTriggerRef}
-                disabled={canvasEditMode}
-                onToggle={() => {
-                  if (panelState.tab === 'markers') setBadgeFor(null)
-                  panelState.setOpen(true)
-                }}
-                tooltipContainer={viewerInstance?.container ?? null}
-              />
-            ),
+            // Always mounted — the container shrink carries this control
+            // to the drawer's left edge, so translateX(+256) pins it back
+            // at the frame's top-right corner where the open paper covers
+            // it. All three transitions run in lockstep: the icon stays
+            // put while the drawer slides over it, and on close the
+            // retracting paper reveals it in place (never off-screen).
+            // `hidden` keeps the covered copy out of the a11y tree and
+            // tab order until the panel lets it show again.
+            <ViewerPanelToggle
+              open={false}
+              badged={markersBadge}
+              panelId={drawerId}
+              triggerRef={markersTriggerRef}
+              disabled={canvasEditMode}
+              hidden={panelOpen}
+              onToggle={() => {
+                if (panelState.tab === 'markers') setBadgeFor(null)
+                panelState.setOpen(true)
+              }}
+              tooltipContainer={viewerInstance?.container ?? null}
+              sx={(t) => ({
+                transform: `translateX(${panelOpen && !mobilePanel ? 256 : 0}px)`,
+                transition: t.transitions.create('transform', {
+                  easing: t.transitions.easing.sharp,
+                  duration: panelOpen
+                    ? t.transitions.duration.enteringScreen
+                    : t.transitions.duration.leavingScreen,
+                }),
+              })}
+            />,
             controlWrapper,
           )
         : controlWrapper && viewportControl

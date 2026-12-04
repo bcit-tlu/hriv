@@ -6,7 +6,6 @@ import {
   Button,
   IconButton,
   Paper,
-  Slide,
   SvgIcon,
   ToggleButton,
   ToggleButtonGroup,
@@ -30,12 +29,16 @@ export function ViewerPanelToggle({
   label,
   tooltipContainer,
   sx,
+  hidden,
 }: {
   open: boolean
   onToggle: () => void
   panelId: string
   triggerRef?: RefObject<HTMLButtonElement | null>
   disabled?: boolean
+  /** aria-hidden + tabIndex=-1 — a copy covered by its own drawer stays
+   *  out of the a11y tree (aria-hidden regions can't contain focusables). */
+  hidden?: boolean
   /** Amber attention dot — a saved Marker waits unseen in the Markers tab. */
   badged?: boolean
   /** Icon glyph anchor — 'left' mirrors the panel icon for left drawers. */
@@ -63,6 +66,8 @@ export function ViewerPanelToggle({
         aria-controls={panelId}
         onClick={onToggle}
         disabled={disabled}
+        tabIndex={hidden ? -1 : undefined}
+        aria-hidden={hidden || undefined}
         data-hriv-canvas-ui
         sx={[
           {
@@ -170,41 +175,63 @@ export default function ViewerSidePanel({
       ;(selectedRow ?? selectedTab)?.focus()
     }
   }, [open])
-  // The paper alone slides over the viewport's right edge — the corner
-  // trigger stays put as the closed remnant, so nothing overlaps or
-  // flashes mid-transition. A persisted-open panel remounts already
-  // shown (`appear={false}`) so navigation doesn't replay the slide.
+  // The paper's width transition runs in lockstep with the viewer
+  // container's own shrink — one transform-free motion, so the drawer
+  // pushes the image edge like the bottom drawers instead of jumping.
+  // The corner trigger stays mounted as the closed remnant underneath,
+  // revealed as the paper retracts past it. A persisted-open panel
+  // remounts already open with no transition state to replay.
+  // Content stays mounted on a fixed-width wrapper pinned to the paper's
+  // right edge: the widening clip reveals it like a slide rather than
+  // squishing it, and `visibility` flips at the exit's end (instantly on
+  // entry), which also keeps the hidden content out of the a11y tree.
   return (
-    <Slide
-      direction="left"
-      in={open}
-      mountOnEnter
-      unmountOnExit
-      appear={false}
-      container={() =>
-        (ref.current?.closest('.openseadragon-container') as HTMLElement | null) ?? document.body
-      }
+    <Paper
+      ref={ref}
+      component="aside"
+      id={panelId}
+      aria-label="Viewer panel"
+      data-hriv-canvas-ui
+      square
+      elevation={0}
+      sx={{
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: { xs: open ? '100%' : 0, sm: open ? 256 : 0 },
+        visibility: open ? 'visible' : 'hidden',
+        overflow: 'hidden',
+        zIndex: 30,
+        borderLeft: open ? 1 : 0,
+        borderColor: 'divider',
+        transition: (theme) =>
+          [
+            theme.transitions.create('width', {
+              easing: theme.transitions.easing.sharp,
+              duration: open
+                ? theme.transitions.duration.enteringScreen
+                : theme.transitions.duration.leavingScreen,
+            }),
+            theme.transitions.create('visibility', {
+              duration: 0,
+              delay: open ? 0 : theme.transitions.duration.leavingScreen,
+            }),
+          ].join(', '),
+      }}
     >
-      <Paper
-        ref={ref}
-        component="aside"
-        id={panelId}
-        aria-label="Viewer panel"
-        data-hriv-canvas-ui
-        square
-        elevation={0}
+      {/* Fixed-width, right-anchored inside the clipping paper — the
+          widening clip reveals the content like a slide. */}
+      <Box
         sx={{
           position: 'absolute',
           top: 0,
           right: 0,
           bottom: 0,
-          zIndex: 30,
           width: { xs: '100%', sm: 256 },
+          minWidth: { xs: '100%', sm: 256 },
           display: 'flex',
           flexDirection: 'column',
-          overflow: 'hidden',
-          borderLeft: 1,
-          borderColor: 'divider',
         }}
       >
         <Box
@@ -389,7 +416,7 @@ export default function ViewerSidePanel({
             <ViewerControlHints dense />
           )}
         </Box>
-      </Paper>
-    </Slide>
+      </Box>
+    </Paper>
   )
 }
