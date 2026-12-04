@@ -31,57 +31,56 @@ vi.mock('../../src/components/ImageViewer', async () => {
   const { default: ViewerSidePanel, ViewerPanelToggle } =
     await import('../../src/components/ViewerSidePanel')
   const { useViewerPanelState } = await import('../../src/useViewerPanelState')
-  return {
-    default: (props: Record<string, unknown>) => {
-      // The real ImageViewer tracks canvas edit mode internally and disables
-      // its panel trigger; the mock mirrors that by observing the callback.
-      const [editActive, setEditActive] = useState(false)
-      // A real (non-null) user id so open state AND tab persist like they do
-      // for signed-in users — storage is cleared per test.
-      const panel = useViewerPanelState(0, true, props.panelDrawerName as string | undefined)
-      lastViewerProps = {
-        ...props,
-        onCanvasEditModeChange: (active: boolean) => {
-          setEditActive(active)
-          ;(props.onCanvasEditModeChange as ((active: boolean) => void) | undefined)?.(active)
-        },
-      }
-      const panelEnabled = Boolean(props.sidePanelEnabled || props.markersEnabled)
-      return (
-        <div data-testid="image-viewer" data-image-id={String(props.imageId)}>
-          {props.viewportControl as ReactNode}
-          {props.viewportControlLeft as ReactNode}
-          {props.viewportOverlay as ReactNode}
-          {panelEnabled && (
-            <>
-              {!panel.open && (
-                <ViewerPanelToggle
-                  open={false}
-                  onToggle={() => panel.setOpen(true)}
-                  panelId="mock-panel"
-                  disabled={editActive}
-                />
-              )}
-              <ViewerSidePanel
+  function MockImageViewer(props: Record<string, unknown>) {
+    // The real ImageViewer tracks canvas edit mode internally and disables
+    // its panel trigger; the mock mirrors that by observing the callback.
+    const [editActive, setEditActive] = useState(false)
+    // A real (non-null) user id so open state AND tab persist like they do
+    // for signed-in users — storage is cleared per test.
+    const panel = useViewerPanelState(0, true, props.panelDrawerName as string | undefined)
+    lastViewerProps = {
+      ...props,
+      onCanvasEditModeChange: (active: boolean) => {
+        setEditActive(active)
+        ;(props.onCanvasEditModeChange as ((active: boolean) => void) | undefined)?.(active)
+      },
+    }
+    const panelEnabled = Boolean(props.sidePanelEnabled || props.markersEnabled)
+    return (
+      <div data-testid="image-viewer" data-image-id={String(props.imageId)}>
+        {props.viewportControl as ReactNode}
+        {props.viewportControlLeft as ReactNode}
+        {props.viewportOverlay as ReactNode}
+        {panelEnabled && (
+          <>
+            {!panel.open && (
+              <ViewerPanelToggle
+                open={false}
+                onToggle={() => panel.setOpen(true)}
                 panelId="mock-panel"
-                open={panel.open}
-                tab={panel.tab}
-                pinned={panel.pinned}
-                onPinnedChange={panel.setPinned}
-                markersTab={Boolean(props.markersEnabled)}
-                onTabChange={panel.setTab}
-                onClose={() => panel.setOpen(false)}
-                onShareView={props.onShareView as (() => void) | undefined}
-                linksActions={props.sidePanelLinks as ReactNode}
-                details={props.sidePanelDetails as ReactNode}
-                markers={<p>No Markers on this image.</p>}
+                disabled={editActive}
               />
-            </>
-          )}
-        </div>
-      )
-    },
+            )}
+            <ViewerSidePanel
+              panelId="mock-panel"
+              open={panel.open}
+              tab={panel.tab}
+              pinned={panel.pinned}
+              onPinnedChange={panel.setPinned}
+              markersTab={Boolean(props.markersEnabled)}
+              onTabChange={panel.setTab}
+              onClose={() => panel.setOpen(false)}
+              onShareView={props.onShareView as (() => void) | undefined}
+              linksActions={props.sidePanelLinks as ReactNode}
+              details={props.sidePanelDetails as ReactNode}
+              markers={<p>No Markers on this image.</p>}
+            />
+          </>
+        )}
+      </div>
+    )
   }
+  return { default: MockImageViewer }
 })
 
 // Source info is lazy-fetched when the details drawer opens (#1862);

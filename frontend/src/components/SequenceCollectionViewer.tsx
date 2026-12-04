@@ -730,7 +730,6 @@ export default function SequenceCollectionViewer({
                   onOpenChange={infoDrawer.setOpen}
                   triggerRef={infoTriggerRef}
                   drawerId={infoDrawerId}
-                  overlay={fullPage}
                 />
                 {/* Inline (non-portal) toast keeps the feedback inside
                     viewer.container so it stays visible in OSD full-page

@@ -12,7 +12,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import { alpha } from '@mui/material/styles'
+import { alpha, type SxProps, type Theme } from '@mui/material/styles'
 import { InfoOutlined, Link, PushPin, PushPinOutlined, Room } from '@mui/icons-material'
 import { ViewerControlHints } from './ImageDetailsDrawer'
 import { markerBadgeDotSx } from './markerPanelStyles'
@@ -29,6 +29,7 @@ export function ViewerPanelToggle({
   label,
   hidden = false,
   tooltipContainer,
+  sx,
 }: {
   open: boolean
   onToggle: () => void
@@ -44,6 +45,9 @@ export function ViewerPanelToggle({
   /** Visually hide while the drawer it controls covers the trigger. */
   hidden?: boolean
   tooltipContainer?: HTMLElement | (() => HTMLElement | null) | null
+  /** Extra IconButton styling — e.g. the info drawer's translucent cap
+   *  overrides the open-state text-secondary-on-transparent look. */
+  sx?: SxProps<Theme>
 }) {
   const resolvedLabel = label ?? (open ? 'Close viewer panel' : 'Open viewer panel')
   return (
@@ -61,20 +65,23 @@ export function ViewerPanelToggle({
         onClick={onToggle}
         disabled={disabled}
         data-hriv-canvas-ui
-        sx={{
-          width: 48,
-          height: 48,
-          borderRadius: 0,
-          visibility: hidden ? 'hidden' : 'visible',
-          color: open ? 'text.secondary' : 'common.white',
-          bgcolor: open ? 'transparent' : (theme) => alpha(theme.palette.common.black, 1 / 3),
-          '&:hover, &:focus-visible': {
-            bgcolor: open ? 'action.hover' : (theme) => alpha(theme.palette.common.black, 7 / 15),
+        sx={[
+          {
+            width: 48,
+            height: 48,
+            borderRadius: 0,
+            visibility: hidden ? 'hidden' : 'visible',
+            color: open ? 'text.secondary' : 'common.white',
+            bgcolor: open ? 'transparent' : (theme) => alpha(theme.palette.common.black, 1 / 3),
+            '&:hover, &:focus-visible': {
+              bgcolor: open ? 'action.hover' : (theme) => alpha(theme.palette.common.black, 7 / 15),
+            },
+            '&:active': {
+              bgcolor: open ? 'action.selected' : (theme) => alpha(theme.palette.common.black, 0.6),
+            },
           },
-          '&:active': {
-            bgcolor: open ? 'action.selected' : (theme) => alpha(theme.palette.common.black, 0.6),
-          },
-        }}
+          ...(Array.isArray(sx) ? sx : [sx]),
+        ]}
       >
         <Badge
           variant="dot"

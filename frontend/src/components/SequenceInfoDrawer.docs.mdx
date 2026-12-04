@@ -26,8 +26,13 @@ top-left control — so the trigger looks like the toolbar icons and fades with 
 staying usable in OSD full-page mode. It replaces the old caption row under the viewport: the
 member title is the heading, the description scrolls below it, and an inactive member gains the
 "(inactive)" suffix. Open state persists per user like the other viewer drawers — it stays open
-until intentionally closed, in normal and full-page mode alike. `overlay` switches to the
-translucent OSD-furniture styling for full-page mode so the image shows through below the card.
+until intentionally closed, in normal and full-page mode alike.
+
+The card is square-cornered translucent OSD furniture — the same 55% black and blur as the
+viewer's translucent buttons, white-on-dark text in both modes. Its close control is the same
+mirrored panel glyph the trigger carries, pinned at the viewport's top-left corner while open:
+the card slides in behind the fixed cap, so the open reads as the toggle expanding into the
+card rather than a detached panel (the My collections button-to-title trick).
 
 ## Interactive example
 
@@ -37,13 +42,9 @@ translucent OSD-furniture styling for full-page mode so the image shows through 
 
 ## Examples
 
-### Open (normal mode)
+### Open
 
 <Canvas of={SequenceInfoDrawerStories.Open} />
-
-### Full-page overlay
-
-<Canvas of={SequenceInfoDrawerStories.Overlay} />
 
 ### No description, inactive member
 

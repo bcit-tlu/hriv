@@ -1237,9 +1237,9 @@ restricted renders no cue when program/group scope chips carry the
 restriction, an unscoped restricted collection still gets the fallback
 cue, and public renders no cue at all) sits on the left
 of the second row beside the left-aligned description, while the owner
-line sits right-aligned in a column under the action buttons — on a
+line sits right-aligned on the same row — on a
 sequence detail the **Show/Hide thumbnails** toggle
-(`PhotoSizeSelectLarge` icon, persisted per user) stacks beneath it.
+(`PhotoSizeSelectLarge` icon, persisted per user) sits at the far right.
 **Manage Images** is a solid contained button. For `synchronized`
 collections the viewer's
 **Restore/Set as default view** controls sit beside the description on the
@@ -1617,10 +1617,12 @@ slot) holding the member name as an `h2` and the full description in a
 scrollable region. The staff-only instructor note never shows here — the
 viewer is shared on projectors — only in the image details. Its open
 state persists per user (`sequence-info-drawer`, default open on a fresh
-stack); Escape, the card's ✕, or the toggle closes it, returning focus to
-the trigger. In OSD full-page mode the card switches to a translucent
-OSD-furniture variant (55% black, like the viewer's translucent buttons)
-so imagery shows through below it. Canvas edit mode disables the trigger
+stack); Escape, the card's close cap, or the toggle closes it, returning
+focus to the trigger. The card is square translucent OSD furniture —
+the 55% black and blur of the viewer's translucent buttons — and its
+close cap is the same mirrored panel glyph the trigger carries, pinned at
+the top-left corner so the card slides in behind it rather than reading
+as a detached panel. Canvas edit mode disables the trigger
 and closes the card on entry.
 
 **Viewport fit.** At MUI `md` and up, the regular image viewer and loaded
@@ -1969,9 +1971,9 @@ styles (#1567) — "Managed by program _X_" for program-owned collections and
 "Managed by _A, B_" for user-owned ones (names joined via
 `describeCollectionOwners`) — with _No owner_ left bare for orphans. The
 `canTransfer` owners affordance beside it is the transfer-horizontal
-(`SwapHoriz`) icon, not a pencil. The line sits right-aligned in a column
-under the action buttons — the sequence-only thumbnails toggle stacks
-beneath it — while the access cue and — for `restricted` — a chip per
+(`SwapHoriz`) icon, not a pencil. The line sits right-aligned on the
+header's second row — the sequence-only thumbnails toggle at the far
+right — while the access cue and — for `restricted` — a chip per
 attached program and group using the shared group-chip palette sit on the
 row's left.
 

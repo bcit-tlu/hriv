@@ -1,12 +1,11 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import Box from '@mui/material/Box'
-import IconButton from '@mui/material/IconButton'
 import Paper from '@mui/material/Paper'
 import Slide from '@mui/material/Slide'
 import Typography from '@mui/material/Typography'
-import { alpha } from '@mui/material/styles'
-import CloseIcon from '@mui/icons-material/Close'
+import { alpha, type Theme } from '@mui/material/styles'
+import { ViewerPanelToggle } from './ViewerSidePanel'
 
 export interface SequenceInfoDrawerProps {
   /** Member title — the slot label under markers, else the image name. */
@@ -19,11 +18,27 @@ export interface SequenceInfoDrawerProps {
   /** Shared with the mirrored panel toggle so close restores focus. */
   triggerRef: RefObject<HTMLButtonElement | null>
   drawerId?: string
-  /** Translucent OSD-furniture styling for full-page mode — the same
-   *  55% black the viewer's translucent buttons use, so the image shows
-   *  through below the card. */
-  overlay?: boolean
 }
+
+/** Width of the square close cap at the card's leading edge — the card
+ *  sits immediately right of it so the two read as one bar. */
+const CAP_PX = 48
+
+// Shared translucent OSD-furniture styling — the same 55% black the
+// viewer's translucent buttons use, so imagery shows through.
+const translucentSx = {
+  color: 'common.white',
+  bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.55),
+  backdropFilter: 'blur(2px)',
+} as const
+
+const capButtonSx = {
+  ...translucentSx,
+  '&:hover, &:focus-visible': {
+    bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.75),
+  },
+  '&:active': { bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.85) },
+} as const
 
 /**
  * Left-anchored card carrying the current member's title and description —
@@ -31,6 +46,11 @@ export interface SequenceInfoDrawerProps {
  * inside the OSD viewport via `viewportOverlay`, so positioned children
  * anchor to `viewer.container`. `data-hriv-canvas-ui` keeps presses inside
  * the card out of the viewer's selection tracking.
+ *
+ * The close cap stays pinned at the viewport's top-left corner — the spot
+ * the OSD trigger occupied — while the card slides in behind it, so the
+ * open reads as the toggle expanding into the card (the My collections
+ * button landing on its sheet's title slot) rather than a detached panel.
  */
 export default function SequenceInfoDrawer({
   title,
@@ -40,11 +60,15 @@ export default function SequenceInfoDrawer({
   onOpenChange,
   triggerRef,
   drawerId = 'sequence-info-drawer',
-  overlay = false,
 }: SequenceInfoDrawerProps) {
-  const closeRef = useRef<HTMLButtonElement>(null)
+  const capRef = useRef<HTMLDivElement>(null)
   const titleId = `${drawerId}-title`
   const note = description?.trim() ? description : null
+
+  // The cap outlives the card's exit slide — it only unmounts once the
+  // card has fully retracted behind it, then the trigger un-hides.
+  const [capShown, setCapShown] = useState(open)
+  if (open && !capShown) setCapShown(true)
 
   const close = () => {
     onOpenChange(false)
@@ -53,86 +77,88 @@ export default function SequenceInfoDrawer({
   }
 
   return (
-    <Slide direction="right" in={open} mountOnEnter unmountOnExit>
-      <Paper
-        component="aside"
-        id={drawerId}
-        aria-labelledby={titleId}
-        elevation={overlay ? 0 : 8}
-        data-hriv-canvas-ui
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.stopPropagation()
-            close()
-          }
-        }}
-        sx={{
-          position: 'absolute',
-          top: 8,
-          left: 8,
-          zIndex: 30,
-          width: 'max-content',
-          minWidth: 220,
-          maxWidth: 'min(360px, calc(100% - 64px))',
-          maxHeight: 'calc(100% - 16px)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          borderRadius: 2,
-          ...(overlay
-            ? {
-                color: 'common.white',
-                bgcolor: (theme) => alpha(theme.palette.common.black, 0.55),
-                backdropFilter: 'blur(2px)',
-              }
-            : {}),
-        }}
+    <Box
+      data-hriv-canvas-ui
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          close()
+        }
+      }}
+    >
+      {capShown && (
+        <Box ref={capRef} sx={{ position: 'absolute', top: 8, left: 8, zIndex: 31 }}>
+          <ViewerPanelToggle
+            open
+            side="left"
+            label="Close image info"
+            panelId={drawerId}
+            onToggle={close}
+            tooltipContainer={() => capRef.current?.parentElement ?? null}
+            sx={capButtonSx}
+          />
+        </Box>
+      )}
+      <Slide
+        direction="right"
+        in={open}
+        mountOnEnter
+        unmountOnExit
+        // Slide within the viewer container so the card emerges from the
+        // viewer's left edge (behind the cap) instead of the window's.
+        container={() => capRef.current?.offsetParent ?? null}
+        onExited={() => setCapShown(false)}
       >
-        <Box
+        <Paper
+          component="aside"
+          id={drawerId}
+          aria-labelledby={titleId}
+          square
+          elevation={0}
           sx={{
+            position: 'absolute',
+            top: 8,
+            left: 8 + CAP_PX,
+            zIndex: 30,
+            width: 'max-content',
+            minWidth: 180,
+            maxWidth: 'min(340px, calc(100% - 112px))',
+            minHeight: CAP_PX,
+            maxHeight: 'calc(100% - 16px)',
             display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: 1,
-            pl: 2,
-            pr: 1,
-            pt: 1,
+            flexDirection: 'column',
+            overflow: 'hidden',
+            ...translucentSx,
           }}
         >
           <Typography
-            variant="subtitle1"
+            variant="h6"
             component="h2"
             id={titleId}
-            sx={{ overflowWrap: 'anywhere' }}
+            sx={{ px: 1.5, pt: 1, pb: 0.5, overflowWrap: 'anywhere' }}
           >
             {title}
             {!active ? ' (inactive)' : ''}
           </Typography>
-          <IconButton
-            ref={closeRef}
-            aria-label="Close image info"
-            size="small"
-            color={overlay ? 'inherit' : 'default'}
-            onClick={close}
-            sx={{ mt: -0.5, mr: -0.5 }}
-          >
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </Box>
-        {note != null && (
-          <Box tabIndex={0} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 2, pb: 1.5 }}>
-            <Typography
-              variant="body2"
-              component="p"
-              color={overlay ? 'inherit' : 'text.secondary'}
-              sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
-            >
-              {note}
-            </Typography>
-          </Box>
-        )}
-        {note == null && <Box sx={{ pb: 1 }} />}
-      </Paper>
-    </Slide>
+          {note != null ? (
+            <Box tabIndex={0} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1.5, pb: 1.5 }}>
+              <Typography
+                variant="body1"
+                component="p"
+                sx={{
+                  whiteSpace: 'pre-wrap',
+                  overflowWrap: 'anywhere',
+                  color: (theme) => alpha(theme.palette.common.white, 0.85),
+                }}
+              >
+                {note}
+              </Typography>
+            </Box>
+          ) : (
+            <Box sx={{ pb: 0.5 }} />
+          )}
+        </Paper>
+      </Slide>
+    </Box>
   )
 }

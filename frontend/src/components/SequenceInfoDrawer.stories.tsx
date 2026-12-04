@@ -10,7 +10,6 @@ interface StoryArgs {
   active?: boolean
   description?: string | null
   initialOpen: boolean
-  overlay?: boolean
 }
 
 function SequenceInfoDrawerExample(args: StoryArgs) {
@@ -26,7 +25,7 @@ function SequenceInfoDrawerExample(args: StoryArgs) {
         position: 'relative',
         width: 720,
         height: 420,
-        bgcolor: args.overlay ? 'grey.700' : 'grey.900',
+        bgcolor: 'grey.900',
       }}
     >
       <Box sx={{ position: 'absolute', top: 8, left: 8, lineHeight: 0 }}>
@@ -48,7 +47,6 @@ function SequenceInfoDrawerExample(args: StoryArgs) {
         onOpenChange={setOpen}
         triggerRef={triggerRef}
         drawerId="story-info-drawer"
-        overlay={args.overlay}
       />
     </Box>
   )
@@ -62,7 +60,6 @@ const meta = {
     description:
       'Follow-up scan after the cast was removed.\nCallus forming along the medial edge.\nHealing consistent with week six.',
     initialOpen: false,
-    overlay: false,
   },
   parameters: {
     chromatic: {
@@ -91,12 +88,6 @@ export const Basic: Story = {
 
 export const Open: Story = {
   args: { initialOpen: true },
-}
-
-/** Full-page mode — the card drops to the translucent OSD-furniture styling
- *  so image detail still shows through below it. */
-export const Overlay: Story = {
-  args: { initialOpen: true, overlay: true },
 }
 
 export const NoDescription: Story = {

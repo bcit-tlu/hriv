@@ -643,9 +643,9 @@ returned by the API (UX only — the backend re-checks).
   line ("Managed by program _X_" or "Managed by _A, B_" —
   `describeCollectionOwners`, `No owner` when orphaned, with the
   transfer-horizontal owners icon beside it
-  when `canTransfer`) sits right-aligned in a column under the action
-  buttons — the sequence-only **Show/Hide thumbnails** toggle
-  (`PhotoSizeSelectLarge` icon, persisted per user) stacks beneath it —
+  when `canTransfer`) sits right-aligned on the header's second row — the
+  sequence-only **Show/Hide thumbnails** toggle
+  (`PhotoSizeSelectLarge` icon, persisted per user) at the far right —
   and the description renders on the left beside the cue. **Edit** is a
   pencil on the final
   breadcrumb item, like Edit Category — there is no right-side Edit button
@@ -817,12 +817,14 @@ always read-only (`canEditContent={false}`).
   **Previous** button starts disabled, and the member's canvas annotations /
   locked overlays / measurement show read-only.
 - **Given** the sequence info drawer, **Then** it mirrors the right viewer
-  panel — a left-anchored card toggled by a mirrored panel icon in the
-  OSD top-left corner, closed via its ✕, Escape, or the toggle, and its
+  panel — a left-anchored square translucent card (the 55% black and blur
+  of the viewer's translucent buttons) toggled by a mirrored panel icon in
+  the OSD top-left corner; its close control is the same panel glyph
+  pinned at the corner while open, so the card slides in behind it (the
+  open reads as the toggle expanding, like the My collections button
+  landing on its sheet's title). Escape or the cap closes it, and its
   open state persists per user like every viewer drawer (default open on
-  a fresh stack). In OSD full-page mode it switches to a translucent
-  OSD-furniture variant (55% black like the viewer's translucent buttons)
-  so the image shows through below the card.
+  a fresh stack).
 - **Given** a sequence filmstrip, **Then** thumbnails show images only, with no
   visible per-thumbnail captions. Each button retains its `Go to {slot label or
 image name}` accessible name, including for multiple saved views of one image;

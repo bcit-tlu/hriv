@@ -608,8 +608,9 @@ function CollectionDetailHeader({
 
       {/* Second row (#1564): access cue + student-curated badge on the
           left; the owner line, its owners-edit glyph and the sequence
-          thumbnails toggle stack right-aligned under Manage Images.
-          Public items render no cue (#1979); a hidden collection's grey
+          thumbnails toggle sit right-aligned on the row's right — the
+          toggle at the far edge. Public items render no cue (#1979); a
+          hidden collection's grey
           eye-off chip rides the same greyscale treatment as the rest of
           the header. */}
       <Box
@@ -673,9 +674,10 @@ function CollectionDetailHeader({
           sx={{
             ml: 'auto',
             display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'flex-end',
-            gap: 0.5,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 1.5,
           }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
