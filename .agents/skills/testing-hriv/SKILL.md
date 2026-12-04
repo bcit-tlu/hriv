@@ -173,7 +173,8 @@ audience. Check Private is disabled while hidden and Hide while Private, with
 no automatic Private-to-Public conversion; audience changes keep hidden.
 Check missing Restricted scope blocks save; filed Private keeps its filing
 reason and a category-hidden collection reports a disabled **Hidden by Category**
-header button. Collection/Board detail-header show actions require audience
+header button. Unhiding a collection (in the edit dialog on Save, or via the
+table Visibility switch) or a Board requires audience
 confirmation (cancel must not write); hide stays one-click. Filter Hidden and
 Shown independently of Visibility in both collections and Boards, including
 graph dimming for collections. See the collections reference for selectors.

@@ -36,14 +36,17 @@ Collection destination list must not inherit elevated rows from this toggle.
    reset, independent persisted per-pane details drawers, and **Graph View** in
    the header); `sequence` shows a top-left `SequenceInfoDrawer` (member name +
    full description, persisted per user), a right-hand `ViewerSidePanel`
-   mounted flag-off too (**Links** tab with Share View + Graph View; **Image
-   details** tab with metadata + Open image; persisted per user), and a
-   filmstrip (`SequenceThumbnailStrip`, `n of N` right-aligned) with
-   Previous/Next, ←/→ keys, a persisted header **Show/Hide thumbnails** toggle
-   (full screen always overlays the strip), and a `?item={image_id}`
-   deep-linkable position (#2048). The detail header has no type pill, a solid
-   contained **Manage Images** button, and the owner line right-aligned under
-   actions.
+   mounted flag-off too (**Links** tab stacked left-aligned with Share View,
+   Graph View, and "This image is also in these collections:" links; **Image
+   details** tab with metadata, **Open**, and curator **Edit image details**
+   pencil; persisted per user), and a filmstrip (`SequenceThumbnailStrip`,
+   `n of N` right-aligned) with Previous/Next, ←/→ keys, a persisted text-only
+   header **Show/Hide thumbnails** toggle (full screen always bands the top
+   edge-to-edge above the viewport and drops corner toggles, info drawer, and
+   side panel below it), and a `?item={image_id}` deep-linkable position
+   (#2048, #2051). The detail header has no type pill and no one-click
+   Hide/Show button, a solid contained **Manage Images** button, and the owner
+   line right-aligned under actions.
    Enter the sequence viewer's full-screen mode and move the pointer to reveal
    the chevrons. Click Next/Previous and press ←/→: each steps the sequence
    while staying in full screen. At the first available member Previous is
@@ -205,9 +208,11 @@ Collection destination list must not inherit elevated rows from this toggle.
   Private and Hidden disable each other's controls without auto-flipping the
   audience; changing audience preserves hidden. Bulk show/hide labels are
   `Shown — visible to students` / `Hidden — staff/instructors only, not students`, or
-  `Hidden (hidden by category)` when locked. Detail-header Show opens an audience
-  confirmation before writing; the edit-dialog header Hide/Show button changes
-  draft state, writes on Save and does not open that confirmation.
+  `Hidden (hidden by category)` when locked. The collection detail header
+  carries no Hide/Show button (#2051): hiding/showing lives in the edit-dialog
+  header (`HideShowButton`, where unhiding gates **Save** behind
+  `ShowItemConfirmDialog`; Cancel restores the staged hidden flag and Confirm
+  commits) and in the Collections table's per-row Visibility switch.
 - Detail: `[data-testid="collection-detail"]`, shared access cue
   `[data-testid="access-cue"]` with `data-access-level` (Private lock / Hidden
   eye-off; Public absent, Restricted suppressed beside scope chips), restricted scope chips

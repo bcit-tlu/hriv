@@ -223,11 +223,16 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   Check thumbnail-strip scroll buttons appear only toward off-screen thumbnails,
   scroll the strip on click and disappear when all thumbnails fit (#1995).
   Check `SequenceInfoDrawer` (left-anchored name/description, persisted open
-  state), `ViewerSidePanel` mounted on every sequence viewer (**Links** with
-  Share View + Graph View, **Image details** with metadata + Open image,
-  persisted open state), right-aligned `n of N` on `SequenceThumbnailStrip`,
-  and the persisted **Show/Hide thumbnails** header toggle with an always-on
-  full-screen overlay filmstrip (#2048).
+  state), `ViewerSidePanel` mounted on every sequence viewer (**Links** stacked
+  left-aligned with Share View, Graph View and "This image is also in these
+  collections:" links; **Image details** with metadata, **Open** action and
+  curator **Edit image details** pencil; persisted open state), right-aligned
+  `n of N` on `SequenceThumbnailStrip`, and the persisted text-only **Show/Hide
+  thumbnails** header toggle with an always-on full-screen top-band filmstrip
+  that insets the image container, corner toggles, info drawer and side panel
+  below it (`viewportTopInset` / `topInset`; #2048, #2051). Also verify
+  collection detail headers omit the one-click Hide/Show button and unhiding in
+  `CollectionEditDialog` gates Save behind `ShowItemConfirmDialog` (#2051).
 - Synchronized collection viewer (#1417: `SynchronizedCollectionViewer.tsx`,
   `onViewerReady` in `ImageViewer.tsx`, `viewportStateFromSaved` in
   `imageViewerUtils.ts`, `saveViewport` in `useCollectionsData.ts`, detail
