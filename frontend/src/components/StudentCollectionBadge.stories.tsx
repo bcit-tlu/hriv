@@ -12,7 +12,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The marble-disc marker for student curation: on collections it sits at the bottom-right corner of the tile cover and paints student-curated graph nodes and the legend swatch; via `UserName`/`OwnerNames` the same disc prefixes any displayed student user\'s name. Pass `decorative` when an ancestor already carries the accessible name.',
+          "The marble-disc marker for student curation: on collections it sits at the bottom-right corner of the tile cover and paints student-curated graph nodes and the legend swatch; via `UserName`/`OwnerNames` the same disc prefixes any displayed student user's name. Pass `decorative` when an ancestor already carries the accessible name.",
       },
     },
   },

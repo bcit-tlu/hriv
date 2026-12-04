@@ -64,7 +64,10 @@ vi.mock('../../src/components/ImageViewer', () => ({
       }
     }, [instance, ready, key])
     return (
+      // The info-drawer card portals into `.openseadragon-container` —
+      // carry the class so the portal lands inside this stub.
       <div
+        className="openseadragon-container"
         data-testid="slot-viewer"
         data-image-id={props.imageId}
         data-x={props.initialViewport?.x}

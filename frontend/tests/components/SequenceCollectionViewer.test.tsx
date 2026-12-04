@@ -47,7 +47,13 @@ vi.mock('../../src/components/ImageViewer', async () => {
     }
     const panelEnabled = Boolean(props.sidePanelEnabled || props.markersEnabled)
     return (
-      <div data-testid="image-viewer" data-image-id={String(props.imageId)}>
+      // The info-drawer card portals into `.openseadragon-container` —
+      // carry the class so the portal lands inside this stub.
+      <div
+        className="openseadragon-container"
+        data-testid="image-viewer"
+        data-image-id={String(props.imageId)}
+      >
         {props.viewportControl as ReactNode}
         {props.viewportControlLeft as ReactNode}
         {props.viewportOverlay as ReactNode}
@@ -147,17 +153,16 @@ describe('SequenceCollectionViewer', () => {
       expect(screen.queryByRole('dialog', { name: 'Edit Marker' })).toBeNull()
     },
   )
-  it('keeps sequence arrows inside the resized image area when the panel is open', () => {
+  it('keeps sequence arrows inside the viewer so they ride the resized image edge', () => {
     renderViewer({ markersEnabled: true })
-    const resize = lastViewerProps?.onViewerPanelWidthChange
-    if (typeof resize !== 'function') throw new Error('Missing panel width callback')
-    act(() => resize(256))
-    expect(screen.getByTestId('sequence-nav-overlay')).toHaveStyle({ right: '256px' })
+    // The overlay lives inside the viewer container — its `inset: 0` right
+    // edge IS the image area's edge, so the chevrons follow the drawer's
+    // width transition in lockstep instead of snapping on a width callback.
+    const nav = within(screen.getByTestId('image-viewer')).getByTestId('sequence-nav-overlay')
+    expect(nav).toHaveStyle({ right: '0px' })
     expect(lastViewerProps?.viewportControl).toBeUndefined()
     expect(lastViewerProps?.viewportControlLeft).toBeTruthy()
     expect(lastViewerProps?.sidePanelDetails).toBeTruthy()
-    act(() => resize(0))
-    expect(screen.getByTestId('sequence-nav-overlay')).toHaveStyle({ right: '0px' })
   })
 
   describe('full-page mode (#1841)', () => {
@@ -180,11 +185,12 @@ describe('SequenceCollectionViewer', () => {
       }
     }
 
-    it('moves the edge nav into the viewer while full-page and back on exit', () => {
+    it('keeps a single edge nav inside the viewer in both modes', () => {
       const { props } = renderViewer({ itemId: 101 })
       const viewerEl = screen.getByTestId('image-viewer')
-      const frame = screen.getByTestId('sequence-viewer-frame')
-      expect(within(viewerEl).queryByTestId('sequence-nav-overlay')).toBeNull()
+      // Always in the viewer — the container's right edge tracks the side
+      // panel, and the same element survives the full-page handoff.
+      expect(within(viewerEl).getByTestId('sequence-nav-overlay')).toBeInTheDocument()
       const { setFullPage } = fakeViewer()
 
       setFullPage(true)
@@ -195,8 +201,8 @@ describe('SequenceCollectionViewer', () => {
       expect(props.onSelectItem).toHaveBeenCalledWith(102)
 
       setFullPage(false)
-      expect(within(viewerEl).queryByTestId('sequence-nav-overlay')).toBeNull()
-      expect(within(frame).getByTestId('sequence-nav-overlay')).toBeInTheDocument()
+      expect(screen.getAllByTestId('sequence-nav-overlay')).toHaveLength(1)
+      expect(within(viewerEl).getByTestId('sequence-nav-overlay')).toBeInTheDocument()
     })
 
     it('shows the nav at once when the viewer opens already full-page', () => {
@@ -830,7 +836,6 @@ describe('info drawer', () => {
       }),
     })
     const drawer = screen.getByRole('heading', { level: 2, name: 'Slice A' }).parentElement!
-      .parentElement!
     expect(within(drawer).getByText(/Fracture line/)).toBeInTheDocument()
     expect(within(drawer).queryByText('Staff only')).not.toBeInTheDocument()
     expect(within(drawer).queryByText(/Instructor note/)).not.toBeInTheDocument()
@@ -850,7 +855,6 @@ describe('info drawer', () => {
     expect(screen.queryByText(/^Description:/)).not.toBeInTheDocument()
     // Only the title row renders — the drawer holds nothing but the name.
     const drawer = screen.getByRole('heading', { level: 2, name: 'Slice A' }).parentElement!
-      .parentElement!
     expect(drawer.textContent).toBe('Slice A')
   })
 

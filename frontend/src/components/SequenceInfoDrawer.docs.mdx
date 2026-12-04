@@ -21,23 +21,23 @@ import * as SequenceInfoDrawerStories from './SequenceInfoDrawer.stories'
 ## When to use
 
 The sequence viewer mounts `SequenceInfoDrawer` through `ImageViewer`'s `viewportControlLeft`
-portal inside the OSD top-left control, so it abuts the viewport's left edge like the right
-panel and fades in and out with the rest of the OSD toolbar, staying usable in OSD full-page
-mode. It replaces the old caption row under the viewport: the member title is the heading, the
+portal inside the OSD top-left control, so the toggle abuts the viewport's left edge like the
+right panel's and fades in and out with the rest of the OSD toolbar. The card itself portals
+straight into `.openseadragon-container` — outside the fading control — so the title and
+description stay visible the whole time it is open, in normal and full-page mode alike. It
+replaces the old caption row under the viewport: the member title is the heading, the
 description scrolls below it, and an inactive member gains the "(inactive)" suffix. Open state
-persists per user like the other viewer drawers — it stays open until intentionally closed, in
-normal and full-page mode alike.
+persists per user like the other viewer drawers — it stays open until intentionally closed.
 
 The card is square-cornered translucent OSD furniture — the same 55% black and blur as the
-viewer's translucent buttons, white-on-dark text in both modes. Its mirrored
-`ViewerPanelToggle` lives in a fixed column at the card's left edge — one spot opens and
-closes the drawer — on a column that carries the translucent surface down to the card's
-bottom, so the open unit reads as one rectangle and the button itself runs transparent over
-it (no doubled tint). When closed the card rests translated fully off the viewport's left
-edge while the icon stays at the corner — opening slides the card out from behind the icon,
-and closing slides it left past the icon and off the edge. A remount that finds it already
-open (image step, page load, full-page toggle) skips the enter transition so the card simply
-stays put.
+viewer's translucent buttons, white-on-dark text in both modes — and its surface runs beneath
+the mirrored `ViewerPanelToggle`'s 48px corner column, so the open unit reads as one rectangle
+and the button drops its own surface while open (no doubled tint, no pre-painted column on
+open). When closed the card rests translated fully off the viewport's left edge while the
+icon stays at the corner — one spot opens and closes the drawer; opening slides the card in
+under the icon, and closing slides it left past the icon and off the edge. A remount that
+finds it already open (image step, page load, full-page toggle) skips the enter transition so
+the card simply stays put.
 
 ## Interactive example
 

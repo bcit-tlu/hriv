@@ -156,7 +156,6 @@ export default function SequenceCollectionViewer({
   // pointer-events only) so keyboard focus can reveal them.
   const [navVisible, setNavVisible] = useState(false)
   const [markersDrawerOpen, setMarkersDrawerOpen] = useState(false)
-  const [viewerPanelWidth, setViewerPanelWidth] = useState(0)
   const navShown = navVisible && !markersDrawerOpen
   const navHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Focus inside the nav holds it open regardless of pointer idle/leave.
@@ -490,18 +489,19 @@ export default function SequenceCollectionViewer({
     return () => document.removeEventListener('keydown', onKeyDown, true)
   }, [currentIndex, goTo])
 
-  // Edge nav: in the frame normally, portaled into the viewer while full-page
-  // (#1841). There the viewer container already shrinks for the side panel.
+  // Edge nav: always portaled into the viewer container (#1841) — the
+  // container already shrinks for the side panel, so `right: 0` rides the
+  // drawer's edge in lockstep as it opens and closes (no snapping).
   const navOverlay = (
     <Box
       data-testid="sequence-nav-overlay"
+      data-hriv-canvas-ui
       style={{ opacity: navShown ? 1 : 0 }}
       onFocusCapture={holdNavForFocus}
       onBlurCapture={releaseNavForBlur}
       sx={{
         position: 'absolute',
         inset: 0,
-        right: fullPage ? 0 : viewerPanelWidth,
         pointerEvents: 'none',
         transition: 'opacity 0.25s ease',
       }}
@@ -629,7 +629,6 @@ export default function SequenceCollectionViewer({
             onOpenBoard={onOpenBoard}
             markersReloadSignal={markersReloadSignal}
             onMarkersDrawerOpenChange={setMarkersDrawerOpen}
-            onViewerPanelWidthChange={setViewerPanelWidth}
             sidePanelEnabled
             panelDrawerName="sequence-viewer-panel"
             sidePanelDetails={
@@ -721,7 +720,7 @@ export default function SequenceCollectionViewer({
             onViewerReady={handleViewerReady}
             viewportOverlay={
               <>
-                {fullPage && navOverlay}
+                {navOverlay}
                 {/* The full-page strip always shows — the header toggle only
                     governs the normal layout. */}
                 {fullPage && (
@@ -755,7 +754,6 @@ export default function SequenceCollectionViewer({
             }
           />
         </CollectionImageDetails>
-        {!fullPage && navOverlay}
       </Paper>
     </Box>
   )

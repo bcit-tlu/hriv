@@ -1612,20 +1612,21 @@ absent from the caller's tree get no entry and those rows render as '—'.
 **Info drawer.** `SequenceInfoDrawer` replaces the old caption row — a
 left-anchored card inside the viewport (the panel's mirror image) holding
 the member name as an `h2` and the full description in a scrollable
-region. Card and its mirrored `ViewerPanelToggle` are one always-mounted
-sliding `[card][icon]` unit rendered through `ImageViewer`'s
-`viewportControlLeft` portal into the OSD top-left control: the icon
-rides at the card's right edge, and when closed the unit rests translated
-so only the icon peeks at the viewport's left corner — opening slides
-the card in carrying the icon along as its close control, closing slides
-it out and leaves that icon behind. Inside the OSD control the unit
-abuts the viewport's left edge like the right panel and fades in and out
-with the OSD toolbar. The staff-only instructor note never shows
+region. Only the mirrored `ViewerPanelToggle` renders through
+`ImageViewer`'s `viewportControlLeft` portal into the OSD top-left
+control, so it fades in and out with the OSD toolbar like every canvas
+control; the card portals straight into `.openseadragon-container`,
+outside the fading control, and stays visible whenever it is open. The
+card's translucent surface runs beneath the icon's 48px corner column so
+the open unit reads as one rectangle — the button drops its own surface
+while open. When closed the card rests translated fully off the
+viewport's left edge; opening slides it in under the icon, closing slides
+it back out past the icon. The staff-only instructor note never shows
 here — the viewer is shared on projectors — only in the image details.
 Its open state persists per user (`sequence-info-drawer`, default open on
-a fresh stack); Escape or the icon closes it. Toggling slides the unit
-bounded by the viewer container; a remount that finds it already open
-(image step, page load) shows it instantly (`appear={false}`). Canvas
+a fresh stack); Escape or the icon closes it. The slide is a
+`translateX` transition bounded by the viewer container; a remount that
+finds it already open (image step, page load) shows it instantly. Canvas
 edit mode disables the icon and closes the card on entry.
 
 **Viewport fit.** At MUI `md` and up, the regular image viewer and loaded
@@ -1639,12 +1640,13 @@ overlay the viewport's left and right edges (#1561); like the OSD toolbar's
 `autoHideControls`, they fade in on pointer activity over the viewer frame
 and fade back out after ~2 s idle or on pointer leave (keyboard focus also
 reveals them). The buttons stay mounted — only opacity and pointer-events
-toggle — so screen readers and tab focus still reach them. In OSD full-page
-mode the viewer is reparented out of the frame, so while full-page the same
-overlay is portaled into the viewer through `viewportOverlay` and pointer
-activity on `viewer.container` reveals it (#1841); `onViewerReady` and the
-`full-page` event track the mode, including a viewer that opens full-page via
-the full-screen handoff. Strip
+toggle — so screen readers and tab focus still reach them. The overlay is
+always portaled into `viewer.container` through `viewportOverlay`, so the
+right chevron's `right: 0` rides the container's shrinking edge in lockstep
+with the side panel's open/close instead of snapping on a width callback —
+and the same element keeps working when OSD full-page reparents the viewer
+(#1841); `onViewerReady` and the `full-page` event track the mode,
+including a viewer that opens full-page via the full-screen handoff. Strip
 thumbnails (`Go to {name}`) and ←/→ arrow keys change the current item
 too. Arrows are handled by a document-level keydown-capture listener
 (#1567) — focus placement is irrelevant, so a dialog returning focus to a
