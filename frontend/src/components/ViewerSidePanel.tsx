@@ -13,7 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import { alpha, type SxProps, type Theme } from '@mui/material/styles'
-import { InfoOutlined, Link, Room } from '@mui/icons-material'
+import { Edit, InfoOutlined, Link, Room } from '@mui/icons-material'
 import { ViewerControlHints } from './ImageDetailsDrawer'
 import { markerBadgeDotSx } from './markerPanelStyles'
 import type { ViewerPanelTab } from '../useViewerPanelState'
@@ -141,9 +141,21 @@ export interface ViewerSidePanelProps {
   onShareView?: () => void
   /** Extra actions in the Links tab under Share View (e.g. Graph View). */
   linksActions?: ReactNode
-  /** Extra caption in the Links tab's "About Links" footer (e.g. what the
+  /** Edit-details affordance beside the "Image details" heading — present
+   *  only for callers whose users can edit the image (curators). */
+  onEditDetails?: () => void
+  /** Right-aligned content in the "Image details" header row (e.g. Open). */
+  detailsActions?: ReactNode
+  /** Extra caption under the Links tab's `linksActions` (e.g. what the
    *  Graph View action does). */
   linksHint?: ReactNode
+  /** Membership list at the bottom of the Links tab (e.g. the collections
+   *  the viewed image belongs to). */
+  linksMembership?: ReactNode
+  /** Drop the panel below a band overlaying the viewport's top edge — the
+   *  sequence filmstrip's height in OSD full-page, matching the corner
+   *  toggle's translated dock. */
+  topInset?: number
 }
 
 export default function ViewerSidePanel({
@@ -159,7 +171,11 @@ export default function ViewerSidePanel({
   details,
   onShareView,
   linksActions,
+  onEditDetails,
+  detailsActions,
   linksHint,
+  linksMembership,
+  topInset = 0,
 }: ViewerSidePanelProps) {
   const ref = useRef<HTMLElement>(null)
   // A persisted 'markers' selection outlives the markers flag — without the
@@ -196,7 +212,7 @@ export default function ViewerSidePanel({
       elevation={0}
       sx={{
         position: 'absolute',
-        top: 0,
+        top: topInset,
         right: 0,
         bottom: 0,
         width: { xs: open ? '100%' : 0, sm: open ? 256 : 0 },
@@ -316,13 +332,42 @@ export default function ViewerSidePanel({
           />
         </Box>
         {activeTab !== 'markers' && (
-          <Typography
-            component="h2"
-            variant="body2"
-            sx={{ px: 1.5, py: 0.75, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 0.5,
+              px: 1.5,
+              py: 0.75,
+              borderBottom: 1,
+              borderColor: 'divider',
+              flexShrink: 0,
+            }}
           >
-            {activeTab === 'links' ? 'Links' : 'Image details'}
-          </Typography>
+            <Typography component="h2" variant="body2">
+              {activeTab === 'links' ? 'Links' : 'Image details'}
+            </Typography>
+            {activeTab === 'details' && onEditDetails && (
+              <Tooltip
+                title="Edit image details"
+                slotProps={{
+                  popper: { container: () => ref.current?.parentElement ?? null },
+                }}
+              >
+                <IconButton
+                  size="small"
+                  aria-label="Edit image details"
+                  onClick={onEditDetails}
+                  sx={{ p: 0.25 }}
+                >
+                  <Edit sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Tooltip>
+            )}
+            {activeTab === 'details' && detailsActions && (
+              <Box sx={{ ml: 'auto' }}>{detailsActions}</Box>
+            )}
+          </Box>
         )}
         <Box
           tabIndex={0}
@@ -344,25 +389,25 @@ export default function ViewerSidePanel({
           {activeTab === 'markers' ? (
             markers
           ) : activeTab === 'links' ? (
-            <Box
-              sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 1,
-                pt: 1,
-              }}
-            >
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<Link />}
-                onClick={onShareView}
-                disabled={!onShareView}
-              >
-                Share View
-              </Button>
-              {linksActions}
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 0.5 }}>
+              <Box>
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<Link />}
+                  onClick={onShareView}
+                  disabled={!onShareView}
+                >
+                  Share View
+                </Button>
+                <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 1 }}>
+                  Share View copies a link to this exact position and zoom, so when you share the
+                  link with others, they can see the same thing.
+                </Typography>
+              </Box>
+              {linksActions && <Box>{linksActions}</Box>}
+              {linksHint}
+              {linksMembership}
             </Box>
           ) : (
             (details ?? (
@@ -372,50 +417,36 @@ export default function ViewerSidePanel({
             ))
           )}
         </Box>
-        <Box
-          sx={{
-            px: 1.5,
-            py: 1,
-            borderTop: 1,
-            borderColor: 'divider',
-            flexShrink: 0,
-            maxHeight: '35%',
-            overflowY: 'auto',
-          }}
-          tabIndex={0}
-          role="region"
-          aria-label={
-            activeTab === 'markers'
-              ? 'About Markers'
-              : activeTab === 'links'
-                ? 'About Links'
-                : 'Viewer controls'
-          }
-        >
-          <Typography component="h3" variant="caption" sx={{ mb: 0.5, fontWeight: 'medium' }}>
-            {activeTab === 'markers'
-              ? 'About Markers:'
-              : activeTab === 'links'
-                ? 'About Links:'
-                : 'Viewer controls'}
-          </Typography>
-          {activeTab === 'markers' ? (
-            <Typography variant="caption" component="p" color="text.secondary">
-              Markers save a location and zoom level so you can return to important areas of an
-              image.
+        {/* The Links tab carries its captions inline under each action —
+            no instructive footer there. */}
+        {activeTab !== 'links' && (
+          <Box
+            sx={{
+              px: 1.5,
+              py: 1,
+              borderTop: 1,
+              borderColor: 'divider',
+              flexShrink: 0,
+              maxHeight: '35%',
+              overflowY: 'auto',
+            }}
+            tabIndex={0}
+            role="region"
+            aria-label={activeTab === 'markers' ? 'About Markers' : 'Viewer controls'}
+          >
+            <Typography component="h3" variant="caption" sx={{ mb: 0.5, fontWeight: 'medium' }}>
+              {activeTab === 'markers' ? 'About Markers:' : 'Viewer controls'}
             </Typography>
-          ) : activeTab === 'links' ? (
-            <>
+            {activeTab === 'markers' ? (
               <Typography variant="caption" component="p" color="text.secondary">
-                Share View copies a link to this exact position and zoom, so when you share the link
-                with others, they can see the same thing.
+                Markers save a location and zoom level so you can return to important areas of an
+                image.
               </Typography>
-              {linksHint}
-            </>
-          ) : (
-            <ViewerControlHints dense />
-          )}
-        </Box>
+            ) : (
+              <ViewerControlHints dense />
+            )}
+          </Box>
+        )}
       </Box>
     </Paper>
   )

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import ViewerSidePanel, { ViewerPanelToggle } from '../../src/components/ViewerSidePanel'
 import type { ViewerPanelTab } from '../../src/useViewerPanelState'
@@ -24,6 +24,21 @@ function Example({ error = false, onShareView }: { error?: boolean; onShareView?
     </div>
   )
 }
+
+it('drops below a top-band inset — the sequence filmstrip in full-page', () => {
+  render(
+    <ViewerSidePanel
+      panelId="panel"
+      open
+      tab="links"
+      onTabChange={() => {}}
+      onClose={() => {}}
+      topInset={88}
+      markers={<p>No Markers on this image.</p>}
+    />,
+  )
+  expect(screen.getByRole('complementary')).toHaveStyle({ top: '88px' })
+})
 
 it('toggles with accessible controls, retains a selected tab, and never closes on tab re-selection, outside press or Escape', () => {
   render(<Example />)
@@ -84,6 +99,76 @@ it('places Links between Markers and Details and invokes the existing copy actio
   fireEvent.click(screen.getByRole('button', { name: 'Share View' }))
   expect(copy).toHaveBeenCalledTimes(1)
 })
+it('renders the details header row: pencil for editors, right-aligned actions', () => {
+  const onEdit = vi.fn()
+  render(
+    <ViewerSidePanel
+      panelId="panel"
+      open
+      tab="details"
+      onTabChange={() => {}}
+      onClose={() => {}}
+      markers={<p>No Markers on this image.</p>}
+      details={<p>Copyright: none</p>}
+      onEditDetails={onEdit}
+      detailsActions={<button type="button">Open</button>}
+    />,
+  )
+  const heading = screen.getByRole('heading', { name: 'Image details' })
+  expect(heading).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit image details' }))
+  expect(onEdit).toHaveBeenCalledTimes(1)
+  // Actions slot sits at the row's right edge, after the heading.
+  const openButton = screen.getByRole('button', { name: 'Open' })
+  expect(
+    heading.compareDocumentPosition(openButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})
+
+it('keeps the header row plain on Links and without the affordances', () => {
+  render(
+    <ViewerSidePanel
+      panelId="panel"
+      open
+      tab="links"
+      onTabChange={() => {}}
+      onClose={() => {}}
+      markers={<p>No Markers on this image.</p>}
+    />,
+  )
+  expect(screen.getByRole('heading', { name: 'Links' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Edit image details' })).not.toBeInTheDocument()
+})
+
+it('stacks Links content left-aligned with inline captions and no footer', () => {
+  render(
+    <ViewerSidePanel
+      panelId="panel"
+      open
+      tab="links"
+      onTabChange={() => {}}
+      onClose={() => {}}
+      onShareView={() => {}}
+      linksActions={<button type="button">Graph View</button>}
+      linksHint={<p>Graph View maps the collection.</p>}
+      linksMembership={<p>Membership block</p>}
+      markers={<p>No Markers on this image.</p>}
+    />,
+  )
+  const region = screen.getByRole('region', { name: 'Links' })
+  const share = within(region).getByRole('button', { name: 'Share View' })
+  const shareCaption = within(region).getByText(/Share View copies a link/)
+  const graph = within(region).getByRole('button', { name: 'Graph View' })
+  const graphCaption = within(region).getByText('Graph View maps the collection.')
+  const membership = within(region).getByText('Membership block')
+  // Vertical order: Share → its caption → Graph → its caption → membership.
+  const order = [share, shareCaption, graph, graphCaption, membership]
+  for (let i = 0; i < order.length - 1; i += 1) {
+    expect(order[i].compareDocumentPosition(order[i + 1]) & 4).toBeTruthy()
+  }
+  expect(screen.queryByRole('region', { name: 'About Links' })).not.toBeInTheDocument()
+})
+
 it('disables copying when no view action is available', () => {
   render(<Example />)
   fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))

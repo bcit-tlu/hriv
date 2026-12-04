@@ -1873,17 +1873,15 @@ describe('CollectionsPage', () => {
       expect(screen.queryByRole('button', { name: 'Manage Images' })).not.toBeInTheDocument()
     })
 
-    it('renders Graph View between Hide and Manage on a synchronized detail (#1630)', async () => {
+    it('renders Graph View before Manage on a synchronized detail (#1630)', async () => {
       const detail = makeCollection({
         id: 9,
         type: 'synchronized',
         permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
       })
       renderPage({ selectedCollectionId: 9, detail })
-      const hide = screen.getByTestId('collection-hide-toggle')
       const graph = screen.getByTestId('collection-graph-open')
       const manage = screen.getByRole('button', { name: 'Manage Images' })
-      expect(hide.compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(graph.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
       fireEvent.click(graph)
@@ -1984,7 +1982,6 @@ describe('CollectionsPage', () => {
       // Hidden is a level in the unified model: the header shows the grey
       // eye-off cue beside the type chip, inside the same greyscale row.
       expect(screen.getByTestId('access-cue')).toHaveTextContent('Hidden')
-      expect(screen.getByRole('button', { name: 'Show collection' })).toBeInTheDocument()
       // The action buttons greyscale like the hidden image view's controls.
       expect(screen.getByRole('button', { name: 'Manage Images' })).toHaveStyle({
         filter: 'grayscale(1)',
@@ -1996,7 +1993,7 @@ describe('CollectionsPage', () => {
       expect(sequenceViewerProps.current?.hidden).toBe(true)
     })
 
-    it('locks the hide control and desaturates when the filed category is hidden', () => {
+    it('desaturates when the filed category is hidden', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
@@ -2014,13 +2011,8 @@ describe('CollectionsPage', () => {
           }),
         ],
       })
-      // Category-hidden wins over the collection's own flag — the locked
-      // "Hidden by Category" state the image view and edit dialog share.
-      const toggle = screen.getByTestId('collection-hide-toggle')
-      expect(toggle).toBeDisabled()
-      expect(toggle).toHaveTextContent('Hidden by Category')
-      expect(screen.queryByRole('button', { name: 'Hide collection' })).not.toBeInTheDocument()
-      // Header controls desaturate like an own-hidden collection (#1567).
+      // Header controls desaturate like an own-hidden collection (#1567) —
+      // the locked "Hidden by Category" state itself lives in the Edit dialog.
       expect(screen.getByRole('button', { name: 'Manage Images' })).toHaveStyle({
         filter: 'grayscale(1)',
       })
@@ -2031,44 +2023,31 @@ describe('CollectionsPage', () => {
       expect(sequenceViewerProps.current?.hidden).toBe(true)
     })
 
-    it('keeps the locked category state when the collection is also hidden directly', () => {
+    it('shows no hide/show control in the detail header — hiding lives in Edit', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
           id: 9,
-          type: 'sequence',
-          hidden: true,
-          categoryId: 10,
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
-        categories: [makeCategory({ id: 10, label: 'Italian', status: 'hidden' })],
       })
-      const toggle = screen.getByTestId('collection-hide-toggle')
-      expect(toggle).toBeDisabled()
-      expect(toggle).toHaveTextContent('Hidden by Category')
-    })
-
-    it('gates the hide/show link on canHide', () => {
-      renderPage({
-        selectedCollectionId: 9,
-        detail: makeCollection({
-          id: 9,
-          permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: false },
-        }),
-      })
+      expect(screen.queryByTestId('collection-hide-toggle')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Hide collection' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Show collection' })).not.toBeInTheDocument()
     })
 
-    it('calls onToggleHidden with the open collection', async () => {
+    it('calls onToggleHidden from the table visibility switch', async () => {
       const user = userEvent.setup()
       const onToggleHidden = vi.fn().mockResolvedValue(undefined)
-      const detail = makeCollection({
+      const row = makeCollectionSummary({
         id: 9,
+        name: 'Row',
         permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
       })
-      renderPage({ selectedCollectionId: 9, detail, onToggleHidden })
-      await user.click(screen.getByRole('button', { name: 'Hide collection' }))
-      await waitFor(() => expect(onToggleHidden).toHaveBeenCalledWith(detail))
+      renderPage({ collections: [row], onToggleHidden })
+      fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
+      await user.click(await screen.findByRole('switch', { name: 'Visibility for Row' }))
+      await waitFor(() => expect(onToggleHidden).toHaveBeenCalledWith(row))
     })
 
     it('surfaces a hide/show failure through onViewerError', async () => {
@@ -2076,15 +2055,18 @@ describe('CollectionsPage', () => {
       const onToggleHidden = vi.fn().mockRejectedValue(new Error('conflict'))
       const onViewerError = vi.fn()
       renderPage({
-        selectedCollectionId: 9,
-        detail: makeCollection({
-          id: 9,
-          permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
-        }),
+        collections: [
+          makeCollectionSummary({
+            id: 9,
+            name: 'Row',
+            permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
+          }),
+        ],
         onToggleHidden,
         onViewerError,
       })
-      await user.click(screen.getByRole('button', { name: 'Hide collection' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
+      await user.click(await screen.findByRole('switch', { name: 'Visibility for Row' }))
       await waitFor(() =>
         expect(onViewerError).toHaveBeenCalledWith('Failed to update the collection.'),
       )

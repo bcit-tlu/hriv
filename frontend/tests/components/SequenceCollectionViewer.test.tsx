@@ -78,7 +78,10 @@ vi.mock('../../src/components/ImageViewer', async () => {
               onShareView={props.onShareView as (() => void) | undefined}
               linksActions={props.sidePanelLinks as ReactNode}
               linksHint={props.sidePanelLinksHint as ReactNode}
+              linksMembership={props.sidePanelLinksMembership as ReactNode}
               details={props.sidePanelDetails as ReactNode}
+              detailsActions={props.sidePanelDetailsActions as ReactNode}
+              onEditDetails={props.onSidePanelEditDetails as (() => void) | undefined}
               markers={<p>No Markers on this image.</p>}
             />
           </>
@@ -93,9 +96,15 @@ vi.mock('../../src/components/ImageViewer', async () => {
 // updateImage is the annotation/overlay write path (#1863).
 vi.mock('../../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/api')>()
-  return { ...actual, fetchImageSourceInfo: vi.fn(), updateImage: vi.fn() }
+  return {
+    ...actual,
+    fetchImageSourceInfo: vi.fn(),
+    fetchImageCollections: vi.fn(),
+    updateImage: vi.fn(),
+  }
 })
 const fetchImageSourceInfoMock = vi.mocked(api.fetchImageSourceInfo)
+const fetchImageCollectionsMock = vi.mocked(api.fetchImageCollections)
 const updateImageMock = vi.mocked(api.updateImage)
 
 function images(count: number): ImageItem[] {
@@ -135,6 +144,10 @@ beforeEach(() => {
     fileType: null,
     uploadedByName: null,
   })
+  fetchImageCollectionsMock.mockReset()
+  // The Links tab's membership list lazy-fetches per member — empty by
+  // default; membership tests set their own rows.
+  fetchImageCollectionsMock.mockResolvedValue([])
   updateImageMock.mockReset()
   // Viewer drawers persist their open state in localStorage now — keep the
   // runs hermetic.
@@ -169,8 +182,13 @@ describe('SequenceCollectionViewer', () => {
     // A stand-in OSD viewer: tests drive the 'full-page' event by hand.
     function fakeViewer(initiallyFullPage = false) {
       let onFullPage: ((event: { fullPage: boolean }) => void) | null = null
+      // viewer.element hosts the full-page strip portal — attach it inside
+      // the mock viewer's tree so RTL cleanup removes it with the render.
+      const element = document.createElement('div')
+      screen.getByTestId('image-viewer').appendChild(element)
       const viewer = {
         container: document.createElement('div'),
+        element,
         isFullPage: () => initiallyFullPage,
         addHandler: (name: string, handler: (event: { fullPage: boolean }) => void) => {
           if (name === 'full-page') onFullPage = handler
@@ -210,6 +228,35 @@ describe('SequenceCollectionViewer', () => {
       fakeViewer(true)
       const viewerEl = screen.getByTestId('image-viewer')
       expect(within(viewerEl).getByTestId('sequence-nav-overlay')).toBeInTheDocument()
+    })
+
+    it('drops the corner furniture below the overlay strip in full-page', () => {
+      renderViewer()
+      const { viewer, setFullPage } = fakeViewer()
+      // jsdom has no layout — stub the strip's rendered height so the
+      // overlay's measure hands a real inset to the corner furniture.
+      const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(88)
+      try {
+        setFullPage(true)
+        // The strip bands the frame top inside viewer.element — outside the
+        // image container, so the open side panel can't clip its right end.
+        const strip = screen.getByTestId('sequence-strip-overlay')
+        expect(strip).toBeInTheDocument()
+        expect(viewer.element).toContainElement(strip)
+        // ImageViewer insets the viewport's top edge by the same amount.
+        expect(lastViewerProps?.viewportTopInset).toBe(88)
+        // The info card stays at the image area's top edge — the container
+        // itself drops, so no card offset is needed.
+        const drawer = screen.getByRole('heading', { level: 2, name: 'Slice 1' }).closest('aside')!
+        expect(drawer).toHaveStyle({ top: '0px' })
+
+        setFullPage(false)
+        expect(screen.queryByTestId('sequence-strip-overlay')).toBeNull()
+        expect(lastViewerProps?.viewportTopInset).toBe(0)
+        expect(drawer).toHaveStyle({ top: '0px' })
+      } finally {
+        height.mockRestore()
+      }
     })
 
     it('releases a focused chevron hold when a full-page step replaces the viewer', () => {
@@ -584,21 +631,78 @@ describe('SequenceCollectionViewer', () => {
     expect(props.onSelectItem).not.toHaveBeenCalled()
   })
 
-  it('opens the current image in the regular ?image= view from the details tab', () => {
+  it('opens the current image in the regular ?image= view from the details header', () => {
     const collection = seqCollection()
     const { props } = renderViewer({ collection, itemId: 101 })
-    // The "Open image" action moved into the panel's Image details tab.
+    // "Open" lives right-aligned in the panel's Image details header row.
     fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
-    const openButton = screen.getByRole('button', { name: 'Open image' })
-    // Same-tab, in-app navigation (#1624): the image icon, not the "open in new"
-    // icon, and no href/target that would open a new tab.
-    expect(openButton.querySelector('[data-testid="ImageIcon"]')).not.toBeNull()
-    expect(openButton.querySelector('[data-testid="OpenInNewIcon"]')).toBeNull()
+    const openButton = screen.getByRole('button', { name: 'Open' })
+    // Same-tab, in-app navigation (#1624): the launch icon, and no href/target
+    // that would open a new tab.
+    expect(openButton.querySelector('[data-testid="LaunchIcon"]')).not.toBeNull()
     expect(openButton).not.toHaveAttribute('href')
     expect(openButton).not.toHaveAttribute('target')
     fireEvent.click(openButton)
     expect(props.onOpenImage).toHaveBeenCalledWith(collection.images[1])
+  })
+
+  it('routes the details-tab pencil to onEditImage for editors only', () => {
+    const collection = seqCollection()
+    const onEditImage = vi.fn()
+    renderViewer({ collection, itemId: 101, canEditContent: true, onEditImage })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit image details' }))
+    expect(onEditImage).toHaveBeenCalledWith(collection.images[1])
+  })
+
+  it('omits the details-tab pencil without edit capability or a handler', () => {
+    // No handler at all.
+    renderViewer({ itemId: 101, canEditContent: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
+    expect(screen.queryByRole('button', { name: 'Edit image details' })).not.toBeInTheDocument()
+  })
+
+  it('omits the details-tab pencil for read-only viewers', () => {
+    renderViewer({ itemId: 101, canEditContent: false, onEditImage: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
+    expect(screen.queryByRole('button', { name: 'Edit image details' })).not.toBeInTheDocument()
+  })
+
+  it("lists the current member's collection memberships in the Links tab", async () => {
+    fetchImageCollectionsMock.mockResolvedValue([
+      { id: 7, name: 'Italian Cathedrals' } as api.ApiCollectionSummary,
+      { id: 9, name: 'Lab 2' } as api.ApiCollectionSummary,
+    ])
+    const onOpenCollection = vi.fn()
+    renderViewer({ itemId: 101, onOpenCollection })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    await screen.findByText('This image is also in these collections:')
+    expect(fetchImageCollectionsMock).toHaveBeenCalledWith(101)
+    const links = screen.getAllByRole('link')
+    expect(links.map((l) => l.textContent)).toEqual(['Italian Cathedrals', 'Lab 2'])
+    // A real href backs every name (modifier-click opens a new tab); a plain
+    // click navigates in-app instead.
+    expect(links[0]).toHaveAttribute('href', expect.stringContaining('?collection=7'))
+    fireEvent.click(links[0])
+    expect(onOpenCollection).toHaveBeenCalledWith(7)
+  })
+
+  it('hides the membership block without a handler or rows', async () => {
+    // No onOpenCollection — no fetch at all.
+    renderViewer({ itemId: 101 })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    await screen.findByRole('button', { name: 'Share View' })
+    expect(fetchImageCollectionsMock).not.toHaveBeenCalled()
+    expect(screen.queryByText('This image is also in these collections:')).not.toBeInTheDocument()
+    // Empty membership — the section never mounts.
+    fetchImageCollectionsMock.mockResolvedValue([])
+    renderViewer({ itemId: 101, onOpenCollection: vi.fn() })
+    await waitFor(() => expect(fetchImageCollectionsMock).toHaveBeenCalledWith(101))
+    expect(screen.queryByText('This image is also in these collections:')).not.toBeInTheDocument()
   })
 
   it('navigates by clicking a strip thumbnail and marks the current one', () => {

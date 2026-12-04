@@ -18,7 +18,11 @@ navigation-rail pills.
 
 At sm and above the panel reserves 256px and OSD resizes its actual image container:
 the navigator, toolbar, floating cards and Sequence arrows remain in the image area.
-At xs it overlays the full frame. Outside presses and Escape never close the panel;
+At xs it overlays the full frame. In OSD full-page the sequence filmstrip bands the
+frame's top edge edge-to-edge — `topInset` drops the panel's top to the image area's
+top edge so the band spans the screen above it, matching the corner toggles (which
+ride the container's own inset). Outside presses and
+Escape never close the panel;
 Escape still belongs to placement, editing and menus.
 
 `open` persists per user in localStorage — an open
@@ -34,11 +38,13 @@ content. Flag-off image viewers and Synchronized panes retain their previous UI.
 My and Instructor items are the only markers returned to viewer lists and markers,
 which the drawer then groups by Board; other people's public views remain behind
 the All Boards dialog's Public & Shared filter. The middle Links
-tab reuses the image page's copy action and can host extra actions such as
-Graph View — the `linksHint` prop appends a one-line caption to the About
-Links footer. Sequence copies a standalone image view
-with live viewport and selection boxes. The Links story demonstrates the copy
-action; SequencePanel shows the no-markers tab set.
+tab reuses the image page's copy action and stacks its content left-aligned:
+Share View with the share caption below, then extra actions (`linksActions`)
+such as Graph View each with a caption (`linksHint`), then a membership slot
+(`linksMembership` — the sequence viewer's list of collections holding the
+current member). There is no instructive footer on this tab. Sequence copies
+a standalone image view with live viewport and selection boxes. The Links
+story demonstrates the copy action; SequencePanel shows the no-markers tab set.
 
 Basic shows the closed control; Markers and Details exercise content and menus;
 The Markers story uses Chromatic light, dark and mobile modes to cover the alternate
@@ -52,7 +58,12 @@ row's group, scrolls it into view and focuses it without needing the dot.
 Rows, metadata and help use footer-sized caption typography. Group headings use
 the slightly larger body2 hierarchy and show saved-view counts in parentheses.
 The Markers tab no longer repeats a total-count heading below its controls;
-Links and Image details retain their section headings.
+Links and Image details retain their section headings. The Image details
+heading row can carry an **Edit image details** pencil beside the text
+(`onEditDetails` — the sequence viewer passes it for users with image-edit
+capability, opening the image's edit dialog) and right-aligned actions
+(`detailsActions` — the sequence viewer's **Open** button with its launch
+icon).
 
 <Primary />
 <Stories />

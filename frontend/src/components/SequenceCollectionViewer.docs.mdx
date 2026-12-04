@@ -41,10 +41,11 @@ browser history.
 
 ## Implementation guidance
 
-- **Read-only.** `ImageViewer` is mounted with `canEditContent={false}` and no annotation
-  mutation callbacks; "Open image" lives at the top of the panel's Image details tab and sends
-  the user to the normal `?image={id}` browse view,
-  where annotations can be edited with the usual permissions.
+- **Read-only by default.** The right-aligned "Open" action (launch icon) in the Image details
+  header row sends the user to the normal `?image={id}` browse view,
+  where annotations can be edited with the usual permissions. Curators also get an
+  **Edit image details** pencil beside the heading (`onEditImage` → the browse
+  `EditImageModal`; the collection detail refetches on save).
 - **Per-image reset.** The viewer is keyed by image id, so switching items remounts it — no
   viewport state bleeds between images.
 - **Layout.** The thumbnail filmstrip sits _above_ the viewer (#1564) as `SequenceThumbnailStrip`,
@@ -52,7 +53,12 @@ browser history.
   Show/Hide thumbnails toggle removes it (persisted per user). `SequenceInfoDrawer` — a
   left-anchored card inside the viewport toggled by a mirrored panel icon — carries the member
   name (`h2`) and full description (scrollable), styled like the viewer's translucent toolbar
-  buttons; in OSD full-page mode an independent overlay filmstrip always shows at the top.
+  buttons; in OSD full-page mode an independent filmstrip bands the frame's top edge — it
+  portals into `viewer.element` so it spans edge-to-edge even while the open side panel
+  shrinks the image area — and the viewport insets its top edge below the band
+  (`viewportTopInset`, measured live from the strip), so the corner docks, the info card,
+  and the open side panel all start at the image area's top instead of covering or hiding
+  under the strip.
   All drawer open state persists per
   user.
   Thumbnails are image-only, with no visible text underneath. Their `Go to {slot label or image name}`
@@ -122,9 +128,12 @@ external edge-arrow region reserve the same 256px, keeping the minimap, toolbar
 and arrows visible. Synchronized panes
 continue to use their independent legacy controls.
 Only My and Instructor Markers appear in viewer lists and markers. Links,
-between Markers and Image details, holds Share View — copying the live image
-viewport and selection boxes
+between Markers and Image details, stacks left-aligned: Share View — copying
+the live image viewport and selection boxes
 as a standalone image link rather than changing the collection's saved slot —
-and a Graph View button for the collection — when no member can render
+with its caption, then the collection's Graph View button with its caption,
+then a "This image is also in these collections:" list linking to each
+collection the current member belongs to (re-fetched per member via
+`onOpenCollection` for in-app navigation). When no member can render
 (empty or all failed/restricted), the empty-state alert carries that Graph
 View action instead so the collection graph stays reachable.
