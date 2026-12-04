@@ -25,6 +25,21 @@ function Example({ error = false, onShareView }: { error?: boolean; onShareView?
   )
 }
 
+it('drops below a top-band inset — the sequence filmstrip in full-page', () => {
+  render(
+    <ViewerSidePanel
+      panelId="panel"
+      open
+      tab="links"
+      onTabChange={() => {}}
+      onClose={() => {}}
+      topInset={88}
+      markers={<p>No Markers on this image.</p>}
+    />,
+  )
+  expect(screen.getByRole('complementary')).toHaveStyle({ top: '88px' })
+})
+
 it('toggles with accessible controls, retains a selected tab, and never closes on tab re-selection, outside press or Escape', () => {
   render(<Example />)
   const toggle = screen.getByRole('button', { name: 'Open viewer panel' })

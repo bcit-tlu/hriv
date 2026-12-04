@@ -18,7 +18,10 @@ navigation-rail pills.
 
 At sm and above the panel reserves 256px and OSD resizes its actual image container:
 the navigator, toolbar, floating cards and Sequence arrows remain in the image area.
-At xs it overlays the full frame. Outside presses and Escape never close the panel;
+At xs it overlays the full frame. In OSD full-page the sequence filmstrip bands the
+viewport's top edge — `topInset` drops the panel's top to the image area so the band
+stays clear, matching the corner toggles' translated docks. Outside presses and
+Escape never close the panel;
 Escape still belongs to placement, editing and menus.
 
 `open` persists per user in localStorage — an open

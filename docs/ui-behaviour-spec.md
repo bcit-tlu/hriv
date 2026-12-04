@@ -856,9 +856,9 @@ image name}` accessible name, including for multiple saved views of one image;
   independent filmstrip overlays the top of the viewport — always
   visible regardless of the Show/Hide thumbnails preference — with the
   same `Go to {name}` thumbnails and right-aligned position readout. The
-  corner drawer furniture clears it: the info-drawer toggle/card and the
-  panel's corner toggle drop below the band to the top of the image area
-  rather than covering or hiding under it.
+  corner drawer furniture clears it: the info-drawer toggle/card, the
+  panel's corner toggle, and the open side panel all drop below the band
+  to the top of the image area rather than covering or hiding under it.
 - **Given** the filmstrip in either mode, **Then** each thumbnail carries
   its 1-based sequence position as a small translucent corner chip at its
   bottom-right — decorative only, `aria-hidden`.

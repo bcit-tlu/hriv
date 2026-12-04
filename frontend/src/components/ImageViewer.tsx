@@ -2350,6 +2350,7 @@ export default function ImageViewer({
               ? createPortal(
                   <ViewerSidePanel
                     open={panelOpen}
+                    topInset={viewportTopInset}
                     tab={panelState.tab}
                     markersTab={markersEnabled}
                     markersBadged={markersBadge}

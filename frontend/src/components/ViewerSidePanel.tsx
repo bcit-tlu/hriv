@@ -144,6 +144,10 @@ export interface ViewerSidePanelProps {
   /** Extra caption in the Links tab's "About Links" footer (e.g. what the
    *  Graph View action does). */
   linksHint?: ReactNode
+  /** Drop the panel below a band overlaying the viewport's top edge — the
+   *  sequence filmstrip's height in OSD full-page, matching the corner
+   *  toggle's translated dock. */
+  topInset?: number
 }
 
 export default function ViewerSidePanel({
@@ -160,6 +164,7 @@ export default function ViewerSidePanel({
   onShareView,
   linksActions,
   linksHint,
+  topInset = 0,
 }: ViewerSidePanelProps) {
   const ref = useRef<HTMLElement>(null)
   // A persisted 'markers' selection outlives the markers flag — without the
@@ -196,7 +201,7 @@ export default function ViewerSidePanel({
       elevation={0}
       sx={{
         position: 'absolute',
-        top: 0,
+        top: topInset,
         right: 0,
         bottom: 0,
         width: { xs: open ? '100%' : 0, sm: open ? 256 : 0 },
