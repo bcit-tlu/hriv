@@ -17,12 +17,12 @@ afterEach(() => vi.restoreAllMocks())
 
 it('defaults closed on Markers; open and tab both persist per user', () => {
   const first = renderHook(() => useViewerPanelState(userId))
-  expect(first.result.current).toMatchObject({ open: false, tab: 'markers', pinned: false })
+  expect(first.result.current).toMatchObject({ open: false, tab: 'markers' })
   act(() => {
     first.result.current.setOpen(true)
     first.result.current.setTab('details')
   })
-  // The open/pinned record and the tab live on separate storage keys.
+  // The open record and the tab live on separate storage keys.
   expect(JSON.parse(localStorage.getItem(stateKey)!)).toEqual({ open: true, pinned: false })
   expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ tab: 'details' })
   first.unmount()
@@ -32,33 +32,24 @@ it('defaults closed on Markers; open and tab both persist per user', () => {
   })
 })
 
-it('keeps a pinned panel open across remounts and reloads', () => {
+it('keeps an open panel open across remounts and reloads', () => {
   const first = renderHook(() => useViewerPanelState(userId))
-  act(() => first.result.current.setPinned(true))
-  expect(first.result.current).toMatchObject({ open: true, pinned: true })
+  act(() => first.result.current.setOpen(true))
   first.unmount()
-  // A pinned panel reopens open — the pin is the user-selected persistence.
-  const second = renderHook(() => useViewerPanelState(userId))
-  expect(second.result.current).toMatchObject({ open: true, pinned: true })
-  act(() => second.result.current.setPinned(false))
-  second.unmount()
   expect(renderHook(() => useViewerPanelState(userId)).result.current).toMatchObject({
     open: true,
-    pinned: false,
   })
 })
 
-it('a closed panel drops its pin and stays closed across remounts', () => {
+it('a closed panel stays closed across remounts', () => {
   const first = renderHook(() => useViewerPanelState(userId))
   act(() => {
-    first.result.current.setPinned(true)
+    first.result.current.setOpen(true)
     first.result.current.setOpen(false)
   })
-  expect(first.result.current).toMatchObject({ open: false, pinned: false })
   first.unmount()
   expect(renderHook(() => useViewerPanelState(userId)).result.current).toMatchObject({
     open: false,
-    pinned: false,
   })
 })
 
@@ -67,15 +58,12 @@ it('isolates users without writing the previous users preference to the new key'
   const { result, rerender } = renderHook(({ user }) => useViewerPanelState(user), {
     initialProps: { user: userId },
   })
-  act(() => {
-    result.current.setOpen(true)
-    result.current.setPinned(true)
-  })
+  act(() => result.current.setOpen(true))
   rerender({ user: userId + 1000 })
-  expect(result.current).toMatchObject({ open: false, tab: 'markers', pinned: false })
+  expect(result.current).toMatchObject({ open: false, tab: 'markers' })
   expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ tab: 'details' })
   rerender({ user: userId })
-  expect(result.current).toMatchObject({ open: true, tab: 'details', pinned: true })
+  expect(result.current).toMatchObject({ open: true, tab: 'details' })
 })
 
 it('maps a stored Shared View tab onto Links and ignores its legacy open flag', () => {
@@ -166,24 +154,20 @@ it.each(['reads and writes', 'writes'])(
     const { result, unmount } = renderHook(() => useViewerPanelState(userId))
     act(() => {
       result.current.setOpen(true)
-      result.current.setPinned(true)
       result.current.setTab('details')
     })
-    expect(result.current).toMatchObject({ open: true, pinned: true, tab: 'details' })
+    expect(result.current).toMatchObject({ open: true, tab: 'details' })
     unmount()
     expect(renderHook(() => useViewerPanelState(userId + 1000)).result.current).toMatchObject({
       open: false,
-      pinned: false,
       tab: 'markers',
     })
     expect(renderHook(() => useViewerPanelState(userId)).result.current).toMatchObject({
       open: true,
-      pinned: true,
       tab: 'details',
     })
     expect(renderHook(() => useViewerPanelState(userId, false)).result.current).toMatchObject({
       open: false,
-      pinned: false,
       tab: 'markers',
     })
   },

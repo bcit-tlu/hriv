@@ -13,7 +13,7 @@ import {
   Typography,
 } from '@mui/material'
 import { alpha, type SxProps, type Theme } from '@mui/material/styles'
-import { InfoOutlined, Link, PushPin, PushPinOutlined, Room } from '@mui/icons-material'
+import { InfoOutlined, Link, Room } from '@mui/icons-material'
 import { ViewerControlHints } from './ImageDetailsDrawer'
 import { markerBadgeDotSx } from './markerPanelStyles'
 import type { ViewerPanelTab } from '../useViewerPanelState'
@@ -27,7 +27,6 @@ export function ViewerPanelToggle({
   badged = false,
   side = 'right',
   label,
-  hidden = false,
   tooltipContainer,
   sx,
 }: {
@@ -42,11 +41,10 @@ export function ViewerPanelToggle({
   side?: 'left' | 'right'
   /** Accessible name — defaults to the viewer panel wording. */
   label?: string
-  /** Visually hide while the drawer it controls covers the trigger. */
-  hidden?: boolean
   tooltipContainer?: HTMLElement | (() => HTMLElement | null) | null
-  /** Extra IconButton styling — e.g. the info drawer's translucent cap
-   *  overrides the open-state text-secondary-on-transparent look. */
+  /** Extra IconButton styling — e.g. controls that stay visible on the
+   *  imagery while their drawer is open override the open-state
+   *  text-secondary-on-transparent look with translucent toolbar colors. */
   sx?: SxProps<Theme>
 }) {
   const resolvedLabel = label ?? (open ? 'Close viewer panel' : 'Open viewer panel')
@@ -70,7 +68,6 @@ export function ViewerPanelToggle({
             width: 48,
             height: 48,
             borderRadius: 0,
-            visibility: hidden ? 'hidden' : 'visible',
             color: open ? 'text.secondary' : 'common.white',
             bgcolor: open ? 'transparent' : (theme) => alpha(theme.palette.common.black, 1 / 3),
             '&:hover, &:focus-visible': {
@@ -122,11 +119,6 @@ export function ViewerPanelToggle({
 export interface ViewerSidePanelProps {
   open: boolean
   tab: ViewerPanelTab
-  /** Pinned panels stay open across viewer remounts for the session — the
-   *  close control disappears until the pin is released (Collections drawer
-   *  semantics). */
-  pinned?: boolean
-  onPinnedChange?: (pinned: boolean) => void
   /** Whether the Markers tab is offered at all — viewers without the
    *  markers feature still get the Links / Image details tabs. */
   markersTab?: boolean
@@ -146,8 +138,6 @@ export interface ViewerSidePanelProps {
 export default function ViewerSidePanel({
   open,
   tab,
-  pinned = false,
-  onPinnedChange,
   markersTab = true,
   markersBadged = false,
   onTabChange,
@@ -212,29 +202,10 @@ export default function ViewerSidePanel({
               alignItems: 'center',
               justifyContent: 'space-between',
               flexShrink: 0,
-              py: 0.5,
+              borderBottom: 1,
+              borderColor: 'divider',
             }}
           >
-            <IconButton
-              aria-label={pinned ? 'Unpin viewer panel' : 'Pin viewer panel'}
-              aria-pressed={pinned}
-              onClick={() => onPinnedChange?.(!pinned)}
-              sx={{ ml: 0.5, bgcolor: pinned ? 'action.selected' : undefined }}
-            >
-              {pinned ? <PushPin /> : <PushPinOutlined />}
-            </IconButton>
-            {/* The pinned panel is page furniture with no close control — it
-            only goes away via unpin + close, matching the drawers. */}
-            {!pinned && (
-              <ViewerPanelToggle
-                open
-                onToggle={onClose}
-                panelId={panelId}
-                tooltipContainer={() => ref.current?.parentElement ?? null}
-              />
-            )}
-          </Box>
-          <Box sx={{ display: 'flex', flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}>
             <ToggleButtonGroup
               exclusive
               value={activeTab}
@@ -298,6 +269,12 @@ export default function ViewerSidePanel({
                 </Tooltip>
               </ToggleButton>
             </ToggleButtonGroup>
+            <ViewerPanelToggle
+              open
+              onToggle={onClose}
+              panelId={panelId}
+              tooltipContainer={() => ref.current?.parentElement ?? null}
+            />
           </Box>
           {activeTab !== 'markers' && (
             <Typography

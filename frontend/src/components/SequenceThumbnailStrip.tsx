@@ -137,7 +137,7 @@ export default function SequenceThumbnailStrip({
             filter: hidden ? 'grayscale(100%)' : 'none',
           }}
         >
-          {images.map((img) => {
+          {images.map((img, index) => {
             const isCurrent = memberKey(img) === memberKey(current)
             const isFailed = failedIds.has(memberKey(img))
             return (
@@ -151,6 +151,7 @@ export default function SequenceThumbnailStrip({
                 aria-current={isCurrent ? 'true' : undefined}
                 sx={{
                   ...stripThumbRing(isCurrent),
+                  position: 'relative',
                   flex: '0 0 auto',
                   p: 0,
                   border: 'none',
@@ -176,6 +177,28 @@ export default function SequenceThumbnailStrip({
                   draggable={false}
                   sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1 }}
                 />
+                {/* 1-based sequence position — an unobtrusive corner chip
+                    the thumb's bottom edge keeps legible on any image. */}
+                <Box
+                  component="span"
+                  aria-hidden
+                  sx={{
+                    position: 'absolute',
+                    right: 3,
+                    bottom: 3,
+                    minWidth: 14,
+                    px: 0.25,
+                    borderRadius: 0.5,
+                    fontSize: 10,
+                    fontWeight: 'medium',
+                    lineHeight: '14px',
+                    textAlign: 'center',
+                    color: 'common.white',
+                    bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.55),
+                  }}
+                >
+                  {index + 1}
+                </Box>
               </Box>
             )
           })}

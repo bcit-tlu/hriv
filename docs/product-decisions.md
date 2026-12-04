@@ -240,9 +240,10 @@ specified in detail.
 - Every viewer drawer persists its open state per user in localStorage —
   an open panel, info card or details drawer stays open across remounts,
   image changes and reloads until the user intentionally closes it, and an
-  intentionally closed one stays closed. The pin rides the same record:
-  a pinned drawer is pinned-open, closing drops the pin, and a pinned panel
-  still shows no close control. The selected tab persists alongside on its
+  intentionally closed one stays closed. Where a drawer still carries a pin
+  (the Markers drawer and My collections), it rides the same record:
+  a pinned drawer is pinned-open and drops its close control; closing drops
+  the pin. The viewer side panel carries no pin. The selected tab persists alongside on its
   own key, and a fresh storage read wins on remount so a second browser
   tab's newer choice is never clobbered. This reverses the earlier
   session-scoped ruling — remembering furniture is the preference, not a

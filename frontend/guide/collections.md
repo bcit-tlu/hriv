@@ -74,12 +74,13 @@ visible but can't be changed here.
   moves focus elsewhere.
 - In full screen, the **‹** and **›** buttons appear the same way when you
   move the pointer, and stepping keeps you in full screen.
-- An info card inside the viewer's left edge — styled like the viewer's
-  translucent toolbar buttons — shows the image name and its
-  full description. Toggle it with the panel icon in the viewer's
-  top-left corner, close it with the same panel icon at the card's left
-  edge or Escape. It opens on your
-  first visit and then remembers whether you left it open.
+- An info card inside the viewer's top-left corner — styled like the
+  viewer's translucent toolbar buttons and fading in and out with them —
+  shows the image name and its full description. Toggle it with the panel
+  icon in the corner, close it with the same panel icon at the card's
+  right edge or Escape. It opens on your
+  first visit and then remembers whether you left it open, staying put
+  without replaying its slide-in as you step through images.
 - A right-hand panel (sidebar icon in the viewer's top-right corner)
   holds the **Links** tab — **Share View** copies a link to the exact
   image and view you're on, and **Graph View** maps the collection — and
@@ -89,7 +90,8 @@ visible but can't be changed here.
   you close it, across images and visits.
 - The position (`n of N`) sits at the right edge of the thumbnail strip —
   it's part of the page link, so copying the URL shares the exact image
-  you're looking at.
+  you're looking at. Each thumbnail also carries a small number at its
+  bottom-right corner showing its place in the sequence.
 - **Show thumbnails** / **Hide thumbnails** in the page header (far right
   of the "Managed by" row) toggles the strip; your choice is
   remembered. In full screen the strip always overlays the top of the

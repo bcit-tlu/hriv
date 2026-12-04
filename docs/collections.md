@@ -1586,13 +1586,14 @@ authorization is needed.
 **Viewer panel.** `ImageViewer` mounts the tabbed `ViewerSidePanel` when
 `sidePanelEnabled` — the same right-anchored drawer the marked-image
 viewer uses, namespaced here as `sequence-viewer-panel` so its persisted
-open/pinned state is independent (every viewer drawer's open and pinned
+open state is independent (every viewer drawer's open
 state now persists per user in localStorage — an open drawer stays open
 across member switches, remounts and reloads until intentionally closed).
 Tabs: **Markers** (only when the markers flag is on), **Links**, **Image
 details**. Links holds **Share View** (`copyViewLink` on the current
 `?item=` URL, with an inline toast inside `viewer.container` so it stays
-visible in OSD full-page mode) plus a **Graph View** button when the
+visible in OSD full-page mode) plus a **Graph View** button — with a
+one-line caption — when the
 parent supplies `onOpenGraph`. The panel's `ViewerPanelToggle` sits in
 the OSD top-right control; during canvas edit mode the toggle is
 disabled.
@@ -1611,18 +1612,20 @@ same names the browse breadcrumb would; unfiled members and categories
 absent from the caller's tree get no entry and those rows render as '—'.
 
 **Info drawer.** `SequenceInfoDrawer` replaces the old caption row — a
-left-anchored card inside the viewport (the panel's mirror image, toggled
-by a mirrored `ViewerPanelToggle` in `ImageViewer`'s `viewportControlLeft`
-slot) holding the member name as an `h2` and the full description in a
-scrollable region. The staff-only instructor note never shows here — the
-viewer is shared on projectors — only in the image details. Its open
-state persists per user (`sequence-info-drawer`, default open on a fresh
-stack); Escape, the card's close cap, or the toggle closes it, returning
-focus to the trigger. The card is square translucent OSD furniture —
-the 55% black and blur of the viewer's translucent buttons — and its
-close cap is the same mirrored panel glyph the trigger carries, pinned at
-the top-left corner so the card slides in behind it rather than reading
-as a detached panel. Canvas edit mode disables the trigger
+left-anchored card inside the viewport (the panel's mirror image) holding
+the member name as an `h2` and the full description in a scrollable
+region. It renders through `ImageViewer`'s `viewportControlLeft` portal
+inside the same OSD top-left control as the mirrored `ViewerPanelToggle`
+trigger, so the card abuts the viewport's left edge like the right panel
+and fades in and out with the OSD toolbar; it hangs directly under the
+persistent trigger, and the same panel glyph at the title row's right
+edge is its close control. The staff-only instructor note never shows
+here — the viewer is shared on projectors — only in the image details.
+Its open state persists per user (`sequence-info-drawer`, default open on
+a fresh stack); Escape, the card's close glyph, or the trigger closes it,
+returning focus to the trigger. Toggling slides the card in from the
+viewport's left edge; a remount that finds it already open (image step,
+page load) shows it instantly. Canvas edit mode disables the trigger
 and closes the card on entry.
 
 **Viewport fit.** At MUI `md` and up, the regular image viewer and loaded
@@ -1662,9 +1665,11 @@ collection restores the normal page.
 
 **Thumbnail strip.** `SequenceThumbnailStrip` renders `RenewingThumbnail`
 buttons _above_ the viewer
-(#1564), with the `n of N` live-region position readout right-aligned on
+(#1564), each carrying its 1-based sequence position as a small
+translucent chip at the thumbnail's bottom-right corner, with the `n of N`
+live-region position readout right-aligned on
 the strip's edge. The detail header's **Show/Hide thumbnails** toggle
-(`PhotoSizeSelectLarge` icon, right-aligned under the owner line) removes
+(`PhotoSizeSelectLarge` icon, far right of the owner-line row) removes
 the strip here; the preference persists per user. In OSD full-page mode a
 second, independent strip instance overlays the top of the viewport —
 always shown regardless of the preference, in the translucent

@@ -819,12 +819,15 @@ always read-only (`canEditContent={false}`).
 - **Given** the sequence info drawer, **Then** it mirrors the right viewer
   panel — a left-anchored square translucent card (the 55% black and blur
   of the viewer's translucent buttons) toggled by a mirrored panel icon in
-  the OSD top-left corner; its close control is the same panel glyph
-  pinned at the corner while open, so the card slides in behind it (the
-  open reads as the toggle expanding, like the My collections button
-  landing on its sheet's title). Escape or the cap closes it, and its
-  open state persists per user like every viewer drawer (default open on
-  a fresh stack).
+  the OSD top-left corner. Trigger and card live in the same OSD control,
+  so the card abuts the viewport's left edge like the panel and fades in
+  and out with the OSD toolbar; it hangs directly under the persistent
+  trigger and carries the same panel glyph as its close control at the
+  title row's right edge. Toggling slides the card in from the viewport's
+  left edge, while a remount that finds it already open (image step, page
+  load) shows it instantly. Escape, the card's close glyph, or the trigger
+  closes it, and its open state persists per user like every viewer
+  drawer (default open on a fresh stack).
 - **Given** a sequence filmstrip, **Then** thumbnails show images only, with no
   visible per-thumbnail captions. Each button retains its `Go to {slot label or
 image name}` accessible name, including for multiple saved views of one image;
@@ -832,7 +835,7 @@ image name}` accessible name, including for multiple saved views of one image;
 - **Given** the sequence viewer's right panel, **Then** it is the tabbed
   `ViewerSidePanel` — **Markers** (only when the markers flag is on),
   **Links**, **Image details** — opened by the viewport's right-edge
-  panel toggle; its open/pinned state and last tab persist per user.
+  panel toggle; its open state and last tab persist per user.
   **Links** holds **Share View** (copies the shareable URL, toast inside
   the viewport) and **Graph View**; **Image details** holds the member
   metadata rows plus the **Open image** action. A panel left open keeps
@@ -841,6 +844,9 @@ image name}` accessible name, including for multiple saved views of one image;
   independent filmstrip overlays the top of the viewport — always
   visible regardless of the Show/Hide thumbnails preference — with the
   same `Go to {name}` thumbnails and right-aligned position readout.
+- **Given** the filmstrip in either mode, **Then** each thumbnail carries
+  its 1-based sequence position as a small translucent corner chip at its
+  bottom-right — decorative only, `aria-hidden`.
 - **Given** the filmstrip overflows its width, **Then** a round **Scroll
   thumbnails right** arrow overlays its right edge (and **Scroll thumbnails
   left** on the left once scrolled); each arrow shows only while thumbnails
@@ -1849,16 +1855,14 @@ selection MouseTracker ignores their presses.
   per-pane interfaces retain their previous behavior.
 - The panel's `open` state persists per signed-in user like every viewer
   drawer — an open panel stays open across remounts, image changes and
-  reloads until intentionally closed, and a pinned panel is pinned-open
-  (it drops its close control until unpinned; closing drops the pin). The
+  reloads until intentionally closed. The
   selected tab persists per signed-in user across images,
   Sequence steps and reloads; a fresh storage read wins on remount so another
   browser tab's newer choice is never overwritten. Corrupt or blocked storage
   falls back to session memory; anonymous previews never write user preferences.
-- The open header places a Pin/Unpin button top-left with the close toggle
-  opposite it on the first row (the pinned panel drops its close action), and
-  the exclusive Markers/Links/Image details content buttons on a row of their
-  own below. Selection uses MUI rounded-square action states and exposes
+- The open header places the exclusive Markers/Links/Image details content
+  buttons top-left on the first row with the close toggle opposite at its
+  right edge. Selection uses MUI rounded-square action states and exposes
   `aria-pressed`; toggle controls expose expanded state and their panel id.
 - At sm+ the 256px permanent panel narrows OSD's image container; navigator, toolbar
   and Sequence edge arrows remain in that area. At xs it overlays the full frame.
@@ -1887,7 +1891,7 @@ selection MouseTracker ignores their presses.
   Other users' public/shared views remain discoverable through the All Boards
   dialog's Public & Shared filter;
   this display scope does not change backend visibility.
-- The link icon between pin and info selects the Links tab. Its centred outlined
+- The link icon between Markers and Image details selects the Links tab. Its centred outlined
   Share View button reuses the image page clipboard action, with an optional
   Graph View action below it on sequence collections; the old header Share View is hidden only
   with the panel enabled. Sequence copies a standalone image view with live viewport

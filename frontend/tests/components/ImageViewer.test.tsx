@@ -1007,26 +1007,16 @@ describe('Marker viewer tool', () => {
     first.rerender(view(43))
     expect(screen.getByText('Metadata')).toBeVisible()
     first.unmount()
-    const second = render(view(44))
+    render(view(44))
     expect(screen.getByRole('complementary', { name: 'Viewer panel' })).toBeVisible()
     expect(screen.getByText('Metadata')).toBeVisible()
-    // Pinning rides the same persisted record — a pinned panel remounts open.
-    fireEvent.click(screen.getByRole('button', { name: 'Pin viewer panel' }))
-    expect(screen.queryByRole('button', { name: 'Close viewer panel' })).toBeNull()
-    second.unmount()
-    render(view(45))
-    expect(screen.getByRole('button', { name: 'Unpin viewer panel' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    expect(screen.getByRole('complementary', { name: 'Viewer panel' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Show image details' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
     expect(JSON.parse(localStorage.getItem('hrivpref:viewer-panel:state:user:9')!)).toEqual({
       open: true,
-      pinned: true,
+      pinned: false,
     })
     const add = osdState.buttons.filter((button) => button.options.tooltip === 'Add Marker').at(-1)!
     act(() => add.options.onClick())
@@ -1037,8 +1027,6 @@ describe('Marker viewer tool', () => {
     )
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.getByRole('complementary', { name: 'Viewer panel' })).toBeVisible()
-    // Closing is only possible once unpinned — the pin is released first.
-    fireEvent.click(screen.getByRole('button', { name: 'Unpin viewer panel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Close viewer panel' }))
     expect(viewer().container.style.width).toBe('100%')
     expect(viewer().container.style.getPropertyValue('--hriv-marker-panel-right')).toBe('56px')

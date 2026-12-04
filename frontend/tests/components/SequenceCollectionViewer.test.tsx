@@ -65,8 +65,6 @@ vi.mock('../../src/components/ImageViewer', async () => {
               panelId="mock-panel"
               open={panel.open}
               tab={panel.tab}
-              pinned={panel.pinned}
-              onPinnedChange={panel.setPinned}
               markersTab={Boolean(props.markersEnabled)}
               onTabChange={panel.setTab}
               onClose={() => panel.setOpen(false)}
@@ -858,7 +856,10 @@ describe('info drawer', () => {
     renderViewer({ collection: noted() })
     const viewer = screen.getByTestId('image-viewer')
     expect(within(viewer).getByRole('heading', { level: 2, name: 'Slice A' })).toBeInTheDocument()
-    fireEvent.click(within(viewer).getByRole('button', { name: 'Close image info' }))
+    // Two 'Close image info' controls exist while open — the persistent
+    // trigger and the card's own; click the card's.
+    const card = within(viewer).getByRole('complementary')
+    fireEvent.click(within(card).getByRole('button', { name: 'Close image info' }))
     await waitFor(() =>
       expect(within(viewer).queryByRole('heading', { level: 2, name: 'Slice A' })).toBeNull(),
     )

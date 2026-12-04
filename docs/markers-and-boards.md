@@ -948,18 +948,18 @@ compose default true. This close-out does not remove the flag or alter its defau
 With `features.markers`, the image page uses a single right-side
 panel instead of the earlier Details overlay and left Markers drawer described
 above; the Sequence viewer mounts the same panel regardless of the flag (its
-Markers tab only appears flag-on). Its sidebar toggle opens/closes it; a pin button sits top-left beside the
-close control, and the Markers, Links and Image details buttons select content
-from a row below. MUI rounded-square action states replace the prototype's
+Markers tab only appears flag-on). Its sidebar toggle opens/closes it; the
+Markers, Links and Image details buttons select content on the header row
+with the close control at its right edge. MUI rounded-square action states
+replace the prototype's
 navigation-rail pills.
 There is no click-away in this panel. At sm and above it reserves 256px by
 resizing OSD's actual container, so the minimap, toolbar and sequence arrows stay
 inside the image area. At xs it overlays the entire frame and closes via its toggle.
 
-`open` and `pinned` persist per user in localStorage — an open (or pinned-open)
+`open` persists per user in localStorage — an open
 panel stays open across remounts, image changes and reloads until intentionally
-closed, and a pinned panel drops its close control until unpinned (closing
-drops the pin).
+closed.
 The selected tab persists at `hrivpref:viewer-panel:user:<id>` — a fresh read
 wins on remount so another browser tab's newer choice is never overwritten,
 with a session map fallback when storage is unavailable.

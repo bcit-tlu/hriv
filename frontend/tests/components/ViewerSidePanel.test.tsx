@@ -7,7 +7,6 @@ import type { ViewerPanelTab } from '../../src/useViewerPanelState'
 function Example({ error = false, onShareView }: { error?: boolean; onShareView?: () => void }) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<ViewerPanelTab>('markers')
-  const [pinned, setPinned] = useState(false)
   return (
     <div>
       {!open && <ViewerPanelToggle open={false} onToggle={() => setOpen(true)} panelId="panel" />}
@@ -15,8 +14,6 @@ function Example({ error = false, onShareView }: { error?: boolean; onShareView?
         panelId="panel"
         open={open}
         tab={tab}
-        pinned={pinned}
-        onPinnedChange={setPinned}
         onTabChange={setTab}
         onClose={() => setOpen(false)}
         onShareView={onShareView}
@@ -62,19 +59,6 @@ it('toggles with accessible controls, retains a selected tab, and never closes o
     'aria-pressed',
     'true',
   )
-})
-
-it('pins open like the drawers — the close control disappears until unpin', () => {
-  render(<Example />)
-  fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
-  const pin = screen.getByRole('button', { name: 'Pin viewer panel' })
-  expect(pin).toHaveAttribute('aria-pressed', 'false')
-  fireEvent.click(pin)
-  expect(pin).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.queryByRole('button', { name: 'Close viewer panel' })).toBeNull()
-  expect(screen.getByRole('complementary')).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Unpin viewer panel' }))
-  expect(screen.getByRole('button', { name: 'Close viewer panel' })).toBeEnabled()
 })
 
 it('surfaces list loading errors without removing the panel controls', () => {

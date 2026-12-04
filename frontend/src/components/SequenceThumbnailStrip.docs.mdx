@@ -24,7 +24,8 @@ import * as SequenceThumbnailStripStories from './SequenceThumbnailStrip.stories
 normal layout (the header's Show/Hide thumbnails toggle governs that one), and as a translucent
 `overlay` bar at the top of the OSD viewport in full-page mode, where it always shows. Each
 button carries the member name — or the slot label under markers — as its accessible name, marks
-the current member with `aria-current`, and dims members whose tiles failed. The edge arrows are
+the current member with `aria-current`, and dims members whose tiles failed. A small translucent
+chip at each thumbnail's bottom-right corner shows its 1-based position in the sequence. The edge arrows are
 pointer-only hints that appear while more thumbnails lie that way (keyboard users Tab through the
 thumbnails). A hidden collection desaturates the strip, matching the category tiles.
 

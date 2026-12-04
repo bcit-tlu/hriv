@@ -3,9 +3,9 @@ import { usePinnedDrawerState } from './usePinnedDrawerState'
 
 export type ViewerPanelTab = 'markers' | 'links' | 'details'
 
-// `open`/`pinned` share the pinned-drawer semantics: state rides
+// `open` shares the pinned-drawer persistence semantics: state rides
 // localStorage so the panel stays open across reloads until the user
-// intentionally closes it (the pin rides the same record). Only the
+// intentionally closes it. Only the
 // last-used tab persisted under the old session-only model; the session map
 // backs it up for the duration of the session when storage is unavailable.
 const sessionTabs = new Map<string, ViewerPanelTab>()
@@ -47,7 +47,7 @@ export function useViewerPanelState(
   drawerName = 'viewer-panel',
 ) {
   const key = enableStorageSync && userId != null ? `hrivpref:${drawerName}:user:${userId}` : null
-  const { open, setOpen, pinned, setPinned } = usePinnedDrawerState(
+  const { open, setOpen } = usePinnedDrawerState(
     String(userId ?? 'session'),
     drawerName,
     enableStorageSync,
@@ -68,5 +68,5 @@ export function useViewerPanelState(
     },
     [key],
   )
-  return { open, tab: state.tab, pinned, setOpen, setTab, setPinned }
+  return { open, tab: state.tab, setOpen, setTab }
 }

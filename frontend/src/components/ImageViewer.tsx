@@ -1849,7 +1849,10 @@ export default function ImageViewer({
       viewer.addControl(topLeftControl, { anchor: OpenSeadragon.ControlAnchor.TOP_LEFT })
       let anchor: HTMLElement | null = topLeftControl
       while (anchor && anchor.parentElement !== viewer.container) anchor = anchor.parentElement
-      if (anchor) anchor.style.zIndex = '26'
+      // Above the z30 viewport overlays — the left-anchored info card and
+      // triggers must stay over the full-page filmstrip band that spans the
+      // viewport's top edge.
+      if (anchor) anchor.style.zIndex = '31'
       setLeftControlWrapper(topLeftControl)
     }
 
@@ -2321,8 +2324,6 @@ export default function ImageViewer({
                   <ViewerSidePanel
                     open={panelOpen}
                     tab={panelState.tab}
-                    pinned={panelState.pinned}
-                    onPinnedChange={panelState.setPinned}
                     markersTab={markersEnabled}
                     markersBadged={markersBadge}
                     onTabChange={(tab) => {

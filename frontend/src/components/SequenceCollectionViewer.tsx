@@ -14,6 +14,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import Paper from '@mui/material/Paper'
+import Typography from '@mui/material/Typography'
 import { alpha, type Theme } from '@mui/material/styles'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
@@ -116,6 +117,17 @@ const navEdgeButton = {
     color: (theme: Theme) => alpha(theme.palette.common.white, 0.4),
     bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.35),
   },
+} as const
+
+// The info trigger stays visible while its card is open, so it keeps the
+// translucent toolbar look instead of the on-panel open-state colors.
+const infoTriggerSx = {
+  color: 'common.white',
+  bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 1 / 3),
+  '&:hover, &:focus-visible': {
+    bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 7 / 15),
+  },
+  '&:active': { bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.6) },
 } as const
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -648,15 +660,20 @@ export default function SequenceCollectionViewer({
             }
             sidePanelLinks={
               onOpenGraph ? (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={<HubIcon />}
-                  onClick={onOpenGraph}
-                  data-testid="collection-graph-open"
-                >
-                  Graph View
-                </Button>
+                <>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<HubIcon />}
+                    onClick={onOpenGraph}
+                    data-testid="collection-graph-open"
+                  >
+                    Graph View
+                  </Button>
+                  <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
+                    Opens a navigable map of this collection&apos;s images and related collections.
+                  </Typography>
+                </>
               ) : undefined
             }
             onShareView={() =>
@@ -696,17 +713,30 @@ export default function SequenceCollectionViewer({
             onTileSourceRenewed={onImageRenewed}
             onError={handleViewerError}
             viewportControlLeft={
-              <ViewerPanelToggle
-                open={infoDrawer.open}
-                hidden={infoDrawer.open}
-                side="left"
-                label={infoDrawer.open ? 'Close image info' : 'Open image info'}
-                panelId={infoDrawerId}
-                triggerRef={infoTriggerRef}
-                disabled={canvasEditActive}
-                onToggle={() => infoDrawer.setOpen(true)}
-                tooltipContainer={viewerContainer}
-              />
+              <>
+                <ViewerPanelToggle
+                  open={infoDrawer.open}
+                  side="left"
+                  label={infoDrawer.open ? 'Close image info' : 'Open image info'}
+                  panelId={infoDrawerId}
+                  triggerRef={infoTriggerRef}
+                  disabled={canvasEditActive}
+                  onToggle={() => infoDrawer.setOpen(!infoDrawer.open)}
+                  tooltipContainer={viewerContainer}
+                  sx={infoTriggerSx}
+                />
+                {/* Inside the same OSD control — the card abuts the
+                    viewport's left edge and fades with the toolbar. */}
+                <SequenceInfoDrawer
+                  title={infoTitle}
+                  active={current.active}
+                  description={current.description}
+                  open={infoDrawer.open}
+                  onOpenChange={infoDrawer.setOpen}
+                  triggerRef={infoTriggerRef}
+                  drawerId={infoDrawerId}
+                />
+              </>
             }
             onViewerReady={handleViewerReady}
             viewportOverlay={
@@ -722,15 +752,6 @@ export default function SequenceCollectionViewer({
                     {thumbnailStrip(true)}
                   </Box>
                 )}
-                <SequenceInfoDrawer
-                  title={infoTitle}
-                  active={current.active}
-                  description={current.description}
-                  open={infoDrawer.open}
-                  onOpenChange={infoDrawer.setOpen}
-                  triggerRef={infoTriggerRef}
-                  drawerId={infoDrawerId}
-                />
                 {/* Inline (non-portal) toast keeps the feedback inside
                     viewer.container so it stays visible in OSD full-page
                     mode — same pattern as the markers error alert. */}

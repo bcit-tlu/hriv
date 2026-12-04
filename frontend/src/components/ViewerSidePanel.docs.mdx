@@ -8,10 +8,9 @@ import * as StoriesModule from './ViewerSidePanel.stories'
 A permanent right-side panel for the image page and Sequence viewer — the image
 page mounts it under the Markers feature flag; the Sequence viewer mounts it
 always (its Markers tab only appears flag-on). One square OSD-style control
-opens it;
-a pin button sits top-left with the close control opposite it on the header row;
-Markers, Links and Image details buttons select content from a row of their own
-below. Selected buttons use MUI rounded-square action states, not
+opens it; the Markers, Links and Image details buttons select content on the
+header row, with the close control at its right edge. Selected buttons use
+MUI rounded-square action states, not
 navigation-rail pills.
 
 At sm and above the panel reserves 256px and OSD resizes its actual image container:
@@ -19,10 +18,9 @@ the navigator, toolbar, floating cards and Sequence arrows remain in the image a
 At xs it overlays the full frame. Outside presses and Escape never close the panel;
 Escape still belongs to placement, editing and menus.
 
-`open` and `pinned` persist per user in localStorage — an open (or pinned-open)
+`open` persists per user in localStorage — an open
 panel stays open across remounts, image changes and reloads until intentionally
-closed; a pinned panel drops its close control until unpinned, and closing drops
-the pin. The selected tab persists under
+closed. The selected tab persists under
 `hrivpref:viewer-panel:user:<id>` — a fresh read wins on remount so a newer
 choice from another browser tab is never overwritten, with the session map as
 fallback when storage is unavailable.

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import Box from '@mui/material/Box'
 import Paper from '@mui/material/Paper'
@@ -20,10 +20,6 @@ export interface SequenceInfoDrawerProps {
   drawerId?: string
 }
 
-/** Width of the square close cap at the card's leading edge — the card
- *  sits immediately right of it so the two read as one bar. */
-const CAP_PX = 48
-
 // Shared translucent OSD-furniture styling — the same 55% black the
 // viewer's translucent buttons use, so imagery shows through.
 const translucentSx = {
@@ -32,7 +28,7 @@ const translucentSx = {
   backdropFilter: 'blur(2px)',
 } as const
 
-const capButtonSx = {
+const closeButtonSx = {
   ...translucentSx,
   '&:hover, &:focus-visible': {
     bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.75),
@@ -43,14 +39,17 @@ const capButtonSx = {
 /**
  * Left-anchored card carrying the current member's title and description —
  * the content the sequence viewer's caption row used to hold. Rendered
- * inside the OSD viewport via `viewportOverlay`, so positioned children
- * anchor to `viewer.container`. `data-hriv-canvas-ui` keeps presses inside
+ * inside the same OSD TOP_LEFT control as the mirrored `ViewerPanelToggle`
+ * (the caller portals both via `viewportControlLeft`), so the card abuts
+ * the viewport's left edge like the right panel and fades in and out with
+ * the rest of the OSD toolbar. `data-hriv-canvas-ui` keeps presses inside
  * the card out of the viewer's selection tracking.
  *
- * The close cap stays pinned at the viewport's top-left corner — the spot
- * the OSD trigger occupied — while the card slides in behind it, so the
- * open reads as the toggle expanding into the card (the My collections
- * button landing on its sheet's title slot) rather than a detached panel.
+ * The card hangs directly under the persistent trigger — the sheet below
+ * its button, the My collections pattern — and its own close control is
+ * the same mirrored panel glyph at the title row's right edge. It slides
+ * in from the viewer's left edge on toggle, but mounts instantly when a
+ * remount (image step, page load) finds it already open.
  */
 export default function SequenceInfoDrawer({
   title,
@@ -61,24 +60,41 @@ export default function SequenceInfoDrawer({
   triggerRef,
   drawerId = 'sequence-info-drawer',
 }: SequenceInfoDrawerProps) {
-  const capRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const titleId = `${drawerId}-title`
   const note = description?.trim() ? description : null
 
-  // The cap outlives the card's exit slide — it only unmounts once the
-  // card has fully retracted behind it, then the trigger un-hides.
-  const [capShown, setCapShown] = useState(open)
-  if (open && !capShown) setCapShown(true)
+  // Bound the card to the viewer — it hangs inside an OSD control whose
+  // size is content-driven, so the viewport bound must be measured, not
+  // percentage-based. Height leaves room for the 48px trigger row above.
+  const [bounds, setBounds] = useState<{ w: number; h: number } | null>(null)
+  useEffect(() => {
+    const container = rootRef.current?.closest('.openseadragon-container')
+    if (!container || typeof ResizeObserver === 'undefined') return
+    const measure = () =>
+      setBounds({
+        w: Math.max(160, container.clientWidth - 8),
+        h: Math.max(96, container.clientHeight - 56),
+      })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(container)
+    return () => ro.disconnect()
+  }, [])
 
   const close = () => {
     onOpenChange(false)
-    // The trigger only un-hides once the closed state renders — wait a frame.
+    // The trigger is always mounted — restore focus once state flushes.
     requestAnimationFrame(() => triggerRef.current?.focus())
   }
 
   return (
     <Box
+      ref={rootRef}
       data-hriv-canvas-ui
+      // Out of flow below the control's button row — sibling triggers in
+      // the same control keep their places whether the card is open or not.
+      sx={{ position: 'absolute', top: '100%', left: 0 }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()
@@ -86,28 +102,17 @@ export default function SequenceInfoDrawer({
         }
       }}
     >
-      {capShown && (
-        <Box ref={capRef} sx={{ position: 'absolute', top: 8, left: 8, zIndex: 31 }}>
-          <ViewerPanelToggle
-            open
-            side="left"
-            label="Close image info"
-            panelId={drawerId}
-            onToggle={close}
-            tooltipContainer={() => capRef.current?.parentElement ?? null}
-            sx={capButtonSx}
-          />
-        </Box>
-      )}
       <Slide
         direction="right"
         in={open}
         mountOnEnter
         unmountOnExit
+        // No enter transition on mount — an open card remounts already
+        // shown so image/page navigation doesn't replay the slide.
+        appear={false}
         // Slide within the viewer container so the card emerges from the
-        // viewer's left edge (behind the cap) instead of the window's.
-        container={() => capRef.current?.offsetParent ?? null}
-        onExited={() => setCapShown(false)}
+        // viewer's left edge instead of the window's.
+        container={() => rootRef.current?.closest('.openseadragon-container') ?? document.body}
       >
         <Paper
           component="aside"
@@ -116,31 +121,46 @@ export default function SequenceInfoDrawer({
           square
           elevation={0}
           sx={{
-            position: 'absolute',
-            top: 8,
-            left: 8 + CAP_PX,
-            zIndex: 30,
             width: 'max-content',
             minWidth: 180,
-            maxWidth: 'min(340px, calc(100% - 112px))',
-            minHeight: CAP_PX,
-            maxHeight: 'calc(100% - 16px)',
+            maxWidth: bounds != null ? `min(340px, ${bounds.w}px)` : 'min(340px, 90vw)',
+            maxHeight: bounds != null ? `${bounds.h}px` : '60vh',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
+            // The enclosing OSD control carries lineHeight: 0 for icon
+            // geometry — restore normal text flow inside the card.
+            lineHeight: 'normal',
             ...translucentSx,
           }}
         >
-          <Typography
-            variant="h6"
-            component="h2"
-            id={titleId}
-            sx={{ px: 1.5, pt: 1, pb: 0.5, overflowWrap: 'anywhere' }}
-          >
-            {title}
-            {!active ? ' (inactive)' : ''}
-          </Typography>
-          {note != null ? (
+          <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+            <Typography
+              variant="h6"
+              component="h2"
+              id={titleId}
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                px: 1.5,
+                py: 1,
+                overflowWrap: 'anywhere',
+              }}
+            >
+              {title}
+              {!active ? ' (inactive)' : ''}
+            </Typography>
+            <ViewerPanelToggle
+              open
+              side="left"
+              label="Close image info"
+              panelId={drawerId}
+              onToggle={close}
+              tooltipContainer={() => rootRef.current}
+              sx={closeButtonSx}
+            />
+          </Box>
+          {note != null && (
             <Box tabIndex={0} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1.5, pb: 1.5 }}>
               <Typography
                 variant="body1"
@@ -154,8 +174,6 @@ export default function SequenceInfoDrawer({
                 {note}
               </Typography>
             </Box>
-          ) : (
-            <Box sx={{ pb: 0.5 }} />
           )}
         </Paper>
       </Slide>
