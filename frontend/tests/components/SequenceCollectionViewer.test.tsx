@@ -687,6 +687,17 @@ describe('SequenceCollectionViewer', () => {
     expect(screen.getByTestId('sequence-viewer-unavailable')).toBeInTheDocument()
   })
 
+  it('keeps Graph View reachable on the alert states (no panel mounts)', () => {
+    const onOpenGraph = vi.fn()
+    renderViewer({ collection: seqCollection({ images: [] }), onOpenGraph })
+    fireEvent.click(
+      within(screen.getByTestId('sequence-viewer-empty')).getByRole('button', {
+        name: 'Graph View',
+      }),
+    )
+    expect(onOpenGraph).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps member numbering stable when a member fails', () => {
     const { rerender, props } = renderViewer()
     act(() => {

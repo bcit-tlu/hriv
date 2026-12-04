@@ -28,7 +28,9 @@ export const Basic: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const badge = canvas.getByRole('img', { name: 'Student' })
-    await expect(badge.nextSibling?.textContent).toBe('Mira Patel')
+    // A real space separates the disc from the name so accessible labels
+    // read "Student <name>" — the name text sits two siblings over.
+    await expect(badge.nextSibling?.nextSibling?.textContent).toBe('Mira Patel')
   },
 }
 

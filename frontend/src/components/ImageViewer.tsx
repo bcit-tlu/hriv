@@ -2378,6 +2378,7 @@ export default function ImageViewer({
                       <ImageMarkersList
                         key={drawerIdentity}
                         drawerId={drawerId + '-list'}
+                        open={panelOpen}
                         items={markers.items}
                         boards={markers.boards ?? undefined}
                         currentUser={auth?.currentUser ?? null}

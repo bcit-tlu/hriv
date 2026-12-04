@@ -63,8 +63,10 @@ describe('Board owner text (#1978)', () => {
 
   it('prefers the owning program', () => {
     const row = { ...board, owners: [design, morgan] }
-    expect(boardOwnersText(row)).toBe('program Design')
-    expect(boardManagerText(row)).toBe('Managed by program Design')
+    // The "(program)" suffix matches what OwnerNames renders in the cell,
+    // so the column's sort key compares the text the user sees.
+    expect(boardOwnersText(row)).toBe('Design (program)')
+    expect(boardManagerText(row)).toBe('Managed by Design (program)')
   })
 
   it('has no owner text for an orphaned Board', () => {

@@ -163,37 +163,40 @@ export default function SequenceInfoDrawer({
             }),
         }}
       >
-        <Typography
-          variant="h6"
-          component="h2"
-          id={titleId}
-          sx={{ px: 1.5, py: 1, flexShrink: 0, overflowWrap: 'anywhere' }}
+        {/* One scroll region for title + description — a title tall enough
+            to fill the card must still scroll away so the description is
+            reachable (flexShrink:0 on the title alone would hide it). */}
+        <Box
+          tabIndex={open ? 0 : -1}
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            px: 1.5,
+            pb: 1.5,
+            // The UA focus ring paints a hard bright border around the
+            // text area; keep a subdued indicator for keyboard users only.
+            outline: 'none',
+            '&:focus-visible': {
+              outline: (theme) => `1px solid ${alpha(theme.palette.common.white, 0.65)}`,
+              outlineOffset: -1,
+            },
+            // A default scrollbar shows as a pale strip against the dark
+            // surface — keep it thin and low-contrast when text overflows.
+            scrollbarWidth: 'thin',
+            scrollbarColor: (theme) => `${alpha(theme.palette.common.white, 0.3)} transparent`,
+          }}
         >
-          {title}
-          {!active ? ' (inactive)' : ''}
-        </Typography>
-        {note != null && (
-          <Box
-            tabIndex={open ? 0 : -1}
-            sx={{
-              flex: 1,
-              minHeight: 0,
-              overflowY: 'auto',
-              px: 1.5,
-              pb: 1.5,
-              // The UA focus ring paints a hard bright border around the
-              // text area; keep a subdued indicator for keyboard users only.
-              outline: 'none',
-              '&:focus-visible': {
-                outline: (theme) => `1px solid ${alpha(theme.palette.common.white, 0.65)}`,
-                outlineOffset: -1,
-              },
-              // A default scrollbar shows as a pale strip against the dark
-              // surface — keep it thin and low-contrast when text overflows.
-              scrollbarWidth: 'thin',
-              scrollbarColor: (theme) => `${alpha(theme.palette.common.white, 0.3)} transparent`,
-            }}
+          <Typography
+            variant="h6"
+            component="h2"
+            id={titleId}
+            sx={{ py: 1, overflowWrap: 'anywhere' }}
           >
+            {title}
+            {!active ? ' (inactive)' : ''}
+          </Typography>
+          {note != null && (
             <Typography
               variant="body1"
               component="p"
@@ -205,8 +208,8 @@ export default function SequenceInfoDrawer({
             >
               {note}
             </Typography>
-          </Box>
-        )}
+          )}
+        </Box>
       </Paper>
     )
 

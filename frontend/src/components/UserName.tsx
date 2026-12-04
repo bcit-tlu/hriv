@@ -57,9 +57,11 @@ export default function UserName({
 /**
  * Comma-joined collection owners with the student badge prefixing each
  * student owner's name — the rendered counterpart of
- * `describeCollectionOwners`. Program owners render `name (program)`.
+ * `describeCollectionOwners`. Program owners render `name (program)`;
+ * orphaned lists render 'No owner' like that helper does.
  */
 export function OwnerNames({ owners }: { owners: CollectionOwner[] }) {
+  if (owners.length === 0) return 'No owner'
   return owners.map((owner, index) => (
     <Fragment key={owner.kind === 'user' ? `u${owner.userId}` : `p${owner.programId}`}>
       {index > 0 ? ', ' : ''}

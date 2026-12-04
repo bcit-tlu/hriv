@@ -79,7 +79,8 @@ arrows hide while this panel is open, rather than painting over its rows.
 
 <Primary />
 The list uses dense caption-sized rows and group labels. A newly saved view requests focus once and
-scrolls into view without stealing focus on reload.
+scrolls into view without stealing focus on reload — and only while its host panel is open, so a
+closed panel never scrolls the page toward an invisible row (`open` prop, default true).
 
 <Stories />
 

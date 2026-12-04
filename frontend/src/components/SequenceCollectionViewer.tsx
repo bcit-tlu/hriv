@@ -529,9 +529,29 @@ export default function SequenceCollectionViewer({
     </Box>
   )
 
+  // Graph View normally lives in the viewer panel's Links tab — these
+  // early returns mount no panel, so the alerts carry the action to keep
+  // the graph reachable when nothing can be displayed.
+  const graphAction = onOpenGraph ? (
+    <Button
+      size="small"
+      variant="outlined"
+      startIcon={<HubIcon />}
+      onClick={onOpenGraph}
+      data-testid="collection-graph-open"
+    >
+      Graph View
+    </Button>
+  ) : undefined
+
   if (images.length === 0) {
     return (
-      <Alert severity="info" sx={{ mt: 3 }} data-testid="sequence-viewer-empty">
+      <Alert
+        severity="info"
+        sx={{ mt: 3 }}
+        data-testid="sequence-viewer-empty"
+        action={graphAction}
+      >
         {collection.memberCount > 0
           ? 'All images in this collection are currently restricted.'
           : collection.permissions.canEdit
@@ -543,7 +563,12 @@ export default function SequenceCollectionViewer({
 
   if (current == null) {
     return (
-      <Alert severity="error" sx={{ mt: 3 }} data-testid="sequence-viewer-unavailable">
+      <Alert
+        severity="error"
+        sx={{ mt: 3 }}
+        data-testid="sequence-viewer-unavailable"
+        action={graphAction}
+      >
         None of the images in this collection could be loaded. They may have been removed or you may
         no longer have access to them.
       </Alert>

@@ -810,7 +810,8 @@ always read-only (`canEditContent={false}`).
   thumbnail filmstrip renders _above_ the viewer (#1564) with the `1 of N`
   position readout right-aligned on its edge, and the first member
   renders with the left-anchored **info drawer** inside the viewport
-  (member name `h2`, the full description in a scrollable region —
+  (member name `h2` plus the full description — the pair share one
+  scrollable region so an oversized title can be scrolled past —
   the instructor note never shows here). The header's
   **Hide thumbnails** toggle removes the strip. The edge-overlay
   **Previous** button starts disabled, and the member's canvas annotations /
@@ -828,7 +829,7 @@ always read-only (`canEditContent={false}`).
   viewport's left edge. Opening slides the card in under the icon; closing
   slides it left past the icon and off the edge. A remount that finds it
   already open (image step, page load) shows it instantly. The scrollable
-  description region keeps a subdued focus ring for keyboard users and a
+  text region keeps a subdued focus ring for keyboard users and a
   thin low-contrast scrollbar when text overflows. Escape or the icon
   closes it, and its open state persists per user like every viewer
   drawer (default open on a fresh stack).
@@ -847,7 +848,10 @@ image name}` accessible name, including for multiple saved views of one image;
   inside the viewport) and **Graph View** buttons, with a one-line Graph
   View caption in the About Links footer; **Image details** holds the
   member metadata rows plus the **Open image** action. A panel left open
-  keeps showing the current member's details as the sequence steps.
+  keeps showing the current member's details as the sequence steps. When
+  no member can render (empty or all failed/restricted), the empty-state
+  alert carries the **Graph View** action instead so the collection graph
+  stays reachable.
 - **Given** the sequence viewer is in OSD full-page mode, **Then** an
   independent filmstrip overlays the top of the viewport — always
   visible regardless of the Show/Hide thumbnails preference — with the

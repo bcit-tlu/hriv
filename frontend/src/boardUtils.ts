@@ -32,15 +32,12 @@ export function boardOwners(board: ApiBoardSummary): CollectionOwner[] {
   return programOwner ? [programOwner] : owners
 }
 
-/** Owner names without the "Managed by" prefix — the All Boards Owners column (#1978). */
+/** Owner names without the "Managed by" prefix — the All Boards Owners column (#1978).
+ *  `describeCollectionOwners` emits the same `name (program)` suffix `OwnerNames`
+ *  renders, so the column's sort key matches the text in its cells. */
 export function boardOwnersText(board: ApiBoardSummary) {
   const owners = boardOwners(board)
-  const programOwner = owners.find((owner) => owner.kind === 'program')
-  return programOwner
-    ? `program ${programOwner.name}`
-    : owners.length
-      ? describeCollectionOwners(owners)
-      : null
+  return owners.length ? describeCollectionOwners(owners) : null
 }
 
 export function boardManagerText(board: ApiBoardSummary) {
