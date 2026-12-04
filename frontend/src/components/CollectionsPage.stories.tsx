@@ -193,6 +193,10 @@ const filedDetail: Collection = {
     type: 'sequence',
     visibility: 'public',
     categoryId: 30,
+    owners: [
+      { kind: 'user', userId: 7, name: 'Ada Lovelace', role: 'instructor' },
+      { kind: 'user', userId: 9, name: 'Mira Patel', role: 'student' },
+    ],
     permissions: {
       canEdit: true,
       canDelete: true,

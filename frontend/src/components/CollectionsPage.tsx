@@ -468,7 +468,10 @@ function CollectionDetailHeader({
               onClick={() => onNavigateCategory([])}
               sx={{ cursor: 'pointer' }}
             >
-              <HomeIcon fontSize="small" sx={{ verticalAlign: '-0.125em', mr: 0.5 }} />
+              {/* Text-height icon on the shared baseline — a taller icon
+                  can't fit the crumb's line strut at any vertical-align,
+                  so its overflow drags this crumb's text off the others'. */}
+              <HomeIcon fontSize="inherit" sx={{ verticalAlign: '-0.125em', mr: 0.5 }} />
               Home
             </Link>
             {categoryPath.map((cat, i) => (
