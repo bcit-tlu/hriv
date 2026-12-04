@@ -466,9 +466,9 @@ function CollectionDetailHeader({
               underline="hover"
               color="inherit"
               onClick={() => onNavigateCategory([])}
-              sx={{ display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer' }}
+              sx={{ cursor: 'pointer' }}
             >
-              <HomeIcon fontSize="small" />
+              <HomeIcon fontSize="small" sx={{ verticalAlign: '-0.125em', mr: 0.5 }} />
               Home
             </Link>
             {categoryPath.map((cat, i) => (
@@ -484,8 +484,8 @@ function CollectionDetailHeader({
                 {cat.label}
               </Link>
             ))}
-            <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
-              <Typography variant="body2" color="text.primary">
+            <Box component="span" sx={{ minWidth: 0 }}>
+              <Typography component="span" variant="body2" color="text.primary">
                 {collection.name}
               </Typography>
               <Typography
@@ -498,13 +498,16 @@ function CollectionDetailHeader({
               </Typography>
               {/* Edit pencil on the final crumb — the Edit Category
                   breadcrumb-pencil pattern (#1567). Opens for owners
-                  (canEdit) and curatorial filers (canFile). */}
+                  (canEdit) and curatorial filers (canFile). `p: 0` keeps
+                  the button at icon height so the crumb's line box stays
+                  text-sized — the ol centers every crumb's content box,
+                  so a taller pencil would lift the name off baseline. */}
               {(collection.permissions.canEdit || canFile) && onEdit && (
                 <IconButton
                   size="small"
                   onClick={onEdit}
                   aria-label="Edit collection"
-                  sx={{ ml: 0.25, ...hiddenSx }}
+                  sx={{ ml: 0.25, p: 0, verticalAlign: 'middle', ...hiddenSx }}
                 >
                   <EditIcon sx={{ fontSize: 16 }} />
                 </IconButton>

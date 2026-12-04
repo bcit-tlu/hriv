@@ -28,22 +28,19 @@ export default function UserName({
   sx?: SxProps<Theme>
 }) {
   return (
-    <Box
-      component="span"
-      sx={[
-        { display: 'inline-flex', alignItems: 'center', gap: 0.5 },
-        ...(Array.isArray(sx) ? sx : [sx]),
-      ]}
-    >
+    <Box component="span" sx={sx}>
       {role === 'student' && (
         <Tooltip title={STUDENT_NAME_BADGE_LABEL}>
           {/* The labeled span is the Tooltip's clone target — the disc
-              inside is decorative so 'Student' isn't announced twice. */}
+              inside is decorative so 'Student' isn't announced twice. An
+              inline-flex wrapper would baseline to its bottom edge and
+              lift the name off the surrounding text's baseline — the
+              -0.125em shift centers the disc on the text like an icon. */}
           <Box
             component="span"
             role="img"
             aria-label={STUDENT_NAME_BADGE_LABEL}
-            sx={{ display: 'inline-flex', flexShrink: 0, lineHeight: 0 }}
+            sx={{ display: 'inline', mr: 0.5, lineHeight: 0, verticalAlign: '-0.125em' }}
           >
             <StudentCollectionBadge size={badgeSize} decorative />
           </Box>
