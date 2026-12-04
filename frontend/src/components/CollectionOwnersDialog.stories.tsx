@@ -152,7 +152,9 @@ export const Basic: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await expect(body.getByRole('heading', { name: 'Owners' })).toBeInTheDocument()
-    await expect(body.getByText(/Ada Lovelace, Grace Hopper/)).toBeInTheDocument()
+    await expect(body.getByText(/currently owned by/)).toHaveTextContent(
+      'Ada Lovelace, Grace Hopper',
+    )
     await expect(body.getByRole('radio', { name: 'User' })).toBeChecked()
     // Nothing changed → confirm stays disabled.
     await expect(body.getByTestId('owners-confirm')).toBeDisabled()

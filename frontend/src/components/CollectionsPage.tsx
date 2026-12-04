@@ -17,6 +17,7 @@ import AddIcon from '@mui/icons-material/Add'
 import CollectionsIcon from '@mui/icons-material/Collections'
 import EditIcon from '@mui/icons-material/Edit'
 import HubIcon from '@mui/icons-material/Hub'
+import PhotoSizeSelectLargeIcon from '@mui/icons-material/PhotoSizeSelectLarge'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 import TableRowsIcon from '@mui/icons-material/TableRows'
 import ViewColumnIcon from '@mui/icons-material/ViewColumn'
@@ -82,6 +83,7 @@ import {
   type CollectionOwnerFilter,
   type CollectionSort,
 } from '../useCollectionsData'
+import { usePinnedDrawerState } from '../usePinnedDrawerState'
 import { ROWS_PER_PAGE_OPTIONS } from '../useRowsPerPagePreference'
 import { useTableColumnPreferences } from '../useTableColumnPreferences'
 import type {
@@ -97,10 +99,10 @@ import type {
   Program,
   User,
 } from '../types'
-import CollectionCard, { CollectionTypeChip } from './CollectionCard'
+import CollectionCard from './CollectionCard'
 import AccessCue from './AccessCue'
 import { accessCueRenders } from '../accessLevel'
-import StudentCollectionBadge, { STUDENT_CURATED_BADGE_LABEL } from './StudentCollectionBadge'
+import UserName, { OwnerNames } from './UserName'
 import CollectionEditDialog, { type CollectionFormValues } from './CollectionEditDialog'
 import CollectionGraphDialog from './CollectionGraphDialog'
 import CollectionManageDialog, { type StageAddImages } from './CollectionManageDialog'
@@ -317,6 +319,8 @@ function CollectionDetailHeader({
   canFile,
   categoryHidden,
   syncActionsRef,
+  thumbnailsVisible,
+  onToggleThumbnails,
   currentUser,
   accessLevelsEnabled,
 }: {
@@ -347,6 +351,11 @@ function CollectionDetailHeader({
   /** Ref for the slot beside the description that hosts the synchronized
    *  viewer's Restore/Save controls via portal (#1683). */
   syncActionsRef?: (el: HTMLElement | null) => void
+  /** Sequence viewer: the filmstrip is visible — the toggle shows "Hide
+   *  thumbnails". */
+  thumbnailsVisible?: boolean
+  /** Sequence viewer: persists the filmstrip preference per user. */
+  onToggleThumbnails?: () => void
   /** `accessLevels` deployment flag — gates the admin view-all banner (#1985). */
   accessLevelsEnabled?: boolean
 }) {
@@ -355,11 +364,15 @@ function CollectionDetailHeader({
   const programOwner = collection.owners.find((o) => o.kind === 'program')
   // 'Managed by …' for program- and user-managed collections alike (#1567);
   // an ownerless collection keeps the bare 'No owner' readout.
-  const ownerText = programOwner
-    ? `Managed by program ${programOwner.name}`
-    : collection.owners.length > 0
-      ? `Managed by ${describeCollectionOwners(collection.owners)}`
-      : 'No owner'
+  const ownerLabel = programOwner ? (
+    `Managed by program ${programOwner.name}`
+  ) : collection.owners.length > 0 ? (
+    <>
+      Managed by <OwnerNames owners={collection.owners} />
+    </>
+  ) : (
+    'No owner'
+  )
   // Hidden collections desaturate their controls like the hidden-image view's
   // `inactiveViewerActionSx` (#1566) — chips, Manage/Edit/Owners, and the
   // Hide link; the viewer imagery stays in color (same as the image page).
@@ -453,9 +466,12 @@ function CollectionDetailHeader({
               underline="hover"
               color="inherit"
               onClick={() => onNavigateCategory([])}
-              sx={{ display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer' }}
+              sx={{ cursor: 'pointer' }}
             >
-              <HomeIcon fontSize="small" />
+              {/* Text-height icon on the shared baseline — a taller icon
+                  can't fit the crumb's line strut at any vertical-align,
+                  so its overflow drags this crumb's text off the others'. */}
+              <HomeIcon fontSize="inherit" sx={{ verticalAlign: '-0.125em', mr: 0.5 }} />
               Home
             </Link>
             {categoryPath.map((cat, i) => (
@@ -471,8 +487,8 @@ function CollectionDetailHeader({
                 {cat.label}
               </Link>
             ))}
-            <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
-              <Typography variant="body2" color="text.primary">
+            <Box component="span" sx={{ minWidth: 0 }}>
+              <Typography component="span" variant="body2" color="text.primary">
                 {collection.name}
               </Typography>
               <Typography
@@ -485,13 +501,16 @@ function CollectionDetailHeader({
               </Typography>
               {/* Edit pencil on the final crumb — the Edit Category
                   breadcrumb-pencil pattern (#1567). Opens for owners
-                  (canEdit) and curatorial filers (canFile). */}
+                  (canEdit) and curatorial filers (canFile). `p: 0` keeps
+                  the button at icon height so the crumb's line box stays
+                  text-sized — the ol centers every crumb's content box,
+                  so a taller pencil would lift the name off baseline. */}
               {(collection.permissions.canEdit || canFile) && onEdit && (
                 <IconButton
                   size="small"
                   onClick={onEdit}
                   aria-label="Edit collection"
-                  sx={{ ml: 0.25, ...hiddenSx }}
+                  sx={{ ml: 0.25, p: 0, verticalAlign: 'middle', ...hiddenSx }}
                 >
                   <EditIcon sx={{ fontSize: 16 }} />
                 </IconButton>
@@ -563,9 +582,10 @@ function CollectionDetailHeader({
                 {collection.hidden ? 'Show collection' : 'Hide collection'}
               </Button>
             ))}
-          {/* Graph View sits between Hide and Manage (#1630): a read-only
-              structural view every viewer gets, no permission gate. */}
-          {onOpenGraph && (
+          {/* Graph View — read-only, shown to everyone on a synchronized
+              collection. On a sequence collection it lives in the viewer
+              panel's Links tab instead. */}
+          {onOpenGraph && collection.type === 'synchronized' && (
             <Button
               variant="outlined"
               size="small"
@@ -579,10 +599,11 @@ function CollectionDetailHeader({
           )}
           {/* Manage opens the member dialog (reorder/add/remove, #1566) — it
               replaces the old sequence-only Reorder toggle and applies to
-              both collection types. */}
+              both collection types. Solid red like the header's other
+              primary action. */}
           {onManage && collection.permissions.canEdit && (
             <Button
-              variant="outlined"
+              variant="contained"
               size="small"
               startIcon={<ViewModuleIcon />}
               onClick={onManage}
@@ -595,57 +616,103 @@ function CollectionDetailHeader({
         </Box>
       </Box>
 
-      {/* Second row (#1564): type chip + access cue to the left of the
-          owner line, all vertically centered (#1567). Public items render
-          no cue (#1979); a hidden collection's grey eye-off chip rides
-          the same greyscale treatment as the rest of the header. */}
+      {/* Second row (#1564): access cue + student-curated badge on the
+          left; the owner line, its owners-edit glyph and the sequence
+          thumbnails toggle sit right-aligned on the row's right — the
+          toggle at the far edge. Public items render no cue (#1979); a
+          hidden collection's grey
+          eye-off chip rides the same greyscale treatment as the rest of
+          the header. */}
       <Box
         sx={{
           display: 'flex',
           flexWrap: 'wrap',
-          alignItems: 'center',
+          alignItems: 'flex-start',
           gap: 1,
-          mb: 1,
+          mt: 2,
+          mb: 2,
         }}
       >
-        {/* The shared type pill — red outline/text on white with the type
-            icon, matching the tile and table (#1567). */}
-        <CollectionTypeChip type={collection.type} sx={hiddenSx} />
-        {!visibilityPillSuppressed && (
-          <Box sx={hiddenSx}>
-            <AccessCue {...cueProps} />
-          </Box>
+        <Box
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 1,
+            flex: '1 1 240px',
+            minWidth: 0,
+          }}
+        >
+          {!visibilityPillSuppressed && (
+            <Box sx={hiddenSx}>
+              <AccessCue {...cueProps} />
+            </Box>
+          )}
+          {collection.description && (
+            <Typography variant="body1" sx={{ minWidth: 0, whiteSpace: 'pre-wrap' }}>
+              {collection.description}
+            </Typography>
+          )}
+        </Box>
+        {/* For a synchronized collection the row also hosts the viewer's
+            Restore/Set-as-default controls — they portal into this slot
+            (`syncActionsRef`) instead of a blocking band above the panes
+            (#1683). */}
+        {collection.type === 'synchronized' && (
+          <Box
+            ref={syncActionsRef}
+            data-testid="synchronized-viewer-actions"
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 1,
+            }}
+          />
         )}
-        {/* Student-curated marker trails the pill slot — the same badge
-            as the tile scope cluster, the table Scope cell and the graph
-            legend. A restricted+scoped collection suppresses the pill, so
-            the badge lands between the type chip and the owner line. */}
-        {collection.studentCurated && (
-          <Box sx={{ display: 'inline-flex', flexShrink: 0, ...hiddenSx }}>
-            <Tooltip title={STUDENT_CURATED_BADGE_LABEL}>
-              <StudentCollectionBadge size={18} />
-            </Tooltip>
+        <Box
+          sx={{
+            ml: 'auto',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 1.5,
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            <Typography variant="body2" color="text.secondary">
+              {ownerLabel}
+            </Typography>
+            {/* Owners management lives on the owner line — the
+                transfer-horizontal glyph beside the name opens the owners
+                dialog (#1567). */}
+            {collection.permissions.canTransfer && onTransfer && (
+              <Tooltip title="Manage owners">
+                <IconButton
+                  size="small"
+                  onClick={onTransfer}
+                  aria-label="Manage owners"
+                  data-testid="collection-owners-edit"
+                  sx={{ ml: 0.25, p: 0.25, ...hiddenSx }}
+                >
+                  <SwapHorizIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
           </Box>
-        )}
-        <Box sx={{ flex: '1 1 240px', minWidth: 0, display: 'flex', alignItems: 'center' }}>
-          <Typography variant="body2" color="text.secondary">
-            {ownerText}
-          </Typography>
-          {/* Owners management lives on the owner line — the
-              transfer-horizontal glyph beside the name opens the owners
-              dialog (#1567). */}
-          {collection.permissions.canTransfer && onTransfer && (
-            <Tooltip title="Manage owners">
-              <IconButton
-                size="small"
-                onClick={onTransfer}
-                aria-label="Manage owners"
-                data-testid="collection-owners-edit"
-                sx={{ ml: 0.25, p: 0.25, ...hiddenSx }}
-              >
-                <SwapHorizIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
+          {collection.type === 'sequence' && onToggleThumbnails && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<PhotoSizeSelectLargeIcon />}
+              onClick={onToggleThumbnails}
+              data-testid="collection-thumbnails-toggle"
+              aria-pressed={thumbnailsVisible}
+              sx={hiddenSx}
+            >
+              {thumbnailsVisible ? 'Hide thumbnails' : 'Show thumbnails'}
+            </Button>
           )}
         </Box>
       </Box>
@@ -658,44 +725,6 @@ function CollectionDetailHeader({
         >
           All images in this collection are currently restricted.
         </Typography>
-      )}
-      {/* Description sits under the type chip, left-aligned (#1567). For a
-          synchronized collection the row also hosts the viewer's
-          Restore/Set-as-default controls — they portal into the slot
-          (`syncActionsRef`) instead of a blocking band above the panes
-          (#1683). */}
-      {(collection.description || collection.type === 'synchronized') && (
-        <Box
-          sx={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'flex-start',
-            gap: 1,
-            mb: 1,
-          }}
-        >
-          {collection.description && (
-            <Typography
-              variant="body1"
-              sx={{ flex: '1 1 300px', minWidth: 0, whiteSpace: 'pre-wrap' }}
-            >
-              {collection.description}
-            </Typography>
-          )}
-          {collection.type === 'synchronized' && (
-            <Box
-              ref={syncActionsRef}
-              data-testid="synchronized-viewer-actions"
-              sx={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: 1,
-                ml: 'auto',
-              }}
-            />
-          )}
-        </Box>
       )}
     </>
   )
@@ -851,6 +880,14 @@ export default function CollectionsPage({
 
   const isAdmin = currentUser?.role === 'admin'
   const showOwnerFilter = currentUser != null && currentUser.role !== 'student'
+  // Sequence filmstrip visibility — per-user furniture preference, shared
+  // by the header toggle and the viewer, and persisted like the drawers.
+  const sequenceThumbnails = usePinnedDrawerState(
+    currentUser?.id != null ? String(currentUser.id) : 'anonymous',
+    'sequence-thumbnails',
+    detail?.type === 'sequence',
+    true,
+  )
 
   // ── Unified page view state (#1629) ──────────────────────────────
   const [viewPrefs, setViewPrefs] = useCollectionsViewPreference(currentUser?.id ?? null, {
@@ -1256,6 +1293,7 @@ export default function CollectionsPage({
   const ownerFacetOptions: {
     value: string
     label: string
+    labelNode?: ReactNode
     filter: CollectionOwnerFilter | 'mine'
   }[] = [
     { value: 'mine', label: 'My collections', filter: 'mine' },
@@ -1263,6 +1301,8 @@ export default function CollectionsPage({
       ? ownerOptions.map((o) => ({
           value: ownerFilterKey(o),
           label: describeCollectionOwner(o),
+          // The disc marks a person — only user owners can be students.
+          labelNode: o.kind === 'user' ? <UserName name={o.name} role={o.role} /> : undefined,
           filter: o as CollectionOwnerFilter,
         }))
       : []),
@@ -1353,10 +1393,11 @@ export default function CollectionsPage({
               onEdit={() => void openEdit(detail)}
               onTransfer={() => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
-              onOpenGraph={() => setGraphDialogOpen(true)}
               togglingHidden={togglingHidden}
               onToggleHidden={toggleDetailHidden}
               categoryHidden={detailCategoryHidden}
+              thumbnailsVisible={sequenceThumbnails.open}
+              onToggleThumbnails={() => sequenceThumbnails.setOpen((open) => !open)}
               currentUser={currentUser}
               accessLevelsEnabled={accessLevelsEnabled}
             />
@@ -1368,6 +1409,8 @@ export default function CollectionsPage({
             slotId={selectedCollectionSlotId}
             onSelectItem={onSelectCollectionItem}
             onOpenImage={onOpenImage}
+            onOpenGraph={() => setGraphDialogOpen(true)}
+            thumbnailsVisible={sequenceThumbnails.open}
             onOpenBoard={onOpenBoard}
             markersReloadSignal={markersReloadSignal}
             onImageRenewed={(image) => onCollectionImageRenewed(detail.id, image)}
@@ -1597,7 +1640,15 @@ export default function CollectionsPage({
                 {(filters.mine || filters.owner !== 'any') && (
                   <Chip
                     data-testid="filter-chip"
-                    label={`Owner: ${ownerSummaryLabel}`}
+                    label={
+                      typeof filters.owner === 'object' && filters.owner.kind === 'user' ? (
+                        <>
+                          Owner: <UserName name={filters.owner.name} role={filters.owner.role} />
+                        </>
+                      ) : (
+                        `Owner: ${ownerSummaryLabel}`
+                      )
+                    }
                     size="small"
                     onDelete={() => onFiltersChange({ ...filters, mine: false, owner: 'any' })}
                   />
@@ -1736,7 +1787,11 @@ export default function CollectionsPage({
           >
             <FilterOptionPanel
               multiple={false}
-              options={ownerFacetOptions.map((o) => ({ value: o.value, label: o.label }))}
+              options={ownerFacetOptions.map((o) => ({
+                value: o.value,
+                label: o.label,
+                labelNode: o.labelNode,
+              }))}
               selectedValues={ownerSelected}
               onChange={(values) => {
                 const choice = ownerFacetOptions.find((o) => o.value === values[0])

@@ -25,7 +25,6 @@ import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import { userMessage } from '../api'
 import { narrowGroupIds, narrowProgramIds } from '../categoryUtils'
-import { describeCollectionOwners } from '../collectionUtils'
 import { formatRelativeTime } from '../formatUtils'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
 import { getVisibilityColors } from '../theme'
@@ -40,7 +39,7 @@ import AccessCue from './AccessCue'
 import type { ColumnVisibilityOption } from './ColumnVisibilityDialog'
 import { filterSurfaceBg } from './FilterPopoverButton'
 import RenewingThumbnail from './RenewingThumbnail'
-import StudentCollectionBadge from './StudentCollectionBadge'
+import { OwnerNames } from './UserName'
 
 type SortKey = CollectionSortKey
 
@@ -448,8 +447,8 @@ export default function CollectionsTable({
         <TableCell {...dimAttr}>
           {/* Compact access cue only (#1979) — program/group chips live in
               their own columns, so a scoped restricted row keeps the
-              fallback cue; public rows render nothing. The student-curated
-              badge trails the cue, matching the tile's scope cluster. */}
+              fallback cue; public rows render nothing. The student disc
+              belongs to owner names (Managed by column) now. */}
           <Box
             component="span"
             sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, ...greySx }}
@@ -466,15 +465,6 @@ export default function CollectionsTable({
                 c.owners.some((o) => o.kind === 'user' && o.userId === currentUser.id)
               }
             />
-            {c.studentCurated && (
-              <Box
-                component="span"
-                data-testid="student-curated-badge"
-                sx={{ display: 'inline-flex', flexShrink: 0 }}
-              >
-                <StudentCollectionBadge size={16} />
-              </Box>
-            )}
           </Box>
         </TableCell>
       ),
@@ -505,7 +495,7 @@ export default function CollectionsTable({
       owner: (
         <TableCell {...dimAttr}>
           <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-            {describeCollectionOwners(c.owners)}
+            <OwnerNames owners={c.owners} />
             {currentUser != null &&
               c.owners.some((o) => o.kind === 'user' && o.userId === currentUser.id) && (
                 <Chip

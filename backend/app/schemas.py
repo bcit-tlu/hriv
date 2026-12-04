@@ -282,6 +282,7 @@ class AnnouncementOut(BaseModel):
     audience: str
     author_id: int | None
     author_name: str
+    author_role: str | None = None
     program_ids: list[int]
     program_names: list[str]
     group_ids: list[int]
@@ -651,6 +652,7 @@ class ImageSourceInfoOut(BaseModel):
     original_filename: str | None = None
     file_type: str | None = None
     uploaded_by_name: str | None = None
+    uploaded_by_role: str | None = None
 
 
 # ── Source Image ─────────────────────────────────────────

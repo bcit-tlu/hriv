@@ -72,6 +72,7 @@ def _serialize(
         audience=ann.audience,
         author_id=ann.author_id,
         author_name=author_name,
+        author_role=ann.author.role if ann.author is not None else None,
         program_ids=[p.id for p in ann.programs],
         program_names=[p.name for p in ann.programs],
         group_ids=[g.id for g in ann.groups],

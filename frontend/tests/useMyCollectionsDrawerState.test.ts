@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useMyCollectionsDrawerState } from '../src/useMyCollectionsDrawerState'
 import { resetPinnedDrawerStateForTests } from '../src/usePinnedDrawerState'
 
-const STORAGE_KEY = 'hrivpref:my-collections-drawer:pinned:user:7'
+const STORAGE_KEY = 'hrivpref:my-collections-drawer:state:user:7'
 
 describe('useMyCollectionsDrawerState', () => {
   beforeEach(() => {
@@ -18,7 +18,7 @@ describe('useMyCollectionsDrawerState', () => {
     expect(result.current.pinned).toBe(false)
   })
 
-  it('keeps pinned for the user scope across remounts within the session', () => {
+  it('keeps pinned for the user scope across remounts via localStorage', () => {
     const first = renderHook(() => useMyCollectionsDrawerState('7'))
     act(() => first.result.current.setPinned(true))
     first.unmount()
@@ -27,11 +27,10 @@ describe('useMyCollectionsDrawerState', () => {
 
     expect(result.current.pinned).toBe(true)
     expect(result.current.open).toBe(true)
-    // Session-only — pinned never reaches localStorage.
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual({ open: true, pinned: true })
   })
 
-  it('reloads the session pinned state when the user scope changes', () => {
+  it('reloads the stored state when the user scope changes', () => {
     const seed = renderHook(() => useMyCollectionsDrawerState('7'))
     act(() => seed.result.current.setPinned(true))
     seed.unmount()
@@ -63,15 +62,18 @@ describe('useMyCollectionsDrawerState', () => {
     expect(result.current.open).toBe(true)
   })
 
-  it('keeps the pinned preference when collapsed', () => {
+  it('drops the pin when collapsed — an intentional close wins', () => {
     const { result } = renderHook(() => useMyCollectionsDrawerState('7'))
 
     act(() => result.current.setPinned(true))
     act(() => result.current.setOpen(true))
     act(() => result.current.setOpen(false))
 
-    expect(result.current.pinned).toBe(true)
+    expect(result.current.pinned).toBe(false)
     expect(result.current.open).toBe(false)
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual({
+      open: false,
+      pinned: false,
+    })
   })
 })

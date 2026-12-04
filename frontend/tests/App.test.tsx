@@ -211,6 +211,8 @@ function resetFixtures() {
     canViewPeople: false,
   }
   mockInitialPath = []
+  // Drawer open/pinned state persists to localStorage — clear both layers.
+  localStorage.clear()
   resetPinnedDrawerStateForTests()
   collectionsDataMocks.filters = { type: 'all', mine: false, owner: 'any' }
   collectionsDataMocks.useRealHook = false
@@ -2121,22 +2123,28 @@ describe('App image details drawer', () => {
     expect(panel).toHaveTextContent(/Scroll or tap to zoom/)
   })
 
-  it('closes the drawer when another image is selected', async () => {
+  it('keeps the drawer open and refreshes rows when another image is selected', async () => {
     currentImagesMock = [mockImage, mockSecondImage]
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Image details' }))
     await screen.findByRole('heading', { name: 'Image details' })
+    expect(screen.getByText('Copyright:', { exact: true }).parentElement).toHaveTextContent(
+      'Educational use only',
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Select second image from search' }))
 
+    // Drawer state is furniture — it stays open across image switches and
+    // swaps to the new image's rows (second image has no copyright).
+    expect(screen.getByRole('heading', { name: 'Image details' })).toBeInTheDocument()
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: 'Image details' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Educational use only')).not.toBeInTheDocument()
     })
     expect(screen.getByRole('button', { name: 'Image details' })).toHaveAttribute(
       'aria-expanded',
-      'false',
+      'true',
     )
   })
 
@@ -2155,14 +2163,15 @@ describe('App image details drawer', () => {
     expect(screen.getByRole('button', { name: 'Image details' })).toBeDisabled()
   })
 
-  it('stays closed when returning to the same image after leaving it', async () => {
+  it('reopens when returning to the same image after leaving it', async () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Image details' }))
     await screen.findByRole('heading', { name: 'Image details' })
 
-    // Leave the image via browser back, then reopen the same image.
+    // Leave the image via browser back, then reopen the same image — the
+    // drawer's persisted open state restores it until intentionally closed.
     act(() => {
       popStateHandler!('browse', [], null)
     })
@@ -2170,9 +2179,10 @@ describe('App image details drawer', () => {
 
     expect(screen.getByRole('button', { name: 'Image details' })).toHaveAttribute(
       'aria-expanded',
-      'false',
+      'true',
     )
-    expect(screen.queryByRole('button', { name: 'Close image details' })).not.toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Image details' })
+    expect(screen.getByRole('button', { name: 'Close image details' })).toBeInTheDocument()
   })
 
   it('stays closed when canvas edit mode exits', async () => {

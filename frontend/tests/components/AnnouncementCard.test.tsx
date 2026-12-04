@@ -87,7 +87,7 @@ describe('AnnouncementCard', () => {
       />,
     )
     expect(screen.queryByLabelText(/Actions for/)).not.toBeInTheDocument()
-    expect(screen.getByText(/Co-instructor \(co-managed\)/)).toBeInTheDocument()
+    expect(screen.getByText(/\(co-managed\)/)).toHaveTextContent('Co-instructor (co-managed)')
   })
 
   it('labels scheduled and expired posts with their times', () => {
