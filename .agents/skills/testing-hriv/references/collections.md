@@ -37,7 +37,8 @@ Collection destination list must not inherit elevated rows from this toggle.
    the header); `sequence` shows a top-left `SequenceInfoDrawer` (member name +
    full description, persisted per user), a right-hand `ViewerSidePanel`
    mounted flag-off too (**Links** tab stacked left-aligned with Share View,
-   Graph View, and "This image is also in these collections:" links; **Image
+   Graph View, and "This image is also in these collections:" links excluding
+   the open collection — hidden if none remain, #2052; **Image
    details** tab with metadata, **Open**, and curator **Edit image details**
    pencil; persisted per user), and a filmstrip (`SequenceThumbnailStrip`,
    `n of N` right-aligned) with Previous/Next, ←/→ keys, a persisted text-only
@@ -210,9 +211,10 @@ Collection destination list must not inherit elevated rows from this toggle.
   `Shown — visible to students` / `Hidden — staff/instructors only, not students`, or
   `Hidden (hidden by category)` when locked. The collection detail header
   carries no Hide/Show button (#2051): hiding/showing lives in the edit-dialog
-  header (`HideShowButton`, where unhiding gates **Save** behind
-  `ShowItemConfirmDialog`; Cancel restores the staged hidden flag and Confirm
-  commits) and in the Collections table's per-row Visibility switch.
+  header (`HideShowButton`, where unhiding a non-Private draft gates **Save**
+  behind `ShowItemConfirmDialog` — Cancel restores the staged hidden flag and
+  Confirm commits — while a Private draft saves directly without confirmation,
+  #2052) and in the Collections table's per-row Visibility switch.
 - Detail: `[data-testid="collection-detail"]`, shared access cue
   `[data-testid="access-cue"]` with `data-access-level` (Private lock / Hidden
   eye-off; Public absent, Restricted suppressed beside scope chips), restricted scope chips

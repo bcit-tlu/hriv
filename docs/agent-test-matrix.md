@@ -225,14 +225,16 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   Check `SequenceInfoDrawer` (left-anchored name/description, persisted open
   state), `ViewerSidePanel` mounted on every sequence viewer (**Links** stacked
   left-aligned with Share View, Graph View and "This image is also in these
-  collections:" links; **Image details** with metadata, **Open** action and
+  collections:" links excluding the open collection and hiding the section when
+  none remain, #2052; **Image details** with metadata, **Open** action and
   curator **Edit image details** pencil; persisted open state), right-aligned
   `n of N` on `SequenceThumbnailStrip`, and the persisted text-only **Show/Hide
   thumbnails** header toggle with an always-on full-screen top-band filmstrip
   that insets the image container, corner toggles, info drawer and side panel
   below it (`viewportTopInset` / `topInset`; #2048, #2051). Also verify
   collection detail headers omit the one-click Hide/Show button and unhiding in
-  `CollectionEditDialog` gates Save behind `ShowItemConfirmDialog` (#2051).
+  `CollectionEditDialog` gates Save behind `ShowItemConfirmDialog` only for
+  non-Private audiences (Private drafts save directly; #2051, #2052).
 - Synchronized collection viewer (#1417: `SynchronizedCollectionViewer.tsx`,
   `onViewerReady` in `ImageViewer.tsx`, `viewportStateFromSaved` in
   `imageViewerUtils.ts`, `saveViewport` in `useCollectionsData.ts`, detail

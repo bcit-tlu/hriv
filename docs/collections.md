@@ -1212,8 +1212,9 @@ add via the search flow — all staged locally until **Done** commits the
 staged list once or **Cancel** discards it; #1566/#1567). Hiding/showing
 the collection lives in the Edit dialog's header (`HideShowButton`,
 including the locked **Hidden by Category** state when a filed category or
-ancestor is hidden; unhiding gates **Save** behind `ShowItemConfirmDialog`,
-naming the audience it restores, #1982, #2051) — the detail header carries
+ancestor is hidden; unhiding a non-Private draft gates **Save** behind
+`ShowItemConfirmDialog`, naming the audience it restores, while a Private
+draft saves directly without confirmation, #1982, #2051, #2052) — the detail header carries
 no one-click Hide/Show button, while the Collections table's per-row
 Visibility switch keeps direct hide/show on the list. **Edit** is a pencil on the final
 breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
@@ -1591,8 +1592,9 @@ on the current `?item=` URL, with an inline toast inside `viewer.container`
 so it stays visible in OSD full-page mode) with its caption below, then an
 identically styled **Graph View** button with its own caption (`linksHint`)
 when the parent supplies `onOpenGraph`, then a "This image is also in these
-collections:" list linking to each collection the current member belongs to
-— with no instructive footer. The panel's `ViewerPanelToggle` sits in
+collections:" list linking to each other collection the current member
+belongs to (excluding the open collection, and hidden when no other
+collection holds it, #2052) — with no instructive footer. The panel's `ViewerPanelToggle` sits in
 the OSD top-right control as the closed remnant — the paper alone slides
 over the right edge and the same glyph at the header row's right edge is
 its close control; during canvas edit mode the toggle is disabled.
