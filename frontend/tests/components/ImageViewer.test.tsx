@@ -1161,7 +1161,9 @@ describe('Marker viewer tool', () => {
         await waitFor(() => expect(created).toHaveFocus())
         expect(created).toHaveAttribute('aria-pressed', 'true')
       } else {
-        expect(screen.queryByRole('complementary', { name: 'Viewer panel' })).toBeNull()
+        await waitFor(() =>
+          expect(screen.queryByRole('complementary', { name: 'Viewer panel' })).toBeNull(),
+        )
         // The persisted tab was Details — reopening lands there, so the dot
         // moves onto the Markers tab until it is seen.
         fireEvent.click(
@@ -1529,7 +1531,8 @@ describe('Marker viewer tool', () => {
     fireEvent.click(canvas.getByRole('menuitem', { name: 'Edit' }))
     expect(within(viewer().container).getByRole('form', { name: 'Edit Marker' })).toBeDefined()
     expect(apiMocks.fetchImageMarkers).toHaveBeenCalledTimes(1)
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Close viewer panel' }))
+    // The riding toggle sits in the icon column beside the panel, not inside it.
+    fireEvent.click(screen.getByRole('button', { name: 'Close viewer panel' }))
     expect(onOpenChange).toHaveBeenLastCalledWith(0)
   })
   it('is completely gated off, including network loading', () => {

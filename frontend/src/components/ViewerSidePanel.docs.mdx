@@ -9,7 +9,10 @@ A permanent right-side panel for the image page and Sequence viewer — the imag
 page mounts it under the Markers feature flag; the Sequence viewer mounts it
 always (its Markers tab only appears flag-on). One square OSD-style control
 opens it; the Markers, Links and Image details buttons select content on the
-header row, with the close control at its right edge. Selected buttons use
+header row. Panel and its close control are one sliding unit — the same panel
+glyph rides the panel's left edge and sweeps through the corner on open and
+exit, while the corner toggle remains as the translucent closed remnant.
+Selected buttons use
 MUI rounded-square action states, not
 navigation-rail pills.
 
@@ -32,7 +35,8 @@ My and Instructor items are the only markers returned to viewer lists and marker
 which the drawer then groups by Board; other people's public views remain behind
 the All Boards dialog's Public & Shared filter. The middle Links
 tab reuses the image page's copy action and can host extra actions such as
-Graph View. Sequence copies a standalone image view
+Graph View — the `linksHint` prop appends a one-line caption to the About
+Links footer. Sequence copies a standalone image view
 with live viewport and selection boxes. The Links story demonstrates the copy
 action; SequencePanel shows the no-markers tab set.
 

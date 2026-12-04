@@ -619,7 +619,8 @@ function CollectionDetailHeader({
           flexWrap: 'wrap',
           alignItems: 'flex-start',
           gap: 1,
-          mb: 1,
+          mt: 1,
+          mb: 2,
         }}
       >
         <Box

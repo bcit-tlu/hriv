@@ -12,6 +12,7 @@ import {
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Collapse from '@mui/material/Collapse'
 import IconButton from '@mui/material/IconButton'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
@@ -33,7 +34,6 @@ import { copyViewLink } from '../useShareableImageState'
 import ImageViewer from './ImageViewer'
 import SequenceInfoDrawer from './SequenceInfoDrawer'
 import SequenceThumbnailStrip from './SequenceThumbnailStrip'
-import { ViewerPanelToggle } from './ViewerSidePanel'
 import {
   CollectionImageDetails,
   CollectionImageDetailsPanel,
@@ -117,17 +117,6 @@ const navEdgeButton = {
     color: (theme: Theme) => alpha(theme.palette.common.white, 0.4),
     bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.35),
   },
-} as const
-
-// The info trigger stays visible while its card is open, so it keeps the
-// translucent toolbar look instead of the on-panel open-state colors.
-const infoTriggerSx = {
-  color: 'common.white',
-  bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 1 / 3),
-  '&:hover, &:focus-visible': {
-    bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 7 / 15),
-  },
-  '&:active': { bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.6) },
 } as const
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -217,10 +206,8 @@ export default function SequenceCollectionViewer({
   // can be portaled into the viewer while full-page, and reveal it on pointer
   // activity over the viewer itself.
   const [fullPage, setFullPage] = useState(false)
-  const [viewerContainer, setViewerContainer] = useState<HTMLElement | null>(null)
   const handleViewerReady = useCallback(
     (viewer: OpenSeadragon.Viewer | null) => {
-      setViewerContainer(viewer?.container ?? null)
       if (!viewer) {
         setFullPage(false)
         return
@@ -606,7 +593,9 @@ export default function SequenceCollectionViewer({
       {/* The filmstrip sits above the viewer (#1564); the header's
           Show/Hide thumbnails toggle can remove it here — the full-page
           overlay strip below always shows. */}
-      {thumbnailsVisible && <Box sx={{ mt: 1, flexShrink: 0 }}>{thumbnailStrip()}</Box>}
+      <Collapse in={thumbnailsVisible} mountOnEnter unmountOnExit timeout={200}>
+        <Box sx={{ mt: 1, flexShrink: 0 }}>{thumbnailStrip()}</Box>
+      </Collapse>
 
       <Paper
         elevation={3}
@@ -660,20 +649,23 @@ export default function SequenceCollectionViewer({
             }
             sidePanelLinks={
               onOpenGraph ? (
-                <>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<HubIcon />}
-                    onClick={onOpenGraph}
-                    data-testid="collection-graph-open"
-                  >
-                    Graph View
-                  </Button>
-                  <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
-                    Opens a navigable map of this collection&apos;s images and related collections.
-                  </Typography>
-                </>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<HubIcon />}
+                  onClick={onOpenGraph}
+                  data-testid="collection-graph-open"
+                >
+                  Graph View
+                </Button>
+              ) : undefined
+            }
+            sidePanelLinksHint={
+              onOpenGraph ? (
+                <Typography variant="caption" component="p" color="text.secondary">
+                  Graph View opens a navigable map of this collection&apos;s images and related
+                  collections.
+                </Typography>
               ) : undefined
             }
             onShareView={() =>
@@ -713,30 +705,18 @@ export default function SequenceCollectionViewer({
             onTileSourceRenewed={onImageRenewed}
             onError={handleViewerError}
             viewportControlLeft={
-              <>
-                <ViewerPanelToggle
-                  open={infoDrawer.open}
-                  side="left"
-                  label={infoDrawer.open ? 'Close image info' : 'Open image info'}
-                  panelId={infoDrawerId}
-                  triggerRef={infoTriggerRef}
-                  disabled={canvasEditActive}
-                  onToggle={() => infoDrawer.setOpen(!infoDrawer.open)}
-                  tooltipContainer={viewerContainer}
-                  sx={infoTriggerSx}
-                />
-                {/* Inside the same OSD control — the card abuts the
-                    viewport's left edge and fades with the toolbar. */}
-                <SequenceInfoDrawer
-                  title={infoTitle}
-                  active={current.active}
-                  description={current.description}
-                  open={infoDrawer.open}
-                  onOpenChange={infoDrawer.setOpen}
-                  triggerRef={infoTriggerRef}
-                  drawerId={infoDrawerId}
-                />
-              </>
+              /* Inside the OSD control — the [card][icon] unit abuts the
+                 viewport's left edge and fades with the toolbar. */
+              <SequenceInfoDrawer
+                title={infoTitle}
+                active={current.active}
+                description={current.description}
+                open={infoDrawer.open}
+                onOpenChange={infoDrawer.setOpen}
+                triggerRef={infoTriggerRef}
+                drawerId={infoDrawerId}
+                disabled={canvasEditActive}
+              />
             }
             onViewerReady={handleViewerReady}
             viewportOverlay={

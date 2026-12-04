@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
 import HubIcon from '@mui/icons-material/Hub'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
@@ -21,6 +22,7 @@ function Example({
   badged = false,
   markersTab = true,
   linksActions,
+  linksHint,
 }: {
   initialOpen?: boolean
   initialTab?: ViewerPanelTab
@@ -28,6 +30,7 @@ function Example({
   badged?: boolean
   markersTab?: boolean
   linksActions?: React.ReactNode
+  linksHint?: React.ReactNode
 }) {
   const [open, setOpen] = useState(initialOpen)
   const [tab, setTab] = useState<ViewerPanelTab>(initialTab)
@@ -69,6 +72,7 @@ function Example({
         panelId="example-panel"
         onShareView={copyView}
         linksActions={linksActions}
+        linksHint={linksHint}
         markers={
           <ImageMarkersList
             items={items}
@@ -164,6 +168,11 @@ export const SequencePanel: Story = {
       <Button size="small" variant="outlined" startIcon={<HubIcon />}>
         Graph View
       </Button>
+    ),
+    linksHint: (
+      <Typography variant="caption" component="p" color="text.secondary">
+        Graph View opens a navigable map of this collection&apos;s images and related collections.
+      </Typography>
     ),
   },
   play: async ({ canvasElement }) => {

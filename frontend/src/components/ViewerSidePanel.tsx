@@ -6,6 +6,7 @@ import {
   Button,
   IconButton,
   Paper,
+  Slide,
   SvgIcon,
   ToggleButton,
   ToggleButtonGroup,
@@ -15,7 +16,7 @@ import {
 import { alpha, type SxProps, type Theme } from '@mui/material/styles'
 import { InfoOutlined, Link, Room } from '@mui/icons-material'
 import { ViewerControlHints } from './ImageDetailsDrawer'
-import { markerBadgeDotSx } from './markerPanelStyles'
+import { markerBadgeDotSx, translucentToolbarButtonSx } from './markerPanelStyles'
 import type { ViewerPanelTab } from '../useViewerPanelState'
 
 export function ViewerPanelToggle({
@@ -29,12 +30,16 @@ export function ViewerPanelToggle({
   label,
   tooltipContainer,
   sx,
+  tabIndex,
 }: {
   open: boolean
   onToggle: () => void
   panelId: string
   triggerRef?: RefObject<HTMLButtonElement | null>
   disabled?: boolean
+  /** Non-zero for copies hidden from the a11y tree (aria-hidden ancestors
+   *  can't contain focusable elements — axe aria-hidden-focus). */
+  tabIndex?: number
   /** Amber attention dot — a saved Marker waits unseen in the Markers tab. */
   badged?: boolean
   /** Icon glyph anchor — 'left' mirrors the panel icon for left drawers. */
@@ -62,6 +67,7 @@ export function ViewerPanelToggle({
         aria-controls={panelId}
         onClick={onToggle}
         disabled={disabled}
+        tabIndex={tabIndex}
         data-hriv-canvas-ui
         sx={[
           {
@@ -125,6 +131,8 @@ export interface ViewerSidePanelProps {
   /** Amber dot on the Markers tab — a saved Marker waits unseen while the
    *  panel is open on another tab. */
   markersBadged?: boolean
+  /** Canvas edit mode — the edge toggle locks like the corner trigger. */
+  disabled?: boolean
   onTabChange: (tab: ViewerPanelTab) => void
   onClose: () => void
   panelId: string
@@ -133,6 +141,9 @@ export interface ViewerSidePanelProps {
   onShareView?: () => void
   /** Extra actions in the Links tab under Share View (e.g. Graph View). */
   linksActions?: ReactNode
+  /** Extra caption in the Links tab's "About Links" footer (e.g. what the
+   *  Graph View action does). */
+  linksHint?: ReactNode
 }
 
 export default function ViewerSidePanel({
@@ -140,6 +151,7 @@ export default function ViewerSidePanel({
   tab,
   markersTab = true,
   markersBadged = false,
+  disabled = false,
   onTabChange,
   onClose,
   panelId,
@@ -147,8 +159,10 @@ export default function ViewerSidePanel({
   details,
   onShareView,
   linksActions,
+  linksHint,
 }: ViewerSidePanelProps) {
   const ref = useRef<HTMLElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   // A persisted 'markers' selection outlives the markers flag — without the
   // tab the panel falls back to Links rather than rendering empty content.
   const activeTab = !markersTab && tab === 'markers' ? 'links' : tab
@@ -162,45 +176,79 @@ export default function ViewerSidePanel({
       ;(selectedRow ?? selectedTab)?.focus()
     }
   }, [open])
+  // The panel and a 48px icon column at its left edge slide in as one unit —
+  // the mirrored image of the info card's [card][icon] choreography on the
+  // left. Opening carries the toggle from the corner to the panel's edge;
+  // closing rides it back so it exits last through the corner, where the
+  // closed-state trigger (rendered separately while the panel is closed)
+  // is revealed underneath.
   return (
-    <Paper
-      ref={ref}
-      component="aside"
-      id={panelId}
-      aria-label="Viewer panel"
-      aria-hidden={!open}
-      data-hriv-canvas-ui
-      square
-      elevation={0}
-      sx={{
-        position: 'absolute',
-        top: 0,
-        right: 0,
-        bottom: 0,
-        width: { xs: open ? '100%' : 0, sm: open ? 256 : 0 },
-        visibility: open ? 'visible' : 'hidden',
-        overflow: 'hidden',
-        zIndex: 30,
-        display: 'flex',
-        flexDirection: 'column',
-        borderLeft: open ? 1 : 0,
-        borderColor: 'divider',
-        transition: (theme) =>
-          theme.transitions.create('width', {
-            easing: theme.transitions.easing.sharp,
-            duration: open
-              ? theme.transitions.duration.enteringScreen
-              : theme.transitions.duration.leavingScreen,
-          }),
-      }}
+    <Slide
+      direction="left"
+      in={open}
+      mountOnEnter
+      unmountOnExit
+      // No enter transition on mount — a persisted-open panel remounts
+      // already shown so image/page navigation doesn't replay the slide.
+      appear={false}
+      container={() =>
+        (rootRef.current?.closest('.openseadragon-container') as HTMLElement | null) ??
+        document.body
+      }
     >
-      {open && (
-        <>
+      <Box
+        ref={rootRef}
+        data-hriv-canvas-ui
+        sx={{
+          position: 'absolute',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 30,
+          display: 'flex',
+          width: { xs: '100%', sm: 'auto' },
+          // The icon column overlays imagery — only the controls take clicks.
+          pointerEvents: 'none',
+        }}
+      >
+        {/* While closed, the corner trigger is the accessible control —
+            the riding icon exits with the panel and stays out of the
+            a11y tree so its name doesn't duplicate the trigger's. */}
+        <Box aria-hidden={!open} sx={{ width: 48, flexShrink: 0, pointerEvents: 'auto' }}>
+          <ViewerPanelToggle
+            open={open}
+            badged={markersBadged}
+            disabled={disabled}
+            onToggle={onClose}
+            panelId={panelId}
+            tabIndex={open ? undefined : -1}
+            tooltipContainer={() => rootRef.current?.parentElement ?? null}
+            sx={translucentToolbarButtonSx}
+          />
+        </Box>
+        <Paper
+          ref={ref}
+          component="aside"
+          id={panelId}
+          aria-label="Viewer panel"
+          square
+          elevation={0}
+          sx={{
+            flex: { xs: 1, sm: '0 0 auto' },
+            width: { sm: 256 },
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            borderLeft: 1,
+            borderColor: 'divider',
+            pointerEvents: 'auto',
+          }}
+        >
           <Box
             sx={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
               flexShrink: 0,
               borderBottom: 1,
               borderColor: 'divider',
@@ -269,12 +317,6 @@ export default function ViewerSidePanel({
                 </Tooltip>
               </ToggleButton>
             </ToggleButtonGroup>
-            <ViewerPanelToggle
-              open
-              onToggle={onClose}
-              panelId={panelId}
-              tooltipContainer={() => ref.current?.parentElement ?? null}
-            />
           </Box>
           {activeTab !== 'markers' && (
             <Typography
@@ -366,16 +408,19 @@ export default function ViewerSidePanel({
                 image.
               </Typography>
             ) : activeTab === 'links' ? (
-              <Typography variant="caption" component="p" color="text.secondary">
-                Share View copies a link to this exact position and zoom, so when you share the link
-                with others, they can see the same thing.
-              </Typography>
+              <>
+                <Typography variant="caption" component="p" color="text.secondary">
+                  Share View copies a link to this exact position and zoom, so when you share the
+                  link with others, they can see the same thing.
+                </Typography>
+                {linksHint}
+              </>
             ) : (
               <ViewerControlHints dense />
             )}
           </Box>
-        </>
-      )}
-    </Paper>
+        </Paper>
+      </Box>
+    </Slide>
   )
 }

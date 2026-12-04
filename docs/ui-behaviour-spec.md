@@ -818,16 +818,17 @@ always read-only (`canEditContent={false}`).
   locked overlays / measurement show read-only.
 - **Given** the sequence info drawer, **Then** it mirrors the right viewer
   panel — a left-anchored square translucent card (the 55% black and blur
-  of the viewer's translucent buttons) toggled by a mirrored panel icon in
-  the OSD top-left corner. Trigger and card live in the same OSD control,
-  so the card abuts the viewport's left edge like the panel and fades in
-  and out with the OSD toolbar; it hangs directly under the persistent
-  trigger and carries the same panel glyph as its close control at the
-  title row's right edge. Toggling slides the card in from the viewport's
-  left edge, while a remount that finds it already open (image step, page
-  load) shows it instantly. Escape, the card's close glyph, or the trigger
-  closes it, and its open state persists per user like every viewer
-  drawer (default open on a fresh stack).
+  of the viewer's translucent buttons). Card and its mirrored panel icon
+  are one always-mounted sliding unit inside the OSD top-left control:
+  the icon rides at the card's right edge, and when closed the unit rests
+  translated so only the icon peeks at the viewport's left corner —
+  opening slides the card in, carrying the same icon along as the close
+  control; closing slides it back out and leaves that icon at the corner.
+  Living inside the OSD control, the unit abuts the viewport's left edge
+  like the panel and fades in and out with the OSD toolbar. A remount
+  that finds it already open (image step, page load) shows it instantly.
+  Escape or the icon closes it, and its open state persists per user like
+  every viewer drawer (default open on a fresh stack).
 - **Given** a sequence filmstrip, **Then** thumbnails show images only, with no
   visible per-thumbnail captions. Each button retains its `Go to {slot label or
 image name}` accessible name, including for multiple saved views of one image;
@@ -835,11 +836,15 @@ image name}` accessible name, including for multiple saved views of one image;
 - **Given** the sequence viewer's right panel, **Then** it is the tabbed
   `ViewerSidePanel` — **Markers** (only when the markers flag is on),
   **Links**, **Image details** — opened by the viewport's right-edge
-  panel toggle; its open state and last tab persist per user.
-  **Links** holds **Share View** (copies the shareable URL, toast inside
-  the viewport) and **Graph View**; **Image details** holds the member
-  metadata rows plus the **Open image** action. A panel left open keeps
-  showing the current member's details as the sequence steps.
+  panel toggle; its open state and last tab persist per user. Panel and
+  its close icon are one sliding unit — the icon rides the panel's left
+  edge through the corner on open and exit — while the corner's own
+  translucent toggle shows whenever the panel is closed. **Links** holds
+  the identically styled **Share View** (copies the shareable URL, toast
+  inside the viewport) and **Graph View** buttons, with a one-line Graph
+  View caption in the About Links footer; **Image details** holds the
+  member metadata rows plus the **Open image** action. A panel left open
+  keeps showing the current member's details as the sequence steps.
 - **Given** the sequence viewer is in OSD full-page mode, **Then** an
   independent filmstrip overlays the top of the viewport — always
   visible regardless of the Show/Hide thumbnails preference — with the

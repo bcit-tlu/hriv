@@ -1592,11 +1592,13 @@ across member switches, remounts and reloads until intentionally closed).
 Tabs: **Markers** (only when the markers flag is on), **Links**, **Image
 details**. Links holds **Share View** (`copyViewLink` on the current
 `?item=` URL, with an inline toast inside `viewer.container` so it stays
-visible in OSD full-page mode) plus a **Graph View** button — with a
-one-line caption — when the
-parent supplies `onOpenGraph`. The panel's `ViewerPanelToggle` sits in
-the OSD top-right control; during canvas edit mode the toggle is
-disabled.
+visible in OSD full-page mode) plus an identically styled **Graph View**
+button — differing only in label and icon — when the parent supplies
+`onOpenGraph`; its one-line caption renders in the panel's About Links
+footer via the `linksHint` prop. The panel's `ViewerPanelToggle` sits in
+the OSD top-right control as the closed remnant — panel and its riding
+close icon slide as one `[icon][paper]` unit through the corner on open
+and exit; during canvas edit mode the toggle is disabled.
 
 **Image details (#1862).** The details tab renders
 `CollectionImageDetailsPanel` (`ViewerImageDetails`) inside the
@@ -1614,19 +1616,21 @@ absent from the caller's tree get no entry and those rows render as '—'.
 **Info drawer.** `SequenceInfoDrawer` replaces the old caption row — a
 left-anchored card inside the viewport (the panel's mirror image) holding
 the member name as an `h2` and the full description in a scrollable
-region. It renders through `ImageViewer`'s `viewportControlLeft` portal
-inside the same OSD top-left control as the mirrored `ViewerPanelToggle`
-trigger, so the card abuts the viewport's left edge like the right panel
-and fades in and out with the OSD toolbar; it hangs directly under the
-persistent trigger, and the same panel glyph at the title row's right
-edge is its close control. The staff-only instructor note never shows
+region. Card and its mirrored `ViewerPanelToggle` are one always-mounted
+sliding `[card][icon]` unit rendered through `ImageViewer`'s
+`viewportControlLeft` portal into the OSD top-left control: the icon
+rides at the card's right edge, and when closed the unit rests translated
+so only the icon peeks at the viewport's left corner — opening slides
+the card in carrying the icon along as its close control, closing slides
+it out and leaves that icon behind. Inside the OSD control the unit
+abuts the viewport's left edge like the right panel and fades in and out
+with the OSD toolbar. The staff-only instructor note never shows
 here — the viewer is shared on projectors — only in the image details.
 Its open state persists per user (`sequence-info-drawer`, default open on
-a fresh stack); Escape, the card's close glyph, or the trigger closes it,
-returning focus to the trigger. Toggling slides the card in from the
-viewport's left edge; a remount that finds it already open (image step,
-page load) shows it instantly. Canvas edit mode disables the trigger
-and closes the card on entry.
+a fresh stack); Escape or the icon closes it. Toggling slides the unit
+bounded by the viewer container; a remount that finds it already open
+(image step, page load) shows it instantly (`appear={false}`). Canvas
+edit mode disables the icon and closes the card on entry.
 
 **Viewport fit.** At MUI `md` and up, the regular image viewer and loaded
 sequence/synchronized collection detail fill the window, with only the OSD

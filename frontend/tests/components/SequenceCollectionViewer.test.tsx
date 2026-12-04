@@ -66,10 +66,12 @@ vi.mock('../../src/components/ImageViewer', async () => {
               open={panel.open}
               tab={panel.tab}
               markersTab={Boolean(props.markersEnabled)}
+              disabled={editActive}
               onTabChange={panel.setTab}
               onClose={() => panel.setOpen(false)}
               onShareView={props.onShareView as (() => void) | undefined}
               linksActions={props.sidePanelLinks as ReactNode}
+              linksHint={props.sidePanelLinksHint as ReactNode}
               details={props.sidePanelDetails as ReactNode}
               markers={<p>No Markers on this image.</p>}
             />
@@ -856,10 +858,9 @@ describe('info drawer', () => {
     renderViewer({ collection: noted() })
     const viewer = screen.getByTestId('image-viewer')
     expect(within(viewer).getByRole('heading', { level: 2, name: 'Slice A' })).toBeInTheDocument()
-    // Two 'Close image info' controls exist while open — the persistent
-    // trigger and the card's own; click the card's.
-    const card = within(viewer).getByRole('complementary')
-    fireEvent.click(within(card).getByRole('button', { name: 'Close image info' }))
+    // One toggle rides with the card — open it shows 'Close image info',
+    // closed it peeks at the corner as 'Open image info'.
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Close image info' }))
     await waitFor(() =>
       expect(within(viewer).queryByRole('heading', { level: 2, name: 'Slice A' })).toBeNull(),
     )

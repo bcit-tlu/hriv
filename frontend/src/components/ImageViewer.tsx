@@ -178,6 +178,9 @@ interface ImageViewerProps {
   sidePanelDetails?: ReactNode
   /** Extra actions rendered in the Links tab under Share View. */
   sidePanelLinks?: ReactNode
+  /** Extra caption in the Links tab's "About Links" footer (e.g. what the
+   *  Graph View action does). */
+  sidePanelLinksHint?: ReactNode
   onShareView?: () => void
   /** Reports the reserved desktop width; closed panels and xs overlays report zero. */
   onViewerPanelWidthChange?: (width: number) => void
@@ -235,6 +238,7 @@ export default function ImageViewer({
   panelDrawerName = 'viewer-panel',
   sidePanelDetails,
   sidePanelLinks,
+  sidePanelLinksHint,
   onShareView,
   onViewerPanelWidthChange,
 }: ImageViewerProps) {
@@ -2326,6 +2330,7 @@ export default function ImageViewer({
                     tab={panelState.tab}
                     markersTab={markersEnabled}
                     markersBadged={markersBadge}
+                    disabled={canvasEditMode}
                     onTabChange={(tab) => {
                       if (tab === 'markers') setBadgeFor(null)
                       panelState.setTab(tab)
@@ -2337,6 +2342,7 @@ export default function ImageViewer({
                     panelId={drawerId}
                     details={sidePanelDetails}
                     linksActions={sidePanelLinks}
+                    linksHint={sidePanelLinksHint}
                     onShareView={
                       onShareView ??
                       (() => {

@@ -2,20 +2,7 @@ import { useRef, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import Box from '@mui/material/Box'
-import { alpha, type Theme } from '@mui/material/styles'
 import SequenceInfoDrawer from './SequenceInfoDrawer'
-import { ViewerPanelToggle } from './ViewerSidePanel'
-
-// Keeps the trigger on the translucent-toolbar look while the card is
-// open (the default open-state colors are meant for on-panel buttons).
-const infoTriggerSx = {
-  color: 'common.white',
-  bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 1 / 3),
-  '&:hover, &:focus-visible': {
-    bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 7 / 15),
-  },
-  '&:active': { bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.6) },
-} as const
 
 interface StoryArgs {
   title: string
@@ -29,10 +16,9 @@ function SequenceInfoDrawerExample(args: StoryArgs) {
   const triggerRef = useRef<HTMLButtonElement>(null)
 
   return (
-    // Stands in for the OSD container + top-left control the trigger and
-    // drawer are portaled into — in the viewer OSD docks this pair at the
-    // top-left corner so the card hangs directly under its toggle, flush
-    // left. The container class is what the drawer measures itself against.
+    // Stands in for the OSD container + top-left control the drawer is
+    // portaled into — in the viewer OSD docks this at the top-left corner.
+    // The container class is what the drawer measures itself against.
     <Box
       className="openseadragon-container"
       sx={{
@@ -43,15 +29,6 @@ function SequenceInfoDrawerExample(args: StoryArgs) {
       }}
     >
       <Box sx={{ position: 'absolute', top: 0, left: 0, lineHeight: 0 }}>
-        <ViewerPanelToggle
-          open={open}
-          side="left"
-          label={open ? 'Close image info' : 'Open image info'}
-          onToggle={() => setOpen(!open)}
-          panelId="story-info-drawer"
-          triggerRef={triggerRef}
-          sx={infoTriggerSx}
-        />
         <SequenceInfoDrawer
           title={args.title}
           active={args.active}
@@ -95,10 +72,8 @@ export const Basic: Story = {
     const trigger = canvas.getByRole('button', { name: 'Open image info' })
     await userEvent.click(trigger)
     await expect(await canvas.findByRole('heading', { name: 'Skull — lateral' })).toBeVisible()
-    // Two 'Close image info' controls exist while open — the persistent
-    // trigger and the card's own; click the card's.
-    const card = canvas.getByRole('complementary')
-    await userEvent.click(within(card).getByRole('button', { name: 'Close image info' }))
+    // The riding toggle carries the card — the same button now reads Close.
+    await userEvent.click(canvas.getByRole('button', { name: 'Close image info' }))
     await expect(canvas.getByRole('button', { name: 'Open image info' })).toBeVisible()
   },
 }
