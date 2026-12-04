@@ -1542,11 +1542,15 @@ export default function ImageViewer({
     let currentRect: OpenSeadragon.Rect | null = null
 
     const selectionTracker = new OpenSeadragon.MouseTracker({
-      element: viewer.element,
+      // Scoped to the container, not viewer.element: event.position is
+      // element-relative, and the container's top edge can sit below the
+      // element's (the full-page filmstrip insets it) — element scope
+      // would offset the laser/ink/selection math by that gap (#2051).
+      element: viewer.container,
       // CanvasOverlay portals its UI (edit toolbar, link annotations, fabric
       // canvas) into viewer.container, inside this tracker's element. Without
-      // this guard the tracker would capture every such press to
-      // viewer.element — retargeting pointerup/click away from the real target
+      // this guard the tracker would capture every such press to its own
+      // element — retargeting pointerup/click away from the real target
       // — and preventDefault the pointerdown, which suppresses focus and
       // breaks the toolbar's arrow-key nudge. preventGesture skips both.
       preProcessEventHandler: (event: OpenSeadragon.PreProcessMouseTrackerEvent) => {
@@ -1564,7 +1568,7 @@ export default function ImageViewer({
         }
         // A press on the OSD control dock or navigator must not start a rect
         // or ink stroke — but check only gesture START: once OSD captures the
-        // pointer, every move/up retargets to viewer.element (outside
+        // pointer, every move/up retargets to the tracker's element (outside
         // viewer.canvas), and blocking those would cancel the drag (#1881).
         if (
           event.eventType === 'pointerdown' &&
