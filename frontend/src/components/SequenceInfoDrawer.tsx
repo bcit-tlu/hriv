@@ -21,10 +21,6 @@ export interface SequenceInfoDrawerProps {
   drawerId?: string
   /** Canvas edit mode — the toggle locks like the other canvas controls. */
   disabled?: boolean
-  /** Drop the card below a band overlaying the viewport's top edge — the
-   *  full-page filmstrip's height. The riding toggle moves the same amount
-   *  inside the OSD dock (the viewer translates the whole dock). */
-  topInset?: number
 }
 
 /** The icon's column width — the card's surface runs underneath it so the
@@ -47,11 +43,6 @@ const ICON_COLUMN = 48
  * the viewport edge. The transform carries the motion, so a remount that
  * finds the card already open (image step, page load) starts in place
  * without replaying the slide.
- *
- * In OSD full-page the filmstrip bands the viewport's top edge —
- * `topInset` drops the card below it and the caller translates the
- * toggle's dock by the same amount, so the open unit stays intact under
- * the strip instead of covering it.
  */
 export default function SequenceInfoDrawer({
   title,
@@ -62,7 +53,6 @@ export default function SequenceInfoDrawer({
   triggerRef,
   drawerId = 'sequence-info-drawer',
   disabled = false,
-  topInset = 0,
 }: SequenceInfoDrawerProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const titleId = `${drawerId}-title`
@@ -92,7 +82,7 @@ export default function SequenceInfoDrawer({
       const measure = () =>
         setBounds({
           w: Math.max(160, el.clientWidth - 56),
-          h: Math.max(96, el.clientHeight - 8 - topInset),
+          h: Math.max(96, el.clientHeight - 8),
         })
       measure()
       ro = new ResizeObserver(measure)
@@ -103,7 +93,7 @@ export default function SequenceInfoDrawer({
       cancelAnimationFrame(raf)
       ro?.disconnect()
     }
-  }, [open, topInset])
+  }, [open])
 
   const close = () => {
     onOpenChange(false)
@@ -131,7 +121,7 @@ export default function SequenceInfoDrawer({
         onKeyDown={onCardKeyDown}
         sx={{
           position: 'absolute',
-          top: topInset,
+          top: 0,
           left: 0,
           width: 'max-content',
           minWidth: 180,

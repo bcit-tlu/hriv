@@ -192,9 +192,9 @@ interface ImageViewerProps {
   /** UI portaled into a top-left OSD control — same lifecycle as
    *  `viewportControl`, opposite corner. */
   viewportControlLeft?: ReactNode
-  /** Drop the top-corner control docks this many px below the viewport's
-   *  top edge — e.g. the sequence filmstrip's height in OSD full-page, so
-   *  the corner toggles land under the band instead of colliding with it. */
+  /** Inset the viewport's top edge this many px — e.g. the sequence
+   *  filmstrip's height in OSD full-page, so the image area and the corner
+   *  docks start below the band instead of painting under it. */
   viewportTopInset?: number
 }
 
@@ -277,10 +277,6 @@ export default function ImageViewer({
   }
   const markersBadge = badgeFor === drawerIdentity
   const markersTriggerRef = useRef<HTMLButtonElement>(null)
-  // The OSD anchor wrappers holding the top-corner docks — translated down
-  // by `viewportTopInset` (the full-page filmstrip's height).
-  const topLeftAnchorRef = useRef<HTMLElement | null>(null)
-  const topRightAnchorRef = useRef<HTMLElement | null>(null)
   const [leftControlWrapper, setLeftControlWrapper] = useState<HTMLDivElement | null>(null)
   const [markerDraft, setMarkerDraft] = useState<{ imageId: number; view: MarkerView } | null>(null)
   const [editingMarker, setEditingMarker] = useState<ApiMarker | null>(null)
@@ -510,18 +506,6 @@ export default function ImageViewer({
     onViewerPanelWidthChange?.(width)
     return () => onViewerPanelWidthChange?.(0)
   }, [panelOpen, mobilePanel, onViewerPanelWidthChange])
-  // Drop the top-corner control docks below overlays that band the
-  // viewport's top edge (the sequence filmstrip in OSD full-page hands its
-  // height down as `viewportTopInset`) — the toggles land under the band
-  // instead of colliding with it. The anchor wrapper is the direct child
-  // of viewer.container resolved at addControl time; transform is safe
-  // because OSD positions it with top/left/right, not its own transform.
-  useEffect(() => {
-    const transform = viewportTopInset > 0 ? `translateY(${viewportTopInset}px)` : ''
-    for (const anchor of [topLeftAnchorRef.current, topRightAnchorRef.current]) {
-      if (anchor) anchor.style.transform = transform
-    }
-  }, [viewerInstance, viewportTopInset])
   useEffect(() => {
     const container = viewerRef.current?.container
     if (!container) return
@@ -530,6 +514,12 @@ export default function ImageViewer({
     // in cleanup re-applied '100%' under the old (empty) transition, which
     // snapped the close resize instantly instead of sliding with the drawer.
     container.style.width = shrink ? 'calc(100% - 256px)' : '100%'
+    // A band overlaying the frame's top edge (the sequence filmstrip in
+    // OSD full-page) insets the viewport's top — the image area and every
+    // container child (corner docks, info card, nav) start below the band
+    // instead of painting under it.
+    container.style.top = viewportTopInset > 0 ? `${viewportTopInset}px` : '0px'
+    container.style.height = viewportTopInset > 0 ? `calc(100% - ${viewportTopInset}px)` : '100%'
     container.style.transition = theme.transitions.create('width', {
       easing: theme.transitions.easing.sharp,
       duration: shrink
@@ -543,7 +533,7 @@ export default function ImageViewer({
       container.style.removeProperty('--hriv-marker-panel-right')
       delete container.dataset.viewerImageArea
     }
-  }, [viewerInstance, panelEnabled, panelOpen, mobilePanel, theme])
+  }, [viewerInstance, panelEnabled, panelOpen, mobilePanel, theme, viewportTopInset])
   // Object counting (epic #1661): drawn selections with stable keys.
   const [countSelections, setCountSelections] = useState<
     { key: number; index: number; rect: { x: number; y: number; width: number; height: number } }[]
@@ -1867,7 +1857,6 @@ export default function ImageViewer({
     while (topRightAnchor && topRightAnchor.parentElement !== viewer.container) {
       topRightAnchor = topRightAnchor.parentElement
     }
-    topRightAnchorRef.current = topRightAnchor
     if (topRightAnchor) topRightAnchor.style.zIndex = '26'
     setControlWrapper(topRightControl)
     if (topLeftControl) {
@@ -1876,7 +1865,6 @@ export default function ImageViewer({
       viewer.addControl(topLeftControl, { anchor: OpenSeadragon.ControlAnchor.TOP_LEFT })
       let anchor: HTMLElement | null = topLeftControl
       while (anchor && anchor.parentElement !== viewer.container) anchor = anchor.parentElement
-      topLeftAnchorRef.current = anchor
       // Above the z30 viewport overlays — the filmstrip overlay band sits
       // at z30; keep the corner triggers clickable wherever they land.
       if (anchor) anchor.style.zIndex = '31'

@@ -169,8 +169,13 @@ describe('SequenceCollectionViewer', () => {
     // A stand-in OSD viewer: tests drive the 'full-page' event by hand.
     function fakeViewer(initiallyFullPage = false) {
       let onFullPage: ((event: { fullPage: boolean }) => void) | null = null
+      // viewer.element hosts the full-page strip portal — attach it inside
+      // the mock viewer's tree so RTL cleanup removes it with the render.
+      const element = document.createElement('div')
+      screen.getByTestId('image-viewer').appendChild(element)
       const viewer = {
         container: document.createElement('div'),
+        element,
         isFullPage: () => initiallyFullPage,
         addHandler: (name: string, handler: (event: { fullPage: boolean }) => void) => {
           if (name === 'full-page') onFullPage = handler
@@ -214,18 +219,23 @@ describe('SequenceCollectionViewer', () => {
 
     it('drops the corner furniture below the overlay strip in full-page', () => {
       renderViewer()
-      const { setFullPage } = fakeViewer()
+      const { viewer, setFullPage } = fakeViewer()
       // jsdom has no layout — stub the strip's rendered height so the
       // overlay's measure hands a real inset to the corner furniture.
       const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(88)
       try {
         setFullPage(true)
-        expect(screen.getByTestId('sequence-strip-overlay')).toBeInTheDocument()
-        // ImageViewer translates its top-corner docks by the same amount.
+        // The strip bands the frame top inside viewer.element — outside the
+        // image container, so the open side panel can't clip its right end.
+        const strip = screen.getByTestId('sequence-strip-overlay')
+        expect(strip).toBeInTheDocument()
+        expect(viewer.element).toContainElement(strip)
+        // ImageViewer insets the viewport's top edge by the same amount.
         expect(lastViewerProps?.viewportTopInset).toBe(88)
-        // The info card drops flush under the band with its riding toggle.
+        // The info card stays at the image area's top edge — the container
+        // itself drops, so no card offset is needed.
         const drawer = screen.getByRole('heading', { level: 2, name: 'Slice 1' }).closest('aside')!
-        expect(drawer).toHaveStyle({ top: '88px' })
+        expect(drawer).toHaveStyle({ top: '0px' })
 
         setFullPage(false)
         expect(screen.queryByTestId('sequence-strip-overlay')).toBeNull()

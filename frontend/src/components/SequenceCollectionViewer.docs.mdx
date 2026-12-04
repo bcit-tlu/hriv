@@ -52,10 +52,12 @@ browser history.
   Show/Hide thumbnails toggle removes it (persisted per user). `SequenceInfoDrawer` — a
   left-anchored card inside the viewport toggled by a mirrored panel icon — carries the member
   name (`h2`) and full description (scrollable), styled like the viewer's translucent toolbar
-  buttons; in OSD full-page mode an independent overlay filmstrip always shows at the top, and
-  the corner drawer furniture drops below the filmstrip band to the top of the image area —
-  the info card, both dock toggles, and the open side panel — measured live via
-  `viewportTopInset` so nothing covers the strip or hides behind it.
+  buttons; in OSD full-page mode an independent filmstrip bands the frame's top edge — it
+  portals into `viewer.element` so it spans edge-to-edge even while the open side panel
+  shrinks the image area — and the viewport insets its top edge below the band
+  (`viewportTopInset`, measured live from the strip), so the corner docks, the info card,
+  and the open side panel all start at the image area's top instead of covering or hiding
+  under the strip.
   All drawer open state persists per
   user.
   Thumbnails are image-only, with no visible text underneath. Their `Go to {slot label or image name}`

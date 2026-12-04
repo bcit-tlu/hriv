@@ -9,6 +9,7 @@ import {
   useState,
   type FocusEvent,
 } from 'react'
+import { createPortal } from 'react-dom'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -205,16 +206,21 @@ export default function SequenceCollectionViewer({
   // can be portaled into the viewer while full-page, and reveal it on pointer
   // activity over the viewer itself.
   const [fullPage, setFullPage] = useState(false)
-  // The full-page filmstrip bands the viewport's top edge — measure it so the
-  // corner drawer furniture can drop clear of it (0 outside full-page).
+  // The full-page filmstrip bands the frame's top edge — it portals into
+  // viewer.element (the fullscreen ancestor, not the image container) so it
+  // spans the screen edge-to-edge, and the viewer insets its own top edge
+  // below it (`viewportTopInset`).
+  const [viewerElement, setViewerElement] = useState<HTMLElement | null>(null)
   const [stripInset, setStripInset] = useState(0)
   const stripOverlayRef = useRef<HTMLDivElement>(null)
   const handleViewerReady = useCallback(
     (viewer: OpenSeadragon.Viewer | null) => {
       if (!viewer) {
         setFullPage(false)
+        setViewerElement(null)
         return
       }
+      setViewerElement(viewer.element)
       // The full-screen handoff enters full-page before this callback runs.
       setFullPage(viewer.isFullPage())
       if (viewer.isFullPage()) {
@@ -757,7 +763,6 @@ export default function SequenceCollectionViewer({
                 triggerRef={infoTriggerRef}
                 drawerId={infoDrawerId}
                 disabled={canvasEditActive}
-                topInset={stripInset}
               />
             }
             viewportTopInset={stripInset}
@@ -765,18 +770,6 @@ export default function SequenceCollectionViewer({
             viewportOverlay={
               <>
                 {navOverlay}
-                {/* The full-page strip always shows — the header toggle only
-                    governs the normal layout. */}
-                {fullPage && (
-                  <Box
-                    ref={stripOverlayRef}
-                    data-testid="sequence-strip-overlay"
-                    data-hriv-canvas-ui
-                    sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}
-                  >
-                    {thumbnailStrip(true)}
-                  </Box>
-                )}
                 {/* Inline (non-portal) toast keeps the feedback inside
                     viewer.container so it stays visible in OSD full-page
                     mode — same pattern as the markers error alert. */}
@@ -801,6 +794,25 @@ export default function SequenceCollectionViewer({
           />
         </CollectionImageDetails>
       </Paper>
+
+      {/* In OSD full-page the filmstrip bands the frame's top edge — it
+          portals into viewer.element (the fullscreen ancestor) rather than
+          the image container, so it spans edge-to-edge even while the open
+          side panel shrinks the image area. Always shows here — the header
+          toggle only governs the normal-layout strip above. */}
+      {fullPage &&
+        viewerElement != null &&
+        createPortal(
+          <Box
+            ref={stripOverlayRef}
+            data-testid="sequence-strip-overlay"
+            data-hriv-canvas-ui
+            sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}
+          >
+            {thumbnailStrip(true)}
+          </Box>,
+          viewerElement,
+        )}
     </Box>
   )
 }

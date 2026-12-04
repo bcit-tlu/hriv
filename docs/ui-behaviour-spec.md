@@ -853,12 +853,13 @@ image name}` accessible name, including for multiple saved views of one image;
   alert carries the **Graph View** action instead so the collection graph
   stays reachable.
 - **Given** the sequence viewer is in OSD full-page mode, **Then** an
-  independent filmstrip overlays the top of the viewport — always
+  independent filmstrip bands the frame's top edge to edge — always
   visible regardless of the Show/Hide thumbnails preference — with the
   same `Go to {name}` thumbnails and right-aligned position readout. The
-  corner drawer furniture clears it: the info-drawer toggle/card, the
-  panel's corner toggle, and the open side panel all drop below the band
-  to the top of the image area rather than covering or hiding under it.
+  strip lives above the viewport: the image container insets its top edge
+  below the band (`viewportTopInset`), so the corner docks, the info-drawer
+  card, and everything else inside the container start at the image
+  area's top; the open side panel drops to the same line (`topInset`).
 - **Given** the filmstrip in either mode, **Then** each thumbnail carries
   its 1-based sequence position as a small translucent corner chip at its
   bottom-right — decorative only, `aria-hidden`.
