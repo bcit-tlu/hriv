@@ -1572,8 +1572,10 @@ describe('CollectionsPage', () => {
       // Only the student co-owner carries the disc — Ada's name stays bare.
       const ownerLine = screen.getByText(/Managed by/)
       const badge = within(ownerLine).getByLabelText('Student')
-      // The disc is an inline prefix: the name text node is its next sibling.
-      expect(badge.nextSibling?.textContent).toBe('Sam Student')
+      // The disc is an inline prefix: a space then the name text node
+      // follow it (the space keeps the accessible name "Student Sam").
+      expect(badge.nextSibling?.textContent).toBe(' ')
+      expect(badge.nextSibling?.nextSibling?.textContent).toBe('Sam Student')
       expect(within(ownerLine).getByText('Ada Lovelace')).toBeInTheDocument()
     })
 
@@ -1594,7 +1596,8 @@ describe('CollectionsPage', () => {
       expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
       const ownerLine = screen.getByText(/Managed by/)
       const badge = within(ownerLine).getByLabelText('Student')
-      expect(badge.nextSibling?.textContent).toBe('Sam Student')
+      expect(badge.nextSibling?.textContent).toBe(' ')
+      expect(badge.nextSibling?.nextSibling?.textContent).toBe('Sam Student')
     })
 
     it('omits the name badge for staff-curated collections', () => {

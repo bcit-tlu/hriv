@@ -40,12 +40,15 @@ export default function UserName({
             component="span"
             role="img"
             aria-label={STUDENT_NAME_BADGE_LABEL}
-            sx={{ display: 'inline', mr: 0.5, lineHeight: 0, verticalAlign: '-0.125em' }}
+            sx={{ display: 'inline', lineHeight: 0, verticalAlign: '-0.125em' }}
           >
             <StudentCollectionBadge size={badgeSize} decorative />
           </Box>
         </Tooltip>
       )}
+      {/* A real text space — a margin would gap visually but the name's
+          accessible label would still concatenate with no whitespace. */}
+      {role === 'student' ? ' ' : ''}
       {name}
     </Box>
   )
