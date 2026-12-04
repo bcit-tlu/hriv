@@ -22,7 +22,8 @@ import * as SequenceThumbnailStripStories from './SequenceThumbnailStrip.stories
 
 `SequenceCollectionViewer` renders two independent instances: above the viewer frame in the
 normal layout (the header's Show/Hide thumbnails toggle governs that one), and as a translucent
-`overlay` bar at the top of the OSD viewport in full-page mode, where it always shows. Each
+`overlay` bar at the top of the OSD viewport in full-page mode, where it always shows and the
+corner drawer toggles drop below it rather than overlapping. Each
 button carries the member name — or the slot label under markers — as its accessible name, marks
 the current member with `aria-current`, and dims members whose tiles failed. A small translucent
 chip at each thumbnail's bottom-right corner shows its 1-based position in the sequence. The edge arrows are

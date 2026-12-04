@@ -212,6 +212,30 @@ describe('SequenceCollectionViewer', () => {
       expect(within(viewerEl).getByTestId('sequence-nav-overlay')).toBeInTheDocument()
     })
 
+    it('drops the corner furniture below the overlay strip in full-page', () => {
+      renderViewer()
+      const { setFullPage } = fakeViewer()
+      // jsdom has no layout — stub the strip's rendered height so the
+      // overlay's measure hands a real inset to the corner furniture.
+      const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(88)
+      try {
+        setFullPage(true)
+        expect(screen.getByTestId('sequence-strip-overlay')).toBeInTheDocument()
+        // ImageViewer translates its top-corner docks by the same amount.
+        expect(lastViewerProps?.viewportTopInset).toBe(88)
+        // The info card drops flush under the band with its riding toggle.
+        const drawer = screen.getByRole('heading', { level: 2, name: 'Slice 1' }).closest('aside')!
+        expect(drawer).toHaveStyle({ top: '88px' })
+
+        setFullPage(false)
+        expect(screen.queryByTestId('sequence-strip-overlay')).toBeNull()
+        expect(lastViewerProps?.viewportTopInset).toBe(0)
+        expect(drawer).toHaveStyle({ top: '0px' })
+      } finally {
+        height.mockRestore()
+      }
+    })
+
     it('releases a focused chevron hold when a full-page step replaces the viewer', () => {
       vi.useFakeTimers()
       try {

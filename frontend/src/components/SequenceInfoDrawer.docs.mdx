@@ -37,7 +37,10 @@ open). When closed the card rests translated fully off the viewport's left edge 
 icon stays at the corner — one spot opens and closes the drawer; opening slides the card in
 under the icon, and closing slides it left past the icon and off the edge. A remount that
 finds it already open (image step, page load, full-page toggle) skips the enter transition so
-the card simply stays put.
+the card simply stays put. In OSD full-page the filmstrip bands the viewport's top edge: the
+card accepts a `topInset` so it drops below the band, and `ImageViewer` translates the whole
+top-left dock by the same amount (`viewportTopInset`), keeping the icon-to-card corner intact
+under the strip — the right panel's corner toggle drops the same way.
 
 ## Interactive example
 

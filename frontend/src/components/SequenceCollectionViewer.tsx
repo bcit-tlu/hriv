@@ -205,6 +205,10 @@ export default function SequenceCollectionViewer({
   // can be portaled into the viewer while full-page, and reveal it on pointer
   // activity over the viewer itself.
   const [fullPage, setFullPage] = useState(false)
+  // The full-page filmstrip bands the viewport's top edge — measure it so the
+  // corner drawer furniture can drop clear of it (0 outside full-page).
+  const [stripInset, setStripInset] = useState(0)
+  const stripOverlayRef = useRef<HTMLDivElement>(null)
   const handleViewerReady = useCallback(
     (viewer: OpenSeadragon.Viewer | null) => {
       if (!viewer) {
@@ -225,6 +229,19 @@ export default function SequenceCollectionViewer({
     },
     [showNav, scheduleNavHide],
   )
+  useEffect(() => {
+    const el = stripOverlayRef.current
+    if (!fullPage || !el) {
+      setStripInset(0)
+      return
+    }
+    const measure = () => setStripInset(el.offsetHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [fullPage])
   // The title/description card mirrors the right drawer — same per-user
   // persistence (open until intentionally closed), opposite anchor and icon.
   const infoDrawerId = useId()
@@ -740,8 +757,10 @@ export default function SequenceCollectionViewer({
                 triggerRef={infoTriggerRef}
                 drawerId={infoDrawerId}
                 disabled={canvasEditActive}
+                topInset={stripInset}
               />
             }
+            viewportTopInset={stripInset}
             onViewerReady={handleViewerReady}
             viewportOverlay={
               <>
@@ -750,6 +769,8 @@ export default function SequenceCollectionViewer({
                     governs the normal layout. */}
                 {fullPage && (
                   <Box
+                    ref={stripOverlayRef}
+                    data-testid="sequence-strip-overlay"
                     data-hriv-canvas-ui
                     sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}
                   >

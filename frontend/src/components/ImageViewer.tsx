@@ -192,6 +192,10 @@ interface ImageViewerProps {
   /** UI portaled into a top-left OSD control — same lifecycle as
    *  `viewportControl`, opposite corner. */
   viewportControlLeft?: ReactNode
+  /** Drop the top-corner control docks this many px below the viewport's
+   *  top edge — e.g. the sequence filmstrip's height in OSD full-page, so
+   *  the corner toggles land under the band instead of colliding with it. */
+  viewportTopInset?: number
 }
 
 interface DragState {
@@ -241,6 +245,7 @@ export default function ImageViewer({
   sidePanelLinksHint,
   onShareView,
   onViewerPanelWidthChange,
+  viewportTopInset = 0,
 }: ImageViewerProps) {
   const auth = useContext(AuthContext)
   const [shareCopied, setShareCopied] = useState(false)
@@ -272,6 +277,10 @@ export default function ImageViewer({
   }
   const markersBadge = badgeFor === drawerIdentity
   const markersTriggerRef = useRef<HTMLButtonElement>(null)
+  // The OSD anchor wrappers holding the top-corner docks — translated down
+  // by `viewportTopInset` (the full-page filmstrip's height).
+  const topLeftAnchorRef = useRef<HTMLElement | null>(null)
+  const topRightAnchorRef = useRef<HTMLElement | null>(null)
   const [leftControlWrapper, setLeftControlWrapper] = useState<HTMLDivElement | null>(null)
   const [markerDraft, setMarkerDraft] = useState<{ imageId: number; view: MarkerView } | null>(null)
   const [editingMarker, setEditingMarker] = useState<ApiMarker | null>(null)
@@ -501,6 +510,18 @@ export default function ImageViewer({
     onViewerPanelWidthChange?.(width)
     return () => onViewerPanelWidthChange?.(0)
   }, [panelOpen, mobilePanel, onViewerPanelWidthChange])
+  // Drop the top-corner control docks below overlays that band the
+  // viewport's top edge (the sequence filmstrip in OSD full-page hands its
+  // height down as `viewportTopInset`) — the toggles land under the band
+  // instead of colliding with it. The anchor wrapper is the direct child
+  // of viewer.container resolved at addControl time; transform is safe
+  // because OSD positions it with top/left/right, not its own transform.
+  useEffect(() => {
+    const transform = viewportTopInset > 0 ? `translateY(${viewportTopInset}px)` : ''
+    for (const anchor of [topLeftAnchorRef.current, topRightAnchorRef.current]) {
+      if (anchor) anchor.style.transform = transform
+    }
+  }, [viewerInstance, viewportTopInset])
   useEffect(() => {
     const container = viewerRef.current?.container
     if (!container) return
@@ -1846,6 +1867,7 @@ export default function ImageViewer({
     while (topRightAnchor && topRightAnchor.parentElement !== viewer.container) {
       topRightAnchor = topRightAnchor.parentElement
     }
+    topRightAnchorRef.current = topRightAnchor
     if (topRightAnchor) topRightAnchor.style.zIndex = '26'
     setControlWrapper(topRightControl)
     if (topLeftControl) {
@@ -1854,9 +1876,9 @@ export default function ImageViewer({
       viewer.addControl(topLeftControl, { anchor: OpenSeadragon.ControlAnchor.TOP_LEFT })
       let anchor: HTMLElement | null = topLeftControl
       while (anchor && anchor.parentElement !== viewer.container) anchor = anchor.parentElement
-      // Above the z30 viewport overlays — the left-anchored info card and
-      // triggers must stay over the full-page filmstrip band that spans the
-      // viewport's top edge.
+      topLeftAnchorRef.current = anchor
+      // Above the z30 viewport overlays — the filmstrip overlay band sits
+      // at z30; keep the corner triggers clickable wherever they land.
       if (anchor) anchor.style.zIndex = '31'
       setLeftControlWrapper(topLeftControl)
     }
