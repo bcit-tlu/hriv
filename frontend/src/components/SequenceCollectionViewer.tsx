@@ -217,7 +217,24 @@ export default function SequenceCollectionViewer({
   // below it (`viewportTopInset`).
   const [viewerElement, setViewerElement] = useState<HTMLElement | null>(null)
   const [stripInset, setStripInset] = useState(0)
-  const stripOverlayRef = useRef<HTMLDivElement>(null)
+  // Ref callback, not an effect: stepping the sequence remounts the viewer,
+  // the strip portal moves to the new element, and `fullPage` can commit
+  // true→true through the swap — an effect keyed on it would never
+  // re-measure and the inset would stick at 0 (#2051 fullscreen nav).
+  const stripObserverRef = useRef<ResizeObserver | null>(null)
+  const stripOverlayRef = useCallback((el: HTMLDivElement | null) => {
+    stripObserverRef.current?.disconnect()
+    stripObserverRef.current = null
+    if (!el) {
+      setStripInset(0)
+      return
+    }
+    const measure = () => setStripInset(el.offsetHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    stripObserverRef.current = new ResizeObserver(measure)
+    stripObserverRef.current.observe(el)
+  }, [])
   const handleViewerReady = useCallback(
     (viewer: OpenSeadragon.Viewer | null) => {
       if (!viewer) {
@@ -240,19 +257,6 @@ export default function SequenceCollectionViewer({
     },
     [showNav, scheduleNavHide],
   )
-  useEffect(() => {
-    const el = stripOverlayRef.current
-    if (!fullPage || !el) {
-      setStripInset(0)
-      return
-    }
-    const measure = () => setStripInset(el.offsetHeight)
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [fullPage])
   // The title/description card mirrors the right drawer — same per-user
   // persistence (open until intentionally closed), opposite anchor and icon.
   const infoDrawerId = useId()
