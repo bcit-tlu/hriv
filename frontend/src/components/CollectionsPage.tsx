@@ -17,14 +17,11 @@ import AddIcon from '@mui/icons-material/Add'
 import CollectionsIcon from '@mui/icons-material/Collections'
 import EditIcon from '@mui/icons-material/Edit'
 import HubIcon from '@mui/icons-material/Hub'
-import PhotoSizeSelectLargeIcon from '@mui/icons-material/PhotoSizeSelectLarge'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 import TableRowsIcon from '@mui/icons-material/TableRows'
 import ViewColumnIcon from '@mui/icons-material/ViewColumn'
 import ViewModuleIcon from '@mui/icons-material/ViewModule'
 import HomeIcon from '@mui/icons-material/Home'
-import VisibilityIcon from '@mui/icons-material/Visibility'
-import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import {
   ApiError,
   fetchCollection,
@@ -46,8 +43,6 @@ import {
   studentTypesAtCap,
 } from '../collectionUtils'
 import { ACCESS_LEVEL_LABELS } from '../accessLevel'
-import { getVisibilityColors } from '../theme'
-import { useColorMode } from '../useColorMode'
 import {
   useCollectionsViewPreference,
   type CollectionsGraphOrder,
@@ -150,6 +145,9 @@ export interface CollectionsPageProps {
   onOpenCollection: (id: number) => void
   onCloseCollection: () => void
   onOpenImage: (image: ImageItem) => void
+  /** Pencil beside the panel's "Image details" heading → the image's edit
+   *  details dialog (the browse EditImageModal). Curator-gated upstream. */
+  onEditImage?: (image: ImageItem) => void
   /** Opens the Board dialog for a collection viewer's drawer group heading;
    * carries the viewer's container for full-page mode. */
   onOpenBoard?: (boardId: number, container?: HTMLElement | null) => void
@@ -314,8 +312,6 @@ function CollectionDetailHeader({
   onTransfer,
   onManage,
   onOpenGraph,
-  togglingHidden,
-  onToggleHidden,
   canFile,
   categoryHidden,
   syncActionsRef,
@@ -341,12 +337,10 @@ function CollectionDetailHeader({
   onManage?: () => void
   /** Opens the Graph View dialog (#1630) — read-only, shown to everyone. */
   onOpenGraph?: () => void
-  togglingHidden?: boolean
-  onToggleHidden?: () => void
   /** The filed category (or an ancestor) is hidden — the collection is
    *  invisible to students regardless of its own `hidden` flag, so the
-   *  header desaturates and the hide control locks like the image view
-   *  (and `CollectionEditDialog`) "Hidden by Category" state. */
+   *  header desaturates like the image view (and `CollectionEditDialog`
+   *  shows the locked "Hidden by Category" state). */
   categoryHidden?: boolean
   /** Ref for the slot beside the description that hosts the synchronized
    *  viewer's Restore/Save controls via portal (#1683). */
@@ -359,8 +353,6 @@ function CollectionDetailHeader({
   /** `accessLevels` deployment flag — gates the admin view-all banner (#1985). */
   accessLevelsEnabled?: boolean
 }) {
-  const { mode } = useColorMode()
-  const visColors = getVisibilityColors(mode)
   const programOwner = collection.owners.find((o) => o.kind === 'program')
   // 'Managed by …' for program- and user-managed collections alike (#1567);
   // an ownerless collection keeps the bare 'No owner' readout.
@@ -543,45 +535,9 @@ function CollectionDetailHeader({
           ))}
         </Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-          {/* Hide/show leads the actions — the same spot the image viewer's
-              "Hide/Show Image" text-button occupies (#1559). A hidden filing
-              category wins over the collection's own flag: the control locks
-              to the disabled "Hidden by Category" state the image view and
-              CollectionEditDialog use. */}
-          {collection.permissions.canHide &&
-            onToggleHidden &&
-            (categoryHidden ? (
-              <Button
-                variant="text"
-                size="small"
-                startIcon={<VisibilityOffIcon />}
-                disabled
-                aria-label="Visibility: Hidden by category"
-                data-testid="collection-hide-toggle"
-                sx={{
-                  '&.Mui-disabled': { color: visColors.inactive },
-                  filter: 'grayscale(100%)',
-                }}
-              >
-                Hidden by Category
-              </Button>
-            ) : (
-              <Button
-                variant="text"
-                size="small"
-                startIcon={collection.hidden ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                disabled={togglingHidden}
-                onClick={onToggleHidden}
-                data-testid="collection-hide-toggle"
-                sx={
-                  collection.hidden
-                    ? { color: visColors.inactive, filter: 'grayscale(100%)' }
-                    : undefined
-                }
-              >
-                {collection.hidden ? 'Show collection' : 'Hide collection'}
-              </Button>
-            ))}
+          {/* Hiding lives in the Edit dialog's header (HideShowButton),
+              which also shows the locked "Hidden by Category" state — no
+              one-click control on the page itself. */}
           {/* Graph View — read-only, shown to everyone on a synchronized
               collection. On a sequence collection it lives in the viewer
               panel's Links tab instead. */}
@@ -703,9 +659,8 @@ function CollectionDetailHeader({
           </Box>
           {collection.type === 'sequence' && onToggleThumbnails && (
             <Button
-              variant="outlined"
+              variant="text"
               size="small"
-              startIcon={<PhotoSizeSelectLargeIcon />}
               onClick={onToggleThumbnails}
               data-testid="collection-thumbnails-toggle"
               aria-pressed={thumbnailsVisible}
@@ -786,6 +741,7 @@ export default function CollectionsPage({
   onNavigateCategory,
   onToggleHidden,
   onOpenImageById,
+  onEditImage,
   onBulkUpdate,
   onBulkDelete,
   initialView,
@@ -865,17 +821,14 @@ export default function CollectionsPage({
       .finally(() => setTogglingHidden(false))
   }
   // Hide stays one-click; Show names the audience it restores before it
-  // commits (epic #1975 §4, #1982) — from the detail header and the
-  // table's visibility toggle alike.
+  // commits (epic #1975 §4, #1982) — from the table's visibility toggle;
+  // on a detail page hiding happens in the Edit dialog's header instead.
   const handleToggleHidden = (target: CollectionSummary): Promise<unknown> => {
     if (target.hidden) {
       setShowConfirm(target)
       return Promise.resolve()
     }
     return applyToggleHidden(target)
-  }
-  const toggleDetailHidden = () => {
-    if (detail) void handleToggleHidden(detail)
   }
 
   const isAdmin = currentUser?.role === 'admin'
@@ -1393,8 +1346,6 @@ export default function CollectionsPage({
               onEdit={() => void openEdit(detail)}
               onTransfer={() => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
-              togglingHidden={togglingHidden}
-              onToggleHidden={toggleDetailHidden}
               categoryHidden={detailCategoryHidden}
               thumbnailsVisible={sequenceThumbnails.open}
               onToggleThumbnails={() => sequenceThumbnails.setOpen((open) => !open)}
@@ -1409,7 +1360,9 @@ export default function CollectionsPage({
             slotId={selectedCollectionSlotId}
             onSelectItem={onSelectCollectionItem}
             onOpenImage={onOpenImage}
+            onEditImage={onEditImage}
             onOpenGraph={() => setGraphDialogOpen(true)}
+            onOpenCollection={onOpenCollection}
             thumbnailsVisible={sequenceThumbnails.open}
             onOpenBoard={onOpenBoard}
             markersReloadSignal={markersReloadSignal}
@@ -1438,8 +1391,6 @@ export default function CollectionsPage({
               onTransfer={() => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
               onOpenGraph={() => setGraphDialogOpen(true)}
-              togglingHidden={togglingHidden}
-              onToggleHidden={toggleDetailHidden}
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
               currentUser={currentUser}

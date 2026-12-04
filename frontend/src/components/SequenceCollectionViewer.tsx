@@ -9,21 +9,23 @@ import {
   useState,
   type FocusEvent,
 } from 'react'
+import { createPortal } from 'react-dom'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Collapse from '@mui/material/Collapse'
 import IconButton from '@mui/material/IconButton'
+import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import { alpha, type Theme } from '@mui/material/styles'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import HubIcon from '@mui/icons-material/Hub'
-import ImageIcon from '@mui/icons-material/Image'
+import LaunchIcon from '@mui/icons-material/Launch'
 import type OpenSeadragon from 'openseadragon'
 
-import { type ApiImage } from '../api'
+import { fetchImageCollections, type ApiCollectionSummary, type ApiImage } from '../api'
 import type { Collection, ImageItem } from '../types'
 import { AuthContext } from '../authContextValue'
 import { useCanvasAnnotations } from '../useCanvasAnnotations'
@@ -56,9 +58,16 @@ export interface SequenceCollectionViewerProps {
   onSelectItem: (imageId: number, slotId?: number) => void
   /** "Open image" → the regular `?image={id}` view where annotations can be edited. */
   onOpenImage: (image: ImageItem) => void
+  /** Pencil beside the panel's "Image details" heading → the image's edit
+   *  details dialog. Only passed for users with image edit capability —
+   *  the pencil is absent otherwise. */
+  onEditImage?: (image: ImageItem) => void
   /** Opens the collection graph dialog — surfaced as Graph View in the
    *  panel's Links tab. */
   onOpenGraph?: () => void
+  /** Opens a different collection detail (SPA navigation) — backs the Links
+   *  tab's "also in these collections" membership links. */
+  onOpenCollection?: (id: number) => void
   /** Refresh a member's tokenized URLs after the viewer's tile-token renewal. */
   onImageRenewed: (image: ApiImage) => void
   /** Opens the Board dialog for a drawer group heading; carries the
@@ -132,8 +141,10 @@ export default function SequenceCollectionViewer({
   itemId,
   slotId = null,
   onSelectItem,
+  onEditImage,
   onOpenImage,
   onOpenGraph,
+  onOpenCollection,
   onImageRenewed,
   onOpenBoard,
   markersReloadSignal,
@@ -205,12 +216,38 @@ export default function SequenceCollectionViewer({
   // can be portaled into the viewer while full-page, and reveal it on pointer
   // activity over the viewer itself.
   const [fullPage, setFullPage] = useState(false)
+  // The full-page filmstrip bands the frame's top edge — it portals into
+  // viewer.element (the fullscreen ancestor, not the image container) so it
+  // spans the screen edge-to-edge, and the viewer insets its own top edge
+  // below it (`viewportTopInset`).
+  const [viewerElement, setViewerElement] = useState<HTMLElement | null>(null)
+  const [stripInset, setStripInset] = useState(0)
+  // Ref callback, not an effect: stepping the sequence remounts the viewer,
+  // the strip portal moves to the new element, and `fullPage` can commit
+  // true→true through the swap — an effect keyed on it would never
+  // re-measure and the inset would stick at 0 (#2051 fullscreen nav).
+  const stripObserverRef = useRef<ResizeObserver | null>(null)
+  const stripOverlayRef = useCallback((el: HTMLDivElement | null) => {
+    stripObserverRef.current?.disconnect()
+    stripObserverRef.current = null
+    if (!el) {
+      setStripInset(0)
+      return
+    }
+    const measure = () => setStripInset(el.offsetHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    stripObserverRef.current = new ResizeObserver(measure)
+    stripObserverRef.current.observe(el)
+  }, [])
   const handleViewerReady = useCallback(
     (viewer: OpenSeadragon.Viewer | null) => {
       if (!viewer) {
         setFullPage(false)
+        setViewerElement(null)
         return
       }
+      setViewerElement(viewer.element)
       // The full-screen handoff enters full-page before this callback runs.
       setFullPage(viewer.isFullPage())
       if (viewer.isFullPage()) {
@@ -273,6 +310,31 @@ export default function SequenceCollectionViewer({
     [markersEnabled, onSelectItem],
   )
   const current = available[currentIndex] ?? null
+  // Links tab membership list: collections the current member belongs to,
+  // server-filtered to caller-visible ones (#1586). The result is tagged
+  // with the image id so a late response for a stepped-past member renders
+  // nothing rather than the previous member's rows.
+  const [memberCollections, setMemberCollections] = useState<{
+    imageId: number
+    rows: ApiCollectionSummary[]
+  } | null>(null)
+  useEffect(() => {
+    const imageId = current?.id
+    if (imageId == null || onOpenCollection == null) return
+    let cancelled = false
+    void fetchImageCollections(imageId)
+      .then((rows) => {
+        if (!cancelled) setMemberCollections({ imageId, rows })
+      })
+      .catch(() => {
+        // Hidden on failure rather than claiming "no collections" — the
+        // next member change refetches.
+        if (!cancelled) setMemberCollections(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [current?.id, onOpenCollection])
   const initialSlotViewport = useStableJson(
     JSON.stringify(markersEnabled ? current?.slot?.viewport_state : null),
     () => viewportStateFromSaved(markersEnabled ? current?.slot?.viewport_state : undefined),
@@ -656,20 +718,19 @@ export default function SequenceCollectionViewer({
             onMarkersDrawerOpenChange={setMarkersDrawerOpen}
             sidePanelEnabled
             panelDrawerName="sequence-viewer-panel"
-            sidePanelDetails={
-              <>
-                <Box sx={{ display: 'flex', pb: 1 }}>
-                  <Button
-                    size="small"
-                    variant="text"
-                    endIcon={<ImageIcon />}
-                    onClick={() => onOpenImage(current)}
-                  >
-                    Open image
-                  </Button>
-                </Box>
-                <CollectionImageDetailsPanel />
-              </>
+            sidePanelDetails={<CollectionImageDetailsPanel />}
+            sidePanelDetailsActions={
+              <Button
+                size="small"
+                variant="text"
+                endIcon={<LaunchIcon />}
+                onClick={() => onOpenImage(current)}
+              >
+                Open
+              </Button>
+            }
+            onSidePanelEditDetails={
+              canEditContent && onEditImage ? () => onEditImage(current) : undefined
             }
             sidePanelLinks={
               onOpenGraph ? (
@@ -690,6 +751,37 @@ export default function SequenceCollectionViewer({
                   Graph View opens a navigable map of this collection&apos;s images and related
                   collections.
                 </Typography>
+              ) : undefined
+            }
+            sidePanelLinksMembership={
+              onOpenCollection != null &&
+              memberCollections?.imageId === current.id &&
+              memberCollections.rows.length > 0 ? (
+                <Box>
+                  <Typography component="p" variant="body2" sx={{ fontWeight: 'medium' }}>
+                    This image is also in these collections:
+                  </Typography>
+                  <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+                    {memberCollections.rows.map((c) => (
+                      <Box component="li" key={c.id}>
+                        <Link
+                          href={`${window.location.pathname}?collection=${c.id}`}
+                          underline="hover"
+                          variant="body2"
+                          onClick={(e) => {
+                            // Modifier/middle clicks follow the real href
+                            // (new tab); a plain click navigates in-app.
+                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                            e.preventDefault()
+                            onOpenCollection(c.id)
+                          }}
+                        >
+                          {c.name}
+                        </Link>
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
               ) : undefined
             }
             onShareView={() =>
@@ -742,20 +834,11 @@ export default function SequenceCollectionViewer({
                 disabled={canvasEditActive}
               />
             }
+            viewportTopInset={stripInset}
             onViewerReady={handleViewerReady}
             viewportOverlay={
               <>
                 {navOverlay}
-                {/* The full-page strip always shows — the header toggle only
-                    governs the normal layout. */}
-                {fullPage && (
-                  <Box
-                    data-hriv-canvas-ui
-                    sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}
-                  >
-                    {thumbnailStrip(true)}
-                  </Box>
-                )}
                 {/* Inline (non-portal) toast keeps the feedback inside
                     viewer.container so it stays visible in OSD full-page
                     mode — same pattern as the markers error alert. */}
@@ -780,6 +863,25 @@ export default function SequenceCollectionViewer({
           />
         </CollectionImageDetails>
       </Paper>
+
+      {/* In OSD full-page the filmstrip bands the frame's top edge — it
+          portals into viewer.element (the fullscreen ancestor) rather than
+          the image container, so it spans edge-to-edge even while the open
+          side panel shrinks the image area. Always shows here — the header
+          toggle only governs the normal-layout strip above. */}
+      {fullPage &&
+        viewerElement != null &&
+        createPortal(
+          <Box
+            ref={stripOverlayRef}
+            data-testid="sequence-strip-overlay"
+            data-hriv-canvas-ui
+            sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}
+          >
+            {thumbnailStrip(true)}
+          </Box>,
+          viewerElement,
+        )}
     </Box>
   )
 }

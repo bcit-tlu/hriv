@@ -176,11 +176,19 @@ interface ImageViewerProps {
   panelDrawerName?: string
   /** Metadata rendered lazily when the feature-on panel selects Details. */
   sidePanelDetails?: ReactNode
+  /** Right-aligned content in the Details tab's header row (e.g. Open). */
+  sidePanelDetailsActions?: ReactNode
+  /** Edit-details affordance beside the Details heading — curator-only at
+   *  the call site; absent for read-only viewers. */
+  onSidePanelEditDetails?: () => void
   /** Extra actions rendered in the Links tab under Share View. */
   sidePanelLinks?: ReactNode
-  /** Extra caption in the Links tab's "About Links" footer (e.g. what the
+  /** Extra caption under the Links tab's extra actions (e.g. what the
    *  Graph View action does). */
   sidePanelLinksHint?: ReactNode
+  /** Membership list at the bottom of the Links tab (e.g. the collections
+   *  the viewed image belongs to). */
+  sidePanelLinksMembership?: ReactNode
   onShareView?: () => void
   /** Reports the reserved desktop width; closed panels and xs overlays report zero. */
   onViewerPanelWidthChange?: (width: number) => void
@@ -192,6 +200,10 @@ interface ImageViewerProps {
   /** UI portaled into a top-left OSD control — same lifecycle as
    *  `viewportControl`, opposite corner. */
   viewportControlLeft?: ReactNode
+  /** Inset the viewport's top edge this many px — e.g. the sequence
+   *  filmstrip's height in OSD full-page, so the image area and the corner
+   *  docks start below the band instead of painting under it. */
+  viewportTopInset?: number
 }
 
 interface DragState {
@@ -237,10 +249,14 @@ export default function ImageViewer({
   sidePanelEnabled = false,
   panelDrawerName = 'viewer-panel',
   sidePanelDetails,
+  sidePanelDetailsActions,
+  onSidePanelEditDetails,
   sidePanelLinks,
   sidePanelLinksHint,
+  sidePanelLinksMembership,
   onShareView,
   onViewerPanelWidthChange,
+  viewportTopInset = 0,
 }: ImageViewerProps) {
   const auth = useContext(AuthContext)
   const [shareCopied, setShareCopied] = useState(false)
@@ -509,6 +525,12 @@ export default function ImageViewer({
     // in cleanup re-applied '100%' under the old (empty) transition, which
     // snapped the close resize instantly instead of sliding with the drawer.
     container.style.width = shrink ? 'calc(100% - 256px)' : '100%'
+    // A band overlaying the frame's top edge (the sequence filmstrip in
+    // OSD full-page) insets the viewport's top — the image area and every
+    // container child (corner docks, info card, nav) start below the band
+    // instead of painting under it.
+    container.style.top = viewportTopInset > 0 ? `${viewportTopInset}px` : '0px'
+    container.style.height = viewportTopInset > 0 ? `calc(100% - ${viewportTopInset}px)` : '100%'
     container.style.transition = theme.transitions.create('width', {
       easing: theme.transitions.easing.sharp,
       duration: shrink
@@ -522,7 +544,7 @@ export default function ImageViewer({
       container.style.removeProperty('--hriv-marker-panel-right')
       delete container.dataset.viewerImageArea
     }
-  }, [viewerInstance, panelEnabled, panelOpen, mobilePanel, theme])
+  }, [viewerInstance, panelEnabled, panelOpen, mobilePanel, theme, viewportTopInset])
   // Object counting (epic #1661): drawn selections with stable keys.
   const [countSelections, setCountSelections] = useState<
     { key: number; index: number; rect: { x: number; y: number; width: number; height: number } }[]
@@ -1524,11 +1546,15 @@ export default function ImageViewer({
     let currentRect: OpenSeadragon.Rect | null = null
 
     const selectionTracker = new OpenSeadragon.MouseTracker({
-      element: viewer.element,
+      // Scoped to the container, not viewer.element: event.position is
+      // element-relative, and the container's top edge can sit below the
+      // element's (the full-page filmstrip insets it) — element scope
+      // would offset the laser/ink/selection math by that gap (#2051).
+      element: viewer.container,
       // CanvasOverlay portals its UI (edit toolbar, link annotations, fabric
       // canvas) into viewer.container, inside this tracker's element. Without
-      // this guard the tracker would capture every such press to
-      // viewer.element — retargeting pointerup/click away from the real target
+      // this guard the tracker would capture every such press to its own
+      // element — retargeting pointerup/click away from the real target
       // — and preventDefault the pointerdown, which suppresses focus and
       // breaks the toolbar's arrow-key nudge. preventGesture skips both.
       preProcessEventHandler: (event: OpenSeadragon.PreProcessMouseTrackerEvent) => {
@@ -1546,7 +1572,7 @@ export default function ImageViewer({
         }
         // A press on the OSD control dock or navigator must not start a rect
         // or ink stroke — but check only gesture START: once OSD captures the
-        // pointer, every move/up retargets to viewer.element (outside
+        // pointer, every move/up retargets to the tracker's element (outside
         // viewer.canvas), and blocking those would cancel the drag (#1881).
         if (
           event.eventType === 'pointerdown' &&
@@ -1854,9 +1880,8 @@ export default function ImageViewer({
       viewer.addControl(topLeftControl, { anchor: OpenSeadragon.ControlAnchor.TOP_LEFT })
       let anchor: HTMLElement | null = topLeftControl
       while (anchor && anchor.parentElement !== viewer.container) anchor = anchor.parentElement
-      // Above the z30 viewport overlays — the left-anchored info card and
-      // triggers must stay over the full-page filmstrip band that spans the
-      // viewport's top edge.
+      // Above the z30 viewport overlays — the filmstrip overlay band sits
+      // at z30; keep the corner triggers clickable wherever they land.
       if (anchor) anchor.style.zIndex = '31'
       setLeftControlWrapper(topLeftControl)
     }
@@ -2328,6 +2353,7 @@ export default function ImageViewer({
               ? createPortal(
                   <ViewerSidePanel
                     open={panelOpen}
+                    topInset={viewportTopInset}
                     tab={panelState.tab}
                     markersTab={markersEnabled}
                     markersBadged={markersBadge}
@@ -2348,8 +2374,11 @@ export default function ImageViewer({
                     }}
                     panelId={drawerId}
                     details={sidePanelDetails}
+                    detailsActions={sidePanelDetailsActions}
+                    onEditDetails={onSidePanelEditDetails}
                     linksActions={sidePanelLinks}
                     linksHint={sidePanelLinksHint}
+                    linksMembership={sidePanelLinksMembership}
                     onShareView={
                       onShareView ??
                       (() => {

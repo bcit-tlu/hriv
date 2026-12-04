@@ -591,8 +591,8 @@ returned by the API (UX only — the backend re-checks).
   same desaturation a curatorially hidden card gets, but **without** the
   eye-off marker, which is reserved for the collection's own hidden flag —
   and its detail header greys the action
-  controls while the hide/show control locks to the disabled **Hidden by
-  Category** state the image view and edit dialog share; the sequence
+  controls (the locked **Hidden by Category** state shows in the edit
+  dialog's header); the sequence
   filmstrip desaturates too.
 - **Given** the `accessLevels` flag and an admin on the Collections or
   Boards & Markers page, **Then** the filter bar shows an **Admin
@@ -660,19 +660,19 @@ returned by the API (UX only — the backend re-checks).
   at the root — and there is no "All collections" back link) shares one row
   with the action buttons on the right; each breadcrumb link navigates
   Browse to that spot. **Then**
-  the actions order: **Hide
-  collection** / **Show collection** (`canHide` — admins and instructors
-  only; PATCHes `hidden` with the OCC version). Hide applies on click;
-  **Show** opens `ShowItemConfirmDialog` first, naming the audience the
-  show restores ("…visible to **everyone** again" or "…to the listed
-  programs and groups again", #1982). On a synchronized detail,
-  **Graph View** (read-only, shown to everyone, #1630) sits between Hide
-  and Manage — on a sequence detail it lives in the viewer panel's
+  the actions order: on a synchronized detail,
+  **Graph View** (read-only, shown to everyone, #1630) leads —
+  on a sequence detail it lives in the viewer panel's
   **Links** tab instead. Then **Manage Images** (`canEdit` —
   a solid contained button — opens `CollectionManageDialog` for
   reorder/add/remove, #1566),
   **Edit** (`canEdit`), and an owners pencil beside the owner name
-  (`canTransfer`). The header no longer
+  (`canTransfer`). Hiding/showing the collection lives in the Edit
+  dialog's `HideShowButton` (PATCHes `hidden` with the OCC version;
+  **Show** opens `ShowItemConfirmDialog` first, naming the audience the
+  show restores, #1982) — the header carries no one-click control. The
+  table's per-row Visibility switch keeps direct hide/show on the list.
+  The header no longer
   carries **Move** — filing happens in the edit dialog's category picker
   (#1566).
 - **Given** a curatorially hidden collection, **Then** non-students see it
@@ -843,19 +843,28 @@ image name}` accessible name, including for multiple saved views of one image;
   panel toggle; its open state and last tab persist per user. The paper
   alone slides over the right edge; the same panel glyph sits at the
   header row's right edge as the close control, while the corner's own
-  translucent toggle shows whenever the panel is closed. **Links** holds
-  the identically styled **Share View** (copies the shareable URL, toast
-  inside the viewport) and **Graph View** buttons, with a one-line Graph
-  View caption in the About Links footer; **Image details** holds the
-  member metadata rows plus the **Open image** action. A panel left open
+  translucent toggle shows whenever the panel is closed. **Links** stacks
+  its content left-aligned: **Share View** (copies the shareable URL,
+  toast inside the viewport) with its caption below, then **Graph View**
+  with its own caption, then a "This image is also in these collections:"
+  list linking to each collection the current member belongs to — with no
+  instructive footer; **Image details** holds the
+  member metadata rows. Its header row carries an **Edit image details**
+  pencil beside the heading for users with image-edit capability (opens
+  the image's edit-details dialog) and the right-aligned **Open** action
+  (launch icon → the normal `?image={id}` view). A panel left open
   keeps showing the current member's details as the sequence steps. When
   no member can render (empty or all failed/restricted), the empty-state
   alert carries the **Graph View** action instead so the collection graph
   stays reachable.
 - **Given** the sequence viewer is in OSD full-page mode, **Then** an
-  independent filmstrip overlays the top of the viewport — always
+  independent filmstrip bands the frame's top edge to edge — always
   visible regardless of the Show/Hide thumbnails preference — with the
-  same `Go to {name}` thumbnails and right-aligned position readout.
+  same `Go to {name}` thumbnails and right-aligned position readout. The
+  strip lives above the viewport: the image container insets its top edge
+  below the band (`viewportTopInset`), so the corner docks, the info-drawer
+  card, and everything else inside the container start at the image
+  area's top; the open side panel drops to the same line (`topInset`).
 - **Given** the filmstrip in either mode, **Then** each thumbnail carries
   its 1-based sequence position as a small translucent corner chip at its
   bottom-right — decorative only, `aria-hidden`.
@@ -1905,12 +1914,13 @@ selection MouseTracker ignores their presses.
   Other users' public/shared views remain discoverable through the All Boards
   dialog's Public & Shared filter;
   this display scope does not change backend visibility.
-- The link icon between Markers and Image details selects the Links tab. Its centred outlined
-  Share View button reuses the image page clipboard action, with an optional
-  Graph View action below it on sequence collections; the old header Share View is hidden only
-  with the panel enabled. Sequence copies a standalone image view with live viewport
-  and selection rectangles. Flag-off and Synchronized sharing controls are unchanged.
-  The tab's footer briefly explains why to share a view.
+- The link icon between Markers and Image details selects the Links tab. Its left-aligned outlined
+  Share View button reuses the image page clipboard action with the share caption below it, with an optional
+  Graph View action and its own caption below that on sequence collections, followed there by the
+  current member's collection-membership links (`GET /api/images/{id}/collections`); the old header
+  Share View is hidden only with the panel enabled. Sequence copies a standalone image view with live
+  viewport and selection rectangles. Flag-off and Synchronized sharing controls are unchanged.
+  The tab carries no instructive footer.
 
 ### Viewer Marker polish
 

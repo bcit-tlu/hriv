@@ -83,18 +83,21 @@ visible but can't be changed here.
   without replaying its slide-in as you step through images.
 - A right-hand panel (sidebar icon in the viewer's top-right corner)
   holds the **Links** tab — **Share View** copies a link to the exact
-  image and view you're on, and **Graph View** maps the collection — and
-  the **Image details** tab, which lists the image's metadata and the
-  **Open image** action jumping to the normal image view where you can
-  edit annotations with the usual permissions. The panel stays open until
+  image and view you're on, **Graph View** maps the collection, and a
+  list below links to every other collection this image belongs to — and
+  the **Image details** tab, which lists the image's metadata. The tab's
+  header row carries the **Open** action (jumping to the normal image
+  view where you can edit annotations with the usual permissions) and,
+  for instructors and admins, a pencil opening the image's edit-details
+  dialog. The panel stays open until
   you close it, across images and visits.
 - The position (`n of N`) sits at the right edge of the thumbnail strip —
   it's part of the page link, so copying the URL shares the exact image
   you're looking at. Each thumbnail also carries a small number at its
   bottom-right corner showing its place in the sequence.
-- **Show thumbnails** / **Hide thumbnails** in the page header (far right
-  of the "Managed by" row) toggles the strip; your choice is
-  remembered. In full screen the strip always overlays the top of the
+- The text-only **Show thumbnails** / **Hide thumbnails** toggle in the page
+  header (far right of the "Managed by" row) toggles the strip; your choice
+  is remembered. In full screen the strip always overlays the top of the
   viewer either way.
 - Thumbnails above the viewer are image-only, without captions. Screen readers
   identify each thumbnail by its saved-view label or image name.
@@ -237,10 +240,9 @@ top-level category such as **Featured**.
 
 ## Hide or show a collection (instructors and admins)
 
-Curators can hide a collection with the **Hide collection** link at the top
-right of the collection page — like hiding an image or a category — or the
-**Hide Collection** button beside the edit dialog's title. A
-hidden collection:
+Curators hide a collection from the edit dialog — click the pencil beside
+the collection name, then the **Hide Collection** button beside the
+dialog's title. A hidden collection:
 
 - disappears from students' lists, Browse tiles, and search results —
   **except for its owners**, who keep full access to their own work;
@@ -249,10 +251,11 @@ hidden collection:
   itself greys its controls — no separate marker);
 - keeps its place in the category structure and tile order — nothing moves.
 
-Click **Show collection** in the same spot to make it visible again — a
-confirmation first names the audience it returns to ("everyone", or the
-programs and groups a Restricted collection keeps). In the editor, the
-button becomes **Show Collection**. Hiding
+In the editor the button becomes **Show Collection** — click it to make the
+collection visible again; a confirmation first names the audience it
+returns to ("everyone", or the programs and groups a Restricted collection
+keeps). The Collections table's Visibility switch also hides/shows a row
+directly. Hiding
 is curatorial, not ownership-bound: any admin or instructor can hide any
 collection, and owners can't hide or unhide their own collections.
 
@@ -389,7 +392,8 @@ usual.
 
 Sequence viewers share the image page's right
 panel. The sidebar toggle opens it; the tab buttons select **Links**
-(Share View and Graph View) or **Image details** (metadata plus Open
+(Share View, Graph View, and links to the image's other collections) or
+**Image details** (metadata plus Open
 image) — with Markers enabled a third tab lists saved views. The minimap
 and edge arrows stay beside the panel rather than
 under it. Open state and selected tab carry between steps and visits —

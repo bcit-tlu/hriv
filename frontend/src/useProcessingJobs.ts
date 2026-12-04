@@ -91,6 +91,10 @@ export interface UseProcessingJobsDeps {
   selectedImageRef: React.RefObject<ImageItem | null>
   setSelectedImage: (img: ImageItem) => void
   setImagesVersion: React.Dispatch<React.SetStateAction<number>>
+  /** Fires with the produced image id when a processing job completes — lets
+   *  callers refresh other views holding that image (e.g. an open collection
+   *  detail) so a stale copy cannot seed a later edit. */
+  onImageProcessed?: (imageId: number) => void
 }
 
 export interface VisibleJobsFilter {
@@ -141,6 +145,7 @@ export function useProcessingJobs(deps: UseProcessingJobsDeps) {
     selectedImageRef,
     setSelectedImage,
     setImagesVersion,
+    onImageProcessed,
   } = deps
 
   const [processingJobs, setProcessingJobs] = useState<ProcessingJob[]>([])
@@ -324,6 +329,7 @@ export function useProcessingJobs(deps: UseProcessingJobsDeps) {
               // Non-critical; viewer will show stale data
             }
           }
+          if (imageId != null) onImageProcessed?.(imageId)
           refs.delete(job.id)
           setProcessingJobs((prev) =>
             prev.map((j) =>
