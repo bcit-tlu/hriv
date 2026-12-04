@@ -818,17 +818,19 @@ always read-only (`canEditContent={false}`).
   locked overlays / measurement show read-only.
 - **Given** the sequence info drawer, **Then** it mirrors the right viewer
   panel — a left-anchored square translucent card (the 55% black and blur
-  of the viewer's translucent buttons). Card and its mirrored panel icon
-  are one always-mounted sliding unit inside the OSD top-left control:
-  the icon rides at the card's right edge, and when closed the unit rests
-  translated so only the icon peeks at the viewport's left corner —
-  opening slides the card in, carrying the same icon along as the close
-  control; closing slides it back out and leaves that icon at the corner.
-  Living inside the OSD control, the unit abuts the viewport's left edge
-  like the panel and fades in and out with the OSD toolbar. A remount
-  that finds it already open (image step, page load) shows it instantly.
-  Escape or the icon closes it, and its open state persists per user like
-  every viewer drawer (default open on a fresh stack).
+  of the viewer's translucent buttons). The mirrored panel icon lives in a
+  fixed column at the card's left edge inside the OSD top-left control —
+  one spot opens and closes the drawer — and carries the translucent
+  surface down to the card's bottom so the open unit reads as one
+  rectangle; when closed the card rests translated fully off the
+  viewport's left edge while the icon stays at the corner. Opening slides
+  the card out from behind the icon; closing slides it left past the icon
+  and off the edge. Living inside the OSD control, the unit abuts the
+  viewport's left edge like the panel and fades in and out with the OSD
+  toolbar. A remount that finds it already open (image step, page load)
+  shows it instantly. Escape or the icon closes it, and its open state
+  persists per user like every viewer drawer (default open on a fresh
+  stack).
 - **Given** a sequence filmstrip, **Then** thumbnails show images only, with no
   visible per-thumbnail captions. Each button retains its `Go to {slot label or
 image name}` accessible name, including for multiple saved views of one image;

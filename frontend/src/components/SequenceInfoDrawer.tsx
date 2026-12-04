@@ -39,12 +39,12 @@ const translucentSx = {
  * rest of the OSD toolbar. `data-hriv-canvas-ui` keeps presses inside the
  * card out of the viewer's selection tracking.
  *
- * The card and its mirrored panel glyph form one sliding unit — [card]
- * [icon column]. Closed, the unit translates left until only the 48px icon
- * peeks at the viewport corner; opening slides the card in carrying the
- * icon to the card's right edge, and closing rides it back. The transform
- * carries the motion, so a remount that finds the card already open (image
- * step, page load) starts in place without replaying the slide.
+ * The mirrored panel glyph lives in a fixed column at the unit's left
+ * edge — [icon column][card] — so one spot toggles the drawer both ways.
+ * Opening slides the card out from behind the icon; closing slides it
+ * left past the icon and off the viewport edge. The transform carries the
+ * motion, so a remount that finds the card already open (image step, page
+ * load) starts in place without replaying the slide.
  */
 export default function SequenceInfoDrawer({
   title,
@@ -99,7 +99,9 @@ export default function SequenceInfoDrawer({
         }
       }}
     >
-      {/* [card][icon] — one sliding unit; closed, only the icon peeks. */}
+      {/* [icon][card] — the icon column is fixed at the corner (one spot
+          opens and closes); the card slides left past it and off the
+          viewport edge when closed. */}
       <Box
         sx={{
           position: 'absolute',
@@ -107,16 +109,43 @@ export default function SequenceInfoDrawer({
           left: 0,
           display: 'flex',
           alignItems: 'flex-start',
-          transform: open ? 'translateX(0)' : 'translateX(calc(48px - 100%))',
-          transition: (theme) =>
-            theme.transitions.create('transform', {
-              easing: theme.transitions.easing.sharp,
-              duration: open
-                ? theme.transitions.duration.enteringScreen
-                : theme.transitions.duration.leavingScreen,
-            }),
         }}
       >
+        {/* The icon column carries the translucent surface down to the
+            card's bottom so the open unit reads as one rectangle; closed,
+            only the square icon peeks at the corner. It sits above the
+            sliding card, which passes beneath it mid-transition. Closed,
+            the column's invisible stretch must not catch canvas clicks —
+            only the button stays interactive. */}
+        <Box
+          sx={{
+            width: 48,
+            flexShrink: 0,
+            alignSelf: 'stretch',
+            position: 'relative',
+            zIndex: 1,
+            pointerEvents: open ? 'auto' : 'none',
+            ...(open ? translucentSx : {}),
+          }}
+        >
+          <ViewerPanelToggle
+            open={open}
+            side="left"
+            label={open ? 'Close image info' : 'Open image info'}
+            panelId={drawerId}
+            triggerRef={triggerRef}
+            disabled={disabled}
+            onToggle={() => (open ? close() : onOpenChange(true))}
+            tooltipContainer={() =>
+              (rootRef.current?.closest('.openseadragon-container') as HTMLElement | null) ?? null
+            }
+            sx={[
+              translucentToolbarButtonSx,
+              { pointerEvents: 'auto' },
+              open && { bgcolor: 'transparent' },
+            ]}
+          />
+        </Box>
         <Paper
           component="aside"
           id={drawerId}
@@ -136,6 +165,16 @@ export default function SequenceInfoDrawer({
             // geometry — restore normal text flow inside the card.
             lineHeight: 'normal',
             ...translucentSx,
+            // -100% - 48px parks the card's right edge flush with the
+            // icon's left edge — fully off the viewport's left edge.
+            transform: open ? 'translateX(0)' : 'translateX(calc(-100% - 48px))',
+            transition: (theme) =>
+              theme.transitions.create('transform', {
+                easing: theme.transitions.easing.sharp,
+                duration: open
+                  ? theme.transitions.duration.enteringScreen
+                  : theme.transitions.duration.leavingScreen,
+              }),
           }}
         >
           <Typography
@@ -166,31 +205,6 @@ export default function SequenceInfoDrawer({
             </Box>
           )}
         </Paper>
-        {/* The icon column carries the translucent surface down to the
-            card's bottom so the open unit reads as one rectangle; closed,
-            only the square icon peeks at the corner. */}
-        <Box
-          sx={{
-            width: 48,
-            flexShrink: 0,
-            alignSelf: 'stretch',
-            ...(open ? translucentSx : {}),
-          }}
-        >
-          <ViewerPanelToggle
-            open={open}
-            side="left"
-            label={open ? 'Close image info' : 'Open image info'}
-            panelId={drawerId}
-            triggerRef={triggerRef}
-            disabled={disabled}
-            onToggle={() => (open ? close() : onOpenChange(true))}
-            tooltipContainer={() =>
-              (rootRef.current?.closest('.openseadragon-container') as HTMLElement | null) ?? null
-            }
-            sx={translucentToolbarButtonSx}
-          />
-        </Box>
       </Box>
     </Box>
   )
