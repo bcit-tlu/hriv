@@ -669,8 +669,10 @@ returned by the API (UX only — the backend re-checks).
   **Edit** (`canEdit`), and an owners pencil beside the owner name
   (`canTransfer`). Hiding/showing the collection lives in the Edit
   dialog's `HideShowButton` (PATCHes `hidden` with the OCC version;
-  **Show** opens `ShowItemConfirmDialog` first, naming the audience the
-  show restores, #1982) — the header carries no one-click control. The
+  **Show** gates Save on `ShowItemConfirmDialog`, naming the audience the
+  show restores — except a Private draft, which restores no student
+  audience and saves directly, #1982) — the header carries no one-click
+  control. The
   table's per-row Visibility switch keeps direct hide/show on the list.
   The header no longer
   carries **Move** — filing happens in the edit dialog's category picker
@@ -847,7 +849,9 @@ image name}` accessible name, including for multiple saved views of one image;
   its content left-aligned: **Share View** (copies the shareable URL,
   toast inside the viewport) with its caption below, then **Graph View**
   with its own caption, then a "This image is also in these collections:"
-  list linking to each collection the current member belongs to — with no
+  list linking to each OTHER collection the current member belongs to (the
+  open collection is excluded — its link would reset the sequence to the
+  first slide) — with no
   instructive footer; **Image details** holds the
   member metadata rows. Its header row carries an **Edit image details**
   pencil beside the heading for users with image-edit capability (opens

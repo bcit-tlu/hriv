@@ -13,7 +13,12 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 
 import * as api from '../../src/api'
 import type { Collection, ImageItem } from '../../src/types'
-import { makeCollection, makeCollectionSummary, makeImage } from '../helpers/fixtures'
+import {
+  makeApiCollectionSummary,
+  makeCollection,
+  makeCollectionSummary,
+  makeImage,
+} from '../helpers/fixtures'
 import MyCollectionsDrawer from '../../src/components/MyCollectionsDrawer'
 import SequenceCollectionViewer, {
   type SequenceCollectionViewerProps,
@@ -673,9 +678,12 @@ describe('SequenceCollectionViewer', () => {
   })
 
   it("lists the current member's collection memberships in the Links tab", async () => {
+    // The endpoint returns the open collection too — it must be filtered:
+    // its link would drop ?item= and reset the sequence to the first slide.
     fetchImageCollectionsMock.mockResolvedValue([
-      { id: 7, name: 'Italian Cathedrals' } as api.ApiCollectionSummary,
-      { id: 9, name: 'Lab 2' } as api.ApiCollectionSummary,
+      makeApiCollectionSummary({ id: 1, name: 'Open sequence' }),
+      makeApiCollectionSummary({ id: 7, name: 'Italian Cathedrals' }),
+      makeApiCollectionSummary({ id: 9, name: 'Lab 2' }),
     ])
     const onOpenCollection = vi.fn()
     renderViewer({ itemId: 101, onOpenCollection })
@@ -703,6 +711,18 @@ describe('SequenceCollectionViewer', () => {
     renderViewer({ itemId: 101, onOpenCollection: vi.fn() })
     await waitFor(() => expect(fetchImageCollectionsMock).toHaveBeenCalledWith(101))
     expect(screen.queryByText('This image is also in these collections:')).not.toBeInTheDocument()
+  })
+
+  it('hides the membership block when only the open collection contains the image', async () => {
+    fetchImageCollectionsMock.mockResolvedValue([
+      makeApiCollectionSummary({ id: 1, name: 'Open sequence' }),
+    ])
+    renderViewer({ itemId: 101, onOpenCollection: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: 'Open viewer panel' }))
+    await screen.findByRole('button', { name: 'Share View' })
+    await waitFor(() => expect(fetchImageCollectionsMock).toHaveBeenCalledWith(101))
+    expect(screen.queryByText('This image is also in these collections:')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open sequence' })).not.toBeInTheDocument()
   })
 
   it('navigates by clicking a strip thumbnail and marks the current one', () => {
