@@ -16,7 +16,7 @@ import {
 import { alpha, type SxProps, type Theme } from '@mui/material/styles'
 import { InfoOutlined, Link, Room } from '@mui/icons-material'
 import { ViewerControlHints } from './ImageDetailsDrawer'
-import { markerBadgeDotSx, translucentToolbarButtonSx } from './markerPanelStyles'
+import { markerBadgeDotSx } from './markerPanelStyles'
 import type { ViewerPanelTab } from '../useViewerPanelState'
 
 export function ViewerPanelToggle({
@@ -30,16 +30,12 @@ export function ViewerPanelToggle({
   label,
   tooltipContainer,
   sx,
-  tabIndex,
 }: {
   open: boolean
   onToggle: () => void
   panelId: string
   triggerRef?: RefObject<HTMLButtonElement | null>
   disabled?: boolean
-  /** Non-zero for copies hidden from the a11y tree (aria-hidden ancestors
-   *  can't contain focusable elements — axe aria-hidden-focus). */
-  tabIndex?: number
   /** Amber attention dot — a saved Marker waits unseen in the Markers tab. */
   badged?: boolean
   /** Icon glyph anchor — 'left' mirrors the panel icon for left drawers. */
@@ -67,7 +63,6 @@ export function ViewerPanelToggle({
         aria-controls={panelId}
         onClick={onToggle}
         disabled={disabled}
-        tabIndex={tabIndex}
         data-hriv-canvas-ui
         sx={[
           {
@@ -162,7 +157,6 @@ export default function ViewerSidePanel({
   linksHint,
 }: ViewerSidePanelProps) {
   const ref = useRef<HTMLElement>(null)
-  const rootRef = useRef<HTMLDivElement>(null)
   // A persisted 'markers' selection outlives the markers flag — without the
   // tab the panel falls back to Links rather than rendering empty content.
   const activeTab = !markersTab && tab === 'markers' ? 'links' : tab
@@ -176,251 +170,226 @@ export default function ViewerSidePanel({
       ;(selectedRow ?? selectedTab)?.focus()
     }
   }, [open])
-  // The panel and a 48px icon column at its left edge slide in as one unit —
-  // the mirrored image of the info card's [card][icon] choreography on the
-  // left. Opening carries the toggle from the corner to the panel's edge;
-  // closing rides it back so it exits last through the corner, where the
-  // closed-state trigger (rendered separately while the panel is closed)
-  // is revealed underneath.
+  // The paper alone slides over the viewport's right edge — the corner
+  // trigger stays put as the closed remnant, so nothing overlaps or
+  // flashes mid-transition. A persisted-open panel remounts already
+  // shown (`appear={false}`) so navigation doesn't replay the slide.
   return (
     <Slide
       direction="left"
       in={open}
       mountOnEnter
       unmountOnExit
-      // No enter transition on mount — a persisted-open panel remounts
-      // already shown so image/page navigation doesn't replay the slide.
       appear={false}
       container={() =>
-        (rootRef.current?.closest('.openseadragon-container') as HTMLElement | null) ??
-        document.body
+        (ref.current?.closest('.openseadragon-container') as HTMLElement | null) ?? document.body
       }
     >
-      <Box
-        ref={rootRef}
+      <Paper
+        ref={ref}
+        component="aside"
+        id={panelId}
+        aria-label="Viewer panel"
         data-hriv-canvas-ui
+        square
+        elevation={0}
         sx={{
           position: 'absolute',
           top: 0,
           right: 0,
           bottom: 0,
           zIndex: 30,
+          width: { xs: '100%', sm: 256 },
           display: 'flex',
-          width: { xs: '100%', sm: 'auto' },
-          // The icon column overlays imagery — only the controls take clicks.
-          pointerEvents: 'none',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          borderLeft: 1,
+          borderColor: 'divider',
         }}
       >
-        {/* While closed, the corner trigger is the accessible control —
-            the riding icon exits with the panel and stays out of the
-            a11y tree so its name doesn't duplicate the trigger's. */}
-        <Box aria-hidden={!open} sx={{ width: 48, flexShrink: 0, pointerEvents: 'auto' }}>
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexShrink: 0,
+            borderBottom: 1,
+            borderColor: 'divider',
+          }}
+        >
+          <ToggleButtonGroup
+            exclusive
+            value={activeTab}
+            aria-label="Viewer panel content"
+            onChange={(_, value: ViewerPanelTab | null) => {
+              if (value) onTabChange(value)
+            }}
+            sx={{
+              ml: 1,
+              gap: 0.5,
+              '& .MuiToggleButtonGroup-grouped': {
+                border: 0,
+                borderRadius: 1,
+                color: 'text.secondary',
+                '&.Mui-selected': { bgcolor: 'action.selected', color: 'text.primary' },
+                '&:hover': { bgcolor: 'action.hover' },
+                '&:focus-visible': {
+                  outline: '2px solid',
+                  outlineColor: 'primary.main',
+                  outlineOffset: '-2px',
+                },
+              },
+            }}
+          >
+            {markersTab && (
+              <ToggleButton
+                disableRipple
+                value="markers"
+                aria-label={markersBadged ? 'Show Markers (new marker)' : 'Show Markers'}
+              >
+                <Tooltip
+                  title="Markers"
+                  slotProps={{ popper: { container: () => ref.current?.parentElement ?? null } }}
+                >
+                  <Badge
+                    variant="dot"
+                    color="warning"
+                    overlap="circular"
+                    invisible={!markersBadged}
+                    sx={markerBadgeDotSx}
+                  >
+                    <Room />
+                  </Badge>
+                </Tooltip>
+              </ToggleButton>
+            )}
+            <ToggleButton disableRipple value="links" aria-label="Show Links">
+              <Tooltip
+                title="Links"
+                slotProps={{ popper: { container: () => ref.current?.parentElement ?? null } }}
+              >
+                <Link />
+              </Tooltip>
+            </ToggleButton>
+            <ToggleButton disableRipple value="details" aria-label="Show image details">
+              <Tooltip
+                title="Image details"
+                slotProps={{ popper: { container: () => ref.current?.parentElement ?? null } }}
+              >
+                <InfoOutlined />
+              </Tooltip>
+            </ToggleButton>
+          </ToggleButtonGroup>
           <ViewerPanelToggle
-            open={open}
-            badged={markersBadged}
+            open
             disabled={disabled}
             onToggle={onClose}
             panelId={panelId}
-            tabIndex={open ? undefined : -1}
-            tooltipContainer={() => rootRef.current?.parentElement ?? null}
-            sx={translucentToolbarButtonSx}
+            tooltipContainer={() => ref.current?.parentElement ?? null}
           />
         </Box>
-        <Paper
-          ref={ref}
-          component="aside"
-          id={panelId}
-          aria-label="Viewer panel"
-          square
-          elevation={0}
+        {activeTab !== 'markers' && (
+          <Typography
+            component="h2"
+            variant="body2"
+            sx={{ px: 1.5, py: 0.75, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}
+          >
+            {activeTab === 'links' ? 'Links' : 'Image details'}
+          </Typography>
+        )}
+        <Box
+          tabIndex={0}
+          role="region"
+          aria-label={
+            activeTab === 'markers'
+              ? 'Markers list'
+              : activeTab === 'links'
+                ? 'Links'
+                : 'Image metadata'
+          }
           sx={{
-            flex: { xs: 1, sm: '0 0 auto' },
-            width: { sm: 256 },
-            minWidth: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-            borderLeft: 1,
-            borderColor: 'divider',
-            pointerEvents: 'auto',
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            ...(activeTab !== 'markers' ? { px: 1.5, py: 1 } : {}),
           }}
         >
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              flexShrink: 0,
-              borderBottom: 1,
-              borderColor: 'divider',
-            }}
-          >
-            <ToggleButtonGroup
-              exclusive
-              value={activeTab}
-              aria-label="Viewer panel content"
-              onChange={(_, value: ViewerPanelTab | null) => {
-                if (value) onTabChange(value)
-              }}
+          {activeTab === 'markers' ? (
+            markers
+          ) : activeTab === 'links' ? (
+            <Box
               sx={{
-                ml: 1,
-                gap: 0.5,
-                '& .MuiToggleButtonGroup-grouped': {
-                  border: 0,
-                  borderRadius: 1,
-                  color: 'text.secondary',
-                  '&.Mui-selected': { bgcolor: 'action.selected', color: 'text.primary' },
-                  '&:hover': { bgcolor: 'action.hover' },
-                  '&:focus-visible': {
-                    outline: '2px solid',
-                    outlineColor: 'primary.main',
-                    outlineOffset: '-2px',
-                  },
-                },
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 1,
+                pt: 1,
               }}
             >
-              {markersTab && (
-                <ToggleButton
-                  disableRipple
-                  value="markers"
-                  aria-label={markersBadged ? 'Show Markers (new marker)' : 'Show Markers'}
-                >
-                  <Tooltip
-                    title="Markers"
-                    slotProps={{ popper: { container: () => ref.current?.parentElement ?? null } }}
-                  >
-                    <Badge
-                      variant="dot"
-                      color="warning"
-                      overlap="circular"
-                      invisible={!markersBadged}
-                      sx={markerBadgeDotSx}
-                    >
-                      <Room />
-                    </Badge>
-                  </Tooltip>
-                </ToggleButton>
-              )}
-              <ToggleButton disableRipple value="links" aria-label="Show Links">
-                <Tooltip
-                  title="Links"
-                  slotProps={{ popper: { container: () => ref.current?.parentElement ?? null } }}
-                >
-                  <Link />
-                </Tooltip>
-              </ToggleButton>
-              <ToggleButton disableRipple value="details" aria-label="Show image details">
-                <Tooltip
-                  title="Image details"
-                  slotProps={{ popper: { container: () => ref.current?.parentElement ?? null } }}
-                >
-                  <InfoOutlined />
-                </Tooltip>
-              </ToggleButton>
-            </ToggleButtonGroup>
-          </Box>
-          {activeTab !== 'markers' && (
-            <Typography
-              component="h2"
-              variant="body2"
-              sx={{ px: 1.5, py: 0.75, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}
-            >
-              {activeTab === 'links' ? 'Links' : 'Image details'}
-            </Typography>
-          )}
-          <Box
-            tabIndex={0}
-            role="region"
-            aria-label={
-              activeTab === 'markers'
-                ? 'Markers list'
-                : activeTab === 'links'
-                  ? 'Links'
-                  : 'Image metadata'
-            }
-            sx={{
-              flex: 1,
-              minHeight: 0,
-              overflowY: 'auto',
-              ...(activeTab !== 'markers' ? { px: 1.5, py: 1 } : {}),
-            }}
-          >
-            {activeTab === 'markers' ? (
-              markers
-            ) : activeTab === 'links' ? (
-              <Box
-                sx={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 1,
-                  pt: 1,
-                }}
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<Link />}
+                onClick={onShareView}
+                disabled={!onShareView}
               >
-                <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<Link />}
-                  onClick={onShareView}
-                  disabled={!onShareView}
-                >
-                  Share View
-                </Button>
-                {linksActions}
-              </Box>
-            ) : (
-              (details ?? (
-                <Typography variant="caption" component="p" color="text.secondary">
-                  No details available.
-                </Typography>
-              ))
-            )}
-          </Box>
-          <Box
-            sx={{
-              px: 1.5,
-              py: 1,
-              borderTop: 1,
-              borderColor: 'divider',
-              flexShrink: 0,
-              maxHeight: '35%',
-              overflowY: 'auto',
-            }}
-            tabIndex={0}
-            role="region"
-            aria-label={
-              activeTab === 'markers'
-                ? 'About Markers'
-                : activeTab === 'links'
-                  ? 'About Links'
-                  : 'Viewer controls'
-            }
-          >
-            <Typography component="h3" variant="caption" sx={{ mb: 0.5, fontWeight: 'medium' }}>
-              {activeTab === 'markers'
-                ? 'About Markers:'
-                : activeTab === 'links'
-                  ? 'About Links:'
-                  : 'Viewer controls'}
-            </Typography>
-            {activeTab === 'markers' ? (
+                Share View
+              </Button>
+              {linksActions}
+            </Box>
+          ) : (
+            (details ?? (
               <Typography variant="caption" component="p" color="text.secondary">
-                Markers save a location and zoom level so you can return to important areas of an
-                image.
+                No details available.
               </Typography>
-            ) : activeTab === 'links' ? (
-              <>
-                <Typography variant="caption" component="p" color="text.secondary">
-                  Share View copies a link to this exact position and zoom, so when you share the
-                  link with others, they can see the same thing.
-                </Typography>
-                {linksHint}
-              </>
-            ) : (
-              <ViewerControlHints dense />
-            )}
-          </Box>
-        </Paper>
-      </Box>
+            ))
+          )}
+        </Box>
+        <Box
+          sx={{
+            px: 1.5,
+            py: 1,
+            borderTop: 1,
+            borderColor: 'divider',
+            flexShrink: 0,
+            maxHeight: '35%',
+            overflowY: 'auto',
+          }}
+          tabIndex={0}
+          role="region"
+          aria-label={
+            activeTab === 'markers'
+              ? 'About Markers'
+              : activeTab === 'links'
+                ? 'About Links'
+                : 'Viewer controls'
+          }
+        >
+          <Typography component="h3" variant="caption" sx={{ mb: 0.5, fontWeight: 'medium' }}>
+            {activeTab === 'markers'
+              ? 'About Markers:'
+              : activeTab === 'links'
+                ? 'About Links:'
+                : 'Viewer controls'}
+          </Typography>
+          {activeTab === 'markers' ? (
+            <Typography variant="caption" component="p" color="text.secondary">
+              Markers save a location and zoom level so you can return to important areas of an
+              image.
+            </Typography>
+          ) : activeTab === 'links' ? (
+            <>
+              <Typography variant="caption" component="p" color="text.secondary">
+                Share View copies a link to this exact position and zoom, so when you share the link
+                with others, they can see the same thing.
+              </Typography>
+              {linksHint}
+            </>
+          ) : (
+            <ViewerControlHints dense />
+          )}
+        </Box>
+      </Paper>
     </Slide>
   )
 }

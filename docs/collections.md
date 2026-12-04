@@ -1596,9 +1596,9 @@ visible in OSD full-page mode) plus an identically styled **Graph View**
 button — differing only in label and icon — when the parent supplies
 `onOpenGraph`; its one-line caption renders in the panel's About Links
 footer via the `linksHint` prop. The panel's `ViewerPanelToggle` sits in
-the OSD top-right control as the closed remnant — panel and its riding
-close icon slide as one `[icon][paper]` unit through the corner on open
-and exit; during canvas edit mode the toggle is disabled.
+the OSD top-right control as the closed remnant — the paper alone slides
+over the right edge and the same glyph at the header row's right edge is
+its close control; during canvas edit mode the toggle is disabled.
 
 **Image details (#1862).** The details tab renders
 `CollectionImageDetailsPanel` (`ViewerImageDetails`) inside the

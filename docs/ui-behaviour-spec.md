@@ -836,9 +836,9 @@ image name}` accessible name, including for multiple saved views of one image;
 - **Given** the sequence viewer's right panel, **Then** it is the tabbed
   `ViewerSidePanel` — **Markers** (only when the markers flag is on),
   **Links**, **Image details** — opened by the viewport's right-edge
-  panel toggle; its open state and last tab persist per user. Panel and
-  its close icon are one sliding unit — the icon rides the panel's left
-  edge through the corner on open and exit — while the corner's own
+  panel toggle; its open state and last tab persist per user. The paper
+  alone slides over the right edge; the same panel glyph sits at the
+  header row's right edge as the close control, while the corner's own
   translucent toggle shows whenever the panel is closed. **Links** holds
   the identically styled **Share View** (copies the shareable URL, toast
   inside the viewport) and **Graph View** buttons, with a one-line Graph

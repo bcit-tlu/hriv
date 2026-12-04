@@ -949,8 +949,10 @@ With `features.markers`, the image page uses a single right-side
 panel instead of the earlier Details overlay and left Markers drawer described
 above; the Sequence viewer mounts the same panel regardless of the flag (its
 Markers tab only appears flag-on). Its sidebar toggle opens/closes it; the
-Markers, Links and Image details buttons select content on the header row
-with the close control at its right edge. MUI rounded-square action states
+Markers, Links and Image details buttons select content on the header row,
+with the same panel glyph at its right edge as the close control — the
+paper alone slides over the right edge while the corner toggle remains as
+the closed remnant. MUI rounded-square action states
 replace the prototype's
 navigation-rail pills.
 There is no click-away in this panel. At sm and above it reserves 256px by

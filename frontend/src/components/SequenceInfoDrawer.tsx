@@ -166,19 +166,31 @@ export default function SequenceInfoDrawer({
             </Box>
           )}
         </Paper>
-        <ViewerPanelToggle
-          open={open}
-          side="left"
-          label={open ? 'Close image info' : 'Open image info'}
-          panelId={drawerId}
-          triggerRef={triggerRef}
-          disabled={disabled}
-          onToggle={() => (open ? close() : onOpenChange(true))}
-          tooltipContainer={() =>
-            (rootRef.current?.closest('.openseadragon-container') as HTMLElement | null) ?? null
-          }
-          sx={translucentToolbarButtonSx}
-        />
+        {/* The icon column carries the translucent surface down to the
+            card's bottom so the open unit reads as one rectangle; closed,
+            only the square icon peeks at the corner. */}
+        <Box
+          sx={{
+            width: 48,
+            flexShrink: 0,
+            alignSelf: 'stretch',
+            ...(open ? translucentSx : {}),
+          }}
+        >
+          <ViewerPanelToggle
+            open={open}
+            side="left"
+            label={open ? 'Close image info' : 'Open image info'}
+            panelId={drawerId}
+            triggerRef={triggerRef}
+            disabled={disabled}
+            onToggle={() => (open ? close() : onOpenChange(true))}
+            tooltipContainer={() =>
+              (rootRef.current?.closest('.openseadragon-container') as HTMLElement | null) ?? null
+            }
+            sx={translucentToolbarButtonSx}
+          />
+        </Box>
       </Box>
     </Box>
   )

@@ -619,7 +619,7 @@ function CollectionDetailHeader({
           flexWrap: 'wrap',
           alignItems: 'flex-start',
           gap: 1,
-          mt: 1,
+          mt: 2,
           mb: 2,
         }}
       >
