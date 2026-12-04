@@ -26,6 +26,7 @@ import { isCategoryHiddenInTree } from '../treeUtils'
 import AccessLevelField from './AccessLevelField'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import HideShowButton from './HideShowButton'
+import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { CollectionTypeChip } from './CollectionCard'
 import type {
   Category,
@@ -189,6 +190,7 @@ export default function CollectionEditDialog({
   const [conflict, setConflict] = useState<Collection | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmShow, setConfirmShow] = useState(false)
   const [confirmView, setConfirmView] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -343,20 +345,19 @@ export default function CollectionEditDialog({
     else onViewCollection()
   }
 
-  const handleSubmit = async () => {
-    const trimmed = name.trim()
-    if (!canSubmit) return
-    const values: CollectionFormValues = {
-      name: trimmed,
-      description: description.trim() ? description.trim() : null,
-      type,
-      visibility,
-      programIds: restricted ? Array.from(selectedProgramIds) : [],
-      groupIds: restricted ? Array.from(selectedGroupIds) : [],
-      // Private creates are unfiled (epic #1975 §5) — never send a category.
-      categoryId: visibility === 'private' && !isEdit ? null : categoryId,
-      hidden,
-    }
+  const buildValues = (): CollectionFormValues => ({
+    name: name.trim(),
+    description: description.trim() ? description.trim() : null,
+    type,
+    visibility,
+    programIds: restricted ? Array.from(selectedProgramIds) : [],
+    groupIds: restricted ? Array.from(selectedGroupIds) : [],
+    // Private creates are unfiled (epic #1975 §5) — never send a category.
+    categoryId: visibility === 'private' && !isEdit ? null : categoryId,
+    hidden,
+  })
+
+  const submitValues = async (values: CollectionFormValues) => {
     setSaving(true)
     setError(null)
     setConflict(null)
@@ -378,6 +379,18 @@ export default function CollectionEditDialog({
     } finally {
       setSaving(false)
     }
+  }
+
+  const handleSubmit = async () => {
+    if (!canSubmit) return
+    const values = buildValues()
+    // Unhiding names the audience it restores — the same gate the table's
+    // visibility switch applies, now that Show lives only on this form.
+    if (baseline?.hidden === true && !values.hidden) {
+      setConfirmShow(true)
+      return
+    }
+    await submitValues(values)
   }
 
   const handleReloadConflict = () => {
@@ -674,6 +687,28 @@ export default function CollectionEditDialog({
           {isEdit ? 'Save' : 'Create'}
         </Button>
       </DialogActions>
+      {/* Unhiding gates Save behind the table flow's ShowItemConfirmDialog —
+          it portals on top of this dialog, naming the audience the draft
+          restores. Cancel returns the staged flag to hidden; confirm commits
+          the pending save. */}
+      <ShowItemConfirmDialog
+        open={confirmShow}
+        item="collection"
+        visibility={visibility}
+        programIds={restricted ? Array.from(selectedProgramIds) : []}
+        groupIds={restricted ? Array.from(selectedGroupIds) : []}
+        programs={programs}
+        groups={groups}
+        busy={saving}
+        onConfirm={() => {
+          setConfirmShow(false)
+          void submitValues(buildValues())
+        }}
+        onCancel={() => {
+          setConfirmShow(false)
+          setHidden(true)
+        }}
+      />
     </Dialog>
   )
 }

@@ -972,6 +972,25 @@ export default function App() {
     (v) => setImagesVersionRef.current(v),
     [],
   )
+  // A completed job refreshed Browse and the standalone viewer but left the
+  // open collection holding the member's stale copy — reopening the member's
+  // edit pencil then seeded the form from it, so a later save could silently
+  // overwrite fields the replacement just wrote. Ref the detail so the
+  // poll-loop callback always sees the current open collection.
+  const collectionsDetailRef = useRef<Collection | null>(null)
+  useEffect(() => {
+    collectionsDetailRef.current = collectionsData.detail
+  })
+  const { loadCollection } = collectionsData
+  const handleProcessedImage = useCallback(
+    (imageId: number) => {
+      const detail = collectionsDetailRef.current
+      if (detail && detail.images.some((img) => img.id === imageId)) {
+        void loadCollection(detail.id).catch(() => {})
+      }
+    },
+    [loadCollection],
+  )
   const processingJobsHook = useProcessingJobs({
     fetchSourceImage,
     fetchBulkImportJob,
@@ -982,6 +1001,7 @@ export default function App() {
     selectedImageRef,
     setSelectedImage,
     setImagesVersion: stableSetImagesVersion,
+    onImageProcessed: handleProcessedImage,
   })
   const {
     getDisplayProgress,
