@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import Box from '@mui/material/Box'
+import Link from '@mui/material/Link'
+import Typography from '@mui/material/Typography'
 import type { ImageDetailsDrawerProps } from './ImageDetailsDrawer'
 import ImageDetailsDrawer, { ImageDetailsTrigger } from './ImageDetailsDrawer'
 
@@ -20,6 +22,7 @@ interface StoryArgs {
   groupNames: string[]
   measurement?: ImageDetailsDrawerProps['measurement']
   sourceInfo?: ImageDetailsDrawerProps['sourceInfo']
+  membership?: ImageDetailsDrawerProps['membership']
   initialOpen: boolean
 }
 
@@ -40,6 +43,7 @@ function ImageDetailsDrawerExample(args: StoryArgs) {
         groupNames={args.groupNames}
         measurement={args.measurement}
         sourceInfo={args.sourceInfo}
+        membership={args.membership}
         open={open}
         onOpenChange={setOpen}
         triggerRef={triggerRef}
@@ -119,6 +123,30 @@ export const WithInstructorNote: Story = {
       divider.compareDocumentPosition(canvas.getByTestId('image-details-instructor-note')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  },
+}
+
+export const WithMembership: Story = {
+  args: {
+    image: IMAGE,
+    programNames: ['Architecture'],
+    membership: (
+      <Box>
+        <Typography component="p" variant="body2" sx={{ fontWeight: 'medium' }}>
+          This image is in these collections:
+        </Typography>
+        <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+          {['Italian Cathedrals', 'Renaissance Façades'].map((name) => (
+            <Box component="li" key={name}>
+              <Link href="?collection=1" underline="hover" variant="body2">
+                {name}
+              </Link>
+            </Box>
+          ))}
+        </Box>
+      </Box>
+    ),
+    initialOpen: true,
   },
 }
 

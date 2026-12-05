@@ -144,11 +144,10 @@ images> / Empty` format used on category tiles.
 - Profile menu shows the student's own **program** and **group** memberships as
   read-only chips (`useUserProfile.ts` — `useUserProfile.test.ts`).
 
-### Image viewer: image details drawer and info bar (`ImageDetailsDrawer.test.tsx`, `ImageViewerInfoBar.test.tsx`, `App.test.tsx`)
+### Image viewer: image details drawer and info drawer (`ImageDetailsDrawer.test.tsx`, `App.test.tsx`)
 
 - **Given** the regular image viewer page, **Then** an "i" button sits in the
-  top-right corner of the OSD viewport and an always-visible info bar sits
-  directly below the viewer. The "i" matches the bottom-left toolbar icons
+  top-right corner of the OSD viewport. The "i" matches the bottom-left toolbar icons
   (48px svg with rest/hover/pressed states and a native `title` tooltip) and
   is an OSD control (`ImageViewer`'s `viewportControl`), so it fades with the
   toolbar when the pointer is idle and stays visible while keyboard-focused.
@@ -175,7 +174,10 @@ images> / Empty` format used on category tiles.
   **Instructor note:** section below a divider, whose lock icon carries the accessible title "Visible to
   instructors, staff and admins"; it replaces the "No details available."
   state when it is the only detail. The panel does not contain the
-  description or collections.
+  description (the info drawer holds it); the standalone view may pass
+  collection-membership links via `membership`, rendered below the field
+  list after a divider (used with the Markers flag off, where no side
+  panel exists).
 - **When** the drawer opens, **Then** focus moves to its close button; it
   closes via the ✕ button, the "i" button, or Escape, returning focus to the
   trigger. It does not close on viewport clicks, so users can keep panning.
@@ -188,28 +190,28 @@ images> / Empty` format used on category tiles.
   and across remounts/reloads until intentionally closed. In canvas edit
   mode the "i" button is disabled and an open drawer closes; it stays
   closed when edit mode exits.
-- The info bar is a plain row (no background) shared with the collection
-  viewers (`ImageCaptionRow`): the image title as an `h2` left, a
-  **Description:** cell (bold label plus the description clamped to one
-  line) when the image has one, and a **Collections:** cell at the right when the image belongs to
-  any collections (see [collections.md](collections.md)). The bar always
-  renders because the title is always shown. At `md` and up the row is one
-  line — the title capped at min(468px, 40%) when a description is present, the description taking
-  the middle, the collections cell capped at 30% — and below `md` the
-  collections cell wraps to its own left-aligned line.
-- An overflowing description gets an "…more" link at the end of its line
-  that opens a **Description** `ViewportDialog` centered over the OSD
-  viewport (via `viewportOverlay`, so it survives full-page mode) with the
-  full text.
-- The staff-only instructor note never shows in the info bar or its dialogs:
+- The image title and description ride a left-anchored drawer inside the
+  viewport — the same `SequenceInfoDrawer` the sequence viewer uses,
+  persisted per user as `image-info-drawer` and default-open on a fresh
+  stack. The mirrored `ViewerPanelToggle` sits in the OSD top-left control
+  via `viewportControlLeft` (fading with the toolbar like every canvas
+  control) and the card portals into `.openseadragon-container`, so the
+  title (`h2`) and full scrollable description stay visible while open in
+  normal and full-page mode alike. When closed the card rests translated
+  fully off the viewport's left edge; opening slides it in under the icon.
+  Canvas edit mode disables the icon and closes the card on entry; it
+  stays closed when edit mode exits.
+- The collections the image belongs to show as links under "This image is
+  in these collections:" — in the side panel's Links tab with the Markers
+  flag on (`sidePanelLinksMembership`, like the sequence viewer), or in the
+  image details drawer's `membership` slot with the flag off (see
+  [collections.md](collections.md)). Each name is a real `?collection={id}`
+  anchor: a plain click navigates in-app; a modifier/middle click opens a
+  new tab.
+- The staff-only instructor note never shows in the info drawer:
   instructors share the viewer on a projector. It shows only in the image
   details (the **i** drawer and the viewer sidebar), in its own section below
   the metadata.
-  The collections cell shows the largest prefix of names that fits; a
-  trailing "… + N more" opens a **Collections** dialog with the full list.
-  Both dialogs trap focus, close on Escape, ✕, or a backdrop click, restore
-  focus to the opener, and stop pointer/wheel propagation so the image
-  underneath does not pan or zoom.
 - On the regular image viewer and open collection detail, a closed My
   collections drawer reserves an opaque trigger row in the footer dock and
   `<main>` adds 4px of bottom padding, leaving a 16px gap above the button.

@@ -32,6 +32,7 @@ const apiMocks = vi.hoisted(() => ({
   fetchCollection: vi.fn(),
   fetchFrontendVersion: vi.fn(),
   fetchImageSourceInfo: vi.fn(),
+  fetchImageCollections: vi.fn(),
   createProgram: vi.fn(),
   updateProgram: vi.fn(),
   deleteProgram: vi.fn(),
@@ -185,6 +186,7 @@ function resetFixtures() {
     fileType: null,
     uploadedByName: null,
   })
+  apiMocks.fetchImageCollections.mockResolvedValue([])
   apiMocks.createProgram.mockResolvedValue({})
   apiMocks.updateProgram.mockResolvedValue({})
   apiMocks.deleteProgram.mockResolvedValue(undefined)
@@ -549,6 +551,8 @@ vi.mock('../src/components/ImageViewer', () => ({
       onSaveCanvasAnnotations?: (annotations: unknown[]) => Promise<boolean>
       viewportOverlay?: ReactNode
       viewportControl?: ReactNode
+      viewportControlLeft?: ReactNode
+      sidePanelLinksMembership?: ReactNode
     } & Record<string, unknown>,
   ) {
     imageViewerProps.current = props
@@ -559,12 +563,18 @@ vi.mock('../src/components/ImageViewer', () => ({
       onSaveCanvasAnnotations,
       viewportOverlay,
       viewportControl,
+      viewportControlLeft,
+      sidePanelLinksMembership,
     } = props
     const [internalEditMode, setInternalEditMode] = useState(false)
     return (
-      <div>
+      // The info-drawer card portals into `.openseadragon-container` —
+      // carry the class so the portal lands inside this stub.
+      <div className="openseadragon-container">
+        {viewportControlLeft}
         {viewportControl}
         {viewportOverlay}
+        {sidePanelLinksMembership}
         Image Viewer {String(imageId)} / internal edit: {String(internalEditMode)}
         <button
           type="button"
@@ -1907,67 +1917,78 @@ describe('App breadcrumbs', () => {
     expect(within(crumb).getByText('Leaf')).toBeInTheDocument()
   })
 
-  it('keeps the instructor note out of the viewer caption (it is shared on projectors)', () => {
+  it('keeps the instructor note out of the viewer info drawer (it is shared on projectors)', () => {
     mockImage.description = 'Public text'
     mockImage.instructorNote = 'Staff only'
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
 
-    const infoBar = screen.getByTestId('image-viewer-info-bar')
-    expect(within(infoBar).getByText('Public text')).toBeInTheDocument()
-    expect(within(infoBar).queryByText('Staff only')).not.toBeInTheDocument()
-    expect(within(infoBar).queryByText(/Instructor note/)).not.toBeInTheDocument()
+    // Title + description ride the left-anchored drawer inside the viewport —
+    // the instructor note never leaves image details.
+    expect(screen.getByRole('heading', { level: 2, name: 'Specimen Image' })).toBeInTheDocument()
+    expect(screen.getByText('Public text')).toBeInTheDocument()
+    expect(screen.queryByText('Staff only')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Instructor note/)).not.toBeInTheDocument()
   })
 
-  it('resets the notes dialog state when selecting another image', async () => {
-    mockImage.description = 'A'.repeat(350)
-    mockSecondImage.description = 'B'.repeat(350)
-    currentImagesMock = [mockImage, mockSecondImage]
-    // jsdom can't measure line clamping, so force the 1-line clamp's
-    // horizontal overflow detection on.
-    const originalScrollWidth = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'scrollWidth',
+  it('toggles the image info drawer closed and open from the viewport corner', () => {
+    mockImage.description = 'Drawer text'
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+
+    // Default-open: the card shows the image name + description.
+    const title = () => screen.queryByRole('heading', { level: 2, name: 'Specimen Image' })
+    expect(title()).toBeInTheDocument()
+    expect(screen.getByText('Drawer text')).toBeInTheDocument()
+
+    // Closed, the card stays mounted but is aria-hidden off the a11y tree.
+    fireEvent.click(screen.getByRole('button', { name: 'Close image info' }))
+    expect(title()).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open image info' }))
+    expect(title()).toBeInTheDocument()
+  })
+
+  it('closes the image info drawer when canvas edit mode engages', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    expect(screen.getByRole('heading', { level: 2, name: 'Specimen Image' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter canvas edit' }))
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Specimen Image' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open image info' })).toBeDisabled()
+  })
+
+  it("lists the image's collection memberships in the details drawer (markers flag off)", async () => {
+    apiMocks.fetchImageCollections.mockResolvedValue([
+      makeApiCollectionSummary({ id: 7, name: 'Italian Cathedrals' }),
+    ])
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Image details' }))
+    expect(await screen.findByText('This image is in these collections:')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Italian Cathedrals' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('?collection=7'),
     )
-    const originalClientWidth = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'clientWidth',
+  })
+
+  it("lists the image's collection memberships in the Links tab slot (markers flag on)", async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({ collections: true, markers: true })
+    apiMocks.fetchImageCollections.mockResolvedValue([
+      makeApiCollectionSummary({ id: 7, name: 'Italian Cathedrals' }),
+    ])
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+
+    expect(await screen.findByText('This image is in these collections:')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Italian Cathedrals' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('?collection=7'),
     )
-    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
-      configurable: true,
-      get: () => 500,
-    })
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      get: () => 100,
-    })
-
-    try {
-      render(<App />)
-      fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
-
-      fireEvent.click(screen.getByRole('button', { name: 'Show full description' }))
-      expect(screen.getByRole('dialog', { name: 'Description' })).toBeInTheDocument()
-
-      // The dialog is focus-trapped; close it before interacting elsewhere.
-      fireEvent.keyDown(screen.getByRole('dialog', { name: 'Description' }), { key: 'Escape' })
-      await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: 'Description' })).not.toBeInTheDocument()
-      })
-
-      fireEvent.click(screen.getByRole('button', { name: 'Select second image from search' }))
-
-      // The second image's cell still overflows and offers its own dialog.
-      expect(screen.getByRole('button', { name: 'Show full description' })).toBeInTheDocument()
-      expect(screen.queryByRole('dialog', { name: 'Description' })).not.toBeInTheDocument()
-    } finally {
-      if (originalScrollWidth) {
-        Object.defineProperty(HTMLElement.prototype, 'scrollWidth', originalScrollWidth)
-      }
-      if (originalClientWidth) {
-        Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth)
-      }
-    }
   })
 
   // Every role sees the same versions in the About dialog (#1963).

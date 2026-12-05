@@ -9,7 +9,7 @@ import { ViewerPanelToggle } from './ViewerSidePanel'
 import { translucentToolbarButtonSx } from './markerPanelStyles'
 
 export interface SequenceInfoDrawerProps {
-  /** Member title — the slot label under markers, else the image name. */
+  /** Card title — the member's slot label under markers, else the image name. */
   title: string
   /** Shows "(inactive)" like the caption row did. */
   active?: boolean
@@ -29,8 +29,9 @@ export interface SequenceInfoDrawerProps {
 const ICON_COLUMN = 48
 
 /**
- * Left-anchored card carrying the current member's title and description —
- * the content the sequence viewer's caption row used to hold.
+ * Left-anchored card carrying the viewed image's title and description —
+ * the content the caption rows used to hold (sequence members and, on the
+ * standalone image view, the image itself).
  *
  * The toggle lives in the caller's `viewportControlLeft` slot (the OSD
  * TOP_LEFT dock) so it fades in and out with the rest of the OSD toolbar,

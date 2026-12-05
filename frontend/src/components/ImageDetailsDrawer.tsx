@@ -106,6 +106,10 @@ export interface ImageDetailsDrawerProps {
   groupNames: string[]
   measurement?: MeasurementConfig | null
   sourceInfo?: ImageSourceInfo | null
+  /** Extra content rendered under the field list — the standalone image
+   *  view passes its collection-membership links here (flag-off, where no
+   *  side-panel Links tab exists). */
+  membership?: ReactNode
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Shared with `ImageDetailsTrigger` so the panel can restore focus on close. */
@@ -177,9 +181,10 @@ function DetailField({
  * ImageViewer's selection tracker skips presses inside them.
  *
  * Holds the metadata field list, topped by the staff-only instructor note
- * when the API sends one (never for students). The description and
- * collections live in `ImageViewerInfoBar` below the viewer; the viewer
- * instructions sit in this drawer's footer.
+ * when the API sends one (never for students). The description lives in the
+ * left-anchored info drawer on the viewport; collection memberships may ride
+ * below the fields via `membership`; the viewer instructions sit in this
+ * drawer's footer.
  */
 export default function ImageDetailsDrawer({
   image,
@@ -187,6 +192,7 @@ export default function ImageDetailsDrawer({
   groupNames,
   measurement,
   sourceInfo,
+  membership,
   open,
   onOpenChange,
   triggerRef,
@@ -267,6 +273,12 @@ export default function ImageDetailsDrawer({
             measurement={measurement}
             sourceInfo={sourceInfo}
           />
+          {membership != null && (
+            <>
+              <Divider sx={{ my: 1.5 }} />
+              {membership}
+            </>
+          )}
         </Box>
         {/* Footer instructions. `contain: inline-size` keeps the wrapping
               text out of the drawer's max-content width calculation. */}

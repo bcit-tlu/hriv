@@ -352,6 +352,28 @@ describe('ImageDetailsDrawer', () => {
     ])
   })
 
+  it('renders the membership slot below the field list inside the scroll region', async () => {
+    render(
+      <Harness
+        {...populatedProps}
+        membership={<p data-testid="membership-slot">Italian Cathedrals</p>}
+      />,
+    )
+    fireEvent.click(trigger())
+    await screen.findByRole('heading', { name: 'Image details' })
+
+    const slot = screen.getByTestId('membership-slot')
+    const field = screen.getByText('Copyright:', { exact: true }).parentElement as HTMLElement
+    // Inside the scrolling region, ordered after the fields; the pinned
+    // footer stays outside.
+    const scrollRegion = field.parentElement?.parentElement as HTMLElement
+    expect(scrollRegion).toContainElement(slot)
+    expect(field.compareDocumentPosition(slot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(slot.compareDocumentPosition(screen.getByText(/Scroll or tap to zoom/))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
   it('pins the instructions footer outside the scrolling field list', async () => {
     render(<Harness {...populatedProps} />)
     fireEvent.click(trigger())

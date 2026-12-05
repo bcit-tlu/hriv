@@ -56,18 +56,16 @@ The regular viewer's image metadata lives in two components wired by
 `frontend/src/App.tsx`: `frontend/src/components/ImageDetailsDrawer.tsx`
 (an "i"-triggered overlay panel portaled into the OSD container via
 `ImageViewer`'s `viewportOverlay` prop) and
-`frontend/src/components/ImageViewerInfoBar.tsx` (the always-visible row
-below the viewer: title `h2`, a **Description:** cell clamped to one line, and a
-right-side `FittedCollections` cell showing the largest prefix that fits,
-with "…more" / "… + N more" opening a `ViewportDialog` centered over the
-viewport — the caption's dialog shows the full description; the staff-only
-instructor note never shows under or over the viewer (it is shared on projectors)
-and lives in the details drawer instead; the viewer instructions live in the drawer's footer). The row is
-the shared `frontend/src/components/ImageCaptionRow.tsx`, also used by the
-synchronized collection viewers (the sequence viewer replaced its caption
-with the left-anchored `SequenceInfoDrawer`), and the dialogs are
-`frontend/src/components/ViewportDialog.tsx` portaled into the OSD container
-alongside the drawer.
+`frontend/src/components/SequenceInfoDrawer.tsx` — the same left-anchored
+title/description card the sequence viewer uses, mounted through
+`viewportControlLeft` and persisting per user as `image-info-drawer`. The
+collections the image belongs to list as links in the side panel's Links
+tab (Markers flag on) or in the details drawer's `membership` slot (flag
+off); the staff-only instructor note never shows in the info drawer (the
+viewer is shared on projectors) and lives in the details drawer instead;
+the viewer instructions live in the drawer's footer. The synchronized
+collection viewers still use `frontend/src/components/ImageCaptionRow.tsx`
+with `ViewportDialog`s portaled into the OSD container.
 
 The collection viewers share
 `frontend/src/components/CollectionImageDetails.tsx` (#1862) — a provider
