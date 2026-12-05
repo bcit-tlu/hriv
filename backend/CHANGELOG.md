@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/bcit-tlu/hriv/compare/backend-v2.0.1...backend-v2.1.0) (2026-12-05)
+
+
+### Features
+
+* **frontend:** rework sequence viewer furniture into persisted drawers ([#2048](https://github.com/bcit-tlu/hriv/issues/2048)) ([14e6b1c](https://github.com/bcit-tlu/hriv/commit/14e6b1c9894bd1b8f77118d9a7117688e776bb85))
+
 ## [2.0.1](https://github.com/bcit-tlu/hriv/compare/backend-v2.0.0...backend-v2.0.1) (2026-12-01)
 
 
