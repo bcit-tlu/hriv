@@ -9,7 +9,7 @@ import { ViewerPanelToggle } from './ViewerSidePanel'
 import { translucentToolbarButtonSx } from './markerPanelStyles'
 
 export interface SequenceInfoDrawerProps {
-  /** Member title — the slot label under markers, else the image name. */
+  /** Card title — the member's slot label under markers, else the image name. */
   title: string
   /** Shows "(inactive)" like the caption row did. */
   active?: boolean
@@ -28,9 +28,15 @@ export interface SequenceInfoDrawerProps {
  *  own while open. */
 const ICON_COLUMN = 48
 
+/** Room left below the card for the bottom-left viewport toolbar — the
+ *  card stacks above that dock (z30 > z25), so reaching it would deaden
+ *  the covered toolbar buttons (48px row plus its margins). */
+const BOTTOM_TOOLBAR_CLEARANCE = 64
+
 /**
- * Left-anchored card carrying the current member's title and description —
- * the content the sequence viewer's caption row used to hold.
+ * Left-anchored card carrying the viewed image's title and description —
+ * the content the caption rows used to hold (sequence members and, on the
+ * standalone image view, the image itself).
  *
  * The toggle lives in the caller's `viewportControlLeft` slot (the OSD
  * TOP_LEFT dock) so it fades in and out with the rest of the OSD toolbar,
@@ -82,7 +88,7 @@ export default function SequenceInfoDrawer({
       const measure = () =>
         setBounds({
           w: Math.max(160, el.clientWidth - 56),
-          h: Math.max(96, el.clientHeight - 8),
+          h: Math.max(96, el.clientHeight - BOTTOM_TOOLBAR_CLEARANCE),
         })
       measure()
       ro = new ResizeObserver(measure)

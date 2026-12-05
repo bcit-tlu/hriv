@@ -248,14 +248,13 @@ export default function SequenceCollectionViewer({
         return
       }
       setViewerElement(viewer.element)
+      // The previous image's chevrons unmounted with its viewer, so a focused
+      // one never sent a blur — release its hold and let the nav fade. This
+      // happens on every remount (member step or full-page swap alike).
+      navFocusedRef.current = false
+      scheduleNavHide()
       // The full-screen handoff enters full-page before this callback runs.
       setFullPage(viewer.isFullPage())
-      if (viewer.isFullPage()) {
-        // The previous image's chevrons were unmounted with its viewer, so a
-        // focused one never sent a blur — release its hold and let the nav fade.
-        navFocusedRef.current = false
-        scheduleNavHide()
-      }
       viewer.addHandler('full-page', (event) => setFullPage(event.fullPage))
       viewer.container.addEventListener('pointermove', showNav)
       viewer.container.addEventListener('pointerdown', showNav)

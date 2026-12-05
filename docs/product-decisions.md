@@ -25,8 +25,8 @@ specified in detail.
 - Instructor-set collection visibility overrides student scope.
   See [`collections.md`](collections.md).
 - The staff-only instructor note never shows on or under the image viewport
-  (the caption row, the sequence viewer's info card and the **…more**
-  dialog): instructors share the viewer on
+  (the synchronized viewer's caption row, the viewers' info card and the
+  **…more** dialog): instructors share the viewer on
   a projector in class. It shows only in the image details, in its own section
   below the metadata. See
   [`image-metadata-and-versioning.md`](image-metadata-and-versioning.md).
