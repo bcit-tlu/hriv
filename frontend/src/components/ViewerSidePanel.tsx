@@ -268,7 +268,10 @@ export default function ViewerSidePanel({
               if (value) onTabChange(value)
             }}
             sx={{
-              ml: 1,
+              // On xs the open panel spans the viewer's full width — the
+              // row must clear the 48px top-left viewer toggle (z31) or it
+              // deadens taps on the first tab.
+              ml: { xs: '56px', sm: 1 },
               gap: 0.5,
               '& .MuiToggleButtonGroup-grouped': {
                 border: 0,

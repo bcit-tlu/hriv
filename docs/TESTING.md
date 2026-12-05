@@ -566,9 +566,9 @@ staff-only Instructor note never reaches students — in the UI or the API.
    Name, Description, Category, Instructor note, Copyright, and the
    Instructor note field shows a lock icon and "Visible to instructors, staff
    and admins".
-2. In the viewer, **Assert:** the caption row shows **Description:** but no
-   instructor note, and **…more** opens a dialog titled "Description" with
-   the description only — the viewer is shared on projectors. **Image
+2. In the viewer, **Assert:** the left-anchored info card at the viewport's
+   top-left corner shows the image name and description but no instructor
+   note — the viewer is shared on projectors. **Image
    details** (the info icon in the viewer side panel; the **i** button when
    Markers is off) shows the locked **Instructor note:** in its own section
    below the metadata, after a divider. Add the image to a sequence

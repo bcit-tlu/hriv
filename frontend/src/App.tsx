@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef, useId } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
@@ -32,15 +32,13 @@ import ImageViewer from './components/ImageViewer'
 import ChangePasswordDialog from './components/ChangePasswordDialog'
 import ViewerImageDetails from './components/ViewerImageDetails'
 import ImageDetailsDrawer, { ImageDetailsTrigger } from './components/ImageDetailsDrawer'
-import ImageViewerInfoBar from './components/ImageViewerInfoBar'
-import ViewportDialog from './components/ViewportDialog'
+import SequenceInfoDrawer from './components/SequenceInfoDrawer'
 import SortableTileGrid from './components/SortableTileGrid'
 import MyCollectionsDrawer, {
   MY_COLLECTIONS_ROW_CONTENT_GAP_PX,
   MY_COLLECTIONS_TRIGGER_CLEARANCE_PX,
 } from './components/MyCollectionsDrawer'
 import ReorderSnackbar from './components/ReorderSnackbar'
-import ImageCollectionsList from './components/ImageCollectionsList'
 import ManageCategoriesDialog from './components/ManageCategoriesDialog'
 import MeasurementReviewPage from './components/MeasurementReviewPage'
 import AdminPage from './components/AdminPage'
@@ -76,6 +74,11 @@ import {
   resolveCategoryPathByLeaf,
   updateImageInTree,
 } from './treeUtils'
+import {
+  getCollapsedCategoryBreadcrumb,
+  breadcrumbItemTextSx,
+  breadcrumbCurrentTextSx,
+} from './categoryUtils'
 import UploadImageModal from './components/UploadImageModal'
 import {
   apiCollectionSummaryToSummary,
@@ -176,29 +179,12 @@ import { useMostSevereScope, useTileOrdering } from './useTileOrdering'
 import { tileOrderingCoordinator } from './tileOrdering'
 import { logDrag } from './dndInstrumentation'
 
-const COLLAPSED_BREADCRUMB_CATEGORY_DEPTH = 2
 const EMPTY_COLLECTION_TYPES: ReadonlySet<CollectionType> = new Set()
 /** Retired `?page=` value — Manage → Collections merged into the Collections Table view. */
 const LEGACY_MANAGE_COLLECTIONS_PAGE = 'manage-collections'
 
 function listFailedSourceImages() {
   return listSourceImages({ status: 'failed', limit: MAX_REHYDRATED_FAILURES })
-}
-
-function getCollapsedCategoryBreadcrumb(
-  path: Category[],
-  visibleCategoryCount: number,
-): { hiddenCategories: Category[]; visibleCategories: Category[] } {
-  if (path.length <= COLLAPSED_BREADCRUMB_CATEGORY_DEPTH) {
-    return { hiddenCategories: [], visibleCategories: path }
-  }
-
-  const normalizedVisibleCount = Math.min(Math.max(visibleCategoryCount, 1), path.length)
-
-  return {
-    hiddenCategories: path.slice(0, -normalizedVisibleCount),
-    visibleCategories: path.slice(-normalizedVisibleCount),
-  }
 }
 
 export default function App() {
@@ -456,15 +442,22 @@ export default function App() {
     'image-details',
   )
   const imageDetailsTriggerRef = useRef<HTMLButtonElement>(null)
+  // Title/description card docked at the viewport's top-left — same furniture
+  // as the sequence viewer's info drawer; it stays open across image changes
+  // and reloads until intentionally closed (canvas edit entry still closes it).
+  const imageInfoDrawer = usePinnedDrawerState(
+    currentUser?.id != null ? String(currentUser.id) : 'anonymous',
+    'image-info-drawer',
+    true,
+    true,
+  )
+  const imageInfoTriggerRef = useRef<HTMLButtonElement>(null)
+  const imageInfoDrawerId = useId()
   const [imageDetailsImageId, setImageDetailsImageId] = useState<number | null>(null)
-  // Which dialog is open over the image viewport (notes / collections).
-  // Closed on image change and on canvas edit entry.
-  const [viewerDialog, setViewerDialog] = useState<'note' | 'collections' | null>(null)
   const currentImageId = selectedImage?.id ?? null
   if (currentImageId !== imageDetailsImageId) {
     // React "adjust state when a prop changes" pattern.
     setImageDetailsImageId(currentImageId)
-    setViewerDialog(null)
   }
   const imageSourceInfo = useImageSourceInfo(
     selectedImage?.id ?? null,
@@ -1806,16 +1799,6 @@ export default function App() {
   const categorySkippedCategoryLabels = categoryBreadcrumb.hiddenCategories
     .map((cat) => cat.label)
     .join(' / ')
-  const breadcrumbItemTextSx = {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    maxWidth: { xs: 120, sm: 180, md: 260 },
-  }
-  const breadcrumbCurrentTextSx = {
-    ...breadcrumbItemTextSx,
-    maxWidth: { xs: 140, sm: 220, md: 360 },
-  }
 
   const handleImageClick = useCallback(
     (img: ImageItem) => {
@@ -2141,6 +2124,38 @@ export default function App() {
     },
     [clearImage, path, pushNavState, runCanvasNavigation],
   )
+
+  // Membership links for the standalone image view — the Links tab shows them
+  // under the markers flag (the side panel exists only there); flag-off they
+  // ride in the details drawer, which is that mode's details surface.
+  const imageCollectionsMembership =
+    selectedImageCollections.length > 0 ? (
+      <Box>
+        <Typography component="p" variant="body2" sx={{ fontWeight: 'medium' }}>
+          This image is in these collections:
+        </Typography>
+        <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+          {selectedImageCollections.map((c) => (
+            <Box component="li" key={c.id}>
+              <Link
+                href={`${window.location.pathname}?collection=${c.id}`}
+                underline="hover"
+                variant="body2"
+                onClick={(e) => {
+                  // Modifier/middle clicks follow the real href (new tab);
+                  // a plain click navigates in-app.
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                  e.preventDefault()
+                  handleOpenCollection(c.id)
+                }}
+              >
+                {c.name}
+              </Link>
+            </Box>
+          ))}
+        </Box>
+      </Box>
+    ) : undefined
 
   const handleCloseCollection = useCallback(() => {
     runCanvasNavigation(() => {
@@ -3101,6 +3116,8 @@ export default function App() {
                     {imageBreadcrumb.hiddenCategories.length > 0 && (
                       <Tooltip title={imageSkippedCategoryLabels}>
                         <Typography
+                          component="span"
+                          role="img"
                           aria-label={`Skipped categories: ${imageSkippedCategoryLabels}`}
                           variant="body2"
                           color="text.secondary"
@@ -3314,7 +3331,7 @@ export default function App() {
                     setCanvasEditActive(active)
                     if (active) {
                       setImageDetailsOpen(false)
-                      setViewerDialog(null)
+                      imageInfoDrawer.setOpen(false)
                     }
                   }}
                   sidePanelDetails={
@@ -3331,6 +3348,21 @@ export default function App() {
                         measurement={selectedImageMeasurement}
                       />
                     ) : undefined
+                  }
+                  sidePanelLinksMembership={
+                    features?.markers === true ? imageCollectionsMembership : undefined
+                  }
+                  viewportControlLeft={
+                    <SequenceInfoDrawer
+                      title={selectedImage.name}
+                      active={selectedImage.active}
+                      description={selectedImage.description}
+                      open={imageInfoDrawer.open}
+                      onOpenChange={imageInfoDrawer.setOpen}
+                      triggerRef={imageInfoTriggerRef}
+                      drawerId={imageInfoDrawerId}
+                      disabled={canvasEditActive}
+                    />
                   }
                   viewportControl={
                     features?.markers === true ? null : (
@@ -3356,70 +3388,16 @@ export default function App() {
                           )}
                           measurement={selectedImageMeasurement}
                           sourceInfo={imageSourceInfo}
+                          membership={imageCollectionsMembership}
                           open={imageDetailsOpen}
                           onOpenChange={setImageDetailsOpen}
                           triggerRef={imageDetailsTriggerRef}
                         />
                       )}
-                      <ViewportDialog
-                        open={viewerDialog === 'note'}
-                        title="Description"
-                        onClose={() => setViewerDialog(null)}
-                      >
-                        {/* Over the shared viewport, so never the instructor note. */}
-                        <Box
-                          sx={{
-                            typography: 'body2',
-                            whiteSpace: 'pre-wrap',
-                            overflowWrap: 'anywhere',
-                          }}
-                        >
-                          {selectedImage.description}
-                        </Box>
-                      </ViewportDialog>
-                      <ViewportDialog
-                        open={viewerDialog === 'collections'}
-                        title="Collections"
-                        onClose={() => setViewerDialog(null)}
-                      >
-                        {/* A collection link also closes the dialog. */}
-                        <Box
-                          onClick={(e) => {
-                            if ((e.target as HTMLElement).closest('a, button')) {
-                              setViewerDialog(null)
-                            }
-                          }}
-                        >
-                          <ImageCollectionsList
-                            key={selectedImage.id}
-                            collections={selectedImageCollections}
-                            limit={selectedImageCollections.length}
-                            hrefForCollection={(id) =>
-                              `${window.location.pathname}?collection=${id}`
-                            }
-                            onOpenCollection={handleOpenCollection}
-                          />
-                        </Box>
-                      </ViewportDialog>
                     </>
                   }
                 />
               </Paper>
-
-              <ImageViewerInfoBar
-                key={`info-bar-${selectedImage.id}`}
-                imageId={selectedImage.id}
-                name={selectedImage.name}
-                active={selectedImage.active}
-                description={selectedImage.description}
-                collections={selectedImageCollections}
-                onOpenCollection={handleOpenCollection}
-                hrefForCollection={(id) => `${window.location.pathname}?collection=${id}`}
-                noteDialogOpen={viewerDialog === 'note'}
-                collectionsDialogOpen={viewerDialog === 'collections'}
-                onShowNote={() => setViewerDialog('note')}
-                onShowCollections={() => setViewerDialog('collections')}
-              />
             </>
           ) : (
             /* ---- Browse mode ---- */
@@ -3500,6 +3478,8 @@ export default function App() {
                     {categoryBreadcrumb.hiddenCategories.length > 0 && (
                       <Tooltip title={categorySkippedCategoryLabels}>
                         <Typography
+                          component="span"
+                          role="img"
                           aria-label={`Skipped categories: ${categorySkippedCategoryLabels}`}
                           variant="body2"
                           color="text.secondary"

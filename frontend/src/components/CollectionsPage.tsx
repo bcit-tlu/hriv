@@ -68,7 +68,13 @@ import FilterPopoverButton from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { buildCategoryPaths } from './CategoryBreadcrumb'
-import { narrowGroupIds, narrowProgramIds } from '../categoryUtils'
+import {
+  narrowGroupIds,
+  narrowProgramIds,
+  getCollapsedCategoryBreadcrumb,
+  breadcrumbItemTextSx,
+  breadcrumbCurrentTextSx,
+} from '../categoryUtils'
 import { getCategoryHiddenStateFromPath } from '../treeUtils'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
 import {
@@ -377,6 +383,10 @@ function CollectionDetailHeader({
   const ownGroupIds = collection.visibility === 'restricted' ? collection.groupIds : []
   const ownProgramSet = new Set(ownProgramIds)
   const ownGroupSet = new Set(ownGroupIds)
+  // Long filed paths collapse like the image view's breadcrumb — the leaf
+  // keeps one visible ancestor and the rest hide behind a "…" crumb.
+  const collapsedPath = getCollapsedCategoryBreadcrumb(categoryPath, 1)
+  const skippedCategoryLabels = collapsedPath.hiddenCategories.map((cat) => cat.label).join(' / ')
   const programChips = [
     ...ownProgramIds.map((id) => ({ id, inherited: false })),
     ...narrowProgramIds(categoryPath)
@@ -466,21 +476,43 @@ function CollectionDetailHeader({
               <HomeIcon fontSize="inherit" sx={{ verticalAlign: '-0.125em', mr: 0.5 }} />
               Home
             </Link>
-            {categoryPath.map((cat, i) => (
-              <Link
-                key={cat.id}
-                component="button"
-                variant="body2"
-                underline="hover"
-                color="inherit"
-                onClick={() => onNavigateCategory(categoryPath.slice(0, i + 1))}
-                sx={{ cursor: 'pointer' }}
-              >
-                {cat.label}
-              </Link>
-            ))}
+            {collapsedPath.hiddenCategories.length > 0 && (
+              <Tooltip title={skippedCategoryLabels}>
+                <Typography
+                  component="span"
+                  role="img"
+                  aria-label={`Skipped categories: ${skippedCategoryLabels}`}
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ cursor: 'help', flexShrink: 0 }}
+                >
+                  ...
+                </Typography>
+              </Tooltip>
+            )}
+            {collapsedPath.visibleCategories.map((cat, i) => {
+              const pathIndex = collapsedPath.hiddenCategories.length + i
+              return (
+                <Link
+                  key={cat.id}
+                  component="button"
+                  variant="body2"
+                  underline="hover"
+                  color="inherit"
+                  onClick={() => onNavigateCategory(categoryPath.slice(0, pathIndex + 1))}
+                  sx={{ cursor: 'pointer', ...breadcrumbItemTextSx }}
+                >
+                  {cat.label}
+                </Link>
+              )
+            })}
             <Box component="span" sx={{ minWidth: 0 }}>
-              <Typography component="span" variant="body2" color="text.primary">
+              <Typography
+                component="span"
+                variant="body2"
+                color="text.primary"
+                sx={breadcrumbCurrentTextSx}
+              >
                 {collection.name}
               </Typography>
               <Typography

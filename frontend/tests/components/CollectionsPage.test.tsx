@@ -1736,6 +1736,30 @@ describe('CollectionsPage', () => {
       const onNavigateCategory = vi.fn()
       const hematology = makeCategory({ id: 10, label: 'Hematology' })
       const mlsc = makeCategory({ id: 20, label: 'MLSC-3200' })
+      mlsc.children = [hematology]
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, categoryId: 10 }),
+        categories: [mlsc],
+        onNavigateCategory,
+      })
+
+      const crumb = screen.getByTestId('collection-breadcrumb')
+      expect(within(crumb).getByRole('button', { name: 'Home' })).toBeInTheDocument()
+      for (const label of ['MLSC-3200', 'Hematology']) {
+        expect(within(crumb).getByRole('button', { name: label })).toBeInTheDocument()
+      }
+      // The collection itself is terminal text, not a link.
+      expect(within(crumb).getByText('Skull comparison')).toBeInTheDocument()
+
+      fireEvent.click(within(crumb).getByRole('button', { name: 'MLSC-3200' }))
+      expect(onNavigateCategory).toHaveBeenCalledWith([mlsc])
+    })
+
+    it('collapses leading categories behind a "…" crumb like the image view', () => {
+      const onNavigateCategory = vi.fn()
+      const hematology = makeCategory({ id: 10, label: 'Hematology' })
+      const mlsc = makeCategory({ id: 20, label: 'MLSC-3200' })
       const lab3 = makeCategory({ id: 30, label: 'Lab 3' })
       mlsc.children = [lab3]
       hematology.children = [mlsc]
@@ -1747,15 +1771,21 @@ describe('CollectionsPage', () => {
       })
 
       const crumb = screen.getByTestId('collection-breadcrumb')
-      expect(within(crumb).getByRole('button', { name: 'Home' })).toBeInTheDocument()
-      for (const label of ['Hematology', 'MLSC-3200', 'Lab 3']) {
-        expect(within(crumb).getByRole('button', { name: label })).toBeInTheDocument()
-      }
-      // The collection itself is terminal text, not a link.
-      expect(within(crumb).getByText('Skull comparison')).toBeInTheDocument()
+      // Only the last category survives; the rest collapse into the "…" crumb
+      // listing them in a tooltip (same contract as the image breadcrumb).
+      // role="img" gives the crumb an accessible name — a bare paragraph
+      // cannot carry the aria-label.
+      expect(
+        within(crumb).getByRole('img', {
+          name: 'Skipped categories: Hematology / MLSC-3200',
+        }),
+      ).toBeInTheDocument()
+      expect(within(crumb).queryByRole('button', { name: 'Hematology' })).not.toBeInTheDocument()
+      expect(within(crumb).queryByRole('button', { name: 'MLSC-3200' })).not.toBeInTheDocument()
 
-      fireEvent.click(within(crumb).getByRole('button', { name: 'MLSC-3200' }))
-      expect(onNavigateCategory).toHaveBeenCalledWith([hematology, mlsc])
+      // The surviving crumb still navigates to its full slice of the path.
+      fireEvent.click(within(crumb).getByRole('button', { name: 'Lab 3' }))
+      expect(onNavigateCategory).toHaveBeenCalledWith([hematology, mlsc, lab3])
     })
 
     it('renders just Home for an unfiled collection', () => {

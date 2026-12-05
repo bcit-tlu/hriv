@@ -14,8 +14,7 @@ import * as ImageCaptionRowStories from './ImageCaptionRow.stories'
 <Title />
 
 <Subtitle>
-  The caption row shared by the image view and the collection viewers: title, description, and
-  actions.
+  The caption row used by the synchronized collection viewers: title, description, and actions.
 </Subtitle>
 
 ## When to use
@@ -30,8 +29,8 @@ On narrow screens the row wraps.
 The row never shows the staff-only instructor note: it sits under the viewer, which instructors
 share on a projector. The note lives in the image details (`ImageDetailsDrawer`) instead.
 
-Used by `ImageViewerInfoBar` and `SynchronizedCollectionViewer` (the sequence viewer replaced
-its caption with the left-anchored `SequenceInfoDrawer`).
+Used by `SynchronizedCollectionViewer` (the image view and the sequence viewer replaced their
+captions with the left-anchored `SequenceInfoDrawer`).
 
 ## Interactive example
 

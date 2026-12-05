@@ -301,6 +301,35 @@ describe('SequenceCollectionViewer', () => {
       }
     })
 
+    it('releases a focused chevron hold when a normal step replaces the viewer', () => {
+      vi.useFakeTimers()
+      try {
+        const { props, rerender } = renderViewer({ itemId: 101 })
+        fakeViewer()
+        const next = within(screen.getByTestId('image-viewer')).getByRole('button', {
+          name: 'Next image',
+        })
+        act(() => next.focus())
+        fireEvent.click(next)
+        expect(props.onSelectItem).toHaveBeenCalledWith(102)
+
+        // The parent steps to 102: the keyed viewer — and the focused chevron
+        // portaled into it — unmount without a blur.
+        rerender(<SequenceCollectionViewer {...props} itemId={102} />)
+        expect(next).not.toBeInTheDocument()
+
+        // The replacement viewer comes up in normal layout and still releases
+        // the stale hold, so the nav fades on the normal idle clock.
+        fakeViewer()
+        act(() => {
+          vi.advanceTimersByTime(2000)
+        })
+        expect(screen.getByTestId('sequence-nav-overlay')).toHaveStyle({ opacity: '0' })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('reveals the nav on pointer activity over the viewer', () => {
       vi.useFakeTimers()
       try {

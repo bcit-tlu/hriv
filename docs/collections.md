@@ -1199,7 +1199,13 @@ location on the left and the action buttons on the right: the category
 ancestor chain resolved from `detail.categoryId` (each link navigates
 Browse to that category, or the root for **Home**), with the collection
 name trailing as the current item followed by a muted `(N images)` count —
-the same convention as the category breadcrumb (#1559). Restricted
+the same convention as the category breadcrumb (#1559). Deep paths
+collapse like the image view's breadcrumb
+(`getCollapsedCategoryBreadcrumb` in `categoryUtils`): at more than two
+ancestors the leading categories hide behind a "…" crumb whose tooltip and
+`Skipped categories:` aria-label list them, the last category stays a link,
+and every crumb ellipsizes rather than wrapping
+(`breadcrumbItemTextSx`/`breadcrumbCurrentTextSx`). Restricted
 program/group chips sit right after the breadcrumb, where the image view
 renders them. The actions are **Graph View** (synchronized only — on a
 sequence detail it lives in the viewer panel's **Links** tab) and **Manage Images**
@@ -1487,15 +1493,15 @@ visibility, duplicates and the synchronized cap on every write.
 
 ### Collection membership in the image view (#1586)
 
-**Where.** `App.tsx` (info bar wiring + fetch effect),
-`components/ImageViewerInfoBar.tsx`, `components/ImageCollectionsList.tsx`,
+**Where.** `App.tsx` (membership list + fetch effect), the side panel's Links
+tab (`sidePanelLinksMembership` on `components/ViewerSidePanel.tsx`) and the
+details drawer's `membership` slot (`components/ImageDetailsDrawer.tsx`);
 `fetchImageCollections` in `api.ts`.
 
-**What.** A read-only **Collections** cell in the info bar directly below the
-viewer (`ImageViewerInfoBar`) lists the collections the
-current image belongs to, so a viewer can see where else it is used. It is
-informational only — distinct from the single-parent category and from the "Add
-to Collection" write flow above.
+**What.** A read-only "This image is in these collections:" list names the
+collections the current image belongs to, so a viewer can see where else it
+is used. It is informational only — distinct from the single-parent category
+and from the "Add to Collection" write flow above.
 
 **Data.** When an image opens (and `features.collections` is on), `App.tsx`
 calls `GET /api/images/{id}/collections` and stores the result tagged with the
@@ -1505,21 +1511,15 @@ current image, so switching images never flashes the prior image's collections.
 The server already filters to collections the caller may view, so there is no
 client-side visibility logic. With the flag off the fetch is skipped entirely.
 
-**Display.** `ImageCollectionsList` lists the collections as **links**. A plain
-left click opens the collection in-app (`onOpenCollection` → `handleOpenCollection`
-→ `?collection={id}`); because each name is a real anchor (`hrefForCollection`
-builds `?collection={id}`), a modifier- or middle-click opens it in a new tab.
-Every link is safe to follow — the list is already visibility-filtered
-server-side, so it only ever contains collections the caller may open. In the
-info bar a `FittedCollections` cell (capped at 30% of the row at `md`, a
-full-width line below it) shows the largest prefix of names that fits,
-measured against an `aria-hidden` clone; a trailing "… + N more" link opens
-a `ViewportDialog` centered over the viewport listing every collection
-(`ImageCollectionsList` with `limit` = the full count), and following a
-collection link also closes the dialog. The always-plural "Collections:"
-label is rendered by the fitted cell;
-`ImageCollectionsList` renders only the links and still supports `limit`
-(default 3) for its inline "… and N more" affordance elsewhere.
+**Display.** The memberships list as a bulleted list of **links** under the
+label. With the Markers flag on they sit in the side panel's Links tab —
+the same slot the sequence viewer fills with "also in these collections";
+flag-off they ride the `ImageDetailsDrawer`'s `membership` slot below the
+field list after a divider. A plain left click opens the collection in-app
+(`handleOpenCollection` → `?collection={id}`); because each name is a real
+anchor, a modifier- or middle-click opens it in a new tab. Every link is
+safe to follow — the list is already visibility-filtered server-side, so it
+only ever contains collections the caller may open.
 
 ### Sequence collection viewer (#1416)
 
@@ -1630,7 +1630,9 @@ Its open state persists per user (`sequence-info-drawer`, default open on
 a fresh stack); Escape or the icon closes it. The slide is a
 `translateX` transition bounded by the viewer container; a remount that
 finds it already open (image step, page load) shows it instantly. Canvas
-edit mode disables the icon and closes the card on entry.
+edit mode disables the icon and closes the card on entry. The standalone
+image view mounts the same component for the image's own name and
+description (`image-info-drawer`).
 
 **Viewport fit.** At MUI `md` and up, the regular image viewer and loaded
 sequence/synchronized collection detail fill the window, with only the OSD

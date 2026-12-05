@@ -27,7 +27,7 @@ fail, in stories marked `a11y.test: 'todo'`).
 ### Changed image Description / Instructor note (#1925)
 
 - Backend: `poetry run pytest tests/test_router_images.py tests/test_images.py tests/test_schemas.py tests/test_router_upload.py tests/test_router_bulk_import.py tests/test_bulk_import_jobs.py tests/test_processing.py tests/test_admin_ops.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_categories.py`.
-- Frontend: `npx vitest run --config vite.config.ts tests/components/InstructorNoteField.test.tsx tests/components/EditImageModal.test.tsx tests/components/UploadImageModal.test.tsx tests/components/BulkEditImagesModal.test.tsx tests/components/ImageDetailsDrawer.test.tsx tests/components/ImageCaptionRow.test.tsx tests/components/ImageViewerInfoBar.test.tsx tests/components/SequenceCollectionViewer.test.tsx tests/components/SynchronizedCollectionViewer.test.tsx tests/components/ManagePage.test.tsx tests/components/SearchModal.test.tsx tests/useImageActions.test.ts`.
+- Frontend: `npx vitest run --config vite.config.ts tests/components/InstructorNoteField.test.tsx tests/components/EditImageModal.test.tsx tests/components/UploadImageModal.test.tsx tests/components/BulkEditImagesModal.test.tsx tests/components/ImageDetailsDrawer.test.tsx tests/components/ImageCaptionRow.test.tsx tests/components/SequenceCollectionViewer.test.tsx tests/components/SynchronizedCollectionViewer.test.tsx tests/components/ManagePage.test.tsx tests/components/SearchModal.test.tsx tests/useImageActions.test.ts`.
 - Check trim/blank-to-null/500-character validation, both fields' update and
   replacement behavior, student scrubbing (direct and nested), staff read-only
   access, and legacy `note` import/resumed jobs. For #2032, cover `note`-only
@@ -36,9 +36,9 @@ fail, in stories marked `a11y.test: 'todo'`).
   echo from `description` (never `instructor_note`). Check mutual exclusion:
   both JSON keys return 422; both nonempty multipart values return 400.
   Archive import retains its nonempty-description-first fallback.
-  Captions and Description
+  Captions, info drawers and Description
   dialogs must never show instructor notes for any role. Use the
-  `InstructorNoteField`, `ImageDetailsDrawer`, `ImageViewerInfoBar` and
+  `InstructorNoteField`, `ImageDetailsDrawer`, `SequenceInfoDrawer` and
   collection-viewer stories for visual checks; see
   [image metadata](image-metadata-and-versioning.md) and TESTING case 9d.
 
