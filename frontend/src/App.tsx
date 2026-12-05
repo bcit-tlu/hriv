@@ -74,6 +74,11 @@ import {
   resolveCategoryPathByLeaf,
   updateImageInTree,
 } from './treeUtils'
+import {
+  getCollapsedCategoryBreadcrumb,
+  breadcrumbItemTextSx,
+  breadcrumbCurrentTextSx,
+} from './categoryUtils'
 import UploadImageModal from './components/UploadImageModal'
 import {
   apiCollectionSummaryToSummary,
@@ -174,29 +179,12 @@ import { useMostSevereScope, useTileOrdering } from './useTileOrdering'
 import { tileOrderingCoordinator } from './tileOrdering'
 import { logDrag } from './dndInstrumentation'
 
-const COLLAPSED_BREADCRUMB_CATEGORY_DEPTH = 2
 const EMPTY_COLLECTION_TYPES: ReadonlySet<CollectionType> = new Set()
 /** Retired `?page=` value — Manage → Collections merged into the Collections Table view. */
 const LEGACY_MANAGE_COLLECTIONS_PAGE = 'manage-collections'
 
 function listFailedSourceImages() {
   return listSourceImages({ status: 'failed', limit: MAX_REHYDRATED_FAILURES })
-}
-
-function getCollapsedCategoryBreadcrumb(
-  path: Category[],
-  visibleCategoryCount: number,
-): { hiddenCategories: Category[]; visibleCategories: Category[] } {
-  if (path.length <= COLLAPSED_BREADCRUMB_CATEGORY_DEPTH) {
-    return { hiddenCategories: [], visibleCategories: path }
-  }
-
-  const normalizedVisibleCount = Math.min(Math.max(visibleCategoryCount, 1), path.length)
-
-  return {
-    hiddenCategories: path.slice(0, -normalizedVisibleCount),
-    visibleCategories: path.slice(-normalizedVisibleCount),
-  }
 }
 
 export default function App() {
@@ -1811,16 +1799,6 @@ export default function App() {
   const categorySkippedCategoryLabels = categoryBreadcrumb.hiddenCategories
     .map((cat) => cat.label)
     .join(' / ')
-  const breadcrumbItemTextSx = {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    maxWidth: { xs: 120, sm: 180, md: 260 },
-  }
-  const breadcrumbCurrentTextSx = {
-    ...breadcrumbItemTextSx,
-    maxWidth: { xs: 140, sm: 220, md: 360 },
-  }
 
   const handleImageClick = useCallback(
     (img: ImageItem) => {

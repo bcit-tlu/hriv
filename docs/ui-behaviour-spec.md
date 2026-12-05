@@ -661,7 +661,11 @@ returned by the API (UX only — the backend re-checks).
   count — matching the image viewer, which renders **Home / ‹image name›**
   at the root — and there is no "All collections" back link) shares one row
   with the action buttons on the right; each breadcrumb link navigates
-  Browse to that spot. **Then**
+  Browse to that spot. Deep paths collapse like the image view's breadcrumb:
+  beyond two ancestors the leading categories hide behind a "…" crumb
+  (`Skipped categories:` aria-label + tooltip naming them) and only the
+  filed category stays a link; every crumb ellipsizes at the shared
+  `breadcrumbItemTextSx`/`breadcrumbCurrentTextSx` caps. **Then**
   the actions order: on a synchronized detail,
   **Graph View** (read-only, shown to everyone, #1630) leads —
   on a sequence detail it lives in the viewer panel's

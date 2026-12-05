@@ -1199,7 +1199,13 @@ location on the left and the action buttons on the right: the category
 ancestor chain resolved from `detail.categoryId` (each link navigates
 Browse to that category, or the root for **Home**), with the collection
 name trailing as the current item followed by a muted `(N images)` count —
-the same convention as the category breadcrumb (#1559). Restricted
+the same convention as the category breadcrumb (#1559). Deep paths
+collapse like the image view's breadcrumb
+(`getCollapsedCategoryBreadcrumb` in `categoryUtils`): at more than two
+ancestors the leading categories hide behind a "…" crumb whose tooltip and
+`Skipped categories:` aria-label list them, the last category stays a link,
+and every crumb ellipsizes rather than wrapping
+(`breadcrumbItemTextSx`/`breadcrumbCurrentTextSx`). Restricted
 program/group chips sit right after the breadcrumb, where the image view
 renders them. The actions are **Hide collection** / **Show collection**
 (`canHide` — curatorial; PATCHes `hidden` via `useCollectionsData.setHidden`

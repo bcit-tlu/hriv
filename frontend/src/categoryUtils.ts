@@ -276,3 +276,43 @@ export function resolvePathNode(
   }
   return { cats: node, imgs: [], cols: [] }
 }
+
+/** Long browse paths collapse leading categories behind a "…" crumb so the
+ *  breadcrumb fits: paths at or under this depth render whole. */
+export const COLLAPSED_BREADCRUMB_CATEGORY_DEPTH = 2
+
+/**
+ * Split a category path into the collapsed-away leading categories and the
+ * still-visible tail (`visibleCategoryCount` categories, ≥1). Shared by the
+ * image view (keeps 1), the browse breadcrumb (2) and the collection detail
+ * header (1, like the image view — its leaf is the collection name).
+ */
+export function getCollapsedCategoryBreadcrumb(
+  path: Category[],
+  visibleCategoryCount: number,
+): { hiddenCategories: Category[]; visibleCategories: Category[] } {
+  if (path.length <= COLLAPSED_BREADCRUMB_CATEGORY_DEPTH) {
+    return { hiddenCategories: [], visibleCategories: path }
+  }
+
+  const normalizedVisibleCount = Math.min(Math.max(visibleCategoryCount, 1), path.length)
+
+  return {
+    hiddenCategories: path.slice(0, -normalizedVisibleCount),
+    visibleCategories: path.slice(-normalizedVisibleCount),
+  }
+}
+
+/** Per-crumb ellipsis — a single long label can't force the row to wrap. */
+export const breadcrumbItemTextSx = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  maxWidth: { xs: 120, sm: 180, md: 260 },
+} as const
+
+/** The breadcrumb's terminal crumb gets a little more room than ancestors. */
+export const breadcrumbCurrentTextSx = {
+  ...breadcrumbItemTextSx,
+  maxWidth: { xs: 140, sm: 220, md: 360 },
+} as const
