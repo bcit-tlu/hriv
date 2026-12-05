@@ -10,6 +10,19 @@ import { useMarkerVisibilityPrefs } from '../../src/useMarkerVisibilityPrefs'
 import { MARKER_FIXTURE } from '../../src/components/markerFixtures'
 import { BOARD_USER, BOARDS_FIXTURES } from '../../src/components/boardsFixtures'
 import type { ApiBoard, ApiMarker, User } from '../../src/types'
+import type { DragEndEvent, DragDropProvider } from '@dnd-kit/react'
+
+const drag = vi.hoisted(() => ({ end: null as ((event: DragEndEvent) => void) | null }))
+vi.mock('@dnd-kit/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@dnd-kit/react')>()
+  return {
+    ...actual,
+    DragDropProvider: (props: React.ComponentProps<typeof DragDropProvider>) => {
+      drag.end = props.onDragEnd as (event: DragEndEvent) => void
+      return <actual.DragDropProvider {...props} />
+    },
+  }
+})
 
 const boards = [BOARDS_FIXTURES[0], BOARDS_FIXTURES[2]]
 // Board 1 'Architecture inspiration' (id 1), Board 2 'Shared discoveries' (id 2).
@@ -61,6 +74,7 @@ function Example({
   focusId,
   selectedId,
   draftTitle,
+  onReorder,
 }: {
   items?: ApiMarker[]
   boards?: typeof boards
@@ -73,6 +87,7 @@ function Example({
   focusId?: number
   selectedId?: number
   draftTitle?: string
+  onReorder?: (ordered: ApiMarker[]) => void
 }) {
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState(false)
@@ -105,6 +120,7 @@ function Example({
         onSelect={onSelect}
         onEdit={onEdit}
         onOpenBoard={onOpenBoard}
+        onReorder={onReorder}
         draftTitle={draftTitle}
       />
     </div>
@@ -581,5 +597,37 @@ describe('ImageMarkersDrawer', () => {
     })
     await waitFor(() => expect(row).toHaveFocus())
     expect(row).toHaveAttribute('aria-pressed', 'true')
+  })
+  it('renders reorder handles on editable rows only when onReorder is set', () => {
+    const onReorder = vi.fn()
+    render(<Example onReorder={onReorder} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    expect(screen.getByRole('button', { name: 'Reorder Rose window' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reorder My second' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reorder Instructor view' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reorder Public view' })).toBeNull()
+  })
+  it('hides reorder handles without onReorder', () => {
+    render(<Example />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    expect(screen.queryByRole('button', { name: /^Reorder / })).toBeNull()
+  })
+  it('emits the image editable order merged after a drop', () => {
+    const onReorder = vi.fn()
+    render(<Example onReorder={onReorder} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: {
+          id: 'board:1:item:8',
+          type: 'drawer-marker:board:1:mine',
+          index: 0,
+          initialIndex: 1,
+        },
+      },
+    } as unknown as DragEndEvent)
+    expect(onReorder).toHaveBeenCalledTimes(1)
+    expect(onReorder.mock.calls[0][0].map((row: ApiMarker) => row.id)).toEqual([8, 7])
   })
 })

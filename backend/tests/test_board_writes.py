@@ -135,12 +135,14 @@ async def world(tmp_path, monkeypatch):
     ("POST", "/api/markers", {}), ("PATCH", "/api/markers/1", {}),
     ("DELETE", "/api/markers/1", None), ("PUT", "/api/markers/order", {}),
     ("PUT", "/api/markers/1/owners", {}),
+    ("PUT", "/api/images/1/markers/order", {}),
 ])
 async def test_disabled_write_dependencies_precede_parsing(monkeypatch, method, path, body):
     monkeypatch.setattr(settings, "markers_enabled", False)
     app = FastAPI()
     app.include_router(boards.router, prefix="/api")
     app.include_router(markers.router, prefix="/api")
+    app.include_router(images_router.router, prefix="/api")
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         result = await client.request(method, path, json=body)
     assert result.status_code == 404
@@ -392,6 +394,62 @@ async def test_flag_on_private_board_and_marker_write_surfaces_are_404(
     ]:
         result = await world.client.request(method, url, **kwargs)
         assert result.status_code == 404, (method, url, result.status_code, result.text)
+
+
+async def test_image_marker_order(world):
+    """``PUT /api/images/{id}/markers/order`` sets the per-image drawer
+    order (``image_sort_order``) without touching the shared
+    ``sort_order`` or Board member order (#2040)."""
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    first = await world.create(title="First")
+    second = await world.create(title="Second")
+    board = await world.board("student")
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": second["id"], "version": second["version"]},
+        {"marker_id": first["id"], "version": first["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    assert [row["id"] for row in result.json()] == [second["id"], first["id"]]
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert drawer.status_code == 200, drawer.text
+    assert [(row["id"], row["image_sort_order"]) for row in drawer.json()] == [
+        (second["id"], 0), (first["id"], 1),
+    ]
+    # The shared overview order and the Board member order stay put.
+    assert [row["sort_order"] for row in drawer.json()] == [0, 0]
+    after = await world.board("student")
+    assert [row["id"] for row in after["markers"]] == [row["id"] for row in board["markers"]]
+
+
+async def test_image_marker_order_scope_and_authz(world):
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    world.caller["role"] = "admin"
+    foreign = await world.create(image="inactive")
+    item = await world.create()
+    # A Marker belonging to another Image is a 422, not a 404.
+    result = await world.client.put(path, json={
+        "items": [{"marker_id": foreign["id"], "version": foreign["version"]}],
+    })
+    assert result.status_code == 422
+    # A stale Marker version trips the OCC check; a non-editable Marker 403s.
+    result = await world.client.put(
+        path, json={"items": [{"marker_id": item["id"], "version": item["version"] + 1}]},
+    )
+    assert result.status_code == 409
+    world.caller["role"] = "other"
+    other = await world.create()
+    world.caller["role"] = "student"
+    result = await world.client.put(path, json={
+        "items": [{"marker_id": other["id"], "version": other["version"]}],
+    })
+    assert result.status_code == 403
+    # An Image the caller cannot see reports 404.
+    result = await world.client.put(
+        f"/api/images/{world.images['hidden']}/markers/order", json={"items": []},
+    )
+    assert result.status_code == 404
 
 
 async def test_flag_on_invisible_board_links_are_retained(world, monkeypatch):

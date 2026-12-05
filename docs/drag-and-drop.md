@@ -358,6 +358,34 @@ drags make no request. Same-surface ordering reuses `resolveReorderedKeys` and
 the dnd-kit projected source index. No Browse near/far-half split applies here.
 Failures retain the server-rendered order and 409s require explicit reload.
 
+`components/boardDnd.tsx` holds the shared pieces (`SortableFrame`,
+`DraggableFrame`, `ActiveSortableFrame`, `DropArea`, the `NoticeUndo` union,
+`undoItems`, and the sensors factory). The standalone `BoardDialog` — opened
+from the image drawer's Board heading or the AppBar Boards popover — wraps
+its member grid in its own `DragDropProvider` and reuses them: member cards
+are `board-member` sortables (whole-card drag, no `save:` areas), a drop
+writes `PUT /boards/{id}/markers/order` with the same "Order saved" notice
+and Undo replay. The dialog is `aria-modal`, so its Snackbar renders through
+an MUI `Portal`; refused drops (read-only Board, selecting, busy, conflict)
+explain themselves via the same snackbar and no write is attempted.
+
+### Image drawer marker order (#2040)
+
+`ImageMarkersDrawer` rows are `useSortable` items id `board:{boardId}:item:{markerId}`,
+type `drawer-marker:board:{boardId}:{mine|instructor|public}` — the group and
+source rank are encoded in the type so dnd-kit never proposes a cross-Board or
+cross-tier drop. Unlike tile surfaces, each row has a dedicated left grip
+(`DragIndicator` IconButton labelled `Reorder {title}`, the
+`ColumnVisibilityDialog` pattern); only `permissions.can_edit` rows are
+sortable, so non-editable instructor/public rows render no handle. A drop
+resolves the group's reflowed order via `resolveReorderedKeys`, merges it back
+into the image's flat editable list, and reports the `ApiMarker[]` to the
+viewer, which writes `PUT /api/images/{id}/markers/order` (per-item versions)
+and shows the same "Order saved"/Undo snackbar. The server sorts by source
+precedence before `image_sort_order`, so a caller's own rows can only permute
+within `mine`; the handle gating keeps that contract unauthorable in the UI.
+Sensors come from the shared factory (8px pointer / 250ms touch / keyboard).
+
 Verify Board/member reorder,
 cross-Board save, keyboard surface activation, and touch scroll on the new surface before
 merge. The Browse feel-test contract above remains unchanged.

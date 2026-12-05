@@ -28,7 +28,14 @@ import {
   emitFrontendError,
   emitFrontendPerformance,
 } from '../observability'
-import { ApiError, deleteMarker, fetchMarker, userMessage, type ApiImage } from '../api'
+import {
+  ApiError,
+  deleteMarker,
+  fetchMarker,
+  reorderImageMarkers,
+  userMessage,
+  type ApiImage,
+} from '../api'
 import { isTileTokenAuthorizationFailure, renewImageRecord } from '../tileTokenRenewal'
 import CanvasOverlay from './CanvasOverlay'
 import type { CanvasAnnotation } from './CanvasOverlay'
@@ -302,6 +309,8 @@ export default function ImageViewer({
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [deleteConflict, setDeleteConflict] = useState(false)
+  // Drawer reorder write error (#2040) — surfaced on the drawer's error row.
+  const [markerOrderError, setMarkerOrderError] = useState<string | null>(null)
   const cancelMarkerDraft = useEffectEvent(() => {
     if (!markerDraft || markerDraft.imageId !== imageId) return false
     setMarkerDraft(null)
@@ -488,6 +497,25 @@ export default function ImageViewer({
     setDeletingMarker(null)
     setDeleteError(null)
     setDeleteConflict(false)
+  }
+  // Per-image drawer reorder (#2040): the drawer hands back the image's
+  // editable Markers in their new order; write then reload so stale
+  // versions recover on the next drop.
+  const handleReorderMarkers = (ordered: ApiMarker[]) => {
+    if (imageId == null) return
+    void reorderImageMarkers(
+      imageId,
+      ordered.map(({ id, version }) => ({ marker_id: id, version })),
+    ).then(
+      () => {
+        setMarkerOrderError(null)
+        void markers.reload()
+      },
+      (err) => {
+        setMarkerOrderError(userMessage(err, 'Unable to reorder Markers.'))
+        void markers.reload()
+      },
+    )
   }
   const confirmMarkerDelete = async () => {
     if (!deletingMarker) return
@@ -2416,8 +2444,9 @@ export default function ImageViewer({
                         labelShown={labelShownFor}
                         selectedId={selectedMarkerId}
                         focusId={focusMarkerId}
-                        error={markers.error}
+                        error={markers.error ?? markerOrderError}
                         onOpenBoard={handleOpenBoard}
+                        onReorder={handleReorderMarkers}
                         onSelect={(item) => {
                           if (editingMarker) return
                           navigateToMarker(viewerInstance, item)
@@ -2456,8 +2485,9 @@ export default function ImageViewer({
                       labelShown={labelShownFor}
                       selectedId={selectedMarkerId}
                       focusId={focusMarkerId}
-                      error={markers.error}
+                      error={markers.error ?? markerOrderError}
                       onOpenBoard={handleOpenBoard}
+                      onReorder={handleReorderMarkers}
                       onSelect={(item) => {
                         if (editingMarker) return
                         navigateToMarker(viewerInstance, item)
@@ -2558,14 +2588,14 @@ export default function ImageViewer({
                     }}
                   />
                 )}
-                {markers.error &&
+                {(markers.error ?? markerOrderError) &&
                   createPortal(
                     <Alert
                       severity="error"
                       data-hriv-canvas-ui
                       sx={{ position: 'absolute', bottom: 64, left: 8, zIndex: 25 }}
                     >
-                      {markers.error}
+                      {markers.error ?? markerOrderError}
                     </Alert>,
                     viewerInstance.container,
                   )}

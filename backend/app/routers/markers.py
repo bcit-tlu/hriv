@@ -321,5 +321,31 @@ async def image_markers(
     if image is None or not ctx.can_view_image(image):
         raise HTTPException(status_code=404, detail="Image not found")
     rows = await visible_markers(db, ctx, image_id=image_id, drawer=True)
-    rows.sort(key=lambda row: ({"mine": 0, "instructor": 1, "public": 2}.get(row.source, 3), row.sort_order, row.id))
+    rows.sort(key=lambda row: ({"mine": 0, "instructor": 1, "public": 2}.get(row.source, 3), row.image_sort_order, row.id))
     return read_response(request, response, user, rows, total=len(rows))
+
+
+async def reorder_image_markers(
+    image_id: int,
+    body: MarkerOrderUpdate, request: Request,
+    user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+) -> list[MarkerOut]:
+    ctx = await BoardViewerContext.build(db, user, admin_access)
+    image = await db.get(Image, image_id)
+    if image is None or not ctx.can_view_image(image):
+        raise HTTPException(status_code=404, detail="Image not found")
+    _, items, _ = await lock_marker_graph(
+        db, ctx, (entry.marker_id for entry in body.items)
+    )
+    for position, entry in enumerate(body.items):
+        item = items[entry.marker_id]
+        if item.image_id != image_id:
+            raise HTTPException(422, "Marker does not belong to this Image")
+        if not can_edit_marker(user, item):
+            raise HTTPException(403, "You may not reorder this Marker")
+        await bump_marker(db, ctx, item, expected_version(request, entry.version))
+        item.image_sort_order = position
+    await commit_write(db, user, "markers.image_reordered", image_id)
+    return [await marker_projection(db, ctx, entry.marker_id) for entry in body.items]

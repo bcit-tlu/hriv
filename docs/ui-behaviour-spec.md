@@ -1750,8 +1750,10 @@ selection MouseTracker ignores their presses.
   retain member reorder. Multi-select sits at the right of each collage toolbar
   and keeps every selection action, including that button, on the same row. The
   in-place `BoardDialog` opened from a Markers drawer Board heading carries the
-  same Multi-select and the Favourite/Move/Delete bulk actions (no Collection
-  seeds — those stay on the page).
+  same member reorder (whole-card `useSortable`, "Order saved" snackbar with
+  Undo) plus the same Multi-select and the Favourite/Move/Delete bulk actions
+  (no Collection seeds and no Save-to-Board drop areas — those stay on the
+  page). Its snackbar renders through a portal outside the aria-modal dialog.
 - Board URL/history state is retained: Back closes the Board dialog; opening an
   image at its saved view and returning restores that dialog. Flag-off behavior
   makes no Board/Marker requests.
@@ -1825,6 +1827,13 @@ selection MouseTracker ignores their presses.
   counts; Board headings render as a link that opens the Board dialog in place
   over the viewer — the viewer and its URL stay on the image — with an
   “Open Boards & Markers” action opening the page (no Board deep-link).
+  Editable rows carry a left grip handle (`Reorder {title}`) that drags the
+  row within its Board group; the drop commits the image's editable order to
+  `PUT /api/images/{id}/markers/order` and shows the "Order saved" snackbar
+  with Undo. Non-editable rows show no handle, and a row can only reorder
+  among its own source tier (the server re-sorts mine → instructor → public
+  before the per-image `image_sort_order`), so dragging your Marker below an
+  instructor row leaves it last of yours.
   Group headings carry inline eye and label icon buttons (aria-pressed, Mixed
   states included) instead of an ellipsis menu; the label icon disables while
   every group marker is hidden. Row menus put Show/Hide marker first, then the

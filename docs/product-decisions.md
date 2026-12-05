@@ -190,6 +190,16 @@ specified in detail.
   border that turns brand red on the open Board's tile. Owner names live in
   All Boards' Table view and Owner filter, not on the cards. See
   [`markers-and-boards.md`](markers-and-boards.md).
+- Marker ordering is three independent fields, not one shared order
+  (#2040): `sort_order` orders the "My Markers" list, `board_markers.sort_order`
+  orders members inside a Board, and `image_sort_order` orders the Markers
+  drawer on a single image — a marker lives on exactly one image, so drawer
+  order is per-image by construction. Reordering in the drawer can never
+  surprise-reshuffle the flat list or any Board, and since the drawer still
+  partitions by source (mine → instructor → public), only `can_edit` rows get
+  handles and a caller's own rows permute only within `mine`. Member reorder
+  inside the standalone Board dialog (drawer heading or AppBar popover)
+  mirrors the Boards page: whole-card drag plus "Order saved" + Undo.
 - Mouse click-to-zoom is disabled in the image viewer — user testing found it
   useless, and it would fire on every laser-pointer/ink click. Scroll, pinch
   and touch double-tap zoom remain. The zoom +/- toolbar buttons stay in

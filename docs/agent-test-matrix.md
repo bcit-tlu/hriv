@@ -272,6 +272,11 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   orphan-deletion warning, thumbnail renewal and exact saved-view/back navigation.
 - Cover the Board Multi-select hint with zero picks, its disappearance on the
   first pick and return after deselecting all, and Cancel selection clearing picks.
+- For #2040 (standalone-Board member reorder + per-image drawer order), also run
+  `npx vitest run --config vite.config.ts tests/components/BoardDialog.test.tsx tests/components/ImageMarkersDrawer.test.tsx tests/markerApi.test.ts` and,
+  against `TEST_DATABASE_URL`, `poetry run pytest tests/test_board_writes.py -k image_marker_order`.
+  Shared dnd primitives live in `src/components/boardDnd.tsx` — check
+  `BoardsPage.test.tsx` still passes when touching it.
 - The new DnD provider is separate from Browse. Verify handle-based Board
   and member reorder and cross-Board save; retain
   Browse's [feel-test contract](drag-and-drop.md).
