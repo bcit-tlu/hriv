@@ -347,10 +347,15 @@ sparse positions stay sparse, and a replay (Undo) restores the exact
 stored positions instead of colliding with them. Positions are unique
 per image by construction — the `0053` backfill assigns a dense
 per-image rank in (`sort_order`, `id`) order, `POST /api/markers`
-allocates `max+1` under an exclusive image lock, and archive import
-does the same dense rank for rows lacking the column — so the
-permutation always has distinct slots to fill (the drawer always
-submits the full editable list). Each item needs its own
+assigns the new row's own `id` (distinct without a `max+1` read, and it
+doesn't leak how many Markers — including invisible ones — the image
+holds), and archive import does the same dense rank for rows lacking
+the column — so the permutation always has distinct slots to fill.
+Should a tie still appear (a pre-0053 replica's insert mid-rolling-
+upgrade lands on the column default), the write repairs the image with
+a deterministic (`image_sort_order`, `id`) rank across all its Markers
+rather than reporting a no-op success (the drawer always submits the
+full editable list). Each item needs its own
 `version`, checked with the same CAS contract as global reorder. A Marker on another image is **422**, a
 non-editable or invisible Marker **403**/**404**, and an invisible image
 **404**. Because the read re-sorts by source precedence first, a caller's

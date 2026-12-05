@@ -305,9 +305,7 @@ async def test_geometry_writes_lock_image_before_boards_and_markers(world):
     event.listen(world.engine.sync_engine, "before_cursor_execute", capture)
     try:
         item = await world.create()
-        # Create takes an exclusive image lock so concurrent inserts
-        # serialize their max+1 ``image_sort_order`` allocation.
-        image_lock = next(i for i, sql in enumerate(statements) if "FROM images" in sql and "FOR UPDATE" in sql)
+        image_lock = next(i for i, sql in enumerate(statements) if "FROM images" in sql and "FOR SHARE" in sql)
         board_lock = next(i for i, sql in enumerate(statements) if "FROM boards" in sql and "FOR UPDATE" in sql)
         insert = next(i for i, sql in enumerate(statements) if sql.startswith("INSERT INTO markers "))
         assert image_lock < board_lock < insert
@@ -415,8 +413,10 @@ async def test_image_marker_order(world):
     assert [row["id"] for row in result.json()] == [second["id"], first["id"]]
     drawer = await world.client.get(f"/api/images/{image_id}/markers")
     assert drawer.status_code == 200, drawer.text
+    # Fresh Markers take their id as the drawer position — the reorder
+    # permutes exactly those values.
     assert [(row["id"], row["image_sort_order"]) for row in drawer.json()] == [
-        (second["id"], 0), (first["id"], 1),
+        (second["id"], first["id"]), (first["id"], second["id"]),
     ]
     # The shared overview order and the Board member order stay put.
     assert [row["sort_order"] for row in drawer.json()] == [0, 0]
@@ -480,6 +480,7 @@ async def test_image_marker_order_preserves_unseen(world, monkeypatch):
     ]})
     assert result.status_code == 200, result.text
     versions = {row["id"]: row["version"] for row in result.json()}
+    stored = {row["id"]: row["image_sort_order"] for row in result.json()}
     # An admin sees A and B through the shared public Board but cannot see
     # C on the private Board — the drag payload omits it entirely.
     world.caller["role"] = "admin"
@@ -503,7 +504,9 @@ async def test_image_marker_order_preserves_unseen(world, monkeypatch):
     world.caller["role"] = "other"
     drawer = await world.client.get(f"/api/images/{image_id}/markers")
     assert [row["id"] for row in drawer.json()] == [c["id"], a["id"], b["id"]]
-    assert [row["image_sort_order"] for row in drawer.json()] == [0, 1, 2]
+    assert [row["image_sort_order"] for row in drawer.json()] == [
+        stored[c["id"]], stored[a["id"]], stored[b["id"]],
+    ]
 
 
 async def test_image_marker_order_keeps_untouched_slots(world):
@@ -558,6 +561,44 @@ async def test_image_marker_order_keeps_untouched_slots(world):
     world.caller["role"] = "admin"
     drawer = await world.client.get(f"/api/images/{image_id}/markers")
     assert [row["id"] for row in drawer.json()] == [a["id"], b["id"], c["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [
+        row["image_sort_order"] for row in before.json()
+    ]
+
+
+async def test_image_marker_order_repairs_ties(world):
+    """A Marker created by a pre-0053 replica during a rolling upgrade
+    lands on the column default and can tie with other positions; the
+    next reorder repairs the image with a deterministic (position, id)
+    rank instead of reporting a no-op success."""
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    world.caller["role"] = "other"
+    a = await world.create(
+        title="A", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    b = await world.create(
+        title="B", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    world.caller["role"] = "student"
+    c = await world.create(
+        title="C", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    # Simulate the pre-0053 replica's insert: A and B tie on the default.
+    async with world.sessions() as db:
+        for marker_id in (a["id"], b["id"]):
+            (await db.get(Marker, marker_id)).image_sort_order = 0
+        await db.commit()
+    # Alice drags B above A — the tie is repaired, not silently dropped.
+    world.caller["role"] = "other"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": b["id"], "version": b["version"]},
+        {"marker_id": a["id"], "version": a["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    world.caller["role"] = "admin"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [b["id"], a["id"], c["id"]]
     assert [row["image_sort_order"] for row in drawer.json()] == [0, 1, 2]
 
 

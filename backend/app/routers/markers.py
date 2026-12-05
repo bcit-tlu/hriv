@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import admin_access_opt_in, get_current_user
@@ -159,25 +159,23 @@ async def create_marker(
     owners = await owner_targets(db, [user.id])
     await enforce_cap(db, owners, set(), "marker")
     ctx = await BoardViewerContext.build(db, user, admin_access)
-    image = await lock_image_geometry(db, body.image_id, read=False)
+    image = await lock_image_geometry(db, body.image_id)
     if image is None or not ctx.can_view_image(image):
         raise HTTPException(404, "Image not found")
     boards = await lock_boards(db, (assignment.board_id for assignment in body.board_assignments))
     validate_assignments(ctx, boards, body.board_assignments)
-    # Positions are unique per image by construction: the exclusive image
-    # lock serializes creates so each new Marker appends a distinct
-    # ``image_sort_order`` after the image's current max.
     item = Marker(
         image=image, title=body.title, description=body.description,
         x=body.x, y=body.y, zoom=body.zoom, rotation=body.rotation,
         favourite=body.favourite, owners=owners, created_by_user_id=user.id,
-        image_sort_order=await db.scalar(
-            select(func.coalesce(func.max(Marker.image_sort_order) + 1, 0))
-            .where(Marker.image_id == body.image_id)
-        ),
     )
     db.add(item)
     await db.flush()
+    # A fresh Marker appends after the image's existing order: using its id
+    # keeps positions distinct per image without reading (or leaking, via a
+    # max+1 value) how many Markers — including invisible ones — the image
+    # already holds.
+    item.image_sort_order = item.id
     await replace_assignments(db, ctx, item, boards, [], body.board_assignments)
     item_id, version = item.id, item.version
     await commit_write(db, user, "marker.created", item_id)
@@ -356,14 +354,36 @@ async def reorder_image_markers(
     # Permute positions inside the caller's editable footprint: submitted
     # Markers take the sorted set of their own stored positions in submitted
     # sequence. Positions are unique per image by construction (dense
-    # backfill, max+1 on create, dense on archive import), so unsubmitted
+    # backfill, ``id`` on create, dense on archive import), so unsubmitted
     # rows — invisible or non-editable for this caller — are never written,
     # concurrent disjoint reorders can't clobber each other, and an Undo
     # replay restores the exact stored values.
     positions = sorted(
         items[entry.marker_id].image_sort_order for entry in body.items
     )
-    for position, entry in zip(positions, body.items):
-        items[entry.marker_id].image_sort_order = position
+    if len(set(positions)) != len(positions):
+        # Tied positions can't express the reorder — they can only exist
+        # where a pre-0053 replica inserted a Marker mid-rolling-upgrade
+        # (the column's server default is 0). Repair the image: lock all
+        # of its Markers so concurrent repairs serialize, merge the
+        # submitted sequence into the slots its members held, and re-rank
+        # deterministically in (image_sort_order, id) order.
+        rows = (await db.execute(
+            select(Marker)
+            .where(Marker.image_id == image_id)
+            .order_by(Marker.image_sort_order, Marker.id)
+            .with_for_update()
+        )).scalars().all()
+        submitted = {entry.marker_id for entry in body.items}
+        sequence = iter(entry.marker_id for entry in body.items)
+        ordered = [
+            next(sequence) if row.id in submitted else row.id for row in rows
+        ]
+        by_id = {row.id: row for row in rows}
+        for position, marker_id in enumerate(ordered):
+            by_id[marker_id].image_sort_order = position
+    else:
+        for position, entry in zip(positions, body.items):
+            items[entry.marker_id].image_sort_order = position
     await commit_write(db, user, "markers.image_reordered", image_id)
     return [await marker_projection(db, ctx, entry.marker_id) for entry in body.items]

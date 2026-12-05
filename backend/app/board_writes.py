@@ -45,11 +45,9 @@ def expected_version(request: Request, version: int | None = None) -> int:
     return version
 
 
-async def lock_image_geometry(
-    db: AsyncSession, image_id: int, *, read: bool = True,
-) -> Image | None:
+async def lock_image_geometry(db: AsyncSession, image_id: int) -> Image | None:
     return (await db.execute(
-        select(Image).where(Image.id == image_id).with_for_update(read=read)
+        select(Image).where(Image.id == image_id).with_for_update(read=True)
         .execution_options(populate_existing=True)
     )).scalars().unique().one_or_none()
 

@@ -1424,11 +1424,13 @@ within `mine` — verify dragging yours below an instructor row leaves it last
 of yours. A Marker on another image is 422, a non-editable row 403, an
 invisible image 404. The write permutes positions inside the caller's
 editable footprint — submitted rows take the sorted set of their own stored
-positions (unique per image by construction: dense backfill, `max+1` on
-create, dense on archive import) — so Markers the caller cannot edit or
+positions (unique per image by construction: dense backfill, the row's `id`
+on create, dense on archive import) — so Markers the caller cannot edit or
 see (e.g. on another owner's private Board) are never written, keep
 `updated_at`, and an Undo replay restores exact positions, not just
-relative ones.
+relative ones. A residual tie (e.g. a pre-0053 replica's insert during a
+rolling upgrade) triggers a deterministic whole-image re-rank instead of
+a silent no-op.
 
 The standalone Board dialog (opened from a drawer Board heading or the AppBar
 Boards popover) gains the Boards page's member reorder: whole-card drag writes
