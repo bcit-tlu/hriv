@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0](https://github.com/bcit-tlu/hriv/compare/backend-v2.0.1...backend-v2.1.0) (2026-12-05)
+
+
+### Features
+
+* **frontend:** rework sequence viewer furniture into persisted drawers ([#2048](https://github.com/bcit-tlu/hriv/issues/2048)) ([14e6b1c](https://github.com/bcit-tlu/hriv/commit/14e6b1c9894bd1b8f77118d9a7117688e776bb85))
+* per-image marker drawer order and Board dialog member reorder ([#2056](https://github.com/bcit-tlu/hriv/issues/2056)) ([dad9a7a](https://github.com/bcit-tlu/hriv/commit/dad9a7a2919e2db0e0ef92c9376a0746604d13e6))
+
 ## [2.0.1](https://github.com/bcit-tlu/hriv/compare/backend-v2.0.0...backend-v2.0.1) (2026-12-01)
 
 
