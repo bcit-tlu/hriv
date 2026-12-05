@@ -80,5 +80,27 @@ async def import_saved_views(db: AsyncSession, dump: dict) -> None:
                 thumb = row.get("thumb")
                 if isinstance(thumb, str):
                     row["thumb"] = LEGACY_THUMB_URL.sub(r"\g<1>markers\g<2>", thumb)
+            # Pre-0053 archives carry no per-image drawer order — the
+            # drawer used ``sort_order`` then. Assign a dense rank per
+            # image in (sort_order, id) order, continuing past positions
+            # the archive already carries, so imported positions stay
+            # unique per image like the 0053 backfill.
+            missing = [row for row in rows if "image_sort_order" not in row]
+            by_image: dict[int, list[dict]] = {}
+            for row in missing:
+                by_image.setdefault(row["image_id"], []).append(row)
+            for image_rows in by_image.values():
+                explicit = [
+                    row["image_sort_order"] for row in rows
+                    if row["image_id"] == image_rows[0]["image_id"]
+                    and "image_sort_order" in row
+                ]
+                position = max(explicit, default=-1) + 1
+                for row in sorted(
+                    image_rows,
+                    key=lambda row: (row.get("sort_order", 0), row["id"]),
+                ):
+                    row["image_sort_order"] = position
+                    position += 1
         if rows:
             await db.execute(table.insert(), rows)

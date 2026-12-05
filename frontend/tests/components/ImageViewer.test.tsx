@@ -151,7 +151,20 @@ const apiMocks = vi.hoisted(() => ({
   cancelCount: vi.fn(),
   deleteMarker: vi.fn(),
   fetchMarker: vi.fn(),
+  reorderImageMarkers: vi.fn(),
 }))
+
+const drag = vi.hoisted(() => ({ end: null as ((event: DragEndEvent) => void) | null }))
+vi.mock('@dnd-kit/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@dnd-kit/react')>()
+  return {
+    ...actual,
+    DragDropProvider: (props: React.ComponentProps<typeof DragDropProvider>) => {
+      drag.end = props.onDragEnd as (event: DragEndEvent) => void
+      return <actual.DragDropProvider {...props} />
+    },
+  }
+})
 
 vi.mock('../../src/observability', () => observabilityMocks)
 
@@ -168,6 +181,7 @@ vi.mock('../../src/api', async (importOriginal) => {
     cancelCount: apiMocks.cancelCount,
     deleteMarker: apiMocks.deleteMarker,
     fetchMarker: apiMocks.fetchMarker,
+    reorderImageMarkers: apiMocks.reorderImageMarkers,
   }
 })
 
@@ -417,6 +431,7 @@ vi.mock('../../src/components/CanvasOverlay', () => ({
 import ImageViewer from '../../src/components/ImageViewer'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from '../../src/components/markerFixtures'
 import { ApiError } from '../../src/api'
+import type { DragEndEvent, DragDropProvider } from '@dnd-kit/react'
 import type { MarkerFormDialogProps } from '../../src/components/MarkerFormDialog'
 const CREATED_MARKER = { ...MARKER_FIXTURE, id: 99, title: 'New saved view' }
 vi.mock('../../src/components/MarkerFormDialog', async (importOriginal) => ({
@@ -518,10 +533,12 @@ beforeEach(() => {
   setFullscreenElement(null)
   vi.useRealTimers()
   vi.clearAllMocks()
+  drag.end = null
   apiMocks.fetchImageMarkers.mockReset().mockResolvedValue([])
   apiMocks.fetchBoards.mockReset().mockResolvedValue([BOARD_FIXTURE])
   apiMocks.deleteMarker.mockReset().mockResolvedValue(undefined)
   apiMocks.fetchMarker.mockReset()
+  apiMocks.reorderImageMarkers.mockReset()
 })
 
 afterEach(() => {
@@ -641,6 +658,57 @@ describe('Marker viewer tool', () => {
       expect(onOpenBoard).toHaveBeenCalledWith(1, viewer().container)
     },
   )
+  it('writes the drawer reorder, shows Order saved, and undoes it', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      MARKER_FIXTURE,
+      { ...MARKER_FIXTURE, id: 8, title: 'My second', source: 'mine' },
+    ])
+    apiMocks.reorderImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, id: 8, version: 4 },
+      { ...MARKER_FIXTURE, id: 7, version: 4 },
+    ])
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="7"]')).not.toBeNull(),
+    )
+    fireEvent.click(await within(viewer().container).findByRole('button', { name: 'Markers (2)' }))
+    await screen.findByRole('complementary')
+    // Drag 'My second' above 'Rose window' inside the Board group.
+    act(() => {
+      drag.end?.({
+        canceled: false,
+        operation: {
+          source: {
+            id: 'board:1:item:8',
+            type: 'drawer-marker:board:1:mine',
+            index: 0,
+            initialIndex: 1,
+          },
+        },
+      } as unknown as DragEndEvent)
+    })
+    await waitFor(() =>
+      expect(apiMocks.reorderImageMarkers).toHaveBeenCalledWith(42, [
+        { marker_id: 8, version: 3 },
+        { marker_id: 7, version: 3 },
+      ]),
+    )
+    expect(await within(viewer().container).findByText('Order saved')).toBeInTheDocument()
+    // Undo replays the prior order pinned to the versions the write returned.
+    fireEvent.click(within(viewer().container).getByRole('button', { name: 'Undo' }))
+    await waitFor(() =>
+      expect(apiMocks.reorderImageMarkers).toHaveBeenLastCalledWith(42, [
+        { marker_id: 7, version: 4 },
+        { marker_id: 8, version: 4 },
+      ]),
+    )
+  })
   it.each([true, false])(
     'reveals, navigates to and focuses a hidden marker passed through markerFocus, panel=%s',
     async (viewerPanel) => {

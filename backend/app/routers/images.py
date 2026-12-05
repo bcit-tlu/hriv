@@ -31,7 +31,7 @@ from ..image_source_info import build_image_source_info
 from ..marker_thumbs import remove_image_marker_thumbnails
 from ..board_memberships import bump_board_membership_versions
 from ..markers import require_markers_enabled
-from .markers import image_markers
+from .markers import image_markers, reorder_image_markers
 from ..upload_staging import (
     UploadTooLargeError,
     cleanup_unowned_final,
@@ -65,6 +65,11 @@ tracer = trace.get_tracer(__name__)
 router = APIRouter(prefix="/images", tags=["images"])
 router.add_api_route(
     "/{image_id}/markers", image_markers, methods=["GET"],
+    response_model=list[MarkerOut],
+    dependencies=[Depends(require_markers_enabled)],
+)
+router.add_api_route(
+    "/{image_id}/markers/order", reorder_image_markers, methods=["PUT"],
     response_model=list[MarkerOut],
     dependencies=[Depends(require_markers_enabled)],
 )

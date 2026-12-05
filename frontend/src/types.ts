@@ -132,6 +132,9 @@ export interface ApiMarker extends MarkerView {
   thumb: string | null
   favourite: boolean
   sort_order: number
+  /** Per-image drawer order (#2040) — independent of the shared
+   *  `sort_order` that orders the Boards & Markers overview list. */
+  image_sort_order: number
   version: number
   owners: { user_id: number | null; program_id: number | null; name: string; role: Role | null }[]
   board_ids: number[]

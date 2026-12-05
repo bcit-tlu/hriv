@@ -135,12 +135,14 @@ async def world(tmp_path, monkeypatch):
     ("POST", "/api/markers", {}), ("PATCH", "/api/markers/1", {}),
     ("DELETE", "/api/markers/1", None), ("PUT", "/api/markers/order", {}),
     ("PUT", "/api/markers/1/owners", {}),
+    ("PUT", "/api/images/1/markers/order", {}),
 ])
 async def test_disabled_write_dependencies_precede_parsing(monkeypatch, method, path, body):
     monkeypatch.setattr(settings, "markers_enabled", False)
     app = FastAPI()
     app.include_router(boards.router, prefix="/api")
     app.include_router(markers.router, prefix="/api")
+    app.include_router(images_router.router, prefix="/api")
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         result = await client.request(method, path, json=body)
     assert result.status_code == 404
@@ -392,6 +394,225 @@ async def test_flag_on_private_board_and_marker_write_surfaces_are_404(
     ]:
         result = await world.client.request(method, url, **kwargs)
         assert result.status_code == 404, (method, url, result.status_code, result.text)
+
+
+async def test_image_marker_order(world):
+    """``PUT /api/images/{id}/markers/order`` sets the per-image drawer
+    order (``image_sort_order``) without touching the shared
+    ``sort_order`` or Board member order (#2040)."""
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    first = await world.create(title="First")
+    second = await world.create(title="Second")
+    board = await world.board("student")
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": second["id"], "version": second["version"]},
+        {"marker_id": first["id"], "version": first["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    assert [row["id"] for row in result.json()] == [second["id"], first["id"]]
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert drawer.status_code == 200, drawer.text
+    # Fresh Markers take their id as the drawer position — the reorder
+    # permutes exactly those values.
+    assert [(row["id"], row["image_sort_order"]) for row in drawer.json()] == [
+        (second["id"], first["id"]), (first["id"], second["id"]),
+    ]
+    # The shared overview order and the Board member order stay put.
+    assert [row["sort_order"] for row in drawer.json()] == [0, 0]
+    after = await world.board("student")
+    assert [row["id"] for row in after["markers"]] == [row["id"] for row in board["markers"]]
+
+
+async def test_image_marker_order_scope_and_authz(world):
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    world.caller["role"] = "admin"
+    foreign = await world.create(image="inactive")
+    item = await world.create()
+    # A Marker belonging to another Image is a 422, not a 404.
+    result = await world.client.put(path, json={
+        "items": [{"marker_id": foreign["id"], "version": foreign["version"]}],
+    })
+    assert result.status_code == 422
+    # A stale Marker version trips the OCC check; a non-editable Marker 403s.
+    result = await world.client.put(
+        path, json={"items": [{"marker_id": item["id"], "version": item["version"] + 1}]},
+    )
+    assert result.status_code == 409
+    world.caller["role"] = "other"
+    other = await world.create()
+    world.caller["role"] = "student"
+    result = await world.client.put(path, json={
+        "items": [{"marker_id": other["id"], "version": other["version"]}],
+    })
+    assert result.status_code == 403
+    # An Image the caller cannot see reports 404.
+    result = await world.client.put(
+        f"/api/images/{world.images['hidden']}/markers/order", json={"items": []},
+    )
+    assert result.status_code == 404
+
+
+async def test_image_marker_order_preserves_unseen(world, monkeypatch):
+    """A reorder (or its Undo) that submits only the caller-visible Markers
+    must not renumber Markers the caller cannot see: the submitted sequence
+    fills the slots its members held, so omitted rows keep their relative
+    order and a replay restores the exact stored values."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    world.caller["role"] = "other"
+    a = await world.create(
+        title="A", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    b = await world.create(
+        title="B", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    c = await world.create(
+        title="C", assignments=[{"board_id": world.boards["private"]}],
+    )
+    # The owner orders their Markers C, A, B.
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": c["id"], "version": c["version"]},
+        {"marker_id": a["id"], "version": a["version"]},
+        {"marker_id": b["id"], "version": b["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    versions = {row["id"]: row["version"] for row in result.json()}
+    stored = {row["id"]: row["image_sort_order"] for row in result.json()}
+    # An admin sees A and B through the shared public Board but cannot see
+    # C on the private Board — the drag payload omits it entirely.
+    world.caller["role"] = "admin"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": b["id"], "version": versions[b["id"]]},
+        {"marker_id": a["id"], "version": versions[a["id"]]},
+    ]})
+    assert result.status_code == 200, result.text
+    versions = {row["id"]: row["version"] for row in result.json()}
+    # In the owner's drawer C still leads; only A and B traded places.
+    world.caller["role"] = "other"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [c["id"], b["id"], a["id"]]
+    # Undo restores the exact stored order, not just A and B's relative one.
+    world.caller["role"] = "admin"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": a["id"], "version": versions[a["id"]]},
+        {"marker_id": b["id"], "version": versions[b["id"]]},
+    ]})
+    assert result.status_code == 200, result.text
+    world.caller["role"] = "other"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [c["id"], a["id"], b["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [
+        stored[c["id"]], stored[a["id"]], stored[b["id"]],
+    ]
+
+
+async def test_image_marker_order_keeps_untouched_slots(world):
+    """Regression: two contributors' Markers hold unique per-image
+    positions, so a subset reorder moves only the submitted rows in every
+    viewer's drawer — the untouched Marker keeps position, version and
+    ``updated_at`` — and Undo restores the exact stored positions."""
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    # Alice (``other``) and Bob (``student``) co-own ``shared``; their
+    # Markers all land in the same source tier for a third viewer.
+    world.caller["role"] = "other"
+    a = await world.create(
+        title="A", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    b = await world.create(
+        title="B", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    world.caller["role"] = "student"
+    c = await world.create(
+        title="C", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    world.caller["role"] = "admin"
+    before = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in before.json()] == [a["id"], b["id"], c["id"]]
+    untouched = {row["id"]: row for row in before.json()}[c["id"]]
+    # Alice drags B above A — the payload omits Bob's C entirely.
+    world.caller["role"] = "other"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": b["id"], "version": b["version"]},
+        {"marker_id": a["id"], "version": a["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    versions = {row["id"]: row["version"] for row in result.json()}
+    world.caller["role"] = "admin"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [b["id"], a["id"], c["id"]]
+    # C was never written — same position, version and updated_at.
+    row = {row["id"]: row for row in drawer.json()}[c["id"]]
+    assert (
+        row["image_sort_order"], row["version"], row["updated_at"],
+    ) == (
+        untouched["image_sort_order"], untouched["version"], untouched["updated_at"],
+    )
+    # Undo restores the exact stored positions, not just A/B's order.
+    world.caller["role"] = "other"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": a["id"], "version": versions[a["id"]]},
+        {"marker_id": b["id"], "version": versions[b["id"]]},
+    ]})
+    assert result.status_code == 200, result.text
+    world.caller["role"] = "admin"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [a["id"], b["id"], c["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [
+        row["image_sort_order"] for row in before.json()
+    ]
+
+
+async def test_image_marker_order_repairs_ties(world):
+    """A Marker created by a pre-0053 replica during a rolling upgrade
+    lands on the column default and can tie with other positions; the
+    next reorder repairs the submitted footprint by minting around the
+    tied cluster — omitted rows are never written and keep their display
+    slots between the reordered ones — instead of reporting a no-op
+    success."""
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    world.caller["role"] = "other"
+    a = await world.create(
+        title="A", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    b = await world.create(
+        title="B", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    world.caller["role"] = "student"
+    c = await world.create(
+        title="C", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    # Simulate the pre-0053 replica's inserts: all three tie on the
+    # default, so the drawer shows them id-ordered — A, C, B.
+    async with world.sessions() as db:
+        for marker_id in (a["id"], b["id"], c["id"]):
+            (await db.get(Marker, marker_id)).image_sort_order = 0
+        await db.commit()
+    # Alice drags B above A — the tie is repaired around the cluster:
+    # B mints below it, A above it, and the omitted C keeps its slot.
+    world.caller["role"] = "other"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": b["id"], "version": b["version"]},
+        {"marker_id": a["id"], "version": a["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    world.caller["role"] = "admin"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [b["id"], c["id"], a["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [-1, 0, 1]
+    # An Undo replay of the prior sequence restores A, C, B exactly.
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": a["id"], "version": a["version"] + 1},
+        {"marker_id": b["id"], "version": b["version"] + 1},
+    ]})
+    assert result.status_code == 200, result.text
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [a["id"], c["id"], b["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [-1, 0, 1]
 
 
 async def test_flag_on_invisible_board_links_are_retained(world, monkeypatch):

@@ -1,0 +1,52 @@
+import { useMemo } from 'react'
+import { KeyboardSensor, PointerSensor } from '@dnd-kit/react'
+import { PointerActivationConstraints } from '@dnd-kit/dom'
+import type { BoardAssignment } from '../types'
+
+export type NoticeUndo =
+  | {
+      kind: 'assignments'
+      markerId: number
+      version: number
+      assignments: BoardAssignment[]
+      adminAccess?: boolean
+    }
+  | { kind: 'boards'; items: { board_id: number; version: number }[]; adminAccess?: boolean }
+  | { kind: 'markers'; items: { marker_id: number; version: number }[]; adminAccess?: boolean }
+  | {
+      kind: 'members'
+      boardId: number
+      version: number
+      ids: number[]
+      adminAccess?: boolean
+    }
+
+/** Pairs the pre-reorder ids with the versions the reorder returned; `null`
+ *  (no Undo offered) when the response doesn't cover every id. */
+export function undoItems<T>(
+  previous: number[],
+  saved: { id: number; version: number }[],
+  item: (id: number, version: number) => T,
+): T[] | null {
+  const versions = new Map(saved.map((row) => [row.id, row.version]))
+  if (previous.some((id) => !versions.has(id))) return null
+  return previous.map((id) => item(id, versions.get(id)!))
+}
+
+/** Board/Marker reorder sensors — pointer distance (8px) for mice and a
+ *  250ms press for touch, plus keyboard moves on the handle. Shared by the
+ *  Boards & Markers surfaces and the viewer's Board dialog (#2040). */
+export function useBoardDndSensors() {
+  return useMemo(
+    () => [
+      PointerSensor.configure({
+        activationConstraints: (event: PointerEvent) =>
+          event.pointerType === 'touch'
+            ? [new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 })]
+            : [new PointerActivationConstraints.Distance({ value: 8 })],
+      }),
+      KeyboardSensor,
+    ],
+    [],
+  )
+}

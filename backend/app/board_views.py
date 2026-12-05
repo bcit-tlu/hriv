@@ -191,6 +191,7 @@ def marker_out(
         description=marker.description, x=marker.x, y=marker.y,
         zoom=marker.zoom, rotation=marker.rotation, thumb=marker_thumb(marker),
         favourite=marker.favourite, sort_order=marker.sort_order,
+        image_sort_order=marker.image_sort_order,
         version=marker.version,
         owners=[
             CollectionOwnerOut(user_id=o.id, name=o.name, role=o.role)
