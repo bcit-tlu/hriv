@@ -37,8 +37,9 @@ import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
 import { DragDropProvider } from '@dnd-kit/react'
 import type { DragEndEvent } from '@dnd-kit/react'
 import { isSortable } from '@dnd-kit/react/sortable'
-import { SortableFrame, useBoardDndSensors } from './boardDnd'
-import type { NoticeUndo } from './boardDnd'
+import { SortableFrame } from './boardDnd'
+import { useBoardDndSensors } from './boardDndUtils'
+import type { NoticeUndo } from './boardDndUtils'
 import {
   ApiError,
   deleteMarker,

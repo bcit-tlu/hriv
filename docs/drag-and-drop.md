@@ -358,8 +358,9 @@ the dnd-kit projected source index. No Browse near/far-half split applies here.
 Failures retain the server-rendered order and 409s require explicit reload.
 
 `components/boardDnd.tsx` holds the shared pieces (`SortableFrame`,
-`DraggableFrame`, `ActiveSortableFrame`, `DropArea`, the `NoticeUndo` union,
-`undoItems`, and the sensors factory). The standalone `BoardDialog` — opened
+`DraggableFrame`, `ActiveSortableFrame`, `DropArea`); non-component helpers
+(`NoticeUndo`, `undoItems`, the sensors factory) sit in `boardDndUtils.ts`
+beside it. The standalone `BoardDialog` — opened
 from the image drawer's Board heading or the AppBar Boards popover — wraps
 its member grid in its own `DragDropProvider` and reuses them: member cards
 are `board-member` sortables (whole-card drag, no `save:` areas), a drop

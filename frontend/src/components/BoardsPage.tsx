@@ -95,8 +95,9 @@ import FilterOptionPanel from './FilterOptionPanel'
 import { DragDropProvider } from '@dnd-kit/react'
 import type { DragEndEvent } from '@dnd-kit/react'
 import { isSortable } from '@dnd-kit/react/sortable'
-import { DropArea, SortableFrame, undoItems, useBoardDndSensors } from './boardDnd'
-import type { NoticeUndo } from './boardDnd'
+import { DropArea, SortableFrame } from './boardDnd'
+import { undoItems, useBoardDndSensors } from './boardDndUtils'
+import type { NoticeUndo } from './boardDndUtils'
 import {
   ApiError,
   deleteMarker,
