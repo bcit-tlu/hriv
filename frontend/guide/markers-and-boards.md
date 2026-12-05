@@ -61,11 +61,12 @@ markers stay off the canvas until you show them (the section's eye icon shows
 them all). Headings are not collapsible and
 show no counts; saved views with no visible Board sit under **Other**, and an
 open draft sits under **Unsaved**.
-Your own marker rows carry a grip handle at the left edge — drag it to reorder
-your markers on this image, then use **Undo** in the confirmation snackbar to
-revert. This per-image order is yours alone: it does not change a Board's
-member order or the My Markers list order, and it cannot move your rows past
-instructor or shared markers.
+Editable marker rows carry a grip handle at the left edge — drag it to
+reorder within the same group and source tier, then use **Undo** in the
+confirmation snackbar to revert. The order is saved with the markers on
+this image, not as a personal preference, and can affect how others who can
+see the same markers see them ordered. It does not change a Board's member
+order or the My Markers list order.
 Choosing a marker from Boards & Markers or from search always shows it on the
 canvas, even if you had hidden it, and recentres on its saved view; drawer
 **⋮ → Edit** and **Delete** also show a hidden marker on the canvas. Clicking

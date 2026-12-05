@@ -264,6 +264,22 @@ shares the page's Multi-select + bulk Favourite/Move/Delete via
 `useShareableImageState.ts`, `App.tsx` and `ImageViewer.tsx`.
 See [the drawer contract](markers-and-boards.md#markers-drawer-1773).
 
+### Marker and Board reordering (#2056)
+
+- `ImageMarkersDrawer.tsx` shares its sortable list with the viewer side
+  panel. It reorders editable rows within one group and source tier;
+  `ImageViewer.tsx` saves and undoes that order through `markerApi.ts` and
+  `routers/markers.py` (`PUT /api/images/{id}/markers/order`).
+  Migration `0053_marker_image_order` adds `markers.image_sort_order`,
+  independent of My Markers and Board member order.
+- `BoardDialog.tsx` and `BoardsPage.tsx` share the sortable frames in
+  `components/boardDnd.tsx` and both save member order through
+  `routers/boards.py` (`PUT /api/boards/{id}/markers/order`). The shared
+  sensors and Undo helpers are in `components/boardDndUtils.ts`; the viewer
+  also uses these helpers. Save-to-Board drop zones remain page-only.
+  See the [drag-and-drop contract](drag-and-drop.md#boards-page-1771) and
+  [test matrix](agent-test-matrix.md).
+
 ### Boards page (#1771)
 
 `components/BoardsPage.tsx` owns the Boards row, recent/favourite collage,

@@ -302,9 +302,9 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   against `TEST_DATABASE_URL`, `poetry run pytest tests/test_board_writes.py -k image_marker_order`.
   Shared dnd primitives live in `src/components/boardDnd.tsx` — check
   `BoardsPage.test.tsx` still passes when touching it.
-- The new DnD provider is separate from Browse. Verify handle-based Board
-  and member reorder and cross-Board save; retain
-  Browse's [feel-test contract](drag-and-drop.md).
+- These DnD providers are separate from Browse. Verify whole-tile Board
+  and member reorder, grip-based image Marker reorder, and page-only
+  cross-Board save; retain Browse's [feel-test contract](drag-and-drop.md).
 
 ### Changed image metadata / versioning (annotations, overlays, measurement)
 

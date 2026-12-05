@@ -226,7 +226,7 @@ reconciliation model for both environments.
 | [docs/groups.md](docs/groups.md)                                                           | Groups model, authorization, API surface, and frontend behaviour                 |
 | [docs/collections.md](docs/collections.md)                                                 | Collections model, ownership, visibility/authorization rules, and API surface    |
 | [docs/access-levels.md](docs/access-levels.md)                                             | Unified access levels (Private/Hidden/Restricted/Public) for collections+Boards  |
-| [docs/markers-and-boards.md](docs/markers-and-boards.md)                                   | Marker and Board schema, read API, visibility, thumbnails and dark-launch flag   |
+| [docs/markers-and-boards.md](docs/markers-and-boards.md)                                   | Marker and Board schema, API, visibility, reorder, thumbnails and runtime flag   |
 | [docs/announcements.md](docs/announcements.md)                                             | Announcements model, audience union rule, kinds, seen-state, reactions, API      |
 | [docs/object-counting.md](docs/object-counting.md)                                         | Object counting: selection stitching, ephemeral Redis jobs, count-job API        |
 | [docs/presentation-tools.md](docs/presentation-tools.md)                                   | Full-screen laser pointer and ephemeral ink tools for presenting images          |
@@ -244,7 +244,7 @@ reconciliation model for both environments.
 | [docs/password-management.md](docs/password-management.md)                                 | Credential states, administrator password runbook, and stable rollout            |
 | [docs/tile-delivery-boundary.md](docs/tile-delivery-boundary.md)                           | ADR: authorized tile delivery via HMAC tile tokens + nginx auth_request          |
 | [docs/unauthenticated-routes.md](docs/unauthenticated-routes.md)                           | Standing rule and audit for unauthenticated routes and enforcement layers        |
-| [docs/drag-and-drop.md](docs/drag-and-drop.md)                                             | Tile drag-and-drop move-vs-reorder contract                                      |
+| [docs/drag-and-drop.md](docs/drag-and-drop.md)                                             | Browse tile move-vs-reorder and Board/Marker drag-and-drop contracts             |
 | [docs/reorder-fixture.md](docs/reorder-fixture.md)                                         | Production-scale reorder fixture and regression scaffolding (epic #975)          |
 | [docs/reorder-telemetry.md](docs/reorder-telemetry.md)                                     | Reorder operation correlation, timing, and diagnostic telemetry (epic #975)      |
 | [docs/tile-ordering.md](docs/tile-ordering.md)                                             | Atomic, revisioned tile-order API and ordering normalization (epic #975)         |

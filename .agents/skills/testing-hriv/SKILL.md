@@ -155,6 +155,19 @@ Backup-service S3/Azure testing needs credentials; see `testing-backup-service`.
 
 ## Markers and Boards close-out checks
 
+For reorder (#2056), use an editable Board with at least two visible Markers
+and an image with at least two editable Markers in the same group and source
+tier. In the standalone Board dialog (opened from the viewer or AppBar),
+drag a member by its card, reopen to verify the saved order, and try Undo
+immediately after a save. Check that a read-only Board cannot reorder and
+that the dialog does not offer Save-to-Board drop targets. In the Markers
+list, drag by the left grip, verify persistence and Undo, and check that
+read-only rows have no grip and that cross-group/source-tier drops do not
+reorder those rows. Check that these two orderings and My Markers remain
+independent. Use the [test matrix](../../../docs/agent-test-matrix.md#changed-boards-page-1771) for
+automated coverage and the [drag contract](../../../docs/drag-and-drop.md)
+for human feel-testing.
+
 For collection/Board access presentation (#1979), use the shared `AccessCue`
 stories and test-matrix targets: Private lock, Hidden eye-off, no Public cue,
 and no Restricted cue beside scope chips (fallback otherwise). Check student

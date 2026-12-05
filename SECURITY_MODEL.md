@@ -63,6 +63,15 @@ Boundaries, in order of importance:
   for curators; this does not revoke direct read access to an otherwise
   visible Marker. See [access levels](docs/access-levels.md).
 
+- **Board and Marker reorder writes** (`MARKERS_ENABLED`):
+  `PUT /api/boards/{id}/markers/order` requires a visible, editable Board
+  and the Board's version, not ownership of the individual Markers.
+  `PUT /api/images/{id}/markers/order` requires a visible image, and each
+  submitted Marker must be visible, belong to that image, and be editable by
+  the caller (Marker owner or admin) with a matching version. The image
+  write only changes submitted rows; it does not renumber invisible or
+  non-editable Markers. See [Marker and Board writes](docs/markers-and-boards.md#write-api-1769).
+
 - Public: `POST /api/auth/login` (Redis rate limit per IP+email and per email), OIDC login/callback, `GET /api/auth/oidc/enabled`, password-setup redemption (purpose-scoped token in body), `/version`, `/runtime-config.js`, health/liveness. `POST /api/telemetry/synthetic-result` takes a static `X-Synthetic-Ingest-Token` or synthetic-account JWT.
 - Signed-credential: `/api/tiles/**` (`tile_token` query string), admin task download (`download-token` cookie).
 - Any authenticated user: browse tree, images, collections (student access gated by `COLLECTIONS_STUDENT_ACCESS`, a deployment-configurable switch), issue reports, telemetry events, profile/password change.
