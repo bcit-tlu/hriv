@@ -1415,8 +1415,8 @@ in `tests/test_board_reads.py`.
 
 The Markers drawer orders rows by a new per-image `image_sort_order` —
 independent of both the "My Markers" `sort_order` and per-Board member order;
-migration `0053` backfills from `sort_order` so nothing visibly changes on
-deploy. Editable drawer rows show a left grip; dragging commits
+migration `0053` backfills a dense per-image rank in (`sort_order`, `id`)
+order so nothing visibly changes on deploy. Editable drawer rows show a left grip; dragging commits
 `PUT /api/images/{id}/markers/order` (the caller's editable Markers once each,
 per-item versions) and shows the shared "Order saved" snackbar with Undo.
 The server re-sorts by source precedence first, so own rows permute only
@@ -1424,9 +1424,11 @@ within `mine` — verify dragging yours below an instructor row leaves it last
 of yours. A Marker on another image is 422, a non-editable row 403, an
 invisible image 404. The write permutes positions inside the caller's
 editable footprint — submitted rows take the sorted set of their own stored
-positions — so Markers the caller cannot see (e.g. on another owner's
-private Board) are never written and an Undo replay restores exact
-positions, not just relative ones.
+positions (unique per image by construction: dense backfill, `max+1` on
+create, dense on archive import) — so Markers the caller cannot edit or
+see (e.g. on another owner's private Board) are never written, keep
+`updated_at`, and an Undo replay restores exact positions, not just
+relative ones.
 
 The standalone Board dialog (opened from a drawer Board heading or the AppBar
 Boards popover) gains the Boards page's member reorder: whole-card drag writes

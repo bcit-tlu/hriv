@@ -305,7 +305,9 @@ async def test_geometry_writes_lock_image_before_boards_and_markers(world):
     event.listen(world.engine.sync_engine, "before_cursor_execute", capture)
     try:
         item = await world.create()
-        image_lock = next(i for i, sql in enumerate(statements) if "FROM images" in sql and "FOR SHARE" in sql)
+        # Create takes an exclusive image lock so concurrent inserts
+        # serialize their max+1 ``image_sort_order`` allocation.
+        image_lock = next(i for i, sql in enumerate(statements) if "FROM images" in sql and "FOR UPDATE" in sql)
         board_lock = next(i for i, sql in enumerate(statements) if "FROM boards" in sql and "FOR UPDATE" in sql)
         insert = next(i for i, sql in enumerate(statements) if sql.startswith("INSERT INTO markers "))
         assert image_lock < board_lock < insert
@@ -501,6 +503,61 @@ async def test_image_marker_order_preserves_unseen(world, monkeypatch):
     world.caller["role"] = "other"
     drawer = await world.client.get(f"/api/images/{image_id}/markers")
     assert [row["id"] for row in drawer.json()] == [c["id"], a["id"], b["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [0, 1, 2]
+
+
+async def test_image_marker_order_keeps_untouched_slots(world):
+    """Regression: two contributors' Markers hold unique per-image
+    positions, so a subset reorder moves only the submitted rows in every
+    viewer's drawer — the untouched Marker keeps position, version and
+    ``updated_at`` — and Undo restores the exact stored positions."""
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    # Alice (``other``) and Bob (``student``) co-own ``shared``; their
+    # Markers all land in the same source tier for a third viewer.
+    world.caller["role"] = "other"
+    a = await world.create(
+        title="A", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    b = await world.create(
+        title="B", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    world.caller["role"] = "student"
+    c = await world.create(
+        title="C", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    world.caller["role"] = "admin"
+    before = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in before.json()] == [a["id"], b["id"], c["id"]]
+    untouched = {row["id"]: row for row in before.json()}[c["id"]]
+    # Alice drags B above A — the payload omits Bob's C entirely.
+    world.caller["role"] = "other"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": b["id"], "version": b["version"]},
+        {"marker_id": a["id"], "version": a["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    versions = {row["id"]: row["version"] for row in result.json()}
+    world.caller["role"] = "admin"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [b["id"], a["id"], c["id"]]
+    # C was never written — same position, version and updated_at.
+    row = {row["id"]: row for row in drawer.json()}[c["id"]]
+    assert (
+        row["image_sort_order"], row["version"], row["updated_at"],
+    ) == (
+        untouched["image_sort_order"], untouched["version"], untouched["updated_at"],
+    )
+    # Undo restores the exact stored positions, not just A/B's order.
+    world.caller["role"] = "other"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": a["id"], "version": versions[a["id"]]},
+        {"marker_id": b["id"], "version": versions[b["id"]]},
+    ]})
+    assert result.status_code == 200, result.text
+    world.caller["role"] = "admin"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [a["id"], b["id"], c["id"]]
     assert [row["image_sort_order"] for row in drawer.json()] == [0, 1, 2]
 
 

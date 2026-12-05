@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import admin_access_opt_in, get_current_user
@@ -159,15 +159,22 @@ async def create_marker(
     owners = await owner_targets(db, [user.id])
     await enforce_cap(db, owners, set(), "marker")
     ctx = await BoardViewerContext.build(db, user, admin_access)
-    image = await lock_image_geometry(db, body.image_id)
+    image = await lock_image_geometry(db, body.image_id, read=False)
     if image is None or not ctx.can_view_image(image):
         raise HTTPException(404, "Image not found")
     boards = await lock_boards(db, (assignment.board_id for assignment in body.board_assignments))
     validate_assignments(ctx, boards, body.board_assignments)
+    # Positions are unique per image by construction: the exclusive image
+    # lock serializes creates so each new Marker appends a distinct
+    # ``image_sort_order`` after the image's current max.
     item = Marker(
         image=image, title=body.title, description=body.description,
         x=body.x, y=body.y, zoom=body.zoom, rotation=body.rotation,
         favourite=body.favourite, owners=owners, created_by_user_id=user.id,
+        image_sort_order=await db.scalar(
+            select(func.coalesce(func.max(Marker.image_sort_order) + 1, 0))
+            .where(Marker.image_id == body.image_id)
+        ),
     )
     db.add(item)
     await db.flush()
@@ -348,18 +355,14 @@ async def reorder_image_markers(
         await bump_marker(db, ctx, item, expected_version(request, entry.version))
     # Permute positions inside the caller's editable footprint: submitted
     # Markers take the sorted set of their own stored positions in submitted
-    # sequence, so unsubmitted rows (invisible or non-editable for this
-    # caller) keep both value and relative order, concurrent disjoint
-    # reorders never write each other's rows, and an Undo replay restores
-    # the exact stored values.
+    # sequence. Positions are unique per image by construction (dense
+    # backfill, max+1 on create, dense on archive import), so unsubmitted
+    # rows — invisible or non-editable for this caller — are never written,
+    # concurrent disjoint reorders can't clobber each other, and an Undo
+    # replay restores the exact stored values.
     positions = sorted(
         items[entry.marker_id].image_sort_order for entry in body.items
     )
-    if len(set(positions)) != len(positions):
-        # Tied stored values (e.g. fresh Markers still at the column
-        # default) can't express the new order — mint a dense run anchored
-        # at the lowest submitted position.
-        positions = list(range(positions[0], positions[0] + len(positions)))
     for position, entry in zip(positions, body.items):
         items[entry.marker_id].image_sort_order = position
     await commit_write(db, user, "markers.image_reordered", image_id)

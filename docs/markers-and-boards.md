@@ -335,17 +335,22 @@ reorder lists are valid no-ops.
 The per-image drawer order lives on `markers.image_sort_order` — a
 third, independent order alongside global `sort_order` (the "My Markers"
 list) and per-Board `board_markers.sort_order`. Migration `0053` backfills
-it from `sort_order`, so drawer order initially matches the shared list.
+a dense per-image rank in (`sort_order`, `id`) order, so drawer order
+initially matches the shared list and positions are unique per image.
 `PUT /api/images/{id}/markers/order` accepts the caller's **editable**
 Markers on that image once each and permutes positions inside that
 editable footprint: submitted rows take the sorted set of their own
 stored positions in submitted sequence, so rows invisible to or
-non-editable by the caller keep both value and relative order and a
-replay (Undo) restores the exact stored positions instead of colliding
-with them. When the submitted positions are tied (fresh Markers still
-at the column default), a dense run is minted from the lowest submitted
-position so the drag still takes effect (the drawer always submits the
-full editable list). Each item needs its own
+non-editable by the caller are never written — concurrent disjoint
+reorders can't clobber each other, omitted Markers keep `updated_at`,
+sparse positions stay sparse, and a replay (Undo) restores the exact
+stored positions instead of colliding with them. Positions are unique
+per image by construction — the `0053` backfill assigns a dense
+per-image rank in (`sort_order`, `id`) order, `POST /api/markers`
+allocates `max+1` under an exclusive image lock, and archive import
+does the same dense rank for rows lacking the column — so the
+permutation always has distinct slots to fill (the drawer always
+submits the full editable list). Each item needs its own
 `version`, checked with the same CAS contract as global reorder. A Marker on another image is **422**, a
 non-editable or invisible Marker **403**/**404**, and an invisible image
 **404**. Because the read re-sorts by source precedence first, a caller's

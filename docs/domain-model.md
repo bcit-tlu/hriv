@@ -18,7 +18,8 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   Three independent order fields exist: `sort_order` drives the flat "My
   Markers" list, `board_markers.sort_order` orders members inside a Board,
   and `image_sort_order` (added in `0053_marker_image_order`, backfilled
-  from `sort_order`) orders the Markers drawer within a single image.
+  with a dense per-image rank in (`sort_order`, `id`) order so positions
+  are unique per image) orders the Markers drawer within a single image.
 - **Board** (`boards`): required `name` (255 characters), optional
   `description`, `visibility` (CHECK `ck_boards_visibility`:
   private/public/restricted, default private), `hidden` (boolean, default

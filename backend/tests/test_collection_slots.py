@@ -102,8 +102,10 @@ async def test_legacy_pre_marker_archive_keys(world):
 
 
 async def test_pre_0053_archive_restores_drawer_order(world):
-    """A dump without ``image_sort_order`` (pre-#2040) restores the drawer
-    order from ``sort_order`` instead of zeroing it."""
+    """A dump without ``image_sort_order`` (pre-#2040) restores a dense
+    per-image drawer rank in (sort_order, id) order instead of zeroing
+    it — positions stay unique per image so subset reorders can permute
+    their own slots."""
     image_ids = {world.image.id, world.secret.id}
     original = await export_saved_views(world.db, image_ids)
     distinct = [{**row, "sort_order": index} for index, row in enumerate(original["markers"], 1)]
@@ -117,9 +119,12 @@ async def test_pre_0053_archive_restores_drawer_order(world):
     }
     await import_saved_views(world.db, legacy)
     restored = await export_saved_views(world.db, image_ids)
-    assert [
-        (row["id"], row["image_sort_order"]) for row in restored["markers"]
-    ] == [(row["id"], row["sort_order"]) for row in restored["markers"]]
+    by_image: dict[int, list] = {}
+    for row in restored["markers"]:
+        by_image.setdefault(row["image_id"], []).append(row)
+    for image_rows in by_image.values():
+        ordered = sorted(image_rows, key=lambda row: (row["sort_order"], row["id"]))
+        assert [row["image_sort_order"] for row in ordered] == list(range(len(ordered)))
 
 
 @pytest.mark.parametrize("field,value", [("x", float("nan")), ("y", float("inf")), ("zoom", 0), ("rotation", float("inf")), ("x", True), ("zoom", "2")])

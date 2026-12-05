@@ -25,8 +25,17 @@ def upgrade() -> None:
         sa.Column('image_sort_order', sa.Integer(), server_default='0', nullable=False),
     )
     # The drawer previously sorted by the shared ``sort_order``; backfilling
-    # with it keeps every image's current marker order unchanged.
-    op.execute('UPDATE markers SET image_sort_order = sort_order')
+    # a dense per-image rank in (sort_order, id) order keeps every image's
+    # current marker order unchanged while making positions unique — a
+    # caller-visible subset can then permute its own slots without touching
+    # markers the caller cannot see.
+    op.execute(
+        'UPDATE markers SET image_sort_order = ranked.position FROM ('
+        'SELECT id, ROW_NUMBER() OVER ('
+        'PARTITION BY image_id ORDER BY sort_order, id'
+        ') - 1 AS position FROM markers'
+        ') ranked WHERE markers.id = ranked.id'
+    )
 
 
 def downgrade() -> None:
