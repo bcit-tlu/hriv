@@ -235,9 +235,15 @@ Collection destination list must not inherit elevated rows from this toggle.
   Sequence navigation buttons are named **Previous image** and **Next image**;
   overflowing thumbnail strips expose **Scroll thumbnails left** and
   **Scroll thumbnails right** buttons only toward off-screen thumbnails.
-  Viewer drawers (`SequenceInfoDrawer`, `ViewerSidePanel`, `ImageMarkersDrawer`,
+  Viewer drawers (`SequenceInfoDrawer` — used on both sequence and standalone
+  image views, persisted per user as `image-info-drawer` on standalone views,
+  default open, fullscreen-capable, closed with toggle disabled during canvas
+  edit mode — `ViewerSidePanel`, `ImageMarkersDrawer`,
   synchronized per-pane details) persist `open`+`pinned` per user in
-  `localStorage` across remounts, image changes and reloads (#2048).
+  `localStorage` across remounts, image changes and reloads (#2048, #2053).
+  Standalone image views no longer have an under-viewport info bar (#2053):
+  collection memberships live in `ViewerSidePanel`'s **Links** tab (markers
+  flag on) or `ImageDetailsDrawer`'s `membership` slot (markers flag off).
 
 ### Orphan round-trip without the API
 

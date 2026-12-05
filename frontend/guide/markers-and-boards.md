@@ -203,7 +203,9 @@ carry across images, Sequence steps and reloads for your account.
 The panel is 256px wide on larger screens. The **Links** tab's **Share View** button
 copies the current image location, zoom and selection boxes; it replaces the old
 Share View button. In Sequence it creates a standalone image link at that view,
-and a **Graph View** button below it maps the collection. The Sequence viewer
+and a **Graph View** button below it maps the collection; both views list
+collections the image belongs to below those actions (excluding the open
+collection in Sequence). The Sequence viewer
 offers the same panel with the feature disabled (without the Markers tab);
 on the image viewer the original Share View control remains unchanged.
 
@@ -220,7 +222,8 @@ beside each group control marker/label visibility, editing and deletion. Placeme
 image; starting a new view with Image details open switches the panel to Markers.
 Escape still cancels a draft before turning off placement, without closing the panel.
 The earlier pin instructions apply only to the legacy Synchronized-pane drawers;
-flag-off image viewers keep their original Details drawer.
+flag-off image viewers keep their Details drawer (with collection memberships at
+the bottom).
 
 Saving a new Marker selects it and opens its information card; its label stays
 shown, like other Markers' labels by default. A selected, focused or hovered

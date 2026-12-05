@@ -86,8 +86,8 @@ entry in `docs/agent-test-matrix.md`: exercise Description and Instructor note
 on upload, single edit, bulk edit, replacement and import. Check blank-to-null,
 500-character rejection and student `instructor_note: null` in API responses
 including collection images. As staff, confirm read-only details access; as a
-curator, confirm the note never enters captions or Description dialogs in any
-viewer. Use `--description` / `--instructor-note` for CLI uploads; `--note` fails.
+curator, confirm the note never enters captions, info drawers or Description
+dialogs in any viewer. Use `--description` / `--instructor-note` for CLI uploads; `--note` fails.
 For the deprecated live API alias (#2032), check `note`-only JSON create,
 single/bulk update and multipart upload/replacement/bulk import writes set
 `description`, never `instructor_note`. Image/source-image responses must echo
