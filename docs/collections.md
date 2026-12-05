@@ -1207,23 +1207,22 @@ ancestors the leading categories hide behind a "…" crumb whose tooltip and
 and every crumb ellipsizes rather than wrapping
 (`breadcrumbItemTextSx`/`breadcrumbCurrentTextSx`). Restricted
 program/group chips sit right after the breadcrumb, where the image view
-renders them. The actions are **Hide collection** / **Show collection**
-(`canHide` — curatorial; PATCHes `hidden` via `useCollectionsData.setHidden`
-with the OCC version and 409 merge; the same text-button + eye-icon spot the
-image viewer's Hide/Show Image control occupies). Hide stays one-click;
-**Show** opens `ShowItemConfirmDialog` first — the confirmation names the
-audience the show restores ("…visible to **everyone** again" /
-"…to the listed programs and groups again", epic #1975 §4, #1982) — the
-control is replaced by a disabled
-**Hidden by Category** button when the filed category (or an ancestor) is
-hidden, the same locked state the image view and edit dialog render — **Manage Images**
+renders them. The actions are **Graph View** (synchronized only — on a
+sequence detail it lives in the viewer panel's **Links** tab) and **Manage Images**
 (`canEdit` — opens `CollectionManageDialog`, the mini-Browse member
 manager: drag to
 reorder, the corner remove control (tooltip "Remove image"),
 **Multi-select** + the bottom **Remove N Selected Images** to bulk-remove,
 **Choose images** to
 add via the search flow — all staged locally until **Done** commits the
-staged list once or **Cancel** discards it; #1566/#1567). **Edit** is a pencil on the final
+staged list once or **Cancel** discards it; #1566/#1567). Hiding/showing
+the collection lives in the Edit dialog's header (`HideShowButton`,
+including the locked **Hidden by Category** state when a filed category or
+ancestor is hidden; unhiding a non-Private draft gates **Save** behind
+`ShowItemConfirmDialog`, naming the audience it restores, while a Private
+draft saves directly without confirmation, #1982, #2051, #2052) — the detail header carries
+no one-click Hide/Show button, while the Collections table's per-row
+Visibility switch keeps direct hide/show on the list. **Edit** is a pencil on the final
 breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
 `canEdit` or filing rights (`canFile`), and the owners affordance is the
 transfer-horizontal (`SwapHoriz`) icon beside the
@@ -1240,8 +1239,8 @@ restriction, an unscoped restricted collection still gets the fallback
 cue, and public renders no cue at all) sits on the left
 of the second row beside the left-aligned description, while the owner
 line sits right-aligned on the same row — on a
-sequence detail the **Show/Hide thumbnails** toggle
-(`PhotoSizeSelectLarge` icon, persisted per user) sits at the far right.
+sequence detail the text-only **Show/Hide thumbnails** toggle
+(persisted per user) sits at the far right.
 **Manage Images** is a solid contained button. For `synchronized`
 collections the viewer's
 **Restore/Set as default view** controls sit beside the description on the
@@ -1543,9 +1542,11 @@ Canvas annotations, locked overlays and measurement metadata from
 `lockedOverlaysFromMetadata` / `measurementFromMetadata`
 (`components/imageViewerUtils.ts`). For students the surface stays
 read-only — `canEditContent={false}` and no mutation callbacks — while
-admins/instructors get the full editing prop set (below). **Open image**
-lives at the top of the panel's **Image details** tab and navigates to
-the normal `?image={id}` view of the same image.
+admins/instructors get the full editing prop set (below). In the panel's
+**Image details** heading row, a right-aligned **Open** action (launch icon)
+navigates to the normal `?image={id}` view of the same image, and curators
+also get an **Edit image details** pencil beside the heading (`EditImageModal`,
+refetching the collection detail on save; #2051).
 
 **Annotation and overlay editing (#1863).** `CollectionsPage` forwards
 App's auth-resolved `canEditContent` (admin/instructor only — collection
@@ -1586,12 +1587,14 @@ open state is independent (every viewer drawer's open
 state now persists per user in localStorage — an open drawer stays open
 across member switches, remounts and reloads until intentionally closed).
 Tabs: **Markers** (only when the markers flag is on), **Links**, **Image
-details**. Links holds **Share View** (`copyViewLink` on the current
-`?item=` URL, with an inline toast inside `viewer.container` so it stays
-visible in OSD full-page mode) plus an identically styled **Graph View**
-button — differing only in label and icon — when the parent supplies
-`onOpenGraph`; its one-line caption renders in the panel's About Links
-footer via the `linksHint` prop. The panel's `ViewerPanelToggle` sits in
+details**. Links stacks left-aligned (#2051): **Share View** (`copyViewLink`
+on the current `?item=` URL, with an inline toast inside `viewer.container`
+so it stays visible in OSD full-page mode) with its caption below, then an
+identically styled **Graph View** button with its own caption (`linksHint`)
+when the parent supplies `onOpenGraph`, then a "This image is also in these
+collections:" list linking to each other collection the current member
+belongs to (excluding the open collection, and hidden when no other
+collection holds it, #2052) — with no instructive footer. The panel's `ViewerPanelToggle` sits in
 the OSD top-right control as the closed remnant — the paper alone slides
 over the right edge and the same glyph at the header row's right edge is
 its close control; during canvas edit mode the toggle is disabled.
@@ -1672,12 +1675,16 @@ buttons _above_ the viewer
 (#1564), each carrying its 1-based sequence position as a small
 translucent chip at the thumbnail's bottom-right corner, with the `n of N`
 live-region position readout right-aligned on
-the strip's edge. The detail header's **Show/Hide thumbnails** toggle
-(`PhotoSizeSelectLarge` icon, far right of the owner-line row) removes
+the strip's edge. The detail header's text-only **Show/Hide thumbnails**
+toggle (far right of the owner-line row) removes
 the strip here; the preference persists per user. In OSD full-page mode a
-second, independent strip instance overlays the top of the viewport —
-always shown regardless of the preference, in the translucent
-OSD-furniture style — so filmstrip navigation never leaves full screen.
+second, independent strip instance bands the frame's top edge-to-edge above
+the viewport (portaled into `viewer.element`, always shown regardless of the
+preference, in the translucent OSD-furniture style) — `ImageViewer` insets
+the image container below the band (`viewportTopInset`, measured live) and
+`ViewerSidePanel` drops by the same `topInset`, so the corner toggles,
+`SequenceInfoDrawer`, and open side panel all sit below the strip rather
+than overlapping it (#2051).
 The
 current item is marked `aria-current` and framed by a 3 px primary ring —
 an `outline` pulled inside the thumbnail box with a negative

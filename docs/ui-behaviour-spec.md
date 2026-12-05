@@ -645,8 +645,8 @@ returned by the API (UX only — the backend re-checks).
   `describeCollectionOwners`, `No owner` when orphaned, with the
   transfer-horizontal owners icon beside it
   when `canTransfer`) sits right-aligned on the header's second row — the
-  sequence-only **Show/Hide thumbnails** toggle
-  (`PhotoSizeSelectLarge` icon, persisted per user) at the far right —
+  sequence-only text **Show/Hide thumbnails** toggle
+  (persisted per user) at the far right —
   and the description renders on the left beside the cue. **Edit** is a
   pencil on the final
   breadcrumb item, like Edit Category — there is no right-side Edit button
