@@ -80,5 +80,10 @@ async def import_saved_views(db: AsyncSession, dump: dict) -> None:
                 thumb = row.get("thumb")
                 if isinstance(thumb, str):
                     row["thumb"] = LEGACY_THUMB_URL.sub(r"\g<1>markers\g<2>", thumb)
+                # Pre-0053 archives carry no per-image drawer order — the
+                # drawer used ``sort_order`` then, so copy it over the
+                # column default rather than dropping the archived order.
+                if "image_sort_order" not in row:
+                    row["image_sort_order"] = row.get("sort_order", 0)
         if rows:
             await db.execute(table.insert(), rows)

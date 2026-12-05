@@ -101,6 +101,27 @@ async def test_legacy_pre_marker_archive_keys(world):
     assert await export_saved_views(world.db, image_ids) == original
 
 
+async def test_pre_0053_archive_restores_drawer_order(world):
+    """A dump without ``image_sort_order`` (pre-#2040) restores the drawer
+    order from ``sort_order`` instead of zeroing it."""
+    image_ids = {world.image.id, world.secret.id}
+    original = await export_saved_views(world.db, image_ids)
+    distinct = [{**row, "sort_order": index} for index, row in enumerate(original["markers"], 1)]
+    await clear_saved_views(world.db)
+    legacy = {
+        **original,
+        "markers": [
+            {key: value for key, value in row.items() if key != "image_sort_order"}
+            for row in distinct
+        ],
+    }
+    await import_saved_views(world.db, legacy)
+    restored = await export_saved_views(world.db, image_ids)
+    assert [
+        (row["id"], row["image_sort_order"]) for row in restored["markers"]
+    ] == [(row["id"], row["sort_order"]) for row in restored["markers"]]
+
+
 @pytest.mark.parametrize("field,value", [("x", float("nan")), ("y", float("inf")), ("zoom", 0), ("rotation", float("inf")), ("x", True), ("zoom", "2")])
 def test_viewport_validation(field, value):
     with pytest.raises(ValidationError):

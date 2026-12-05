@@ -392,8 +392,12 @@ export default function ImageMarkersDrawer({
     const orderedRows = reordered.map((key) => byId.get(drawerRowMarkerId(key))!)
     const segmentIds = new Set(segment.map((row) => row.id))
     let cursor = 0
+    // The payload covers every row the caller can edit — sorted by the
+    // STORED per-image order, not this viewer's source-tier presentation,
+    // so untouched markers keep their relative order for their owners.
     const merged = items
       .filter((row) => row.permissions.can_edit)
+      .sort((a, b) => a.image_sort_order - b.image_sort_order || a.id - b.id)
       .map((row) => (segmentIds.has(row.id) ? orderedRows[cursor++] : row))
     onReorder(merged)
   }

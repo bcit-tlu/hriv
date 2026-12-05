@@ -365,9 +365,11 @@ from the image drawer's Board heading or the AppBar Boards popover — wraps
 its member grid in its own `DragDropProvider` and reuses them: member cards
 are `board-member` sortables (whole-card drag, no `save:` areas), a drop
 writes `PUT /boards/{id}/markers/order` with the same "Order saved" notice
-and Undo replay. The dialog is `aria-modal`, so its Snackbar renders through
-an MUI `Portal`; refused drops (read-only Board, selecting, busy, conflict)
-explain themselves via the same snackbar and no write is attempted.
+and Undo replay. The Snackbar mounts inside the `Dialog` (which itself
+portals into the viewer container) so Undo stays keyboard-reachable inside
+the focus trap while remaining visible in full-page mode; refused drops
+(read-only Board, selecting, busy, conflict) explain themselves via the same
+snackbar, and a same-slot drop writes nothing.
 
 ### Image drawer marker order (#2040)
 

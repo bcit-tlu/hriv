@@ -1753,7 +1753,8 @@ selection MouseTracker ignores their presses.
   same member reorder (whole-card `useSortable`, "Order saved" snackbar with
   Undo) plus the same Multi-select and the Favourite/Move/Delete bulk actions
   (no Collection seeds and no Save-to-Board drop areas — those stay on the
-  page). Its snackbar renders through a portal outside the aria-modal dialog.
+  page). Its snackbar mounts inside the dialog, keeping Undo reachable inside
+  the modal focus trap.
 - Board URL/history state is retained: Back closes the Board dialog; opening an
   image at its saved view and returning restores that dialog. Flag-off behavior
   makes no Board/Marker requests.

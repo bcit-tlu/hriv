@@ -267,6 +267,20 @@ describe('BoardDialog', () => {
     expect(api.reorderBoardMarkers).not.toHaveBeenCalled()
   })
 
+  it('makes no request when a member drops back in its original slot', async () => {
+    setup()
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:7', type: 'board-member' },
+        target: { id: 'item:7' },
+      },
+    } as unknown as DragEndEvent)
+    expect(api.reorderBoardMarkers).not.toHaveBeenCalled()
+    expect(screen.queryByText('Order saved')).not.toBeInTheDocument()
+  })
+
   it('renders an empty Board without markers', async () => {
     setup(3)
     await screen.findByRole('heading', { name: 'Next studio project Board' })

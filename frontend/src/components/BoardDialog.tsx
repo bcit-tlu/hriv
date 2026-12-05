@@ -13,7 +13,6 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  Portal,
   Snackbar,
   Stack,
   Tooltip,
@@ -277,7 +276,9 @@ export default function BoardDialog({
       : targetItem
         ? board.markers.indexOf(targetItem)
         : undefined
-    if (index === undefined) return
+    // A same-slot drop writes nothing — a request would still bump versions
+    // and, server-side, append members whose images the caller cannot see.
+    if (index === undefined || index === board.markers.indexOf(item)) return
     const previous = board.markers.map((row) => row.id)
     let undo: NoticeUndo | undefined
     void run(async () => {
@@ -734,10 +735,9 @@ export default function BoardDialog({
             </>
           )}
         </DialogContent>
-      </Dialog>
-      {/* Snackbar has no portal prop — Portal into the viewer's container so
-          the toast stays visible over full-page mode. */}
-      <Portal container={container ?? undefined}>
+        {/* The Dialog itself portals into the viewer container, so mounting
+            the snackbar inside it keeps the toast visible in full-page mode
+            AND inside the dialog's focus trap — Undo stays keyboard-reachable. */}
         <Snackbar
           open={!!notice}
           autoHideDuration={5000}
@@ -779,7 +779,7 @@ export default function BoardDialog({
             {notice?.message}
           </Alert>
         </Snackbar>
-      </Portal>
+      </Dialog>
       {edit && board && (
         <BoardEditDialog
           board={board}

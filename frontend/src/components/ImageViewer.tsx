@@ -17,6 +17,7 @@ import ViewerSidePanel, { ViewerPanelToggle } from './ViewerSidePanel'
 import { useViewerPanelState } from '../useViewerPanelState'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import ImageMarkersDrawer, { ImageMarkersTrigger, ImageMarkersList } from './ImageMarkersDrawer'
+import { undoItems } from './boardDndUtils'
 import MarkerFormDialog, { MarkerDeleteDialog } from './MarkerFormDialog'
 import MarkersLayer from './MarkersLayer'
 import MarkerInfoCard from './MarkerInfoCard'
@@ -311,6 +312,10 @@ export default function ImageViewer({
   const [deleteConflict, setDeleteConflict] = useState(false)
   // Drawer reorder write error (#2040) — surfaced on the drawer's error row.
   const [markerOrderError, setMarkerOrderError] = useState<string | null>(null)
+  const [markerOrderSaved, setMarkerOrderSaved] = useState<{
+    imageId: number
+    undo: { marker_id: number; version: number }[] | null
+  } | null>(null)
   const cancelMarkerDraft = useEffectEvent(() => {
     if (!markerDraft || markerDraft.imageId !== imageId) return false
     setMarkerDraft(null)
@@ -500,17 +505,42 @@ export default function ImageViewer({
   }
   // Per-image drawer reorder (#2040): the drawer hands back the image's
   // editable Markers in their new order; write then reload so stale
-  // versions recover on the next drop.
+  // versions recover on the next drop. The Undo payload replays the prior
+  // stored order pinned to the versions the write returned.
   const handleReorderMarkers = (ordered: ApiMarker[]) => {
     if (imageId == null) return
+    const image = imageId
+    const previousIds = markers.items
+      .filter((row) => row.permissions.can_edit)
+      .sort((a, b) => a.image_sort_order - b.image_sort_order || a.id - b.id)
+      .map((row) => row.id)
     void reorderImageMarkers(
-      imageId,
+      image,
       ordered.map(({ id, version }) => ({ marker_id: id, version })),
     ).then(
-      () => {
+      (saved) => {
         setMarkerOrderError(null)
+        setMarkerOrderSaved({
+          imageId: image,
+          undo: undoItems(previousIds, saved, (marker_id, version) => ({
+            marker_id,
+            version,
+          })),
+        })
         void markers.reload()
       },
+      (err) => {
+        setMarkerOrderError(userMessage(err, 'Unable to reorder Markers.'))
+        void markers.reload()
+      },
+    )
+  }
+  const undoMarkerReorder = () => {
+    const saved = markerOrderSaved
+    setMarkerOrderSaved(null)
+    if (!saved?.undo) return
+    void reorderImageMarkers(saved.imageId, saved.undo).then(
+      () => void markers.reload(),
       (err) => {
         setMarkerOrderError(userMessage(err, 'Unable to reorder Markers.'))
         void markers.reload()
@@ -2343,6 +2373,27 @@ export default function ImageViewer({
               >
                 Change
               </Button>
+            }
+          />,
+          viewerInstance.container,
+        )}
+      {viewerInstance &&
+        createPortal(
+          <Snackbar
+            data-hriv-canvas-ui
+            open={markerOrderSaved != null}
+            autoHideDuration={6000}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+            onClose={(_, reason) => {
+              if (reason !== 'clickaway') setMarkerOrderSaved(null)
+            }}
+            message="Order saved"
+            action={
+              markerOrderSaved?.undo ? (
+                <Button color="inherit" size="small" onClick={undoMarkerReorder}>
+                  Undo
+                </Button>
+              ) : undefined
             }
           />,
           viewerInstance.container,
