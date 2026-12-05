@@ -86,8 +86,8 @@ entry in `docs/agent-test-matrix.md`: exercise Description and Instructor note
 on upload, single edit, bulk edit, replacement and import. Check blank-to-null,
 500-character rejection and student `instructor_note: null` in API responses
 including collection images. As staff, confirm read-only details access; as a
-curator, confirm the note never enters captions or Description dialogs in any
-viewer. Use `--description` / `--instructor-note` for CLI uploads; `--note` fails.
+curator, confirm the note never enters captions, info drawers or Description
+dialogs in any viewer. Use `--description` / `--instructor-note` for CLI uploads; `--note` fails.
 For the deprecated live API alias (#2032), check `note`-only JSON create,
 single/bulk update and multipart upload/replacement/bulk import writes set
 `description`, never `instructor_note`. Image/source-image responses must echo
@@ -173,7 +173,9 @@ audience. Check Private is disabled while hidden and Hide while Private, with
 no automatic Private-to-Public conversion; audience changes keep hidden.
 Check missing Restricted scope blocks save; filed Private keeps its filing
 reason and a category-hidden collection reports a disabled **Hidden by Category**
-header button. Collection/Board detail-header show actions require audience
+header button. Unhiding a collection to a non-Private audience (in the edit
+dialog on Save — Private drafts save directly, #2052 — or via the table
+Visibility switch) or a Board requires audience
 confirmation (cancel must not write); hide stays one-click. Filter Hidden and
 Shown independently of Visibility in both collections and Boards, including
 graph dimming for collections. See the collections reference for selectors.
@@ -230,18 +232,25 @@ reload the SPA so `/api/features` refreshes. Local compose already defaults it t
 true; Helm's `markers.enabled` and the backend default remain false. Do not remove
 the flag or change defaults as part of close-out work.
 
-Create a Board with two saved views on one image. Search by title and
+Create a Board with two saved views on one image. On Boards & Markers the
+filters start collapsed: click **Filter** (`aria-expanded`) in the controls
+row to unfold them (#2046; active-filter chips and **Clear filters** stay in the
+row while collapsed). Search by title and
 description, open the **Title**, **Scope**, **Hidden**, **Owner** and **Favourite**
 filter popovers, choose options and clear their summary chips (#2025). Scope
-is multi-select; Favourite offers **Favourites only**. In **All Boards** (#1997),
-Scope, **Favourites**, **Public & Shared** and **Instructor Boards** are direct
-toggle chips (`aria-pressed`), not popover triggers. Title, Hidden and Owner
-remain popovers. Check option
+is multi-select; Favourite offers **Favourites only**. In **All Boards** (#1997, #2043),
+all six facets — **Title**, **Scope**, **Hidden**, **Owner**, **Favourite** and
+**Show** (**Public & Shared**, **Instructor Boards**) — are popovers like the
+overview's. Check option
 roles `menuitemcheckbox` / `menuitemradio`, Escape returning focus to the
 trigger, and Tab reachability inside the dialog. Open the Board and reopen a
 Marker's coordinates.
 In the dialog named **All Boards**, switch the **All Boards view** group with
-**Cards view** / **Table view**. Cards use `[data-testid="board-card"]` and
+**Cards view** / **Table view**. Cards use `[data-testid="board-card"]` (compact
+horizontal tiles with flush-left square covers and 2px Marker-accent borders;
+the open Board's tile in the My Boards row turns red, **New Board** uses the
+accent-blue outline, and the Board dialog's **Open Boards & Markers** button
+opens `?page=boards` without `&board=`, #2039) and
 buttons named `Open Board: {name}`; Table is named **All Boards**. Seed data
 has no Boards: create enough for two filtered Table pages. Sort Scope and hide
 Name via **Choose columns**. Change a filter after paging, keeping two pages of
@@ -251,11 +260,13 @@ Check **No matching Boards.**, **No Boards available.**, **Loading all Boards**
 and the read-error alert separately; errors must not look like an empty list.
 Run the Enter/Space row-open check last, after switching back to **Table view**
 (reopen restores Cards): opening a Board closes All Boards.
-With Collections enabled, turn on **Multi-select** in the open Board with zero
-picks: **Select Markers to add to a Collection** appears. Pick one Marker and
+Turn on **Multi-select** in the open Board (or overview Cards) with zero
+picks: **Select Markers to act on** appears (#2043; no longer Collections-gated). Pick one Marker and
 check the hint hides; deselect it and check the hint returns. Pick a Marker
-again, click **Cancel selection**, and immediately check that the selection
-toolbar (pick count and selection's **Create Collection**) disappears and the
+again, check bulk **Favourite**/**Unfavourite**, **Move to Board** and **Delete**
+(plus **Create Collection** / **Add to Collection** when Collections are enabled),
+click **Cancel selection**, and immediately check that the selection
+toolbar disappears and the
 button reads **Multi-select** again, before reopening selection.
 As a non-owner student, check that private and hidden Boards stay absent and
 restricted Boards appear only when both program and group gates pass. Check
