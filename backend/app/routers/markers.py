@@ -365,11 +365,37 @@ async def reorder_image_markers(
         # Tied positions can't express the reorder — they can only exist
         # where a pre-0053 replica inserted a Marker mid-rolling-upgrade
         # (the column's server default is 0). Repair only the submitted
-        # footprint: mint fresh values below its floor so omitted rows —
-        # invisible or non-editable for this caller — are never written
-        # and no count of them leaks through the returned positions.
-        positions = list(range(positions[0] - len(positions), positions[0]))
-    for position, entry in zip(positions, body.items):
-        items[entry.marker_id].image_sort_order = position
+        # footprint: for each tied value, mint the first submitted Marker
+        # a fresh position below the cluster and the rest above it — so
+        # omitted rows are never written, keep their display slots inside
+        # the cluster, and no count of invisible Markers leaks through
+        # the returned positions.
+        occupied = set((await db.execute(
+            select(Marker.image_sort_order).where(Marker.image_id == image_id)
+        )).scalars().all())
+        by_value: dict[int, list] = {}
+        for entry in body.items:
+            by_value.setdefault(
+                items[entry.marker_id].image_sort_order, []
+            ).append(entry)
+        for value, group in by_value.items():
+            if len(group) == 1:
+                continue
+            above = value
+            for index, entry in enumerate(group):
+                if index == 0:
+                    position = value - 1
+                    while position in occupied:
+                        position -= 1
+                else:
+                    position = above + 1
+                    while position in occupied:
+                        position += 1
+                    above = position
+                occupied.add(position)
+                items[entry.marker_id].image_sort_order = position
+    else:
+        for position, entry in zip(positions, body.items):
+            items[entry.marker_id].image_sort_order = position
     await commit_write(db, user, "markers.image_reordered", image_id)
     return [await marker_projection(db, ctx, entry.marker_id) for entry in body.items]

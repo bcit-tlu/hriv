@@ -569,9 +569,10 @@ async def test_image_marker_order_keeps_untouched_slots(world):
 async def test_image_marker_order_repairs_ties(world):
     """A Marker created by a pre-0053 replica during a rolling upgrade
     lands on the column default and can tie with other positions; the
-    next reorder repairs the submitted footprint by minting positions
-    below the tied floor — omitted rows are never rewritten — instead of
-    reporting a no-op success."""
+    next reorder repairs the submitted footprint by minting around the
+    tied cluster — omitted rows are never written and keep their display
+    slots between the reordered ones — instead of reporting a no-op
+    success."""
     image_id = world.images["visible"]
     path = f"/api/images/{image_id}/markers/order"
     world.caller["role"] = "other"
@@ -585,12 +586,14 @@ async def test_image_marker_order_repairs_ties(world):
     c = await world.create(
         title="C", assignments=[{"board_id": world.boards["shared"]}],
     )
-    # Simulate the pre-0053 replica's insert: A and B tie on the default.
+    # Simulate the pre-0053 replica's inserts: all three tie on the
+    # default, so the drawer shows them id-ordered — A, C, B.
     async with world.sessions() as db:
-        for marker_id in (a["id"], b["id"]):
+        for marker_id in (a["id"], b["id"], c["id"]):
             (await db.get(Marker, marker_id)).image_sort_order = 0
         await db.commit()
-    # Alice drags B above A — the tie is repaired, not silently dropped.
+    # Alice drags B above A — the tie is repaired around the cluster:
+    # B mints below it, A above it, and the omitted C keeps its slot.
     world.caller["role"] = "other"
     result = await world.client.put(path, json={"items": [
         {"marker_id": b["id"], "version": b["version"]},
@@ -599,11 +602,17 @@ async def test_image_marker_order_repairs_ties(world):
     assert result.status_code == 200, result.text
     world.caller["role"] = "admin"
     drawer = await world.client.get(f"/api/images/{image_id}/markers")
-    assert [row["id"] for row in drawer.json()] == [b["id"], a["id"], c["id"]]
-    # Submitted pair minted below the tied floor; C keeps its position.
-    assert [row["image_sort_order"] for row in drawer.json()] == [
-        -2, -1, c["image_sort_order"],
-    ]
+    assert [row["id"] for row in drawer.json()] == [b["id"], c["id"], a["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [-1, 0, 1]
+    # An Undo replay of the prior sequence restores A, C, B exactly.
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": a["id"], "version": a["version"] + 1},
+        {"marker_id": b["id"], "version": b["version"] + 1},
+    ]})
+    assert result.status_code == 200, result.text
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [a["id"], c["id"], b["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [-1, 0, 1]
 
 
 async def test_flag_on_invisible_board_links_are_retained(world, monkeypatch):

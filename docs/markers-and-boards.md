@@ -353,10 +353,12 @@ holds), and archive import does the same dense rank for rows lacking
 the column — so the permutation always has distinct slots to fill.
 Should a tie still appear (a pre-0053 replica's insert mid-rolling-
 upgrade lands on the column default), the write repairs just the
-submitted footprint — fresh positions minted below its floor — so
-omitted rows are still never written and no count of invisible Markers
-leaks through the returned positions, rather than reporting a no-op
-success (the drawer always submits the full editable list). Each item needs its own
+submitted footprint — for each tied value, the first submitted Marker
+mints a fresh position below the cluster and the rest mint above it —
+so omitted rows are still never written, keep their display slots
+inside the cluster, and no count of invisible Markers leaks through the
+returned positions, rather than reporting a no-op success (the drawer
+always submits the full editable list). Each item needs its own
 `version`, checked with the same CAS contract as global reorder. A Marker on another image is **422**, a
 non-editable or invisible Marker **403**/**404**, and an invisible image
 **404**. Because the read re-sorts by source precedence first, a caller's
