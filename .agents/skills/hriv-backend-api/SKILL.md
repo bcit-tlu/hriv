@@ -39,6 +39,13 @@ models, schemas, auth dependencies, migrations, or backend tests.
   fall back to `origin`), rather than rejecting both. Exports still use the
   canonical fields. See `docs/image-metadata-and-versioning.md`.
 
+- Keep Marker orders independent (#2056). `PUT /api/images/{id}/markers/order`
+  checks image/Marker visibility, Marker edit authority and per-item versions,
+  then permutes `image_sort_order` only within the submitted footprint.
+  `PUT /api/boards/{id}/markers/order` checks Board edit authority and the
+  Board version, and changes order on membership links, not on the Markers. See
+  `docs/markers-and-boards.md` for the version and visibility contracts.
+
 - Keep routers thin: request validation and auth in routers, durable behavior in
   helpers such as `admin_ops.py`, `processing.py`, `visibility.py`, or services
   already present in `backend/app`.

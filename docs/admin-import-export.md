@@ -589,6 +589,12 @@ above; dumps without it get the section-12 access conversion replayed
 after loading, including `boards` (whose `hidden` column defaults to
 `false` when absent from the dump).
 Restore remains one transaction, and the new numeric ID sequences are reset.
+Saved-view archives preserve `markers.image_sort_order` independently of
+My Markers and Board member order. For pre-`0053_marker_image_order` archives,
+import fills missing positions per image in (`sort_order`, `id`) order,
+starting after any positions already present for that image. The Marker ID
+sequence is reset above both existing IDs and stored drawer positions because
+new Markers use their IDs as drawer positions.
 
 **Exception to the source-only filesystem policy above:** exact positive-ID JPEGs
 in `tiles/<source-id>/markers/` and `tiles/<source-id>/collection_slots/` are saved

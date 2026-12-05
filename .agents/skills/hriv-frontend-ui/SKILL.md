@@ -36,6 +36,12 @@ frontend-facing behavior described in docs.
 - Do not change drag-and-drop collision logic, drop zones, collision priority,
   or activation constraints without reading `../../../docs/drag-and-drop.md`
   and planning a human feel-test.
+- BoardsPage and BoardDialog share the frames in `boardDnd.tsx`; those
+  surfaces and the viewer's Marker list share the sensors in
+  `boardDndUtils.ts`. Keep Save-to-Board drop areas on BoardsPage only.
+  Drawer/panel grips are for editable rows, scoped to one group and source
+  tier; merge that segment into the stored per-image order, not the
+  source-tier display order. Undo uses the versions returned by the save.
 - Preserve stable dimensions for tile grids, toolbar controls, and viewer
   surfaces so dynamic labels and hover states do not shift layout.
 - New components in `src/components/` require a `*.stories.tsx` covering each
