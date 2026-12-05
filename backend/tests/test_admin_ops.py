@@ -1787,6 +1787,12 @@ async def test_run_db_import_happy_path(tmp_path, monkeypatch, slots_enabled, sl
         "DELETE FROM users"
     )
     assert any("collections_id_seq" in sql for sql in executed_sql)
+    # Marker ids double as drawer positions: the sequence reset must also
+    # clear surviving image_sort_order values so post-import creates append.
+    markers_reset = next(
+        sql for sql in executed_sql if "markers_id_seq" in sql
+    )
+    assert "MAX(image_sort_order)" in markers_reset
     # The importer unlinks the uploaded file on the `finally` branch.
     assert not input_file.exists()
 

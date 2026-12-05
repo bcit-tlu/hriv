@@ -569,8 +569,9 @@ async def test_image_marker_order_keeps_untouched_slots(world):
 async def test_image_marker_order_repairs_ties(world):
     """A Marker created by a pre-0053 replica during a rolling upgrade
     lands on the column default and can tie with other positions; the
-    next reorder repairs the image with a deterministic (position, id)
-    rank instead of reporting a no-op success."""
+    next reorder repairs the submitted footprint by minting positions
+    below the tied floor — omitted rows are never rewritten — instead of
+    reporting a no-op success."""
     image_id = world.images["visible"]
     path = f"/api/images/{image_id}/markers/order"
     world.caller["role"] = "other"
@@ -599,7 +600,10 @@ async def test_image_marker_order_repairs_ties(world):
     world.caller["role"] = "admin"
     drawer = await world.client.get(f"/api/images/{image_id}/markers")
     assert [row["id"] for row in drawer.json()] == [b["id"], a["id"], c["id"]]
-    assert [row["image_sort_order"] for row in drawer.json()] == [0, 1, 2]
+    # Submitted pair minted below the tied floor; C keeps its position.
+    assert [row["image_sort_order"] for row in drawer.json()] == [
+        -2, -1, c["image_sort_order"],
+    ]
 
 
 async def test_flag_on_invisible_board_links_are_retained(world, monkeypatch):

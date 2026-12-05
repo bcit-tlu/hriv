@@ -364,26 +364,12 @@ async def reorder_image_markers(
     if len(set(positions)) != len(positions):
         # Tied positions can't express the reorder — they can only exist
         # where a pre-0053 replica inserted a Marker mid-rolling-upgrade
-        # (the column's server default is 0). Repair the image: lock all
-        # of its Markers so concurrent repairs serialize, merge the
-        # submitted sequence into the slots its members held, and re-rank
-        # deterministically in (image_sort_order, id) order.
-        rows = (await db.execute(
-            select(Marker)
-            .where(Marker.image_id == image_id)
-            .order_by(Marker.image_sort_order, Marker.id)
-            .with_for_update()
-        )).scalars().all()
-        submitted = {entry.marker_id for entry in body.items}
-        sequence = iter(entry.marker_id for entry in body.items)
-        ordered = [
-            next(sequence) if row.id in submitted else row.id for row in rows
-        ]
-        by_id = {row.id: row for row in rows}
-        for position, marker_id in enumerate(ordered):
-            by_id[marker_id].image_sort_order = position
-    else:
-        for position, entry in zip(positions, body.items):
-            items[entry.marker_id].image_sort_order = position
+        # (the column's server default is 0). Repair only the submitted
+        # footprint: mint fresh values below its floor so omitted rows —
+        # invisible or non-editable for this caller — are never written
+        # and no count of them leaks through the returned positions.
+        positions = list(range(positions[0] - len(positions), positions[0]))
+    for position, entry in zip(positions, body.items):
+        items[entry.marker_id].image_sort_order = position
     await commit_write(db, user, "markers.image_reordered", image_id)
     return [await marker_projection(db, ctx, entry.marker_id) for entry in body.items]

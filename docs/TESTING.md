@@ -1429,8 +1429,8 @@ on create, dense on archive import) — so Markers the caller cannot edit or
 see (e.g. on another owner's private Board) are never written, keep
 `updated_at`, and an Undo replay restores exact positions, not just
 relative ones. A residual tie (e.g. a pre-0053 replica's insert during a
-rolling upgrade) triggers a deterministic whole-image re-rank instead of
-a silent no-op.
+rolling upgrade) triggers a repair minted below the submitted floor —
+still only submitted rows are written — instead of a silent no-op.
 
 The standalone Board dialog (opened from a drawer Board heading or the AppBar
 Boards popover) gains the Boards page's member reorder: whole-card drag writes
