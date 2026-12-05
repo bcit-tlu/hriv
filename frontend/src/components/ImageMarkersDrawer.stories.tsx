@@ -9,8 +9,6 @@ import SequenceCollectionViewer from './SequenceCollectionViewer'
 import SynchronizedCollectionViewer from './SynchronizedCollectionViewer'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from './markerFixtures'
 import { BOARDS_FIXTURES } from './boardsFixtures'
-import { resetViewerPanelPrefsForTests } from '../useViewerPanelState'
-import { resetPinnedDrawerStateForTests } from '../usePinnedDrawerState'
 
 const classmateBoard: ApiBoard = {
   ...BOARDS_FIXTURES[2],
@@ -156,10 +154,6 @@ const meta = {
   component: DrawerViewer,
   parameters: { layout: 'fullscreen' },
   beforeEach: ({ args }) => {
-    localStorage.removeItem('hriv.markerVisibility.9')
-    resetViewerPanelPrefsForTests()
-    resetPinnedDrawerStateForTests()
-    localStorage.removeItem('hrivpref:viewer-panel:user:9')
     const original = globalThis.fetch
     globalThis.fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -271,7 +265,8 @@ export const TieredBoards: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
     await expect(canvas.queryByRole('button', { name: 'Public Markers' })).not.toBeInTheDocument()
-    const drawer = within(canvas.getByRole('complementary'))
+    // Named — the sequence viewer's info drawer is a complementary too.
+    const drawer = within(canvas.getByRole('complementary', { name: 'Viewer panel' }))
     await expect(
       drawer.getByRole('button', { name: 'View Marker: Instructor example' }),
     ).toBeVisible()
@@ -291,18 +286,21 @@ export const Persistent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
-    // Open state never persists — navigating remounts the panel closed…
+    // Open state persists — the panel survives member steps until the user
+    // intentionally closes it, matching the other viewer drawers.
     await userEvent.click(canvas.getByRole('button', { name: 'Go to Architecture 43' }))
-    await expect(await canvas.findByRole('button', { name: 'Open viewer panel' })).toBeVisible()
-    // …until the user pins it: a pinned panel survives navigation and drops
-    // its close control, matching the drawers.
-    await userEvent.click(canvas.getByRole('button', { name: 'Open viewer panel' }))
-    await userEvent.click(canvas.getByRole('button', { name: 'Pin viewer panel' }))
+    await expect(await canvas.findByRole('complementary', { name: 'Viewer panel' })).toBeVisible()
+    // The riding toggle closes it…
+    await userEvent.click(canvas.getByRole('button', { name: 'Close viewer panel' }))
+    await waitFor(() =>
+      expect(canvas.queryByRole('complementary', { name: 'Viewer panel' })).not.toBeInTheDocument(),
+    )
+    // …and closed persists too — the next member remounts it closed.
     await userEvent.click(canvas.getByRole('button', { name: 'Go to Architecture 42' }))
-    await expect(await canvas.findByRole('button', { name: 'Unpin viewer panel' })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Close viewer panel' })).toBeNull()
-    await userEvent.keyboard('{Escape}')
-    await expect(canvas.getByRole('button', { name: 'Unpin viewer panel' })).toBeVisible()
+    await expect(
+      canvas.queryByRole('complementary', { name: 'Viewer panel' }),
+    ).not.toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: 'Open viewer panel' })).toBeVisible()
   },
 }
 export const Permanent: Story = {
@@ -313,7 +311,7 @@ export const Permanent: Story = {
     await userEvent.keyboard('{Escape}')
     await expect(canvas.getByRole('button', { name: 'Close viewer panel' })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Close viewer panel' }))
-    await expect(canvas.queryByRole('complementary')).not.toBeInTheDocument()
+    await waitFor(() => expect(canvas.queryByRole('complementary')).not.toBeInTheDocument())
   },
 }
 export const Closed: Story = {}

@@ -663,12 +663,14 @@ export default function SynchronizedCollectionViewer({
                   }}
                 >
                   {/* Per-pane details provider (#1862) — each pane gets its
-                      own drawer state and source-info fetch. */}
+                      own drawer state and source-info fetch. The drawer name
+                      persists open state per member across reloads. */}
                   <CollectionImageDetails
                     image={image}
                     programNames={memberInfoNames?.get(image.id)?.programNames ?? []}
                     groupNames={memberInfoNames?.get(image.id)?.groupNames ?? []}
                     measurement={pane.measurement}
+                    drawerName={`sync-image-details-${memberKey(image)}`}
                   >
                     <ImageViewer
                       markersEnabled={markersEnabled}

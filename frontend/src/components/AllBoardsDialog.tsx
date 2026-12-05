@@ -26,7 +26,7 @@ import {
 import TableRows from '@mui/icons-material/TableRows'
 import ViewColumn from '@mui/icons-material/ViewColumn'
 import ViewModule from '@mui/icons-material/ViewModule'
-import { boardOwnersText, ownsBoard } from '../boardUtils'
+import { boardOwners, boardOwnersText, ownsBoard } from '../boardUtils'
 import { graphToggleSx } from '../collectionsGraph/toggleStyles'
 import { formatRelativeTime } from '../formatUtils'
 import type {
@@ -48,6 +48,7 @@ import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton, { filterSurfaceBg } from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
+import { OwnerNames } from './UserName'
 
 type BoardColumn =
   | 'name'
@@ -581,7 +582,15 @@ export default function AllBoardsDialog({
                           </Box>
                         </TableCell>
                       ),
-                      owners: <TableCell>{boardOwnersText(row) ?? 'No owner'}</TableCell>,
+                      owners: (
+                        <TableCell>
+                          {boardOwners(row).length ? (
+                            <OwnerNames owners={boardOwners(row)} />
+                          ) : (
+                            'No owner'
+                          )}
+                        </TableCell>
+                      ),
                       type: <TableCell>{boardTypeText(row)}</TableCell>,
                       description: (
                         <TableCell sx={{ overflowWrap: 'anywhere' }}>

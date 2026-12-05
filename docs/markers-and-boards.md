@@ -607,11 +607,11 @@ options control, without nesting interactive elements.
 
 The Pin/Unpin control mirrors `MyCollectionsDrawer.tsx`: a selected filled pin,
 no close button while pinned, and unpinning leaves the panel open. Both drawers
-use `usePinnedDrawerState` (via `useMyCollectionsDrawerState` for collections).
-Markers keep the pin in a per-user session map (`markers-drawer` scope,
+use `usePinnedDrawerState` (via `useMyCollectionsDrawerState` for collections),
+which keeps open+pinned per user in localStorage (`markers-drawer` scope,
 matching collections' `my-collections-drawer`); anonymous previews use
-`anonymous`. A reload always starts closed — nothing reaches localStorage.
-Pinned drawers stay open across image/sequence navigation and new
+`anonymous`. An open drawer now survives a reload — it stays open until
+intentionally closed. Pinned drawers stay open across image/sequence navigation and new
 viewer pages. Unpinned drawers close immediately on any outside press/click,
 including OSD canvas presses, without consuming the event: placement still works.
 Menu content is inside for click-away purposes; its viewer portal container stays
@@ -945,20 +945,23 @@ compose default true. This close-out does not remove the flag or alter its defau
 
 ## Permanent viewer side panel
 
-With `features.markers`, the image page and Sequence viewer use a single right-side
+With `features.markers`, the image page uses a single right-side
 panel instead of the earlier Details overlay and left Markers drawer described
-above. Its sidebar toggle opens/closes it; a pin button sits top-left beside the
-close control, and the Markers, Share View and Details buttons select content
-from a row below. MUI rounded-square action states replace the prototype's
+above; the Sequence viewer mounts the same panel regardless of the flag (its
+Markers tab only appears flag-on). Its sidebar toggle opens/closes it; the
+Markers, Links and Image details buttons select content on the header row,
+with the same panel glyph at its right edge as the close control — the
+paper alone slides over the right edge while the corner toggle remains as
+the closed remnant. MUI rounded-square action states
+replace the prototype's
 navigation-rail pills.
 There is no click-away in this panel. At sm and above it reserves 256px by
 resizing OSD's actual container, so the minimap, toolbar and sequence arrows stay
 inside the image area. At xs it overlays the entire frame and closes via its toggle.
 
-`open` never persists — every mount starts closed unless the panel is pinned,
-which shares the drawers' pinned-session semantics: a pinned panel remounts
-open for the session (a reload always starts closed) and drops its close
-control until unpinned.
+`open` persists per user in localStorage — an open
+panel stays open across remounts, image changes and reloads until intentionally
+closed.
 The selected tab persists at `hrivpref:viewer-panel:user:<id>` — a fresh read
 wins on remount so another browser tab's newer choice is never overwritten,
 with a session map fallback when storage is unavailable.
@@ -976,14 +979,17 @@ Boards & Markers → All Boards → Public & Shared instead. This is frontend UX
 scoping;
 the backend continues to serve authorized public Boards and their contents.
 
-The link icon between Markers and Details selects **Share View**. Its centred
+The link icon between Markers and Image details selects the **Links** tab. Its centred
 outlined **Share View** button reuses the image page's clipboard, fallback and feedback logic, replacing
-the standalone Share View button only when this panel is enabled. Sequence's panel
+the standalone Share View button only when this panel is enabled; sequence
+collections add a **Graph View** button below it. Sequence's panel
 copies an image link with the current zoom, centre, rotation and selection rectangles,
 opening that specific view independently of the collection slot. Flag-off controls
 and Synchronized per-pane sharing behavior are unchanged.
 
-Flag-off viewers retain the original Details trigger/drawer unchanged. Synchronized
+Flag-off image viewers retain the original Details trigger/drawer unchanged — the
+Sequence viewer still mounts the panel flag-off, with only the Links and Image
+details tabs. Synchronized
 panes retain their independent Details and legacy Markers drawers (including their
 pin model); the My Collections drawer also retains its shared pin hook. The side
 panel is attached inside OSD's root element so it survives full-page reparenting.

@@ -74,15 +74,33 @@ visible but can't be changed here.
   moves focus elsewhere.
 - In full screen, the **‹** and **›** buttons appear the same way when you
   move the pointer, and stepping keeps you in full screen.
-- The caption under the viewer shows the image name, its description when
-  it has one (longer text clamps behind an **…more** link that opens it in
-  full over the viewer), the position
-  (`n of N` — part of the page link, so copying the URL shares the exact
-  image you're looking at), and **Open image**, which jumps to the normal
-  image view where you can edit annotations with the usual permissions.
+- An info card inside the viewer's top-left corner — styled like the
+  viewer's translucent toolbar buttons and fading in and out with them —
+  shows the image name and its full description. Toggle it with the panel
+  icon in the corner, close it with the same panel icon at the card's
+  right edge or Escape. It opens on your
+  first visit and then remembers whether you left it open, staying put
+  without replaying its slide-in as you step through images.
+- A right-hand panel (sidebar icon in the viewer's top-right corner)
+  holds the **Links** tab — **Share View** copies a link to the exact
+  image and view you're on, **Graph View** maps the collection, and a
+  list below links to every other collection this image belongs to — and
+  the **Image details** tab, which lists the image's metadata. The tab's
+  header row carries the **Open** action (jumping to the normal image
+  view where you can edit annotations with the usual permissions) and,
+  for instructors and admins, a pencil opening the image's edit-details
+  dialog. The panel stays open until
+  you close it, across images and visits.
+- The position (`n of N`) sits at the right edge of the thumbnail strip —
+  it's part of the page link, so copying the URL shares the exact image
+  you're looking at. Each thumbnail also carries a small number at its
+  bottom-right corner showing its place in the sequence.
+- The text-only **Show thumbnails** / **Hide thumbnails** toggle in the page
+  header (far right of the "Managed by" row) toggles the strip; your choice
+  is remembered. In full screen the strip always overlays the top of the
+  viewer either way.
 - Thumbnails above the viewer are image-only, without captions. Screen readers
-  identify each thumbnail by its saved-view label or image name; the active
-  view's caption remains below the main viewer.
+  identify each thumbnail by its saved-view label or image name.
 - When there are more thumbnails than fit, round **‹ ›** arrows appear at the
   strip's left and right edges; click one to scroll the strip. Each arrow shows
   only while there are more thumbnails that way. You can also scroll or swipe
@@ -144,7 +162,7 @@ limit is reached.
 While viewing an image, click **Add to Collection** and pick one of your collections
 — or one owned by a program you teach in. It sits next to **Share View**
 when the legacy viewer is active. With Markers enabled, Add to Collection stays
-in the header and sharing moves to the right panel's **Share View** link tab.
+in the header and sharing moves to the right panel's **Links** tab.
 Type in the filter box to narrow a long list.
 
 - The image is added to the end of the collection. If it is already there,
@@ -222,10 +240,9 @@ top-level category such as **Featured**.
 
 ## Hide or show a collection (instructors and admins)
 
-Curators can hide a collection with the **Hide collection** link at the top
-right of the collection page — like hiding an image or a category — or the
-**Hide Collection** button beside the edit dialog's title. A
-hidden collection:
+Curators hide a collection from the edit dialog — click the pencil beside
+the collection name, then the **Hide Collection** button beside the
+dialog's title. A hidden collection:
 
 - disappears from students' lists, Browse tiles, and search results —
   **except for its owners**, who keep full access to their own work;
@@ -234,10 +251,11 @@ hidden collection:
   itself greys its controls — no separate marker);
 - keeps its place in the category structure and tile order — nothing moves.
 
-Click **Show collection** in the same spot to make it visible again — a
-confirmation first names the audience it returns to ("everyone", or the
-programs and groups a Restricted collection keeps). In the editor, the
-button becomes **Show Collection**. Hiding
+In the editor the button becomes **Show Collection** — click it to make the
+collection visible again; a confirmation first names the audience it
+returns to ("everyone", or the programs and groups a Restricted collection
+keeps). The Collections table's Visibility switch also hides/shows a row
+directly. Hiding
 is curatorial, not ownership-bound: any admin or instructor can hide any
 collection, and owners can't hide or unhide their own collections.
 
@@ -370,11 +388,15 @@ share; anyone who can see the collection lands straight on it. Your browser's
 back and forward buttons move between the library, images, and collections as
 usual.
 
-### Saved-view panel in Sequence collections
+### Side panel in Sequence collections
 
-With Markers enabled, Sequence viewers share the image page's permanent right
-panel. The sidebar toggle opens it; pin/info buttons select saved views or
-image details. The minimap and edge arrows stay beside the panel rather than
-under it. Open state and selected content carry between steps. On phones the
+Sequence viewers share the image page's right
+panel. The sidebar toggle opens it; the tab buttons select **Links**
+(Share View, Graph View, and links to the image's other collections) or
+**Image details** (metadata plus Open
+image) — with Markers enabled a third tab lists saved views. The minimap
+and edge arrows stay beside the panel rather than
+under it. Open state and selected tab carry between steps and visits —
+the panel stays open until you close it. On phones the
 panel covers the image until closed. Synchronized panes retain their existing
 independent Details and Markers controls.

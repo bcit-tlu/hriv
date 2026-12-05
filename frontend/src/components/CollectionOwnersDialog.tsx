@@ -24,8 +24,8 @@ import Typography from '@mui/material/Typography'
 import { ApiError, fetchUsersPaged, userMessage } from '../api'
 import type { ApiUser } from '../api'
 import { AuthContext } from '../authContextValue'
-import { describeCollectionOwners } from '../collectionUtils'
 import type { CollectionSummary, Program } from '../types'
+import UserName, { OwnerNames } from './UserName'
 import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton, { filterSurfaceBg } from './FilterPopoverButton'
@@ -350,7 +350,9 @@ export default function CollectionOwnersDialog({
           inputProps={{ 'aria-label': `select ${user.name}` }}
         />
       </TableCell>
-      <TableCell>{user.name}</TableCell>
+      <TableCell>
+        <UserName name={user.name} role={user.role} />
+      </TableCell>
       <TableCell>{user.email}</TableCell>
       <TableCell>
         <Stack direction="row" flexWrap="wrap" gap={0.5}>
@@ -384,7 +386,7 @@ export default function CollectionOwnersDialog({
               {collection.name}
               {entityLabel === 'Board' && ' Board'}
             </strong>{' '}
-            is currently owned by {describeCollectionOwners(collection.owners)}.
+            is currently owned by <OwnerNames owners={collection.owners} />.
           </Typography>
         )}
 

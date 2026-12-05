@@ -73,7 +73,8 @@ views in that Board; a Mixed group action shows all.
 These display preferences are remembered for your account.
 Hidden-marker titles are dimmed and identified as hidden to screen readers.
 **Pin Markers** keeps the drawer open between images, through sequence navigation
-and when opening another image page. The pin is remembered for your account.
+and when opening another image page. The pin and the drawer's open state are
+remembered for your account — an open drawer comes back open on your next visit.
 Unpinning keeps it open until you press elsewhere; outside presses (including
 on the image) then retract it immediately. Drawer menus do not count as outside.
 In placement mode, pressing the image closes an unpinned drawer and still places
@@ -187,14 +188,16 @@ the original Marker. See [Collections](collections) for the viewer controls.
 ## Image and Sequence viewer panel
 
 When Markers is enabled, use **Open viewer panel** at the image's top-right.
-Choose the pin for **Markers**, the link icon for **Share View**, or the info icon for **Image details**.
+Choose the pin for **Markers**, the link icon for **Links**, or the info icon for **Image details**.
 The panel stays open until you choose **Close viewer panel**; it does not need
 pinning and canvas clicks do not retract it. Your open state and selected content
 carry across images, Sequence steps and reloads for your account.
-The panel is 256px wide on larger screens. The **Share View** tab's **Share View** button
+The panel is 256px wide on larger screens. The **Links** tab's **Share View** button
 copies the current image location, zoom and selection boxes; it replaces the old
-Share View button. In Sequence it creates a standalone image link at that view.
-With the feature disabled the original Share View control remains unchanged.
+Share View button. In Sequence it creates a standalone image link at that view,
+and a **Graph View** button below it maps the collection. The Sequence viewer
+offers the same panel with the feature disabled (without the Markers tab);
+on the image viewer the original Share View control remains unchanged.
 
 Image, Sequence and Synchronized lists keep your own and instructor views
 prominent (including markers on instructor/admin or program-owned Boards).
@@ -206,10 +209,10 @@ from the canvas until you opt in. You can also browse them through
 On larger screens the image and minimap make room for the panel. On phones it
 covers the image until closed. The row **⋮** menus and the eye/label icons
 beside each group control marker/label visibility, editing and deletion. Placement still floats over the
-image; starting a new view with Details open switches the panel to Markers.
+image; starting a new view with Image details open switches the panel to Markers.
 Escape still cancels a draft before turning off placement, without closing the panel.
 The earlier pin instructions apply only to the legacy Synchronized-pane drawers;
-flag-off viewers keep their original Details drawer.
+flag-off image viewers keep their original Details drawer.
 
 Saving a new Marker selects it and opens its information card. Its panel row
 scrolls into view and receives keyboard focus, even if the panel was closed or

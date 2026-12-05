@@ -1,31 +1,44 @@
-import { memberKey, renewSlotThumbnail } from '../collectionMembers'
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { memberKey } from '../collectionMembers'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+} from 'react'
+import { createPortal } from 'react-dom'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Collapse from '@mui/material/Collapse'
 import IconButton from '@mui/material/IconButton'
+import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import { alpha, type Theme } from '@mui/material/styles'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
-import ImageIcon from '@mui/icons-material/Image'
+import HubIcon from '@mui/icons-material/Hub'
+import LaunchIcon from '@mui/icons-material/Launch'
 import type OpenSeadragon from 'openseadragon'
 
-import { type ApiImage } from '../api'
+import { fetchImageCollections, type ApiCollectionSummary, type ApiImage } from '../api'
 import type { Collection, ImageItem } from '../types'
+import { AuthContext } from '../authContextValue'
 import { useCanvasAnnotations } from '../useCanvasAnnotations'
 import type { CanvasDraftHandle } from '../useCanvasAnnotations'
 import { useOverlayPersistence } from '../useOverlayPersistence'
+import { usePinnedDrawerState } from '../usePinnedDrawerState'
+import { copyViewLink } from '../useShareableImageState'
 import ImageViewer from './ImageViewer'
-import RenewingThumbnail from './RenewingThumbnail'
-import ImageCaptionRow from './ImageCaptionRow'
-import ViewportDialog from './ViewportDialog'
+import SequenceInfoDrawer from './SequenceInfoDrawer'
+import SequenceThumbnailStrip from './SequenceThumbnailStrip'
 import {
   CollectionImageDetails,
-  CollectionImageDetailsDrawer,
   CollectionImageDetailsPanel,
-  CollectionImageDetailsTrigger,
   type MemberInfoNames,
 } from './CollectionImageDetails'
 import {
@@ -45,6 +58,16 @@ export interface SequenceCollectionViewerProps {
   onSelectItem: (imageId: number, slotId?: number) => void
   /** "Open image" → the regular `?image={id}` view where annotations can be edited. */
   onOpenImage: (image: ImageItem) => void
+  /** Pencil beside the panel's "Image details" heading → the image's edit
+   *  details dialog. Only passed for users with image edit capability —
+   *  the pencil is absent otherwise. */
+  onEditImage?: (image: ImageItem) => void
+  /** Opens the collection graph dialog — surfaced as Graph View in the
+   *  panel's Links tab. */
+  onOpenGraph?: () => void
+  /** Opens a different collection detail (SPA navigation) — backs the Links
+   *  tab's "also in these collections" membership links. */
+  onOpenCollection?: (id: number) => void
   /** Refresh a member's tokenized URLs after the viewer's tile-token renewal. */
   onImageRenewed: (image: ApiImage) => void
   /** Opens the Board dialog for a drawer group heading; carries the
@@ -65,6 +88,9 @@ export interface SequenceCollectionViewerProps {
    * The viewport imagery keeps its color, like the hidden image view.
    */
   hidden?: boolean
+  /** Header toggle persists this per user; the full-page strip always
+   *  shows regardless. */
+  thumbnailsVisible?: boolean
   /**
    * Admin/instructor gate resolved by the parent from `canEditContent`
    * (#1863) — unlocks annotation editing and overlay lock/clear on the
@@ -88,28 +114,6 @@ export interface SequenceCollectionViewerProps {
 // autoHideControls fade delay so the buttons behave like the viewer toolbar.
 const NAV_HIDE_DELAY_MS = 2000
 
-/**
- * Selection ring drawn *inside* the thumbnail box via a negative
- * `outline-offset`. An outward `outline` sits outside the border box and gets
- * clipped asymmetrically by the strip's `overflow-x: auto` scroll port
- * (top/left/right edges have no padding), which cropped the active-image
- * highlight (#1561).
- */
-const stripThumbRing = (isCurrent: boolean) =>
-  ({
-    outline: isCurrent ? '4px solid' : '1px solid',
-    outlineColor: isCurrent ? 'primary.main' : 'divider',
-    outlineOffset: isCurrent ? -4 : -1,
-    // Keyboard focus needs its own cue — the selection outline overrides the
-    // UA focus ring, so focus-visible swaps to a distinct info ring (the
-    // selection cue returns on blur).
-    '&:focus-visible': {
-      outline: '4px solid',
-      outlineColor: 'info.main',
-      outlineOffset: -4,
-    },
-  }) as const
-
 const navEdgeButton = {
   position: 'absolute',
   top: '50%',
@@ -122,20 +126,6 @@ const navEdgeButton = {
     color: (theme: Theme) => alpha(theme.palette.common.white, 0.4),
     bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.35),
   },
-} as const
-
-const stripArrow = {
-  position: 'absolute',
-  // Centred on the 72px thumbnails, not the strip, so a visible scrollbar
-  // below them doesn't shift the arrows.
-  top: 36,
-  transform: 'translateY(-50%)',
-  zIndex: 1,
-  bgcolor: 'background.paper',
-  border: 1,
-  borderColor: 'divider',
-  boxShadow: 2,
-  '&:hover': { bgcolor: 'background.paper', boxShadow: 4 },
 } as const
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -151,17 +141,22 @@ export default function SequenceCollectionViewer({
   itemId,
   slotId = null,
   onSelectItem,
+  onEditImage,
   onOpenImage,
+  onOpenGraph,
+  onOpenCollection,
   onImageRenewed,
   onOpenBoard,
   markersReloadSignal,
   onError,
   memberInfoNames,
   hidden = false,
+  thumbnailsVisible = true,
   canEditContent = false,
   canvasDraftRef,
   adminAccess = false,
 }: SequenceCollectionViewerProps) {
+  const auth = useContext(AuthContext)
   const images = collection.images
   // Images whose tiles failed mid-session (deleted / access lost / expired
   // renewal) are skipped by navigation and dimmed in the strip.
@@ -172,7 +167,6 @@ export default function SequenceCollectionViewer({
   // pointer-events only) so keyboard focus can reveal them.
   const [navVisible, setNavVisible] = useState(false)
   const [markersDrawerOpen, setMarkersDrawerOpen] = useState(false)
-  const [viewerPanelWidth, setViewerPanelWidth] = useState(0)
   const navShown = navVisible && !markersDrawerOpen
   const navHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Focus inside the nav holds it open regardless of pointer idle/leave.
@@ -217,52 +211,72 @@ export default function SequenceCollectionViewer({
     },
     [],
   )
-  // Filmstrip edge arrows hint that the strip scrolls sideways where the OS
-  // hides scrollbars (macOS, iOS); each shows only while more thumbnails lie
-  // that way.
-  const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null)
-  const [stripMore, setStripMore] = useState({ left: false, right: false })
-  const measureStrip = useCallback(() => {
-    if (!stripEl) return
-    const left = stripEl.scrollLeft > 1
-    const right = stripEl.scrollLeft + stripEl.clientWidth < stripEl.scrollWidth - 1
-    setStripMore((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
-  }, [stripEl])
-  // A new observer reports once on observe, so this measures on mount and
-  // whenever the member count changes, as well as on strip resizes.
-  useEffect(() => {
-    if (!stripEl || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measureStrip)
-    ro.observe(stripEl)
-    return () => ro.disconnect()
-  }, [stripEl, measureStrip, images.length])
-  const scrollStrip = (direction: -1 | 1) =>
-    stripEl?.scrollBy({ left: direction * stripEl.clientWidth * 0.8, behavior: 'smooth' })
   // OSD full-page mode reparents the viewer out of the frame (#1841), leaving
   // the edge nav and the frame's pointer handlers behind. Track it so the nav
   // can be portaled into the viewer while full-page, and reveal it on pointer
   // activity over the viewer itself.
   const [fullPage, setFullPage] = useState(false)
+  // The full-page filmstrip bands the frame's top edge — it portals into
+  // viewer.element (the fullscreen ancestor, not the image container) so it
+  // spans the screen edge-to-edge, and the viewer insets its own top edge
+  // below it (`viewportTopInset`).
+  const [viewerElement, setViewerElement] = useState<HTMLElement | null>(null)
+  const [stripInset, setStripInset] = useState(0)
+  // Ref callback, not an effect: stepping the sequence remounts the viewer,
+  // the strip portal moves to the new element, and `fullPage` can commit
+  // true→true through the swap — an effect keyed on it would never
+  // re-measure and the inset would stick at 0 (#2051 fullscreen nav).
+  const stripObserverRef = useRef<ResizeObserver | null>(null)
+  const stripOverlayRef = useCallback((el: HTMLDivElement | null) => {
+    stripObserverRef.current?.disconnect()
+    stripObserverRef.current = null
+    if (!el) {
+      setStripInset(0)
+      return
+    }
+    const measure = () => setStripInset(el.offsetHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    stripObserverRef.current = new ResizeObserver(measure)
+    stripObserverRef.current.observe(el)
+  }, [])
   const handleViewerReady = useCallback(
     (viewer: OpenSeadragon.Viewer | null) => {
       if (!viewer) {
         setFullPage(false)
+        setViewerElement(null)
         return
       }
+      setViewerElement(viewer.element)
+      // The previous image's chevrons unmounted with its viewer, so a focused
+      // one never sent a blur — release its hold and let the nav fade. This
+      // happens on every remount (member step or full-page swap alike).
+      navFocusedRef.current = false
+      scheduleNavHide()
       // The full-screen handoff enters full-page before this callback runs.
       setFullPage(viewer.isFullPage())
-      if (viewer.isFullPage()) {
-        // The previous image's chevrons were unmounted with its viewer, so a
-        // focused one never sent a blur — release its hold and let the nav fade.
-        navFocusedRef.current = false
-        scheduleNavHide()
-      }
       viewer.addHandler('full-page', (event) => setFullPage(event.fullPage))
       viewer.container.addEventListener('pointermove', showNav)
       viewer.container.addEventListener('pointerdown', showNav)
     },
     [showNav, scheduleNavHide],
   )
+  // The title/description card mirrors the right drawer — same per-user
+  // persistence (open until intentionally closed), opposite anchor and icon.
+  const infoDrawerId = useId()
+  const infoTriggerRef = useRef<HTMLButtonElement>(null)
+  const infoDrawer = usePinnedDrawerState(
+    auth?.currentUser?.id != null ? String(auth.currentUser.id) : 'anonymous',
+    'sequence-info-drawer',
+    true,
+    true,
+  )
+  const [shareCopied, setShareCopied] = useState(false)
+  useEffect(() => {
+    if (!shareCopied) return
+    const timer = setTimeout(() => setShareCopied(false), 3000)
+    return () => clearTimeout(timer)
+  }, [shareCopied])
   const regionRef = useRef<HTMLDivElement | null>(null)
   const focusedForCollection = useRef<number | null>(null)
   // Failed ids belong to this collection only — a different collection opened
@@ -295,19 +309,36 @@ export default function SequenceCollectionViewer({
     [markersEnabled, onSelectItem],
   )
   const current = available[currentIndex] ?? null
+  // Links tab membership list: collections the current member belongs to,
+  // server-filtered to caller-visible ones (#1586). The result is tagged
+  // with the image id so a late response for a stepped-past member renders
+  // nothing rather than the previous member's rows.
+  const [memberCollections, setMemberCollections] = useState<{
+    imageId: number
+    rows: ApiCollectionSummary[]
+  } | null>(null)
+  useEffect(() => {
+    const imageId = current?.id
+    if (imageId == null || onOpenCollection == null) return
+    let cancelled = false
+    void fetchImageCollections(imageId)
+      .then((rows) => {
+        if (!cancelled) setMemberCollections({ imageId, rows })
+      })
+      .catch(() => {
+        // Hidden on failure rather than claiming "no collections" — the
+        // next member change refetches.
+        if (!cancelled) setMemberCollections(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [current?.id, onOpenCollection])
   const initialSlotViewport = useStableJson(
     JSON.stringify(markersEnabled ? current?.slot?.viewport_state : null),
     () => viewportStateFromSaved(markersEnabled ? current?.slot?.viewport_state : undefined),
   )
-  // Description dialog open state; closed on every image change (same
-  // adjust-during-render pattern as the App's image-details drawer).
-  const [noteDialogOpen, setNoteDialogOpen] = useState(false)
-  const [noteDialogImageId, setNoteDialogImageId] = useState<number | null>(null)
   const currentImageId = (current ? memberKey(current) : null) ?? null
-  if (currentImageId !== noteDialogImageId) {
-    setNoteDialogImageId(currentImageId)
-    setNoteDialogOpen(false)
-  }
 
   // Autofocus the region when a collection opens (#1564) so ←/→ step the
   // sequence immediately — no click needed first. Ref-guarded so switching
@@ -400,8 +431,9 @@ export default function SequenceCollectionViewer({
     setLockEngaged(hasLockedOverlays)
   }
 
-  // Canvas edit mode: disables the details trigger/drawer and closes the
-  // note dialog on entry; switching members always ends the session.
+  // Canvas edit mode: viewport furniture (the info card, panel trigger) is
+  // disabled while annotations are being edited; switching members always
+  // ends the session.
   const [canvasEditActive, setCanvasEditActive] = useState(false)
   const [prevEditMemberId, setPrevEditMemberId] = useState(currentImageId)
   if (prevEditMemberId !== currentImageId) {
@@ -518,18 +550,19 @@ export default function SequenceCollectionViewer({
     return () => document.removeEventListener('keydown', onKeyDown, true)
   }, [currentIndex, goTo])
 
-  // Edge nav: in the frame normally, portaled into the viewer while full-page
-  // (#1841). There the viewer container already shrinks for the side panel.
+  // Edge nav: always portaled into the viewer container (#1841) — the
+  // container already shrinks for the side panel, so `right: 0` rides the
+  // drawer's edge in lockstep as it opens and closes (no snapping).
   const navOverlay = (
     <Box
       data-testid="sequence-nav-overlay"
+      data-hriv-canvas-ui
       style={{ opacity: navShown ? 1 : 0 }}
       onFocusCapture={holdNavForFocus}
       onBlurCapture={releaseNavForBlur}
       sx={{
         position: 'absolute',
         inset: 0,
-        right: fullPage ? 0 : viewerPanelWidth,
         pointerEvents: 'none',
         transition: 'opacity 0.25s ease',
       }}
@@ -557,9 +590,29 @@ export default function SequenceCollectionViewer({
     </Box>
   )
 
+  // Graph View normally lives in the viewer panel's Links tab — these
+  // early returns mount no panel, so the alerts carry the action to keep
+  // the graph reachable when nothing can be displayed.
+  const graphAction = onOpenGraph ? (
+    <Button
+      size="small"
+      variant="outlined"
+      startIcon={<HubIcon />}
+      onClick={onOpenGraph}
+      data-testid="collection-graph-open"
+    >
+      Graph View
+    </Button>
+  ) : undefined
+
   if (images.length === 0) {
     return (
-      <Alert severity="info" sx={{ mt: 3 }} data-testid="sequence-viewer-empty">
+      <Alert
+        severity="info"
+        sx={{ mt: 3 }}
+        data-testid="sequence-viewer-empty"
+        action={graphAction}
+      >
         {collection.memberCount > 0
           ? 'All images in this collection are currently restricted.'
           : collection.permissions.canEdit
@@ -571,7 +624,12 @@ export default function SequenceCollectionViewer({
 
   if (current == null) {
     return (
-      <Alert severity="error" sx={{ mt: 3 }} data-testid="sequence-viewer-unavailable">
+      <Alert
+        severity="error"
+        sx={{ mt: 3 }}
+        data-testid="sequence-viewer-unavailable"
+        action={graphAction}
+      >
         None of the images in this collection could be loaded. They may have been removed or you may
         no longer have access to them.
       </Alert>
@@ -581,6 +639,32 @@ export default function SequenceCollectionViewer({
   // Position is over the full member list — the strip still shows every
   // member (failed ones dimmed), so numbering must not renumber on failure.
   const position = `${images.indexOf(current) + 1} of ${images.length}`
+  const infoTitle = markersEnabled ? current.slot?.label || current.name : current.name
+
+  // "Also in" means OTHER collections — the endpoint returns the open one
+  // too, and its link would reset the sequence to the first slide.
+  const otherMemberships =
+    memberCollections?.imageId === current.id
+      ? memberCollections.rows.filter((c) => c.id !== collectionId)
+      : []
+
+  // Two independent instances when the full-page overlay shows — the
+  // overlay strip scrolls and measures itself separately from the page one.
+  const thumbnailStrip = (overlay = false) => (
+    <SequenceThumbnailStrip
+      collectionId={collectionId}
+      images={images}
+      current={current}
+      failedIds={failedIds}
+      markersEnabled={markersEnabled}
+      hidden={hidden}
+      onSelect={selectMember}
+      onImageRenewed={onImageRenewed}
+      adminAccess={adminAccess}
+      position={position}
+      overlay={overlay}
+    />
+  )
 
   return (
     <Box
@@ -599,93 +683,12 @@ export default function SequenceCollectionViewer({
         '&:focus': { outline: 'none' },
       }}
     >
-      {/* The filmstrip sits above the viewer (#1564). Member management —
-          reorder/add/remove — lives in the Manage dialog (#1566), so the
-          strip is pure navigation. */}
-      <Box sx={{ position: 'relative', mt: 1, flexShrink: 0 }}>
-        <Box
-          data-testid="sequence-thumbnail-strip"
-          ref={setStripEl}
-          onScroll={measureStrip}
-          sx={{
-            display: 'flex',
-            gap: 1,
-            pb: 1,
-            overflowX: 'auto',
-            // Where scrollbars always show (Windows), keep the bar slim so it
-            // adds little height under the thumbnails.
-            scrollbarWidth: 'thin',
-            filter: hidden ? 'grayscale(100%)' : 'none',
-          }}
-        >
-          {images.map((img) => {
-            const isCurrent = memberKey(img) === memberKey(current)
-            const isFailed = failedIds.has(memberKey(img))
-            return (
-              <Box
-                key={memberKey(img)}
-                component="button"
-                type="button"
-                onClick={() => selectMember(img)}
-                disabled={isFailed}
-                aria-label={`Go to ${markersEnabled ? img.slot?.label || img.name : img.name}`}
-                aria-current={isCurrent ? 'true' : undefined}
-                sx={{
-                  ...stripThumbRing(isCurrent),
-                  flex: '0 0 auto',
-                  p: 0,
-                  border: 'none',
-                  bgcolor: 'transparent',
-                  opacity: isFailed ? 0.35 : 1,
-                  cursor: isFailed ? 'default' : 'pointer',
-                  borderRadius: 1,
-                  lineHeight: 0,
-                }}
-              >
-                <RenewingThumbnail
-                  image={{
-                    ...img,
-                    thumb: markersEnabled ? img.slot?.thumb || img.thumb : img.thumb,
-                  }}
-                  renewThumb={
-                    markersEnabled && img.slot?.thumb
-                      ? () => renewSlotThumbnail(collection.id, img, adminAccess)
-                      : undefined
-                  }
-                  alt={markersEnabled && img.slot?.label ? '' : img.name}
-                  onImageRenewed={onImageRenewed}
-                  draggable={false}
-                  sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1 }}
-                />
-              </Box>
-            )
-          })}
-        </Box>
-        {/* Pointer-only shortcuts: keyboard users Tab through the thumbnails,
-          which scrolls the strip to each one. */}
-        {stripMore.left && (
-          <IconButton
-            size="small"
-            tabIndex={-1}
-            aria-label="Scroll thumbnails left"
-            onClick={() => scrollStrip(-1)}
-            sx={{ ...stripArrow, left: 4 }}
-          >
-            <ChevronLeftIcon fontSize="small" />
-          </IconButton>
-        )}
-        {stripMore.right && (
-          <IconButton
-            size="small"
-            tabIndex={-1}
-            aria-label="Scroll thumbnails right"
-            onClick={() => scrollStrip(1)}
-            sx={{ ...stripArrow, right: 4 }}
-          >
-            <ChevronRightIcon fontSize="small" />
-          </IconButton>
-        )}
-      </Box>
+      {/* The filmstrip sits above the viewer (#1564); the header's
+          Show/Hide thumbnails toggle can remove it here — the full-page
+          overlay strip below always shows. */}
+      <Collapse in={thumbnailsVisible} mountOnEnter unmountOnExit timeout={200}>
+        <Box sx={{ mt: 1, flexShrink: 0 }}>{thumbnailStrip()}</Box>
+      </Collapse>
 
       <Paper
         elevation={3}
@@ -704,8 +707,8 @@ export default function SequenceCollectionViewer({
         onPointerDown={showNav}
         onPointerLeave={hideNav}
       >
-        {/* Details provider keyed like the viewer — a new member resets the
-            drawer closed (the note dialog resets the same way above). */}
+        {/* Details provider keyed like the viewer — the panel's details tab
+            reads the member's names/measurement from it. */}
         <CollectionImageDetails
           key={memberKey(current)}
           image={current}
@@ -719,8 +722,80 @@ export default function SequenceCollectionViewer({
             onOpenBoard={onOpenBoard}
             markersReloadSignal={markersReloadSignal}
             onMarkersDrawerOpenChange={setMarkersDrawerOpen}
-            onViewerPanelWidthChange={setViewerPanelWidth}
+            sidePanelEnabled
+            panelDrawerName="sequence-viewer-panel"
             sidePanelDetails={<CollectionImageDetailsPanel />}
+            sidePanelDetailsActions={
+              <Button
+                size="small"
+                variant="text"
+                endIcon={<LaunchIcon />}
+                onClick={() => onOpenImage(current)}
+              >
+                Open
+              </Button>
+            }
+            onSidePanelEditDetails={
+              canEditContent && onEditImage ? () => onEditImage(current) : undefined
+            }
+            sidePanelLinks={
+              onOpenGraph ? (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<HubIcon />}
+                  onClick={onOpenGraph}
+                  data-testid="collection-graph-open"
+                >
+                  Graph View
+                </Button>
+              ) : undefined
+            }
+            sidePanelLinksHint={
+              onOpenGraph ? (
+                <Typography variant="caption" component="p" color="text.secondary">
+                  Graph View opens a navigable map of this collection&apos;s images and related
+                  collections.
+                </Typography>
+              ) : undefined
+            }
+            sidePanelLinksMembership={
+              onOpenCollection != null && otherMemberships.length > 0 ? (
+                <Box>
+                  <Typography component="p" variant="body2" sx={{ fontWeight: 'medium' }}>
+                    This image is also in these collections:
+                  </Typography>
+                  <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+                    {otherMemberships.map((c) => (
+                      <Box component="li" key={c.id}>
+                        <Link
+                          href={`${window.location.pathname}?collection=${c.id}`}
+                          underline="hover"
+                          variant="body2"
+                          onClick={(e) => {
+                            // Modifier/middle clicks follow the real href
+                            // (new tab); a plain click navigates in-app.
+                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                            e.preventDefault()
+                            onOpenCollection(c.id)
+                          }}
+                        >
+                          {c.name}
+                        </Link>
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
+              ) : undefined
+            }
+            onShareView={() =>
+              copyViewLink(
+                window.location.href,
+                () => setShareCopied(true),
+                current.id,
+                current.categoryId ?? undefined,
+              )
+            }
             key={memberKey(current)}
             fullScreenHandoffKey={`sequence:${collectionId}`}
             initialViewport={initialSlotViewport}
@@ -742,69 +817,75 @@ export default function SequenceCollectionViewer({
               canEditContent
                 ? (active) => {
                     setCanvasEditActive(active)
-                    if (active) setNoteDialogOpen(false)
+                    if (active) infoDrawer.setOpen(false)
                   }
                 : undefined
             }
             measurement={measurement}
             onTileSourceRenewed={onImageRenewed}
             onError={handleViewerError}
-            viewportControl={markersEnabled ? null : <CollectionImageDetailsTrigger />}
+            viewportControlLeft={
+              /* Inside the OSD control — the [card][icon] unit abuts the
+                 viewport's left edge and fades with the toolbar. */
+              <SequenceInfoDrawer
+                title={infoTitle}
+                active={current.active}
+                description={current.description}
+                open={infoDrawer.open}
+                onOpenChange={infoDrawer.setOpen}
+                triggerRef={infoTriggerRef}
+                drawerId={infoDrawerId}
+                disabled={canvasEditActive}
+              />
+            }
+            viewportTopInset={stripInset}
             onViewerReady={handleViewerReady}
             viewportOverlay={
               <>
-                {fullPage && navOverlay}
-                {!markersEnabled && <CollectionImageDetailsDrawer />}
-                <ViewportDialog
-                  open={noteDialogOpen}
-                  title="Description"
-                  onClose={() => setNoteDialogOpen(false)}
-                >
-                  {/* Over the shared viewport, so never the instructor note. */}
-                  <Box
-                    sx={{ typography: 'body2', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+                {navOverlay}
+                {/* Inline (non-portal) toast keeps the feedback inside
+                    viewer.container so it stays visible in OSD full-page
+                    mode — same pattern as the markers error alert. */}
+                {shareCopied && (
+                  <Alert
+                    severity="info"
+                    data-hriv-canvas-ui
+                    onClose={() => setShareCopied(false)}
+                    sx={{
+                      position: 'absolute',
+                      bottom: 64,
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      zIndex: 40,
+                    }}
                   >
-                    {current.description}
-                  </Box>
-                </ViewportDialog>
+                    Link copied to clipboard
+                  </Alert>
+                )}
               </>
             }
           />
         </CollectionImageDetails>
-        {!fullPage && navOverlay}
       </Paper>
-      {/* Caption row mirrors the synchronized pane captions (#1564): the
-          member name + note left, the position readout + Open image right. */}
-      <ImageCaptionRow
-        key={`caption-${memberKey(current)}`}
-        name={markersEnabled ? current.slot?.label || current.name : current.name}
-        active={current.active}
-        description={current.description}
-        noteDialogOpen={noteDialogOpen}
-        onShowNote={() => setNoteDialogOpen(true)}
-        end={
-          <>
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              aria-live="polite"
-              data-testid="sequence-position"
-              sx={{ flexShrink: 0 }}
-            >
-              {position}
-            </Typography>
-            <Button
-              size="small"
-              variant="text"
-              endIcon={<ImageIcon />}
-              onClick={() => onOpenImage(current)}
-              sx={{ flexShrink: 0 }}
-            >
-              Open image
-            </Button>
-          </>
-        }
-      />
+
+      {/* In OSD full-page the filmstrip bands the frame's top edge — it
+          portals into viewer.element (the fullscreen ancestor) rather than
+          the image container, so it spans edge-to-edge even while the open
+          side panel shrinks the image area. Always shows here — the header
+          toggle only governs the normal-layout strip above. */}
+      {fullPage &&
+        viewerElement != null &&
+        createPortal(
+          <Box
+            ref={stripOverlayRef}
+            data-testid="sequence-strip-overlay"
+            data-hriv-canvas-ui
+            sx={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30 }}
+          >
+            {thumbnailStrip(true)}
+          </Box>,
+          viewerElement,
+        )}
     </Box>
   )
 }

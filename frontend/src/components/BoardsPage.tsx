@@ -92,6 +92,7 @@ import { formatRelativeTime } from '../formatUtils'
 import FilterBar from './FilterBar'
 import FilterPopoverButton, { filterSurfaceBg } from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
+import { OwnerNames } from './UserName'
 import FilterOptionPanel from './FilterOptionPanel'
 import {
   DragDropProvider,
@@ -118,7 +119,7 @@ import {
   updateMarker,
   userMessage,
 } from '../api'
-import { boardManagerText, boardNeedsAdminAccess, moveBoardMember, ownsBoard } from '../boardUtils'
+import { boardNeedsAdminAccess, boardOwners, moveBoardMember, ownsBoard } from '../boardUtils'
 import { farHalfReorderCollision } from './sortableTileGridUtils'
 import type { ApiImage } from '../api'
 import type {
@@ -2145,7 +2146,13 @@ export default function BoardsPage({
                     sx={{ flex: '1 1 240px', minWidth: 0, display: 'flex', alignItems: 'center' }}
                   >
                     <Typography variant="body2" color="text.secondary">
-                      {boardManagerText(boardSummary)}
+                      {boardOwners(boardSummary).length ? (
+                        <>
+                          Managed by <OwnerNames owners={boardOwners(boardSummary)} />
+                        </>
+                      ) : (
+                        'No owner'
+                      )}
                     </Typography>
                     {boardSummary.permissions.can_transfer && (
                       <Tooltip title="Manage owners">

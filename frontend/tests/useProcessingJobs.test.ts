@@ -303,6 +303,31 @@ describe('useProcessingJobs', () => {
       expect(deps.fetchSourceImage).toHaveBeenCalledTimes(1)
     })
 
+    it('fires onImageProcessed with the produced image id on completion', async () => {
+      const onImageProcessed = vi.fn()
+      const deps = makeDeps({
+        fetchSourceImage: vi.fn().mockResolvedValue({
+          status: 'completed',
+          progress: 100,
+          status_message: 'Done',
+          error_message: null,
+          image_id: 42,
+        }),
+        onImageProcessed,
+      })
+      const { result } = renderHook(() => useProcessingJobs(deps))
+
+      act(() => {
+        result.current.addProcessingJob(42, 'upload.tiff', 3000)
+      })
+      await act(async () => {
+        await flushMicrotasks()
+      })
+
+      expect(result.current.processingJobs[0]).toMatchObject({ status: 'completed', imageId: 42 })
+      expect(onImageProcessed).toHaveBeenCalledWith(42)
+    })
+
     it('retries a completed image refresh when any follow-up refresh fails with a non-auth error', async () => {
       const deps = makeDeps({
         fetchSourceImage: vi.fn().mockResolvedValue({

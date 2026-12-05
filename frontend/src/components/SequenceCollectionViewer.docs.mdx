@@ -14,11 +14,12 @@ import * as SequenceCollectionViewerStories from './SequenceCollectionViewer.sto
 <Title />
 
 <Subtitle>
-  The read-only viewer for sequence collections: a thumbnail filmstrip above the image, one image at
-  a time with edge-overlay Previous/Next buttons (revealed on pointer activity), a caption row with
-  the member name, its note (clamped, with an "…more" popover), position readout, and Open image
-  action, and focused arrow-key support. Member management (reorder, add, remove) lives in the
-  collection page's Manage dialog.
+  The read-only viewer for sequence collections: a thumbnail filmstrip above the image (with the "x
+  of y" readout right-aligned), one image at a time with edge-overlay Previous/Next buttons
+  (revealed on pointer activity), a left-anchored info drawer holding the member name and
+  description, a right-side tabbed panel (Links / Image details, plus Markers under the flag) and
+  focused arrow-key support. Member management (reorder, add, remove) lives in the collection page's
+  Manage dialog.
 </Subtitle>
 
 ## When to use
@@ -40,16 +41,26 @@ browser history.
 
 ## Implementation guidance
 
-- **Read-only.** `ImageViewer` is mounted with `canEditContent={false}` and no annotation
-  mutation callbacks; "Open image" sends the user to the normal `?image={id}` browse view,
-  where annotations can be edited with the usual permissions.
+- **Read-only by default.** The right-aligned "Open" action (launch icon) in the Image details
+  header row sends the user to the normal `?image={id}` browse view,
+  where annotations can be edited with the usual permissions. Curators also get an
+  **Edit image details** pencil beside the heading (`onEditImage` → the browse
+  `EditImageModal`; the collection detail refetches on save).
 - **Per-image reset.** The viewer is keyed by image id, so switching items remounts it — no
   viewport state bleeds between images.
-- **Layout.** The thumbnail filmstrip sits _above_ the viewer (#1564); the member name (`h2`),
-  position readout (`x of y`, `aria-live`), and **Open image** form a caption row under the
-  viewport — the same pattern the synchronized panes use. When the image has a note it renders
-  between the name and the readout via `ClampedContent` (one line, "…more" popover); the name is
-  capped at min(468px, 40%) when a note is present.
+- **Layout.** The thumbnail filmstrip sits _above_ the viewer (#1564) as `SequenceThumbnailStrip`,
+  with the position readout (`x of y`, `aria-live`) right-aligned on its edge; the page header's
+  Show/Hide thumbnails toggle removes it (persisted per user). `SequenceInfoDrawer` — a
+  left-anchored card inside the viewport toggled by a mirrored panel icon — carries the member
+  name (`h2`) and full description (scrollable), styled like the viewer's translucent toolbar
+  buttons; in OSD full-page mode an independent filmstrip bands the frame's top edge — it
+  portals into `viewer.element` so it spans edge-to-edge even while the open side panel
+  shrinks the image area — and the viewport insets its top edge below the band
+  (`viewportTopInset`, measured live from the strip), so the corner docks, the info card,
+  and the open side panel all start at the image area's top instead of covering or hiding
+  under the strip.
+  All drawer open state persists per
+  user.
   Thumbnails are image-only, with no visible text underneath. Their `Go to {slot label or image name}`
   accessible button names identify saved views, including multiple slots on one slide.
 - **Navigation.** Lightbox-style Previous/Next chevrons overlay the viewport's left/right
@@ -106,13 +117,24 @@ or viewport state. The new saved-view story exercises this feature; legacy stori
 keep the feature disabled. Slot crops and labels are snapshots, not editable links
 to the original Markers.
 
-## Markers-enabled viewer panel
+## Viewer panel
 
-The feature-on Sequence viewer uses the permanent right-side ViewerSidePanel.
-Its open/tab preference follows the user between steps. OSD's container and the
+The Sequence viewer always mounts the right-side ViewerSidePanel
+(`panelDrawerName="sequence-viewer-panel"`), offering Links and Image details
+tabs — plus Markers when the flag is on.
+Its open/tab preference persists per user between steps and reloads.
+OSD's container and the
 external edge-arrow region reserve the same 256px, keeping the minimap, toolbar
-and arrows visible. Feature-off Details behavior is unchanged; Synchronized panes
+and arrows visible. Synchronized panes
 continue to use their independent legacy controls.
-Only My and Instructor Markers appear in viewer lists and markers. Share View,
-between Markers and Details, copies the live image viewport and selection boxes
-as a standalone image link rather than changing the collection's saved slot.
+Only My and Instructor Markers appear in viewer lists and markers. Links,
+between Markers and Image details, stacks left-aligned: Share View — copying
+the live image viewport and selection boxes
+as a standalone image link rather than changing the collection's saved slot —
+with its caption, then the collection's Graph View button with its caption,
+then a "This image is also in these collections:" list linking to each
+OTHER collection the current member belongs to — the open one is excluded
+so its link cannot reset the sequence position (re-fetched per member via
+`onOpenCollection` for in-app navigation). When no member can render
+(empty or all failed/restricted), the empty-state alert carries that Graph
+View action instead so the collection graph stays reachable.

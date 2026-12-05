@@ -1,13 +1,13 @@
 import { useCallback, useState } from 'react'
 import { usePinnedDrawerState } from './usePinnedDrawerState'
 
-export type ViewerPanelTab = 'markers' | 'share' | 'details'
+export type ViewerPanelTab = 'markers' | 'links' | 'details'
 
-// `open`/`pinned` share the pinned-drawer semantics: the panel always opens
-// closed on mount unless the user pinned it, and pinning rides the session
-// map (no localStorage) so a reload starts closed (#2046). Only the last-used
-// tab persists to localStorage; the session map backs it up for the duration
-// of the session when storage is unavailable.
+// `open` shares the pinned-drawer persistence semantics: state rides
+// localStorage so the panel stays open across reloads until the user
+// intentionally closes it. Only the
+// last-used tab persisted under the old session-only model; the session map
+// backs it up for the duration of the session when storage is unavailable.
 const sessionTabs = new Map<string, ViewerPanelTab>()
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -17,10 +17,14 @@ function record(value: unknown): value is Record<string, unknown> {
 function storedTab(key: string): ViewerPanelTab | null {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
-    return record(value) &&
-      (value.tab === 'markers' || value.tab === 'details' || value.tab === 'share')
-      ? value.tab
-      : null
+    if (record(value)) {
+      // 'share' is the pre-rename stored value for the Links tab.
+      if (value.tab === 'share') return 'links'
+      if (value.tab === 'markers' || value.tab === 'details' || value.tab === 'links') {
+        return value.tab
+      }
+    }
+    return null
   } catch {
     return null
   }
@@ -37,11 +41,15 @@ export function resetViewerPanelPrefsForTests() {
   sessionTabs.clear()
 }
 
-export function useViewerPanelState(userId: number | undefined, enableStorageSync = true) {
-  const key = enableStorageSync && userId != null ? `hrivpref:viewer-panel:user:${userId}` : null
-  const { open, setOpen, pinned, setPinned } = usePinnedDrawerState(
+export function useViewerPanelState(
+  userId: number | undefined,
+  enableStorageSync = true,
+  drawerName = 'viewer-panel',
+) {
+  const key = enableStorageSync && userId != null ? `hrivpref:${drawerName}:user:${userId}` : null
+  const { open, setOpen } = usePinnedDrawerState(
     String(userId ?? 'session'),
-    'viewer-panel',
+    drawerName,
     enableStorageSync,
   )
   const [state, setState] = useState(() => ({ key, tab: loadTab(key) }))
@@ -60,5 +68,5 @@ export function useViewerPanelState(userId: number | undefined, enableStorageSyn
     },
     [key],
   )
-  return { open, tab: state.tab, pinned, setOpen, setTab, setPinned }
+  return { open, tab: state.tab, setOpen, setTab }
 }

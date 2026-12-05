@@ -1,4 +1,4 @@
-import type { ApiBoard, ApiBoardSummary, ApiMarker, User } from './types'
+import type { ApiBoard, ApiBoardSummary, ApiMarker, CollectionOwner, User } from './types'
 import { apiCollectionOwnerToOwner, describeCollectionOwners } from './collectionUtils'
 
 export function ownsBoard(board: ApiBoardSummary, user: User | null): boolean {
@@ -20,18 +20,24 @@ export function boardNeedsAdminAccess(board: ApiBoardSummary, user: User | null)
   return board.visibility === 'private' && !ownsBoard(board, user)
 }
 
-/** Owner names without the "Managed by" prefix — the All Boards Owners column (#1978). */
-export function boardOwnersText(board: ApiBoardSummary) {
+/** The board's owners as `CollectionOwner`s — the program owner when the
+ *  board is program-owned, else the user co-owners. The JSX counterpart of
+ *  `boardOwnersText` (`OwnerNames`) consumes this. */
+export function boardOwners(board: ApiBoardSummary): CollectionOwner[] {
   const owners = board.owners.flatMap((owner) => {
     const mapped = apiCollectionOwnerToOwner(owner)
     return mapped ? [mapped] : []
   })
   const programOwner = owners.find((owner) => owner.kind === 'program')
-  return programOwner
-    ? `program ${programOwner.name}`
-    : owners.length
-      ? describeCollectionOwners(owners)
-      : null
+  return programOwner ? [programOwner] : owners
+}
+
+/** Owner names without the "Managed by" prefix — the All Boards Owners column (#1978).
+ *  `describeCollectionOwners` emits the same `name (program)` suffix `OwnerNames`
+ *  renders, so the column's sort key matches the text in its cells. */
+export function boardOwnersText(board: ApiBoardSummary) {
+  const owners = boardOwners(board)
+  return owners.length ? describeCollectionOwners(owners) : null
 }
 
 export function boardManagerText(board: ApiBoardSummary) {

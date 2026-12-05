@@ -788,7 +788,7 @@ describe('PeoplePage', () => {
 
     // Only Test Student should be visible
     expect(screen.queryByRole('cell', { name: /^Admin User/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('cell', { name: /^Test Student/ })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: /^Student Test Student/ })).toBeInTheDocument()
   })
 
   it('matches comma-separated name filters with AND semantics', async () => {
@@ -806,7 +806,7 @@ describe('PeoplePage', () => {
     await user.click(nameFilterButton)
 
     expect(screen.getByRole('cell', { name: /^Admin User/ })).toBeInTheDocument()
-    expect(screen.queryByRole('cell', { name: /^Test Student/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('cell', { name: /^Student Test Student/ })).not.toBeInTheDocument()
     expect(within(filterBar).getByText('Name: Admin')).toBeInTheDocument()
     expect(within(filterBar).getByText('Name: User')).toBeInTheDocument()
     expect(within(filterBar).queryByText('Name: Admin, User')).not.toBeInTheDocument()
@@ -825,7 +825,7 @@ describe('PeoplePage', () => {
     await user.click(within(filterBar).getByRole('button', { name: 'Role' }))
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'student' }))
 
-    expect(screen.getByRole('cell', { name: /^Test Student/ })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: /^Student Test Student/ })).toBeInTheDocument()
     expect(screen.queryByRole('cell', { name: /^Admin User/ })).not.toBeInTheDocument()
     expect(screen.queryByText('0 of 2 people')).not.toBeInTheDocument()
     expect(screen.getByText('1 of 2 people')).toBeInTheDocument()

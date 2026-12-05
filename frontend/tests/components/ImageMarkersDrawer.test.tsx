@@ -2,7 +2,10 @@ import { useRef, useState } from 'react'
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { alpha, createTheme, ThemeProvider } from '@mui/material/styles'
-import Drawer, { ImageMarkersTrigger } from '../../src/components/ImageMarkersDrawer'
+import Drawer, {
+  ImageMarkersList,
+  ImageMarkersTrigger,
+} from '../../src/components/ImageMarkersDrawer'
 import { useMarkerVisibilityPrefs } from '../../src/useMarkerVisibilityPrefs'
 import { MARKER_FIXTURE } from '../../src/components/markerFixtures'
 import { BOARD_USER, BOARDS_FIXTURES } from '../../src/components/boardsFixtures'
@@ -107,6 +110,22 @@ function Example({
     </div>
   )
 }
+function ListExample({ open }: { open: boolean }) {
+  const prefs = useMarkerVisibilityPrefs(9)
+  return (
+    <ImageMarkersList
+      drawerId="list"
+      open={open}
+      items={rows}
+      boards={boards}
+      currentUser={BOARD_USER}
+      prefs={prefs}
+      focusId={MARKER_FIXTURE.id}
+      onSelect={vi.fn()}
+      onEdit={vi.fn()}
+    />
+  )
+}
 beforeEach(() => localStorage.clear())
 function openOptions(name: string) {
   fireEvent.click(screen.getByRole('button', { name: `${name} options` }))
@@ -179,6 +198,27 @@ describe('ImageMarkersDrawer', () => {
       if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original)
       else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     }
+  })
+  it('skips row focus and scroll in the embedded list while the host panel is closed', () => {
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+    const scroll = vi.fn()
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scroll,
+    })
+    try {
+      render(<ListExample open={false} />)
+      const row = screen.getByRole('button', { name: 'View Marker: Rose window' })
+      expect(row).not.toHaveFocus()
+      expect(scroll).not.toHaveBeenCalled()
+    } finally {
+      if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original)
+      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    }
+  })
+  it('focuses and scrolls the requested row in the embedded list while the panel is open', () => {
+    render(<ListExample open />)
+    expect(screen.getByRole('button', { name: 'View Marker: Rose window' })).toHaveFocus()
   })
   it.each(['pointerDown', 'mouseDown', 'touchStart', 'click'] as const)(
     'closes immediately on outside %s but ignores its menu portal',
