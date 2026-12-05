@@ -337,9 +337,12 @@ third, independent order alongside global `sort_order` (the "My Markers"
 list) and per-Board `board_markers.sort_order`. Migration `0053` backfills
 it from `sort_order`, so drawer order initially matches the shared list.
 `PUT /api/images/{id}/markers/order` accepts the caller's **editable**
-Markers on that image once each and assigns positions `0…n-1` in
-submitted sequence; unsubmitted rows keep their stored order (the
-drawer always submits the full editable list). Each item needs its own
+Markers on that image once each and renumbers the image's whole Marker
+set `0…n-1`: the submitted sequence fills the slots its members held,
+so rows invisible to or non-editable by the caller keep their relative
+order and a replay (Undo) restores the exact stored positions instead
+of colliding with them (the drawer always submits the full editable
+list). Each item needs its own
 `version`, checked with the same CAS contract as global reorder. A Marker on another image is **422**, a
 non-editable or invisible Marker **403**/**404**, and an invisible image
 **404**. Because the read re-sorts by source precedence first, a caller's

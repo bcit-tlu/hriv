@@ -452,6 +452,58 @@ async def test_image_marker_order_scope_and_authz(world):
     assert result.status_code == 404
 
 
+async def test_image_marker_order_preserves_unseen(world, monkeypatch):
+    """A reorder (or its Undo) that submits only the caller-visible Markers
+    must not renumber Markers the caller cannot see: the submitted sequence
+    fills the slots its members held, so omitted rows keep their relative
+    order and a replay restores the exact stored values."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    world.caller["role"] = "other"
+    a = await world.create(
+        title="A", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    b = await world.create(
+        title="B", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    c = await world.create(
+        title="C", assignments=[{"board_id": world.boards["private"]}],
+    )
+    # The owner orders their Markers C, A, B.
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": c["id"], "version": c["version"]},
+        {"marker_id": a["id"], "version": a["version"]},
+        {"marker_id": b["id"], "version": b["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    versions = {row["id"]: row["version"] for row in result.json()}
+    # An admin sees A and B through the shared public Board but cannot see
+    # C on the private Board — the drag payload omits it entirely.
+    world.caller["role"] = "admin"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": b["id"], "version": versions[b["id"]]},
+        {"marker_id": a["id"], "version": versions[a["id"]]},
+    ]})
+    assert result.status_code == 200, result.text
+    versions = {row["id"]: row["version"] for row in result.json()}
+    # In the owner's drawer C still leads; only A and B traded places.
+    world.caller["role"] = "other"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [c["id"], b["id"], a["id"]]
+    # Undo restores the exact stored order, not just A and B's relative one.
+    world.caller["role"] = "admin"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": a["id"], "version": versions[a["id"]]},
+        {"marker_id": b["id"], "version": versions[b["id"]]},
+    ]})
+    assert result.status_code == 200, result.text
+    world.caller["role"] = "other"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [c["id"], a["id"], b["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [0, 1, 2]
+
+
 async def test_flag_on_invisible_board_links_are_retained(world, monkeypatch):
     """Epic #1975 §7: a link to a Board the caller cannot *see* is
     retained like an uneditable one — an admin and a co-owner each save

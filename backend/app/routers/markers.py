@@ -339,13 +339,30 @@ async def reorder_image_markers(
     _, items, _ = await lock_marker_graph(
         db, ctx, (entry.marker_id for entry in body.items)
     )
-    for position, entry in enumerate(body.items):
+    for entry in body.items:
         item = items[entry.marker_id]
         if item.image_id != image_id:
             raise HTTPException(422, "Marker does not belong to this Image")
         if not can_edit_marker(user, item):
             raise HTTPException(403, "You may not reorder this Marker")
         await bump_marker(db, ctx, item, expected_version(request, entry.version))
-        item.image_sort_order = position
+    # Renumber the image's whole Marker set: the submitted sequence fills the
+    # slots its members held, so rows invisible to or non-editable by this
+    # caller keep their relative order and an Undo replay restores the exact
+    # stored values instead of colliding with them.
+    rows = (
+        await db.execute(
+            select(Marker)
+            .where(Marker.image_id == image_id)
+            .order_by(Marker.image_sort_order, Marker.id)
+        )
+    ).scalars().all()
+    submitted = {entry.marker_id for entry in body.items}
+    sequence = iter(entry.marker_id for entry in body.items)
+    ordered = [next(sequence) if row.id in submitted else row.id for row in rows]
+    by_id = {row.id: row for row in rows}
+    for position, marker_id in enumerate(ordered):
+        if by_id[marker_id].image_sort_order != position:
+            by_id[marker_id].image_sort_order = position
     await commit_write(db, user, "markers.image_reordered", image_id)
     return [await marker_projection(db, ctx, entry.marker_id) for entry in body.items]

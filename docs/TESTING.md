@@ -1422,7 +1422,10 @@ per-item versions) and shows the shared "Order saved" snackbar with Undo.
 The server re-sorts by source precedence first, so own rows permute only
 within `mine` — verify dragging yours below an instructor row leaves it last
 of yours. A Marker on another image is 422, a non-editable row 403, an
-invisible image 404.
+invisible image 404. The write renumbers the image's whole Marker set — the
+submitted sequence fills the slots its members held — so Markers the caller
+cannot see (e.g. on another owner's private Board) keep their relative order
+and an Undo replay restores exact positions, not just relative ones.
 
 The standalone Board dialog (opened from a drawer Board heading or the AppBar
 Boards popover) gains the Boards page's member reorder: whole-card drag writes
