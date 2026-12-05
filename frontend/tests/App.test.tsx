@@ -1426,7 +1426,9 @@ describe('App breadcrumbs', () => {
       within(categoryBreadcrumb).getByText('Intracranial Hemorrhages ICH 1'),
     ).toBeInTheDocument()
     expect(
-      within(categoryBreadcrumb).getByLabelText('Skipped categories: Human Anatomy'),
+      within(categoryBreadcrumb).getByRole('img', {
+        name: 'Skipped categories: Human Anatomy',
+      }),
     ).toBeInTheDocument()
   })
 
@@ -1445,9 +1447,9 @@ describe('App breadcrumbs', () => {
     expect(within(imageBreadcrumb).getByText('Intracranial Hemorrhages ICH 1')).toBeInTheDocument()
     expect(within(imageBreadcrumb).getByText('Specimen Image')).toBeInTheDocument()
     expect(
-      within(imageBreadcrumb).getByLabelText(
-        'Skipped categories: Human Anatomy / Head Pathologies',
-      ),
+      within(imageBreadcrumb).getByRole('img', {
+        name: 'Skipped categories: Human Anatomy / Head Pathologies',
+      }),
     ).toBeInTheDocument()
   })
 

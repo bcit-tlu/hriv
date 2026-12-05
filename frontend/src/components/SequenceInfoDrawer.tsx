@@ -28,6 +28,11 @@ export interface SequenceInfoDrawerProps {
  *  own while open. */
 const ICON_COLUMN = 48
 
+/** Room left below the card for the bottom-left viewport toolbar — the
+ *  card stacks above that dock (z30 > z25), so reaching it would deaden
+ *  the covered toolbar buttons (48px row plus its margins). */
+const BOTTOM_TOOLBAR_CLEARANCE = 64
+
 /**
  * Left-anchored card carrying the viewed image's title and description —
  * the content the caption rows used to hold (sequence members and, on the
@@ -83,7 +88,7 @@ export default function SequenceInfoDrawer({
       const measure = () =>
         setBounds({
           w: Math.max(160, el.clientWidth - 56),
-          h: Math.max(96, el.clientHeight - 8),
+          h: Math.max(96, el.clientHeight - BOTTOM_TOOLBAR_CLEARANCE),
         })
       measure()
       ro = new ResizeObserver(measure)

@@ -1773,8 +1773,12 @@ describe('CollectionsPage', () => {
       const crumb = screen.getByTestId('collection-breadcrumb')
       // Only the last category survives; the rest collapse into the "…" crumb
       // listing them in a tooltip (same contract as the image breadcrumb).
+      // role="img" gives the crumb an accessible name — a bare paragraph
+      // cannot carry the aria-label.
       expect(
-        within(crumb).getByLabelText('Skipped categories: Hematology / MLSC-3200'),
+        within(crumb).getByRole('img', {
+          name: 'Skipped categories: Hematology / MLSC-3200',
+        }),
       ).toBeInTheDocument()
       expect(within(crumb).queryByRole('button', { name: 'Hematology' })).not.toBeInTheDocument()
       expect(within(crumb).queryByRole('button', { name: 'MLSC-3200' })).not.toBeInTheDocument()

@@ -3116,6 +3116,8 @@ export default function App() {
                     {imageBreadcrumb.hiddenCategories.length > 0 && (
                       <Tooltip title={imageSkippedCategoryLabels}>
                         <Typography
+                          component="span"
+                          role="img"
                           aria-label={`Skipped categories: ${imageSkippedCategoryLabels}`}
                           variant="body2"
                           color="text.secondary"
@@ -3476,6 +3478,8 @@ export default function App() {
                     {categoryBreadcrumb.hiddenCategories.length > 0 && (
                       <Tooltip title={categorySkippedCategoryLabels}>
                         <Typography
+                          component="span"
+                          role="img"
                           aria-label={`Skipped categories: ${categorySkippedCategoryLabels}`}
                           variant="body2"
                           color="text.secondary"

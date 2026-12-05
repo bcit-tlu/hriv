@@ -479,6 +479,8 @@ function CollectionDetailHeader({
             {collapsedPath.hiddenCategories.length > 0 && (
               <Tooltip title={skippedCategoryLabels}>
                 <Typography
+                  component="span"
+                  role="img"
                   aria-label={`Skipped categories: ${skippedCategoryLabels}`}
                   variant="body2"
                   color="text.secondary"
