@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.1.0](https://github.com/bcit-tlu/hriv/compare/frontend-v2.0.1...frontend-v2.1.0) (2026-12-05)
+
+
+### Features
+
+* **frontend:** explain why first-run marker save asks for a Board ([#2046](https://github.com/bcit-tlu/hriv/issues/2046)) ([1668856](https://github.com/bcit-tlu/hriv/commit/1668856417203fa63e817c7cd9711aaa6db91b6f))
+* **frontend:** rework sequence viewer furniture into persisted drawers ([#2048](https://github.com/bcit-tlu/hriv/issues/2048)) ([14e6b1c](https://github.com/bcit-tlu/hriv/commit/14e6b1c9894bd1b8f77118d9a7117688e776bb85))
+* **frontend:** streamline Save to picker when the user has no Boards ([#2043](https://github.com/bcit-tlu/hriv/issues/2043)) ([60b8e8b](https://github.com/bcit-tlu/hriv/commit/60b8e8b3e2beb6f436f7166539c50edde447960e))
+* move image-view title/description into the left info drawer ([#2053](https://github.com/bcit-tlu/hriv/issues/2053)) ([47f63fa](https://github.com/bcit-tlu/hriv/commit/47f63fa2096ce453b60ee57878786c64682dbaa8))
+
+
+### Bug Fixes
+
+* **frontend:** default new collections to Private ([#2047](https://github.com/bcit-tlu/hriv/issues/2047)) ([44d03bd](https://github.com/bcit-tlu/hriv/commit/44d03bdf1c37bf71efa38e54c89a194cb5f17c45))
+* **frontend:** drop fullscreen corner toggles below the sequence filmstrip ([#2051](https://github.com/bcit-tlu/hriv/issues/2051)) ([284977f](https://github.com/bcit-tlu/hriv/commit/284977f1f3ff316b37442a92231a4edbe220a85c))
+* **frontend:** exclude open collection from Links memberships; skip Show confirm for Private drafts ([#2052](https://github.com/bcit-tlu/hriv/issues/2052)) ([705baac](https://github.com/bcit-tlu/hriv/commit/705baac9cb16eb1b1be948bd202d2e3c116f79b2))
+
 ## [2.0.1](https://github.com/bcit-tlu/hriv/compare/frontend-v2.0.0...frontend-v2.0.1) (2026-12-01)
 
 
