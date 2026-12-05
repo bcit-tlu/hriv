@@ -27,7 +27,11 @@ from ..collection_slots import cleanup_slot_thumbs, image_slot_thumbs
 from ..database import async_session, get_db, settings
 from ..filenames import sanitize_upload_filename, storage_extension
 from ..image_validation import is_valid_image
-from ..image_source_info import build_image_source_info
+from ..image_source_info import (
+    UPLOADER_NAME_ROLES,
+    build_image_source_info,
+    uploader_names_by_image,
+)
 from ..marker_thumbs import remove_image_marker_thumbnails
 from ..board_memberships import bump_board_membership_versions
 from ..markers import require_markers_enabled
@@ -47,6 +51,7 @@ from ..schemas import (
     ImageBulkDelete,
     ImageBulkUpdate,
     ImageCreate,
+    ImageListItemOut,
     ImageOut,
     ImageSourceInfoOut,
     ImageUpdate,
@@ -70,7 +75,7 @@ router.add_api_route(
 )
 
 
-@router.get("/", response_model=list[ImageOut])
+@router.get("/", response_model=list[ImageListItemOut])
 async def list_images(
     _user: Annotated[User, Depends(get_current_user)],
     category_id: int | None = None,
@@ -96,7 +101,13 @@ async def list_images(
     stmt = stmt.order_by(Image.sort_order, Image.name)
     result = await db.execute(stmt)
     scrub = _user.role == "student"
-    return [image_out(img, scrub_instructor_note=scrub) for img in result.scalars().all()]
+    names = await uploader_names_by_image(db) if _user.role in UPLOADER_NAME_ROLES else {}
+    items = []
+    for img in result.scalars().all():
+        item = image_out(img, scrub_instructor_note=scrub, model=ImageListItemOut)
+        item.uploaded_by_name = names.get(img.id)
+        items.append(item)
+    return items
 
 
 # Literal routes must register before `/{image_id}` — FastAPI matches in
