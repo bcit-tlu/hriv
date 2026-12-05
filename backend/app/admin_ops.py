@@ -2139,10 +2139,20 @@ async def run_db_import(task_id: int) -> None:
                         )
                 await _update_task(status_session, task, log_line="Resetting sequences…", progress=85)
                 for tbl in ("programs", "groups", "categories", "images", "users", "announcements", "announcement_reactions", "content_media", "source_images", "collections", "collection_images", "measurement_findings", *SAVED_VIEW_ID_TABLES):
+                    # Marker ids double as drawer positions on create, so the
+                    # sequence must clear surviving image_sort_order values as
+                    # well — reorders can transfer a deleted high id's position
+                    # onto a lower-id Marker that outlives it.
+                    floor = (
+                        "GREATEST(COALESCE((SELECT MAX(id) FROM markers), 1), "
+                        "COALESCE((SELECT MAX(image_sort_order) FROM markers), 1))"
+                        if tbl == "markers"
+                        else f"COALESCE((SELECT MAX(id) FROM {tbl}), 1)"
+                    )
                     await data_session.execute(
                         text(
                             f"SELECT setval('{tbl}_id_seq', "
-                            f"GREATEST(COALESCE((SELECT MAX(id) FROM {tbl}), 1), 1), "
+                            f"GREATEST({floor}, 1), "
                             f"EXISTS(SELECT 1 FROM {tbl}))"
                         )
                     )
