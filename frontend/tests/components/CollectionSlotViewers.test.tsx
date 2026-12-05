@@ -48,6 +48,8 @@ vi.mock('../../src/components/ImageViewer', () => ({
     imageId: number
     initialViewport?: SlotViewport
     viewportControl?: ReactNode
+    viewportControlLeft?: ReactNode
+    viewportOverlay?: ReactNode
     onViewerReady?: (viewer: ReturnType<typeof fakeViewer> | null) => void
   }) {
     const [instance] = useState(() => fakeViewer(props.initialViewport))
@@ -62,12 +64,17 @@ vi.mock('../../src/components/ImageViewer', () => ({
       }
     }, [instance, ready, key])
     return (
+      // The info-drawer card portals into `.openseadragon-container` —
+      // carry the class so the portal lands inside this stub.
       <div
+        className="openseadragon-container"
         data-testid="slot-viewer"
         data-image-id={props.imageId}
         data-x={props.initialViewport?.x}
       >
         {props.viewportControl}
+        {props.viewportControlLeft}
+        {props.viewportOverlay}
       </div>
     )
   },
@@ -99,7 +106,8 @@ it('steps between same-image coordinates by slot and remounts at the seeded view
     onSelectItem: selected,
   }
   const { rerender } = render(<SequenceCollectionViewer {...props} slotId={11} />)
-  expect(screen.getByTestId('sequence-thumbnail-strip').textContent).toBe('')
+  // The strip shows no member captions — only the corner position chips.
+  expect(screen.getByTestId('sequence-thumbnail-strip').textContent).not.toContain('Study')
   expect(screen.getByRole('heading', { name: 'Study 1' })).toBeVisible()
   expect(screen.getByTestId('slot-viewer')).toHaveAttribute('data-x', '0.2')
   expect(
@@ -112,7 +120,7 @@ it('steps between same-image coordinates by slot and remounts at the seeded view
   expect(screen.getByTestId('slot-viewer')).toHaveAttribute('data-x', '0.8')
   expect(viewers.has(0.2)).toBe(false)
   expect(viewers.get(0.8)?.state.rotation).toBe(30)
-  expect(screen.getByTestId('sequence-thumbnail-strip').textContent).toBe('')
+  expect(screen.getByTestId('sequence-thumbnail-strip').textContent).not.toContain('Study')
   expect(screen.getByRole('heading', { name: 'Study 2' })).toBeVisible()
 })
 
@@ -132,7 +140,7 @@ it.each([null, ''])(
         onSelectItem={vi.fn()}
       />,
     )
-    expect(screen.getByTestId('sequence-thumbnail-strip').textContent).toBe('')
+    expect(screen.getByTestId('sequence-thumbnail-strip').textContent).not.toContain('One slide')
     expect(screen.getByRole('button', { name: 'Go to One slide' })).toBeEnabled()
     expect(screen.getByRole('img', { name: 'One slide' })).toHaveAttribute('src', '/crop-0.jpg')
   },

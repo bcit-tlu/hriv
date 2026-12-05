@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
@@ -12,6 +12,9 @@ import { alpha } from '@mui/material/styles'
 interface FilterOption {
   value: string
   label: string
+  /** Rendered in place of `label` when set — `label` still drives search
+   *  matching and accessibility. */
+  labelNode?: ReactNode
 }
 
 interface FilterOptionPanelProps {
@@ -151,7 +154,7 @@ export default function FilterOptionPanel({
                 ) : (
                   <RadioButtonUncheckedIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
                 )}
-                <Typography variant="body2">{option.label}</Typography>
+                <Typography variant="body2">{option.labelNode ?? option.label}</Typography>
               </Box>
             )
           })

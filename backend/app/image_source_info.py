@@ -48,14 +48,17 @@ async def build_image_source_info(
         return ImageSourceInfoOut()
 
     uploaded_by_name = None
+    uploaded_by_role = None
     if viewer.role in UPLOADER_NAME_ROLES and src.uploaded_by is not None:
         uploader = await db.get(User, src.uploaded_by)
         if uploader is not None:
             uploaded_by_name = uploader.name
+            uploaded_by_role = uploader.role
 
     file_type = os.path.splitext(src.original_filename)[1].lstrip(".").upper() or None
     return ImageSourceInfoOut(
         original_filename=src.original_filename,
         file_type=file_type,
         uploaded_by_name=uploaded_by_name,
+        uploaded_by_role=uploaded_by_role,
     )

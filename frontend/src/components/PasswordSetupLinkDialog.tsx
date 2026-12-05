@@ -10,6 +10,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import { ApiError, mintPasswordSetupLink, userMessage } from '../api'
+import UserName from './UserName'
 
 const pendingMints = new Map<number, Promise<void>>()
 
@@ -17,7 +18,7 @@ export default function PasswordSetupLinkDialog({
   user,
   onClose,
 }: {
-  user: { id: number; name: string; active: boolean }
+  user: { id: number; name: string; active: boolean; role?: string }
   onClose: () => void
 }) {
   const [busy, setBusy] = useState(user.active)
@@ -98,7 +99,9 @@ export default function PasswordSetupLinkDialog({
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="setup-link-title">
       <DialogTitle id="setup-link-title">Password-setup link</DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-        <Typography>Create a password-setup link for {user.name}.</Typography>
+        <Typography>
+          Create a password-setup link for <UserName name={user.name} role={user.role} />.
+        </Typography>
         <Alert severity="warning">Single-use link. Share it privately.</Alert>
         {!user.active && (
           <Alert severity="info">Activate this account before creating a setup link.</Alert>

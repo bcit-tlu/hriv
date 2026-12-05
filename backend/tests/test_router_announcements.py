@@ -68,7 +68,7 @@ def _ann(**overrides) -> SimpleNamespace:
         kind="notice",
         audience="everyone",
         author_id=2,
-        author=SimpleNamespace(name="Ada"),
+        author=SimpleNamespace(name="Ada", role="instructor"),
         programs=[],
         groups=[],
         reactions=[],
@@ -178,6 +178,7 @@ async def test_inbox_filters_by_visibility_and_serializes(no_stats) -> None:
     assert first.reactions == {"heart": 2, "rocket": 1}
     assert first.my_reactions == ["heart"]
     assert first.author_name == "Ada"
+    assert first.author_role == "instructor"
     assert first.icon == "Campaign" and first.severity == "info"
     assert first.can_edit is False
     assert first.seen_count is None and first.audience_size is None
@@ -197,6 +198,7 @@ async def test_inbox_site_author_and_staff_counts() -> None:
         (out,) = await list_announcements(db, instructor, scope="inbox")
     load.assert_awaited_once()
     assert out.author_name == "Site"
+    assert out.author_role is None
     assert out.seen_count == 4 and out.audience_size == 9
 
 

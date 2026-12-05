@@ -63,6 +63,7 @@ import {
   getGroupChipColors,
   getSurfaceVariant,
 } from '../theme'
+import UserName from './UserName'
 
 export type Page =
   | 'browse'
@@ -570,7 +571,7 @@ export default function AppShell(props: AppShellProps) {
               <Card data-testid="user-card" sx={{ minWidth: 240, maxWidth: 280 }}>
                 <CardContent sx={{ '&:last-child': { pb: 1 } }}>
                   <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                    {currentUser.name}
+                    <UserName name={currentUser.name} role={currentUser.role} />
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     {currentUser.email}

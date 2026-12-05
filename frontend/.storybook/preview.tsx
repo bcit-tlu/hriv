@@ -4,8 +4,20 @@ import { ThemeProvider } from '@mui/material/styles'
 import { withThemeFromJSXProvider } from '@storybook/addon-themes'
 import { buildTheme } from '../src/theme'
 import { ColorModeContext, type ColorMode } from '../src/colorModeContext'
+import { resetMarkerVisibilityPrefsForTests } from '../src/useMarkerVisibilityPrefs'
+import { resetPinnedDrawerStateForTests } from '../src/usePinnedDrawerState'
+import { resetViewerPanelPrefsForTests } from '../src/useViewerPanelState'
 
 const preview: Preview = {
+  // Viewer drawers/panels persist open state per user in localStorage with
+  // in-memory fallbacks — clear both so one story can't leak drawer state
+  // into the next.
+  beforeEach: () => {
+    localStorage.clear()
+    resetMarkerVisibilityPrefsForTests()
+    resetPinnedDrawerStateForTests()
+    resetViewerPanelPrefsForTests()
+  },
   decorators: [
     (Story, context) => {
       const mode: ColorMode = context.globals.theme === 'dark' ? 'dark' : 'light'

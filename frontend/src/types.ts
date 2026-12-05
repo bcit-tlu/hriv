@@ -23,6 +23,7 @@ export interface ImageSourceInfo {
   originalFilename: string | null
   fileType: string | null
   uploadedByName: string | null
+  uploadedByRole: string | null
 }
 
 export interface Category {

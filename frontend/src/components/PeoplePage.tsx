@@ -67,6 +67,7 @@ import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton, { filterSurfaceBg } from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
+import UserName from './UserName'
 
 type PeopleStoredFilters = {
   text?: Record<string, unknown>
@@ -1192,7 +1193,7 @@ export default function PeoplePage({
                         component="span"
                         sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
                       >
-                        {user.name}
+                        <UserName name={user.name} role={user.role} />
                         {currentUserId != null && user.id === currentUserId && (
                           <Chip size="small" label="You" data-testid="people-you-chip" />
                         )}

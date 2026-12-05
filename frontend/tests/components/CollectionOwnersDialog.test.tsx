@@ -150,7 +150,8 @@ describe('CollectionOwnersDialog (#1531)', () => {
     // Let the directory fetch settle inside act.
     await screen.findByRole('checkbox', { name: 'select Grace Hopper' })
     expect(screen.getByRole('heading', { name: 'Owners' })).toBeInTheDocument()
-    expect(screen.getByText(/Ada Lovelace, Grace Hopper/)).toBeInTheDocument()
+    const caption = screen.getByText(/is currently owned by/)
+    expect(caption).toHaveTextContent('Ada Lovelace, Grace Hopper')
     // User first, Program second.
     expect(
       screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent),
@@ -186,8 +187,11 @@ describe('CollectionOwnersDialog (#1531)', () => {
   it('unchecking a current owner drops them from the PUT set', async () => {
     const user = userEvent.setup()
     const props = renderDialog({ collection: CO_OWNED })
-    // Grace Hopper is a current owner — she starts checked.
-    const row = (await screen.findByText('Grace Hopper')).closest('tr')!
+    // Grace Hopper is a current owner — she starts checked. Her name also
+    // appears in the "owned by" caption, so match the table row.
+    const row = (await screen.findAllByText('Grace Hopper'))
+      .map((el) => el.closest('tr'))
+      .find((tr): tr is HTMLTableRowElement => tr != null)!
     expect(within(row).getByRole('checkbox')).toBeChecked()
     await user.click(within(row).getByRole('checkbox'))
     await user.click(screen.getByTestId('owners-confirm'))
@@ -308,7 +312,9 @@ describe('CollectionOwnersDialog (#1531)', () => {
       .fn()
       .mockRejectedValue(new ApiError(409, 'Stale version', { version: 9 }))
     renderDialog({ collection: CO_OWNED, onSaveOwners })
-    const row = (await screen.findByText('Grace Hopper')).closest('tr')!
+    const row = (await screen.findAllByText('Grace Hopper'))
+      .map((el) => el.closest('tr'))
+      .find((tr): tr is HTMLTableRowElement => tr != null)!
     await user.click(within(row).getByRole('checkbox'))
     await user.click(screen.getByTestId('owners-confirm'))
     expect(await screen.findByTestId('owners-error')).toHaveTextContent(/Stale version/)
@@ -360,7 +366,10 @@ describe('CollectionOwnersDialog (#1531)', () => {
     })
     const props = renderDialog({ collection: hiddenOwner })
     await screen.findByText('CURRENT OWNERS')
-    const harryRow = screen.getByText('Hidden Harry').closest('tr')!
+    const harryRow = screen
+      .getAllByText('Hidden Harry')
+      .map((el) => el.closest('tr'))
+      .find((tr): tr is HTMLTableRowElement => tr != null)!
     expect(within(harryRow).getByRole('checkbox')).toBeChecked()
     await user.click(within(harryRow).getByRole('checkbox'))
     await user.click(screen.getByTestId('owners-confirm'))

@@ -3,6 +3,8 @@ import type { ReactNode, RefObject } from 'react'
 import type { ImageItem, ImageSourceInfo } from '../types'
 import type { MeasurementConfig } from './imageViewerUtils'
 import { useImageSourceInfo } from '../useImageSourceInfo'
+import { usePinnedDrawerState } from '../usePinnedDrawerState'
+import { AuthContext } from '../authContextValue'
 import ViewerImageDetails from './ViewerImageDetails'
 import ImageDetailsDrawer, { ImageDetailsTrigger } from './ImageDetailsDrawer'
 
@@ -40,6 +42,10 @@ export interface CollectionImageDetailsProps {
   measurement?: MeasurementConfig | null
   /** Disables the trigger (e.g. canvas edit mode, #1863) and forces the drawer closed. */
   disabled?: boolean
+  /** localStorage namespace for the drawer's open state — persists across
+   *  reloads when set (synchronized panes pass a per-pane name so their
+   *  drawers stay independent). */
+  drawerName?: string
   children: ReactNode
 }
 
@@ -57,9 +63,18 @@ export function CollectionImageDetails({
   groupNames,
   measurement,
   disabled = false,
+  drawerName,
   children,
 }: CollectionImageDetailsProps) {
-  const [open, setOpen] = useState(false)
+  const auth = useContext(AuthContext)
+  const [sessionOpen, setSessionOpen] = useState(false)
+  const persisted = usePinnedDrawerState(
+    auth?.currentUser?.id != null ? String(auth.currentUser.id) : 'anonymous',
+    drawerName ?? 'collection-details-drawer',
+    drawerName != null,
+  )
+  const open = drawerName != null ? persisted.open : sessionOpen
+  const setOpen = drawerName != null ? persisted.setOpen : setSessionOpen
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const drawerId = `collection-details-${useId()}`
   // The id suffix keeps landmark names unique when two members share a
@@ -93,6 +108,7 @@ export function CollectionImageDetails({
     }),
     [
       open,
+      setOpen,
       disabled,
       image,
       programNames,

@@ -54,6 +54,7 @@ import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton, { filterSurfaceBg } from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
+import UserName from './UserName'
 
 interface GroupManagementModalProps {
   open: boolean
@@ -469,7 +470,7 @@ export default function GroupManagementModal({
       </TableCell>
       <TableCell>
         <Stack direction="row" alignItems="center" spacing={1}>
-          <span>{user.name}</span>
+          <UserName name={user.name} role={user.role} />
           {assigned && (
             <Chip
               label={tab === 'students' ? 'Member' : 'Co-owner'}

@@ -72,7 +72,10 @@ export const Basic: Story = {
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByText('Local Guest')).toBeVisible()
     await expect(within(canvasElement).getByRole('columnheader', { name: 'Sign-in' })).toBeVisible()
-    await expect(within(canvasElement).getByRole('cell', { name: /^Local Guest$/ })).toBeVisible()
+    // The student badge prefixes the name — the cell's accessible name leads with 'Student'.
+    await expect(
+      within(canvasElement).getByRole('cell', { name: /^Student Local Guest$/ }),
+    ).toBeVisible()
   },
 }
 export const ReadOnlyDirectory: Story = { args: { readOnly: true }, play: Basic.play }

@@ -1549,13 +1549,15 @@ describe('CollectionsPage', () => {
           },
         }),
       })
-      expect(screen.getByText('Managed by Ada Lovelace, Grace Hopper')).toBeInTheDocument()
+      expect(screen.getByText(/Managed by/)).toHaveTextContent(
+        'Managed by Ada Lovelace, Grace Hopper',
+      )
       // The owners affordance is the transfer-horizontal glyph, not a pencil.
       const ownersBtn = screen.getByRole('button', { name: 'Manage owners' })
       expect(within(ownersBtn).getByTestId('SwapHorizIcon')).toBeInTheDocument()
     })
 
-    it('marks the detail header with the student-curated badge', () => {
+    it('prefixes the student owner name in the Managed by line with the badge', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
@@ -1567,13 +1569,17 @@ describe('CollectionsPage', () => {
           ],
         }),
       })
-      // The badge trails the scope cluster — right of the access cue.
-      const pill = screen.getByTestId('access-cue')
-      const badge = screen.getByLabelText('Student-curated collection')
-      expect(badge.compareDocumentPosition(pill)).toBe(Node.DOCUMENT_POSITION_PRECEDING)
+      // Only the student co-owner carries the disc — Ada's name stays bare.
+      const ownerLine = screen.getByText(/Managed by/)
+      const badge = within(ownerLine).getByLabelText('Student')
+      // The disc is an inline prefix: a space then the name text node
+      // follow it (the space keeps the accessible name "Student Sam").
+      expect(badge.nextSibling?.textContent).toBe(' ')
+      expect(badge.nextSibling?.nextSibling?.textContent).toBe('Sam Student')
+      expect(within(ownerLine).getByText('Ada Lovelace')).toBeInTheDocument()
     })
 
-    it('seats the badge between the type chip and the owner line on a restricted detail', () => {
+    it('keeps the badge on the student owner name on a restricted detail', () => {
       renderPage({
         selectedCollectionId: 9,
         programs: [{ id: 1, name: 'Radiography' }],
@@ -1582,24 +1588,19 @@ describe('CollectionsPage', () => {
           visibility: 'restricted',
           programIds: [1],
           studentCurated: true,
+          owners: [{ kind: 'user', userId: 8, name: 'Sam Student', role: 'student' }],
         }),
       })
-      // The cue suppresses itself on a scoped restricted collection, so
-      // the badge drops into the cue slot — after the type chip, before
-      // the "Managed by" line (never beside the breadcrumb scope chips).
-      // The badge wrapper must also be the type chip's direct sibling: an
-      // empty cue wrapper would still count as a flex item and double
-      // the row gap.
+      // The cue suppresses itself on a scoped restricted collection; the
+      // disc lives beside the owner name in the "Managed by" line.
       expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
-      const badge = screen.getByLabelText('Student-curated collection')
-      const typeChip = screen.getByTestId('collection-type-chip')
-      expect(typeChip.compareDocumentPosition(badge)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-      expect(typeChip.nextElementSibling).toContainElement(badge)
       const ownerLine = screen.getByText(/Managed by/)
-      expect(badge.compareDocumentPosition(ownerLine)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      const badge = within(ownerLine).getByLabelText('Student')
+      expect(badge.nextSibling?.textContent).toBe(' ')
+      expect(badge.nextSibling?.nextSibling?.textContent).toBe('Sam Student')
     })
 
-    it('omits the scope-cluster badge for staff-curated collections', () => {
+    it('omits the name badge for staff-curated collections', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
@@ -1608,8 +1609,8 @@ describe('CollectionsPage', () => {
           owners: [{ kind: 'user', userId: 7, name: 'Ada Lovelace', role: 'staff' }],
         }),
       })
-      expect(screen.getByText(/Managed by Ada Lovelace/)).toBeInTheDocument()
-      expect(screen.queryByLabelText('Student-curated collection')).not.toBeInTheDocument()
+      expect(screen.getByText(/Managed by/)).toHaveTextContent('Managed by Ada Lovelace')
+      expect(screen.queryByLabelText('Student')).not.toBeInTheDocument()
     })
 
     it('shows program and group restriction chips on a restricted detail', () => {
@@ -1735,6 +1736,30 @@ describe('CollectionsPage', () => {
       const onNavigateCategory = vi.fn()
       const hematology = makeCategory({ id: 10, label: 'Hematology' })
       const mlsc = makeCategory({ id: 20, label: 'MLSC-3200' })
+      mlsc.children = [hematology]
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, categoryId: 10 }),
+        categories: [mlsc],
+        onNavigateCategory,
+      })
+
+      const crumb = screen.getByTestId('collection-breadcrumb')
+      expect(within(crumb).getByRole('button', { name: 'Home' })).toBeInTheDocument()
+      for (const label of ['MLSC-3200', 'Hematology']) {
+        expect(within(crumb).getByRole('button', { name: label })).toBeInTheDocument()
+      }
+      // The collection itself is terminal text, not a link.
+      expect(within(crumb).getByText('Skull comparison')).toBeInTheDocument()
+
+      fireEvent.click(within(crumb).getByRole('button', { name: 'MLSC-3200' }))
+      expect(onNavigateCategory).toHaveBeenCalledWith([mlsc])
+    })
+
+    it('collapses leading categories behind a "…" crumb like the image view', () => {
+      const onNavigateCategory = vi.fn()
+      const hematology = makeCategory({ id: 10, label: 'Hematology' })
+      const mlsc = makeCategory({ id: 20, label: 'MLSC-3200' })
       const lab3 = makeCategory({ id: 30, label: 'Lab 3' })
       mlsc.children = [lab3]
       hematology.children = [mlsc]
@@ -1746,15 +1771,21 @@ describe('CollectionsPage', () => {
       })
 
       const crumb = screen.getByTestId('collection-breadcrumb')
-      expect(within(crumb).getByRole('button', { name: 'Home' })).toBeInTheDocument()
-      for (const label of ['Hematology', 'MLSC-3200', 'Lab 3']) {
-        expect(within(crumb).getByRole('button', { name: label })).toBeInTheDocument()
-      }
-      // The collection itself is terminal text, not a link.
-      expect(within(crumb).getByText('Skull comparison')).toBeInTheDocument()
+      // Only the last category survives; the rest collapse into the "…" crumb
+      // listing them in a tooltip (same contract as the image breadcrumb).
+      // role="img" gives the crumb an accessible name — a bare paragraph
+      // cannot carry the aria-label.
+      expect(
+        within(crumb).getByRole('img', {
+          name: 'Skipped categories: Hematology / MLSC-3200',
+        }),
+      ).toBeInTheDocument()
+      expect(within(crumb).queryByRole('button', { name: 'Hematology' })).not.toBeInTheDocument()
+      expect(within(crumb).queryByRole('button', { name: 'MLSC-3200' })).not.toBeInTheDocument()
 
-      fireEvent.click(within(crumb).getByRole('button', { name: 'MLSC-3200' }))
-      expect(onNavigateCategory).toHaveBeenCalledWith([hematology, mlsc])
+      // The surviving crumb still navigates to its full slice of the path.
+      fireEvent.click(within(crumb).getByRole('button', { name: 'Lab 3' }))
+      expect(onNavigateCategory).toHaveBeenCalledWith([hematology, mlsc, lab3])
     })
 
     it('renders just Home for an unfiled collection', () => {
@@ -1872,20 +1903,29 @@ describe('CollectionsPage', () => {
       expect(screen.queryByRole('button', { name: 'Manage Images' })).not.toBeInTheDocument()
     })
 
-    it('renders Graph View between Hide and Manage for every viewer (#1630)', async () => {
+    it('renders Graph View before Manage on a synchronized detail (#1630)', async () => {
       const detail = makeCollection({
         id: 9,
-        type: 'sequence',
+        type: 'synchronized',
         permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
       })
       renderPage({ selectedCollectionId: 9, detail })
-      const hide = screen.getByTestId('collection-hide-toggle')
       const graph = screen.getByTestId('collection-graph-open')
       const manage = screen.getByRole('button', { name: 'Manage Images' })
-      expect(hide.compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(graph.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
       fireEvent.click(graph)
+      expect(await screen.findByTestId('collection-graph-dialog')).toBeInTheDocument()
+      expect(collectionGraphDialogProps.current?.collectionId).toBe(9)
+    })
+
+    it('routes the sequence Graph View through the viewer panel Links tab (#1630)', async () => {
+      const detail = makeCollection({ id: 9, type: 'sequence' })
+      renderPage({ selectedCollectionId: 9, detail })
+      // No header button — the sequence viewer carries it in its Links tab.
+      expect(screen.queryByTestId('collection-graph-open')).not.toBeInTheDocument()
+      expect(sequenceViewerProps.current?.onOpenGraph).toEqual(expect.any(Function))
+      act(() => (sequenceViewerProps.current!.onOpenGraph as () => void)())
       expect(await screen.findByTestId('collection-graph-dialog')).toBeInTheDocument()
       expect(collectionGraphDialogProps.current?.collectionId).toBe(9)
     })
@@ -1894,7 +1934,7 @@ describe('CollectionsPage', () => {
       const detail9 = makeCollection({ id: 9, type: 'sequence' })
       const detail5 = makeCollection({ id: 5, type: 'sequence' })
       const { rerender } = renderPage({ selectedCollectionId: 9, detail: detail9 })
-      fireEvent.click(screen.getByTestId('collection-graph-open'))
+      act(() => (sequenceViewerProps.current!.onOpenGraph as () => void)())
       expect(await screen.findByTestId('collection-graph-dialog')).toBeInTheDocument()
 
       const rerenderWith = (overrides: Partial<CollectionsPageProps>) => {
@@ -1927,7 +1967,7 @@ describe('CollectionsPage', () => {
       expect(screen.queryByRole('button', { name: 'Manage Images' })).not.toBeInTheDocument()
     })
 
-    it('keeps the actions on the breadcrumb row and the pills above the description (#1564)', () => {
+    it('keeps the actions on the breadcrumb row and the cue above the description (#1564)', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({ id: 9, visibility: 'private', description: 'Two views' }),
@@ -1936,19 +1976,15 @@ describe('CollectionsPage', () => {
       const manage = screen.getByRole('button', { name: 'Manage Images' })
       // Breadcrumb precedes the action buttons in the shared top row…
       expect(crumb.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      const typeChip = screen.getByText('Synchronized')
       const visChip = screen.getByTestId('access-cue')
       const description = screen.getByText('Two views')
-      // …and the pills row sits between them: type, then access cue, then
-      // the description below.
-      expect(
-        typeChip.compareDocumentPosition(visChip) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy()
+      // …and the cue sits before the description on the second row (the
+      // type pill is gone — the collection type is the viewer's business).
       expect(
         visChip.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
       expect(
-        manage.compareDocumentPosition(typeChip) & Node.DOCUMENT_POSITION_FOLLOWING,
+        manage.compareDocumentPosition(visChip) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     })
 
@@ -1976,7 +2012,6 @@ describe('CollectionsPage', () => {
       // Hidden is a level in the unified model: the header shows the grey
       // eye-off cue beside the type chip, inside the same greyscale row.
       expect(screen.getByTestId('access-cue')).toHaveTextContent('Hidden')
-      expect(screen.getByRole('button', { name: 'Show collection' })).toBeInTheDocument()
       // The action buttons greyscale like the hidden image view's controls.
       expect(screen.getByRole('button', { name: 'Manage Images' })).toHaveStyle({
         filter: 'grayscale(1)',
@@ -1988,7 +2023,7 @@ describe('CollectionsPage', () => {
       expect(sequenceViewerProps.current?.hidden).toBe(true)
     })
 
-    it('locks the hide control and desaturates when the filed category is hidden', () => {
+    it('desaturates when the filed category is hidden', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
@@ -2006,13 +2041,8 @@ describe('CollectionsPage', () => {
           }),
         ],
       })
-      // Category-hidden wins over the collection's own flag — the locked
-      // "Hidden by Category" state the image view and edit dialog share.
-      const toggle = screen.getByTestId('collection-hide-toggle')
-      expect(toggle).toBeDisabled()
-      expect(toggle).toHaveTextContent('Hidden by Category')
-      expect(screen.queryByRole('button', { name: 'Hide collection' })).not.toBeInTheDocument()
-      // Header controls desaturate like an own-hidden collection (#1567).
+      // Header controls desaturate like an own-hidden collection (#1567) —
+      // the locked "Hidden by Category" state itself lives in the Edit dialog.
       expect(screen.getByRole('button', { name: 'Manage Images' })).toHaveStyle({
         filter: 'grayscale(1)',
       })
@@ -2023,44 +2053,31 @@ describe('CollectionsPage', () => {
       expect(sequenceViewerProps.current?.hidden).toBe(true)
     })
 
-    it('keeps the locked category state when the collection is also hidden directly', () => {
+    it('shows no hide/show control in the detail header — hiding lives in Edit', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
           id: 9,
-          type: 'sequence',
-          hidden: true,
-          categoryId: 10,
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
-        categories: [makeCategory({ id: 10, label: 'Italian', status: 'hidden' })],
       })
-      const toggle = screen.getByTestId('collection-hide-toggle')
-      expect(toggle).toBeDisabled()
-      expect(toggle).toHaveTextContent('Hidden by Category')
-    })
-
-    it('gates the hide/show link on canHide', () => {
-      renderPage({
-        selectedCollectionId: 9,
-        detail: makeCollection({
-          id: 9,
-          permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: false },
-        }),
-      })
+      expect(screen.queryByTestId('collection-hide-toggle')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Hide collection' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Show collection' })).not.toBeInTheDocument()
     })
 
-    it('calls onToggleHidden with the open collection', async () => {
+    it('calls onToggleHidden from the table visibility switch', async () => {
       const user = userEvent.setup()
       const onToggleHidden = vi.fn().mockResolvedValue(undefined)
-      const detail = makeCollection({
+      const row = makeCollectionSummary({
         id: 9,
+        name: 'Row',
         permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
       })
-      renderPage({ selectedCollectionId: 9, detail, onToggleHidden })
-      await user.click(screen.getByRole('button', { name: 'Hide collection' }))
-      await waitFor(() => expect(onToggleHidden).toHaveBeenCalledWith(detail))
+      renderPage({ collections: [row], onToggleHidden })
+      fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
+      await user.click(await screen.findByRole('switch', { name: 'Visibility for Row' }))
+      await waitFor(() => expect(onToggleHidden).toHaveBeenCalledWith(row))
     })
 
     it('surfaces a hide/show failure through onViewerError', async () => {
@@ -2068,15 +2085,18 @@ describe('CollectionsPage', () => {
       const onToggleHidden = vi.fn().mockRejectedValue(new Error('conflict'))
       const onViewerError = vi.fn()
       renderPage({
-        selectedCollectionId: 9,
-        detail: makeCollection({
-          id: 9,
-          permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
-        }),
+        collections: [
+          makeCollectionSummary({
+            id: 9,
+            name: 'Row',
+            permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
+          }),
+        ],
         onToggleHidden,
         onViewerError,
       })
-      await user.click(screen.getByRole('button', { name: 'Hide collection' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
+      await user.click(await screen.findByRole('switch', { name: 'Visibility for Row' }))
       await waitFor(() =>
         expect(onViewerError).toHaveBeenCalledWith('Failed to update the collection.'),
       )
