@@ -171,6 +171,11 @@ async def create_marker(
     )
     db.add(item)
     await db.flush()
+    # A fresh Marker appends after the image's existing order: using its id
+    # keeps positions distinct per image without reading (or leaking, via a
+    # max+1 value) how many Markers — including invisible ones — the image
+    # already holds.
+    item.image_sort_order = item.id
     await replace_assignments(db, ctx, item, boards, [], body.board_assignments)
     item_id, version = item.id, item.version
     await commit_write(db, user, "marker.created", item_id)
@@ -321,5 +326,67 @@ async def image_markers(
     if image is None or not ctx.can_view_image(image):
         raise HTTPException(status_code=404, detail="Image not found")
     rows = await visible_markers(db, ctx, image_id=image_id, drawer=True)
-    rows.sort(key=lambda row: ({"mine": 0, "instructor": 1, "public": 2}.get(row.source, 3), row.sort_order, row.id))
+    rows.sort(key=lambda row: ({"mine": 0, "instructor": 1, "public": 2}.get(row.source, 3), row.image_sort_order, row.id))
     return read_response(request, response, user, rows, total=len(rows))
+
+
+async def reorder_image_markers(
+    image_id: int,
+    body: MarkerOrderUpdate, request: Request,
+    user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+) -> list[MarkerOut]:
+    ctx = await BoardViewerContext.build(db, user, admin_access)
+    image = await db.get(Image, image_id)
+    if image is None or not ctx.can_view_image(image):
+        raise HTTPException(status_code=404, detail="Image not found")
+    _, items, _ = await lock_marker_graph(
+        db, ctx, (entry.marker_id for entry in body.items)
+    )
+    for entry in body.items:
+        item = items[entry.marker_id]
+        if item.image_id != image_id:
+            raise HTTPException(422, "Marker does not belong to this Image")
+        if not can_edit_marker(user, item):
+            raise HTTPException(403, "You may not reorder this Marker")
+        await bump_marker(db, ctx, item, expected_version(request, entry.version))
+    # Permute positions inside the caller's editable footprint: submitted
+    # Markers take the sorted set of their own stored positions in submitted
+    # sequence. Positions are unique per image by construction (dense
+    # backfill, ``id`` on create, dense on archive import), so unsubmitted
+    # rows — invisible or non-editable for this caller — are never written,
+    # concurrent disjoint reorders can't clobber each other, and an Undo
+    # replay restores the exact stored values.
+    positions = sorted(
+        items[entry.marker_id].image_sort_order for entry in body.items
+    )
+    if len(set(positions)) != len(positions):
+        # Tied positions can't express the reorder — they can only exist
+        # where a pre-0053 replica inserted a Marker mid-rolling-upgrade
+        # (the column's server default is 0). Rebuild the slot list so
+        # every submitted Marker — tied or not — gets a distinct slot:
+        # each tied value yields one slot below and the rest above its
+        # cluster, so omitted rows keep their display slots. The mints
+        # derive only from the submitted footprint — no wider read — so
+        # nothing about invisible Markers leaks through the response.
+        counts: dict[int, int] = {}
+        for position in positions:
+            counts[position] = counts.get(position, 0) + 1
+        used: set[int] = set()
+        for index, slot in enumerate(sorted(
+            slot
+            for value, count in counts.items()
+            for slot in (
+                [value] if count == 1
+                else [value - 1, *range(value + 1, value + count)]
+            )
+        )):
+            while slot in used:
+                slot += 1
+            used.add(slot)
+            positions[index] = slot
+    for position, entry in zip(positions, body.items):
+        items[entry.marker_id].image_sort_order = position
+    await commit_write(db, user, "markers.image_reordered", image_id)
+    return [await marker_projection(db, ctx, entry.marker_id) for entry in body.items]

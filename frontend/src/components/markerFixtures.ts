@@ -12,6 +12,7 @@ export const MARKER_FIXTURE: ApiMarker = {
   thumb: null,
   favourite: true,
   sort_order: 0,
+  image_sort_order: 0,
   version: 3,
   owners: [{ user_id: 9, program_id: null, name: 'Alex', role: 'student' }],
   board_ids: [1],
