@@ -1762,6 +1762,11 @@ class BoardMarkerOrderItem(BaseModel):
     marker_id: int
 
 
+class BoardMarkerAdd(BaseModel):
+    marker_id: int = Field(gt=0)
+    version: int | None = Field(None, ge=1)
+
+
 class BoardMarkersOrder(BaseModel):
     items: list[BoardMarkerOrderItem]
     version: int | None = Field(None, ge=1)

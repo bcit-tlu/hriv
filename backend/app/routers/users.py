@@ -15,7 +15,7 @@ from ..board_memberships import bump_board_membership_versions
 from ..board_views import load_memberships
 from ..board_writes import (
     cleanup_thumbnails, delete_orphans, lock_boards, lock_markers,
-    thumbnail_target, touch_markers,
+    prune_invalid_pointers, thumbnail_target, touch_markers,
 )
 from ..database import get_db
 from ..models import Board, BoardMarker, Collection, Image, Marker, Program, User
@@ -131,8 +131,17 @@ async def _delete_sole_owned_markers_and_boards(
         if board.id in board_ids and board.owner_program_id is None
         and all(owner.id in departing_ids for owner in board.owners)
     ]
+    dying_ids = {board.id for board in dying}
+    surviving_pointer_ids = {
+        link.marker_id
+        for board in locked.values()
+        if board.id not in dying_ids
+        for link in board.marker_links
+        if link.is_pointer
+    }
     affected_ids = {link.marker_id for board in dying for link in board.marker_links}
-    items = await lock_markers(db, owned_item_ids | affected_ids) if owned_item_ids or affected_ids else []
+    all_marker_ids = owned_item_ids | affected_ids | surviving_pointer_ids
+    items = await lock_markers(db, all_marker_ids) if all_marker_ids else []
     links = await load_memberships(db, (item.id for item in items)) if items else {}
     if any(link.board_id not in locked for memberships in links.values() for link in memberships):
         raise HTTPException(409, "Board membership changed; retry user deletion")
@@ -148,6 +157,16 @@ async def _delete_sole_owned_markers_and_boards(
         await db.delete(item)
     for board in dying:
         await db.delete(board)
+    for item in items:
+        if item.id in deleted_ids or item.id not in surviving_pointer_ids:
+            continue
+        surviving_links = [
+            link for link in links.get(item.id, [])
+            if link.board_id not in dying_ids
+        ]
+        await prune_invalid_pointers(
+            db, item, locked, surviving_links, excluded_user_ids=departing_ids,
+        )
     await db.flush()
     await touch_markers(db, affected_ids - deleted_ids)
     targets.extend(await delete_orphans(db, [item for item in items if item.id in affected_ids - deleted_ids]))

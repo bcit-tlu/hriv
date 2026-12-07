@@ -7,6 +7,7 @@ from typing import Literal
 
 from fastapi import HTTPException, Request
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import attributes, selectinload
 
@@ -20,7 +21,7 @@ from .browse_state import bump_browse_revision
 from .marker_thumbs import generate_marker_thumbnail, remove_marker_thumbnail
 from .models import (
     Board, BoardMarker, Image, Marker, User,
-    STUDENT_MAX_BOARDS, STUDENT_MAX_MARKERS,
+    STUDENT_MAX_BOARDS, STUDENT_MAX_MARKERS, marker_favourites,
 )
 from .routers.collections import _resolve_owner_users
 from .schemas import BoardAssignment, BoardOut, MarkerOut
@@ -102,8 +103,23 @@ async def marker_projection(
     )).scalars().unique().one_or_none()
     if item is None:
         raise HTTPException(404, "Marker not found")
-    links = await load_memberships(db, [item.id])
-    return marker_out(ctx, item, ctx.visible_boards(links.get(item.id, [])))
+    is_fav = bool(await db.scalar(
+        select(marker_favourites.c.marker_id).where(
+            marker_favourites.c.user_id == ctx.user.id,
+            marker_favourites.c.marker_id == item.id,
+        )
+    ))
+    if is_fav:
+        ctx.favourite_marker_ids.add(item.id)
+    else:
+        ctx.favourite_marker_ids.discard(item.id)
+    links = (await load_memberships(db, [item.id])).get(item.id, [])
+    return marker_out(
+        ctx,
+        item,
+        ctx.visible_boards(links),
+        authoritative_boards=ctx.authoritative_boards(links),
+    )
 
 
 async def bump_board(
@@ -169,7 +185,7 @@ async def lock_marker_graph(
     links = await load_memberships(db, ids)
     for item in items.values():
         memberships = links.get(item.id, [])
-        if not ctx.can_view_marker(item, ctx.visible_boards(memberships)):
+        if not ctx.can_view_marker(item, ctx.authoritative_boards(memberships)):
             raise HTTPException(404, "Marker not found")
         # Board locks precede Marker locks; retry if a new parent appeared.
         if any(link.board_id not in boards for link in memberships):
@@ -230,9 +246,15 @@ async def replace_assignments(
     editable = {
         link.board_id: link
         for link in links
-        if ctx.can_view_board(link.board) and can_edit_board(ctx.user, link.board)
+        if not link.is_pointer
+        and ctx.can_view_board(link.board)
+        and can_edit_board(ctx.user, link.board)
     }
-    retained = [link for link in links if link.board_id not in editable]
+    pointers = {link.board_id: link for link in links if link.is_pointer}
+    retained = [
+        link for link in links
+        if not link.is_pointer and link.board_id not in editable
+    ]
     if not retained and not assignments:
         raise HTTPException(422, "A Marker must belong to at least one Board")
     requested = {assignment.board_id for assignment in assignments}
@@ -245,16 +267,81 @@ async def replace_assignments(
                 link.board.cover_marker_id = None
     for assignment in assignments:
         link = editable.get(assignment.board_id)
-        if link is None:
+        if link is None and assignment.board_id in pointers:
+            link = pointers[assignment.board_id]
+            link.is_pointer = False
+        elif link is None:
             board = boards[assignment.board_id]
             next_order = max((link.sort_order for link in board.marker_links), default=-1) + 1
             link = BoardMarker(
                 board_id=board.id, marker_id=item.id, sort_order=next_order,
+                is_pointer=False,
             )
             db.add(link)
         if assignment.sort_order is not None:
             link.sort_order = assignment.sort_order
     await bump_board_membership_versions(db, set(editable) | requested)
+
+
+async def prune_invalid_pointers(
+    db: AsyncSession,
+    item: Marker,
+    boards: dict[int, Board],
+    links: Iterable[BoardMarker],
+    *,
+    excluded_user_ids: set[int] = frozenset(),  # type: ignore[assignment]
+) -> None:
+    fav_user_ids = set((await db.execute(
+        select(marker_favourites.c.user_id).where(
+            marker_favourites.c.marker_id == item.id
+        )
+    )).scalars()) - excluded_user_ids
+    owner_ids = {owner.id for owner in item.owners if owner.id not in excluded_user_ids}
+    eligible = owner_ids | fav_user_ids
+    removed_boards: set[int] = set()
+    for link in links:
+        if not link.is_pointer:
+            continue
+        board = boards.get(link.board_id) or link.board
+        board_owner_ids = {
+            owner.id for owner in board.owners if owner.id not in excluded_user_ids
+        }
+        if board_owner_ids & owner_ids:
+            link.is_pointer = False
+            continue
+        if not (board_owner_ids & eligible):
+            await db.delete(link)
+            if board.cover_marker_id == item.id:
+                board.cover_marker_id = None
+            removed_boards.add(board.id)
+    if removed_boards:
+        await bump_board_membership_versions(db, removed_boards)
+
+
+async def set_marker_favourite(
+    db: AsyncSession,
+    ctx: BoardViewerContext,
+    item: Marker,
+    boards: dict[int, Board],
+    links: Iterable[BoardMarker],
+    favourite: bool,
+) -> None:
+    if favourite:
+        await db.execute(
+            pg_insert(marker_favourites)
+            .values(user_id=ctx.user.id, marker_id=item.id)
+            .on_conflict_do_nothing(index_elements=["user_id", "marker_id"])
+        )
+        ctx.favourite_marker_ids.add(item.id)
+    else:
+        await db.execute(
+            delete(marker_favourites).where(
+                marker_favourites.c.user_id == ctx.user.id,
+                marker_favourites.c.marker_id == item.id,
+            )
+        )
+        ctx.favourite_marker_ids.discard(item.id)
+        await prune_invalid_pointers(db, item, boards, links)
 
 
 async def commit_write(
@@ -279,7 +366,10 @@ async def cleanup_thumbnails(targets: Iterable[tuple[Image, int]]) -> None:
 
 async def delete_orphans(db: AsyncSession, items: list[Marker]) -> list[tuple[Image, int]]:
     linked = set((await db.execute(
-        select(BoardMarker.marker_id).where(BoardMarker.marker_id.in_([item.id for item in items]))
+        select(BoardMarker.marker_id).where(
+            BoardMarker.marker_id.in_([item.id for item in items]),
+            BoardMarker.is_pointer.is_(False),
+        )
     )).scalars())
     orphans = [item for item in items if item.id not in linked]
     if orphans:

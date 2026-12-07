@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..auth import admin_access_opt_in, get_current_user
 from ..authz import (
     can_attach_program_to_collection, can_change_board_scope,
-    can_delete_board, can_edit_board, can_hide_board, can_transfer_board,
+    can_delete_board, can_edit_board, can_edit_marker, can_hide_board,
+    can_transfer_board,
 )
 from ..board_views import (
     BoardViewerContext, board_load_options, board_out, board_summary_out,
@@ -19,12 +20,13 @@ from ..database import get_db, settings
 from ..board_writes import (
     board_projection, bump_board, cleanup_thumbnails, commit_write,
     delete_orphans, editable_board, enforce_cap, expected_version,
-    lock_boards, lock_markers, owner_targets, touch_markers,
+    lock_boards, lock_markers, owner_targets, prune_invalid_pointers,
+    touch_markers,
 )
 from ..markers import require_markers_enabled
-from ..models import Board, Program, User
+from ..models import Board, BoardMarker, Program, User
 from ..schemas import (
-    BoardCreate, BoardMarkersOrder, BoardOrderUpdate, BoardOut,
+    BoardCreate, BoardMarkerAdd, BoardMarkersOrder, BoardOrderUpdate, BoardOut,
     BoardOwnersUpdate,
     BoardSummaryOut, BoardTransfer, BoardUpdate,
 )
@@ -81,7 +83,15 @@ async def list_boards(
             ~Board.owners.any(), Board.owner_program_id.is_(None)
         )
     boards = (await db.execute(stmt)).scalars().unique().all()
-    rows = [board_summary_out(ctx, b) for b in boards if ctx.can_view_board(b)]
+    visible_boards_list = [b for b in boards if ctx.can_view_board(b)]
+    pointer_ids = {
+        link.marker_id
+        for b in visible_boards_list
+        for link in b.marker_links
+        if link.is_pointer
+    }
+    memberships = await load_memberships(db, pointer_ids) if pointer_ids else None
+    rows = [board_summary_out(ctx, b, memberships) for b in visible_boards_list]
     needle = (q or "").strip().casefold()
     if needle:
         rows = [
@@ -283,8 +293,14 @@ async def update_board(
         # first member anyway, so naming one is a 422 (mirrors the
         # invisible-member rule on PATCH /collections).
         member_ids = {link.marker_id for link in board.marker_links}
+        pointer_ids = {
+            link.marker_id for link in board.marker_links if link.is_pointer
+        }
+        memberships = await load_memberships(db, pointer_ids) if pointer_ids else None
         visible_ids = {
-            link.marker_id for link in board.marker_links if ctx.can_view_image(link.marker.image)
+            link.marker_id
+            for link in board.marker_links
+            if ctx.is_link_visible(link, memberships)
         }
         if body.cover_marker_id not in member_ids or body.cover_marker_id not in visible_ids:
             raise HTTPException(422, "cover_marker_id must reference a marker on this Board")
@@ -368,8 +384,18 @@ async def replace_board_owners(
             ),
         )
     await enforce_cap(db, owners, {owner.id for owner in board.owners}, "board")
+    pointer_links = [link for link in board.marker_links if link.is_pointer]
+    locked_items = (
+        {item.id: item for item in await lock_markers(db, (l.marker_id for l in pointer_links))}
+        if pointer_links else {}
+    )
     await bump_board(db, ctx, board, expected_version(request, body.version))
     board.owners = owners
+    for link in pointer_links:
+        if link.marker_id in locked_items:
+            await prune_invalid_pointers(
+                db, locked_items[link.marker_id], {board.id: board}, [link],
+            )
     await commit_write(db, user, "board.owners_updated", board_id)
     result = await board_projection(db, ctx, board_id)
     response.headers["ETag"] = f'"{result.version}"'
@@ -408,12 +434,62 @@ async def transfer_board(
             raise HTTPException(422, "Invalid program ID")
         if not can_attach_program_to_collection(user, program.id):
             raise HTTPException(403, "You may only transfer to programs you belong to")
+    pointer_links = (
+        [link for link in board.marker_links if link.is_pointer]
+        if program is not None else []
+    )
+    locked_items = (
+        {item.id: item for item in await lock_markers(db, (l.marker_id for l in pointer_links))}
+        if pointer_links else {}
+    )
     await bump_board(db, ctx, board, expected_version(request, body.version))
     board.owner_program = program
     board.owner_program_id = body.program_id
     if program is not None:
         board.owners = []
+        for link in pointer_links:
+            if link.marker_id in locked_items:
+                await prune_invalid_pointers(
+                    db, locked_items[link.marker_id], {board.id: board}, [link],
+                )
     await commit_write(db, user, "board.transferred", board_id)
+    result = await board_projection(db, ctx, board_id)
+    response.headers["ETag"] = f'"{result.version}"'
+    return result
+
+
+@router.post("/{board_id}/markers", response_model=BoardOut)
+async def add_board_marker(
+    board_id: int, body: BoardMarkerAdd, request: Request, response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+) -> BoardOut:
+    ctx = await BoardViewerContext.build(db, user, admin_access)
+    board = editable_board(ctx, await lock_boards(db, [board_id]), board_id)
+    items = await lock_markers(db, [body.marker_id])
+    if not items:
+        raise HTTPException(404, "Marker not found")
+    item = items[0]
+    links = (await load_memberships(db, [item.id])).get(item.id, [])
+    if not ctx.can_view_marker(item, ctx.authoritative_boards(links)):
+        raise HTTPException(404, "Marker not found")
+    if any(link.board_id == board_id for link in links):
+        raise HTTPException(422, "Marker is already on this Board")
+    is_pointer = not can_edit_marker(user, item)
+    if is_pointer and item.id not in ctx.favourite_marker_ids:
+        raise HTTPException(422, "Only favourited Markers can be added to a Board")
+    await bump_board(db, ctx, board, expected_version(request, body.version))
+    if not is_pointer:
+        await touch_markers(db, [item.id])
+    next_order = max((link.sort_order for link in board.marker_links), default=-1) + 1
+    db.add(BoardMarker(
+        board_id=board.id,
+        marker_id=item.id,
+        sort_order=next_order,
+        is_pointer=is_pointer,
+    ))
+    await commit_write(db, user, "board.marker_added", board_id)
     result = await board_projection(db, ctx, board_id)
     response.headers["ETag"] = f'"{result.version}"'
     return result
@@ -429,11 +505,20 @@ async def reorder_board_markers(
     ctx = await BoardViewerContext.build(db, user, admin_access)
     board = editable_board(ctx, await lock_boards(db, [board_id]), board_id)
     await bump_board(db, ctx, board, expected_version(request, body.version))
-    visible = {link.marker_id: link for link in board.marker_links if ctx.can_view_image(link.marker.image)}
+    pointer_ids = {link.marker_id for link in board.marker_links if link.is_pointer}
+    memberships = await load_memberships(db, pointer_ids) if pointer_ids else None
+    visible = {
+        link.marker_id: link
+        for link in board.marker_links
+        if ctx.is_link_visible(link, memberships)
+    }
     if {item.marker_id for item in body.items} != set(visible):
         raise HTTPException(422, "items must contain every visible Board member exactly once")
     await lock_markers(db, (link.marker_id for link in board.marker_links))
-    await touch_markers(db, (link.marker_id for link in board.marker_links))
+    await touch_markers(
+        db,
+        (link.marker_id for link in board.marker_links if not link.is_pointer),
+    )
     for position, item in enumerate(body.items):
         visible[item.marker_id].sort_order = position
     hidden = [link for link in board.marker_links if link.marker_id not in visible]
@@ -461,10 +546,16 @@ async def remove_board_marker(
     link = next((link for link in links if link.board_id == board_id), None)
     if link is None:
         raise HTTPException(404, "Marker not found on this Board")
-    if len(links) <= 1:
+    if link.is_pointer and not ctx.can_view_marker(
+        items[0], ctx.authoritative_boards(links),
+    ):
+        raise HTTPException(404, "Marker not found")
+    authoritative_count = sum(1 for row in links if not row.is_pointer)
+    if not link.is_pointer and authoritative_count <= 1:
         raise HTTPException(422, "A Marker must belong to at least one Board")
     await bump_board(db, ctx, board, expected_version(request))
-    await touch_markers(db, [marker_id])
+    if not link.is_pointer:
+        await touch_markers(db, [marker_id])
     await db.delete(link)
     # A pinned cover that is no longer a member reverts to the
     # first-member fallback.
