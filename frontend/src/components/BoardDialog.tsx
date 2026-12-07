@@ -13,6 +13,7 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  Snackbar,
   Stack,
   Tooltip,
   Typography,
@@ -30,21 +31,28 @@ import StarBorder from '@mui/icons-material/StarBorder'
 import SwapHoriz from '@mui/icons-material/SwapHoriz'
 import Visibility from '@mui/icons-material/Visibility'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
-import { alpha } from '@mui/material/styles'
+import { alpha, getContrastRatio } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
+import { DragDropProvider } from '@dnd-kit/react'
+import type { DragEndEvent } from '@dnd-kit/react'
+import { isSortable } from '@dnd-kit/react/sortable'
+import { SortableFrame } from './boardDnd'
+import { useBoardDndSensors } from './boardDndUtils'
+import type { NoticeUndo } from './boardDndUtils'
 import {
   ApiError,
   deleteMarker,
   fetchBoard,
   fetchBoards,
   fetchMarker,
+  reorderBoardMarkers,
   updateBoard,
   updateMarker,
   userMessage,
 } from '../api'
 import { saveMarkerToBoard } from '../markerSave'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
-import { boardOwners } from '../boardUtils'
+import { boardOwners, moveBoardMember } from '../boardUtils'
 import AccessCue from './AccessCue'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
@@ -75,8 +83,9 @@ export interface BoardDialogProps {
 /**
  * In-place Board view used from the image viewer's Markers drawer: the Board
  * opens over the current image instead of navigating to Boards & Markers.
- * Marker tiles still navigate to their saved views, and Board details/owners
- * stay editable; the heavier management flows (reorder, move, selection,
+ * Marker tiles still navigate to their saved views, members reorder with the
+ * same drag-and-drop contract as the Boards & Markers page (#2040), and Board
+ * details/owners stay editable; the heavier management flows (drop-to-save,
  * Collections) remain on the Boards & Markers page via `onManage`.
  */
 export default function BoardDialog({
@@ -110,6 +119,17 @@ export default function BoardDialog({
   const [bulkSave, setBulkSave] = useState<ApiMarker[] | null>(null)
   const [bulkDelete, setBulkDelete] = useState<ApiMarker[] | null>(null)
   const [destBoards, setDestBoards] = useState<ApiBoardSummary[] | null>(null)
+  const [notice, setNotice] = useState<{
+    message: string
+    severity: 'success' | 'info' | 'warning'
+    undo?: NoticeUndo
+  } | null>(null)
+  const notify = (
+    message: string,
+    severity: 'success' | 'info' | 'warning' = 'warning',
+    undo?: NoticeUndo,
+  ) => setNotice({ message, severity, undo })
+  const sensors = useBoardDndSensors()
 
   const load = useCallback(async () => {
     const token = ++generation.current
@@ -208,6 +228,70 @@ export default function BoardDialog({
     }
   }
 
+  const canEdit = !!board?.permissions.can_edit
+  // Undo replays the prior member order pinned to the Board version the
+  // reorder itself returned — the Boards & Markers contract (#2040).
+  const undoNotice = (undo: NoticeUndo) => {
+    if (undo.kind !== 'members') return
+    void run(() =>
+      reorderBoardMarkers(undo.boardId, {
+        version: undo.version,
+        items: undo.ids.map((marker_id) => ({ marker_id })),
+      }),
+    ).then((ok) => {
+      if (ok) setNotice(null)
+    })
+  }
+  // In-Board member reorder — the board-member branch of the Boards &
+  // Markers dragEnd, minus the drop-to-save and overview-list branches.
+  const dragEnd = (event: DragEndEvent) => {
+    const { source, target } = event.operation
+    if (event.canceled || !source) return
+    if (source.type !== 'board-member' || !board) return
+    if (!canEdit || selecting || busy || conflict) {
+      if (target)
+        notify(
+          conflict
+            ? 'Reload latest changes before reordering Markers.'
+            : busy || selecting
+              ? 'Wait for the current change to finish.'
+              : `You can't reorder Markers in ${board.name}`,
+        )
+      return
+    }
+    const item = board.markers.find((row) => `item:${row.id}` === source.id)
+    if (!item) {
+      notify('This Marker is no longer available. Reload before saving.')
+      return
+    }
+    const targetItem = target
+      ? board.markers.find((row) => `item:${row.id}` === target.id)
+      : undefined
+    if (target && !targetItem) {
+      notify('This drop target is no longer available. Reload before reordering.')
+      return
+    }
+    const index = isSortable(source)
+      ? source.index
+      : targetItem
+        ? board.markers.indexOf(targetItem)
+        : undefined
+    // A same-slot drop writes nothing — a request would still bump versions
+    // and, server-side, append members whose images the caller cannot see.
+    if (index === undefined || index === board.markers.indexOf(item)) return
+    const previous = board.markers.map((row) => row.id)
+    let undo: NoticeUndo | undefined
+    void run(async () => {
+      const saved = await reorderBoardMarkers(board.id, {
+        version: board.version,
+        items: moveBoardMember(board, item.id, index),
+      })
+      undo = { kind: 'members', boardId: saved.id, version: saved.version, ids: previous }
+    }).then((ok) => {
+      if (ok) notify('Order saved', 'success', undo)
+    })
+  }
+
   // Hide stays one-click; Show names the audience it restores before it
   // commits (epic #1975 §4, #1982) — the dialog keeps the picks greyed but
   // kept, so the show lands on the stored audience verbatim.
@@ -263,134 +347,144 @@ export default function BoardDialog({
     )
   }
 
-  const markerCard = (item: ApiMarker) => (
-    <Card
+  const markerCard = (item: ApiMarker, index: number) => (
+    <SortableFrame
       key={item.id}
-      elevation={2}
-      data-testid="marker-card"
-      sx={{
-        position: 'relative',
-        height: '100%',
-        outline: selecting && selection.includes(item.id) ? '3px solid' : 'none',
-        outlineColor: markerAccentColor,
-      }}
+      id={`item:${item.id}`}
+      index={index}
+      type="board-member"
+      group="members"
+      hideHandle
+      disabled={selecting || busy || conflict || !canEdit}
+      label={item.title}
     >
-      {/* Whole-face action area like ImageTile/CollectionCard: hovering
+      <Card
+        elevation={2}
+        data-testid="marker-card"
+        sx={{
+          position: 'relative',
+          height: '100%',
+          outline: selecting && selection.includes(item.id) ? '3px solid' : 'none',
+          outlineColor: markerAccentColor,
+        }}
+      >
+        {/* Whole-face action area like ImageTile/CollectionCard: hovering
           anywhere on the tile lights the entire card, not just the
           thumbnail strip. */}
-      <CardActionArea
-        component="div"
-        role="button"
-        tabIndex={0}
-        onClick={() => (selecting ? toggleSelected(item.id) : onOpenMarker(item))}
-        aria-label={selecting ? `Select ${item.title}` : `Open Marker: ${item.title}`}
-        sx={{ display: 'flex', flexDirection: 'column', height: '100%', alignItems: 'stretch' }}
-      >
-        {item.thumb ? (
-          <RenewingThumbnail
-            image={{ id: item.id, thumb: item.thumb }}
-            renewThumb={fetchMarker}
-            alt=""
-            sx={{ width: '100%', height: 96, display: 'block', objectFit: 'cover' }}
-          />
-        ) : (
-          <Box
-            sx={{
-              height: 96,
-              display: 'grid',
-              placeItems: 'center',
-              bgcolor: 'primary.main',
-              color: 'primary.contrastText',
-            }}
-          >
-            <Room sx={{ fontSize: 48 }} />
-          </Box>
-        )}
-        <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-          <Stack direction="row" alignItems="flex-start" gap={0.5}>
-            <Room sx={{ fontSize: 24, flexShrink: 0, color: markerAccentColor }} />
-            <Typography
-              component="h3"
-              variant="body2"
-              title={item.title}
+        <CardActionArea
+          component="div"
+          role="button"
+          tabIndex={0}
+          onClick={() => (selecting ? toggleSelected(item.id) : onOpenMarker(item))}
+          aria-label={selecting ? `Select ${item.title}` : `Open Marker: ${item.title}`}
+          sx={{ display: 'flex', flexDirection: 'column', height: '100%', alignItems: 'stretch' }}
+        >
+          {item.thumb ? (
+            <RenewingThumbnail
+              image={{ id: item.id, thumb: item.thumb }}
+              renewThumb={fetchMarker}
+              alt=""
+              sx={{ width: '100%', height: 96, display: 'block', objectFit: 'cover' }}
+            />
+          ) : (
+            <Box
               sx={{
-                flex: 1,
-                minWidth: 0,
-                display: '-webkit-box',
-                WebkitLineClamp: 2,
-                WebkitBoxOrient: 'vertical',
-                overflow: 'hidden',
-                overflowWrap: 'anywhere',
+                height: 96,
+                display: 'grid',
+                placeItems: 'center',
+                bgcolor: 'primary.main',
+                color: 'primary.contrastText',
               }}
             >
-              {item.title}
+              <Room sx={{ fontSize: 48 }} />
+            </Box>
+          )}
+          <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+            <Stack direction="row" alignItems="flex-start" gap={0.5}>
+              <Room sx={{ fontSize: 24, flexShrink: 0, color: markerAccentColor }} />
+              <Typography
+                component="h3"
+                variant="body2"
+                title={item.title}
+                sx={{
+                  flex: 1,
+                  minWidth: 0,
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {item.title}
+              </Typography>
+            </Stack>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              noWrap
+              title={item.category_name ?? 'Uncategorized'}
+            >
+              {item.category_name ?? 'Uncategorized'}
             </Typography>
-          </Stack>
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            noWrap
-            title={item.category_name ?? 'Uncategorized'}
-          >
-            {item.category_name ?? 'Uncategorized'}
-          </Typography>
-        </CardContent>
-      </CardActionArea>
-      {selecting && (
-        // Same top-left select indicator as the Boards & Markers tiles: an
-        // opaque white fill inside the outline so it reads over any thumbnail.
-        <Checkbox
-          size="small"
-          checked={selection.includes(item.id)}
-          onChange={() => toggleSelected(item.id)}
-          inputProps={{ 'aria-label': `Select ${item.title}` }}
+          </CardContent>
+        </CardActionArea>
+        {selecting && (
+          // Same top-left select indicator as the Boards & Markers tiles: an
+          // opaque white fill inside the outline so it reads over any thumbnail.
+          <Checkbox
+            size="small"
+            checked={selection.includes(item.id)}
+            onChange={() => toggleSelected(item.id)}
+            inputProps={{ 'aria-label': `Select ${item.title}` }}
+            sx={(theme) => ({
+              position: 'absolute',
+              top: 6,
+              left: 6,
+              zIndex: 1,
+              p: 0.5,
+              borderRadius: '50%',
+              color: 'grey.700',
+              bgcolor: alpha(theme.palette.common.white, 0.92),
+              boxShadow: theme.shadows[2],
+              '&:hover': { bgcolor: theme.palette.common.white },
+              '&.Mui-checked': { color: markerAccentColor(theme) },
+            })}
+          />
+        )}
+        <Box
           sx={(theme) => ({
             position: 'absolute',
-            top: 6,
-            left: 6,
-            zIndex: 1,
-            p: 0.5,
-            borderRadius: '50%',
-            color: 'grey.700',
-            bgcolor: alpha(theme.palette.common.white, 0.92),
-            boxShadow: theme.shadows[2],
-            '&:hover': { bgcolor: theme.palette.common.white },
-            '&.Mui-checked': { color: markerAccentColor(theme) },
+            top: 4,
+            right: 4,
+            display: 'flex',
+            gap: 0.5,
+            '& .MuiIconButton-root:not([data-favourite-star])': {
+              color: theme.palette.common.white,
+              bgcolor: alpha(theme.palette.common.black, 0.55),
+              '&:hover': { bgcolor: alpha(theme.palette.common.black, 0.75) },
+            },
           })}
-        />
-      )}
-      <Box
-        sx={(theme) => ({
-          position: 'absolute',
-          top: 4,
-          right: 4,
-          display: 'flex',
-          gap: 0.5,
-          '& .MuiIconButton-root:not([data-favourite-star])': {
-            color: theme.palette.common.white,
-            bgcolor: alpha(theme.palette.common.black, 0.55),
-            '&:hover': { bgcolor: alpha(theme.palette.common.black, 0.75) },
-          },
-        })}
-      >
-        {favouriteAction(item)}
-        {(item.permissions.can_edit || board?.permissions.can_edit) && (
-          <Tooltip title="Edit Marker">
-            <IconButton
-              size="small"
-              aria-label={`Edit Marker: ${item.title}`}
-              disabled={busy || conflict}
-              onClick={() => {
-                setError(null)
-                setEditingItem(item)
-              }}
-            >
-              <Edit fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        )}
-      </Box>
-    </Card>
+        >
+          {favouriteAction(item)}
+          {(item.permissions.can_edit || board?.permissions.can_edit) && (
+            <Tooltip title="Edit Marker">
+              <IconButton
+                size="small"
+                aria-label={`Edit Marker: ${item.title}`}
+                disabled={busy || conflict}
+                onClick={() => {
+                  setError(null)
+                  setEditingItem(item)
+                }}
+              >
+                <Edit fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+        </Box>
+      </Card>
+    </SortableFrame>
   )
 
   return (
@@ -625,11 +719,13 @@ export default function BoardDialog({
           {loading && <CircularProgress aria-label="Loading Board" size={24} />}
           {board && (
             <>
-              <Box
-                sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 234px)', gap: 2 }}
-              >
-                {board.markers.map((item) => markerCard(item))}
-              </Box>
+              <DragDropProvider sensors={sensors} onDragEnd={dragEnd}>
+                <Box
+                  sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 234px)', gap: 2 }}
+                >
+                  {board.markers.map((item, index) => markerCard(item, index))}
+                </Box>
+              </DragDropProvider>
               {!board.markers.length && (
                 <Typography color="text.secondary">
                   No Markers yet. Markers save specific points of interest on images. Add a marker
@@ -639,6 +735,50 @@ export default function BoardDialog({
             </>
           )}
         </DialogContent>
+        {/* The Dialog itself portals into the viewer container, so mounting
+            the snackbar inside it keeps the toast visible in full-page mode
+            AND inside the dialog's focus trap — Undo stays keyboard-reachable. */}
+        <Snackbar
+          open={!!notice}
+          autoHideDuration={5000}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+          sx={{ zIndex: 1500 }}
+          onClose={(_event, reason) => {
+            if (reason !== 'clickaway') setNotice(null)
+          }}
+        >
+          <Alert
+            variant="filled"
+            severity={notice?.severity ?? 'info'}
+            sx={(theme) => {
+              const colors = theme.palette[notice?.severity ?? 'info']
+              const background = theme.palette.mode === 'dark' ? colors.dark : colors.main
+              return {
+                color:
+                  getContrastRatio(background, theme.palette.common.white) >= 4.5
+                    ? theme.palette.common.white
+                    : theme.palette.common.black,
+              }
+            }}
+            action={
+              notice?.undo ? (
+                <Button
+                  variant="outlined"
+                  color="inherit"
+                  size="small"
+                  onClick={() => {
+                    if (notice.undo) undoNotice(notice.undo)
+                  }}
+                >
+                  Undo
+                </Button>
+              ) : undefined
+            }
+            onClose={() => setNotice(null)}
+          >
+            {notice?.message}
+          </Alert>
+        </Snackbar>
       </Dialog>
       {edit && board && (
         <BoardEditDialog

@@ -2966,6 +2966,18 @@ export function reorderMarkers(
     body: JSON.stringify({ items }),
   })
 }
+/** Per-image drawer order (#2040): persists `image_sort_order` for the
+ *  listed Markers of `imageId` — every item must belong to that image. */
+export function reorderImageMarkers(
+  imageId: number,
+  items: { marker_id: number; version: number }[],
+  adminAccess?: boolean,
+): Promise<ApiMarker[]> {
+  return request(`/images/${imageId}/markers/order${adminAccessQuery(adminAccess)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ items }),
+  })
+}
 export function replaceMarkerOwners(
   id: number,
   body: { user_ids: number[] } & Versioned,

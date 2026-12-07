@@ -1808,6 +1808,7 @@ class MarkerOut(BaseModel):
     thumb: str | None = None
     favourite: bool
     sort_order: int
+    image_sort_order: int
     version: int
     owners: list[CollectionOwnerOut]
     board_ids: list[int]

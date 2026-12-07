@@ -953,6 +953,7 @@ flag is off). With the flag off the table reads as written.
 | PATCH  | /api/markers/{id}                                                                                         | Yes           | Marker owner/admin; assignments preserve non-editable-Board links; version or If-Match                                                                                                                                                                                                                                 |
 | DELETE | /api/markers/{id}                                                                                         | Yes           | Marker owner/admin; If-Match                                                                                                                                                                                                                                                                                           |
 | PUT    | /api/markers/order                                                                                        | Yes           | Marker owner/admin for every listed item; per-item versions                                                                                                                                                                                                                                                            |
+| PUT    | /api/images/{id}/markers/order                                                                            | Yes           | Marker owner/admin for every listed item (all must belong to the image); per-item versions; 404 on invisible image                                                                                                                                                                                                     |
 | PUT    | /api/markers/{id}/owners                                                                                  | Yes           | Marker owner/admin; nonempty active-user owners                                                                                                                                                                                                                                                                        |
 | PUT    | /api/boards/{id}/markers/order                                                                            | Yes           | Board editor (need not own Markers); parent Board version                                                                                                                                                                                                                                                              |
 | DELETE | /api/boards/{id}/markers/{marker_id}                                                                      | Yes           | Board editor; parent If-Match; last-Board removal 422                                                                                                                                                                                                                                                                  |
@@ -1415,3 +1416,33 @@ Boards list. As a second student who does not own it, the URL answers
 `404 Not Found` and the Board is absent from their lists. Automated coverage:
 the role × ownership matrix in `tests/test_board_authz.py` and the hidden reads
 in `tests/test_board_reads.py`.
+
+### Per-image Marker order and Board dialog reorder (#2040)
+
+The Markers drawer orders rows by a new per-image `image_sort_order` —
+independent of both the "My Markers" `sort_order` and per-Board member order;
+migration `0053` backfills a dense per-image rank in (`sort_order`, `id`)
+order so nothing visibly changes on deploy. Editable drawer rows show a left grip; dragging commits
+`PUT /api/images/{id}/markers/order` (the caller's editable Markers once each,
+per-item versions) and shows the shared "Order saved" snackbar with Undo.
+The server re-sorts by source precedence first, so own rows permute only
+within `mine` — verify dragging yours below an instructor row leaves it last
+of yours. A Marker on another image is 422, a non-editable row 403, an
+invisible image 404. The write permutes positions inside the caller's
+editable footprint — submitted rows take the sorted set of their own stored
+positions (unique per image by construction: dense backfill, the row's `id`
+on create, dense on archive import) — so Markers the caller cannot edit or
+see (e.g. on another owner's private Board) are never written, keep
+`updated_at`, and an Undo replay restores exact positions, not just
+relative ones. A residual tie (e.g. a pre-0053 replica's insert during a
+rolling upgrade) triggers a slot rebuild minted around each tied
+cluster — still only submitted rows are written, and omitted rows keep
+their display slots — instead of a silent no-op.
+
+The standalone Board dialog (opened from a drawer Board heading or the AppBar
+Boards popover) gains the Boards page's member reorder: whole-card drag writes
+`PUT /api/boards/{id}/markers/order` with the same snackbar/Undo. There are no
+Save-to-Board drop areas in the dialog. Automated coverage:
+`tests/test_board_writes.py` (`test_image_marker_order*`, disabled-flag row),
+`tests/components/BoardDialog.test.tsx`,
+`tests/components/ImageMarkersDrawer.test.tsx`, `tests/markerApi.test.ts`.

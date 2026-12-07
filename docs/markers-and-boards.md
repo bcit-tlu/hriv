@@ -206,8 +206,8 @@ Source tags have strict precedence:
 Other visible Markers have `source: null` in the Organize list and remain
 reachable through Boards, but are omitted from the drawer. For example,
 staff can see a student's private/restricted Board without its Markers
-appearing in the drawer. Drawer order is source precedence, then
-Marker `sort_order`, then id.
+appearing in the drawer. Drawer order is source precedence, then the
+Marker's per-image `image_sort_order`, then id.
 
 ### Filtering, ordering and conditional requests
 
@@ -291,6 +291,7 @@ and permission fields are reused in write responses.
 | `PATCH /api/markers/{id}`                     | Mutable create fields except `image_id`, plus token; Marker                                                                      |
 | `DELETE /api/markers/{id}`                    | Concurrency header; 204 and thumbnail cleanup                                                                                    |
 | `PUT /api/markers/order`                      | `items: [{marker_id, version}]`; ordered Markers                                                                                 |
+| `PUT /api/images/{id}/markers/order`          | `items: [{marker_id, version}]` (the caller's editable items); ordered drawer Markers                                            |
 | `PUT /api/markers/{id}/owners`                | Nonempty active-user `user_ids` and token; Marker                                                                                |
 | `PUT /api/boards/{id}/markers/order`          | `items: [{marker_id}]`, parent token; Board detail                                                                               |
 | `DELETE /api/boards/{id}/markers/{marker_id}` | Parent concurrency header; Board detail                                                                                          |
@@ -330,6 +331,42 @@ members are preserved and appended, like hidden image retention in
 Collections. Global Board/Marker order endpoints update only the listed
 editable rows, assigning zero-based order in submitted sequence. Empty
 reorder lists are valid no-ops.
+
+The per-image drawer order lives on `markers.image_sort_order` — a
+third, independent order alongside global `sort_order` (the "My Markers"
+list) and per-Board `board_markers.sort_order`. Migration `0053` backfills
+a dense per-image rank in (`sort_order`, `id`) order, so drawer order
+initially matches the shared list and positions are unique per image.
+`PUT /api/images/{id}/markers/order` accepts the caller's **editable**
+Markers on that image once each and permutes positions inside that
+editable footprint: submitted rows take the sorted set of their own
+stored positions in submitted sequence, so rows invisible to or
+non-editable by the caller are never written — concurrent disjoint
+reorders can't clobber each other, omitted Markers keep `updated_at`,
+sparse positions stay sparse, and a replay (Undo) restores the exact
+stored positions instead of colliding with them. Positions are unique
+per image by construction — the `0053` backfill assigns a dense
+per-image rank in (`sort_order`, `id`) order, `POST /api/markers`
+assigns the new row's own `id` (distinct without a `max+1` read, and it
+doesn't leak how many Markers — including invisible ones — the image
+holds), and archive import does the same dense rank for rows lacking
+the column — so the permutation always has distinct slots to fill.
+Should a tie still appear (a pre-0053 replica's insert mid-rolling-
+upgrade lands on the column default), the write rebuilds the submitted
+slot list so every submitted Marker — tied or not — gets a distinct
+position: each tied value yields one slot below and the rest above its
+cluster, so omitted rows are still never written, keep their display
+slots, and — since the mints derive only from the submitted footprint —
+no information about invisible Markers leaks through the returned
+positions, rather than reporting a no-op success (the drawer always
+submits the full editable list). Each item needs its own
+`version`, checked with the same CAS contract as global reorder. A Marker on another image is **422**, a
+non-editable or invisible Marker **403**/**404**, and an invisible image
+**404**. Because the read re-sorts by source precedence first, a caller's
+own rows can only permute within the `mine` tier — dragging a `mine` row
+below an `instructor` row lands it at the end of `mine`, and the drawer
+handles expose only editable rows so cross-tier drops can't be authored.
+Board member order is unaffected.
 
 ### Write concurrency, ownership and lifecycle
 

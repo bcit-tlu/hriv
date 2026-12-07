@@ -61,6 +61,11 @@ markers stay off the canvas until you show them (the section's eye icon shows
 them all). Headings are not collapsible and
 show no counts; saved views with no visible Board sit under **Other**, and an
 open draft sits under **Unsaved**.
+Your own marker rows carry a grip handle at the left edge — drag it to reorder
+your markers on this image, then use **Undo** in the confirmation snackbar to
+revert. This per-image order is yours alone: it does not change a Board's
+member order or the My Markers list order, and it cannot move your rows past
+instructor or shared markers.
 Choosing a marker from Boards & Markers or from search always shows it on the
 canvas, even if you had hidden it, and recentres on its saved view; drawer
 **⋮ → Edit** and **Delete** also show a hidden marker on the canvas. Clicking
@@ -162,14 +167,25 @@ that Markers left without a Board will be permanently deleted. Conflicts require
 Reload latest before saving or deleting. **Create Collection** is an
 outlined button just left of Close (disabled for an empty Board). There is no Board
 **⋮** menu. Reorder cards by dragging them to arrange
+<<<<<<< HEAD
+the study — in editable Boards this works from any Board dialog, including the
+one that opens over an image, and the "Order saved" snackbar offers **Undo**.
+**Multi-select**, at the right of the collage toolbar, turns on
+selection; until you pick a Marker, a hint beside it reads _Select Markers to add
+to a Collection_. Click Markers to pick them, then use **Create Collection** or
+**Add to Collection**. While selecting, the button reads **Cancel selection**; click it to stop
+=======
+
 the study. **Multi-select**, at the right of the collage toolbar, turns on
 selection; until you pick a Marker, a hint beside it reads _Select Markers to act
 on_. Click Markers to pick them, then use **Favourite**/**Unfavourite**, **Move to Board**,
 **Delete**, or (when Collections are enabled) **Create Collection** / **Add to Collection**. While selecting, the button reads **Cancel selection**; click it to stop
-and clear your picks. Click a saved view to open its image; Back returns to the Board dialog,
-and Back again returns to the overview. Board owners can edit their Boards;
-visibility and program/group restrictions determine who can view them.
-Sharing a Board does not grant access to a restricted source image.
+
+> > > > > > > origin/main
+> > > > > > > and clear your picks. Click a saved view to open its image; Back returns to the Board dialog,
+> > > > > > > and Back again returns to the overview. Board owners can edit their Boards;
+> > > > > > > visibility and program/group restrictions determine who can view them.
+> > > > > > > Sharing a Board does not grant access to a restricted source image.
 
 ## Find saved views
 

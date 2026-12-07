@@ -5,6 +5,19 @@ import { ApiError } from '../../src/api'
 import { AuthContext } from '../../src/authContextValue'
 import BoardDialog from '../../src/components/BoardDialog'
 import { BOARD_AUTH, BOARDS_FIXTURES, BOARD_USER } from '../../src/components/boardsFixtures'
+import type { DragEndEvent, DragDropProvider } from '@dnd-kit/react'
+
+const drag = vi.hoisted(() => ({ end: null as ((event: DragEndEvent) => void) | null }))
+vi.mock('@dnd-kit/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@dnd-kit/react')>()
+  return {
+    ...actual,
+    DragDropProvider: (props: React.ComponentProps<typeof DragDropProvider>) => {
+      drag.end = props.onDragEnd as (event: DragEndEvent) => void
+      return <actual.DragDropProvider {...props} />
+    },
+  }
+})
 
 vi.mock('../../src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
@@ -15,6 +28,7 @@ vi.mock('../../src/api', async (importOriginal) => ({
   fetchGroups: vi.fn(),
   updateMarker: vi.fn(),
   deleteMarker: vi.fn(),
+  reorderBoardMarkers: vi.fn(),
 }))
 
 beforeEach(() => {
@@ -28,6 +42,7 @@ beforeEach(() => {
   vi.mocked(api.fetchGroups).mockResolvedValue([])
   vi.mocked(api.updateMarker).mockResolvedValue(BOARDS_FIXTURES[0].markers[0])
   vi.mocked(api.deleteMarker).mockResolvedValue(undefined)
+  vi.mocked(api.reorderBoardMarkers).mockResolvedValue(BOARDS_FIXTURES[0])
 })
 
 function setup(boardId: number | null = 1, props: Partial<Parameters<typeof BoardDialog>[0]> = {}) {
@@ -202,6 +217,68 @@ describe('BoardDialog', () => {
     expect(within(toolbar).getByRole('button', { name: 'Favourite' })).toBeDisabled()
     expect(within(toolbar).getByRole('button', { name: 'Move to Board' })).toBeDisabled()
     expect(within(toolbar).getByRole('button', { name: 'Delete' })).toBeDisabled()
+  })
+
+  it('reorders members, shows Order saved, and undoes the reorder', async () => {
+    const onChanged = vi.fn()
+    vi.mocked(api.reorderBoardMarkers).mockResolvedValueOnce({
+      ...BOARDS_FIXTURES[0],
+      version: BOARDS_FIXTURES[0].version + 1,
+    })
+    setup(1, { onChanged })
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:7', type: 'board-member' },
+        target: { id: 'item:9' },
+      },
+    } as unknown as DragEndEvent)
+    await waitFor(() =>
+      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(1, {
+        version: BOARDS_FIXTURES[0].version,
+        items: [8, 9, 7, 10, 11, 12].map((marker_id) => ({ marker_id })),
+      }),
+    )
+    expect(await screen.findByText('Order saved')).toBeVisible()
+    expect(onChanged).toHaveBeenCalled()
+    // The snackbar portals outside the aria-modal dialog — match by text.
+    fireEvent.click(screen.getByText('Undo'))
+    await waitFor(() =>
+      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(1, {
+        version: BOARDS_FIXTURES[0].version + 1,
+        items: [7, 8, 9, 10, 11, 12].map((marker_id) => ({ marker_id })),
+      }),
+    )
+    await waitFor(() => expect(screen.queryByText('Order saved')).not.toBeInTheDocument())
+  })
+
+  it('explains rejected reorder in a read-only Board without writing', async () => {
+    setup(2)
+    await screen.findByRole('heading', { name: 'Shared discoveries Board' })
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:90', type: 'board-member' },
+        target: { id: 'item:91' },
+      },
+    } as unknown as DragEndEvent)
+    expect(await screen.findByText("You can't reorder Markers in Shared discoveries")).toBeVisible()
+    expect(api.reorderBoardMarkers).not.toHaveBeenCalled()
+  })
+
+  it('makes no request when a member drops back in its original slot', async () => {
+    setup()
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:7', type: 'board-member' },
+        target: { id: 'item:7' },
+      },
+    } as unknown as DragEndEvent)
+    expect(api.reorderBoardMarkers).not.toHaveBeenCalled()
+    expect(screen.queryByText('Order saved')).not.toBeInTheDocument()
   })
 
   it('renders an empty Board without markers', async () => {
