@@ -393,7 +393,7 @@ Copyright (C) 2016-present the asyncpg authors and contributors.
    limitations under the License.
 
 ================================================================================
-Authlib@1.9.10
+Authlib@1.9.11
 License: BSD License
 Homepage: https://github.com/authlib/authlib
 ================================================================================
@@ -485,8 +485,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-bcrypt@5.0.0
-License: Apache Software License
+bcrypt@5.1.0
+License: Apache-2.0
 Homepage: https://github.com/pyca/bcrypt/
 ================================================================================
 
@@ -1373,7 +1373,7 @@ agrees to be bound by the terms and conditions of this License
 Agreement.
 
 ================================================================================
-grpcio@1.85.4
+grpcio@1.86.0
 License: Apache-2.0
 Homepage: https://grpc.io
 ================================================================================
@@ -5869,7 +5869,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-pydantic-settings@2.16.3
+pydantic-settings@2.16.4
 License: MIT
 Homepage: https://github.com/pydantic/pydantic-settings
 ================================================================================
@@ -6836,7 +6836,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-uvicorn@0.54.0
+uvicorn@0.55.0
 License: BSD-3-Clause
 Homepage: https://uvicorn.dev/
 ================================================================================
