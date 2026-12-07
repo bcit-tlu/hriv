@@ -16,7 +16,7 @@ grpcio = ">=1.85.3,<2"
 psycopg = {version = "3.3.9", extras = ["binary"]}
 
 [tool.poetry.group.dev.dependencies]
-coverage = "7.17.5"
+coverage = "7.18.0"
 
 [tool.poetry.scripts]
 hriv-restore-validation = "hriv_restore_validation.cli:main"
