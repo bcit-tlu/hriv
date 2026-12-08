@@ -200,8 +200,8 @@ export const CalloutCard: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'View Marker: Rose window' }))
     // The callout card beside the pin: title + description, Edit pencil and
     // Favourite star (multiple markers share the fixture description, so
-    // scope queries to the Rose window card itself). The card fades in once
-    // the zoom settles inside the saved-zoom window.
+    // scope queries to the Rose window card itself). Cards open only on
+    // intent — here, the pin click (#2068).
     const card = canvasElement.querySelector<HTMLElement>('[data-callout-id="7"]')!
     // The card fades in over 150ms — wait for the transition to finish or
     // jest-dom still treats opacity:0 as hidden.

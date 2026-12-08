@@ -239,14 +239,17 @@ specified in detail.
   editable Board links the Marker via a pointer, and removing a pointer link
   never touches the star. Undoing a pointer move restores the link and its
   cover pin; the link returns at the end of the source Board (#2066).
-- Marker callout cards default on: a newly saved Marker carries no row
-  override — it lands selected, focused and with its callout card showing,
-  and stays labelled after deselection, following its Board preference
-  (#2046, #2067, #2068). The card shows only while the current zoom sits
-  within 1.5x of the Marker's saved zoom (panning never hides it); with
-  labels off, a pin click peeks just that card until the pin is re-clicked,
-  another pin is peeked, or it leaves the zoom range. Hover, focus and
-  selection never reveal a card — the attention layer is gone. There is no
+- Marker callout cards open only on intent (operator ruling, 2026-12-08):
+  a pin click, a drawer/panel row press, a newly saved Marker or a
+  `?marker=` deep link mounts that Marker's card; a newly saved Marker
+  carries no row override — it lands selected, focused and with its
+  callout card showing, following its Board preference (#2046, #2067,
+  #2068). There is no zoom gating and no assessment peek — with labels
+  off, clicks never reveal a card. Any other press outside the card, any
+  user pan or zoom gesture, Escape, or losing pin/label visibility
+  closes it; presses inside the card or on this viewer's chrome do not.
+  Hover, focus and selection never reveal a card — the attention layer
+  is gone. There is no
   per-Marker label choice at all (#2067): label visibility is a per-Board
   preference, toggled from the Board group's heading label toggle (or the
   Public & Shared header, which writes every shared Board with Markers on
@@ -286,6 +289,12 @@ specified in detail.
   canvas and rows in the list (the draft and the Marker being edited stay),
   is not persisted, and auto-resets when the last starred Marker is unstarred
   or when an external `?marker=` focus lands on a non-starred Marker.
+  Drawer header cues (operator ruling, 2026-12-08): a group eye toggle
+  reads primary red while its rows are not fully visible, and a group
+  label toggle reads red while labels are not fully on — the disabled
+  "Labels follow marker visibility" state keeps its grey — while the
+  active Starred only toggle carries the marker accent blue (#2067,
+  #2068).
 - The Boards & Markers FilterBar stays above the surfaces it filters — its
   facets narrow both the Boards row and the Markers list — but collapses to a
   Filter by toggle button in a shared controls row (active-filter chips and

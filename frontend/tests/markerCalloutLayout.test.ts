@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  inZoomRange,
-  layoutCallouts,
-  MARKER_CARD_ZOOM_FACTOR,
-  type Bounds,
-  type CalloutQuadrant,
-} from '../src/markerCalloutLayout'
+import { layoutCallouts, type Bounds, type CalloutQuadrant } from '../src/markerCalloutLayout'
 
 const bounds: Bounds = { left: 0, top: 0, right: 600, bottom: 400 }
 const size = { width: 160, height: 60 }
@@ -15,16 +9,6 @@ const card = (id: number, x: number, y: number, s = size) => ({
   size: s,
 })
 const none = new Map<number, CalloutQuadrant>()
-
-describe('inZoomRange', () => {
-  it('holds inside [saved/k, saved*k] and fails outside', () => {
-    expect(inZoomRange(2.5, 2.5)).toBe(true)
-    expect(inZoomRange(2.5 / MARKER_CARD_ZOOM_FACTOR, 2.5)).toBe(true)
-    expect(inZoomRange(2.5 * MARKER_CARD_ZOOM_FACTOR, 2.5)).toBe(true)
-    expect(inZoomRange(2.5 / MARKER_CARD_ZOOM_FACTOR - 0.01, 2.5)).toBe(false)
-    expect(inZoomRange(2.5 * MARKER_CARD_ZOOM_FACTOR + 0.01, 2.5)).toBe(false)
-  })
-})
 
 describe('layoutCallouts', () => {
   it('defaults to top-right, 56px past the 27px pin', () => {

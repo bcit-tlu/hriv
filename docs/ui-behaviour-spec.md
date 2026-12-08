@@ -1796,11 +1796,13 @@ selection MouseTracker ignores their presses.
 - Each Marker carries a tethered callout card showing its title, optional
   description and favourite state, anchored in a corner slot beside its pin —
   top-right preferred, then top-left, bottom-right, bottom-left, with 20px
-  hysteresis against slot bouncing (#2068). The card shows while the current
-  zoom sits within 1.5x of the saved zoom and its labels are on; with labels
-  off, a pin click peeks just that card. Hover, focus and selection never
-  reveal a card. Outside pointer presses deselect; another marker selects
-  instead. Escape also clears the selection. An authorized-only pencil on the
+  hysteresis against slot bouncing (#2068). The card opens only on intent — a
+  pin click, a drawer/panel row press, a new Marker or a `?marker=` deep
+  link — while its labels are on; with labels off, clicks never reveal a
+  card and there is no zoom gating (operator ruling, 2026-12-08). Hover,
+  focus and selection never reveal a card. Any press outside the card or
+  this viewer's chrome, any user pan/zoom gesture, or Escape closes it — a
+  press on another pin opens that pin's card instead. An authorized-only pencil on the
   card (hidden in full page) opens the shared inline edit form docked
   top-right, not a central dialog;
   drawer Edit selects/focuses/pans to the same Marker and opens this editor.
@@ -1985,7 +1987,7 @@ selection MouseTracker ignores their presses.
 
 - Successful creation selects the returned Marker, re-orients the viewport onto
   it (matching row Edit and marker-click navigation) and shows its callout
-  card — labels default on, so it stays labelled after the selection clears. When
+  card — it stays open until the next press, pan, zoom or Escape. When
   the markers list is already visible, keyboard focus moves to its list row,
   expanding and scrolling the group as necessary; when it is not, the surface
   stays untouched and an amber dot badges the trigger until the list is seen —

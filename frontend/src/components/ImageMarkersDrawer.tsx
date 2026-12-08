@@ -43,7 +43,7 @@ import type { DragEndEvent } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
 import type { ApiBoardSummary, ApiMarker, MarkerSource, User } from '../types'
 import { markerBoardIds, markerOnBoard, ownsBoard } from '../boardUtils'
-import { getMarkerSourceColor } from '../theme'
+import { getMarkerSourceColor, markerAccentColor } from '../theme'
 import { useBoardDndSensors } from './boardDndUtils'
 import { resolveReorderedKeys } from './columnVisibilityUtils'
 import { farHalfReorderCollision } from './sortableTileGridUtils'
@@ -476,6 +476,8 @@ export default function ImageMarkersDrawer({
             size="small"
             aria-label={`${title} markers`}
             aria-pressed={!markerAll && markerSome ? 'mixed' : markerAll}
+            // Off or mixed visibility reads as "something is hidden" (#2068).
+            color={markerAll ? 'default' : 'primary'}
             onClick={() => prefs.setItems(rows, 'markerVisible', !markerAll)}
           >
             {markerAll ? <Visibility fontSize="small" /> : <VisibilityOff fontSize="small" />}
@@ -509,6 +511,9 @@ export default function ImageMarkersDrawer({
             aria-label={`${title} labels`}
             aria-pressed={markerSome ? pressed : false}
             disabled={!markerSome}
+            // Off or mixed labels read as "something is hidden" (#2068); the
+            // disabled "labels follow visibility" state keeps its grey.
+            color={markerSome && pressed !== true ? 'primary' : 'default'}
             onClick={onClick}
           >
             {markerSome && pressed === true ? (
@@ -667,6 +672,9 @@ export default function ImageMarkersDrawer({
         aria-label="Starred only"
         aria-pressed={starredOnly}
         onClick={() => onStarredOnlyChange(!starredOnly)}
+        // The active filter carries the marker accent, not the alert red
+        // reserved for the hidden-something cues (#2068).
+        sx={starredOnly ? { color: markerAccentColor(theme) } : undefined}
       >
         {starredOnly ? <Star /> : <StarBorder />}
       </IconButton>

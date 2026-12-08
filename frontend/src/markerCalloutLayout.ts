@@ -1,9 +1,6 @@
 /** Pure geometry for the pin-anchored callout cards (#2068). No React/OSD —
  *  everything is plain CSS pixels inside the viewer container. */
 
-/** Multiplicative zoom window around a Marker's saved zoom (#2068). */
-export const MARKER_CARD_ZOOM_FACTOR = 1.5
-
 export type CalloutQuadrant = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left'
 /** Fallback order when the preferred slot clips or collides (#2068). */
 export const QUADRANT_ORDER: CalloutQuadrant[] = [
@@ -12,10 +9,6 @@ export const QUADRANT_ORDER: CalloutQuadrant[] = [
   'bottom-right',
   'bottom-left',
 ]
-
-export function inZoomRange(current: number, saved: number, k = MARKER_CARD_ZOOM_FACTOR): boolean {
-  return current >= saved / k && current <= saved * k
-}
 
 export interface CalloutInput {
   id: number

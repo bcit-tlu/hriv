@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import OpenSeadragon from 'openseadragon'
 import { Room } from '@mui/icons-material'
@@ -7,7 +7,6 @@ import type { MarkerSource, MarkerView } from '../types'
 import { adjustMarkerPixelForFlip, navigateToMarker } from '../markerViewport'
 import { getMarkerSourceColor } from '../theme'
 import {
-  inZoomRange,
   layoutCallouts,
   type Bounds,
   type CalloutInput,
@@ -38,7 +37,7 @@ export default function MarkersLayer({
   favouriteBusyId = null,
   favouriteDisabledId = null,
   cardsHidden = false,
-  peekResetKey,
+  openCardId = null,
 }: {
   viewer: OpenSeadragon.Viewer
   items: Marker[]
@@ -55,38 +54,25 @@ export default function MarkersLayer({
   /** Canvas annotation edit mode owns the overlay — cards and tethers stay
    *  unmounted while it runs (#2068). Pins are untouched. */
   cardsHidden?: boolean
-  /** Any change clears the assessment-mode peek (#2068); #2069's Playback
-   *  stepping passes its step counter here. */
-  peekResetKey?: unknown
+  /** Controlled: the Marker whose callout card is open. Cards open only on
+   *  intent — a pin or drawer-row click, a new Marker, a deep link (#2068);
+   *  #2069's Playback drives the same prop. */
+  openCardId?: number | null
 }) {
   const theme = useTheme()
-  // Assessment peek (#2068): with a Marker's labels off, a pin click reveals
-  // just its card until re-click, another pin, a reset-key change, or the
-  // zoom leaves the card's range.
-  const [peekId, setPeekId] = useState<number | null>(null)
-  // Reset-key change or the peeked Marker disappearing clears the peek —
-  // render-phase adjustment per React's "adjusting state when props change".
-  const [prevResetKey, setPrevResetKey] = useState(peekResetKey)
-  if (peekResetKey !== prevResetKey) {
-    setPrevResetKey(peekResetKey)
-    setPeekId(null)
-  }
-  if (peekId != null && !items.some((item) => item.id === peekId)) setPeekId(null)
-  // Set by a peek-triggering pin click so the navigation animation's
-  // out-of-range frames don't clear the peek before it arrives.
-  const peekArmed = useRef(false)
   const pinColor = (item: Marker) =>
     getMarkerSourceColor(theme.palette.mode, item.source ?? null, 'pin')
   const anchors = useRef(new Map<number, HTMLDivElement>())
   const cards = useRef(new Map<number, HTMLDivElement>())
   const tethers = useRef(new Map<number, { halo?: SVGLineElement; line?: SVGLineElement }>())
   const quadrants = useRef(new Map<number, CalloutQuadrant>())
-  // Cards mount when they could be shown; the per-frame zoom gate then
-  // fades them — React state never drives 60fps visibility (#2068).
+  // Cards open only on intent (#2068): the open Marker mounts its card, the
+  // draft card is always shown. Layout still hides a card whose pin left
+  // the bounds — see layoutCallouts.
   const cardMounted = (item: Marker) =>
     !cardsHidden &&
     item.markerVisible !== false &&
-    (item.id === -1 || item.labelVisible !== false || item.id === peekId)
+    (item.id === -1 || (item.id === openCardId && item.labelVisible !== false))
   const setTether = (
     id: number,
     show: boolean,
@@ -120,10 +106,8 @@ export default function MarkersLayer({
       }
       setTether(id, false)
     }
-    const position = (armedReset = false) => {
-      if (armedReset) peekArmed.current = false
+    const position = () => {
       const container = viewer.container
-      const zoom = viewer.viewport.getZoom(true)
       const points = new Map<number, { x: number; y: number }>()
       const pins: { x: number; y: number }[] = []
       for (const item of items) {
@@ -138,10 +122,6 @@ export default function MarkersLayer({
           anchor.style.top = point.y + 'px'
         }
         if (item.markerVisible !== false) pins.push(point)
-      }
-      if (peekId != null && !peekArmed.current) {
-        const peeked = items.find((item) => item.id === peekId)
-        if (!peeked || !inZoomRange(zoom, peeked.zoom)) setPeekId(null)
       }
       // The cardable area is the container minus the 56px toolbar and the
       // legacy Markers drawer, which overlays the left edge. The right-hand
@@ -165,10 +145,6 @@ export default function MarkersLayer({
         const el = cards.current.get(item.id)
         const point = points.get(item.id)
         if (!el || !point) continue
-        if (item.id !== -1 && !inZoomRange(zoom, item.zoom)) {
-          hideCard(item.id)
-          continue
-        }
         inputs.push({
           id: item.id,
           pin: point,
@@ -193,18 +169,22 @@ export default function MarkersLayer({
         setTether(id, true, placement.pinEdge, placement.corner)
       }
     }
-    const events = ['animation', 'open', 'resize', 'rotate', 'flip', 'zoom'] as const
+    const events = [
+      'animation',
+      'animation-finish',
+      'open',
+      'resize',
+      'rotate',
+      'flip',
+      'zoom',
+    ] as const
     const onViewport = () => position()
-    // The peek grace clears once the click-triggered navigation settles.
-    const onFinish = () => position(true)
     events.forEach((event) => viewer.addHandler(event, onViewport))
-    viewer.addHandler('animation-finish', onFinish)
     position()
     return () => {
       events.forEach((event) => viewer.removeHandler(event, onViewport))
-      viewer.removeHandler('animation-finish', onFinish)
     }
-  }, [viewer, items, peekId, selectedId, cardsHidden])
+  }, [viewer, items, openCardId, selectedId, cardsHidden])
   return createPortal(
     <div
       data-hriv-canvas-ui
@@ -265,12 +245,6 @@ export default function MarkersLayer({
                 event.stopPropagation()
                 navigateToMarker(viewer, item)
                 onSelect?.(item)
-                // Assessment peek: a pin click toggles just this card while
-                // its labels are off (#2068); labels-on clicks change nothing.
-                if (item.labelVisible === false) {
-                  peekArmed.current = true
-                  setPeekId((id) => (id === item.id ? null : item.id))
-                }
               }}
               style={{
                 position: 'absolute',

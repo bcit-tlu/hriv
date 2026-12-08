@@ -534,9 +534,11 @@ Clicking a marker smoothly restores its
 saved pan/zoom/rotation and highlights it;
 pressing a drawer/panel row does the same.
 Each marker carries a tethered callout card beside its pin — title, optional
-description, a pencil and the favourite star — which shows while the current
-zoom sits within 1.5x of the saved zoom and its labels are on; with labels
-off, a pin click peeks just that card (#2068). The card anchors in a corner
+description, a pencil and the favourite star — which opens only on intent: a
+pin click, a drawer/panel row press, a new Marker or a `?marker=` deep link
+(#2068, operator ruling 2026-12-08). With labels off, clicks never reveal a
+card; there is no zoom gating. Any press outside the card or the viewer's
+chrome, any user pan or zoom gesture, or Escape closes it. The card anchors in a corner
 slot 56px past the pin's edge, top-right first then top-left, bottom-right,
 bottom-left, with a 20px hysteresis and a tether line back to the pin. Hover,
 focus and selection never reveal a card. The pencil appears only for
@@ -683,8 +685,8 @@ Board id its rows carry plus the source-group label default for rows with no
 Board ids. A label hides when ANY Board the marker appears under has labels
 off. Labels default on: a newly saved
 Marker carries no override — it lands selected, focused and with its
-callout card showing, and stays labelled after deselection like any other
-Marker (a Board label toggle can still hide it). Draft-placement labels still
+callout card showing, staying open until the next press, pan, zoom or
+Escape like any other opened card (a Board label toggle can still hide it). Draft-placement labels still
 follow the typed title live. Shared preferences are the
 viewer's single source
 of visibility state, so drawer controls always reflect the rendered markers and
@@ -705,7 +707,11 @@ row, or a compact header atop the embedded panel list — appears whenever the
 unfiltered list holds a starred Marker; it filters canvas pins and list rows
 to favourites, keeps the draft and the Marker being edited visible, is not
 persisted, and auto-resets when the starred count reaches zero or an external
-marker focus lands on a non-starred Marker. Hidden-marker row titles use `text.disabled` (contrast-safe
+marker focus lands on a non-starred Marker. The active **Starred only** toggle
+carries the marker accent blue; a group header's eye toggle reads primary red
+while its rows are not fully visible, and its label toggle reads red while
+labels are not fully on — the disabled "Labels follow marker visibility"
+state keeps its grey (operator ruling, 2026-12-08). Hidden-marker row titles use `text.disabled` (contrast-safe
 `text.secondary` in light mode, since the row is still navigable) and an accessible
 “marker hidden” suffix. The drawer stops above
 the bottom toolbar so tools remain usable. Unsaved placements also appear in a
@@ -1138,8 +1144,8 @@ the current session, including Sequence steps; it cannot survive a page reload.
 ## Viewer polish
 
 After a successful creation, the new Marker replaces the previous selection,
-lands selected and focused with its callout card showing — and stays
-labelled afterwards, since labels default on and no override is written. The
+lands selected and focused with its callout card showing — open until the
+next press, pan, zoom or Escape, like any opened card. The
 viewer no longer
 opens the markers surface automatically: when the Markers list is already
 visible it still expands the row's group, scrolls it into view and gives it

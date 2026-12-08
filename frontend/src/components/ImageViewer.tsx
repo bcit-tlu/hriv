@@ -302,6 +302,9 @@ export default function ImageViewer({
   const [editingMarker, setEditingMarker] = useState<ApiMarker | null>(null)
   const [selectedMarkerId, setSelectedMarkerId] = useState<number | null>(null)
   const [focusMarkerId, setFocusMarkerId] = useState<number | null>(null)
+  // The callout card opens only on intent (#2068): a pin or drawer-row click,
+  // a new Marker, a deep link — never on hover, selection or zoom level.
+  const [openCardId, setOpenCardId] = useState<number | null>(null)
   // OSD full-page is presenter mode (#2068): callout cards hide their Edit
   // pencil. Synced from the viewer's 'full-page' handler.
   const [fullPage, setFullPage] = useState(false)
@@ -466,12 +469,42 @@ export default function ImageViewer({
   const drawerItems = starredOnly
     ? markers.items.filter((item) => item.favourite || item.id === editingMarker?.id)
     : markers.items
+  const navigatedFocus = useRef<typeof appliedFocus>(null)
+  const [focusRevealPending, setFocusRevealPending] = useState(false)
+  // An open card closes when its Marker leaves the canvas list or loses its
+  // pin/label visibility — a hidden pin can never carry a card (#2068).
+  const openCardItem = visibleItems.find((item) => item.id === openCardId)
+  if (openCardId != null) {
+    const openCardVisible = openCardItem ? visibilityPrefs.visibilityFor(openCardItem) : undefined
+    // An external focus opens the card before its reveal/navigation effect
+    // has run — don't reap it while that reveal is still pending. The flag
+    // clears once the focused Marker is visible, so hiding it again later
+    // (e.g. from the drawer) closes the card normally.
+    const awaitingFocusReveal =
+      focusRevealPending &&
+      appliedFocus?.id === openCardItem?.id &&
+      openCardVisible?.markerVisible === false
+    if (
+      !awaitingFocusReveal &&
+      (!openCardVisible ||
+        openCardVisible.markerVisible === false ||
+        openCardVisible.labelVisible === false)
+    )
+      setOpenCardId(null)
+  }
+  if (
+    focusRevealPending &&
+    (focusItem == null || visibilityPrefs.visibilityFor(focusItem).markerVisible !== false)
+  )
+    setFocusRevealPending(false)
   if (markerFocus && markerFocus !== appliedFocus) {
     const item = focusItem
     if (item) {
       setAppliedFocus(markerFocus)
       setSelectedMarkerId(item.id)
       setFocusMarkerId(item.id)
+      setOpenCardId(item.id)
+      if (visibilityPrefs.visibilityFor(item).markerVisible === false) setFocusRevealPending(true)
       // An external focus on a non-starred marker must not land hidden by the
       // starred-only filter.
       if (starredOnly && item.favourite !== true) setStarredOnly(false)
@@ -479,7 +512,6 @@ export default function ImageViewer({
   } else if (!markerFocus && appliedFocus) {
     setAppliedFocus(null)
   }
-  const navigatedFocus = useRef<typeof appliedFocus>(null)
   useEffect(() => {
     if (!appliedFocus) {
       navigatedFocus.current = null
@@ -578,13 +610,17 @@ export default function ImageViewer({
     const host = panelHost ?? viewerInstance?.container
     if (!host) return
     const doc = host.ownerDocument
-    const hasSelection = () => selectedMarkerId != null || focusMarkerId != null
+    const hasSelection = () =>
+      selectedMarkerId != null || focusMarkerId != null || openCardId != null
     const outside = (event: PointerEvent) => {
       if (editingMarker || !hasSelection() || !(event.target instanceof Element)) return
+      // Presses on this viewer's own chrome — the open card, its pins, the
+      // drawer, the toolbar — are exempt; a pin press opens its own card.
       const chrome = event.target.closest('[data-hriv-canvas-ui]')
       if (chrome && host.contains(chrome)) return
       setSelectedMarkerId(null)
       setFocusMarkerId(null)
+      setOpenCardId(null)
     }
     const escape = (event: KeyboardEvent) => {
       // Only consume Escape when there is a selection to drop — otherwise it
@@ -593,6 +629,7 @@ export default function ImageViewer({
         event.stopPropagation()
         setSelectedMarkerId(null)
         setFocusMarkerId(null)
+        setOpenCardId(null)
       }
     }
     doc.addEventListener('pointerdown', outside, true)
@@ -601,7 +638,7 @@ export default function ImageViewer({
       doc.removeEventListener('pointerdown', outside, true)
       doc.removeEventListener('keydown', escape)
     }
-  }, [panelHost, viewerInstance, editingMarker, selectedMarkerId, focusMarkerId])
+  }, [panelHost, viewerInstance, editingMarker, selectedMarkerId, focusMarkerId, openCardId])
   const undoMarkerReorder = () => {
     const saved = markerOrderSaved
     setMarkerOrderSaved(null)
@@ -623,6 +660,7 @@ export default function ImageViewer({
       await markers.reload()
       setSelectedMarkerId((id) => (id === deletingMarker.id ? null : id))
       setFocusMarkerId((id) => (id === deletingMarker.id ? null : id))
+      setOpenCardId((id) => (id === deletingMarker.id ? null : id))
       clearDelete()
     } catch (err) {
       const conflict = err instanceof ApiError && err.status === 409
@@ -2203,6 +2241,15 @@ export default function ImageViewer({
       homeViewportAtLastSettledStateRef.current = isViewportAtHome(viewer)
     })
 
+    // Any user-driven pan/zoom or canvas key closes the open callout card.
+    // These canvas-* events only fire from gesture/keyboard input — the
+    // programmatic navigateToMarker animation raises pan/zoom instead, so an
+    // opening click never closes its own card (#2068). The OSD zoom/home
+    // toolbar buttons close via the document outside-press handler.
+    const closeOpenCard = () => setOpenCardId(null)
+    for (const eventName of ['canvas-drag', 'canvas-scroll', 'canvas-pinch', 'canvas-key'] as const)
+      viewer.addHandler(eventName, closeOpenCard)
+
     const pinchRotationTracker = createPinchRotationTracker()
 
     // Damp the touch pinch-rotate gesture. OpenSeadragon rotates the viewport
@@ -2573,6 +2620,7 @@ export default function ImageViewer({
                           if (editingMarker) return
                           navigateToMarker(viewerInstance, item)
                           selectMarker(item, { reveal: false })
+                          setOpenCardId(item.id)
                         }}
                         onEdit={(item) => {
                           beginMarkerEdit(item)
@@ -2616,6 +2664,7 @@ export default function ImageViewer({
                         if (editingMarker) return
                         navigateToMarker(viewerInstance, item)
                         selectMarker(item, { reveal: false })
+                        setOpenCardId(item.id)
                       }}
                       onEdit={(item) => {
                         beginMarkerEdit(item)
@@ -2647,9 +2696,11 @@ export default function ImageViewer({
                     if (!item) return
                     setSelectedMarkerId(item.id)
                     setFocusMarkerId(null)
+                    setOpenCardId(item.id)
                     setMarkerDraft(null)
                     setEditingMarker(null)
                   }}
+                  openCardId={openCardId}
                   fullPage={fullPage}
                   onEdit={(marker) => {
                     const item = displayItems.find((value) => value.id === marker.id)
@@ -2674,6 +2725,7 @@ export default function ImageViewer({
                     onClose={() => {
                       setSelectedMarkerId(null)
                       setFocusMarkerId(null)
+                      setOpenCardId(null)
                       setEditingMarker(null)
                     }}
                   />
@@ -2696,6 +2748,7 @@ export default function ImageViewer({
                       navigateToMarker(viewerInstance, created)
                       setSelectedMarkerId(created.id)
                       setFocusMarkerId(created.id)
+                      setOpenCardId(created.id)
                       // Never auto-open the markers surface; the badge marks the
                       // new row until the list is seen. A visible list needs no
                       // dot — its row focus effect already draws the eye.

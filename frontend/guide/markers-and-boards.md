@@ -33,9 +33,9 @@ another placement. **Cancel** or Escape removes the unsaved marker; Escape again
 or the toolbar pin, turns placement off. An unsaved view also appears in the drawer.
 
 Click a saved marker to restore its view. Its callout card floats beside the
-pin — title, optional description, a pencil and a favourite star — while the
-zoom stays near the view it saved; with labels off, clicking the pin peeks
-just that card. Every viewer can toggle the star — it's a personal bookmark,
+pin — title, optional description, a pencil and a favourite star — until you
+press elsewhere, pan or zoom, or hit Escape; with labels off, clicking the
+pin never reveals a card. Every viewer can toggle the star — it's a personal bookmark,
 not an edit. Use the pencil to edit in place if permitted (it hides in full
 page); the form opens docked top-right. Press outside or Escape to deselect.
 Another marker selects that Marker. Drawer **⋮ → Edit** selects,
@@ -241,10 +241,10 @@ The earlier pin instructions apply only to the legacy Synchronized-pane drawers;
 flag-off image viewers keep their Details drawer (with collection memberships at
 the bottom).
 
-Saving a new Marker selects it and shows its callout card; labels stay
-shown, like other Markers' labels by default. Labels are a per-Board
-choice set from the drawer's group toggles, and when they're off a pin
-click peeks just that card. Saving no longer opens the panel
+Saving a new Marker selects it and shows its callout card, which stays open
+until the next press, pan, zoom or Escape. Labels are a per-Board
+choice set from the drawer's group toggles, and when they're off clicks
+never reveal a card. Saving no longer opens the panel
 automatically: if the Markers list is already visible, its row scrolls into view
 and receives keyboard focus; otherwise an amber dot badges the panel toggle (or
 Markers tab) until you open the list. The panel and forms use compact text and

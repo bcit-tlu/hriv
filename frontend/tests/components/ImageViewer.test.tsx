@@ -1272,9 +1272,11 @@ describe('Marker viewer tool', () => {
       expect(
         viewer().container.querySelector(`[data-callout-id="${CREATED_MARKER.id}"]`),
       ).toHaveTextContent('New saved view')
+      // Only one card is ever open — the new Marker replaced the earlier row
+      // press's card (#2068).
       expect(
         viewer().container.querySelector(`[data-callout-id="${MARKER_FIXTURE.id}"]`),
-      ).toHaveTextContent('Rose window')
+      ).toBeNull()
       // The markers surface stays as the user left it; the badge carries the
       // "new row" signal until the list is seen.
       if (keepOpen) {
@@ -1311,13 +1313,12 @@ describe('Marker viewer tool', () => {
         'false',
       )
       expect(buttonByTooltip('Add Marker').element).toHaveAttribute('aria-pressed', 'true')
-      // Dismissing the selection drops the attention but not the card — the
-      // resting group default keeps it on.
+      // Escape dismisses the selection and closes the open card (#2068).
       fireEvent.keyDown(document.body, { key: 'Escape' })
       await waitFor(() => expect(pin).toHaveAttribute('aria-pressed', 'false'))
       expect(
         viewer().container.querySelector(`[data-callout-id="${CREATED_MARKER.id}"]`),
-      ).toHaveTextContent('New saved view')
+      ).toBeNull()
     },
   )
   it('badges the legacy drawer trigger without opening it on save', async () => {
@@ -1395,23 +1396,26 @@ describe('Marker viewer tool', () => {
         (viewerPanel ? screen : canvas).getByRole('button', {
           name: 'Architecture inspiration labels',
         })
-      // The Board label preference governs the resting state (#2067).
+      // A row press opens the card while labels are on (#2068).
       fireEvent.click(markerRow()!)
       expect(callout()).toHaveTextContent('Rose window')
+      // Hiding its labels closes the open card.
       fireEvent.click(boardLabels())
       await waitFor(() => expect(callout()).toBeNull())
-      // Attention no longer reveals a card (#2068): re-selecting the row keeps
-      // it hidden, and only a pin click peeks it back into view.
+      // With labels off, neither a row press nor a pin click reveals a card.
       fireEvent.keyDown(document.body, { key: 'Escape' })
       await openList()
       fireEvent.click(markerRow()!)
       expect(callout()).toBeNull()
       fireEvent.click(pin()!)
-      await waitFor(() => expect(callout()).toHaveTextContent('Rose window'))
+      expect(callout()).toBeNull()
       fireEvent.keyDown(document.body, { key: 'Escape' })
-      // Turning the Board's labels back on restores the resting card.
+      // Turning the Board's labels back on re-allows the card — a fresh row
+      // press opens it.
       await openList()
       fireEvent.click(boardLabels())
+      expect(callout()).toBeNull()
+      fireEvent.click(markerRow()!)
       expect(callout()).toHaveTextContent('Rose window')
     },
   )
@@ -1533,8 +1537,12 @@ describe('Marker viewer tool', () => {
     expect(instance.container.querySelector('[data-callout-id="8"]')).toBeNull()
     expect(instance.container.querySelector('[data-marker-id="7"] button')).not.toBeNull()
     click(groupLabels)
+    // Labels back on — but cards open only on intent (#2068); a row press
+    // mounts that Marker's card alone.
+    expect(instance.container.querySelector('[data-callout-id="7"]')).toBeNull()
+    click(drawer.getByRole('button', { name: 'View Marker: Rose window' }))
     expect(instance.container.querySelector('[data-callout-id="7"]')).not.toBeNull()
-    expect(instance.container.querySelector('[data-callout-id="8"]')).not.toBeNull()
+    expect(instance.container.querySelector('[data-callout-id="8"]')).toBeNull()
     expect(osdState.viewers).toHaveLength(1)
     expect(apiMocks.fetchImageMarkers).toHaveBeenCalledTimes(1)
   })
@@ -1568,12 +1576,14 @@ describe('Marker viewer tool', () => {
     // (and the live state it supplies) before click decides what to write.
     fireEvent.pointerDown(groupLabels)
     fireEvent.click(groupLabels)
-    // The Board preference now rests on; the card shows and the selection
-    // survived — the press was panel chrome, not a canvas press.
+    // The Board preference now rests on, but the card stays closed until the
+    // next intent — the press was panel chrome, so the selection survived.
+    expect(viewer().container.querySelector('[data-callout-id="7"]')).toBeNull()
+    expect(pin).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'View Marker: Rose window' }))
     expect(viewer().container.querySelector('[data-callout-id="7"]')).toHaveTextContent(
       'Rose window',
     )
-    expect(pin).toHaveAttribute('aria-pressed', 'true')
     const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9') ?? '{}') as {
       boards: { id: number; labelVisible: boolean }[]
     }
@@ -1859,7 +1869,11 @@ describe('Marker viewer tool', () => {
     const pin = () =>
       within(viewer().container).getByRole('button', { name: 'View Marker: Rose window' })
     const card = () => viewer().container.querySelector('[data-callout-id="7"]')
-    await within(viewer().container).findByRole('button', { name: 'View Marker: Rose window' })
+    fireEvent.click(
+      await within(viewer().container).findByRole('button', {
+        name: 'View Marker: Rose window',
+      }),
+    )
     expect(card()).not.toBeNull()
     const editButton = () => buttonByTooltip('Canvas annotations (add shapes, text, links)')
     await act(async () => editButton().options.onClick())
@@ -1871,6 +1885,62 @@ describe('Marker viewer tool', () => {
     await act(async () => editButton().options.onClick())
     expect(screen.getByText('canvas edit: false')).toBeInTheDocument()
     expect(card()).not.toBeNull()
+  })
+  it('opens the callout on intent and closes it on user gestures and outside presses', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      MARKER_FIXTURE,
+      { ...MARKER_FIXTURE, id: 8, title: 'Second view' },
+    ])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    // Attach inside the OSD mount element like real OSD does, so canvas
+    // presses bubble to the document listener and the chrome exemption's
+    // contains() check sees the viewer subtree.
+    ;(osdState.viewerOptions.at(-1)!.element as HTMLElement).appendChild(viewer().element)
+    const canvas = within(viewer().container)
+    const card = (id: number) => viewer().container.querySelector(`[data-callout-id="${id}"]`)
+    const open = () => {
+      fireEvent.click(canvas.getByRole('button', { name: 'View Marker: Rose window' }))
+      expect(card(7)).not.toBeNull()
+    }
+    // At rest — even at the Marker's saved zoom — no card is mounted (#2068).
+    expect(await canvas.findByRole('button', { name: 'View Marker: Rose window' }))
+    expect(card(7)).toBeNull()
+    open()
+    // The opening click's navigateToMarker animation must not close it:
+    // programmatic pan/zoom raise 'animation'/'zoom', never canvas gestures.
+    act(() => viewer().fire('animation'))
+    act(() => viewer().fire('zoom'))
+    act(() => viewer().fire('animation-finish'))
+    expect(card(7)).not.toBeNull()
+    // Pressing the card's own star keeps it open — the card is viewer chrome.
+    // jsdom's zero-size bounds keep the mounted card visibility:hidden and
+    // hidden elements compute an empty accessible name — query by label.
+    const star = (card(7) as HTMLElement).querySelector<HTMLElement>(
+      'button[aria-label="Favourite"]',
+    )!
+    fireEvent.pointerDown(star)
+    fireEvent.click(star)
+    expect(card(7)).not.toBeNull()
+    // Another pin opens its card instead.
+    fireEvent.click(canvas.getByRole('button', { name: 'View Marker: Second view' }))
+    expect(card(7)).toBeNull()
+    expect(card(8)).not.toBeNull()
+    // Every user-driven pan/zoom gesture closes the card.
+    for (const eventName of ['canvas-drag', 'canvas-scroll', 'canvas-pinch', 'canvas-key']) {
+      open()
+      act(() => viewer().fire(eventName, { gesturePoints: [] }))
+      expect(card(7)).toBeNull()
+    }
+    open()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(card(7)).toBeNull()
+    open()
+    fireEvent.pointerDown(viewer().canvas)
+    expect(card(7)).toBeNull()
   })
   it('dismisses the selection on outside presses, and opens drawer edits in place', async () => {
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])

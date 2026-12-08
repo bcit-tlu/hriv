@@ -7,6 +7,7 @@ import Drawer, {
   ImageMarkersTrigger,
 } from '../../src/components/ImageMarkersDrawer'
 import { useMarkerVisibilityPrefs } from '../../src/useMarkerVisibilityPrefs'
+import { markerAccentColor } from '../../src/theme'
 import { MARKER_FIXTURE } from '../../src/components/markerFixtures'
 import { BOARD_USER, BOARDS_FIXTURES } from '../../src/components/boardsFixtures'
 import type { ApiBoard, ApiMarker, User } from '../../src/types'
@@ -465,6 +466,44 @@ describe('ImageMarkersDrawer', () => {
     expect(groupLabels).toBeEnabled()
     fireEvent.click(groupLabels)
     expect(groupLabels).toHaveAttribute('aria-pressed', 'false')
+  })
+  it('paints the eye/label group toggles red while anything is hidden (#2068)', () => {
+    render(<Example />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const primary = (el: HTMLElement) => el.className.includes('MuiIconButton-colorPrimary')
+    const groupMarkers = screen.getByRole('button', {
+      name: 'Architecture inspiration markers',
+    })
+    const groupLabels = screen.getByRole('button', {
+      name: 'Architecture inspiration labels',
+    })
+    // Fully on — the default colour.
+    expect(primary(groupMarkers)).toBe(false)
+    expect(primary(groupLabels)).toBe(false)
+    // Mixed visibility reads as "something is hidden".
+    toggleMarker('Rose window')
+    expect(groupMarkers).toHaveAttribute('aria-pressed', 'mixed')
+    expect(primary(groupMarkers)).toBe(true)
+    // Labels off — red too; back on — default again.
+    fireEvent.click(groupLabels)
+    expect(primary(groupLabels)).toBe(true)
+    fireEvent.click(groupLabels)
+    expect(primary(groupLabels)).toBe(false)
+    // All pins hidden: the eye stays red but the disabled label toggle keeps
+    // its grey. The group toggle settles mixed to all-on first, so reaching
+    // all-hidden takes a second press.
+    toggleMarker('Architecture inspiration', true)
+    toggleMarker('Architecture inspiration', true)
+    expect(primary(groupMarkers)).toBe(true)
+    expect(groupLabels).toBeDisabled()
+    expect(primary(groupLabels)).toBe(false)
+  })
+  it('paints the active Starred only toggle in the marker accent colour', () => {
+    render(<Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    expect(screen.getByRole('button', { name: 'Starred only' })).toHaveStyle({
+      color: markerAccentColor(createTheme()),
+    })
   })
   it('lets a partially hidden group still hide its visible labels', () => {
     render(<Example />)
