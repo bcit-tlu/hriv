@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AuthContext } from '../../src/authContextValue'
 import type { AuthContextValue } from '../../src/authContextValue'
@@ -111,10 +111,11 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByText('New Collection')).toBeInTheDocument()
       expect(screen.getByRole('radio', { name: /Sequence/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /Synchronized/ })).not.toBeChecked()
-      // A curator's create defaults to hidden (#1982) — reported by the
-      // header Show button now that hidden rides the Hide/Show control, not
-      // the audience radio (#2028). Private is the flag-gated choice, not
-      // offered at all to a curator while accessLevels is off.
+      // A curator's flag-off create still defaults to hidden (#1982) —
+      // reported by the header Show button now that hidden rides the
+      // Hide/Show control, not the audience radio (#2028). Private is the
+      // flag-gated choice, not offered at all to a curator while
+      // accessLevels is off.
       expect(screen.getByRole('button', { name: /show \w+ to students/i })).toBeInTheDocument()
       expect(screen.queryByRole('radio', { name: /^Hidden/ })).not.toBeInTheDocument()
       expect(screen.queryByRole('radio', { name: /^Private/ })).not.toBeInTheDocument()
@@ -127,14 +128,16 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
     })
 
-    it('offers Private to a curator while the access-levels flag is on', async () => {
-      const user = userEvent.setup()
+    it('defaults a flagged curator create to Private — public is a deliberate pick', () => {
       renderDialog({ accessLevelsEnabled: true })
-      // The create defaults to hidden, so Private greys under the mutual
-      // exclusion until the collection is shown (#2028).
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
-      await user.click(screen.getByRole('button', { name: /show \w+ to students/i }))
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
+      // Private × hidden is unreachable (#2028): the Hide button greys while
+      // the Private audience is selected, so there is no Show button to flip.
+      expect(screen.getByRole('button', { name: /hide \w+ from students/i })).toBeDisabled()
+      expect(
+        screen.queryByRole('button', { name: /show \w+ to students/i }),
+      ).not.toBeInTheDocument()
     })
 
     it('keeps a Private create unfiled — picker disabled, null categoryId (#1981)', async () => {
@@ -145,9 +148,9 @@ describe('CollectionEditDialog', () => {
       })
       // Picking a category first, then switching to Private, must not let a
       // filing slip through — the API would reject private_collection_filed.
-      // The create defaults to hidden, so unhide before Private is reachable
-      // (#2028 mutual exclusion).
-      await user.click(screen.getByRole('button', { name: /show \w+ to students/i }))
+      // The flagged create defaults to Private, so widen the audience before
+      // the picker unlocks, then flip back.
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       await user.click(screen.getByRole('option', { name: /^Histology/ }))
       await user.click(screen.getByRole('radio', { name: /^Private/ }))
@@ -554,6 +557,90 @@ describe('CollectionEditDialog', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(onSave).toHaveBeenCalled())
       expect(onSave.mock.calls[0][0]).toMatchObject({ hidden: true, visibility: 'public' })
+    })
+
+    it('gates Save on the audience confirm when unhiding (#2051)', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      renderDialog({
+        onSave,
+        collection: makeCollection({
+          name: 'Mine',
+          visibility: 'public',
+          hidden: true,
+          permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: true },
+        }),
+      })
+      await user.click(screen.getByRole('button', { name: 'Show Collection to students' }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      // The save holds while the confirm names the restored audience.
+      expect(onSave).not.toHaveBeenCalled()
+      const confirm = screen.getByRole('dialog', { name: 'Show collection?' })
+      expect(confirm).toHaveTextContent(/will see this/i)
+      await user.click(within(confirm).getByRole('button', { name: 'Show' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+      expect(onSave.mock.calls[0][0]).toMatchObject({ hidden: false, visibility: 'public' })
+    })
+
+    it('cancelling the unhide confirm returns the staged flag to hidden', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      renderDialog({
+        onSave,
+        collection: makeCollection({
+          name: 'Mine',
+          visibility: 'public',
+          hidden: true,
+          permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: true },
+        }),
+      })
+      await user.click(screen.getByRole('button', { name: 'Show Collection to students' }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await user.click(
+        within(screen.getByRole('dialog', { name: 'Show collection?' })).getByRole('button', {
+          name: 'Cancel',
+        }),
+      )
+      // The draft returns to hidden — the header reads Show again and a
+      // plain Save commits nothing. (The main dialog stays aria-hidden
+      // until the confirm's fade-out finishes — wait for it.)
+      const showAgain = await screen.findByRole('button', {
+        name: 'Show Collection to students',
+      })
+      expect(showAgain).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+      expect(onSave.mock.calls[0][0]).toMatchObject({ hidden: true })
+    })
+
+    it('saves a Private unhide directly — no student audience to confirm (#2051)', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      renderDialog({
+        onSave,
+        accessLevelsEnabled: true,
+        collection: makeCollection({
+          name: 'Mine',
+          visibility: 'public',
+          hidden: true,
+          categoryId: null,
+          permissions: {
+            canEdit: true,
+            canDelete: false,
+            canTransfer: false,
+            canHide: true,
+            canChangeScope: true,
+          },
+        }),
+      })
+      // Show first (unstages hidden so Private unlocks), then Private, then
+      // Save — no audience is restored to students, so no confirmation.
+      await user.click(screen.getByRole('button', { name: 'Show Collection to students' }))
+      await user.click(screen.getByRole('radio', { name: /^Private/ }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+      expect(onSave.mock.calls[0][0]).toMatchObject({ hidden: false, visibility: 'private' })
+      expect(screen.queryByRole('dialog', { name: 'Show collection?' })).not.toBeInTheDocument()
     })
 
     it('greys the Hide button while Private is selected — no auto-flip (#2028)', () => {

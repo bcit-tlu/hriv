@@ -45,9 +45,11 @@ zoom" — you can zoom in to see fine detail without losing quality.
 Copyright, programs, groups, dates, dimensions, original file name and type,
 and other image details open from the **i** button in the top-right corner of
 the viewer — it matches the toolbar icons and fades away with them when the
-pointer is idle, and viewer tips are at the bottom of that panel. The
-description and collections show just below the viewer; long entries have an
-**…more** link that opens the full text over the viewer.
+pointer is idle, and viewer tips are at the bottom of that panel. The image
+name and description ride in a translucent card at the viewer's top-left —
+its corner icon opens and closes it, and it stays put in fullscreen. The
+collections the image belongs to are linked from the side panel's Links tab
+(or, with Markers off, at the bottom of the Image details panel).
 
 ### Viewer toolbar (bottom left)
 

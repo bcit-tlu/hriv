@@ -26,22 +26,41 @@ import {
 import TableRows from '@mui/icons-material/TableRows'
 import ViewColumn from '@mui/icons-material/ViewColumn'
 import ViewModule from '@mui/icons-material/ViewModule'
-import { boardOwnersText, ownsBoard } from '../boardUtils'
+import { boardOwners, boardOwnersText, markerOnBoard, ownsBoard } from '../boardUtils'
 import { graphToggleSx } from '../collectionsGraph/toggleStyles'
 import { formatRelativeTime } from '../formatUtils'
-import type { ApiBoardSummary, ApiMarker, BoardVisibility, User } from '../types'
+import type {
+  ApiBoardSummary,
+  ApiMarker,
+  BoardVisibility,
+  Group,
+  Program,
+  Role,
+  User,
+} from '../types'
 import { ROWS_PER_PAGE_OPTIONS, useRowsPerPagePreference } from '../useRowsPerPagePreference'
 import { useTableColumnPreferences } from '../useTableColumnPreferences'
 import BoardCard from './BoardCard'
-import { deriveAccessLevel, type AccessLevel } from '../accessLevel'
+import { ACCESS_LEVEL_LABELS, deriveAccessLevel, type AccessLevel } from '../accessLevel'
 import AccessCue from './AccessCue'
 import ColumnVisibilityDialog, { type ColumnVisibilityOption } from './ColumnVisibilityDialog'
 import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton, { filterSurfaceBg } from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
+import { OwnerNames } from './UserName'
 
-type BoardColumn = 'name' | 'markers' | 'scope' | 'owners' | 'created' | 'updated'
+type BoardColumn =
+  | 'name'
+  | 'markers'
+  | 'scope'
+  | 'owners'
+  | 'type'
+  | 'description'
+  | 'programs'
+  | 'groups'
+  | 'created'
+  | 'updated'
 type Show = 'shared' | 'instructor'
 
 const BOARD_COLUMN_OPTIONS: readonly ColumnVisibilityOption<BoardColumn>[] = [
@@ -49,14 +68,34 @@ const BOARD_COLUMN_OPTIONS: readonly ColumnVisibilityOption<BoardColumn>[] = [
   { key: 'markers', label: 'Markers' },
   { key: 'scope', label: 'Scope' },
   { key: 'owners', label: 'Owners' },
+  { key: 'type', label: 'Type' },
+  { key: 'description', label: 'Description' },
+  { key: 'programs', label: 'Programs' },
+  { key: 'groups', label: 'Groups' },
   { key: 'created', label: 'Created' },
   { key: 'updated', label: 'Updated' },
 ]
 const BOARD_ALL_COLUMNS = BOARD_COLUMN_OPTIONS.map((option) => option.key)
-const BOARD_DEFAULT_COLUMNS: BoardColumn[] = ['name', 'markers', 'scope', 'owners', 'updated']
+const BOARD_DEFAULT_COLUMNS: BoardColumn[] = [
+  'name',
+  'markers',
+  'scope',
+  'owners',
+  'type',
+  'updated',
+]
 const SCOPES: readonly BoardVisibility[] = ['private', 'restricted', 'public']
 // Least to most visible, as the server's `sort=visibility` ladder (epic #1975 §10).
 const LEVEL_ORDER: readonly AccessLevel[] = ['private', 'hidden', 'restricted', 'public']
+// Privilege ladder for the Type column — a Board led by several roles reads
+// as the strongest owner's kind.
+const ROLE_ORDER: readonly Role[] = ['student', 'staff', 'instructor', 'admin']
+const ROLE_LABELS: Record<Role, string> = {
+  student: 'Student',
+  staff: 'Staff',
+  instructor: 'Instructor',
+  admin: 'Admin',
+}
 const SHOW_LABELS: Record<Show, string> = {
   shared: 'Public & Shared',
   instructor: 'Instructor Boards',
@@ -75,6 +114,11 @@ export interface AllBoardsDialogProps {
   onOpenBoard: (boardId: number) => void
   /** True for a Board listed only through the admin view-all opt-in (#1985). */
   boardIsElevated?: (board: ApiBoardSummary) => boolean
+  /** Name lookups for the table's Programs/Groups columns (restricted scope ids).
+      Students and staff cannot read the group directory, so callers may pass
+      minimal `{id, name}` pairs (e.g. from the viewer's own memberships). */
+  programs?: Program[]
+  groups?: Pick<Group, 'id' | 'name'>[]
 }
 
 /**
@@ -93,6 +137,8 @@ export default function AllBoardsDialog({
   currentUser,
   onOpenBoard,
   boardIsElevated,
+  programs = [],
+  groups = [],
 }: AllBoardsDialogProps) {
   const [view, setView] = useState<'cards' | 'table'>('cards')
   const [query, setQuery] = useState('')
@@ -133,6 +179,20 @@ export default function AllBoardsDialog({
   const ownerOptions = Array.from(
     new Map(boards.flatMap((row) => row.owners).map((o) => [ownerKey(o), o.name])).entries(),
   ).map(([value, label]) => ({ value, label }))
+  const programNames = useMemo(() => new Map(programs.map((p) => [p.id, p.name])), [programs])
+  const groupNames = useMemo(() => new Map(groups.map((g) => [g.id, g.name])), [groups])
+  const scopeNames = (ids: number[], names: Map<number, string>) =>
+    ids.map((id) => names.get(id) ?? `#${id}`).join(', ')
+  /** The Type column's single label: the strongest user-owner role, or
+   *  Program/'—' for program-owned and orphaned Boards. */
+  const boardTypeText = (row: ApiBoardSummary) => {
+    const roles = new Set(row.owners.flatMap((owner) => (owner.role ? [owner.role] : [])))
+    const top = ROLE_ORDER.filter((role) => roles.has(role)).pop()
+    if (top) return ROLE_LABELS[top]
+    return row.owner_program_id != null || row.owners.some((owner) => owner.program_id != null)
+      ? 'Program'
+      : '—'
+  }
 
   const needle = query.trim().toLocaleLowerCase()
   const filtered =
@@ -156,7 +216,7 @@ export default function AllBoardsDialog({
         (owner === 'mine'
           ? ownsBoard(row, currentUser)
           : row.owners.some((o) => ownerKey(o) === owner))) &&
-      (!favourites || recent.some((item) => item.favourite && item.board_ids.includes(row.id))),
+      (!favourites || recent.some((item) => item.favourite && markerOnBoard(item, row.id))),
   )
   const clearFilters = () => {
     setQuery('')
@@ -167,8 +227,6 @@ export default function AllBoardsDialog({
     setShow([])
     setPage(0)
   }
-  const toggle = <T,>(list: T[], value: T) =>
-    list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
   const openBoard = (row: ApiBoardSummary) => {
     onClose()
     onOpenBoard(row.id)
@@ -192,6 +250,14 @@ export default function AllBoardsDialog({
         )
       case 'owners':
         return (boardOwnersText(row) ?? '').toLocaleLowerCase()
+      case 'type':
+        return boardTypeText(row).toLocaleLowerCase()
+      case 'description':
+        return (row.description ?? '').toLocaleLowerCase()
+      case 'programs':
+        return scopeNames(row.program_ids, programNames).toLocaleLowerCase()
+      case 'groups':
+        return scopeNames(row.group_ids, groupNames).toLocaleLowerCase()
       case 'created':
         return row.created_at
       case 'updated':
@@ -228,25 +294,6 @@ export default function AllBoardsDialog({
     <Button size="small" sx={{ whiteSpace: 'nowrap' }} onClick={clearFilters}>
       Clear filters
     </Button>
-  )
-  // Scope:/Show: chip groups wrap too, so they stay inside the dialog on phones.
-  const groupSx = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 0.5,
-  } as const
-  const filterChip = (label: string, active: boolean, onClick: () => void) => (
-    <Chip
-      key={label}
-      size="small"
-      sx={{ px: 0.5, flexShrink: 0 }}
-      label={label}
-      variant={active ? 'filled' : 'outlined'}
-      color={active ? 'primary' : 'default'}
-      aria-pressed={active}
-      onClick={onClick}
-    />
   )
 
   return (
@@ -379,16 +426,21 @@ export default function AllBoardsDialog({
                 ariaLabel="Filter All Boards by title"
               />
             </FilterPopoverButton>
-            <Box component="span" sx={groupSx}>
-              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                Scope:
-              </Typography>
-              {SCOPES.map((value) =>
-                filterChip(value[0].toUpperCase() + value.slice(1), scopes.includes(value), () =>
-                  setScopes((current) => toggle(current, value)),
-                ),
-              )}
-            </Box>
+            <FilterPopoverButton
+              label="Scope"
+              activeCount={scopes.length}
+              disablePortal
+              sx={{ color: 'text.primary' }}
+            >
+              <FilterOptionPanel
+                options={SCOPES.map((value) => ({
+                  value,
+                  label: value[0].toUpperCase() + value.slice(1),
+                }))}
+                selectedValues={scopes}
+                onChange={(values) => setScopes(values as BoardVisibility[])}
+              />
+            </FilterPopoverButton>
             <FilterPopoverButton
               label="Hidden"
               activeCount={hidden != null ? 1 : 0}
@@ -424,17 +476,34 @@ export default function AllBoardsDialog({
                 onChange={(values) => setOwner(values[0] ?? 'any')}
               />
             </FilterPopoverButton>
-            {filterChip('Favourites', favourites, () => setFavourites(!favourites))}
-            <Box component="span" sx={groupSx}>
-              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                Show:
-              </Typography>
-              {(['shared', 'instructor'] as const).map((value) =>
-                filterChip(SHOW_LABELS[value], show.includes(value), () =>
-                  setShow((current) => toggle(current, value)),
-                ),
-              )}
-            </Box>
+            <FilterPopoverButton
+              label="Favourite"
+              activeCount={favourites ? 1 : 0}
+              disablePortal
+              sx={{ color: 'text.primary' }}
+            >
+              <FilterOptionPanel
+                multiple={false}
+                options={[{ value: 'favourite', label: 'Favourites only' }]}
+                selectedValues={favourites ? ['favourite'] : []}
+                onChange={(values) => setFavourites(values.length > 0)}
+              />
+            </FilterPopoverButton>
+            <FilterPopoverButton
+              label="Show"
+              activeCount={show.length}
+              disablePortal
+              sx={{ color: 'text.primary' }}
+            >
+              <FilterOptionPanel
+                options={(['shared', 'instructor'] as const).map((value) => ({
+                  value,
+                  label: SHOW_LABELS[value],
+                }))}
+                selectedValues={show}
+                onChange={(values) => setShow(values as Show[])}
+              />
+            </FilterPopoverButton>
           </FilterBar>
         </Box>
         <DialogContent sx={{ pt: 2 }}>
@@ -447,7 +516,7 @@ export default function AllBoardsDialog({
               {filtered ? 'No matching Boards.' : 'No Boards available.'}
             </Typography>
           ) : view === 'cards' ? (
-            // Category/Collection-style cards at the Collections grid's 300px (#1978).
+            // The same compact BoardCards as the page row, at 300px (#1978).
             <Box data-testid="all-boards-grid" sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
               {matches.map((row) => (
                 <Box key={row.id} sx={{ width: 300, maxWidth: '100%' }}>
@@ -492,17 +561,46 @@ export default function AllBoardsDialog({
                       markers: <TableCell>{row.marker_count}</TableCell>,
                       scope: (
                         <TableCell>
-                          <AccessCue
-                            variant="icon"
-                            visibility={row.visibility}
-                            hidden={row.hidden}
-                            accessLevel={row.access_level}
-                            viewer={currentUser}
-                            owned={row.owners.some((o) => o.user_id === currentUser?.id)}
-                          />
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                            <AccessCue
+                              variant="icon"
+                              visibility={row.visibility}
+                              hidden={row.hidden}
+                              accessLevel={row.access_level}
+                              viewer={currentUser}
+                              owned={row.owners.some((o) => o.user_id === currentUser?.id)}
+                            />
+                            {
+                              ACCESS_LEVEL_LABELS[
+                                deriveAccessLevel({
+                                  visibility: row.visibility,
+                                  hidden: row.hidden,
+                                  accessLevel: row.access_level,
+                                })
+                              ]
+                            }
+                          </Box>
                         </TableCell>
                       ),
-                      owners: <TableCell>{boardOwnersText(row) ?? 'No owner'}</TableCell>,
+                      owners: (
+                        <TableCell>
+                          {boardOwners(row).length ? (
+                            <OwnerNames owners={boardOwners(row)} />
+                          ) : (
+                            'No owner'
+                          )}
+                        </TableCell>
+                      ),
+                      type: <TableCell>{boardTypeText(row)}</TableCell>,
+                      description: (
+                        <TableCell sx={{ overflowWrap: 'anywhere' }}>
+                          {row.description ?? '—'}
+                        </TableCell>
+                      ),
+                      programs: (
+                        <TableCell>{scopeNames(row.program_ids, programNames) || '—'}</TableCell>
+                      ),
+                      groups: <TableCell>{scopeNames(row.group_ids, groupNames) || '—'}</TableCell>,
                       created: dateCell(row.created_at),
                       updated: dateCell(row.updated_at),
                     }

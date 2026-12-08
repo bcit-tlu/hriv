@@ -311,14 +311,13 @@ their surfaces for dragging without a separate grip icon. Clicking still opens t
   constraints on those roots. Optimistic sorting must not reparent them into
   separate per-chip wrappers. Keyboard reorder stories verify sibling structure
   and horizontal, non-overlapping geometry after the order is saved.
-  Since #1978 each chip is a 300px `BoardCard` (CategoryTile/CollectionCard
-  style) and its `save:` `DropArea` fills the row height, so drop targets are
-  larger; the ids, types, collision priorities and sensors are unchanged.
-  Because the taller cards now sit behind the Board dialog's first row of
-  members, the `save:` drop areas are disabled (`useDroppable({ disabled })`)
-  while a Board is open, so a member drag inside the dialog always reorders
-  instead of saving to a hidden Board. The `ReorderInsideOpenBoard` story
-  drops over a covered `save:` area and checks the reorder write.
+  Each chip is a 300px compact horizontal `BoardCard` (#2039, #2043) and its `save:`
+  `DropArea` fills the row height; the ids, types, collision priorities and
+  sensors are unchanged. The `save:` drop areas remain disabled
+  (`useDroppable({ disabled })`) while a Board is open, so a member drag inside
+  the dialog always reorders instead of saving to a covered Board. The
+  `ReorderInsideOpenBoard` story drops over a covered `save:` area and checks
+  the reorder write.
 - `board-member` / `item:{id}`: members sort in one flat Board group. The
   request contains every visible member exactly once, leaving hidden members to
   the backend.
@@ -357,6 +356,37 @@ the explicit alternatives to dragging. Cancelled
 drags make no request. Same-surface ordering reuses `resolveReorderedKeys` and
 the dnd-kit projected source index. No Browse near/far-half split applies here.
 Failures retain the server-rendered order and 409s require explicit reload.
+
+`components/boardDnd.tsx` holds the shared pieces (`SortableFrame`,
+`DraggableFrame`, `ActiveSortableFrame`, `DropArea`); non-component helpers
+(`NoticeUndo`, `undoItems`, the sensors factory) sit in `boardDndUtils.ts`
+beside it. The standalone `BoardDialog` — opened
+from the image drawer's Board heading or the AppBar Boards popover — wraps
+its member grid in its own `DragDropProvider` and reuses them: member cards
+are `board-member` sortables (whole-card drag, no `save:` areas), a drop
+writes `PUT /boards/{id}/markers/order` with the same "Order saved" notice
+and Undo replay. The Snackbar mounts inside the `Dialog` (which itself
+portals into the viewer container) so Undo stays keyboard-reachable inside
+the focus trap while remaining visible in full-page mode; refused drops
+(read-only Board, selecting, busy, conflict) explain themselves via the same
+snackbar, and a same-slot drop writes nothing.
+
+### Image drawer marker order (#2040)
+
+`ImageMarkersDrawer` rows are `useSortable` items id `board:{boardId}:item:{markerId}`,
+type `drawer-marker:board:{boardId}:{mine|instructor|public}` — the group and
+source rank are encoded in the type so dnd-kit never proposes a cross-Board or
+cross-tier drop. Unlike tile surfaces, each row has a dedicated left grip
+(`DragIndicator` IconButton labelled `Reorder {title}`, the
+`ColumnVisibilityDialog` pattern); only `permissions.can_edit` rows are
+sortable, so non-editable instructor/public rows render no handle. A drop
+resolves the group's reflowed order via `resolveReorderedKeys`, merges it back
+into the image's flat editable list, and reports the `ApiMarker[]` to the
+viewer, which writes `PUT /api/images/{id}/markers/order` (per-item versions)
+and shows the same "Order saved"/Undo snackbar. The server sorts by source
+precedence before `image_sort_order`, so a caller's own rows can only permute
+within `mine`; the handle gating keeps that contract unauthorable in the UI.
+Sensors come from the shared factory (8px pointer / 250ms touch / keyboard).
 
 Verify Board/member reorder,
 cross-Board save, keyboard surface activation, and touch scroll on the new surface before

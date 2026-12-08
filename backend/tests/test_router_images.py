@@ -256,6 +256,40 @@ async def test_list_images_staff_unfiltered() -> None:
     assert db.execute.await_count == 1
 
 
+@pytest.mark.parametrize("role", ["admin", "instructor"])
+async def test_list_images_includes_uploader_name_for_curators(role: str) -> None:
+    """#1657: one extra query maps each image to its uploader's name."""
+    images_result = MagicMock()
+    images_result.scalars.return_value.all.return_value = [_make_image(id=1), _make_image(id=2)]
+    names_result = MagicMock()
+    names_result.all.return_value = [(1, "Mira Patel")]
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=[images_result, names_result])
+
+    result = await list_images(_make_user(role), db=db)
+
+    assert [item.uploaded_by_name for item in result] == ["Mira Patel", None]
+    assert db.execute.await_count == 2
+
+
+@pytest.mark.parametrize("role", ["student", "staff"])
+async def test_list_images_omits_uploader_name_for_others(role: str) -> None:
+    images_result = MagicMock()
+    images_result.scalars.return_value.all.return_value = [_make_image(id=1)]
+    categories_result = MagicMock()
+    categories_result.scalars.return_value.unique.return_value.all.return_value = []
+    db = AsyncMock()
+    db.execute = AsyncMock(
+        side_effect=[categories_result, images_result] if role == "student" else [images_result]
+    )
+
+    with patch.object(images_router, "uploader_names_by_image") as names:
+        result = await list_images(_make_user(role), db=db)
+
+    names.assert_not_called()
+    assert result[0].uploaded_by_name is None
+
+
 async def test_get_image_staff_inactive_visible() -> None:
     img = _make_image(active=False)
     db = AsyncMock()
@@ -301,7 +335,7 @@ async def test_get_image_source_info_role_gates_uploader_name(
         role,
         _make_image(),
         [_make_source(1, "scan.tif")],
-        SimpleNamespace(name="Uploader Name"),
+        SimpleNamespace(name="Uploader Name", role="student"),
     )
 
     assert response.status_code == 200
@@ -309,6 +343,7 @@ async def test_get_image_source_info_role_gates_uploader_name(
         "original_filename": "scan.tif",
         "file_type": "TIF",
         "uploaded_by_name": expected_uploader,
+        "uploaded_by_role": "student" if expected_uploader is not None else None,
     }
 
 
@@ -320,6 +355,7 @@ async def test_get_image_source_info_returns_nulls_without_sources() -> None:
         "original_filename": None,
         "file_type": None,
         "uploaded_by_name": None,
+        "uploaded_by_role": None,
     }
 
 
@@ -330,14 +366,14 @@ async def test_get_image_source_info_uses_latest_completed_source() -> None:
     ]
 
     pending_response, _db = await _request_source_info(
-        "admin", _make_image(), sources, SimpleNamespace(name="Uploader Name")
+        "admin", _make_image(), sources, SimpleNamespace(name="Uploader Name", role="staff")
     )
     assert pending_response.json()["original_filename"] == "older.jpeg"
     assert pending_response.json()["file_type"] == "JPEG"
 
     sources.append(_make_source(3, "newest.tif"))
     completed_response, _db = await _request_source_info(
-        "admin", _make_image(), sources, SimpleNamespace(name="Uploader Name")
+        "admin", _make_image(), sources, SimpleNamespace(name="Uploader Name", role="staff")
     )
     assert completed_response.json()["original_filename"] == "newest.tif"
     assert completed_response.json()["file_type"] == "TIF"
@@ -355,6 +391,7 @@ async def test_get_image_source_info_handles_missing_uploader_and_extension() ->
         "original_filename": "original scan",
         "file_type": None,
         "uploaded_by_name": None,
+        "uploaded_by_role": None,
     }
     assert db.get.await_count == 1
 

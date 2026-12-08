@@ -1,18 +1,27 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { usePinnedDrawerState } from '../src/usePinnedDrawerState'
+import { usePinnedDrawerState, resetPinnedDrawerStateForTests } from '../src/usePinnedDrawerState'
+
+const key = (drawer: string, user: string) => `hrivpref:${drawer}:state:user:${user}`
 
 describe('usePinnedDrawerState', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    resetPinnedDrawerStateForTests()
+  })
 
-  it('isolates drawer and user preferences and reopens pinned drawers on remount', () => {
+  it('isolates drawer and user preferences and restores them from localStorage on remount', () => {
     const first = renderHook(() => usePinnedDrawerState('9', 'markers-drawer'))
     expect(first.result.current).toMatchObject({ open: false, pinned: false })
     act(() => {
       first.result.current.setOpen((open) => !open)
       first.result.current.setPinned(true)
     })
-    expect(localStorage.getItem('hrivpref:markers-drawer:pinned:user:9')).toBe('true')
+    // Open and pinned persist per drawer+user — a reopening is intentional.
+    expect(JSON.parse(localStorage.getItem(key('markers-drawer', '9'))!)).toEqual({
+      open: true,
+      pinned: true,
+    })
     first.unmount()
     const { result, rerender } = renderHook(
       ({ user, drawer }) => usePinnedDrawerState(user, drawer),
@@ -26,20 +35,51 @@ describe('usePinnedDrawerState', () => {
     rerender({ user: '9', drawer: 'markers-drawer' })
     act(() => result.current.setPinned(false))
     expect(result.current).toMatchObject({ open: true, pinned: false })
-    expect(localStorage.getItem('hrivpref:markers-drawer:pinned:user:9')).toBe('false')
   })
 
-  it('defaults malformed values to unpinned', () => {
-    localStorage.setItem('hrivpref:markers-drawer:pinned:user:9', 'not true')
+  it('restores a stored state — a reopen is the recorded preference, not a surprise', () => {
+    localStorage.setItem(key('markers-drawer', '9'), JSON.stringify({ open: true, pinned: true }))
     const { result } = renderHook(() => usePinnedDrawerState('9', 'markers-drawer'))
+    expect(result.current).toMatchObject({ open: true, pinned: true })
+    act(() => result.current.setOpen(false))
+    // Closing drops the pin — an intentionally closed drawer stays closed.
     expect(result.current).toMatchObject({ open: false, pinned: false })
+    expect(JSON.parse(localStorage.getItem(key('markers-drawer', '9'))!)).toEqual({
+      open: false,
+      pinned: false,
+    })
   })
 
-  it('disables storage reads and writes while retaining in-memory state and scope isolation', () => {
-    localStorage.setItem('hrivpref:markers-drawer:pinned:user:9', 'true')
-    const read = vi.spyOn(Storage.prototype, 'getItem')
-    const write = vi.spyOn(Storage.prototype, 'setItem')
+  it('opens when pinned and treats a stored pin as pinned-open', () => {
+    localStorage.setItem(key('markers-drawer', '9'), JSON.stringify({ open: false, pinned: true }))
+    const { result } = renderHook(() => usePinnedDrawerState('9', 'markers-drawer'))
+    expect(result.current).toMatchObject({ open: true, pinned: true })
+    act(() => result.current.setPinned(false))
+    expect(result.current).toMatchObject({ open: true, pinned: false })
+  })
+
+  it('applies defaultOpen only when nothing was stored', () => {
+    const { result } = renderHook(() => usePinnedDrawerState('9', 'sequence-info', true, true))
+    expect(result.current.open).toBe(true)
+    localStorage.setItem(key('sequence-info', '9'), JSON.stringify({ open: false, pinned: false }))
+    expect(
+      renderHook(() => usePinnedDrawerState('9', 'sequence-info', true, true)).result.current.open,
+    ).toBe(false)
+  })
+
+  it('loads the stored state once synchronization turns on mid-session', () => {
+    localStorage.setItem(key('markers-drawer', '9'), JSON.stringify({ open: true, pinned: true }))
     const { result, rerender } = renderHook(
+      ({ sync }: { sync: boolean }) => usePinnedDrawerState('9', 'markers-drawer', sync),
+      { initialProps: { sync: false } },
+    )
+    expect(result.current).toMatchObject({ open: false, pinned: false })
+    rerender({ sync: true })
+    expect(result.current).toMatchObject({ open: true, pinned: true })
+  })
+
+  it('keeps sync-off state in memory while sync-on scopes share storage', () => {
+    const { result, rerender, unmount } = renderHook(
       ({ user, sync }) => usePinnedDrawerState(user, 'markers-drawer', sync),
       { initialProps: { user: '9', sync: false } },
     )
@@ -51,34 +91,55 @@ describe('usePinnedDrawerState', () => {
     expect(result.current).toMatchObject({ open: true, pinned: true })
     rerender({ user: '10', sync: false })
     expect(result.current).toMatchObject({ open: false, pinned: false })
-    expect(read).not.toHaveBeenCalled()
-    expect(write).not.toHaveBeenCalled()
     rerender({ user: '10', sync: true })
     act(() => result.current.setPinned(true))
-    expect(write).toHaveBeenCalledWith('hrivpref:markers-drawer:pinned:user:10', 'true')
-    write.mockClear()
-    rerender({ user: '10', sync: false })
-    act(() => result.current.setPinned(false))
-    expect(result.current).toMatchObject({ pinned: false })
-    expect(write).not.toHaveBeenCalled()
-    read.mockRestore()
-    write.mockRestore()
+    unmount()
+    // The sync-on pin restores across remounts from storage…
+    expect(
+      renderHook(() => usePinnedDrawerState('10', 'markers-drawer')).result.current,
+    ).toMatchObject({ open: true, pinned: true })
+    // …but the sync-off pin never reached storage.
+    expect(localStorage.getItem(key('markers-drawer', '9'))).toBeNull()
+    expect(
+      renderHook(() => usePinnedDrawerState('9', 'markers-drawer')).result.current,
+    ).toMatchObject({ open: false, pinned: false })
   })
 
-  it('keeps working in memory when storage reads and writes fail', () => {
-    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+  it('keeps per-scope memory across remounts when storage is unavailable', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked')
     })
-    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('blocked')
     })
-    const { result } = renderHook(() => usePinnedDrawerState('9', 'markers-drawer'))
+    const { result, unmount } = renderHook(() => usePinnedDrawerState('9', 'markers-drawer'))
     expect(result.current).toMatchObject({ open: false, pinned: false })
     act(() => {
       result.current.setOpen(true)
       result.current.setPinned(true)
     })
     expect(result.current).toMatchObject({ open: true, pinned: true })
+    unmount()
+    // The session map still carries the state for the session's duration.
+    expect(
+      renderHook(() => usePinnedDrawerState('9', 'markers-drawer')).result.current,
+    ).toMatchObject({ open: true, pinned: true })
+    vi.restoreAllMocks()
+  })
+
+  it('never touches localStorage when synchronization is disabled', () => {
+    const read = vi.spyOn(Storage.prototype, 'getItem')
+    const write = vi.spyOn(Storage.prototype, 'setItem')
+    const { result, unmount } = renderHook(() => usePinnedDrawerState('9', 'markers-drawer', false))
+    expect(result.current).toMatchObject({ open: false, pinned: false })
+    act(() => {
+      result.current.setOpen(true)
+      result.current.setPinned(true)
+    })
+    expect(result.current).toMatchObject({ open: true, pinned: true })
+    unmount()
+    expect(read).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
     read.mockRestore()
     write.mockRestore()
   })

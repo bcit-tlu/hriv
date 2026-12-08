@@ -144,11 +144,10 @@ images> / Empty` format used on category tiles.
 - Profile menu shows the student's own **program** and **group** memberships as
   read-only chips (`useUserProfile.ts` — `useUserProfile.test.ts`).
 
-### Image viewer: image details drawer and info bar (`ImageDetailsDrawer.test.tsx`, `ImageViewerInfoBar.test.tsx`, `App.test.tsx`)
+### Image viewer: image details drawer and info drawer (`ImageDetailsDrawer.test.tsx`, `App.test.tsx`)
 
 - **Given** the regular image viewer page, **Then** an "i" button sits in the
-  top-right corner of the OSD viewport and an always-visible info bar sits
-  directly below the viewer. The "i" matches the bottom-left toolbar icons
+  top-right corner of the OSD viewport. The "i" matches the bottom-left toolbar icons
   (48px svg with rest/hover/pressed states and a native `title` tooltip) and
   is an OSD control (`ImageViewer`'s `viewportControl`), so it fades with the
   toolbar when the pointer is idle and stays visible while keyboard-focused.
@@ -175,7 +174,10 @@ images> / Empty` format used on category tiles.
   **Instructor note:** section below a divider, whose lock icon carries the accessible title "Visible to
   instructors, staff and admins"; it replaces the "No details available."
   state when it is the only detail. The panel does not contain the
-  description or collections.
+  description (the info drawer holds it); the standalone view may pass
+  collection-membership links via `membership`, rendered below the field
+  list after a divider (used with the Markers flag off, where no side
+  panel exists).
 - **When** the drawer opens, **Then** focus moves to its close button; it
   closes via the ✕ button, the "i" button, or Escape, returning focus to the
   trigger. It does not close on viewport clicks, so users can keep panning.
@@ -183,32 +185,33 @@ images> / Empty` format used on category tiles.
   fetched lazily; closing and re-opening the same image version reuses the
   cached result, while a version change fetches fresh information without
   exposing stale data.
-- The drawer is closed on every image change, including leaving and
-  returning to the same image (no persisted preference). In canvas edit mode
-  the "i" button is disabled and an open drawer closes; it stays closed when
-  edit mode exits.
-- The info bar is a plain row (no background) shared with the collection
-  viewers (`ImageCaptionRow`): the image title as an `h2` left, a
-  **Description:** cell (bold label plus the description clamped to one
-  line) when the image has one, and a **Collections:** cell at the right when the image belongs to
-  any collections (see [collections.md](collections.md)). The bar always
-  renders because the title is always shown. At `md` and up the row is one
-  line — the title capped at min(468px, 40%) when a description is present, the description taking
-  the middle, the collections cell capped at 30% — and below `md` the
-  collections cell wraps to its own left-aligned line.
-- An overflowing description gets an "…more" link at the end of its line
-  that opens a **Description** `ViewportDialog` centered over the OSD
-  viewport (via `viewportOverlay`, so it survives full-page mode) with the
-  full text.
-- The staff-only instructor note never shows in the info bar or its dialogs:
+- The drawer's open state persists per user like every viewer drawer: it
+  stays open across image changes — rows refreshing to the current image —
+  and across remounts/reloads until intentionally closed. In canvas edit
+  mode the "i" button is disabled and an open drawer closes; it stays
+  closed when edit mode exits.
+- The image title and description ride a left-anchored drawer inside the
+  viewport — the same `SequenceInfoDrawer` the sequence viewer uses,
+  persisted per user as `image-info-drawer` and default-open on a fresh
+  stack. The mirrored `ViewerPanelToggle` sits in the OSD top-left control
+  via `viewportControlLeft` (fading with the toolbar like every canvas
+  control) and the card portals into `.openseadragon-container`, so the
+  title (`h2`) and full scrollable description stay visible while open in
+  normal and full-page mode alike. When closed the card rests translated
+  fully off the viewport's left edge; opening slides it in under the icon.
+  Canvas edit mode disables the icon and closes the card on entry; it
+  stays closed when edit mode exits.
+- The collections the image belongs to show as links under "This image is
+  in these collections:" — in the side panel's Links tab with the Markers
+  flag on (`sidePanelLinksMembership`, like the sequence viewer), or in the
+  image details drawer's `membership` slot with the flag off (see
+  [collections.md](collections.md)). Each name is a real `?collection={id}`
+  anchor: a plain click navigates in-app; a modifier/middle click opens a
+  new tab.
+- The staff-only instructor note never shows in the info drawer:
   instructors share the viewer on a projector. It shows only in the image
   details (the **i** drawer and the viewer sidebar), in its own section below
   the metadata.
-  The collections cell shows the largest prefix of names that fits; a
-  trailing "… + N more" opens a **Collections** dialog with the full list.
-  Both dialogs trap focus, close on Escape, ✕, or a backdrop click, restore
-  focus to the opener, and stop pointer/wheel propagation so the image
-  underneath does not pan or zoom.
 - On the regular image viewer and open collection detail, a closed My
   collections drawer reserves an opaque trigger row in the footer dock and
   `<main>` adds 4px of bottom padding, leaving a 16px gap above the button.
@@ -485,9 +488,10 @@ returned by the API (UX only — the backend re-checks).
   option and the Hide button are not offered; **Given** an admin or
   instructor, **When** they choose **Restricted**, **Then** program and
   group chip pickers appear and **Create**/**Save** stays disabled until at
-  least one is selected. A curator is offered **Private** only while
-  `access_levels` is on — otherwise the create default is hidden
-  (staff-only).
+  least one is selected. The create's default audience is **Private** —
+  going public is a deliberate pick — except a curator while
+  `access_levels` is off, who is not offered Private at all and whose
+  create default stays hidden (staff-only).
 - **Given** an instructor in the restricted pickers, **Then** only programs
   they belong to and groups they manage are selectable (others are disabled),
   except scope already attached to the collection, which stays removable.
@@ -544,21 +548,21 @@ returned by the API (UX only — the backend re-checks).
   Students see cues only on items they own (a user owner-row).
 - **Given** a collection created or co-owned by a student
   (`student_curated` in the API payload), **Then** the marble-disc badge
-  (`#5B7A8A`, `StudentCollectionBadge`) rides its scope cluster wherever
-  scope chips render — right of the access cue on collection tiles (or
-  left of the top-most program/group chip when a restricted
-  collection's scope chips replace the cue — on a public tile it mounts
-  the cluster row alone), at the end of the table's
-  Scope cell, and right of the detail header's access cue (the cue
-  slot between the type chip and the owner line when a restricted
-  collection's scope chips suppress the cue) — so student-curated work
-  reads at a glance without naming the owner. `minimal` tiles (the My
-  Collections drawer) drop every metadata row, so they never render it.
+  (`#5B7A8A`, `StudentCollectionBadge`) marks it at the bottom-right
+  corner of the tile's cover image — and the same disc doubles as the
+  student-person marker across the app: `UserName`/`OwnerNames` prefix
+  any displayed user's name with it when that user's `role` is
+  `student` (the "Managed by" line, the table's Owner column, the
+  owners dialog caption and user picker, owner facet options and the
+  active-filter chip, search results, board owner lines, announcement
+  authors, the image drawer's "Uploaded by" via `uploaded_by_role`,
+  group member pickers, the People table's Name column, and the profile
+  popover). `minimal` tiles (the My Collections drawer) drop every
+  metadata row, so they never render it.
 - **Given** any user opens the Collections tab's **Table** view, **Then** a
   table of every API-visible collection renders (cover, ID, name, type,
-  compact access cue — the student-curated badge trails it on
-  `student_curated` rows — description, category breadcrumb, image count, owner with a
-  "You" chip, programs, groups, visibility switch,
+  compact access cue, description, category breadcrumb, image count, owner with a
+  "You" chip and the student-disc name prefix, programs, groups, visibility switch,
   created, updated, actions) filtered by the shared filter bar, with
   sortable columns,
   per-user persisted column visibility and ordering via **Choose columns**
@@ -589,8 +593,8 @@ returned by the API (UX only — the backend re-checks).
   same desaturation a curatorially hidden card gets, but **without** the
   eye-off marker, which is reserved for the collection's own hidden flag —
   and its detail header greys the action
-  controls while the hide/show control locks to the disabled **Hidden by
-  Category** state the image view and edit dialog share; the sequence
+  controls (the locked **Hidden by Category** state shows in the edit
+  dialog's header); the sequence
   filmstrip desaturates too.
 - **Given** the `accessLevels` flag and an admin on the Collections or
   Boards & Markers page, **Then** the filter bar shows an **Admin
@@ -633,16 +637,18 @@ returned by the API (UX only — the backend re-checks).
   `PUT /api/collections/{id}/owners` is sent and the card leaves the
   filtered list.
 - **Given** the collection detail, **Then** below the top container the
-  pills row shows the icon-bearing type pill (Synchronized / Sequence — the
-  shared `CollectionTypeChip` used on tiles and in the manage table) and
-  the visibility
-  chip, and — when `restricted` — a chip per
+  second row shows the visibility cue on the left — there is no type pill
+  on the detail header (tiles and the manage table still carry the shared
+  `CollectionTypeChip`) — and — when `restricted` — a chip per
   attached program and group sits right after the breadcrumb; the owner
   line ("Managed by program _X_" or "Managed by _A, B_" —
   `describeCollectionOwners`, `No owner` when orphaned, with the
   transfer-horizontal owners icon beside it
-  when `canTransfer`) sits beside the pills and the description renders
-  below the pills, left-aligned. **Edit** is a pencil on the final
+  when `canTransfer`) sits right-aligned on the header's second row — the
+  sequence-only text **Show/Hide thumbnails** toggle
+  (persisted per user) at the far right —
+  and the description renders on the left beside the cue. **Edit** is a
+  pencil on the final
   breadcrumb item, like Edit Category — there is no right-side Edit button
   (#1567). Hidden state shows through greyscale
   plus the **Hidden** access cue — the header is a detail surface, so the
@@ -655,16 +661,26 @@ returned by the API (UX only — the backend re-checks).
   count — matching the image viewer, which renders **Home / ‹image name›**
   at the root — and there is no "All collections" back link) shares one row
   with the action buttons on the right; each breadcrumb link navigates
-  Browse to that spot. **Then**
-  the actions order: **Hide
-  collection** / **Show collection** (`canHide` — admins and instructors
-  only; PATCHes `hidden` with the OCC version). Hide applies on click;
-  **Show** opens `ShowItemConfirmDialog` first, naming the audience the
-  show restores ("…visible to **everyone** again" or "…to the listed
-  programs and groups again", #1982). Then **Manage** (`canEdit` —
-  opens `CollectionManageDialog` for reorder/add/remove, #1566),
+  Browse to that spot. Deep paths collapse like the image view's breadcrumb:
+  beyond two ancestors the leading categories hide behind a "…" crumb
+  (`Skipped categories:` aria-label + tooltip naming them) and only the
+  filed category stays a link; every crumb ellipsizes at the shared
+  `breadcrumbItemTextSx`/`breadcrumbCurrentTextSx` caps. **Then**
+  the actions order: on a synchronized detail,
+  **Graph View** (read-only, shown to everyone, #1630) leads —
+  on a sequence detail it lives in the viewer panel's
+  **Links** tab instead. Then **Manage Images** (`canEdit` —
+  a solid contained button — opens `CollectionManageDialog` for
+  reorder/add/remove, #1566),
   **Edit** (`canEdit`), and an owners pencil beside the owner name
-  (`canTransfer`). The header no longer
+  (`canTransfer`). Hiding/showing the collection lives in the Edit
+  dialog's `HideShowButton` (PATCHes `hidden` with the OCC version;
+  **Show** gates Save on `ShowItemConfirmDialog`, naming the audience the
+  show restores — except a Private draft, which restores no student
+  audience and saves directly, #1982) — the header carries no one-click
+  control. The
+  table's per-row Visibility switch keeps direct hide/show on the list.
+  The header no longer
   carries **Move** — filing happens in the edit dialog's category picker
   (#1566).
 - **Given** a curatorially hidden collection, **Then** non-students see it
@@ -722,7 +738,8 @@ returned by the API (UX only — the backend re-checks).
   last Browse row stays reachable. The same sheet stays mounted across both
   modes — pinning does not reload it — and unpinning leaves the drawer open
   (the pin is not
-  a close control). The drawer never renders on the Manage,
+  a close control). Both the open and pinned states persist per user across
+  remounts and reloads. The drawer never renders on the Manage,
   People, Admin, or Guide pages and has no drag,
   reorder, or drop targets.
 - **Given** an admin or instructor, **Then** collection tiles offer **Move**
@@ -798,20 +815,69 @@ full contract. Mounted by the collection detail for `sequence` collections;
 always read-only (`canEditContent={false}`).
 
 - **Given** a sequence collection is open with no `?item=`, **Then** the
-  thumbnail filmstrip renders _above_ the viewer (#1564), the first member
-  renders with the caption row under the viewport (member name `h2` left;
-  when the image has a description, a visible **Description:** label plus
-  the text clamped to one line in the middle — "…more" opens the
-  **Description** `ViewportDialog` centered over the viewer; the
-  instructor note never shows here — the title capped at min(468px, 40%);
-  `1 of N` position readout and **Open image** right — the synchronized
-  pane pattern), the edge-overlay
-  **Previous** button disabled, and the member's canvas annotations /
-  locked overlays / measurement shown read-only.
+  thumbnail filmstrip renders _above_ the viewer (#1564) with the `1 of N`
+  position readout right-aligned on its edge, and the first member
+  renders with the left-anchored **info drawer** inside the viewport
+  (member name `h2` plus the full description — the pair share one
+  scrollable region so an oversized title can be scrolled past —
+  the instructor note never shows here). The header's
+  **Hide thumbnails** toggle removes the strip. The edge-overlay
+  **Previous** button starts disabled, and the member's canvas annotations /
+  locked overlays / measurement show read-only.
+- **Given** the sequence info drawer, **Then** it mirrors the right viewer
+  panel — a left-anchored square translucent card (the 55% black and blur
+  of the viewer's translucent buttons). The mirrored panel icon sits alone
+  at the corner inside the OSD top-left control — one spot opens and
+  closes the drawer — and fades in and out with the OSD toolbar like every
+  canvas control. The card itself hangs inside `.openseadragon-container`,
+  outside the fading control, so it stays visible for as long as it is
+  open; its translucent surface runs beneath the icon's corner column so
+  the open unit reads as one rectangle and the button needs no surface of
+  its own while open. When closed the card rests translated fully off the
+  viewport's left edge. Opening slides the card in under the icon; closing
+  slides it left past the icon and off the edge. A remount that finds it
+  already open (image step, page load) shows it instantly. The scrollable
+  text region keeps a subdued focus ring for keyboard users and a
+  thin low-contrast scrollbar when text overflows. Escape or the icon
+  closes it, and its open state persists per user like every viewer
+  drawer (default open on a fresh stack).
 - **Given** a sequence filmstrip, **Then** thumbnails show images only, with no
   visible per-thumbnail captions. Each button retains its `Go to {slot label or
 image name}` accessible name, including for multiple saved views of one image;
-  the caption below the main viewport is unchanged.
+  the info drawer inside the viewport is unchanged.
+- **Given** the sequence viewer's right panel, **Then** it is the tabbed
+  `ViewerSidePanel` — **Markers** (only when the markers flag is on),
+  **Links**, **Image details** — opened by the viewport's right-edge
+  panel toggle; its open state and last tab persist per user. The paper
+  alone slides over the right edge; the same panel glyph sits at the
+  header row's right edge as the close control, while the corner's own
+  translucent toggle shows whenever the panel is closed. **Links** stacks
+  its content left-aligned: **Share View** (copies the shareable URL,
+  toast inside the viewport) with its caption below, then **Graph View**
+  with its own caption, then a "This image is also in these collections:"
+  list linking to each OTHER collection the current member belongs to (the
+  open collection is excluded — its link would reset the sequence to the
+  first slide) — with no
+  instructive footer; **Image details** holds the
+  member metadata rows. Its header row carries an **Edit image details**
+  pencil beside the heading for users with image-edit capability (opens
+  the image's edit-details dialog) and the right-aligned **Open** action
+  (launch icon → the normal `?image={id}` view). A panel left open
+  keeps showing the current member's details as the sequence steps. When
+  no member can render (empty or all failed/restricted), the empty-state
+  alert carries the **Graph View** action instead so the collection graph
+  stays reachable.
+- **Given** the sequence viewer is in OSD full-page mode, **Then** an
+  independent filmstrip bands the frame's top edge to edge — always
+  visible regardless of the Show/Hide thumbnails preference — with the
+  same `Go to {name}` thumbnails and right-aligned position readout. The
+  strip lives above the viewport: the image container insets its top edge
+  below the band (`viewportTopInset`), so the corner docks, the info-drawer
+  card, and everything else inside the container start at the image
+  area's top; the open side panel drops to the same line (`topInset`).
+- **Given** the filmstrip in either mode, **Then** each thumbnail carries
+  its 1-based sequence position as a small translucent corner chip at its
+  bottom-right — decorative only, `aria-hidden`.
 - **Given** the filmstrip overflows its width, **Then** a round **Scroll
   thumbnails right** arrow overlays its right edge (and **Scroll thumbnails
   left** on the left once scrolled); each arrow shows only while thumbnails
@@ -829,7 +895,9 @@ image name}` accessible name, including for multiple saved views of one image;
   it again.
 - **Given** the pointer enters or moves over the viewer frame, **Then** the
   lightbox-style **Previous** / **Next** chevrons fade in on the left/right
-  edges; **Then** after ~2 s idle or on pointer leave they fade out again
+  edges inside the viewer container — so the right chevron rides the
+  shrinking image edge in lockstep as the side panel opens and closes;
+  **Then** after ~2 s idle or on pointer leave they fade out again
   (keyboard focus also reveals them).
 - **Given** the sequence viewer is in full screen, **Then** the same
   **Previous** / **Next** chevrons fade in on pointer activity over the
@@ -1545,19 +1613,25 @@ selection MouseTracker ignores their presses.
 
 - The Boards and Markers page title uses Collections' h5/h1 and unpadded flex
   header exactly, with the Cards/Table toggle in the title row immediately left
-  of All Boards and the Filter by bar rendered under the title like Manage
-  Images. The Boards & Markers navigation/tab label is unchanged.
+  of All Boards. Under the title, one controls row holds a left-aligned
+  **Filter by** toggle button (FilterList icon, `aria-expanded`) that unfolds
+  the FilterBar beneath it — collapsed by default, with active-filter chips and
+  Clear filters still visible in the row while collapsed — plus the
+  right-aligned Multi-select button for Cards / Choose columns button for
+  Table and the selection toolbar, all aligned on that same row. The facets
+  (Title, Scope, Hidden, Owner, Favourite) narrow both the Boards row and the
+  Markers list. The Boards & Markers navigation/tab label is unchanged.
 - One horizontally scrolling owned-Board row begins with New Board (a compact
-  outlined primary button that stretches to the row height). Board tiles are
-  300px `BoardCard`s in the CategoryTile/CollectionCard style (#1978): a
-  full-width 140px cover (pinned cover, else member thumbnail, else the filled
-  Boards icon on brand red), the outlined Boards icon beside a brand-red h6
-  title clamped to two lines (an h2 under the page h1), the Marker count and
-  the shared access cue (none for Public, #1979). **Given** a Board card, **Then** it has no border and
-  no selected state — opening a Board does not outline its card; clicking plays
-  the category card's ripple, with the same hover/focus highlight. Editable
-  cards keep Set cover image on the cover; the row hugs the marker grid closely
-  below.
+  outlined Marker-accent `+` button that stretches to the row height). Board
+  tiles are 300px `BoardCard`s (#1978) — the All Boards card grid's width: a flush-left square cover/placeholder,
+  a larger single-line h6 name in the Image-tile title colour that truncates
+  with an ellipsis (an h2 under the page h1), and a metadata row showing the
+  Marker count left-aligned with the shared access cue right-aligned (none for
+  Public, #1979). Elevated tiles carry a thick 2px accent-blue border (#4A78A7
+  light / #2196F3 dark, the Marker blue) that turns brand red on the open
+  Board's tile; clicking plays the card's ripple, with the same hover/focus
+  highlight. Editable cards keep Set cover image top-right; the row hugs the
+  marker grid closely below.
   Editable chips reorder by surface drag without grip icons; clicking still opens a Board. Read-only
   owned/program Boards are discoverable through the All Boards dialog's Public & Shared
   filter, not the chip row, for every role.
@@ -1566,33 +1640,42 @@ selection MouseTracker ignores their presses.
   signed-in role (epic #1975 §7). Its large dialog lists every
   API-returned Board, including others' private and already-chipped Boards.
   It uses the page's Filter by bar (Title, Scope, Hidden, Owner/Mine, Favourites) plus
-  two Show chips: Public & Shared keeps API-returned public,
+  a Show facet with two options: Public & Shared keeps API-returned public,
   program/group-restricted or co-owned/program-member Boards outside the chip
   row (other users' private Boards stay excluded for every role), and Instructor
   Boards keeps program-owned Boards or Boards owned by admin/instructor users.
   Filters toggle independently, combine and reset on each open; none active
   restores the full list, a filter that excludes everything reports “No matching
   Boards.”, and an empty list reports “No Boards available.”. A Cards/Table toggle
-  sits in the dialog title row (#1978): Cards shows the same `BoardCard`s in a
-  300px grid; Table mirrors My Markers with sortable Name, Markers, Scope (the compact access cue), Owners
-  (owner/program names, No owner for orphans), Created and Updated columns, Choose
+  sits in the dialog title row (#1978): Cards shows the same compact
+  `BoardCard`s as the page row in a 300px grid; Table mirrors My Markers with sortable Name, Markers, Scope (the compact access cue plus its level text), Owners
+  (owner/program names, No owner for orphans), Type (the strongest user-owner
+  role, or Program for program-owned Boards), Created and Updated columns —
+  with opt-in Description, Programs and Groups columns under the same Choose
   columns and paging; a filter change returns to the first page. The list is
   independent of overview filters; choosing a card or a table row (click, Enter or
   Space; the name cell is plain text) closes discovery and opens the existing Board
   dialog. UX filtering
   does not change backend visibility or establish a security boundary.
-- There is no My Markers heading or overview Multi-select; Marker selection
-  lives in the Board dialog's header toolbar (no Saved views heading or divider),
+- There is no My Markers heading; the overview Multi-select button shares the
+  controls row with Filter by above the Boards row, while the Table's always-on
+  checkboxes surface the same selection toolbar in that spot once rows are
+  picked — the row keeps clear spacing above the surfaces it governs. Marker selection
+  also lives in the Board dialog's header toolbar (no Saved views heading or divider),
   where every selection action — including the Multi-select button, which reads
   Cancel selection (outlined, close icon) while active — renders on the same row
   so starting selection never pushes it downward. Selectable tiles show their checkbox on a white disc, and a selected
   tile gets a Marker-blue outline.
   The Board-level Create Collection button hides while Multi-select is on, so
   only the selection's Create Collection shows.
-  The row's collection actions are exactly two concise buttons: a contained
-  Create Collection (the Board dialog's flow, seeding CollectionEditDialog with
-  the selected Markers) and an outlined Add to Collection that lists every
-  editable collection and disables full ones; the pair renders only once at
+  The row's actions mirror the row/card menus: a contained
+  Create Collection and an outlined Add to Collection (Collections-enabled only —
+  the Board dialog's flow, seeding CollectionEditDialog with the selected Markers,
+  and listing every editable collection, disabling full ones), plus outlined
+  Favourite/Unfavourite (flips once every editable pick is starred), Move to
+  Board (shared MarkerSaveToDialog; members already on the target are skipped)
+  and Delete (confirm first) — each acting on the permissioned subset
+  (`can_edit` for Favourite/Move, `can_delete` for Delete); the bar renders once at
   least one Marker is selected. In select mode each Marker card carries a
   top-left checkbox overlay on its thumbnail and a primary outline when
   checked, matching the Collection Manage Images tiles.
@@ -1617,8 +1700,8 @@ selection MouseTracker ignores their presses.
   Boards, Favourite, Owner, Created, Modified and a fixed trailing Actions.
   Labelled headers sort via TableSortLabel, rows paginate with a per-user
   rows-per-page preference, and the Select column's checkboxes (with a
-  Select-all header cell for the page) feed the same Create/Add Collection
-  actions. Row clicks — and Enter/Space on the focused row — open the Marker
+  Select-all header cell for the page) feed the same bulk actions (Create/Add
+  Collection plus Favourite, Move to Board and Delete). Row clicks — and Enter/Space on the focused row — open the Marker
   edit dialog; the Thumbnail cell's button navigates to the saved view.
   Board names navigate; actions and filters work in both views. A Choose columns button on
   the filter row (Table view only) opens the shared reorderable visibility
@@ -1665,7 +1748,13 @@ selection MouseTracker ignores their presses.
   version conflicts block mutations until an explicit reload. Its ordered collage
   scrolls independently and does not inherit overview filters. Editable Boards
   retain member reorder. Multi-select sits at the right of each collage toolbar
-  and keeps every selection action, including that button, on the same row.
+  and keeps every selection action, including that button, on the same row. The
+  in-place `BoardDialog` opened from a Markers drawer Board heading carries the
+  same member reorder (whole-card `useSortable`, "Order saved" snackbar with
+  Undo) plus the same Multi-select and the Favourite/Move/Delete bulk actions
+  (no Collection seeds and no Save-to-Board drop areas — those stay on the
+  page). Its snackbar mounts inside the dialog, keeping Undo reachable inside
+  the modal focus trap.
 - Board URL/history state is retained: Back closes the Board dialog; opening an
   image at its saved view and returning restores that dialog. Flag-off behavior
   makes no Board/Marker requests.
@@ -1689,27 +1778,40 @@ selection MouseTracker ignores their presses.
   pencil replaces its contents with the shared inline edit form, not a central dialog;
   drawer Edit selects/focuses/pans to the same Marker and opens this editor.
   Both modes keep the Marker icon left of the title, with the view-mode pencil
-  immediately beside the title. Authorized users can toggle the view-mode star
-  through the versioned API; conflicts require Reload current before retrying.
-  The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
-  Description starts collapsed under More options even when filled. Delete opens
-  a secondary confirmation dialog whose Cancel/Escape preserves the editor draft.
-  Outside presses keep the editor open, including presses on other markers/rows;
-  Save/Cancel finish, and explicit Escape cancels/closes. The portalled Save to Board picker remains usable.
-  OCC/error/reload behavior is shared with the existing form; BoardsPage retains its modal editor.
+  immediately beside the title. A per-Marker label Show/Hide toggle (Label/LabelOff,
+  aria-pressed, disabled while the marker itself is hidden) rides immediately left
+  of the star for every viewer — the header's trailing state cluster. Labels
+  default on; a selected, focused, hovered or keyboard-focused pin names
+  itself even when its own label is hidden.
+  Every label control — the card icon, the row menu, the group icons — mirrors
+  the live canvas state, and an intentional per-Marker toggle beats every
+  automatic layer: hidden Marker > explicit choice > attention
+  > resting override > group default.
+  > Authorized users
+  > can toggle the view-mode star
+  > through the versioned API; conflicts require Reload current before retrying.
+  > The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
+  > Description starts collapsed under More options even when filled. Delete opens
+  > a secondary confirmation dialog whose Cancel/Escape preserves the editor draft.
+  > Outside presses keep the editor open, including presses on other markers/rows;
+  > Save/Cancel finish, and explicit Escape cancels/closes. The portalled Save to Board picker remains usable.
+  > OCC/error/reload behavior is shared with the existing form; BoardsPage retains its modal editor.
 - New Markers save first, change after: Save uses the default (most recently used)
   Board, then a "Saved to {Board} · Change" snackbar's Change opens the inline editor;
   with no default the button reads Choose a Board and opens a Save
   to popover of editable Board rows (cover, name, Marker count, checkmark, aria-pressed)
   ordered selected, then recently used (`hrivpref:marker:recentBoards:<userId>`, falling
   back to the legacy lastBoard key), then name with ID ties; Search Boards appears above
-  8 rows. Editing shows a Saved to list with remove × and Save to another Board (a dashed
+  8 rows. With no Boards yet the popover drops the heading and list for a
+  first-run prompt: "You have no Boards yet." with a "Markers are organized into
+  Boards." supporting line, a centered Create Board and
+  Cancel. Editing shows a Saved to list with remove × and Save to another Board (a dashed
   Choose a Board row when empty). The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
   set (name, description, and the `AccessLevelField` "Visible to" audience radio —
-  Private/Restricted/Public — with the restricted Program/Group
-  chips, #1982) plus a Hide/Show Board button beside the pane title
+  Private/Public/Restricted — with the restricted Program/Group
+  chips beneath the Restricted option, #1982) plus a Hide/Show Board button beside the pane title
   (#2028); a top-left
   back arrow or Escape returns with the draft preserved. Creation selects the new
   Board; empty names and incomplete restricted scopes disable creation.
@@ -1725,20 +1827,34 @@ selection MouseTracker ignores their presses.
   group. Group headings are body2 titles, never collapsible and carry no
   counts; Board headings render as a link that opens the Board dialog in place
   over the viewer — the viewer and its URL stay on the image — with an
-  “Open in Boards & Markers” action reaching the full management surface.
+  “Open Boards & Markers” action opening the page (no Board deep-link).
+  Editable rows carry a left grip handle (`Reorder {title}`) that drags the
+  row within its Board group; the drop commits the image's editable order to
+  `PUT /api/images/{id}/markers/order` and shows the "Order saved" snackbar
+  with Undo. Non-editable rows show no handle, and a row can only reorder
+  among its own source tier (the server re-sorts mine → instructor → public
+  before the per-image `image_sort_order`), so dragging your Marker below an
+  instructor row leaves it last of yours.
   Group headings carry inline eye and label icon buttons (aria-pressed, Mixed
   states included) instead of an ellipsis menu; the label icon disables while
   every group marker is hidden. Row menus put Show/Hide marker first, then the
   label action (disabled while its marker is hidden), then Edit/Delete only when
   permitted. Hide/Show label(s) use LabelOff/Label icons. A hidden marker always
   hides its label; a shown marker's label toggles independently. Public-source
-  markers default to canvas-hidden (labels enabled but inert while hidden);
-  other default/override/Mixed and localStorage
+  markers default to canvas-hidden (labels enabled but inert while hidden).
+  A newly saved Marker carries no row override — labels default on and state
+  is per-Marker, so other Markers and source-group defaults keep theirs and
+  the group "toggle all" remains the only bulk switch. Draft-placement labels still
+  update live as the title is typed.
+  Other default/override/Mixed and localStorage
   semantics remain unchanged.
-- Selecting a marker — a drawer row, canvas glyph, edit/delete intent, or an
-  external `?marker=` navigation from Boards & Markers or search — writes a
-  `markerVisible` override when the marker is canvas-hidden, so selection
-  never lands on an invisible marker. Marker navigation serializes
+- Selecting a marker via an edit/delete intent or an external `?marker=`
+  navigation from Boards & Markers or search writes a `markerVisible`
+  override when the marker is canvas-hidden, so those selections never land
+  on an invisible marker. A drawer row click only navigates and selects — a
+  canvas-hidden row stays hidden and the viewer's visibility preferences are
+  untouched; row clicks never write `?marker=`, so a refresh restores only
+  the viewport. External focus serializes
   `?image=&marker=&x=&y=&zoom=&rotation=`; refresh and Browser Back/Forward
   restore the focused marker alongside the viewport.
 - Hidden-marker row titles use text.disabled (text.secondary in light mode for
@@ -1748,8 +1864,9 @@ selection MouseTracker ignores their presses.
 - Drawer row hover backgrounds span the full width, including the separate
   options button; it does not nest inside the row action.
 - Pin/Unpin matches My collections (filled selected pin, no pinned close action,
-  unpin does not close). The shared state hook persists
-  `hrivpref:markers-drawer:pinned:user:<id>`; pinning survives image/sequence
+  unpin does not close). The shared state hook keeps open+pinned per user in
+  localStorage — an open drawer survives a reload and stays open until
+  intentionally closed; pinning survives image/sequence
   navigation and new viewer pages. Unpinned drawers close on outside presses/clicks,
   including OSD, without consuming placement. Menu portal content is inside;
   its stable container prevents leftover modal backdrops. Pinned drawers ignore
@@ -1774,14 +1891,21 @@ selection MouseTracker ignores their presses.
 
 ## Permanent image/Sequence side panel (Markers flag)
 
-- With `features.markers`, image and Sequence viewers replace the old Details
-  and top-left Markers controls with one top-right Open/Close viewer panel toggle.
-  Flag-off and Synchronized per-pane interfaces retain their previous behavior.
-- The panel starts closed with Markers selected; open state and selected content
-  persist per signed-in user across images, Sequence steps and reloads. Corrupt or
-  blocked storage falls back safely; anonymous previews never write user preferences.
-- The open header places exclusive Markers/Share View/Details content buttons left and the
-  close toggle right. Selection uses MUI rounded-square action states and exposes
+- Image and Sequence viewers carry one top-right Open/Close viewer panel
+  toggle — with `features.markers` it replaces the old Details and top-left
+  Markers controls; the Sequence viewer mounts the panel flag-off too
+  (its Markers tab simply hides). Flag-off image viewers and Synchronized
+  per-pane interfaces retain their previous behavior.
+- The panel's `open` state persists per signed-in user like every viewer
+  drawer — an open panel stays open across remounts, image changes and
+  reloads until intentionally closed. The
+  selected tab persists per signed-in user across images,
+  Sequence steps and reloads; a fresh storage read wins on remount so another
+  browser tab's newer choice is never overwritten. Corrupt or blocked storage
+  falls back to session memory; anonymous previews never write user preferences.
+- The open header places the exclusive Markers/Links/Image details content
+  buttons top-left on the first row with the close toggle opposite at its
+  right edge. Selection uses MUI rounded-square action states and exposes
   `aria-pressed`; toggle controls expose expanded state and their panel id.
 - At sm+ the 256px permanent panel narrows OSD's image container; navigator, toolbar
   and Sequence edge arrows remain in that area. At xs it overlays the full frame.
@@ -1789,9 +1913,14 @@ selection MouseTracker ignores their presses.
   Escape leave it open. Menus, draft cancellation and placement keep their Escape
   semantics. Canvas edit mode leaves an already-open panel in place. Its closed
   trigger retains the existing canvas-edit disabled state; the stored preference
-  is unchanged.
+  is unchanged. Saving a Marker never opens the panel — the closed toggle (or the
+  Markers tab button, while the open panel sits on another tab) carries a 10px
+  amber attention dot ringed in the surface colour (the AppBar bell convention)
+  until the list is seen; the legacy Markers trigger badges the same
+  way. Marker presses alone never open the panel or drawer.
 - Existing grouped row/visibility menus, dimmed hidden titles and stable menu portal
-  behavior are reused without per-item metadata. Placement floats beside the image
+  behavior are reused without per-item metadata; a row press selects, pans and
+  opens the Marker's information card. Placement floats beside the image
   and switches an open Details panel to Markers. Closed-panel floating cards leave
   room for the toggle. Details retains its metadata and Viewer controls help text.
   The panel's Details lists every metadata field (copyright, programs, groups,
@@ -1805,22 +1934,27 @@ selection MouseTracker ignores their presses.
   Other users' public/shared views remain discoverable through the All Boards
   dialog's Public & Shared filter;
   this display scope does not change backend visibility.
-- The link icon between pin and info selects Share View. Its centred outlined
-  Share View button reuses the image page clipboard action; the old header Share View is hidden only
-  with the panel enabled. Sequence copies a standalone image view with live viewport
-  and selection rectangles. Flag-off and Synchronized sharing controls are unchanged.
-  The tab's footer briefly explains why to share a view.
+- The link icon between Markers and Image details selects the Links tab. Its left-aligned outlined
+  Share View button reuses the image page clipboard action with the share caption below it, with an optional
+  Graph View action and its own caption below that on sequence collections, followed there by the
+  current member's collection-membership links (`GET /api/images/{id}/collections`); the old header
+  Share View is hidden only with the panel enabled. Sequence copies a standalone image view with live
+  viewport and selection rectangles. Flag-off and Synchronized sharing controls are unchanged.
+  The tab carries no instructive footer.
 
 ### Viewer Marker polish
 
 - Successful creation selects the returned Marker, re-orients the viewport onto
-  it (matching row Edit and marker-click navigation), opens its info card and moves
-  keyboard focus to its list row, expanding and scrolling the group as necessary.
+  it (matching row Edit and marker-click navigation) and opens its info card —
+  labels default on, so it stays labelled after the card is dismissed. When
+  the markers list is already visible, keyboard focus moves to its list row,
+  expanding and scrolling the group as necessary; when it is not, the surface
+  stays untouched and an amber dot badges the trigger until the list is seen —
+  no auto-open on save.
   Drawer Delete opens the shared confirmation dialog alone — never the
-  information card or editor.
-  Saving opens Markers if the panel was closed or on Details. Later reloads do
+  information card or editor. Later reloads do
   not steal focus. Failed saves preserve the draft and previous selection.
-- The card's favourite star is a named, tooltip-equipped read-only indicator
-  immediately left of Close, without a visible status sentence.
+- The card's favourite star is a named, tooltip-equipped indicator immediately
+  right of the label Show/Hide toggle, without a visible status sentence.
 - Dense caption-sized list, metadata and help text follow the page footer scale;
   body2/subtitle2 titles and small form controls preserve the visual hierarchy.

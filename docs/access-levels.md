@@ -125,12 +125,15 @@ See the ownership APIs in [Collections](collections.md) and
 rows remain unreadable by default under the flag; admins can recover them
 using the explicit opt-in.
 
-Omitted `visibility` on collection create keeps the schema default
-`private` — **except** a curator's collection is created Hidden
-(`visibility='public'`, `hidden=true`): curators file what they publish,
-and an unfiled Hidden item stays out of every student's way until a
-curator finishes it. A curator-created Private collection stays unfiled —
-the curators-must-file rule does not apply to a level that never enters
+The create dialog defaults the audience to **Private** for every role —
+a wider audience is a deliberate pick — except a curator while the flag
+is off, whose create still opens Hidden. Omitted `visibility` on an API
+collection create keeps the schema default `private` — **except** a
+curator's collection is created Hidden (`visibility='public'`,
+`hidden=true`): curators file what they publish, and an unfiled Hidden
+item stays out of every student's way until a curator finishes it. A
+curator-created Private collection stays unfiled — the
+curators-must-file rule does not apply to a level that never enters
 Browse.
 
 Hide authority is curatorial-global — `can_hide_collection` /
@@ -253,8 +256,9 @@ closing issue.
 ## Frontend Visible to field (#1982, split in #2028)
 
 `AccessLevelField` unifies category, collection and Board create/edit access
-with an **audience-only** radio — Private / Restricted / Public, no Private
-for categories. `hidden` is no longer a radio level: it rides a
+with an **audience-only** radio — Private / Public / Restricted, no Private
+for categories. Restricted renders last so its program/group chips sit
+directly beneath it. `hidden` is no longer a radio level: it rides a
 `HideShowButton` in each dialog's header (the Edit Image convention — eye +
 primary "Hide {Item}" ↔ greyscale eye-off "Show {Item}"), so the two stored
 fields map to two controls. Audience and Restricted picks stay editable

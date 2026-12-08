@@ -85,6 +85,13 @@ const cases: {
     path: '/images/42/markers',
   },
   {
+    name: 'image Marker order',
+    call: () => api.reorderImageMarkers(42, [{ marker_id: 7, version: 3 }]),
+    method: 'PUT',
+    path: '/images/42/markers/order',
+    body: { items: [{ marker_id: 7, version: 3 }] },
+  },
+  {
     name: 'create Marker',
     call: () =>
       api.createMarker({

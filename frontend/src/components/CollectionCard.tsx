@@ -182,12 +182,11 @@ export default function CollectionCard({
     .filter((gid) => !ownGroupIds.includes(gid))
     .map((id) => ({ id, label: groupLabel(id) }))
 
-  // The student-curated marker rides the scope cluster — right of the
-  // access cue, or left of the top-most scope chip when a restricted
-  // collection's program/group chips replace the cue (#1979: the Public
-  // chip is gone — no cue means no restriction of its own).
-  // `minimal` tiles drop every metadata row, so the My Collections
-  // drawer tile never renders it.
+  // The student-curated marker sits at the media's bottom-right corner —
+  // the badge marks a *person* elsewhere (it prefixes student names), so
+  // on the nameless tile it anchors to the image instead of the scope
+  // cluster. `minimal` drawer tiles carry it too: it rides the image,
+  // not the dropped metadata rows.
   const ownScopeChips = programChips.length > 0 || groupChips.length > 0
   // Ownership for the student cue rule: a user owner-row only — program
   // ownership never grants ownership to a student (epic #1975 §1).
@@ -202,17 +201,6 @@ export default function CollectionCard({
     viewer: currentUser,
     owned: ownedByViewer,
   }
-  const studentBadge = collection.studentCurated ? (
-    <Tooltip title={STUDENT_CURATED_BADGE_LABEL}>
-      <Box
-        component="span"
-        data-testid="student-curated-badge"
-        sx={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
-      >
-        <StudentCollectionBadge size={compact ? 16 : 18} />
-      </Box>
-    </Tooltip>
-  ) : null
   // The cue never duplicates the tile's own hidden treatment (greyscale +
   // the eye-off marker by the name): suppress it only when the derived
   // level IS hidden — the marker already says that. A hidden private
@@ -224,10 +212,7 @@ export default function CollectionCard({
     accessLevel: collection.accessLevel,
   })
   const cueRenders = cueLevel !== 'hidden' && accessCueRenders(cueProps)
-  // With no cue and no scope chips to ride (public items), the badge still
-  // needs the cluster row — "no cue" drops the pill, not the badge (#1979).
-  const badgeNeedsClusterRow = studentBadge != null && !ownScopeChips
-  const visibilityRowSuppressed = !cueRenders && !badgeNeedsClusterRow
+  const visibilityRowSuppressed = !cueRenders
 
   return (
     <Card data-testid="collection-card" elevation={2} sx={{ height: '100%', position: 'relative' }}>
@@ -244,39 +229,64 @@ export default function CollectionCard({
           filter: collection.hidden || categoryHidden ? 'grayscale(100%)' : 'none',
         }}
       >
-        {cover ? (
-          <RenewingThumbnail
-            image={{ id: collection.id, thumb: cover }}
-            renewThumb={(id) => renewCoverThumb(id, adminAccess)}
-            alt={collection.name}
-            style={mediaBox}
-            sx={{
-              display: 'block',
-              ...(compact ? {} : { width: '100%', height: 140 }),
-              objectFit: 'cover',
-              objectPosition: 'center',
-            }}
-          />
-        ) : (
-          <Box
-            sx={{
-              ...(mediaBox ?? { height: 140 }),
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              bgcolor: 'primary.main',
-              color: 'white',
-            }}
-          >
-            {/* No cover (empty collection, or the picker's explicit "None"
-                — `cover_blank`): the type logo stands in, like the folder
-                glyph on an uncovered category tile. */}
-            <CollectionTypeIcon
-              type={collection.type}
-              sx={{ fontSize: compact ? 40 : 64, opacity: 0.85 }}
+        <Box sx={{ position: 'relative' }}>
+          {cover ? (
+            <RenewingThumbnail
+              image={{ id: collection.id, thumb: cover }}
+              renewThumb={(id) => renewCoverThumb(id, adminAccess)}
+              alt={collection.name}
+              style={mediaBox}
+              sx={{
+                display: 'block',
+                ...(compact ? {} : { width: '100%', height: 140 }),
+                objectFit: 'cover',
+                objectPosition: 'center',
+              }}
             />
-          </Box>
-        )}
+          ) : (
+            <Box
+              sx={{
+                ...(mediaBox ?? { height: 140 }),
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                bgcolor: 'primary.main',
+                color: 'white',
+              }}
+            >
+              {/* No cover (empty collection, or the picker's explicit "None"
+                  — `cover_blank`): the type logo stands in, like the folder
+                  glyph on an uncovered category tile. */}
+              <CollectionTypeIcon
+                type={collection.type}
+                sx={{ fontSize: compact ? 40 : 64, opacity: 0.85 }}
+              />
+            </Box>
+          )}
+          {/* Student-curated badge — bottom-right of the media, the tile
+              counterpart of the disc prefix on student owner names. */}
+          {collection.studentCurated && (
+            <Tooltip title={STUDENT_CURATED_BADGE_LABEL}>
+              {/* The labeled span is the Tooltip's clone target — the disc
+                  inside is decorative so the label isn't announced twice. */}
+              <Box
+                component="span"
+                role="img"
+                aria-label={STUDENT_CURATED_BADGE_LABEL}
+                data-testid="student-curated-badge"
+                sx={{
+                  position: 'absolute',
+                  right: 8,
+                  bottom: 8,
+                  display: 'inline-flex',
+                  lineHeight: 0,
+                }}
+              >
+                <StudentCollectionBadge size={compact ? 16 : 18} decorative />
+              </Box>
+            </Tooltip>
+          )}
+        </Box>
         <CardContent
           sx={{
             flexGrow: 1,
@@ -385,18 +395,14 @@ export default function CollectionCard({
               sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5, alignItems: 'center' }}
             >
               {cueRenders && <AccessCue {...cueProps} />}
-              {studentBadge}
             </Box>
           )}
           {/* Own/inherited scope render as separate rows, matching
-              CategoryTile (#1567). The badge leads the first scope row —
-              left of the top-most program chip, or the group row when no
-              program chips exist. */}
+              CategoryTile (#1567). */}
           {!minimal && programChips.length > 0 && (
             <Box
               sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5, alignItems: 'center' }}
             >
-              {studentBadge}
               {programChips.map((p) => (
                 <Chip
                   key={p.id}
@@ -426,7 +432,6 @@ export default function CollectionCard({
             <Box
               sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5, alignItems: 'center' }}
             >
-              {programChips.length === 0 && studentBadge}
               {groupChips.map((g) => (
                 <Chip
                   key={g.id}
@@ -474,8 +479,8 @@ export default function CollectionCard({
               size="small"
               sx={{
                 color: 'white',
-                bgcolor: 'rgba(0,0,0,0.25)',
-                '&:hover': { bgcolor: 'rgba(0,0,0,0.45)' },
+                bgcolor: 'rgba(0,0,0,0.55)',
+                '&:hover': { bgcolor: 'rgba(0,0,0,0.75)' },
               }}
               aria-label={`Set ${collection.name} cover image`}
               onClick={(e) => {
@@ -494,8 +499,8 @@ export default function CollectionCard({
               size="small"
               sx={{
                 color: 'white',
-                bgcolor: 'rgba(0,0,0,0.25)',
-                '&:hover': { bgcolor: 'rgba(0,0,0,0.45)' },
+                bgcolor: 'rgba(0,0,0,0.55)',
+                '&:hover': { bgcolor: 'rgba(0,0,0,0.75)' },
               }}
               aria-label={`Move ${collection.name} to a category`}
               onClick={(e) => {

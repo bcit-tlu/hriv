@@ -512,6 +512,7 @@ async def ingest_synthetic_result(
     db: Annotated[AsyncSession, Depends(get_db)],
     bearer_token: Annotated[str | None, Depends(oauth2_scheme_optional)] = None,
     x_synthetic_ingest_token: Annotated[str | None, Header()] = None,
+    x_hriv_commit_sha: Annotated[str | None, Header(pattern=r"^[0-9a-f]{40}$")] = None,
 ) -> SyntheticResultIngestResponse:
     """Persist the latest authoritative synthetic journey result for Prometheus.
 
@@ -576,6 +577,8 @@ async def ingest_synthetic_result(
             headers={"Retry-After": str(retry_after)},
         )
 
+    if x_hriv_commit_sha is not None:
+        result = result.model_copy(update={"commit_sha": x_hriv_commit_sha})
     try:
         stored_state = await store_synthetic_result(result)
     except StaleSyntheticResultError as exc:

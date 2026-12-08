@@ -6,10 +6,11 @@ import * as BoardStories from './BoardsPage.stories'
 <Title />
 
 The feature-gated Boards utility opens `?page=boards`. A short, horizontally
-scrollable Board row starts with New Board (a compact ~136px tile split evenly
-between its icon block and a regular-weight body2 name); elevated tiles fixed at
+scrollable Board row starts with New Board (a compact outlined Marker-accent
+`+` button, tooltipped, that stretches to the row height); elevated tiles fixed at
 260px carry a thick 2px accent-blue border (#4A78A7 light / #2196F3 dark, the
-Marker blue), a square cover/renewing thumbnail or placeholder flush left, a
+Marker blue) that turns brand red on the open Board's tile, a square
+cover/renewing thumbnail or placeholder flush left, a
 larger one-line h6 name in the Image-tile title colour that truncates with an
 ellipsis, and a metadata row with the Marker count left-aligned and the shared
 access cue right-aligned. The row hugs the marker grid closely below.
@@ -18,8 +19,10 @@ discoverable through the All Boards dialog's Public & Shared filter for every ro
 instructor or admin exemption.
 Only personally owned Markers appear below the Board row — there is no My
 Markers heading; the Cards/Table toggle sits in the title row immediately left
-of All Boards, and the Filter by bar renders under the title like Manage
-Images.
+of All Boards, and a single controls row under the title holds the left-aligned
+**Filter** toggle (which unfolds the collapsed-by-default "FILTER BY" bar beneath
+it) beside the right-aligned Multi-select / Choose columns controls — the
+facets narrow both the Boards row and the Markers list.
 There is no overview Select; Marker selection lives in the Board dialog's Saved
 views toolbar, where starting a selection keeps every action, including Cancel
 Selection, on the same row.

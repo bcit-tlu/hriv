@@ -23,6 +23,7 @@ export interface ImageSourceInfo {
   originalFilename: string | null
   fileType: string | null
   uploadedByName: string | null
+  uploadedByRole: string | null
 }
 
 export interface Category {
@@ -131,9 +132,13 @@ export interface ApiMarker extends MarkerView {
   thumb: string | null
   favourite: boolean
   sort_order: number
+  /** Per-image drawer order (#2040) — independent of the shared
+   *  `sort_order` that orders the Boards & Markers overview list. */
+  image_sort_order: number
   version: number
   owners: { user_id: number | null; program_id: number | null; name: string; role: Role | null }[]
   board_ids: number[]
+  pointer_board_ids?: number[]
   source: MarkerSource | null
   permissions: { can_edit: boolean; can_delete: boolean }
   created_at: string

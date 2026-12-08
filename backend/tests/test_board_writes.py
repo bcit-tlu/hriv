@@ -131,16 +131,21 @@ async def world(tmp_path, monkeypatch):
     ("POST", "/api/boards", {}), ("PATCH", "/api/boards/1", {}),
     ("DELETE", "/api/boards/1", None), ("PUT", "/api/boards/order", {}),
     ("PUT", "/api/boards/1/owners", {}), ("POST", "/api/boards/1/transfer", {}),
+    ("POST", "/api/boards/1/markers", {}),
     ("PUT", "/api/boards/1/markers/order", {}), ("DELETE", "/api/boards/1/markers/1", None),
     ("POST", "/api/markers", {}), ("PATCH", "/api/markers/1", {}),
     ("DELETE", "/api/markers/1", None), ("PUT", "/api/markers/order", {}),
+    ("PUT", "/api/markers/1/favourite", None),
+    ("DELETE", "/api/markers/1/favourite", None),
     ("PUT", "/api/markers/1/owners", {}),
+    ("PUT", "/api/images/1/markers/order", {}),
 ])
 async def test_disabled_write_dependencies_precede_parsing(monkeypatch, method, path, body):
     monkeypatch.setattr(settings, "markers_enabled", False)
     app = FastAPI()
     app.include_router(boards.router, prefix="/api")
     app.include_router(markers.router, prefix="/api")
+    app.include_router(images_router.router, prefix="/api")
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         result = await client.request(method, path, json=body)
     assert result.status_code == 404
@@ -392,6 +397,225 @@ async def test_flag_on_private_board_and_marker_write_surfaces_are_404(
     ]:
         result = await world.client.request(method, url, **kwargs)
         assert result.status_code == 404, (method, url, result.status_code, result.text)
+
+
+async def test_image_marker_order(world):
+    """``PUT /api/images/{id}/markers/order`` sets the per-image drawer
+    order (``image_sort_order``) without touching the shared
+    ``sort_order`` or Board member order (#2040)."""
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    first = await world.create(title="First")
+    second = await world.create(title="Second")
+    board = await world.board("student")
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": second["id"], "version": second["version"]},
+        {"marker_id": first["id"], "version": first["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    assert [row["id"] for row in result.json()] == [second["id"], first["id"]]
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert drawer.status_code == 200, drawer.text
+    # Fresh Markers take their id as the drawer position — the reorder
+    # permutes exactly those values.
+    assert [(row["id"], row["image_sort_order"]) for row in drawer.json()] == [
+        (second["id"], first["id"]), (first["id"], second["id"]),
+    ]
+    # The shared overview order and the Board member order stay put.
+    assert [row["sort_order"] for row in drawer.json()] == [0, 0]
+    after = await world.board("student")
+    assert [row["id"] for row in after["markers"]] == [row["id"] for row in board["markers"]]
+
+
+async def test_image_marker_order_scope_and_authz(world):
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    world.caller["role"] = "admin"
+    foreign = await world.create(image="inactive")
+    item = await world.create()
+    # A Marker belonging to another Image is a 422, not a 404.
+    result = await world.client.put(path, json={
+        "items": [{"marker_id": foreign["id"], "version": foreign["version"]}],
+    })
+    assert result.status_code == 422
+    # A stale Marker version trips the OCC check; a non-editable Marker 403s.
+    result = await world.client.put(
+        path, json={"items": [{"marker_id": item["id"], "version": item["version"] + 1}]},
+    )
+    assert result.status_code == 409
+    world.caller["role"] = "other"
+    other = await world.create()
+    world.caller["role"] = "student"
+    result = await world.client.put(path, json={
+        "items": [{"marker_id": other["id"], "version": other["version"]}],
+    })
+    assert result.status_code == 403
+    # An Image the caller cannot see reports 404.
+    result = await world.client.put(
+        f"/api/images/{world.images['hidden']}/markers/order", json={"items": []},
+    )
+    assert result.status_code == 404
+
+
+async def test_image_marker_order_preserves_unseen(world, monkeypatch):
+    """A reorder (or its Undo) that submits only the caller-visible Markers
+    must not renumber Markers the caller cannot see: the submitted sequence
+    fills the slots its members held, so omitted rows keep their relative
+    order and a replay restores the exact stored values."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    world.caller["role"] = "other"
+    a = await world.create(
+        title="A", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    b = await world.create(
+        title="B", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    c = await world.create(
+        title="C", assignments=[{"board_id": world.boards["private"]}],
+    )
+    # The owner orders their Markers C, A, B.
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": c["id"], "version": c["version"]},
+        {"marker_id": a["id"], "version": a["version"]},
+        {"marker_id": b["id"], "version": b["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    versions = {row["id"]: row["version"] for row in result.json()}
+    stored = {row["id"]: row["image_sort_order"] for row in result.json()}
+    # An admin sees A and B through the shared public Board but cannot see
+    # C on the private Board — the drag payload omits it entirely.
+    world.caller["role"] = "admin"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": b["id"], "version": versions[b["id"]]},
+        {"marker_id": a["id"], "version": versions[a["id"]]},
+    ]})
+    assert result.status_code == 200, result.text
+    versions = {row["id"]: row["version"] for row in result.json()}
+    # In the owner's drawer C still leads; only A and B traded places.
+    world.caller["role"] = "other"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [c["id"], b["id"], a["id"]]
+    # Undo restores the exact stored order, not just A and B's relative one.
+    world.caller["role"] = "admin"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": a["id"], "version": versions[a["id"]]},
+        {"marker_id": b["id"], "version": versions[b["id"]]},
+    ]})
+    assert result.status_code == 200, result.text
+    world.caller["role"] = "other"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [c["id"], a["id"], b["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [
+        stored[c["id"]], stored[a["id"]], stored[b["id"]],
+    ]
+
+
+async def test_image_marker_order_keeps_untouched_slots(world):
+    """Regression: two contributors' Markers hold unique per-image
+    positions, so a subset reorder moves only the submitted rows in every
+    viewer's drawer — the untouched Marker keeps position, version and
+    ``updated_at`` — and Undo restores the exact stored positions."""
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    # Alice (``other``) and Bob (``student``) co-own ``shared``; their
+    # Markers all land in the same source tier for a third viewer.
+    world.caller["role"] = "other"
+    a = await world.create(
+        title="A", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    b = await world.create(
+        title="B", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    world.caller["role"] = "student"
+    c = await world.create(
+        title="C", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    world.caller["role"] = "admin"
+    before = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in before.json()] == [a["id"], b["id"], c["id"]]
+    untouched = {row["id"]: row for row in before.json()}[c["id"]]
+    # Alice drags B above A — the payload omits Bob's C entirely.
+    world.caller["role"] = "other"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": b["id"], "version": b["version"]},
+        {"marker_id": a["id"], "version": a["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    versions = {row["id"]: row["version"] for row in result.json()}
+    world.caller["role"] = "admin"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [b["id"], a["id"], c["id"]]
+    # C was never written — same position, version and updated_at.
+    row = {row["id"]: row for row in drawer.json()}[c["id"]]
+    assert (
+        row["image_sort_order"], row["version"], row["updated_at"],
+    ) == (
+        untouched["image_sort_order"], untouched["version"], untouched["updated_at"],
+    )
+    # Undo restores the exact stored positions, not just A/B's order.
+    world.caller["role"] = "other"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": a["id"], "version": versions[a["id"]]},
+        {"marker_id": b["id"], "version": versions[b["id"]]},
+    ]})
+    assert result.status_code == 200, result.text
+    world.caller["role"] = "admin"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [a["id"], b["id"], c["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [
+        row["image_sort_order"] for row in before.json()
+    ]
+
+
+async def test_image_marker_order_repairs_ties(world):
+    """A Marker created by a pre-0053 replica during a rolling upgrade
+    lands on the column default and can tie with other positions; the
+    next reorder repairs the submitted footprint by minting around the
+    tied cluster — omitted rows are never written and keep their display
+    slots between the reordered ones — instead of reporting a no-op
+    success."""
+    image_id = world.images["visible"]
+    path = f"/api/images/{image_id}/markers/order"
+    world.caller["role"] = "other"
+    a = await world.create(
+        title="A", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    b = await world.create(
+        title="B", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    world.caller["role"] = "student"
+    c = await world.create(
+        title="C", assignments=[{"board_id": world.boards["shared"]}],
+    )
+    # Simulate the pre-0053 replica's inserts: all three tie on the
+    # default, so the drawer shows them id-ordered — A, C, B.
+    async with world.sessions() as db:
+        for marker_id in (a["id"], b["id"], c["id"]):
+            (await db.get(Marker, marker_id)).image_sort_order = 0
+        await db.commit()
+    # Alice drags B above A — the tie is repaired around the cluster:
+    # B mints below it, A above it, and the omitted C keeps its slot.
+    world.caller["role"] = "other"
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": b["id"], "version": b["version"]},
+        {"marker_id": a["id"], "version": a["version"]},
+    ]})
+    assert result.status_code == 200, result.text
+    world.caller["role"] = "admin"
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [b["id"], c["id"], a["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [-1, 0, 1]
+    # An Undo replay of the prior sequence restores A, C, B exactly.
+    result = await world.client.put(path, json={"items": [
+        {"marker_id": a["id"], "version": a["version"] + 1},
+        {"marker_id": b["id"], "version": b["version"] + 1},
+    ]})
+    assert result.status_code == 200, result.text
+    drawer = await world.client.get(f"/api/images/{image_id}/markers")
+    assert [row["id"] for row in drawer.json()] == [a["id"], c["id"], b["id"]]
+    assert [row["image_sort_order"] for row in drawer.json()] == [-1, 0, 1]
 
 
 async def test_flag_on_invisible_board_links_are_retained(world, monkeypatch):
@@ -998,3 +1222,497 @@ async def test_flag_on_private_board_needs_a_user_owner(world, monkeypatch):
         json={"visibility": "private", "version": 1},
     )
     assert result.status_code == 200, result.text
+
+
+# ── per-user favourites & saved pointers (epic #2064 / #2065) ────────
+
+
+async def test_per_user_favourite_and_pointer_board_lifecycle(world):
+    """Any viewer can star/unstar a visible Marker without bumping its
+    version; non-owners may attach starred pointers onto their own Boards,
+    remove pointers while keeping the Marker starred, and unstar to prune
+    all of their non-authoritative pointers."""
+    world.caller["role"] = "instructor"
+    inst_marker = await world.create(
+        assignments=[{"board_id": world.boards["instructor"]}],
+        title="Glomerulus",
+    )
+    assert inst_marker["favourite"] is False
+    initial_version = inst_marker["version"]
+
+    # Student cannot attach an unfavourited non-owned Marker to their Board.
+    world.caller["role"] = "student"
+    stud_board = await world.board("student")
+    rejected = await world.client.post(
+        f"/api/boards/{stud_board['id']}/markers",
+        json={"marker_id": inst_marker["id"], "version": stud_board["version"]},
+    )
+    assert rejected.status_code == 422
+
+    # 1-click favourite works for read-only student without bumping Marker.version.
+    starred = await world.client.put(f"/api/markers/{inst_marker['id']}/favourite")
+    assert starred.status_code == 200, starred.text
+    assert starred.json()["favourite"] is True
+    assert starred.json()["version"] == initial_version
+    # Idempotent repeat PUT.
+    again = await world.client.put(f"/api/markers/{inst_marker['id']}/favourite")
+    assert again.status_code == 200 and again.json()["favourite"] is True
+
+    # Instructor still sees favourite=False (per-user isolation).
+    world.caller["role"] = "instructor"
+    inst_view = await world.client.get(f"/api/markers/{inst_marker['id']}")
+    assert inst_view.status_code == 200 and inst_view.json()["favourite"] is False
+
+    # Student attaches starred pointer to two of their Boards; provenance stays 'instructor'.
+    world.caller["role"] = "student"
+    second_resp = await world.client.post(
+        "/api/boards", json={"name": "Exam cram", "visibility": "private"}
+    )
+    assert second_resp.status_code == 201
+    cram = second_resp.json()
+
+    added_1 = await world.client.post(
+        f"/api/boards/{stud_board['id']}/markers",
+        json={"marker_id": inst_marker["id"], "version": stud_board["version"]},
+    )
+    assert added_1.status_code == 200, added_1.text
+    assert [m["id"] for m in added_1.json()["markers"]] == [inst_marker["id"]]
+    assert added_1.json()["markers"][0]["source"] == "instructor"
+    # Duplicate add is 422.
+    dup = await world.client.post(
+        f"/api/boards/{stud_board['id']}/markers",
+        json={"marker_id": inst_marker["id"], "version": added_1.json()["version"]},
+    )
+    assert dup.status_code == 422
+
+    added_2 = await world.client.post(
+        f"/api/boards/{cram['id']}/markers",
+        json={"marker_id": inst_marker["id"], "version": cram["version"]},
+    )
+    assert added_2.status_code == 200, added_2.text
+    # Pin pointer as cover on ``cram``.
+    pinned = await world.client.patch(
+        f"/api/boards/{cram['id']}",
+        json={"cover_marker_id": inst_marker["id"], "version": added_2.json()["version"]},
+    )
+    assert pinned.status_code == 200 and pinned.json()["cover_marker_id"] == inst_marker["id"]
+
+    # Removing pointer from ``stud_board`` keeps it starred and on ``cram``.
+    removed = await world.client.delete(
+        f"/api/boards/{stud_board['id']}/markers/{inst_marker['id']}",
+        headers={"If-Match": str(added_1.json()["version"])},
+    )
+    assert removed.status_code == 200 and removed.json()["markers"] == []
+    check_fav = await world.client.get(f"/api/markers/{inst_marker['id']}")
+    assert check_fav.json()["favourite"] is True
+
+    # Unstarring removes ``marker_favourites`` AND prunes the pointer + cover on ``cram``.
+    before_unstar = (await world.client.get(f"/api/markers/{inst_marker['id']}")).json()
+    assert before_unstar["board_ids"] == [world.boards["instructor"]]
+    assert before_unstar["pointer_board_ids"] == [cram["id"]]
+    unstarred = await world.client.delete(f"/api/markers/{inst_marker['id']}/favourite")
+    assert unstarred.status_code == 200
+    assert unstarred.json()["favourite"] is False
+    assert unstarred.json()["pointer_board_ids"] == []
+    cram_after = (await world.client.get(f"/api/boards/{cram['id']}")).json()
+    assert cram_after["markers"] == []
+    assert cram_after["marker_count"] == 0
+    assert cram_after["cover_marker_id"] is None
+
+    # Unstarring a user's OWN Marker keeps it on their authoritative Board.
+    own_resp = await world.client.post("/api/markers", json={
+        "image_id": world.images["visible"],
+        "title": "My own landmark",
+        "x": 0.25, "y": 0.25, "zoom": 3,
+        "favourite": True,
+        "board_assignments": [{"board_id": cram["id"]}],
+    })
+    assert own_resp.status_code == 201 and own_resp.json()["favourite"] is True
+    own_id = own_resp.json()["id"]
+    own_unstarred = await world.client.delete(f"/api/markers/{own_id}/favourite")
+    assert own_unstarred.status_code == 200 and own_unstarred.json()["favourite"] is False
+    cram_still = (await world.client.get(f"/api/boards/{cram['id']}")).json()
+    assert [m["id"] for m in cram_still["markers"]] == [own_id]
+
+
+@pytest.mark.parametrize("flag", [False, True])
+async def test_pointer_exam_hide_narrowing_and_author_orphan_delete(
+    world, monkeypatch, flag,
+):
+    """Pointers never widen access or survive an exam hide: hiding an
+    instructor's Board conceals pointers across detail, summaries, covers,
+    and lists until unhidden; restricted pointers on a student's Public
+    Board stay invisible to peers outside scope; deleting the author's
+    last Board deletes the Marker + thumbnail despite student pointers."""
+    monkeypatch.setattr(settings, "access_levels_enabled", flag)
+    root = make_pyramid(world)
+
+    world.caller["role"] = "instructor"
+    lab_resp = await world.client.post("/api/boards", json={
+        "name": "Lab 3",
+        "visibility": "restricted",
+        "program_ids": [world.programs[0]],
+    })
+    assert lab_resp.status_code == 201, lab_resp.text
+    lab = lab_resp.json()
+    marker = await world.create(
+        assignments=[{"board_id": lab["id"]}],
+        title="Exam target",
+    )
+    assert (root / "markers" / f"{marker['id']}.jpg").exists()
+
+    # Student (in programs[0]) stars ``marker`` and places a pointer on
+    # BOTH a Private study Board (pinned as cover) and their Public Board.
+    world.caller["role"] = "student"
+    assert (await world.client.put(f"/api/markers/{marker['id']}/favourite")).status_code == 200
+    cram = (await world.client.post(
+        "/api/boards", json={"name": "Private cram", "visibility": "private"}
+    )).json()
+    cram = (await world.client.post(
+        f"/api/boards/{cram['id']}/markers",
+        json={"marker_id": marker["id"], "version": cram["version"]},
+    )).json()
+    cram = (await world.client.patch(
+        f"/api/boards/{cram['id']}",
+        json={"cover_marker_id": marker["id"], "version": cram["version"]},
+    )).json()
+    assert cram["cover_thumb"] is not None
+
+    pub_board = await world.board("student")
+    pub_board = (await world.client.post(
+        f"/api/boards/{pub_board['id']}/markers",
+        json={"marker_id": marker["id"], "version": pub_board["version"]},
+    )).json()
+
+    # ``other`` student is NOT in ``programs[0]``: viewing ``student``'s
+    # Public Board must NOT leak the restricted Marker or its cover!
+    world.caller["role"] = "other"
+    peer_detail = (await world.client.get(f"/api/boards/{pub_board['id']}")).json()
+    assert peer_detail["markers"] == []
+    assert peer_detail["marker_count"] == 0
+    assert peer_detail["cover_thumb"] is None
+    assert (await world.client.get(f"/api/markers/{marker['id']}")).status_code == 404
+
+    # Instructor hides ``Lab 3`` for an exam.
+    world.caller["role"] = "instructor"
+    hidden_lab = await world.client.patch(
+        f"/api/boards/{lab['id']}",
+        json={"hidden": True, "version": (await world.board_by_id(lab['id']) if hasattr(world, 'board_by_id') else (await world.client.get(f"/api/boards/{lab['id']}")).json())["version"]},
+    )
+    assert hidden_lab.status_code == 200, hidden_lab.text
+
+    # Student loses access everywhere while hidden — including cover_thumb!
+    world.caller["role"] = "student"
+    assert (await world.client.get(f"/api/markers/{marker['id']}")).status_code == 404
+    assert (await world.client.get("/api/markers?favourite=true")).json() == []
+    assert (await world.client.get(f"/api/images/{world.images['visible']}/markers")).json() == []
+    cram_hidden = (await world.client.get(f"/api/boards/{cram['id']}")).json()
+    assert cram_hidden["markers"] == []
+    assert cram_hidden["marker_count"] == 0
+    assert cram_hidden["cover_thumb"] is None
+    assert cram_hidden["cover_marker_id"] is None
+    listed_cram = next(
+        row for row in (await world.client.get("/api/boards")).json()
+        if row["id"] == cram["id"]
+    )
+    assert listed_cram["marker_count"] == 0 and listed_cram["cover_thumb"] is None
+    # Reordering visible members on ``cram`` while pointer is hidden succeeds.
+    reordered = await world.client.put(
+        f"/api/boards/{cram['id']}/markers/order",
+        json={"items": [], "version": cram_hidden["version"]},
+    )
+    assert reordered.status_code == 200
+
+    # Instructor unhides ``Lab 3`` after the exam → Student's pointer returns!
+    world.caller["role"] = "instructor"
+    shown_lab = await world.client.patch(
+        f"/api/boards/{lab['id']}",
+        json={"hidden": False, "version": hidden_lab.json()["version"]},
+    )
+    assert shown_lab.status_code == 200
+    world.caller["role"] = "student"
+    cram_restored = (await world.client.get(f"/api/boards/{cram['id']}")).json()
+    assert [m["id"] for m in cram_restored["markers"]] == [marker["id"]]
+    assert cram_restored["cover_marker_id"] == marker["id"]
+
+    # Instructor deletes ``Lab 3`` (sole authoritative Board) → Marker +
+    # thumbnail are deleted as orphans despite Student's pointers!
+    world.caller["role"] = "instructor"
+    deleted = await world.client.delete(
+        f"/api/boards/{lab['id']}",
+        headers={"If-Match": str(shown_lab.json()["version"])},
+    )
+    assert deleted.status_code == 204
+    assert not (root / "markers" / f"{marker['id']}.jpg").exists()
+    async with world.sessions() as db:
+        assert await db.get(Marker, marker["id"]) is None
+        assert await db.scalar(
+            select(func.count()).select_from(BoardMarker).where(BoardMarker.marker_id == marker["id"])
+        ) == 0
+
+
+async def test_shared_board_pointer_survives_until_last_co_owner_unstars(world):
+    """On a co-owned Board, a pointer remains valid while ANY Board co-owner
+    still favourites the Marker, and is pruned when the last one unstars."""
+    world.caller["role"] = "instructor"
+    marker = await world.create(
+        assignments=[{"board_id": world.boards["instructor"]}],
+        title="Co-starred",
+    )
+    shared_id = world.boards["shared"]
+
+    for role in ("student", "other"):
+        world.caller["role"] = role
+        assert (await world.client.put(f"/api/markers/{marker['id']}/favourite")).status_code == 200
+
+    world.caller["role"] = "student"
+    shared = await world.board("shared")
+    added = await world.client.post(
+        f"/api/boards/{shared_id}/markers",
+        json={"marker_id": marker["id"], "version": shared["version"]},
+    )
+    assert added.status_code == 200
+
+    # ``student`` unstars → ``other`` still favourites it, so pointer stays on ``shared``.
+    await world.client.delete(f"/api/markers/{marker['id']}/favourite")
+    still_there = await world.board("shared")
+    assert [m["id"] for m in still_there["markers"]] == [marker["id"]]
+
+    # ``other`` unstars → no co-owner favourites it anymore, so pointer is pruned.
+    world.caller["role"] = "other"
+    await world.client.delete(f"/api/markers/{marker['id']}/favourite")
+    gone = await world.board("shared")
+    assert gone["markers"] == []
+
+
+async def test_ownership_transitions_and_public_pointer_drawer_visibility(
+    world, monkeypatch,
+):
+    """Owner changes on Markers/Boards maintain pointer invariants, and a
+    student saving a pointer to a public-source Marker surfaces it in their
+    drawer under ACCESS_LEVELS_ENABLED until removed/unstarred."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+
+    # ``other`` student creates a Marker on ``other``'s public Board.
+    world.caller["role"] = "other"
+    pub_marker = await world.create(
+        assignments=[{"board_id": world.boards["other"]}],
+        title="Peer landmark",
+    )
+
+    # Under ACCESS_LEVELS_ENABLED, ``student``'s drawer omits ``public``-source
+    # rows until ``student`` explicitly saves a pointer onto their own Board.
+    world.caller["role"] = "student"
+    drawer_before = (
+        await world.client.get(f"/api/images/{world.images['visible']}/markers")
+    ).json()
+    assert pub_marker["id"] not in {m["id"] for m in drawer_before}
+
+    await world.client.put(f"/api/markers/{pub_marker['id']}/favourite")
+    stud_board = await world.board("student")
+    added = await world.client.post(
+        f"/api/boards/{stud_board['id']}/markers",
+        json={"marker_id": pub_marker["id"], "version": stud_board["version"]},
+    )
+    assert added.status_code == 200
+    drawer_saved = (
+        await world.client.get(f"/api/images/{world.images['visible']}/markers")
+    ).json()
+    assert pub_marker["id"] in {m["id"] for m in drawer_saved}
+
+    # Security regression (#2070): neither Marker owner updates nor Board owner
+    # updates nor Admin assignment PATCHes may promote ``is_pointer=True`` to an
+    # authoritative link (which would bypass Restricted scope on a public Board).
+    world.caller["role"] = "instructor"
+    restricted_board = (await world.client.post("/api/boards", json={
+        "name": "Restricted source",
+        "visibility": "restricted",
+        "program_ids": [world.programs[0]],
+    })).json()
+    restricted_marker = await world.create(
+        assignments=[{"board_id": restricted_board["id"]}],
+        title="Scoped secret",
+    )
+    world.caller["role"] = "student"
+    assert (await world.client.put(f"/api/markers/{restricted_marker['id']}/favourite")).status_code == 200
+    stud_board = await world.board("student")
+    stud_added = await world.client.post(
+        f"/api/boards/{stud_board['id']}/markers",
+        json={"marker_id": restricted_marker["id"], "version": stud_board["version"]},
+    )
+    assert stud_added.status_code == 200
+
+    # Admin adds ``instructor`` (the Marker owner) to ``stud_board``'s owners
+    # AND patches ``restricted_marker`` assignments — pointer stays a pointer!
+    world.caller["role"] = "admin"
+    owners_resp = await world.client.put(
+        f"/api/boards/{stud_board['id']}/owners",
+        json={
+            "user_ids": [world.users["student"], world.users["instructor"]],
+            "version": stud_added.json()["version"],
+        },
+    )
+    assert owners_resp.status_code == 200
+    extra_board = await world.board("admin")
+    admin_view = (await world.client.get(f"/api/markers/{restricted_marker['id']}")).json()
+    assert admin_view["board_ids"] == [restricted_board["id"]]
+    assert admin_view["pointer_board_ids"] == [stud_board["id"]]
+    stud_before = await world.board("student")
+    # Submitting a pointer Board in ``board_assignments`` is rejected with 422
+    # and leaves both pointer ``sort_order`` and Board ``version`` untouched.
+    rejected_ptr = await world.client.patch(
+        f"/api/markers/{restricted_marker['id']}",
+        json={
+            "version": admin_view["version"],
+            "board_assignments": [
+                {"board_id": restricted_board["id"]},
+                {"board_id": stud_board["id"], "sort_order": 99},
+            ],
+        },
+    )
+    assert rejected_ptr.status_code == 422
+    stud_after_reject = await world.board("student")
+    assert stud_after_reject["version"] == stud_before["version"]
+    assert [m["sort_order"] for m in stud_after_reject["markers"]] == [
+        m["sort_order"] for m in stud_before["markers"]
+    ]
+    patched = await world.client.patch(
+        f"/api/markers/{restricted_marker['id']}",
+        json={
+            "version": admin_view["version"],
+            "board_assignments": [
+                {"board_id": restricted_board["id"]},
+                {"board_id": extra_board["id"]},
+            ],
+        },
+    )
+    assert patched.status_code == 200
+    assert sorted(patched.json()["board_ids"]) == sorted([restricted_board["id"], extra_board["id"]])
+    assert patched.json()["pointer_board_ids"] == [stud_board["id"]]
+
+    # Remove ``extra_board`` so ``restricted_board`` is the sole authoritative
+    # Board again; ``other`` (outside programs[0]) still cannot see it via ``stud_board``.
+    reverted = await world.client.patch(
+        f"/api/markers/{restricted_marker['id']}",
+        json={
+            "version": patched.json()["version"],
+            "board_assignments": [{"board_id": restricted_board["id"]}],
+        },
+    )
+    assert reverted.status_code == 200
+    world.caller["role"] = "other"
+    assert (await world.client.get(f"/api/markers/{restricted_marker['id']}")).status_code == 404
+    assert [
+        m["id"] for m in (await world.client.get(f"/api/boards/{stud_board['id']}")).json()["markers"]
+    ] == [pub_marker["id"]]
+
+    # Program-only Boards have no user owners, so adding a saved pointer 422s;
+    # transferring a user Board to a program prunes existing pointers.
+    world.caller["role"] = "instructor"
+    prog_board = (await world.client.post(
+        "/api/boards", json={"name": "To transfer", "visibility": "public"}
+    )).json()
+    assert (await world.client.put(f"/api/markers/{pub_marker['id']}/favourite")).status_code == 200
+    prog_added = await world.client.post(
+        f"/api/boards/{prog_board['id']}/markers",
+        json={"marker_id": pub_marker["id"], "version": prog_board["version"]},
+    )
+    assert prog_added.status_code == 200
+    transferred = await world.client.post(
+        f"/api/boards/{prog_board['id']}/transfer",
+        json={"program_id": world.programs[0], "version": prog_added.json()["version"]},
+    )
+    assert transferred.status_code == 200
+    assert transferred.json()["markers"] == []
+    rejected_prog = await world.client.post(
+        f"/api/boards/{prog_board['id']}/markers",
+        json={"marker_id": pub_marker["id"], "version": transferred.json()["version"]},
+    )
+    assert rejected_prog.status_code == 422
+
+
+async def test_concurrent_add_pointer_and_unstar_never_strands_pointer(world, monkeypatch):
+    """Two-session concurrency regression (#2070): whether unstar commits first
+    after add built its initial BoardViewerContext, OR add commits a new Board
+    link after unstar read the initial membership graph, no unstarred pointer
+    is ever left behind."""
+    import asyncio
+    from app.board_views import BoardViewerContext
+
+    world.caller["role"] = "instructor"
+    marker = await world.create(
+        assignments=[{"board_id": world.boards["instructor"]}],
+        title="Race target",
+    )
+
+    # Ordering 1: ``add_board_marker`` builds ``BoardViewerContext`` (seeing the
+    # star), then ``unfavourite_marker`` runs in another session and commits
+    # before ``add_board_marker`` acquires locks -> ``add_board_marker`` 422s!
+    world.caller["role"] = "student"
+    assert (await world.client.put(f"/api/markers/{marker['id']}/favourite")).status_code == 200
+    target_board = (await world.client.post(
+        "/api/boards", json={"name": "Race board 1", "visibility": "private"}
+    )).json()
+
+    orig_build = BoardViewerContext.build
+    entered = asyncio.Event()
+    proceed = asyncio.Event()
+    hooked = False
+
+    async def hooked_build(db, user, admin_access=False):
+        nonlocal hooked
+        ctx = await orig_build(db, user, admin_access)
+        if not hooked:
+            hooked = True
+            entered.set()
+            await proceed.wait()
+        return ctx
+
+    monkeypatch.setattr(BoardViewerContext, "build", hooked_build)
+    add_task = asyncio.create_task(world.client.post(
+        f"/api/boards/{target_board['id']}/markers",
+        json={"marker_id": marker["id"], "version": target_board["version"]},
+    ))
+    await entered.wait()
+    monkeypatch.setattr(BoardViewerContext, "build", orig_build)
+    unstar_1 = await world.client.delete(f"/api/markers/{marker['id']}/favourite")
+    assert unstar_1.status_code == 200
+    proceed.set()
+    add_1 = await add_task
+    assert add_1.status_code == 422
+    assert (await world.client.get(f"/api/boards/{target_board['id']}")).json()["markers"] == []
+
+    # Ordering 2: ``unfavourite_marker`` reads initial ``BoardMarker`` parents
+    # before ``target_board`` is linked, then ``add_board_marker`` commits the
+    # pointer -> ``unfavourite_marker`` retries ``lock_marker_graph`` and prunes!
+    assert (await world.client.put(f"/api/markers/{marker['id']}/favourite")).status_code == 200
+    orig_lock_boards = board_writes.lock_boards
+    entered_2 = asyncio.Event()
+    proceed_2 = asyncio.Event()
+    hooked_2 = False
+
+    async def hooked_lock_boards(db, ids):
+        nonlocal hooked_2
+        if not hooked_2:
+            hooked_2 = True
+            entered_2.set()
+            await proceed_2.wait()
+        return await orig_lock_boards(db, ids)
+
+    monkeypatch.setattr(board_writes, "lock_boards", hooked_lock_boards)
+    unstar_task = asyncio.create_task(
+        world.client.delete(f"/api/markers/{marker['id']}/favourite")
+    )
+    await entered_2.wait()
+    monkeypatch.setattr(board_writes, "lock_boards", orig_lock_boards)
+    tb_fresh = (await world.client.get(f"/api/boards/{target_board['id']}")).json()
+    add_2 = await world.client.post(
+        f"/api/boards/{target_board['id']}/markers",
+        json={"marker_id": marker["id"], "version": tb_fresh["version"]},
+    )
+    assert add_2.status_code == 200
+    proceed_2.set()
+    unstar_2 = await unstar_task
+    assert unstar_2.status_code == 200, unstar_2.text
+    assert unstar_2.json()["favourite"] is False
+    assert (await world.client.get(f"/api/boards/{target_board['id']}")).json()["markers"] == []

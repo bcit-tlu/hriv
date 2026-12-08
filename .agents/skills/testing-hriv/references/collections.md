@@ -25,15 +25,35 @@ Collection destination list must not inherit elevated rows from this toggle.
 
 1. **Create:** Collections tab → **Sequence** or **Synchronized** sub-menu
    item (each opens the same page locked to a type) → **New collection** →
-   name, type, **Visible to** (`AccessLevelField`, not a separate hide link)
+   name, type, **Visible to** (`AccessLevelField`, audience-only) and the
+   header Hide/Show button for callers with hide authority
    (Restricted offers program/group chips; instructors only see options they
    could attach).
 2. **Fill:** open an image → **Add to Collection** in the viewer action bar
    (after **Share View**), or **Search** → click **Select** → check images →
    **Add to collection** in the sticky footer.
 3. **View:** click a card. `synchronized` shows linked panes (link toggles +
-   reset); `sequence` shows a filmstrip with Previous/Next, ←/→ keys, and a
-   `?item={image_id}` deep-linkable position.
+   reset, independent persisted per-pane details drawers, and **Graph View** in
+   the header); `sequence` shows a top-left `SequenceInfoDrawer` (member name +
+   full description, persisted per user), a right-hand `ViewerSidePanel`
+   mounted flag-off too (**Links** tab stacked left-aligned with Share View,
+   Graph View, and "This image is also in these collections:" links excluding
+   the open collection — hidden if none remain, #2052; **Image
+   details** tab with metadata, **Open**, and curator **Edit image details**
+   pencil; persisted per user), and a filmstrip (`SequenceThumbnailStrip`,
+   `n of N` right-aligned) with Previous/Next, ←/→ keys, a persisted text-only
+   header **Show/Hide thumbnails** toggle (full screen always bands the top
+   edge-to-edge above the viewport and drops corner toggles, info drawer, and
+   side panel below it), and a `?item={image_id}` deep-linkable position
+   (#2048, #2051). The detail header has no type pill and no one-click
+   Hide/Show button, a solid contained **Manage Images** button, and the owner
+   line right-aligned under actions.
+   Enter the sequence viewer's full-screen mode and move the pointer to reveal
+   the chevrons. Click Next/Previous and press ←/→: each steps the sequence
+   while staying in full screen. At the first available member Previous is
+   disabled; at the last Next is disabled. Arrow keys at either boundary do
+   nothing — navigation never wraps. Close any side panel/dialog before the
+   keyboard check so it does not own the arrow keys.
 4. **Browse:** filed collection tiles render beside category/image tiles
    (fixed 300px width) inside their category scope; the root tile grid
    contains categories and images only. The optional, read-only My collections
@@ -177,13 +197,24 @@ Collection destination list must not inherit elevated rows from this toggle.
   category-hidden rows); row menu button `Actions for {name}`; switch
   `Visibility for {name}`; checkboxes `Select {name}`.
 - Create/edit: `role="radiogroup"` named `Visibility` under the **Visible to**
-  heading; radios include explanatory labels (e.g. `Hidden — admins, staff,
-and instructors only, not students`). A filed edit disables Private;
-  a Private create clears filing.
-  Hidden greys retained Restricted picks. Bulk show/hide labels are
+  heading; radios include explanatory labels (e.g. `Public — everyone`),
+  never Hidden. The header button has accessible name `Hide Collection from students`
+  or `Show Collection to students`; category-hidden collections instead show a
+  disabled `Hidden by Category` button. A filed edit disables Private;
+  a Private create clears filing. Create defaults to **Private** for every
+  role (#2047) — except a curator with `ACCESS_LEVELS_ENABLED=false`, whose
+  create still opens Hidden; widening the audience restores the Browse scope
+  the dialog opened from. The API's omitted-`visibility` fallback is unchanged.
+  Authorized curators can edit retained Restricted picks and audience while hidden.
+  Private and Hidden disable each other's controls without auto-flipping the
+  audience; changing audience preserves hidden. Bulk show/hide labels are
   `Shown — visible to students` / `Hidden — staff/instructors only, not students`, or
-  `Hidden (hidden by category)` when locked. Header Show opens an audience
-  confirmation before writing; the former edit-title Hide/Show link is gone.
+  `Hidden (hidden by category)` when locked. The collection detail header
+  carries no Hide/Show button (#2051): hiding/showing lives in the edit-dialog
+  header (`HideShowButton`, where unhiding a non-Private draft gates **Save**
+  behind `ShowItemConfirmDialog` — Cancel restores the staged hidden flag and
+  Confirm commits — while a Private draft saves directly without confirmation,
+  #2052) and in the Collections table's per-row Visibility switch.
 - Detail: `[data-testid="collection-detail"]`, shared access cue
   `[data-testid="access-cue"]` with `data-access-level` (Private lock / Hidden
   eye-off; Public absent, Restricted suppressed beside scope chips), restricted scope chips
@@ -201,6 +232,18 @@ and instructors only, not students`). A filed edit disables Private;
   `Add to collection` (editable collection tiles).
 - Sequence viewer: `[data-testid="sequence-collection-viewer"]`;
   synchronized viewer: `[data-testid="synchronized-collection-viewer"]`.
+  Sequence navigation buttons are named **Previous image** and **Next image**;
+  overflowing thumbnail strips expose **Scroll thumbnails left** and
+  **Scroll thumbnails right** buttons only toward off-screen thumbnails.
+  Viewer drawers (`SequenceInfoDrawer` — used on both sequence and standalone
+  image views, persisted per user as `image-info-drawer` on standalone views,
+  default open, fullscreen-capable, closed with toggle disabled during canvas
+  edit mode — `ViewerSidePanel`, `ImageMarkersDrawer`,
+  synchronized per-pane details) persist `open`+`pinned` per user in
+  `localStorage` across remounts, image changes and reloads (#2048, #2053).
+  Standalone image views no longer have an under-viewport info bar (#2053):
+  collection memberships live in `ViewerSidePanel`'s **Links** tab (markers
+  flag on) or `ImageDetailsDrawer`'s `membership` slot (markers flag off).
 
 ### Orphan round-trip without the API
 

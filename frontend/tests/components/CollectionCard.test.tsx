@@ -77,7 +77,7 @@ describe('CollectionCard', () => {
     expect(screen.queryByRole('img', { name: 'Skull comparison' })).not.toBeInTheDocument()
   })
 
-  it('badges student-curated collections on the cluster row even without a cue (#1979)', () => {
+  it('badges student-curated collections on the media corner even without a cue', () => {
     render(
       <CollectionCard
         collection={makeCollectionSummary({
@@ -89,14 +89,14 @@ describe('CollectionCard', () => {
       />,
     )
     // A Public tile renders no cue — no chip means no restriction of its
-    // own — but the badge still mounts in the scope cluster, and still
-    // never prints owner names (#1567).
+    // own — and the badge rides the image, not the metadata rows, so it
+    // still never prints owner names (#1567).
     expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
     expect(screen.getByTestId('student-curated-badge')).toBeInTheDocument()
     expect(screen.queryByText(/Sam Student/)).not.toBeInTheDocument()
   })
 
-  it('leads the program chips with the badge on a restricted student tile', () => {
+  it('renders the badge above the program chips on a restricted student tile', () => {
     render(
       <CollectionCard
         collection={makeCollectionSummary({
@@ -108,15 +108,16 @@ describe('CollectionCard', () => {
         programs={[{ id: 1, name: 'Radiography' }]}
       />,
     )
-    // The access cue suppresses itself once chips carry the restriction,
-    // so the badge leads the program chips instead.
+    // The access cue suppresses itself once chips carry the restriction;
+    // the badge sits on the media, which precedes the chip rows in the
+    // card's DOM order.
     expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
     const badge = screen.getByTestId('student-curated-badge')
     const chip = screen.getByTestId('program-chip')
     expect(badge.compareDocumentPosition(chip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
-  it('leads the group chips when a restricted tile has no program chips', () => {
+  it('renders the badge above the group chips when a restricted tile has no program chips', () => {
     render(
       <CollectionCard
         collection={makeCollectionSummary({
@@ -138,7 +139,7 @@ describe('CollectionCard', () => {
     expect(screen.queryByTestId('student-curated-badge')).not.toBeInTheDocument()
   })
 
-  it('omits the student badge on the minimal drawer tile', () => {
+  it('keeps the student badge on the minimal drawer tile', () => {
     render(
       <CollectionCard
         collection={makeCollectionSummary({ studentCurated: true })}
@@ -146,7 +147,8 @@ describe('CollectionCard', () => {
         density="minimal"
       />,
     )
-    expect(screen.queryByTestId('student-curated-badge')).not.toBeInTheDocument()
+    // The badge rides the image, not the dropped metadata rows.
+    expect(screen.getByTestId('student-curated-badge')).toBeInTheDocument()
   })
 
   it('opens the collection even when the badge itself is clicked', () => {

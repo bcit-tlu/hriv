@@ -25,7 +25,8 @@ specified in detail.
 - Instructor-set collection visibility overrides student scope.
   See [`collections.md`](collections.md).
 - The staff-only instructor note never shows on or under the image viewport
-  (the caption row and its **…more** dialog): instructors share the viewer on
+  (the synchronized viewer's caption row, the viewers' info card and the
+  **…more** dialog): instructors share the viewer on
   a projector in class. It shows only in the image details, in its own section
   below the metadata. See
   [`image-metadata-and-versioning.md`](image-metadata-and-versioning.md).
@@ -36,11 +37,15 @@ specified in detail.
   - **Levels by role:** Hidden and Restricted are curator-only; Private
     and Public are open to every role. A curator may set a _collection_ to
     Private only with `ACCESS_LEVELS_ENABLED` (Boards accept `private`
-    from every role), and a curator-created collection defaults to Hidden,
-    not Private. The unified Visible to field omits Private for curators
+    from every role). The unified Visible to field omits Private for curators
     while the flag is off (an existing Private value stays visible).
-    A curator's create defaults to Hidden over Public — Private on create clears the category pick so the
-    new collection stays unfiled.
+    The create dialog's default audience is Private for every role —
+    going public is a deliberate pick (#1986 QA) — except a curator while
+    the flag is off, whose create still defaults to Hidden; an API create
+    that omits `visibility` likewise lands Hidden for a curator. Private
+    on create clears the category pick so the new collection stays
+    unfiled; widening the audience again restores the Browse scope the
+    dialog was opened from.
   - **One Visible to ladder** (#1982): category, collection and Board dialogs
     share `AccessLevelField`; categories never offer Private. Collection/Board
     header Show actions confirm the restored audience; category/image shows
@@ -50,7 +55,8 @@ specified in detail.
     `hidden` (an overlay flag) with `visibility` (the audience), so a
     Hidden-restricted item showed live-looking kept scope under a level that
     claimed staff-only. `AccessLevelField` now lists audiences only —
-    Private/Restricted/Public — and `hidden` rides a `HideShowButton` in each
+    Private/Public/Restricted (Restricted last so its program/group picks
+    render directly beneath it) — and `hidden` rides a `HideShowButton` in each
     dialog's header, the Edit Image convention (eye + primary "Hide" ↔
     greyscale eye-off "Show"). Audience and picks stay editable while hidden;
     `private × hidden` is unreachable via mutual exclusion (Private greys
@@ -178,11 +184,22 @@ specified in detail.
 - Announcement kind is a controlled icon set and the icon _is_ the kind
   (Release and Warning are admin-only); emoji are reactions only. "Seen by N
   of M" shows counts to admin/instructor/staff only, never names.
-- Board tiles follow the CategoryTile/CollectionCard card style everywhere —
-  the My Boards row and the All Boards dialog — with no Board-blue border and no
-  selected state; like category cards they only react with the click ripple and
-  hover/focus highlight (#1978). Owner names live in All Boards' Table view and
-  Owner filter, not on the cards. See [`markers-and-boards.md`](markers-and-boards.md).
+- Board tiles share one compact horizontal card everywhere — the My Boards
+  row and the All Boards dialog (#1978): a flush-left square cover, a one-line
+  h6 name, and a Marker-count/access-cue row inside a thick 2px Marker-accent
+  border that turns brand red on the open Board's tile. Owner names live in
+  All Boards' Table view and Owner filter, not on the cards. See
+  [`markers-and-boards.md`](markers-and-boards.md).
+- Marker ordering is three independent fields, not one shared order
+  (#2040): `sort_order` orders the "My Markers" list, `board_markers.sort_order`
+  orders members inside a Board, and `image_sort_order` orders the Markers
+  drawer on a single image — a marker lives on exactly one image, so drawer
+  order is per-image by construction. Reordering in the drawer can never
+  surprise-reshuffle the flat list or any Board, and since the drawer still
+  partitions by source (mine → instructor → public), only `can_edit` rows get
+  handles and a caller's own rows permute only within `mine`. Member reorder
+  inside the standalone Board dialog (drawer heading or AppBar popover)
+  mirrors the Boards page: whole-card drag plus "Order saved" + Undo.
 - Mouse click-to-zoom is disabled in the image viewer — user testing found it
   useless, and it would fire on every laser-pointer/ink click. Scroll, pinch
   and touch double-tap zoom remain. The zoom +/- toolbar buttons stay in
@@ -191,6 +208,56 @@ specified in detail.
   full-page mode, are available to every role, and are strictly ephemeral:
   ink fades ~10s after each stroke and is never persisted to image metadata,
   share links, or exports (#1876).
+- Tile overlay action icons (top-right of image/collection/category/board/marker
+  tiles) sit on a 55% black disc, 75% on hover — translucent enough to read the
+  thumbnail, opaque enough to discern the glyph; the favourite star's off state
+  shares the same face via `markerFavouriteButtonSx` (#2043).
+- Marker multi-select bulk actions mirror the row/card menus across every
+  surface — Favourite/Unfavourite, Move to Board, Delete — acting on the
+  permissioned subset of picks; Collection seeds stay extra where Collections
+  are enabled, and Multi-select itself is no longer Collections-gated (#2043).
+- Marker labels default on: a newly saved Marker carries no row override — it
+  lands selected, focused and with its information card open and stays
+  labelled after dismissal, following its group default (#2046). Any selected,
+  focused, hovered or
+  keyboard-focused pin names itself the same way — attention, not preference,
+  drives that layer. Every label control —
+  info-card icon, drawer row menu, group icons — renders the _live_ state so
+  an icon never disagrees with the canvas, and an intentional per-Marker
+  toggle (`labelUserSet`) beats every automatic layer. Precedence: hidden
+  Marker > intentional per-Marker choice > attention
+  (selected/focused/hovered/keyboard-focused) > resting per-Marker override >
+  group default; a group-default reset returns rows to automatic, and a
+  resting `labelVisible` override counts only when it was an intentional
+  choice — unflagged `true` rows are provably manual (the retired save-stamp
+  only wrote `false`) and stay effective, while ambiguous unflagged `false`
+  rows fall back to the group default; a re-hide writes `labelUserSet` and
+  sticks. Pressing a
+  drawer/panel row opens the Marker's information card, not just focus. The
+  viewer never auto-opens the markers surface on save or on marker presses:
+  an amber MUI dot badge — 10px with a surface ring, matching the AppBar bell
+  convention — marks the closed panel toggle / Markers tab / legacy
+  drawer trigger until the list is seen (attention, not a count). The
+  information card repeats the per-Marker label toggle immediately left of the
+  favourite star — the header's trailing state cluster — and keeps it
+  interactive for read-only users since it is view state, not edit authority
+  (#2043).
+- The Boards & Markers FilterBar stays above the surfaces it filters — its
+  facets narrow both the Boards row and the Markers list — but collapses to a
+  Filter by toggle button in a shared controls row (active-filter chips and
+  Clear stay visible while collapsed); Multi-select / Choose columns and the
+  selection toolbar align right in that same row (#2046).
+- Every viewer drawer persists its open state per user in localStorage —
+  an open panel, info card or details drawer stays open across remounts,
+  image changes and reloads until the user intentionally closes it, and an
+  intentionally closed one stays closed. Where a drawer still carries a pin
+  (the Markers drawer and My collections), it rides the same record:
+  a pinned drawer is pinned-open and drops its close control; closing drops
+  the pin. The viewer side panel carries no pin. The selected tab persists alongside on its
+  own key, and a fresh storage read wins on remount so a second browser
+  tab's newer choice is never clobbered. This reverses the earlier
+  session-scoped ruling — remembering furniture is the preference, not a
+  surprise (#2046, sequence-viewer drawer redesign).
 
 ## Telemetry
 

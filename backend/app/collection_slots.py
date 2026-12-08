@@ -209,7 +209,7 @@ async def resolve_slots(
         )).scalars().unique().one_or_none()
         if item is not None:
             memberships = (await load_memberships(db, [item.id])).get(item.id, [])
-            if board_ctx.can_view_marker(item, board_ctx.visible_boards(memberships)):
+            if board_ctx.can_view_marker(item, board_ctx.authoritative_boards(memberships)):
                 return item
         if explicit:
             raise HTTPException(404, "Marker not found")

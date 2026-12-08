@@ -86,8 +86,15 @@ entry in `docs/agent-test-matrix.md`: exercise Description and Instructor note
 on upload, single edit, bulk edit, replacement and import. Check blank-to-null,
 500-character rejection and student `instructor_note: null` in API responses
 including collection images. As staff, confirm read-only details access; as a
-curator, confirm the note never enters captions or Description dialogs in any
-viewer. Use `--description` / `--instructor-note` for CLI uploads; `--note` fails.
+curator, confirm the note never enters captions, info drawers or Description
+dialogs in any viewer. Use `--description` / `--instructor-note` for CLI uploads; `--note` fails.
+For the deprecated live API alias (#2032), check `note`-only JSON create,
+single/bulk update and multipart upload/replacement/bulk import writes set
+`description`, never `instructor_note`. Image/source-image responses must echo
+`note` from `description`. Check blank aliases clear update/replacement values
+and explicit JSON null clears too. Sending both keys rejects with 422 for JSON;
+supplying both nonempty multipart values rejects with 400. Archive import keeps
+its existing fallback instead of the live API's mutual-exclusion rule.
 
 Backend API, counting worker (#1665: classical cells + InstanSeg nuclei, built from the `counting-worker` Docker target) and the viewer UI
 (Count objects pop-up, progress snackbar, report modal) are all available.
@@ -134,6 +141,12 @@ UI steps (frontend landed with #1667/#1668):
    report — outlines stay on the viewer. Reopen with **View results (N)**
    on the rectangle's button; **Cancel count** lives in its dropdown.
    Clear-all removes selections, outlines and results.
+   For a multi-group result (#1996), use the **Show and add to** group chips:
+   choose **Group n · count**, add an outline and verify it joins that group.
+   Other groups dim and cannot be removed or drawn over. Remove the chosen
+   group's last outline: its chip stays at zero and accepts new outlines.
+   **All groups** restores nearest-size assignment; closing/reopening resets
+   the choice, not the adjustments. A single-group result has no group chips.
 
 ## Devin Secrets Needed
 
@@ -153,10 +166,16 @@ the name instead of duplicating it in the metadata row.
 For the unified Visible to field (#1982), check category/collection/Board
 create and edit with `AccessLevelField` and `ShowItemConfirmDialog` stories
 and the test-matrix targets. Categories have no Private; curators' collection
-Private option depends on the flag and filing. Hidden retains Restricted
-picks, disables those chips, and showing restores the audience. Check missing
-Restricted scope blocks save; filed Private and category-hidden options show
-their disabled reasons. Collection/Board header show actions require audience
+Private option depends on the flag and filing. Visible to offers only audiences
+(Private/Restricted/Public); hiding uses the header `HideShowButton`. Hidden
+retains Restricted picks and authorized curators can still edit them and the
+audience. Check Private is disabled while hidden and Hide while Private, with
+no automatic Private-to-Public conversion; audience changes keep hidden.
+Check missing Restricted scope blocks save; filed Private keeps its filing
+reason and a category-hidden collection reports a disabled **Hidden by Category**
+header button. Unhiding a collection to a non-Private audience (in the edit
+dialog on Save — Private drafts save directly, #2052 — or via the table
+Visibility switch) or a Board requires audience
 confirmation (cancel must not write); hide stays one-click. Filter Hidden and
 Shown independently of Visibility in both collections and Boards, including
 graph dimming for collections. See the collections reference for selectors.
@@ -213,8 +232,42 @@ reload the SPA so `/api/features` refreshes. Local compose already defaults it t
 true; Helm's `markers.enabled` and the backend default remain false. Do not remove
 the flag or change defaults as part of close-out work.
 
-Create a Board with two saved views on one image. Search by title and
-description, use both new chips, open the Board and reopen a Marker's coordinates.
+Create a Board with two saved views on one image. On Boards & Markers the
+filters start collapsed: click **Filter** (`aria-expanded`) in the controls
+row to unfold them (#2046; active-filter chips and **Clear filters** stay in the
+row while collapsed). Search by title and
+description, open the **Title**, **Scope**, **Hidden**, **Owner** and **Favourite**
+filter popovers, choose options and clear their summary chips (#2025). Scope
+is multi-select; Favourite offers **Favourites only**. In **All Boards** (#1997, #2043),
+all six facets — **Title**, **Scope**, **Hidden**, **Owner**, **Favourite** and
+**Show** (**Public & Shared**, **Instructor Boards**) — are popovers like the
+overview's. Check option
+roles `menuitemcheckbox` / `menuitemradio`, Escape returning focus to the
+trigger, and Tab reachability inside the dialog. Open the Board and reopen a
+Marker's coordinates.
+In the dialog named **All Boards**, switch the **All Boards view** group with
+**Cards view** / **Table view**. Cards use `[data-testid="board-card"]` (compact
+horizontal tiles with flush-left square covers and 2px Marker-accent borders;
+the open Board's tile in the My Boards row turns red, **New Board** uses the
+accent-blue outline, and the Board dialog's **Open Boards & Markers** button
+opens `?page=boards` without `&board=`, #2039) and
+buttons named `Open Board: {name}`; Table is named **All Boards**. Seed data
+has no Boards: create enough for two filtered Table pages. Sort Scope and hide
+Name via **Choose columns**. Change a filter after paging, keeping two pages of
+matches: it returns to page one rather than clamping. Close/reopen: filters and
+view reset to Cards, but per-user columns and page-size preferences persist.
+Check **No matching Boards.**, **No Boards available.**, **Loading all Boards**
+and the read-error alert separately; errors must not look like an empty list.
+Run the Enter/Space row-open check last, after switching back to **Table view**
+(reopen restores Cards): opening a Board closes All Boards.
+Turn on **Multi-select** in the open Board (or overview Cards) with zero
+picks: **Select Markers to act on** appears (#2043; no longer Collections-gated). Pick one Marker and
+check the hint hides; deselect it and check the hint returns. Pick a Marker
+again, check bulk **Favourite**/**Unfavourite**, **Move to Board** and **Delete**
+(plus **Create Collection** / **Add to Collection** when Collections are enabled),
+click **Cancel selection**, and immediately check that the selection
+toolbar disappears and the
+button reads **Multi-select** again, before reopening selection.
 As a non-owner student, check that private and hidden Boards stay absent and
 restricted Boards appear only when both program and group gates pass. Check
 that student owners retain access to hidden Boards, while image visibility

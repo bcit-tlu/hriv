@@ -770,15 +770,17 @@ async def test_synthetic_result_ingest_token_accepted(
         "app.routers.telemetry.store_synthetic_result",
         new_callable=AsyncMock,
         return_value=stored_state,
-    ):
+    ) as store_patch:
         response = await ingest_synthetic_result(
             result=result,
             request=_make_request(),
             db=db,
             x_synthetic_ingest_token="sekrit",
+            x_hriv_commit_sha="0123456789abcdef0123456789abcdef01234567",
         )
 
     assert response.status == "stored"
+    assert store_patch.call_args.args[0].commit_sha == "0123456789abcdef0123456789abcdef01234567"
     # Token path must not resolve a user: zero database access (#1495).
     jwt_patch.assert_not_awaited()
     db.get.assert_not_called()

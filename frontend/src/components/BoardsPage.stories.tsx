@@ -14,6 +14,14 @@ import {
 } from './boardsFixtures'
 
 const writes = fn()
+// Opens the All Boards dialog's Show facet, toggles the option, and dismisses
+// the menu (facet popovers render inside the dialog — disablePortal).
+const showFacet = async (dialog: HTMLElement, option: string) => {
+  const bar = within(dialog).getByRole('region', { name: 'Filter All Boards' })
+  await userEvent.click(within(bar).getByRole('button', { name: 'Show' }))
+  await userEvent.click(within(dialog).getByRole('menuitemcheckbox', { name: option }))
+  await userEvent.keyboard('{Escape}')
+}
 function Example({
   initialBoardId = null,
   state = 'ready',
@@ -125,12 +133,7 @@ export const Table: Story = {
       canvas.getByRole('button', { name: 'Favourite Rose window' }).querySelector('svg'),
     ).toHaveStyle({ color: 'rgb(255, 255, 255)' })
     await expect(canvas.getByRole('columnheader', { name: 'Boards' })).toBeVisible()
-    await expect(
-      within(canvas.getByRole('region', { name: 'Filter Boards and Markers' })).getByRole(
-        'button',
-        { name: 'Choose columns' },
-      ),
-    ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Choose columns' })).toBeVisible()
   },
 }
 export const SelectedBoard: Story = {
@@ -149,7 +152,7 @@ export const SelectedBoard: Story = {
     await waitFor(() => expect(dialog).toBeVisible())
     const metadata = within(dialog).getByRole('group', { name: 'Board scope and owners' })
     await expect(within(metadata).getByTestId('access-cue')).toHaveTextContent('Private')
-    await expect(within(metadata).getByText('Managed by Alex')).toBeVisible()
+    await expect(within(metadata).getByText(/Managed by/)).toHaveTextContent('Managed by Alex')
     await expect(within(metadata).getByRole('button', { name: 'Manage owners' })).toBeVisible()
     await expect(
       within(dialog).queryByRole('button', { name: 'Board options' }),
@@ -204,6 +207,7 @@ export const Favourites: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByRole('button', { name: 'Open Marker: Rose window' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Filter' }))
     const filters = canvas.getByRole('region', { name: 'Filter Boards and Markers' })
     await userEvent.click(within(filters).getByRole('button', { name: 'Favourite' }))
     const body = within(canvasElement.ownerDocument.body)
@@ -218,6 +222,7 @@ export const ScopeFilter: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByRole('button', { name: 'Open Board: Architecture inspiration' })
+    await userEvent.click(canvas.getByRole('button', { name: 'Filter' }))
     const filters = canvas.getByRole('region', { name: 'Filter Boards and Markers' })
     await userEvent.click(within(filters).getByRole('button', { name: 'Scope' }))
     const body = within(canvasElement.ownerDocument.body)
@@ -240,9 +245,7 @@ export const PublicSharedBoards: Story = {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {
       name: 'All Boards',
     })
-    await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }),
-    )
+    await showFacet(dialog, 'Public & Shared')
     await waitFor(() =>
       expect(
         within(dialog).getByRole('button', { name: 'Open Board: Shared discoveries' }),
@@ -304,14 +307,15 @@ export const AllBoards: Story = {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {
       name: 'All Boards',
     })
-    await expect(within(dialog).getByRole('button', { name: 'Public & Shared' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
-    await expect(within(dialog).getByRole('button', { name: 'Instructor Boards' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
+    const bar = within(dialog).getByRole('region', { name: 'Filter All Boards' })
+    await userEvent.click(within(bar).getByRole('button', { name: 'Show' }))
+    await expect(
+      within(dialog).getByRole('menuitemcheckbox', { name: 'Public & Shared' }),
+    ).toHaveAttribute('aria-checked', 'false')
+    await expect(
+      within(dialog).getByRole('menuitemcheckbox', { name: 'Instructor Boards' }),
+    ).toHaveAttribute('aria-checked', 'false')
+    await userEvent.keyboard('{Escape}')
     await waitFor(() =>
       expect(
         within(dialog).getByRole('button', { name: 'Open Board: Morgan’s private studies' }),
@@ -415,9 +419,7 @@ export const ReadOnlyOwnedBoard: Story = {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {
       name: 'All Boards',
     })
-    await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Public & Shared', pressed: false }),
-    )
+    await showFacet(dialog, 'Public & Shared')
     await waitFor(() =>
       expect(
         within(dialog).getByRole('button', { name: 'Open Board: Next studio project' }),
@@ -529,7 +531,8 @@ export const SaveToBoard: Story = {
   },
 }
 // #1978: the page's Board cards sit behind an open Board. Their `save:` drop
-// areas must not catch a member drag meant as a reorder inside that Board.
+// areas must not catch a member drag meant as a reorder inside that Board,
+// and a member drag that ends over the row behind must cancel, never save.
 export const ReorderInsideOpenBoard: Story = {
   args: { initialBoardId: 1 },
   play: async ({ canvasElement }) => {
@@ -544,14 +547,8 @@ export const ReorderInsideOpenBoard: Story = {
     await within(dialog).findByRole('button', { name: 'Open Marker: Light through glass' })
     const handle = card('Light through glass')
     const target = card('Stone columns')
-    const behind = body.getByRole('region', { name: 'Save to Next studio project', hidden: true })
     const t = target.getBoundingClientRect()
-    const b = behind.getBoundingClientRect()
     const end = { clientX: t.x + t.width / 2, clientY: t.y + t.height / 4 }
-    // The drop point really is over a page Board card behind the dialog.
-    await expect(end.clientY).toBeLessThan(b.bottom)
-    await expect(end.clientX).toBeGreaterThan(b.left)
-    await expect(end.clientX).toBeLessThan(b.right)
     const s = handle.getBoundingClientRect()
     const start = { clientX: s.x + s.width / 2, clientY: s.y + s.height / 2 }
     await user.pointer({ keys: '[MouseLeft>]', target: handle, coords: start })
@@ -568,5 +565,29 @@ export const ReorderInsideOpenBoard: Story = {
     ).toBe(false)
     await waitFor(() => expect(body.getByText('Order saved')).toBeVisible())
     await waitFor(() => expect(card('Light through glass')).toHaveStyle({ opacity: '1' }))
+
+    // The compact tiles no longer reach the dialog's member grid, so a member
+    // drag can only end over the page's Board row on the dialog chrome — it
+    // may reorder to the reflowed position, but must never hit the hidden
+    // `save:` zone.
+    const behind = body.getByRole('region', { name: 'Save to Next studio project', hidden: true })
+    const b = behind.getBoundingClientRect()
+    const cancel = { clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 }
+    // The drop point really is over a page Board card behind the dialog.
+    await expect(cancel.clientY).toBeLessThan(b.bottom)
+    await expect(cancel.clientX).toBeGreaterThan(b.left)
+    await expect(cancel.clientX).toBeLessThan(b.right)
+    const handle2 = card('Tracery details')
+    const s2 = handle2.getBoundingClientRect()
+    const start2 = { clientX: s2.x + s2.width / 2, clientY: s2.y + s2.height / 2 }
+    await user.pointer({ keys: '[MouseLeft>]', target: handle2, coords: start2 })
+    await user.pointer({ target: handle2, coords: { ...start2, clientX: start2.clientX + 12 } })
+    await waitFor(() => expect(handle2).toHaveStyle({ opacity: '0.5' }))
+    await user.pointer({ target, coords: cancel })
+    await user.pointer({ keys: '[/MouseLeft]', target, coords: cancel })
+    await waitFor(() => expect(handle2).toHaveStyle({ opacity: '1' }))
+    expect(writes.mock.calls.some((call) => String(call[0]).startsWith('/api/markers/'))).toBe(
+      false,
+    )
   },
 }

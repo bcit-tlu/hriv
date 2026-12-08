@@ -258,7 +258,7 @@ export function markerFavouriteButtonSx(favourite: boolean): SxProps<Theme> {
       })
     : (theme: Theme) => ({
         color: theme.palette.common.white,
-        bgcolor: alpha(theme.palette.common.black, 0.25),
-        '&:hover': { bgcolor: alpha(theme.palette.common.black, 0.45) },
+        bgcolor: alpha(theme.palette.common.black, 0.55),
+        '&:hover': { bgcolor: alpha(theme.palette.common.black, 0.75) },
       })
 }

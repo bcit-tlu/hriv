@@ -1,10 +1,23 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
 import { ApiError } from '../../src/api'
 import { AuthContext } from '../../src/authContextValue'
 import BoardDialog from '../../src/components/BoardDialog'
 import { BOARD_AUTH, BOARDS_FIXTURES, BOARD_USER } from '../../src/components/boardsFixtures'
+import type { DragEndEvent, DragDropProvider } from '@dnd-kit/react'
+
+const drag = vi.hoisted(() => ({ end: null as ((event: DragEndEvent) => void) | null }))
+vi.mock('@dnd-kit/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@dnd-kit/react')>()
+  return {
+    ...actual,
+    DragDropProvider: (props: React.ComponentProps<typeof DragDropProvider>) => {
+      drag.end = props.onDragEnd as (event: DragEndEvent) => void
+      return <actual.DragDropProvider {...props} />
+    },
+  }
+})
 
 vi.mock('../../src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
@@ -14,6 +27,8 @@ vi.mock('../../src/api', async (importOriginal) => ({
   fetchPrograms: vi.fn(),
   fetchGroups: vi.fn(),
   updateMarker: vi.fn(),
+  deleteMarker: vi.fn(),
+  reorderBoardMarkers: vi.fn(),
 }))
 
 beforeEach(() => {
@@ -26,6 +41,8 @@ beforeEach(() => {
   vi.mocked(api.fetchPrograms).mockResolvedValue([])
   vi.mocked(api.fetchGroups).mockResolvedValue([])
   vi.mocked(api.updateMarker).mockResolvedValue(BOARDS_FIXTURES[0].markers[0])
+  vi.mocked(api.deleteMarker).mockResolvedValue(undefined)
+  vi.mocked(api.reorderBoardMarkers).mockResolvedValue(BOARDS_FIXTURES[0])
 })
 
 function setup(boardId: number | null = 1, props: Partial<Parameters<typeof BoardDialog>[0]> = {}) {
@@ -59,7 +76,7 @@ describe('BoardDialog', () => {
       'Managed by Alex',
     )
     expect(screen.getAllByRole('button', { name: /^Open Marker: / })).toHaveLength(6)
-    expect(screen.getByRole('button', { name: 'Open in Boards & Markers' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open Boards & Markers' })).toBeInTheDocument()
   })
 
   it('stays closed without a Board id', () => {
@@ -76,11 +93,11 @@ describe('BoardDialog', () => {
     )
   })
 
-  it('routes the manage link to the full Boards & Markers surface', async () => {
+  it('routes the manage link to the Boards & Markers page', async () => {
     const { onManage } = setup(2)
     await screen.findByRole('heading', { name: 'Shared discoveries Board' })
-    fireEvent.click(screen.getByRole('button', { name: 'Open in Boards & Markers' }))
-    expect(onManage).toHaveBeenCalledWith(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Boards & Markers' }))
+    expect(onManage).toHaveBeenCalled()
   })
 
   it('closes via the header button and hides management controls for read-only Boards', async () => {
@@ -147,6 +164,121 @@ describe('BoardDialog', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Reload latest' }))
     await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+  })
+
+  it('multi-selects markers for bulk favourite, move and delete', async () => {
+    setup()
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    const checks = screen.getAllByRole('checkbox', { name: /^Select / })
+    expect(checks).toHaveLength(6)
+    fireEvent.click(checks[0])
+    fireEvent.click(checks[1])
+    const toolbar = screen.getByRole('toolbar', { name: 'Selected Markers' })
+    expect(toolbar).toHaveTextContent('2 selected')
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Favourite' }))
+    await waitFor(() => expect(api.updateMarker).toHaveBeenCalledTimes(2))
+    expect(api.updateMarker).toHaveBeenCalledWith(7, {
+      version: expect.any(Number),
+      favourite: true,
+    })
+    // The bulk Move picker lazy-loads destination Boards.
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Move to Board' }))
+    const picker = await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })
+    await waitFor(() => expect(api.fetchBoards).toHaveBeenCalled())
+    // Destinations arrive after the picker mounts — the first eligible Board
+    // still preselects, fetches its detail, and enables Save.
+    await waitFor(() => expect(api.fetchBoard).toHaveBeenCalledWith(3))
+    const destination = await within(picker).findByRole('combobox', {
+      name: 'Destination Board',
+    })
+    expect(destination).toHaveTextContent('Next studio project')
+    expect(within(picker).getByRole('button', { name: 'Save' })).toBeEnabled()
+    fireEvent.click(within(picker).getByRole('button', { name: 'Cancel' }))
+    // Delete asks before acting on the picked rows.
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Delete' }))
+    const confirm = await screen.findByRole('dialog', { name: 'Delete 2 Markers?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(api.deleteMarker).toHaveBeenCalledTimes(2))
+    // Cancelling selection mode drops the picks (the confirm dialog's exit
+    // transition briefly aria-hides the Board dialog — wait it out).
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel selection' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: /^Select / })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('keeps bulk actions disabled for read-only markers', async () => {
+    setup(2)
+    await screen.findByRole('heading', { name: 'Shared discoveries Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Morgan’s shared view' }))
+    const toolbar = screen.getByRole('toolbar', { name: 'Selected Markers' })
+    expect(within(toolbar).getByRole('button', { name: 'Favourite' })).toBeDisabled()
+    expect(within(toolbar).getByRole('button', { name: 'Move to Board' })).toBeDisabled()
+    expect(within(toolbar).getByRole('button', { name: 'Delete' })).toBeDisabled()
+  })
+
+  it('reorders members, shows Order saved, and undoes the reorder', async () => {
+    const onChanged = vi.fn()
+    vi.mocked(api.reorderBoardMarkers).mockResolvedValueOnce({
+      ...BOARDS_FIXTURES[0],
+      version: BOARDS_FIXTURES[0].version + 1,
+    })
+    setup(1, { onChanged })
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:7', type: 'board-member' },
+        target: { id: 'item:9' },
+      },
+    } as unknown as DragEndEvent)
+    await waitFor(() =>
+      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(1, {
+        version: BOARDS_FIXTURES[0].version,
+        items: [8, 9, 7, 10, 11, 12].map((marker_id) => ({ marker_id })),
+      }),
+    )
+    expect(await screen.findByText('Order saved')).toBeVisible()
+    expect(onChanged).toHaveBeenCalled()
+    // The snackbar portals outside the aria-modal dialog — match by text.
+    fireEvent.click(screen.getByText('Undo'))
+    await waitFor(() =>
+      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(1, {
+        version: BOARDS_FIXTURES[0].version + 1,
+        items: [7, 8, 9, 10, 11, 12].map((marker_id) => ({ marker_id })),
+      }),
+    )
+    await waitFor(() => expect(screen.queryByText('Order saved')).not.toBeInTheDocument())
+  })
+
+  it('explains rejected reorder in a read-only Board without writing', async () => {
+    setup(2)
+    await screen.findByRole('heading', { name: 'Shared discoveries Board' })
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:90', type: 'board-member' },
+        target: { id: 'item:91' },
+      },
+    } as unknown as DragEndEvent)
+    expect(await screen.findByText("You can't reorder Markers in Shared discoveries")).toBeVisible()
+    expect(api.reorderBoardMarkers).not.toHaveBeenCalled()
+  })
+
+  it('makes no request when a member drops back in its original slot', async () => {
+    setup()
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:7', type: 'board-member' },
+        target: { id: 'item:7' },
+      },
+    } as unknown as DragEndEvent)
+    expect(api.reorderBoardMarkers).not.toHaveBeenCalled()
+    expect(screen.queryByText('Order saved')).not.toBeInTheDocument()
   })
 
   it('renders an empty Board without markers', async () => {

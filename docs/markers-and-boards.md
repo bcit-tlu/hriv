@@ -206,8 +206,8 @@ Source tags have strict precedence:
 Other visible Markers have `source: null` in the Organize list and remain
 reachable through Boards, but are omitted from the drawer. For example,
 staff can see a student's private/restricted Board without its Markers
-appearing in the drawer. Drawer order is source precedence, then
-Marker `sort_order`, then id.
+appearing in the drawer. Drawer order is source precedence, then the
+Marker's per-image `image_sort_order`, then id.
 
 ### Filtering, ordering and conditional requests
 
@@ -291,7 +291,11 @@ and permission fields are reused in write responses.
 | `PATCH /api/markers/{id}`                     | Mutable create fields except `image_id`, plus token; Marker                                                                      |
 | `DELETE /api/markers/{id}`                    | Concurrency header; 204 and thumbnail cleanup                                                                                    |
 | `PUT /api/markers/order`                      | `items: [{marker_id, version}]`; ordered Markers                                                                                 |
+| `PUT /api/images/{id}/markers/order`          | `items: [{marker_id, version}]` (the caller's editable items); ordered drawer Markers                                            |
+| `PUT /api/markers/{id}/favourite`             | Idempotent per-user favourite on any visible Marker; 200 Marker (no `Marker.version` bump)                                       |
+| `DELETE /api/markers/{id}/favourite`          | Idempotent unfavourite; prunes unbacked non-authoritative pointer links on Boards; 200 Marker                                    |
 | `PUT /api/markers/{id}/owners`                | Nonempty active-user `user_ids` and token; Marker                                                                                |
+| `POST /api/boards/{id}/markers`               | `marker_id`, parent token; attaches owned Marker (`is_pointer=false`) or favourited non-owned pointer (`is_pointer=true`); Board |
 | `PUT /api/boards/{id}/markers/order`          | `items: [{marker_id}]`, parent token; Board detail                                                                               |
 | `DELETE /api/boards/{id}/markers/{marker_id}` | Parent concurrency header; Board detail                                                                                          |
 
@@ -303,13 +307,56 @@ renders the Board-icon placeholder. The two are mutually exclusive —
 writing either clears the other — and deleting the pinned marker clears the
 pin (`SET NULL`).
 
-Every Marker must have at least one Board link. Missing/empty
+Every Marker must have at least one **authoritative** Board link
+(`board_markers.is_pointer = false`). Missing/empty
 `board_assignments` on create is 422. Assignments contain `board_id` and
 optional `sort_order`; new links
 append by default. Duplicate Board assignments are 422. Every submitted
 Board must be visible and editable.
-Create checks image visibility using the same context as the drawer.
-Coordinates/rotation must be finite; zoom must be positive.
+
+### Per-user favourites and saved pointers (`0054_marker_favourites`, #2065)
+
+`marker_favourites(user_id, marker_id, created_at)` stores personal stars per
+viewer rather than on the shared `markers` row:
+
+- `PUT /api/markers/{id}/favourite` and `DELETE /api/markers/{id}/favourite`
+  are open to any authenticated user who can view the Marker (`can_view_marker`),
+  without `can_edit_marker` or an `If-Match` / `Marker.version` bump.
+  `MarkerOut.favourite` and `GET /api/markers?favourite=true|false` evaluate
+  against the current caller. `POST /api/markers` and `PATCH /api/markers/{id}`
+  continue accepting `favourite` for the caller's own row in `marker_favourites`.
+- `POST /api/boards/{id}/markers` (`{marker_id, version?}` / `If-Match`) lets a
+  Board editor (`can_edit_board`) attach a visible Marker onto their Board:
+  Marker editors create an authoritative link (`is_pointer = false`); other
+  viewers must user-own the Board and hold an active favourite (`(user.id,
+marker_id)` in `marker_favourites`, re-verified after locking the Board and
+  Marker, else **422**), creating a saved pointer (`is_pointer = true`).
+  Duplicate Board membership is **422**. `MarkerOut.board_ids` lists
+  caller-visible authoritative Boards only, while `MarkerOut.pointer_board_ids`
+  lists caller-visible pointer Boards; submitting a pointer Board in
+  `PATCH /api/markers/{id}` `board_assignments` is rejected with **422**, and
+  Board/Marker owner updates never promote a saved pointer to an authoritative
+  link.
+- **Exam-hide & narrowing invariant:** `can_view_marker` and `source` evaluate
+  only **authoritative** Boards (`is_pointer = false`). A pointer on a student's
+  Private or Public Board never widens access to peers outside the Marker's
+  scope, keeps the author's provenance (`instructor` / `public`), and
+  automatically disappears from Board details, `marker_count`, `cover_thumb`,
+  and lists whenever the authoritative Board is hidden (e.g. during an exam),
+  reappearing once unhidden. Under `ACCESS_LEVELS_ENABLED`, a `public`-source
+  Marker explicitly linked via pointer to a student's own Board is included in
+  that student's image drawer.
+- **Lifecycle & unstar cleanup:** Removing a pointer via
+  `DELETE /api/boards/{id}/markers/{marker_id}` leaves `marker_favourites`
+  intact and never triggers the last-Board **422**. Unstarring via
+  `DELETE /api/markers/{id}/favourite` removes `(user.id, marker_id)` and
+  prunes `is_pointer = true` links on any Board where no remaining Board owner
+  owns or favourites the Marker (leaving authored Markers on their
+  authoritative Boards). Deleting the last authoritative Board deletes the
+  Marker and its thumbnail as an orphan and cascades all pointers and
+  favourites.
+  Create checks image visibility using the same context as the drawer.
+  Coordinates/rotation must be finite; zoom must be positive.
 
 A Marker editor's assignment PATCH replaces **only visible-and-editable
 Board links**. Links on Boards the caller cannot edit retain their order
@@ -330,6 +377,42 @@ members are preserved and appended, like hidden image retention in
 Collections. Global Board/Marker order endpoints update only the listed
 editable rows, assigning zero-based order in submitted sequence. Empty
 reorder lists are valid no-ops.
+
+The per-image drawer order lives on `markers.image_sort_order` — a
+third, independent order alongside global `sort_order` (the "My Markers"
+list) and per-Board `board_markers.sort_order`. Migration `0053` backfills
+a dense per-image rank in (`sort_order`, `id`) order, so drawer order
+initially matches the shared list and positions are unique per image.
+`PUT /api/images/{id}/markers/order` accepts the caller's **editable**
+Markers on that image once each and permutes positions inside that
+editable footprint: submitted rows take the sorted set of their own
+stored positions in submitted sequence, so rows invisible to or
+non-editable by the caller are never written — concurrent disjoint
+reorders can't clobber each other, omitted Markers keep `updated_at`,
+sparse positions stay sparse, and a replay (Undo) restores the exact
+stored positions instead of colliding with them. Positions are unique
+per image by construction — the `0053` backfill assigns a dense
+per-image rank in (`sort_order`, `id`) order, `POST /api/markers`
+assigns the new row's own `id` (distinct without a `max+1` read, and it
+doesn't leak how many Markers — including invisible ones — the image
+holds), and archive import does the same dense rank for rows lacking
+the column — so the permutation always has distinct slots to fill.
+Should a tie still appear (a pre-0053 replica's insert mid-rolling-
+upgrade lands on the column default), the write rebuilds the submitted
+slot list so every submitted Marker — tied or not — gets a distinct
+position: each tied value yields one slot below and the rest above its
+cluster, so omitted rows are still never written, keep their display
+slots, and — since the mints derive only from the submitted footprint —
+no information about invisible Markers leaks through the returned
+positions, rather than reporting a no-op success (the drawer always
+submits the full editable list). Each item needs its own
+`version`, checked with the same CAS contract as global reorder. A Marker on another image is **422**, a
+non-editable or invisible Marker **403**/**404**, and an invisible image
+**404**. Because the read re-sorts by source precedence first, a caller's
+own rows can only permute within the `mine` tier — dragging a `mine` row
+below an `instructor` row lands it at the end of `mine`, and the drawer
+handles expose only editable rows so cross-tier drops can't be authored.
+Board member order is unaffected.
 
 ### Write concurrency, ownership and lifecycle
 
@@ -434,12 +517,25 @@ rotate and flip. Each marker accepts `markerVisible` and
 `labelVisible` props, both true by default. A hidden marker always hides its
 label: labels render only while `markerVisible` is on, so label visibility
 never outlives marker visibility, though an on-marker label may still be
-toggled off independently. The drawer's shared visibility preferences drive the
-viewer layer directly, without separate viewer-level overrides. Clicking a marker smoothly restores its
-saved pan/zoom/rotation, highlights it and opens a non-modal information card.
+toggled off independently. The drawer's shared visibility preferences supply
+each row's saved state; above it, a selected, focused, hovered or
+keyboard-focused pin always names itself. Every label control renders this
+_live_ state — including
+attention — so an icon never disagrees with the canvas, and an intentional
+per-Marker toggle (`labelUserSet` on the override row) beats every automatic
+layer: hidden marker > explicit choice > attention > resting
+override > group default. A `labelVisible` override only counts as resting
+state when it was an intentional choice — automation rows like the retired
+save-stamp fall back to the group default rather than holding labels off.
+Clicking a marker smoothly restores its
+saved pan/zoom/rotation, highlights it and opens a non-modal information card;
+pressing a drawer/panel row does the same.
 The card shows title, optional description, visible Board names and favourite
 state, with the Marker icon left of the title and pencil immediately to its right.
-Authorized users can toggle the view-mode star through the versioned API; conflicts
+A per-Marker label Show/Hide toggle (Label/LabelOff, `aria-pressed`) rides
+immediately left of the star for every viewer — it stays interactive for
+read-only users since label visibility is view state, and disables while the
+marker itself is hidden. Authorized users can toggle the view-mode star through the versioned API; conflicts
 require Reload current. It has no close X: outside pointer presses deselect and dismiss it; Escape
 also closes it. Other marker presses select that marker instead. Only authorized
 editors see the pencil, which turns the card itself into the OCC-protected edit
@@ -478,7 +574,11 @@ opens the **Save to** picker popover: each editable Board as a
 row with cover, name, Marker count and a checkmark when chosen (`aria-pressed`),
 ordered selected, most recently used, then by name (case-insensitive, stable ID
 ties), with **Search Boards** above more than 8 rows, and Create Board / Done in
-its footer. Toggling does not reorder rows. Editing replaces Save with **Save**/**Save changes** and shows a **Saved to** list of Board rows with a
+its footer. When the caller has no Boards yet, the picker instead reduces to a
+first-run prompt: a "You have no Boards yet." message plus a "Markers are
+organized into Boards." supporting line (first-time
+creators haven't met the Board concept), a centered **Create
+Board** action and **Cancel** — no heading, list or Done. Toggling does not reorder rows. Editing replaces Save with **Save**/**Save changes** and shows a **Saved to** list of Board rows with a
 remove × plus **Save to another Board**, which opens the same picker; with no
 Board left, a dashed **Choose a Board** row replaces both. Create Board
 slides a **New Board** pane in from the right over the form — the same fields
@@ -518,8 +618,8 @@ the marker stories exercise the real viewer with fixture API responses.
 
 The feature-gated Room trigger lives in an OSD **TOP_LEFT** control,
 participates in auto-fade, and keeps keyboard-focused controls visible. Its white
-glyph and dark translucent background match adjacent OSD controls, without a badge. The
-left-anchored panel and its dialogs are portaled into the viewer, including in
+glyph and dark translucent background match adjacent OSD controls, without a badge.
+The left-anchored panel and its dialogs are portaled into the viewer, including in
 OSD full-page mode. It reuses `useImageMarkers`; opening the drawer does not
 issue another image request.
 
@@ -529,10 +629,14 @@ Board named in its `board_ids`, so a Marker on multiple Boards appears in each
 group. Headings are `body2` titles rendered as a link button labelled
 `Open Board: {name}`; activating one opens the shared `BoardDialog` in place
 over the viewer — the same title, scope and owner chrome, marker grid, Edit
-pencil and owners affordances as the Boards & Markers dialog — without leaving
-the current image. Marker tiles inside it navigate to their saved views, and
-an “Open in Boards & Markers” action reaches the full management surface
-(reorder, move/save, remove, selection, Collections). Headings are not
+pencil, owners affordances and Multi-select as the Boards & Markers dialog —
+without leaving
+the current image. Marker tiles inside it navigate to their saved views; its
+selection toolbar bulk-favourites, bulk-moves (shared `MarkerSaveToDialog` +
+`saveMarkerToBoard`, destinations lazy-fetched) and bulk-deletes, while
+reorder, remove-from-board and Collection seeds stay on the page via the
+“Open Boards & Markers” action
+without deep-linking the Board. Headings are not
 collapsible and carry no member count. Groups are tiered by Board ownership: the viewer's own Boards first,
 then instructor- or program-owned Boards; every other visible Board (a
 classmate's public or shared Board) sits inside a collapsed **Public & Shared**
@@ -541,11 +645,12 @@ focused. Markers whose Boards are absent from the fetched summaries — or that
 belong to no Board — fall into a trailing **Other** group. Empty groups are
 hidden rather than showing unusable controls, and the drawer shows a short
 loading note while Board summaries are pending. Row selection smoothly
-restores saved pan, zoom and rotation and highlights the marker without
-opening the form; selecting a canvas-hidden row also writes a `markerVisible`
-override so the marker draws — a row click, a canvas click, an edit/delete
-intent, or an external `?marker=` navigation never lands on an invisible
-marker. The separate edit action uses API `permissions.can_edit`
+restores saved pan, zoom and rotation and selects the row without
+opening the form; a canvas-hidden row stays hidden — the click leaves the
+viewer's visibility preferences untouched. Edit/delete intents and external
+`?marker=` navigation still write a `markerVisible` override so those
+selections never land on an invisible marker. The separate edit action uses
+API `permissions.can_edit`
 and opens the existing OCC-protected form.
 
 Marker and label actions are stored independently at both row and group
@@ -560,7 +665,12 @@ other images' rows untouched. A subsequent row action overrides it per Marker.
 Mixed states remain
 accessible; toggling a mixed group shows all. Label visibility follows marker
 visibility in the rendered layer — a hidden marker hides its label — while a
-shown marker's label toggles independently. Shared preferences are the
+shown marker's label toggles independently. Labels default on: a newly saved
+Marker carries no override — it lands selected, focused and with its
+information card open, and stays labelled after dismissal, following its
+group default like any other Marker (the group "toggle all" batch action can
+still hide it). Draft-placement labels still
+follow the typed title live. Shared preferences are the
 viewer's single source
 of visibility state, so drawer controls always reflect the rendered markers and
 labels. Collection embeds use the same preferences rather than external overrides.
@@ -580,10 +690,11 @@ options control, without nesting interactive elements.
 
 The Pin/Unpin control mirrors `MyCollectionsDrawer.tsx`: a selected filled pin,
 no close button while pinned, and unpinning leaves the panel open. Both drawers
-use `usePinnedDrawerState` (via `useMyCollectionsDrawerState` for collections).
-Markers persist `hrivpref:markers-drawer:pinned:user:<id>`, matching collections'
-`hrivpref:my-collections-drawer:pinned:user:<id>` pattern; anonymous previews use
-`anonymous`. Pinned drawers stay open across image/sequence navigation and new
+use `usePinnedDrawerState` (via `useMyCollectionsDrawerState` for collections),
+which keeps open+pinned per user in localStorage (`markers-drawer` scope,
+matching collections' `my-collections-drawer`); anonymous previews use
+`anonymous`. An open drawer now survives a reload — it stays open until
+intentionally closed. Pinned drawers stay open across image/sequence navigation and new
 viewer pages. Unpinned drawers close immediately on any outside press/click,
 including OSD canvas presses, without consuming the event: placement still works.
 Menu content is inside for click-away purposes; its viewer portal container stays
@@ -593,6 +704,9 @@ allows the underlying image interaction to continue.
 Preferences use `hriv.markerVisibility.<userId>`. Parsing validates the shape
 and defaults corrupt values safely; at most 500 recently changed row overrides
 are retained. A source change invalidates an old source-specific row override.
+`source: null` Markers (omitted from the drawer but still pinned on the
+canvas) keep working per-Marker overrides — the info card's label toggle and
+select-intent `markerVisible` writes — persisted under a null source.
 Mounted synchronized panes share changes immediately, and browser tabs observe
 storage events. Storage failures fall back to memory; anonymous previews use
 memory only. Switching users selects a different preference key immediately.
@@ -634,13 +748,15 @@ The same flag gates direct links and all page requests.
 Frontend telemetry preserves `boards` in both page and from-page dimensions.
 
 The overview has one horizontally scrolling row of Board cards, starting with
-**New Board**. Owned Boards share that row as 300px `BoardCard`s in the
-CategoryTile/CollectionCard style (#1978): a full-width 140px cover (the pinned
-cover, else a renewing member thumbnail, else the filled Boards icon on brand red),
-the outlined Boards icon beside a brand-red title clamped to two lines, the Marker
-count and the shared access cue. Cards have no border and no selected state; like
-category cards, the whole face is a `CardActionArea` with MUI's click ripple and
-hover/focus highlight. Editable Boards keep **Set cover image** on the cover. The cue is the
+**New Board**. Owned Boards share that row as 300px `BoardCard`s (#1978) — the
+same width the All Boards dialog's card grid uses: a
+70px square cover flush left (the pinned cover, else a renewing member
+thumbnail, else the outlined Boards icon), a one-line h6 name that truncates
+with an ellipsis, and a metadata row with the Marker count left-aligned and
+the shared access cue right-aligned. Cards carry a thick 2px Marker-accent
+border that turns brand red on the open Board's tile; the whole face is a
+`CardActionArea` with MUI's click ripple and hover/focus highlight. Editable
+Boards keep **Set cover image** top-right. The cue is the
 unified `AccessCue` (#1979): a grey lock chip for Private, a grey eye-off
 chip for Hidden, nothing for
 Public — no chip means the item has no restriction of its own, the same
@@ -659,10 +775,13 @@ Only the page heading changes; the Boards & Markers navigation label remains unc
 Below it, **My Markers** contains Collections-style Cards/Table controls and then
 the filter bar. There is no Graph view. Only personally owned Markers appear; both lists are
 fetched in pages of 200 without the former recent-60 cap.
-The overview has no Multi-select button: Table rows carry checkboxes (with a
-page-wide select-all in the header), and the resulting selection actions render
-above the table. Multi-select lives only in the Board dialog's collage toolbar
-(contained while active; pressing it again ends selection).
+Overview Cards and Table share Multi-select parity: the Cards view gets a
+Multi-select button on a right-aligned row above the grid (Table rows already
+carry always-on checkboxes with a page-wide select-all in the header), and the
+resulting selection actions render on that row — never squeezed against the
+table header. Multi-select also lives in the Board dialog's collage toolbar
+(the button stays outlined; while active its label becomes **Cancel selection**,
+which ends selection and clears the picks).
 Each card shows the
 image's parent category below its title (`category_name`, null if unfiled).
 The heading uses the same h5/h1 typography as Collections. Marker cards are 234px
@@ -684,7 +803,7 @@ already in the chip row (`AllBoardsDialog`, #1978). With `ACCESS_LEVELS_ENABLED`
 default reads exclude others' Private Boards for every role; admins see them only
 through the **Include others' Private items** opt-in. It uses the page's filter
 bar — Title, Scope, Hidden (Hidden only / Shown only), Owner/Mine and Favourites —
-plus two **Show:** chips: **Public & Shared** narrows to
+plus a **Show** facet with two options: **Public & Shared** narrows to
 server-authorized Boards outside the chip row that are public, restricted by
 program/group, or shared with the current user through co-ownership or program
 ownership/membership (other users' private Boards stay excluded for every role),
@@ -695,15 +814,23 @@ the complete list shows, and a filter that excludes everything reports
 “No matching Boards.” while an empty list reports “No Boards available.”. A
 Cards/Table toggle sits in the title row. **Cards** renders the same `BoardCard`s
 as the row, in a 300px wrapping grid. **Table** mirrors the My Markers table:
-sortable Name, Markers, Scope, Owners (program names, co-owner
-names, or No owner — `boardOwnersText`), Created and Updated columns (Scope sorts by the derived level: Private,
-Hidden, Restricted, Public), with
-Created hidden by default, a per-user **Choose columns** chooser and rows-per-page
+sortable Name, Markers, Scope (the compact icon plus its level text), Owners
+(program names, co-owner
+names, or No owner — `boardOwnersText`), Type (the strongest user-owner role —
+Student, Staff, Instructor or Admin — or Program for program-owned Boards),
+Created and Updated columns (Scope sorts by the derived level: Private,
+Hidden, Restricted, Public), plus opt-in Description, Programs and Groups
+columns that resolve restricted-scope ids to their names (for students and
+staff — who cannot read the group directory — Groups still resolves the
+viewer's own memberships from their profile; unknown ids fall back to `#id`);
+Type shows by default while
+Created, Description, Programs and Groups stay hidden until picked, all via a
+per-user **Choose columns** chooser and rows-per-page
 preference, and paging. The name cell is plain text and the whole row opens the
 Board (click, Enter or Space), so it still works with Name hidden. Any filter
 change returns the table to its first page. Covers come from the Board summary;
 `BoardCover` only fetches members when the summary has no thumbnail. Cards show the
-shared access cue, and the Scope column its compact icon variant (#1979).
+shared access cue (#1979).
 Selecting a card or name closes the list and opens the existing
 Board dialog; overview filters do not narrow this discovery list. Program-owned
 Boards retain the existing program-membership ownership rules. Backend visibility
@@ -721,9 +848,15 @@ send a `hidden` query parameter from this page.
 A Marker matches any visible Board membership of the selected scopes. A Board
 matches Favourite if it holds a favourite Marker. Active filters have removable
 chips and a Clear filters action. Multi-select sits at the right of the collage toolbar.
-While it is on and nothing is picked, a `role="status"` hint — _Select Markers to add to a
-Collection_ — fills the selection slot to its left; the "N selected" toolbar replaces it
-after the first pick (#1976). The status region stays mounted empty in the open Board's
+While it is on and nothing is picked, a `role="status"` hint — _Select Markers to act
+on_ — fills the selection slot to its left; the "N selected" toolbar replaces it
+after the first pick (#1976). The toolbar's bulk actions mirror the row and card
+menus: **Favourite**/**Unfavourite** (flips once every editable pick is starred),
+**Move to Board** (the shared destination picker; members already on the target
+are skipped) and **Delete** (confirm first), each acting on the permitted subset —
+Favourite/Move need `can_edit`, Delete needs `can_delete` — plus the
+Collections-gated Create/Add to Collection where enabled. The status region stays
+mounted empty in the open Board's
 toolbar, so screen readers announce the hint when Multi-select turns on, and the hint wraps
 rather than overflowing narrow or zoomed dialogs. While selection is on, the button reads
 **Cancel selection** with a close icon; pressing it ends selection and clears the picks. It
@@ -748,7 +881,7 @@ image returns to that Board dialog.
 
 Board metadata defaults to private. Scope selection uses the same split
 controls as Edit Collection (#1982, split in #2028): the `AccessLevelField`
-"Visible to" audience radio — Private, Restricted and Public — plus a
+"Visible to" audience radio — Private, Public and Restricted — plus a
 Hide/Show Board button beside the dialog title. The button writes the
 `hidden` flag and is curator-only (`permissions.can_hide` on edit; the
 admin/instructor roles on create); on a hidden Restricted Board the
@@ -859,7 +992,11 @@ snapshots because the old coordinates no longer describe the new source.
 
 Boards now offer a Multi-select toolbar: any selected Markers can seed a Sequence,
 and 2–4 can seed a Synchronized Collection. Both reuse the existing collection
-form and Add to Collection destination dialog. Board headers create
+form and Add to Collection destination dialog. The same toolbar bulk-favourites,
+bulk-moves (shared `MarkerSaveToDialog` destination picker, looping
+`saveMarkerToBoard` per member) and bulk-deletes selected Markers; the in-place
+`BoardDialog` opened from a drawer Board heading carries the same Multi-select
+and the three bulk actions, but not the Collection seeds. Board headers create
 ordered Sequences directly through **Create Collection**, while the collection Manage dialog can stage a
 Board into its draft.
 The Board dialog title uses Collections-style h6 typography, with its Marker count
@@ -891,16 +1028,27 @@ compose default true. This close-out does not remove the flag or alter its defau
 
 ## Permanent viewer side panel
 
-With `features.markers`, the image page and Sequence viewer use a single right-side
+With `features.markers`, the image page uses a single right-side
 panel instead of the earlier Details overlay and left Markers drawer described
-above. Its sidebar toggle opens/closes it; the header selects Markers, Share View or Details.
-MUI rounded-square action states replace the prototype's navigation-rail pills.
-There is no pin or click-away in this panel. At sm and above it reserves 256px by
+above; the Sequence viewer mounts the same panel regardless of the flag (its
+Markers tab only appears flag-on). Its sidebar toggle opens/closes it; the
+Markers, Links and Image details buttons select content on the header row,
+with the same panel glyph at its right edge as the close control — the
+paper alone slides over the right edge while the corner toggle remains as
+the closed remnant. MUI rounded-square action states
+replace the prototype's
+navigation-rail pills.
+There is no click-away in this panel. At sm and above it reserves 256px by
 resizing OSD's actual container, so the minimap, toolbar and sequence arrows stay
 inside the image area. At xs it overlays the entire frame and closes via its toggle.
 
-Open state and selected tab persist at `hrivpref:viewer-panel:user:<id>`; new users
-start closed on Markers. Anonymous viewers and unavailable storage use memory.
+`open` persists per user in localStorage — an open
+panel stays open across remounts, image changes and reloads until intentionally
+closed.
+The selected tab persists at `hrivpref:viewer-panel:user:<id>` — a fresh read
+wins on remount so another browser tab's newer choice is never overwritten,
+with a session map fallback when storage is unavailable.
+Anonymous viewers and unavailable storage use memory.
 Placement and information cards stay over the image, offset from the closed toggle.
 Starting placement with Details open selects Markers; Escape still cancels drafts,
 disarms placement and dismisses menus, but does not close this permanent panel.
@@ -914,14 +1062,21 @@ Boards & Markers → All Boards → Public & Shared instead. This is frontend UX
 scoping;
 the backend continues to serve authorized public Boards and their contents.
 
-The link icon between Markers and Details selects **Share View**. Its centred
-outlined **Share View** button reuses the image page's clipboard, fallback and feedback logic, replacing
-the standalone Share View button only when this panel is enabled. Sequence's panel
+The link icon between Markers and Image details selects the **Links** tab. Its
+left-aligned **Share View** button (with caption) reuses the image page's
+clipboard, fallback and feedback logic, replacing the standalone Share View
+button only when this panel is enabled; sequence collections add a **Graph
+View** button below it, and both viewers list collection memberships below
+those actions (all collections on standalone image view; other collections on
+sequence view, #2051, #2052, #2053). Sequence's panel
 copies an image link with the current zoom, centre, rotation and selection rectangles,
 opening that specific view independently of the collection slot. Flag-off controls
 and Synchronized per-pane sharing behavior are unchanged.
 
-Flag-off viewers retain the original Details trigger/drawer unchanged. Synchronized
+Flag-off image viewers retain the original Details trigger/drawer (with
+collection memberships in its bottom `membership` slot, #2053) — the
+Sequence viewer still mounts the panel flag-off, with only the Links and Image
+details tabs. Synchronized
 panes retain their independent Details and legacy Markers drawers (including their
 pin model); the My Collections drawer also retains its shared pin hook. The side
 panel is attached inside OSD's root element so it survives full-page reparenting.
@@ -931,10 +1086,18 @@ the current session, including Sequence steps; it cannot survive a page reload.
 ## Viewer polish
 
 After a successful creation, the new Marker replaces the previous selection,
-including its marker and information card. The viewer opens the Markers tab (or
-legacy drawer), expands the row's group, scrolls it into view and gives it keyboard
-focus. Selection does not revert to the previous row; failed saves keep the draft.
-The information card shows a read-only, named star immediately before Close,
+lands selected and focused with its information card open — and stays
+labelled afterwards, since labels default on and no override is written. The
+viewer no longer
+opens the markers surface automatically: when the Markers list is already
+visible it still expands the row's group, scrolls it into view and gives it
+keyboard focus; otherwise a 10px amber dot ringed in the surface colour (the
+AppBar bell convention) badges the closed panel toggle (or the
+Markers tab button while the open panel sits on another tab, or the legacy
+drawer trigger) until the list is seen. Marker presses alone never open the
+panel or drawer. Selection does not revert to the previous row; failed saves keep the draft.
+The information card's star sits immediately right of the label Show/Hide
+toggle,
 without a visible Favourite/Not a favourite sentence. Edit still changes favourite.
 Viewer panel rows, group labels, details and help now use caption typography,
 matching the 12px page footer at the default scale. Titles and form inputs use

@@ -24,7 +24,7 @@ from app.collection_slots import (
 )
 from app.database import get_db, settings
 from app.models import Board, BoardMarker, Category, Collection, CollectionImage, Image, Marker, TileOrderRevision, User
-from app.models import Group, Program, board_groups, board_owners, board_programs
+from app.models import Group, Program, board_groups, board_owners, board_programs, marker_favourites
 from app.routers import collections, images, tile_order
 from app.schemas import CollectionCreate, CollectionImagesUpdate, CollectionViewportUpdate, SlotViewport
 from app.tile_tokens import TileTokenError, append_slot_thumb_token, issue_slot_thumb_token, validate_tile_token
@@ -40,15 +40,19 @@ async def test_saved_view_archive_round_trip(world, monkeypatch, enabled):
     group = Group(name=f"archive-{uuid4().hex}")
     world.db.add_all([program, group])
     world.items[0].description = "Keep this description"
-    world.items[0].favourite = True
     await world.db.flush()
+    await world.db.execute(
+        marker_favourites.insert().values(
+            user_id=world.users["student"].id, marker_id=world.items[0].id,
+        )
+    )
     await world.db.execute(board_owners.insert().values(board_id=world.board.id, user_id=world.users["admin"].id))
     await world.db.execute(board_programs.insert().values(board_id=world.board.id, program_id=program.id))
     await world.db.execute(board_groups.insert().values(board_id=world.board.id, group_id=group.id))
     image_ids = {world.image.id, world.secret.id}
     original = await export_saved_views(world.db, image_ids)
     assert "board_sections" not in original
-    assert all(original[name] for name in ("boards", "markers", "board_owners", "board_programs", "board_groups", "marker_owners", "board_markers"))
+    assert all(original[name] for name in ("boards", "markers", "board_owners", "board_programs", "board_groups", "marker_owners", "marker_favourites", "board_markers"))
     await clear_saved_views(world.db)
     assert all(
         not rows for key, rows in
@@ -59,10 +63,23 @@ async def test_saved_view_archive_round_trip(world, monkeypatch, enabled):
     legacy["board_markers"] = [{**row, "section_id": 99} for row in original["board_markers"]]
     await import_saved_views(world.db, legacy)
     assert await export_saved_views(world.db, image_ids) == original
+    # Pre-0054 dump without ``marker_favourites`` converts ``markers.favourite``.
+    await clear_saved_views(world.db)
+    pre_0054 = {k: v for k, v in original.items() if k != "marker_favourites"}
+    pre_0054["markers"] = [
+        {**row, "favourite": row["id"] == world.items[0].id}
+        for row in original["markers"]
+    ]
+    await import_saved_views(world.db, pre_0054)
+    restored = await export_saved_views(world.db, image_ids)
+    assert [
+        (r["user_id"], r["marker_id"]) for r in restored["marker_favourites"]
+    ] == [(world.users["student"].id, world.items[0].id)]
     filtered = await export_saved_views(world.db, {world.image.id})
     assert world.hidden.id not in {row["id"] for row in filtered["markers"]}
     assert world.hidden.id not in {row["marker_id"] for row in filtered["board_markers"]}
     assert world.hidden.id not in {row["marker_id"] for row in filtered["marker_owners"]}
+    assert world.hidden.id not in {row["marker_id"] for row in filtered["marker_favourites"]}
 
 
 async def test_legacy_archive_without_saved_views(world):
@@ -99,6 +116,32 @@ async def test_legacy_pre_marker_archive_keys(world):
             row["thumb"] = "/api/tiles/42/markers/7.jpg"
     await import_saved_views(world.db, legacy)
     assert await export_saved_views(world.db, image_ids) == original
+
+
+async def test_pre_0053_archive_restores_drawer_order(world):
+    """A dump without ``image_sort_order`` (pre-#2040) restores a dense
+    per-image drawer rank in (sort_order, id) order instead of zeroing
+    it — positions stay unique per image so subset reorders can permute
+    their own slots."""
+    image_ids = {world.image.id, world.secret.id}
+    original = await export_saved_views(world.db, image_ids)
+    distinct = [{**row, "sort_order": index} for index, row in enumerate(original["markers"], 1)]
+    await clear_saved_views(world.db)
+    legacy = {
+        **original,
+        "markers": [
+            {key: value for key, value in row.items() if key != "image_sort_order"}
+            for row in distinct
+        ],
+    }
+    await import_saved_views(world.db, legacy)
+    restored = await export_saved_views(world.db, image_ids)
+    by_image: dict[int, list] = {}
+    for row in restored["markers"]:
+        by_image.setdefault(row["image_id"], []).append(row)
+    for image_rows in by_image.values():
+        ordered = sorted(image_rows, key=lambda row: (row["sort_order"], row["id"]))
+        assert [row["image_sort_order"] for row in ordered] == list(range(len(ordered)))
 
 
 @pytest.mark.parametrize("field,value", [("x", float("nan")), ("y", float("inf")), ("zoom", 0), ("rotation", float("inf")), ("x", True), ("zoom", "2")])

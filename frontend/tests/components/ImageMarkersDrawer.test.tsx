@@ -2,11 +2,27 @@ import { useRef, useState } from 'react'
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { alpha, createTheme, ThemeProvider } from '@mui/material/styles'
-import Drawer, { ImageMarkersTrigger } from '../../src/components/ImageMarkersDrawer'
+import Drawer, {
+  ImageMarkersList,
+  ImageMarkersTrigger,
+} from '../../src/components/ImageMarkersDrawer'
 import { useMarkerVisibilityPrefs } from '../../src/useMarkerVisibilityPrefs'
 import { MARKER_FIXTURE } from '../../src/components/markerFixtures'
 import { BOARD_USER, BOARDS_FIXTURES } from '../../src/components/boardsFixtures'
 import type { ApiBoard, ApiMarker, User } from '../../src/types'
+import type { DragEndEvent, DragDropProvider } from '@dnd-kit/react'
+
+const drag = vi.hoisted(() => ({ end: null as ((event: DragEndEvent) => void) | null }))
+vi.mock('@dnd-kit/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@dnd-kit/react')>()
+  return {
+    ...actual,
+    DragDropProvider: (props: React.ComponentProps<typeof DragDropProvider>) => {
+      drag.end = props.onDragEnd as (event: DragEndEvent) => void
+      return <actual.DragDropProvider {...props} />
+    },
+  }
+})
 
 const boards = [BOARDS_FIXTURES[0], BOARDS_FIXTURES[2]]
 // Board 1 'Architecture inspiration' (id 1), Board 2 'Shared discoveries' (id 2).
@@ -58,6 +74,7 @@ function Example({
   focusId,
   selectedId,
   draftTitle,
+  onReorder,
 }: {
   items?: ApiMarker[]
   boards?: typeof boards
@@ -70,6 +87,7 @@ function Example({
   focusId?: number
   selectedId?: number
   draftTitle?: string
+  onReorder?: (ordered: ApiMarker[]) => void
 }) {
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState(false)
@@ -102,9 +120,26 @@ function Example({
         onSelect={onSelect}
         onEdit={onEdit}
         onOpenBoard={onOpenBoard}
+        onReorder={onReorder}
         draftTitle={draftTitle}
       />
     </div>
+  )
+}
+function ListExample({ open }: { open: boolean }) {
+  const prefs = useMarkerVisibilityPrefs(9)
+  return (
+    <ImageMarkersList
+      drawerId="list"
+      open={open}
+      items={rows}
+      boards={boards}
+      currentUser={BOARD_USER}
+      prefs={prefs}
+      focusId={MARKER_FIXTURE.id}
+      onSelect={vi.fn()}
+      onEdit={vi.fn()}
+    />
   )
 }
 beforeEach(() => localStorage.clear())
@@ -179,6 +214,27 @@ describe('ImageMarkersDrawer', () => {
       if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original)
       else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     }
+  })
+  it('skips row focus and scroll in the embedded list while the host panel is closed', () => {
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+    const scroll = vi.fn()
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scroll,
+    })
+    try {
+      render(<ListExample open={false} />)
+      const row = screen.getByRole('button', { name: 'View Marker: Rose window' })
+      expect(row).not.toHaveFocus()
+      expect(scroll).not.toHaveBeenCalled()
+    } finally {
+      if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original)
+      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    }
+  })
+  it('focuses and scrolls the requested row in the embedded list while the panel is open', () => {
+    render(<ListExample open />)
+    expect(screen.getByRole('button', { name: 'View Marker: Rose window' })).toHaveFocus()
   })
   it.each(['pointerDown', 'mouseDown', 'touchStart', 'click'] as const)(
     'closes immediately on outside %s but ignores its menu portal',
@@ -296,7 +352,8 @@ describe('ImageMarkersDrawer', () => {
       ...MARKER_FIXTURE,
       id: 11,
       title: 'Shared view',
-      board_ids: [1, 2],
+      board_ids: [2],
+      pointer_board_ids: [1],
     }
     const orphan = { ...MARKER_FIXTURE, id: 12, title: 'Orphan view', board_ids: [99] }
     render(<Example items={[item, orphan]} />)
@@ -363,7 +420,9 @@ describe('ImageMarkersDrawer', () => {
       ),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window labels' }))
-    expect(groupLabels).toHaveAttribute('aria-pressed', 'mixed')
+    // Hidden pins no longer count toward the group label state — with 'My
+    // second' hidden, Rose window's toggle-off leaves the group all-off.
+    expect(groupLabels).toHaveAttribute('aria-pressed', 'false')
     expect(within(groupLabels).getByTestId('LabelOffIcon')).toBeInTheDocument()
     fireEvent.click(groupLabels)
     expect(groupLabels).toHaveAttribute('aria-pressed', 'true')
@@ -403,6 +462,21 @@ describe('ImageMarkersDrawer', () => {
     expect(groupLabels).toBeEnabled()
     fireEvent.click(groupLabels)
     expect(groupLabels).toHaveAttribute('aria-pressed', 'false')
+  })
+  it('lets a partially hidden group still hide its visible labels', () => {
+    render(<Example />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    // One pin hidden must not pin the toggle on "Show" — labels belong to
+    // visible markers only.
+    toggleMarker('My second')
+    const groupLabels = screen.getByRole('button', {
+      name: 'Architecture inspiration labels',
+    })
+    expect(groupLabels).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(groupLabels)
+    expect(groupLabels).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(groupLabels)
+    expect(groupLabels).toHaveAttribute('aria-pressed', 'true')
   })
   it('restores focus on Escape and persists label-only state through remount', async () => {
     const first = render(<Example />)
@@ -524,5 +598,37 @@ describe('ImageMarkersDrawer', () => {
     })
     await waitFor(() => expect(row).toHaveFocus())
     expect(row).toHaveAttribute('aria-pressed', 'true')
+  })
+  it('renders reorder handles on editable rows only when onReorder is set', () => {
+    const onReorder = vi.fn()
+    render(<Example onReorder={onReorder} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    expect(screen.getByRole('button', { name: 'Reorder Rose window' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reorder My second' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reorder Instructor view' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reorder Public view' })).toBeNull()
+  })
+  it('hides reorder handles without onReorder', () => {
+    render(<Example />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    expect(screen.queryByRole('button', { name: /^Reorder / })).toBeNull()
+  })
+  it('emits the image editable order merged after a drop', () => {
+    const onReorder = vi.fn()
+    render(<Example onReorder={onReorder} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: {
+          id: 'board:1:item:8',
+          type: 'drawer-marker:board:1:mine',
+          index: 0,
+          initialIndex: 1,
+        },
+      },
+    } as unknown as DragEndEvent)
+    expect(onReorder).toHaveBeenCalledTimes(1)
+    expect(onReorder.mock.calls[0][0].map((row: ApiMarker) => row.id)).toEqual([8, 7])
   })
 })

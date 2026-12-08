@@ -1,46 +1,72 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
+import { usePinnedDrawerState } from './usePinnedDrawerState'
 
-export type ViewerPanelTab = 'markers' | 'share' | 'details'
-interface Preference {
-  open: boolean
-  tab: ViewerPanelTab
+export type ViewerPanelTab = 'markers' | 'links' | 'details'
+
+// `open` shares the pinned-drawer persistence semantics: state rides
+// localStorage so the panel stays open across reloads until the user
+// intentionally closes it. Only the
+// last-used tab persisted under the old session-only model; the session map
+// backs it up for the duration of the session when storage is unavailable.
+const sessionTabs = new Map<string, ViewerPanelTab>()
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-const defaults: Preference = { open: false, tab: 'markers' }
-const preferences = new Map<string, Preference>()
 
-function load(key: string | null): Preference {
-  if (!key) return defaults
+function storedTab(key: string): ViewerPanelTab | null {
   try {
-    const stored = localStorage.getItem(key)
-    if (stored == null) return preferences.get(key) ?? defaults
-    const value = JSON.parse(stored)
-    return {
-      open: value?.open === true,
-      tab: value?.tab === 'details' || value?.tab === 'share' ? value.tab : 'markers',
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (record(value)) {
+      // 'share' is the pre-rename stored value for the Links tab.
+      if (value.tab === 'share') return 'links'
+      if (value.tab === 'markers' || value.tab === 'details' || value.tab === 'links') {
+        return value.tab
+      }
     }
+    return null
   } catch {
-    return preferences.get(key) ?? defaults
+    return null
   }
 }
 
-export function resetViewerPanelPrefsForTests() {
-  preferences.clear()
+function loadTab(key: string | null): ViewerPanelTab {
+  if (!key) return 'markers'
+  // Fresh storage wins over this tab's in-memory copy — another browser tab
+  // may have saved a newer choice since this viewer last mounted.
+  return storedTab(key) ?? sessionTabs.get(key) ?? 'markers'
 }
 
-export function useViewerPanelState(userId: number | undefined, enableStorageSync = true) {
-  const key = enableStorageSync && userId != null ? `hrivpref:viewer-panel:user:${userId}` : null
-  const [state, setState] = useState(() => ({ key, ...load(key) }))
-  if (state.key !== key) setState({ key, ...load(key) })
-  useEffect(() => {
-    if (!key || key !== state.key) return
-    preferences.set(key, { open: state.open, tab: state.tab })
-    try {
-      localStorage.setItem(key, JSON.stringify({ open: state.open, tab: state.tab }))
-    } catch {
-      /* Keep the in-memory preference. */
-    }
-  }, [key, state])
-  const setOpen = useCallback((open: boolean) => setState((value) => ({ ...value, open })), [])
-  const setTab = useCallback((tab: ViewerPanelTab) => setState((value) => ({ ...value, tab })), [])
-  return { open: state.open, tab: state.tab, setOpen, setTab }
+export function resetViewerPanelPrefsForTests() {
+  sessionTabs.clear()
+}
+
+export function useViewerPanelState(
+  userId: number | undefined,
+  enableStorageSync = true,
+  drawerName = 'viewer-panel',
+) {
+  const key = enableStorageSync && userId != null ? `hrivpref:${drawerName}:user:${userId}` : null
+  const { open, setOpen } = usePinnedDrawerState(
+    String(userId ?? 'session'),
+    drawerName,
+    enableStorageSync,
+  )
+  const [state, setState] = useState(() => ({ key, tab: loadTab(key) }))
+  if (state.key !== key) setState({ key, tab: loadTab(key) })
+  const setTab = useCallback(
+    (tab: ViewerPanelTab) => {
+      setState((value) => ({ ...value, tab }))
+      if (key) {
+        sessionTabs.set(key, tab)
+        try {
+          localStorage.setItem(key, JSON.stringify({ tab }))
+        } catch {
+          /* The session map still carries it. */
+        }
+      }
+    },
+    [key],
+  )
+  return { open, tab: state.tab, setOpen, setTab }
 }

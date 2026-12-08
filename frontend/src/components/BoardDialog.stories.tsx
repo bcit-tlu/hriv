@@ -49,7 +49,7 @@ export const Basic: Story = {
     const marker = await page.findByRole('button', { name: 'Open Marker: Rose window' })
     await waitFor(() => expect(marker).toBeVisible())
     await waitFor(() =>
-      expect(page.getByRole('button', { name: 'Open in Boards & Markers' })).toBeVisible(),
+      expect(page.getByRole('button', { name: 'Open Boards & Markers' })).toBeVisible(),
     )
     await waitFor(() => expect(page.getByRole('button', { name: 'Edit Board' })).toBeVisible())
   },
@@ -69,6 +69,26 @@ export const ReadOnly: Story = {
     await waitFor(() => expect(marker).toBeVisible())
     await waitFor(() => expect(page.queryByRole('button', { name: 'Edit Board' })).toBeNull())
     await waitFor(() => expect(page.queryByRole('button', { name: 'Manage owners' })).toBeNull())
+  },
+}
+
+/** Multi-select: checkbox overlays and the bulk-action toolbar. */
+export const Selecting: Story = {
+  args: { boardId: 1 },
+  render: (args) => <Wrapper {...args} />,
+  play: async ({ canvasElement, userEvent }) => {
+    const canvas = within(canvasElement.ownerDocument.body)
+    const dialog = await canvas.findByRole('dialog', { name: 'Architecture inspiration Board' })
+    const page = within(dialog)
+    await userEvent.click(await page.findByRole('button', { name: 'Multi-select' }))
+    const checks = await page.findAllByRole('checkbox', { name: /^Select / })
+    await userEvent.click(checks[0])
+    await userEvent.click(checks[2])
+    const toolbar = await page.findByRole('toolbar', { name: 'Selected Markers' })
+    await waitFor(() => expect(toolbar).toHaveTextContent('2 selected'))
+    await waitFor(() =>
+      expect(within(toolbar).getByRole('button', { name: 'Move to Board' })).toBeVisible(),
+    )
   },
 }
 

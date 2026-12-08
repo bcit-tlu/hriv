@@ -94,7 +94,8 @@ endpoint that returns `ImageOut` to students must go through `image_out`.
 
 Staff see the instructor note only in the image details (the **i** drawer and
 the viewer sidebar), in its own section below the metadata. It never shows in
-the caption row under the viewer or the **…more** description dialog over it,
+the synchronized viewer's caption row, the viewers' info card, or the
+**…more** description dialog over them,
 because instructors share the viewer on a projector (see
 [`product-decisions.md`](product-decisions.md)). In **Edit Details**, Category
 sits between Description and Instructor note so the two notes aren't mixed up.
@@ -185,6 +186,12 @@ and old thumbnails.
 uppercase file extension for the latest completed source image. Pending and
 failed sources are ignored. The uploader's name is included only for admin and
 instructor viewers; staff and students receive no uploader name.
+
+`GET /api/images/` carries the same name per row as `uploaded_by_name`
+(#1657), looked up for every image in one query by
+`uploader_names_by_image` and under the same admin/instructor rule; it backs
+the opt-in **Uploaded by** column on the Manage Images table. Who last edited
+an image is not recorded, so there is no "updated by" counterpart.
 
 Migration `0036_image_file_size_backfill` fills null `Image.file_size` values
 from the latest completed source image when it has a size. It preserves existing

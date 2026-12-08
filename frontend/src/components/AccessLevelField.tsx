@@ -104,7 +104,7 @@ interface AudienceOption {
 /**
  * The "Visible to" audience control (#1975 §10, #1982, reworked #2028): the
  * radio group lists the audiences the caller may choose for a collection,
- * Board or category — Private / Restricted / Public — and Restricted reveals
+ * Board or category — Private / Public / Restricted — and Restricted reveals
  * the program and group chips with the role's attach rules. Hidden is not an
  * audience: it rides each dialog's header Hide/Show button and only enters
  * here as the mutual exclusion that greys Private while the item is hidden.
@@ -159,14 +159,16 @@ export default function AccessLevelField({
           },
         ]),
     {
-      audience: 'restricted',
-      offered: isCurator,
+      audience: 'public',
+      offered: true,
       disabled: disabled || !canChangeScope,
       reason: null,
     },
+    // Restricted comes last so the program/group chips it reveals sit
+    // directly beneath their option instead of burying Public between them.
     {
-      audience: 'public',
-      offered: true,
+      audience: 'restricted',
+      offered: isCurator,
       disabled: disabled || !canChangeScope,
       reason: null,
     },

@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom'
 import { Alert, Box, Button, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
-import { Edit, Room, Star, StarBorder } from '@mui/icons-material'
+import { Edit, Label, LabelOff, Room, Star, StarBorder } from '@mui/icons-material'
 import { ApiError, fetchBoards, fetchMarker, updateMarker, userMessage } from '../api'
+import { markerOnBoard } from '../boardUtils'
 import type { ApiBoardSummary, ApiMarker } from '../types'
+import type { MarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
 
 import { markerPanelSx } from './markerPanelStyles'
 import MarkerFormDialog from './MarkerFormDialog'
@@ -13,19 +15,34 @@ import MarkerFormDialog from './MarkerFormDialog'
 export default function MarkerInfoCard({
   item,
   container,
+  chromeRoot,
   onClose,
   onEdit,
   editing = false,
   userId,
+  prefs,
+  labelShown,
   onCancelEdit,
   onChanged,
 }: {
   item: ApiMarker
   container: HTMLElement
+  /** Bounds the data-hriv-canvas-ui outside-press exemption to this viewer's
+   *  own chrome — without it, pins and panels in a second (Synchronized)
+   *  viewer would count as "inside" and never dismiss this card. Defaults to
+   *  the portal container. */
+  chromeRoot?: HTMLElement | null
   onClose: () => void
   onEdit: (item: ApiMarker) => void
   editing?: boolean
   userId?: number
+  /** Viewer marker/label visibility preferences — drives the per-Marker label
+   *  toggle left of the favourite star. Omitted in non-viewer embeds. */
+  prefs?: MarkerVisibilityPrefs
+  /** Live label state including attention, so the toggle icon never
+   *  disagrees with the canvas (#2046). Falls back to the saved preference
+   *  when omitted. */
+  labelShown?: boolean
   onCancelEdit?: () => void
   onChanged?: () => Promise<void> | void
 }) {
@@ -38,6 +55,8 @@ export default function MarkerInfoCard({
   const [favouriteError, setFavouriteError] = useState<string | null>(null)
   const [favouriteConflict, setFavouriteConflict] = useState(false)
   const current = savedItem?.id === item.id && savedItem.version > item.version ? savedItem : item
+  const markerVis = prefs?.visibilityFor(current)
+  const labelOn = labelShown ?? markerVis?.labelVisible ?? false
   const changeFavourite = async (reload = false) => {
     setBusy(true)
     setFavouriteError(null)
@@ -66,8 +85,14 @@ export default function MarkerInfoCard({
   useEffect(() => {
     const document = container.ownerDocument
     const outside = (event: PointerEvent) => {
-      if (!editing && event.target instanceof Node && !cardRef.current?.contains(event.target))
-        onClose()
+      if (editing || !(event.target instanceof Element)) return
+      // Presses on this viewer's chrome (drawer, panel, menus, toolbar) are
+      // not canvas presses — dismissing on them would clear selection
+      // mid-gesture before the control's own click handler runs. Chrome in
+      // another viewer's subtree does not count (Synchronized panes).
+      const chrome = event.target.closest('[data-hriv-canvas-ui]')
+      const ownChrome = chrome != null && (chromeRoot ?? container).contains(chrome)
+      if (!cardRef.current?.contains(event.target) && !ownChrome) onClose()
     }
     const escape = (event: KeyboardEvent) => {
       if (!editing && event.key === 'Escape' && !event.defaultPrevented) {
@@ -81,7 +106,7 @@ export default function MarkerInfoCard({
       document.removeEventListener('pointerdown', outside, true)
       document.removeEventListener('keydown', escape)
     }
-  }, [container, editing, onClose])
+  }, [container, chromeRoot, editing, onClose])
   useEffect(() => {
     if (editing) return
     let cancelled = false
@@ -151,6 +176,36 @@ export default function MarkerInfoCard({
                 </Tooltip>
               )}
             </Box>
+            {markerVis && (
+              <Tooltip
+                title={
+                  !markerVis.markerVisible
+                    ? 'Labels follow marker visibility'
+                    : labelOn
+                      ? 'Hide label'
+                      : 'Show label'
+                }
+              >
+                <span>
+                  <IconButton
+                    size="small"
+                    aria-label={`${current.title} label`}
+                    aria-pressed={markerVis.markerVisible ? labelOn : false}
+                    disabled={!markerVis.markerVisible}
+                    onClick={() =>
+                      prefs?.setItem(current, 'labelVisible', !labelOn, { user: true })
+                    }
+                    sx={{ flexShrink: 0 }}
+                  >
+                    {markerVis.markerVisible && labelOn ? (
+                      <Label fontSize="small" />
+                    ) : (
+                      <LabelOff fontSize="small" />
+                    )}
+                  </IconButton>
+                </span>
+              </Tooltip>
+            )}
             {current.permissions.can_edit ? (
               <Tooltip title={current.favourite ? 'Remove favourite' : 'Add favourite'}>
                 <IconButton
@@ -182,7 +237,7 @@ export default function MarkerInfoCard({
                     bgcolor: (theme) =>
                       current.favourite
                         ? markerAccentColor(theme)
-                        : alpha(theme.palette.common.black, 0.25),
+                        : alpha(theme.palette.common.black, 0.55),
                   }}
                 >
                   {current.favourite ? (
@@ -228,7 +283,7 @@ export default function MarkerInfoCard({
             ) : (
               <Typography variant="caption" component="p" color="text.secondary">
                 {boards
-                  .filter((board) => current.board_ids.includes(board.id))
+                  .filter((board) => markerOnBoard(current, board.id))
                   .map((board) => board.name)
                   .join(' · ') || (loaded ? 'No visible Boards' : 'Loading Boards…')}
               </Typography>

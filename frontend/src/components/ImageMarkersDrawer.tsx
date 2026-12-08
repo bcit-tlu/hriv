@@ -4,6 +4,7 @@ import { alpha } from '@mui/material/styles'
 import type { PopoverActions } from '@mui/material/Popover'
 import {
   Alert,
+  Badge,
   Box,
   Button,
   Collapse,
@@ -24,6 +25,7 @@ import {
   Room,
   Edit,
   Delete,
+  DragIndicator,
   ExpandLess,
   ExpandMore,
   MoreVert,
@@ -34,14 +36,23 @@ import {
   PushPin,
   PushPinOutlined,
 } from '@mui/icons-material'
+import { DragDropProvider } from '@dnd-kit/react'
+import type { DragEndEvent } from '@dnd-kit/react'
+import { useSortable } from '@dnd-kit/react/sortable'
 import type { ApiBoardSummary, ApiMarker, User } from '../types'
-import { ownsBoard } from '../boardUtils'
+import { markerBoardIds, markerOnBoard, ownsBoard } from '../boardUtils'
+import { useBoardDndSensors } from './boardDndUtils'
+import { resolveReorderedKeys } from './columnVisibilityUtils'
+import { farHalfReorderCollision } from './sortableTileGridUtils'
 import type { MarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
+import { markerBadgeDotSx } from './markerPanelStyles'
 
 interface TriggerProps {
   open: boolean
   pinned?: boolean
   count: number
+  /** Amber attention dot — a saved Marker waits unseen in the list. */
+  badged?: boolean
   disabled?: boolean
   drawerId: string
   onOpenChange: (open: boolean) => void
@@ -52,6 +63,7 @@ export function ImageMarkersTrigger({
   open,
   pinned = false,
   count,
+  badged = false,
   disabled,
   drawerId,
   onOpenChange,
@@ -69,7 +81,7 @@ export function ImageMarkersTrigger({
         <IconButton
           ref={triggerRef}
           data-hriv-canvas-ui
-          aria-label={`Markers (${count})`}
+          aria-label={`Markers (${count}${badged ? ', new marker' : ''})`}
           aria-expanded={open}
           aria-controls={drawerId}
           disabled={disabled}
@@ -86,12 +98,21 @@ export function ImageMarkersTrigger({
             '&:hover': { bgcolor: (theme) => alpha(theme.palette.common.black, 7 / 15) },
           }}
         >
-          <Room />
+          <Badge
+            variant="dot"
+            color="warning"
+            overlap="circular"
+            invisible={!badged}
+            sx={markerBadgeDotSx}
+          >
+            <Room />
+          </Badge>
         </IconButton>
       </span>
     </Tooltip>
   )
 }
+
 export interface ImageMarkersListProps {
   items: ApiMarker[]
   /** Boards used to group the rows; `undefined` while the list is loading. */
@@ -100,6 +121,10 @@ export interface ImageMarkersListProps {
   currentUser?: User | null
   drawerId: string
   prefs: MarkerVisibilityPrefs
+  /** Live label state including attention — the drawers and menus render
+   *  this so an icon never disagrees with the canvas (#2046). Falls back to
+   *  the saved preference in non-viewer embeds. */
+  labelShown?: (item: ApiMarker) => boolean
   selectedId?: number | null
   focusId?: number | null
   error?: string | null
@@ -108,7 +133,16 @@ export interface ImageMarkersListProps {
   onDelete?: (item: ApiMarker) => void
   /** Opens the Board dialog for a group heading (same as the Boards page tile). */
   onOpenBoard?: (boardId: number) => void
+  /** Commits a drawer reorder (#2040): receives the image's editable Markers
+   *  in their new order after a drop — the caller persists and reloads.
+   *  When absent, no drag handles render. */
+  onReorder?: (ordered: ApiMarker[]) => void
   draftTitle?: string
+  /** Actual visibility of the host panel — false while the panel is closed
+   *  (CSS-hidden but still mounted) so the focus/scroll effect can't focus
+   *  an invisible row and scroll the page toward it. Default true keeps
+   *  non-panel embeds (stories) behaving as before. */
+  open?: boolean
 }
 
 interface Props extends ImageMarkersListProps {
@@ -127,6 +161,142 @@ interface DrawerGroup {
   rows: ApiMarker[]
   draft?: boolean
 }
+
+/** Sortable-id/key helpers — the same Marker can appear under several Board
+ *  groups, so row ids carry the group key to stay unique (#2040). */
+const drawerRowKey = (groupKey: string, item: ApiMarker) => `${groupKey}:item:${item.id}`
+const drawerRowMarkerId = (key: string) => Number(key.split(':item:')[1])
+const drawerRowType = (groupKey: string, item: ApiMarker) =>
+  `drawer-marker:${groupKey}:${item.source ?? 'none'}`
+
+interface MarkerRowProps {
+  item: ApiMarker
+  selected: boolean
+  hiddenLabel: boolean
+  onSelect: (item: ApiMarker) => void
+  onOptions: (item: ApiMarker, anchor: HTMLElement) => void
+}
+
+/** Shared drawer row body — the sortable variant adds a left drag handle
+ *  (same grip affordance as the Choose-columns/Boards reorder handles). */
+function MarkerRowBody({
+  item,
+  selected,
+  hiddenLabel,
+  sortable,
+  rowRef,
+  handleRef,
+  isDragSource,
+  onSelect,
+  onOptions,
+}: MarkerRowProps & {
+  sortable: boolean
+  rowRef?: (node: HTMLElement | null) => void
+  handleRef?: (node: HTMLElement | null) => void
+  isDragSource?: boolean
+}) {
+  return (
+    <ListItem
+      ref={rowRef}
+      disablePadding
+      sx={{
+        position: 'relative',
+        '&:hover': { bgcolor: 'action.hover' },
+        ...(selected && { bgcolor: 'action.selected' }),
+        opacity: isDragSource ? 0.5 : 1,
+        outline: isDragSource ? '3px solid' : undefined,
+        outlineColor: 'primary.main',
+      }}
+    >
+      {sortable && (
+        <Box sx={{ position: 'absolute', left: 4, display: 'flex', zIndex: 1 }}>
+          <IconButton
+            ref={handleRef}
+            size="small"
+            aria-label={`Reorder ${item.title}`}
+            sx={{ touchAction: 'none', cursor: 'grab' }}
+          >
+            <DragIndicator fontSize="small" />
+          </IconButton>
+        </Box>
+      )}
+      <ListItemButton
+        data-marker-row={item.id}
+        onClick={() => onSelect(item)}
+        aria-label={`View Marker: ${item.title}${hiddenLabel ? ' (marker hidden)' : ''}`}
+        aria-pressed={selected}
+        sx={{
+          minWidth: 0,
+          width: '100%',
+          pl: sortable ? 5 : 2,
+          pr: 5,
+          py: 0.5,
+          '&:hover': { bgcolor: 'transparent' },
+        }}
+      >
+        <ListItemText
+          primary={item.title}
+          slotProps={{
+            primary: {
+              noWrap: true,
+              variant: 'caption',
+              title: item.title,
+              color: hiddenLabel ? 'text.disabled' : undefined,
+              sx: hiddenLabel
+                ? {
+                    color: (theme) =>
+                      theme.palette.mode === 'light'
+                        ? theme.palette.text.secondary
+                        : theme.palette.text.disabled,
+                  }
+                : undefined,
+            },
+          }}
+        />
+      </ListItemButton>
+      <Box sx={{ position: 'absolute', right: 8, display: 'flex' }}>
+        <IconButton
+          size="small"
+          aria-label={`${item.title} options`}
+          aria-haspopup="menu"
+          onClick={(event) => onOptions(item, event.currentTarget)}
+        >
+          <MoreVert fontSize="small" />
+        </IconButton>
+      </Box>
+    </ListItem>
+  )
+}
+
+function SortableMarkerRow({
+  group,
+  item,
+  index,
+  ...props
+}: MarkerRowProps & { group: DrawerGroup; index: number }) {
+  // Type + group are scoped to (Board group, marker source) so reflow and
+  // drops stay inside the row's own segment — matching the committed order,
+  // which the server re-sorts by source rank before image_sort_order.
+  const type = drawerRowType(group.key, item)
+  const { ref, handleRef, isDragSource } = useSortable({
+    id: drawerRowKey(group.key, item),
+    index,
+    type,
+    accept: type,
+    group: `drawer:${type}`,
+    collisionDetector: farHalfReorderCollision,
+  })
+  return (
+    <MarkerRowBody
+      {...props}
+      item={item}
+      sortable
+      rowRef={ref}
+      handleRef={handleRef}
+      isDragSource={isDragSource}
+    />
+  )
+}
 export default function ImageMarkersDrawer({
   embedded = false,
   items,
@@ -139,6 +309,7 @@ export default function ImageMarkersDrawer({
   triggerRef,
   drawerId,
   prefs,
+  labelShown,
   selectedId,
   focusId,
   error,
@@ -146,6 +317,7 @@ export default function ImageMarkersDrawer({
   onEdit,
   onDelete,
   onOpenBoard,
+  onReorder,
   draftTitle,
 }: Props) {
   const [menu, setMenu] = useState<{
@@ -167,7 +339,7 @@ export default function ImageMarkersDrawer({
     key: `board:${board.id}`,
     title: board.name,
     boardId: board.id,
-    rows: items.filter((item) => item.board_ids.includes(board.id)),
+    rows: items.filter((item) => markerOnBoard(item, board.id)),
   })
   const prominentGroups = [...ownBoards, ...instructorBoards]
     .map(boardGroup)
@@ -183,18 +355,53 @@ export default function ImageMarkersDrawer({
     ...prominentGroups,
   ]
   const otherGroup: DrawerGroup | null =
-    boards !== undefined && items.some((item) => !item.board_ids.some((id) => knownIds.has(id)))
+    boards !== undefined &&
+    items.some((item) => !markerBoardIds(item).some((id) => knownIds.has(id)))
       ? {
           key: 'other',
           title: 'Other',
           boardId: null,
-          rows: items.filter((item) => !item.board_ids.some((id) => knownIds.has(id))),
+          rows: items.filter((item) => !markerBoardIds(item).some((id) => knownIds.has(id))),
         }
       : null
   const [sharedOpen, setSharedOpen] = useState(false)
   const focusIsShared =
     focusId != null && sharedGroups.some((group) => group.rows.some((row) => row.id === focusId))
   const boardsLoading = boards === undefined && items.length > 0
+  const sensors = useBoardDndSensors()
+  // Marker reorder (#2040): a drop resolves the new order of the dragged
+  // (group, source) segment, merges it back into the image's editable
+  // order at the same positions, and hands it to the caller to persist.
+  const dragEnd = (event: DragEndEvent) => {
+    const { source } = event.operation
+    if (event.canceled || !source || !onReorder) return
+    const type = String(source.type ?? '')
+    const allGroups = [...groups, ...sharedGroups, ...(otherGroup ? [otherGroup] : [])]
+    const group = allGroups.find((candidate) => type.startsWith(`drawer-marker:${candidate.key}:`))
+    if (!group) return
+    const item = items.find((row) => row.id === drawerRowMarkerId(String(source.id)))
+    if (!item) return
+    const segment = group.rows.filter(
+      (row) => row.permissions.can_edit && row.source === item.source,
+    )
+    const reordered = resolveReorderedKeys(
+      segment.map((row) => drawerRowKey(group.key, row)),
+      event,
+    )
+    if (!reordered) return
+    const byId = new Map(segment.map((row) => [row.id, row]))
+    const orderedRows = reordered.map((key) => byId.get(drawerRowMarkerId(key))!)
+    const segmentIds = new Set(segment.map((row) => row.id))
+    let cursor = 0
+    // The payload covers every row the caller can edit — sorted by the
+    // STORED per-image order, not this viewer's source-tier presentation,
+    // so untouched markers keep their relative order for their owners.
+    const merged = items
+      .filter((row) => row.permissions.can_edit)
+      .sort((a, b) => a.image_sort_order - b.image_sort_order || a.id - b.id)
+      .map((row) => (segmentIds.has(row.id) ? orderedRows[cursor++] : row))
+    onReorder(merged)
+  }
   const closeRef = useRef<HTMLButtonElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -226,10 +433,16 @@ export default function ImageMarkersDrawer({
     focusedId.current = focusId
   }, [focusId, items, boards, open, sharedOpen])
   const visibilityToggles = (rows: ApiMarker[], title: string) => {
+    const labelOn = (item: ApiMarker) =>
+      prefs.visibilityFor(item).markerVisible &&
+      (labelShown?.(item) ?? prefs.visibilityFor(item).labelVisible)
     const markerAll = rows.every((item) => prefs.visibilityFor(item).markerVisible)
     const markerSome = rows.some((item) => prefs.visibilityFor(item).markerVisible)
-    const labelAll = rows.every((item) => prefs.visibilityFor(item).labelVisible)
-    const labelSome = rows.some((item) => prefs.visibilityFor(item).labelVisible)
+    // Labels belong to visible pins only — a hidden pin can never carry one,
+    // so counting it would leave the group toggle stuck on "Show" forever.
+    const shownRows = rows.filter((item) => prefs.visibilityFor(item).markerVisible)
+    const labelAll = shownRows.length > 0 && shownRows.every(labelOn)
+    const labelSome = shownRows.some(labelOn)
     return (
       <>
         <Tooltip title={markerAll ? 'Hide markers' : 'Show markers'}>
@@ -259,7 +472,7 @@ export default function ImageMarkersDrawer({
               aria-label={`${title} labels`}
               aria-pressed={markerSome ? (!labelAll && labelSome ? 'mixed' : labelAll) : false}
               disabled={!markerSome}
-              onClick={() => prefs.setItems(rows, 'labelVisible', !labelAll)}
+              onClick={() => prefs.setItems(rows, 'labelVisible', !labelAll, { user: true })}
             >
               {markerSome && labelAll ? <Label fontSize="small" /> : <LabelOff fontSize="small" />}
             </IconButton>
@@ -324,64 +537,39 @@ export default function ImageMarkersDrawer({
               />
             </ListItem>
           )}
-          {rows.map((item) => {
-            const visible = prefs.visibilityFor(item)
-            return (
-              <ListItem
-                key={item.id}
-                disablePadding
-                sx={{
-                  '&:hover': { bgcolor: 'action.hover' },
-                  ...(item.id === selectedId && { bgcolor: 'action.selected' }),
-                }}
-              >
-                <ListItemButton
-                  data-marker-row={item.id}
-                  onClick={() => onSelect(item)}
-                  aria-label={`View Marker: ${item.title}${visible.markerVisible ? '' : ' (marker hidden)'}`}
-                  aria-pressed={item.id === selectedId}
-                  sx={{
-                    minWidth: 0,
-                    width: '100%',
-                    pl: 2,
-                    pr: 5,
-                    py: 0.5,
-                    '&:hover': { bgcolor: 'transparent' },
-                  }}
-                >
-                  <ListItemText
-                    primary={item.title}
-                    slotProps={{
-                      primary: {
-                        noWrap: true,
-                        variant: 'caption',
-                        title: item.title,
-                        color: visible.markerVisible ? undefined : 'text.disabled',
-                        sx: visible.markerVisible
-                          ? undefined
-                          : {
-                              color: (theme) =>
-                                theme.palette.mode === 'light'
-                                  ? theme.palette.text.secondary
-                                  : theme.palette.text.disabled,
-                            },
-                      },
-                    }}
-                  />
-                </ListItemButton>
-                <Box sx={{ position: 'absolute', right: 8, display: 'flex' }}>
-                  <IconButton
-                    size="small"
-                    aria-label={`${item.title} options`}
-                    aria-haspopup="menu"
-                    onClick={(event) => setMenu({ anchor: event.currentTarget, item })}
-                  >
-                    <MoreVert fontSize="small" />
-                  </IconButton>
-                </Box>
-              </ListItem>
-            )
-          })}
+          {(() => {
+            // Sortable index = position within the (group, marker source)
+            // segment of editable rows — the same slice the commit resolves.
+            const indexById = new Map<number, number>()
+            const segmentCounts = new Map<string, number>()
+            for (const row of rows) {
+              if (!row.permissions.can_edit) continue
+              const segment = String(row.source ?? 'none')
+              indexById.set(row.id, segmentCounts.get(segment) ?? 0)
+              segmentCounts.set(segment, (segmentCounts.get(segment) ?? 0) + 1)
+            }
+            return rows.map((item) => {
+              const visible = prefs.visibilityFor(item)
+              const rowProps = {
+                item,
+                selected: item.id === selectedId,
+                hiddenLabel: !visible.markerVisible,
+                onSelect,
+                onOptions: (marker: ApiMarker, anchor: HTMLElement) =>
+                  setMenu({ anchor, item: marker }),
+              }
+              return onReorder && item.permissions.can_edit ? (
+                <SortableMarkerRow
+                  key={item.id}
+                  group={group}
+                  index={indexById.get(item.id) ?? 0}
+                  {...rowProps}
+                />
+              ) : (
+                <MarkerRowBody key={item.id} sortable={false} {...rowProps} />
+              )
+            })
+          })()}
         </List>
       </Box>
     )
@@ -506,47 +694,49 @@ export default function ImageMarkersDrawer({
             Loading Boards…
           </Typography>
         )}
-        {groups.map(renderGroup)}
-        {sharedGroups.length > 0 && (
-          <Box
-            component="section"
-            aria-label="Public & Shared"
-            sx={{ borderBottom: 1, borderColor: 'divider' }}
-          >
+        <DragDropProvider sensors={sensors} onDragEnd={dragEnd}>
+          {groups.map(renderGroup)}
+          {sharedGroups.length > 0 && (
             <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                px: 1,
-                py: 0.5,
-                bgcolor: 'action.hover',
-              }}
+              component="section"
+              aria-label="Public & Shared"
+              sx={{ borderBottom: 1, borderColor: 'divider' }}
             >
-              <Button
-                onClick={() => setSharedOpen((value) => !value)}
-                aria-expanded={sharedOpen}
-                aria-controls={`${drawerId}-shared`}
+              <Box
                 sx={{
-                  p: 0.5,
-                  minWidth: 0,
-                  flex: 1,
-                  textTransform: 'none',
-                  justifyContent: 'flex-start',
+                  display: 'flex',
+                  alignItems: 'center',
+                  px: 1,
+                  py: 0.5,
+                  bgcolor: 'action.hover',
                 }}
               >
-                {sharedOpen ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
-                <Typography component="h3" variant="body2" noWrap title="Public & Shared">
-                  Public &amp; Shared
-                </Typography>
-              </Button>
-              {visibilityToggles(sharedRows, 'Public & Shared')}
+                <Button
+                  onClick={() => setSharedOpen((value) => !value)}
+                  aria-expanded={sharedOpen}
+                  aria-controls={`${drawerId}-shared`}
+                  sx={{
+                    p: 0.5,
+                    minWidth: 0,
+                    flex: 1,
+                    textTransform: 'none',
+                    justifyContent: 'flex-start',
+                  }}
+                >
+                  {sharedOpen ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
+                  <Typography component="h3" variant="body2" noWrap title="Public & Shared">
+                    Public &amp; Shared
+                  </Typography>
+                </Button>
+                {visibilityToggles(sharedRows, 'Public & Shared')}
+              </Box>
+              <Collapse in={sharedOpen} unmountOnExit id={`${drawerId}-shared`}>
+                {sharedGroups.map(renderGroup)}
+              </Collapse>
             </Box>
-            <Collapse in={sharedOpen} unmountOnExit id={`${drawerId}-shared`}>
-              {sharedGroups.map(renderGroup)}
-            </Collapse>
-          </Box>
-        )}
-        {otherGroup && renderGroup(otherGroup)}
+          )}
+          {otherGroup && renderGroup(otherGroup)}
+        </DragDropProvider>
       </Box>
       <Menu
         action={menuActions}
@@ -563,7 +753,10 @@ export default function ImageMarkersDrawer({
         {menu &&
           (['markerVisible', 'labelVisible'] as const).map((field) => {
             const visible = prefs.visibilityFor(menu.item)
-            const all = visible[field]
+            const all =
+              field === 'labelVisible'
+                ? (labelShown?.(menu.item) ?? visible.labelVisible)
+                : visible[field]
             const marker = field === 'markerVisible'
             return (
               <MenuItem
@@ -573,7 +766,7 @@ export default function ImageMarkersDrawer({
                 aria-checked={all}
                 disabled={!marker && !visible.markerVisible}
                 onClick={() => {
-                  prefs.setItem(menu.item, field, !all)
+                  prefs.setItem(menu.item, field, !all, { user: true })
                   setMenu(null)
                 }}
               >
@@ -642,7 +835,7 @@ export function ImageMarkersList(props: ImageMarkersListProps) {
     <ImageMarkersDrawer
       {...props}
       embedded
-      open
+      open={props.open ?? true}
       pinned
       onPinnedChange={() => {}}
       onOpenChange={() => {}}

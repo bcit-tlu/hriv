@@ -441,12 +441,15 @@ export interface ApiImage {
   file_size: number | null
   created_at: string
   updated_at: string
+  /** Uploader's name, on list rows for admins and instructors only (#1657). */
+  uploaded_by_name?: string | null
 }
 
 interface ApiImageSourceInfo {
   original_filename: string | null
   file_type: string | null
   uploaded_by_name: string | null
+  uploaded_by_role: string | null
 }
 
 export interface ApiUser {
@@ -652,6 +655,7 @@ export async function fetchImageSourceInfo(imageId: number): Promise<ImageSource
     originalFilename: info.original_filename,
     fileType: info.file_type,
     uploadedByName: info.uploaded_by_name,
+    uploadedByRole: info.uploaded_by_role,
   }
 }
 
@@ -1603,6 +1607,7 @@ export interface ApiAnnouncement {
   audience: AnnouncementAudience
   author_id: number | null
   author_name: string
+  author_role?: string | null
   program_ids: number[]
   program_names: string[]
   group_ids: number[]
@@ -2961,6 +2966,18 @@ export function reorderMarkers(
     body: JSON.stringify({ items }),
   })
 }
+/** Per-image drawer order (#2040): persists `image_sort_order` for the
+ *  listed Markers of `imageId` — every item must belong to that image. */
+export function reorderImageMarkers(
+  imageId: number,
+  items: { marker_id: number; version: number }[],
+  adminAccess?: boolean,
+): Promise<ApiMarker[]> {
+  return request(`/images/${imageId}/markers/order${adminAccessQuery(adminAccess)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ items }),
+  })
+}
 export function replaceMarkerOwners(
   id: number,
   body: { user_ids: number[] } & Versioned,
@@ -2973,7 +2990,14 @@ export function replaceMarkerOwners(
 }
 export type MarkerConflict = Pick<
   ApiMarker,
-  'id' | 'version' | 'title' | 'description' | 'favourite' | 'board_ids' | 'permissions'
+  | 'id'
+  | 'version'
+  | 'title'
+  | 'description'
+  | 'favourite'
+  | 'board_ids'
+  | 'pointer_board_ids'
+  | 'permissions'
 >
 function isMarkerConflict(value: unknown): value is MarkerConflict {
   return (
@@ -2985,6 +3009,9 @@ function isMarkerConflict(value: unknown): value is MarkerConflict {
     typeof value.favourite === 'boolean' &&
     Array.isArray(value.board_ids) &&
     value.board_ids.every((id: unknown) => typeof id === 'number') &&
+    (value.pointer_board_ids === undefined ||
+      (Array.isArray(value.pointer_board_ids) &&
+        value.pointer_board_ids.every((id: unknown) => typeof id === 'number'))) &&
     isRecord(value.permissions) &&
     typeof value.permissions.can_edit === 'boolean' &&
     typeof value.permissions.can_delete === 'boolean'

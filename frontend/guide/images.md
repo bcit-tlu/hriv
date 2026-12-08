@@ -14,6 +14,8 @@ fastest way to find, fix, or tidy a set of images.
   Active filters show as removable chips.
 - **Sort** — click a column heading to sort; click again to reverse.
 - **Choose columns** — the **column icon** shows/hides columns.
+  Turn on **Uploaded by** to see who uploaded each image (`—` when it
+  isn't known).
 - Tick the **checkboxes** on the left to select images for bulk actions.
 
 ![Bulk actions](images/images-bulk.png)
@@ -61,7 +63,7 @@ A box you draw stays private until you save or share it:
   there are boxes to lock, or while boxes are locked.
 - **Share View** — copies a link that opens the image with your boxes drawn.
   With Markers enabled, open the viewer's right panel and choose its middle
-  link icon (**Share View**), then the **Share View** button, instead of the header button.
+  link icon (**Links**), then the **Share View** button, instead of the header button.
 - **X** — clears all boxes. It only appears when there are unlocked boxes to clear.
 
 ## Annotating an image

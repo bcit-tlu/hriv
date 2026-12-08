@@ -99,6 +99,7 @@ type SortableColumn =
   | 'active'
   | 'updated_at'
   | 'created_at'
+  | 'uploaded_by'
   | 'dimensions'
   | 'file_size'
   | 'annotations'
@@ -117,6 +118,7 @@ type ManageTableColumn =
   | 'active'
   | 'updated_at'
   | 'created_at'
+  | 'uploaded_by'
   | 'dimensions'
   | 'file_size'
   | 'measurement'
@@ -137,6 +139,7 @@ const MANAGE_COLUMN_OPTIONS: readonly ColumnVisibilityOption<ManageTableColumn>[
   { key: 'active', label: 'Visibility' },
   { key: 'updated_at', label: 'Modified' },
   { key: 'created_at', label: 'Created' },
+  { key: 'uploaded_by', label: 'Uploaded by' },
   { key: 'dimensions', label: 'Dimensions' },
   { key: 'file_size', label: 'File Size' },
   { key: 'measurement', label: 'Measurement' },
@@ -803,6 +806,9 @@ export default function ManagePage({
         case 'created_at':
           cmp = new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
           break
+        case 'uploaded_by':
+          cmp = (a.uploaded_by_name ?? '').localeCompare(b.uploaded_by_name ?? '')
+          break
         case 'dimensions':
           cmp = (a.width ?? 0) * (a.height ?? 0) - (b.width ?? 0) * (b.height ?? 0)
           break
@@ -1194,6 +1200,7 @@ export default function ManagePage({
     active: sortableHeaderCell('active', 'Visibility'),
     updated_at: sortableHeaderCell('updated_at', 'Modified'),
     created_at: sortableHeaderCell('created_at', 'Created'),
+    uploaded_by: sortableHeaderCell('uploaded_by', 'Uploaded by'),
     dimensions: sortableHeaderCell('dimensions', 'Dimensions'),
     file_size: sortableHeaderCell('file_size', 'File Size'),
     measurement: <TableCell>Measurement</TableCell>,
@@ -1928,6 +1935,7 @@ export default function ManagePage({
                       </span>
                     </TableCell>
                   ),
+                  uploaded_by: <TableCell {...dimAttr}>{img.uploaded_by_name ?? '—'}</TableCell>,
                   dimensions: (
                     <TableCell {...dimAttr}>
                       {img.width != null && img.height != null

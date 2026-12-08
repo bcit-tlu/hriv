@@ -154,12 +154,6 @@ const meta = {
   component: DrawerViewer,
   parameters: { layout: 'fullscreen' },
   beforeEach: ({ args }) => {
-    localStorage.removeItem('hriv.markerVisibility.9')
-    localStorage.setItem(
-      'hrivpref:viewer-panel:user:9',
-      JSON.stringify({ open: false, tab: 'markers' }),
-    )
-    localStorage.removeItem('hrivpref:markers-drawer:pinned:user:9')
     const original = globalThis.fetch
     globalThis.fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -245,11 +239,12 @@ export const LabelOnly: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Rose window options' }))
     await userEvent.click(canvas.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Rose window options' }))
+    // The label checkbox mirrors live state — off while the marker is hidden.
     await expect(
       within(canvasElement.ownerDocument.body).getByRole('menuitemcheckbox', {
         name: 'Rose window labels',
       }),
-    ).toHaveAttribute('aria-checked', 'true')
+    ).toHaveAttribute('aria-checked', 'false')
     await userEvent.keyboard('{Escape}')
     await expect(
       canvas.getAllByRole('button', { name: 'View Marker: Rose window (marker hidden)' }),
@@ -270,7 +265,8 @@ export const TieredBoards: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
     await expect(canvas.queryByRole('button', { name: 'Public Markers' })).not.toBeInTheDocument()
-    const drawer = within(canvas.getByRole('complementary'))
+    // Named — the sequence viewer's info drawer is a complementary too.
+    const drawer = within(canvas.getByRole('complementary', { name: 'Viewer panel' }))
     await expect(
       drawer.getByRole('button', { name: 'View Marker: Instructor example' }),
     ).toBeVisible()
@@ -290,10 +286,21 @@ export const Persistent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    // Open state persists — the panel survives member steps until the user
+    // intentionally closes it, matching the other viewer drawers.
     await userEvent.click(canvas.getByRole('button', { name: 'Go to Architecture 43' }))
-    await expect(await canvas.findByRole('button', { name: 'Close viewer panel' })).toBeVisible()
-    await userEvent.keyboard('{Escape}')
-    await expect(canvas.getByRole('button', { name: 'Close viewer panel' })).toBeVisible()
+    await expect(await canvas.findByRole('complementary', { name: 'Viewer panel' })).toBeVisible()
+    // The riding toggle closes it…
+    await userEvent.click(canvas.getByRole('button', { name: 'Close viewer panel' }))
+    await waitFor(() =>
+      expect(canvas.queryByRole('complementary', { name: 'Viewer panel' })).not.toBeInTheDocument(),
+    )
+    // …and closed persists too — the next member remounts it closed.
+    await userEvent.click(canvas.getByRole('button', { name: 'Go to Architecture 42' }))
+    await expect(
+      canvas.queryByRole('complementary', { name: 'Viewer panel' }),
+    ).not.toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: 'Open viewer panel' })).toBeVisible()
   },
 }
 export const Permanent: Story = {
@@ -304,7 +311,7 @@ export const Permanent: Story = {
     await userEvent.keyboard('{Escape}')
     await expect(canvas.getByRole('button', { name: 'Close viewer panel' })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Close viewer panel' }))
-    await expect(canvas.queryByRole('complementary')).not.toBeInTheDocument()
+    await waitFor(() => expect(canvas.queryByRole('complementary')).not.toBeInTheDocument())
   },
 }
 export const Closed: Story = {}

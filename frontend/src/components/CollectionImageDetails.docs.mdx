@@ -25,9 +25,12 @@ open state, focus ref and lazy source-info fetch so the
 `<CollectionImageDetailsTrigger/>` and `<CollectionImageDetailsDrawer/>` can mount in those
 separate slots without prop drilling. The collection viewers wrap each `ImageViewer` in a
 provider — one per synchronized pane — so every pane's drawer opens independently and fetches
-source info only when first opened. Wrap the provider in a `key={image.id}` (sequence viewer)
-or give each pane its own instance (synchronized viewer) so a member change resets the drawer
-closed. The story renders two fake panes to show the independence; the drawer itself is
+source info only when first opened. The sequence viewer instead renders
+`CollectionImageDetailsPanel` inside its `ViewerSidePanel` details tab, reading the same context.
+Wrap the provider in a `key={image.id}` (sequence viewer)
+or give each pane its own instance (synchronized viewer) so a member change resets the provider;
+pass `drawerName` (synchronized panes do) to persist the drawer's open state per user — without
+one it is session-scoped. The story renders two fake panes to show the independence; the drawer itself is
 `ImageDetailsDrawer`.
 
 ## Interactive example

@@ -59,11 +59,6 @@ const meta = {
   component: ImageViewerExample,
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
-    localStorage.setItem(
-      'hrivpref:viewer-panel:user:9',
-      JSON.stringify({ open: false, tab: 'markers' }),
-    )
-    localStorage.removeItem('hriv.markerVisibility.9')
     const original = globalThis.fetch
     globalThis.fetch = async (input, init) => {
       const path = new URL(

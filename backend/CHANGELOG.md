@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/bcit-tlu/hriv/compare/backend-v2.0.0...backend-v2.0.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* report frontend and synthetic build commits ([#2035](https://github.com/bcit-tlu/hriv/issues/2035)) ([9f17a92](https://github.com/bcit-tlu/hriv/commit/9f17a922f6f6af0f75fb6e3a875dd84b5258a08d))
+
 ## [2.0.0](https://github.com/bcit-tlu/hriv/compare/backend-v1.1.0...backend-v2.0.0) (2026-12-01)
 
 

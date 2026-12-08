@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
+import HubIcon from '@mui/icons-material/Hub'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import ViewerSidePanel, { ViewerPanelToggle } from './ViewerSidePanel'
@@ -16,10 +19,18 @@ function Example({
   initialOpen = false,
   initialTab = 'markers',
   saved = false,
+  badged = false,
+  markersTab = true,
+  linksActions,
+  linksHint,
 }: {
   initialOpen?: boolean
   initialTab?: ViewerPanelTab
   saved?: boolean
+  badged?: boolean
+  markersTab?: boolean
+  linksActions?: React.ReactNode
+  linksHint?: React.ReactNode
 }) {
   const [open, setOpen] = useState(initialOpen)
   const [tab, setTab] = useState<ViewerPanelTab>(initialTab)
@@ -43,16 +54,25 @@ function Example({
       />
       {!open && (
         <Box sx={{ position: 'absolute', top: 0, right: 0 }}>
-          <ViewerPanelToggle open={false} onToggle={() => setOpen(true)} panelId="example-panel" />
+          <ViewerPanelToggle
+            open={false}
+            badged={badged}
+            onToggle={() => setOpen(true)}
+            panelId="example-panel"
+          />
         </Box>
       )}
       <ViewerSidePanel
         open={open}
         tab={tab}
+        markersTab={markersTab}
+        markersBadged={badged}
         onTabChange={setTab}
         onClose={() => setOpen(false)}
         panelId="example-panel"
         onShareView={copyView}
+        linksActions={linksActions}
+        linksHint={linksHint}
         markers={
           <ImageMarkersList
             items={items}
@@ -125,16 +145,55 @@ export const Details: Story = {
     )
   },
 }
-export const SharedView: Story = {
-  args: { initialOpen: true, initialTab: 'share' },
+export const Links: Story = {
+  args: { initialOpen: true, initialTab: 'links' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Share View' }))
     await expect(copyView).toHaveBeenCalled()
-    await expect(canvas.getByRole('button', { name: 'Show Share View' })).toHaveAttribute(
+    await expect(canvas.getByRole('button', { name: 'Show Links' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
+  },
+}
+/** The sequence viewer's panel — no Markers tab (the feature is off); the
+ *  Links tab also carries the collection's Graph View action. */
+export const SequencePanel: Story = {
+  args: {
+    initialOpen: true,
+    initialTab: 'links',
+    markersTab: false,
+    linksActions: (
+      <Button size="small" variant="outlined" startIcon={<HubIcon />}>
+        Graph View
+      </Button>
+    ),
+    linksHint: (
+      <Typography variant="caption" component="p" color="text.secondary">
+        Graph View opens a navigable map of this collection&apos;s images and related collections.
+      </Typography>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByRole('button', { name: 'Show Markers' })).not.toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: 'Graph View' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Show image details' }))
+    await expect(canvas.getByText('Dimensions:').parentElement).toHaveTextContent('4820 × 3210')
+  },
+}
+/** A saved Marker never auto-opens the panel — the toggle shows an amber
+ *  attention dot until the Markers list is seen (open on another tab, the
+ *  dot moves onto the Markers tab itself). */
+export const SavedBadge: Story = {
+  args: { saved: true, badged: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const toggle = canvas.getByRole('button', { name: 'Open viewer panel (new marker)' })
+    await expect(toggle).toBeVisible()
+    await userEvent.click(toggle)
+    await expect(canvas.getByRole('button', { name: 'View Marker: New saved view' })).toBeVisible()
   },
 }
 export const NewlySaved: Story = {

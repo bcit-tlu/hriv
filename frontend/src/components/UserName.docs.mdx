@@ -1,0 +1,39 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as UserNameStories from './UserName.stories'
+
+<Meta of={UserNameStories} />
+
+<Title />
+
+<Subtitle>
+  A person's display name prefixed with the marble-disc badge when their role is student.
+</Subtitle>
+
+## When to use
+
+Use `UserName` anywhere a user's name is displayed — table cells, captions, "Managed by"
+lines, author credits, upload metadata, pickers — so students read the same everywhere.
+Use `OwnerNames` for a `CollectionOwner[]` list: it joins owners with commas, prefixes each
+student user owner's name with the disc, and renders program owners as "name (program)"
+(matching `describeCollectionOwners`).
+
+The disc is the same `StudentCollectionBadge` artwork that marks student-curated collection
+tiles and graph nodes — here it marks the person. The labeled span wrapping the badge is the
+Tooltip's anchor, so the disc stays `decorative` (aria-hidden) and 'Student' is announced
+once, prefixed into the surrounding element's accessible name.
+
+## Interactive example
+
+<Primary />
+
+<Controls />
+
+<Stories />

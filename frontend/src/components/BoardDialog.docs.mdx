@@ -11,9 +11,14 @@ Markers. Marker tiles still jump to their saved views, favourite toggles work,
 and editable Boards keep the Edit pencil plus owner management — all through the
 same BoardEditDialog, BoardOwnersDialog and MarkerFormDialog used elsewhere.
 
-The heavier management flows (reordering, move/save, remove-from-board, bulk
-selection and Collection creation) stay on the Boards & Markers page, reachable
-via the “Open in Boards & Markers” action.
+The header's Multi-select adds the same tile checkboxes and bulk toolbar as the
+Boards & Markers dialog — bulk Favourite/Unfavourite, Move to Board (shared
+MarkerSaveToDialog) and Delete, each acting on the permissioned subset.
+
+The heavier management flows (reordering, remove-from-board and Collection
+seeds) stay on the Boards & Markers page, reachable
+via the “Open Boards & Markers” action (same label and target as the AppBar
+menu).
 
 <Primary />
 

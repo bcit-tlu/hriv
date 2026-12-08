@@ -2,6 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
 import MarkerInfoCard from '../../src/components/MarkerInfoCard'
+import {
+  resetMarkerVisibilityPrefsForTests,
+  useMarkerVisibilityPrefs,
+} from '../../src/useMarkerVisibilityPrefs'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from '../../src/components/markerFixtures'
 
 vi.mock('../../src/api', async (importOriginal) => ({
@@ -177,6 +181,91 @@ describe('MarkerInfoCard', () => {
       }
     },
   )
+  it('toggles the marker label from the card header, independent of edit rights', async () => {
+    resetMarkerVisibilityPrefsForTests()
+    vi.mocked(api.fetchBoards).mockResolvedValue([BOARD_FIXTURE])
+    function Harness({ canEdit }: { canEdit: boolean }) {
+      const prefs = useMarkerVisibilityPrefs()
+      return (
+        <MarkerInfoCard
+          item={{
+            ...MARKER_FIXTURE,
+            permissions: { can_edit: canEdit, can_delete: canEdit },
+          }}
+          container={document.body}
+          onClose={() => {}}
+          onEdit={() => {}}
+          prefs={prefs}
+        />
+      )
+    }
+    const { rerender } = render(<Harness canEdit={false} />)
+    // The label sits left of the (read-only) star for non-editors too —
+    // label visibility is view state, not edit authority.
+    const toggle = await screen.findByRole('button', { name: 'Rose window label' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    // The toggle sits immediately left of the star in the header's trailing
+    // state cluster (its Tooltip span is the sibling of the star's wrapper).
+    expect(toggle.parentElement?.nextElementSibling).toContainElement(
+      screen.getByRole('img', { name: 'Favourite' }),
+    )
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      ),
+    )
+    rerender(<Harness canEdit />)
+    expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Rose window label' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    )
+  })
+  it('dismisses on presses inside another viewers chrome but not its own', async () => {
+    vi.mocked(api.fetchBoards).mockResolvedValue([])
+    const close = vi.fn()
+    // Mirror the real DOM: the viewer root holds the OSD container and the
+    // side-panel chrome side by side; a second root is another pane.
+    const viewerRoot = document.createElement('div')
+    const osd = document.createElement('div')
+    const panel = document.createElement('div')
+    panel.setAttribute('data-hriv-canvas-ui', '')
+    viewerRoot.append(osd, panel)
+    const otherRoot = document.createElement('div')
+    const otherChrome = document.createElement('div')
+    otherChrome.setAttribute('data-hriv-canvas-ui', '')
+    otherRoot.appendChild(otherChrome)
+    document.body.append(viewerRoot, otherRoot)
+    try {
+      render(
+        <MarkerInfoCard
+          item={MARKER_FIXTURE}
+          container={osd}
+          chromeRoot={viewerRoot}
+          onClose={close}
+          onEdit={() => {}}
+        />,
+      )
+      await screen.findByRole('region', { name: 'Marker information' })
+      fireEvent.pointerDown(panel)
+      expect(close).not.toHaveBeenCalled()
+      // A pin press in the other pane is a real outside press — its chrome
+      // subtree belongs to a different viewer root.
+      fireEvent.pointerDown(otherChrome)
+      expect(close).toHaveBeenCalledOnce()
+    } finally {
+      viewerRoot.remove()
+      otherRoot.remove()
+    }
+  })
   it('keeps the card usable when Board names cannot be loaded', async () => {
     vi.mocked(api.fetchBoards).mockRejectedValue(new Error('offline'))
     render(
