@@ -14,6 +14,13 @@ export type NoticeUndo =
   | { kind: 'boards'; items: { board_id: number; version: number }[]; adminAccess?: boolean }
   | { kind: 'markers'; items: { marker_id: number; version: number }[]; adminAccess?: boolean }
   | {
+      kind: 'pointer'
+      markerId: number
+      added: number
+      removed: number | null
+      adminAccess?: boolean
+    }
+  | {
       kind: 'members'
       boardId: number
       version: number

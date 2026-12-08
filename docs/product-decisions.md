@@ -216,6 +216,27 @@ specified in detail.
   surface — Favourite/Unfavourite, Move to Board, Delete — acting on the
   permissioned subset of picks; Collection seeds stay extra where Collections
   are enabled, and Multi-select itself is no longer Collections-gated (#2043).
+  Since #2066 the star is per-user: bulk Favourite/Unfavourite covers every
+  selected Marker, and Move to Board additionally accepts read-only starred
+  Markers as pointer saves.
+- The favourite star is a per-user toggle open to every role (#2066): every
+  star control calls `PUT/DELETE /api/markers/{id}/favourite` — silently, no
+  snackbar — rather than a versioned PATCH, so read-only Markers are
+  starrable and there is no favourite OCC path. The static read-only star
+  badge is gone. The Marker form's favourite field stays owner-only PATCH.
+- Starred Markers appear in the My Markers overview regardless of ownership
+  (#2066), and the Owner facet's "Mine" option and chip now read
+  "My markers". A virtual **Favourites** card leads the Boards row while at
+  least one Marker is starred and opens a client-only view (star toggle,
+  Edit/Delete per permission, Add to Board… on every row, no Move switch,
+  self-closing at zero); it is never a real Board — absent from pickers,
+  recent lists, All Boards and `?board=` links.
+- Read-only starred Markers save as Board pointers (#2066): they are
+  draggable but not list-sortable (the overview reorder submits editable
+  rows only), drop targets are limited to Boards the caller owns (user or
+  program owner, matching the backend's `is_board_owner`), "Add to Board…"
+  replaces Move/Save outside an editable Board, and removing a pointer link
+  never touches the star.
 - Marker labels default on: a newly saved Marker carries no row override — it
   lands selected, focused and with its information card open and stays
   labelled after dismissal, following its Board preference (#2046, #2067).

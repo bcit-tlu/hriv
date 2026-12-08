@@ -34,8 +34,8 @@ or the toolbar pin, turns placement off. An unsaved view also appears in the dra
 
 Click a saved marker to restore its view and open its information card. The card
 shows its Marker icon, title, description, visible Boards and favourite state. The
-pencil sits immediately beside its title, and authorized users can toggle the
-star directly in view mode. Use the pencil
+pencil sits immediately beside its title, and every viewer can toggle the
+star directly in view mode — it's a personal bookmark, not an edit. Use the pencil
 to edit in place if permitted. The card has no X: press outside to deselect and
 close it, or Escape. Another marker selects that Marker. Drawer **⋮ → Edit** selects,
 focuses and pans to the same Marker and opens the same inline editor, with Boards,
@@ -92,10 +92,13 @@ the new marker. Escape closes an unpinned drawer; pinned drawers stay open.
 
 ## Organize a Board
 
-Open **Boards** to see your owned Board cards across the top and your personally owned
-saved views under **My Markers** below. **New Board** is the first chip. Use Title, Scope
+Open **Boards** to see your owned Board cards across the top and your saved views
+under **My Markers** below — your own views plus anything you starred. **New Board**
+is the first chip, followed by a **Favourites** tile whenever at least one view is
+starred: it opens a client-side list of your starred views where each card offers
+its star, Edit/Delete (when permitted) and **Add to Board…**. Use Title, Scope
 (Private / Restricted / Public), Hidden (Hidden only / Shown only),
-Owner/Mine or Favourite to narrow both lists;
+Owner/My markers or Favourite to narrow both lists;
 open a filter button and choose its options. Scope can select multiple levels;
 Favourite offers **Favourites only**. The buttons open menus rather than
 toggling a filter immediately, and active choices appear as summary chips;
@@ -139,12 +142,16 @@ are enabled).
 Both overview views are alphabetical by title, ignoring case. Favouriting or moving
 a view does not move its position; renaming places it at the new alphabetical position.
 Favourite stars are filled white in Cards and Table, with a contrasting background
-so the selected state stays visible on light surfaces too.
+so the selected state stays visible on light surfaces too. The star is a personal
+bookmark every role can use — including on views you can only read — and a starred
+view you don't own can still be dragged or added onto a Board you own as a
+saved-Board pointer. Removing that link later keeps your star.
 Cards are 234px wide with 96px thumbnails and content-fit height, and use Collections-style pin/title/category metadata;
 the scope pill lives on the Board tiles instead, so saved-view cards are shorter.
 Table shows title, category, Boards, favourite and actions. Click a Board name
 in the table to open it.
-The top-right star toggles Favourite; the move icon opens **Move/Save to…**.
+The top-right star toggles Favourite; the move icon opens **Move/Save to…**
+(or **Add to Board…** for a starred view you can't edit).
 The pencil beside the title opens Edit, with Delete and Remove from this Board
 when permitted. Clicking a view still opens its saved image location.
 
@@ -167,25 +174,16 @@ that Markers left without a Board will be permanently deleted. Conflicts require
 Reload latest before saving or deleting. **Create Collection** is an
 outlined button just left of Close (disabled for an empty Board). There is no Board
 **⋮** menu. Reorder cards by dragging them to arrange
-<<<<<<< HEAD
 the study — in editable Boards this works from any Board dialog, including the
 one that opens over an image, and the "Order saved" snackbar offers **Undo**.
 **Multi-select**, at the right of the collage toolbar, turns on
-selection; until you pick a Marker, a hint beside it reads _Select Markers to add
-to a Collection_. Click Markers to pick them, then use **Create Collection** or
-**Add to Collection**. While selecting, the button reads **Cancel selection**; click it to stop
-=======
-
-the study. **Multi-select**, at the right of the collage toolbar, turns on
 selection; until you pick a Marker, a hint beside it reads _Select Markers to act
 on_. Click Markers to pick them, then use **Favourite**/**Unfavourite**, **Move to Board**,
 **Delete**, or (when Collections are enabled) **Create Collection** / **Add to Collection**. While selecting, the button reads **Cancel selection**; click it to stop
-
-> > > > > > > origin/main
-> > > > > > > and clear your picks. Click a saved view to open its image; Back returns to the Board dialog,
-> > > > > > > and Back again returns to the overview. Board owners can edit their Boards;
-> > > > > > > visibility and program/group restrictions determine who can view them.
-> > > > > > > Sharing a Board does not grant access to a restricted source image.
+and clear your picks. Click a saved view to open its image; Back returns to the Board dialog,
+and Back again returns to the overview. Board owners can edit their Boards;
+visibility and program/group restrictions determine who can view them.
+Sharing a Board does not grant access to a restricted source image.
 
 ## Find saved views
 

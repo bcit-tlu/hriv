@@ -1,4 +1,5 @@
-import { fetchBoard, fetchMarker, updateMarker } from './api'
+import { addBoardMarker, fetchBoard, fetchMarker, removeBoardMarker, updateMarker } from './api'
+import { markerOnBoard } from './markerBoardIds'
 import type { ApiMarker, BoardAssignment } from './types'
 
 export interface MarkerAssignmentUndo {
@@ -49,4 +50,67 @@ export async function saveMarkerToBoard(
       adminAccess,
     },
   }
+}
+
+export interface PointerUndo {
+  markerId: number
+  added: number
+  removed: number | null
+  adminAccess?: boolean
+}
+
+export type MarkerSaveUndo =
+  ({ kind: 'assignments' } & MarkerAssignmentUndo) | ({ kind: 'pointer' } & PointerUndo)
+
+/** A read-only starred Marker can still join a Board the caller owns as a
+ *  saved-Board pointer (#2066): no marker write, just the Board link. */
+export const isPointerSave = (item: ApiMarker) => !item.permissions.can_edit && item.favourite
+
+/** Pointer variant of `saveMarkerToBoard` (#2066): links the Marker onto the
+ *  target Board via `POST /boards/{id}/markers` — the caller owns the
+ *  destination and the Marker stays favourited — then optionally removes the
+ *  link from the source Board (a Move). Returns the ids needed to undo. */
+export async function savePointerToBoard(
+  item: ApiMarker,
+  targetId: number,
+  sourceId: number | null,
+  adminAccess?: boolean,
+): Promise<{ undo: PointerUndo }> {
+  const target = await fetchBoard(targetId, undefined, adminAccess)
+  await addBoardMarker(targetId, item.id, target.version, adminAccess)
+  // Only remove a source link the Marker actually carries — an overview card
+  // behind an open Board would otherwise 404 after the add already landed.
+  const removed = sourceId != null && markerOnBoard(item, sourceId) ? sourceId : null
+  if (removed != null) {
+    const source = await fetchBoard(removed, undefined, adminAccess)
+    await removeBoardMarker(removed, item.id, source.version, adminAccess)
+  }
+  return {
+    undo: { markerId: item.id, added: targetId, removed, adminAccess },
+  }
+}
+
+export async function undoPointerSave(undo: PointerUndo): Promise<void> {
+  const added = await fetchBoard(undo.added, undefined, undo.adminAccess)
+  await removeBoardMarker(undo.added, undo.markerId, added.version, undo.adminAccess)
+  if (undo.removed != null) {
+    const removed = await fetchBoard(undo.removed, undefined, undo.adminAccess)
+    await addBoardMarker(undo.removed, undo.markerId, removed.version, undo.adminAccess)
+  }
+}
+
+/** Picks the assignment save (editable Marker) or the pointer save
+ *  (read-only starred Marker) and returns a discriminated undo (#2066). */
+export async function saveMarkerOrPointer(
+  item: ApiMarker,
+  targetId: number,
+  sourceId: number | null,
+  adminAccess?: boolean,
+): Promise<MarkerSaveUndo> {
+  if (isPointerSave(item)) {
+    const { undo } = await savePointerToBoard(item, targetId, sourceId, adminAccess)
+    return { kind: 'pointer', ...undo }
+  }
+  const { undo } = await saveMarkerToBoard(item, targetId, sourceId, adminAccess)
+  return { kind: 'assignments', ...undo }
 }

@@ -13,9 +13,10 @@ import {
   TextField,
 } from '@mui/material'
 import { fetchBoard, userMessage } from '../api'
-import { markerOnBoard } from '../boardUtils'
+import { markerOnBoard, ownsBoard } from '../boardUtils'
 import { isSubmitKey } from '../formKeys'
-import type { ApiBoard, ApiBoardSummary, ApiMarker } from '../types'
+import { isPointerSave } from '../markerSave'
+import type { ApiBoard, ApiBoardSummary, ApiMarker, User } from '../types'
 
 /** "Save … to Board" destination picker for one or more Markers. Multi-Marker
  *  saves skip targets every selected Marker already sits on; the caller loops
@@ -24,6 +25,8 @@ export default function MarkerSaveToDialog({
   items,
   boards,
   source,
+  mode = 'move',
+  currentUser,
   onClose,
   onSave,
   error,
@@ -41,12 +44,22 @@ export default function MarkerSaveToDialog({
   busy: boolean
   conflict: boolean
   onReload: () => void
+  /** 'add' drops the Move switch and relabels the dialog — the source link
+   *  is never touched (#2066). */
+  mode?: 'move' | 'add'
+  /** Pointer saves (read-only starred Markers) may only target Boards the
+   *  caller owns (user or program owner, #2066). */
+  currentUser?: User | null
   /** Portal host — forwarded so a Board dialog opened inside a fullscreen
    *  viewer keeps this picker inside it too. */
   container?: HTMLElement | null
 }) {
+  const pointerItems = items.some(isPointerSave)
   const options = boards.filter(
-    (board) => board.permissions.can_edit && !items.every((item) => markerOnBoard(item, board.id)),
+    (board) =>
+      board.permissions.can_edit &&
+      !items.every((item) => markerOnBoard(item, board.id)) &&
+      (!pointerItems || ownsBoard(board, currentUser ?? null)),
   )
   // Destinations can arrive after mount (BoardDialog loads them on demand), so
   // the target derives: the explicit pick wins while still eligible, else the
@@ -78,7 +91,13 @@ export default function MarkerSaveToDialog({
   }, [targetId, retry])
   const ready = target?.id === targetId && !loadError
   const title =
-    items.length === 1 ? `Save “${items[0].title}” to…` : `Save ${items.length} Markers to…`
+    mode === 'add'
+      ? items.length === 1
+        ? `Add “${items[0].title}” to Board…`
+        : `Add ${items.length} Markers to Board…`
+      : items.length === 1
+        ? `Save “${items[0].title}” to…`
+        : `Save ${items.length} Markers to…`
   return (
     <Dialog
       open
@@ -119,7 +138,11 @@ export default function MarkerSaveToDialog({
             </Alert>
           )}
           {!options.length ? (
-            <Alert severity="info">No other editable Boards. Create a Board first.</Alert>
+            <Alert severity="info">
+              {mode === 'add'
+                ? 'No Boards you own can take this Marker. Create a Board first.'
+                : 'No other editable Boards. Create a Board first.'}
+            </Alert>
           ) : (
             <>
               <TextField
@@ -137,7 +160,7 @@ export default function MarkerSaveToDialog({
                   </MenuItem>
                 ))}
               </TextField>
-              {source?.permissions.can_edit && (
+              {mode === 'move' && source?.permissions.can_edit && (
                 <FormControlLabel
                   control={
                     <Switch
@@ -161,9 +184,9 @@ export default function MarkerSaveToDialog({
           size="small"
           variant="contained"
           disabled={busy || conflict || !ready || !options.length}
-          onClick={() => onSave(targetId, move)}
+          onClick={() => onSave(targetId, mode === 'move' && move)}
         >
-          Save
+          {mode === 'add' ? 'Add' : 'Save'}
         </Button>
       </DialogActions>
     </Dialog>

@@ -15,7 +15,11 @@ import {
 } from '../../src/components/boardsFixtures'
 import type { ApiBoard } from '../../src/types'
 
-const drag = vi.hoisted(() => ({ end: null as ((event: DragEndEvent) => void) | null }))
+const drag = vi.hoisted(() => ({
+  end: null as ((event: DragEndEvent) => void) | null,
+  draggable: [] as { id?: unknown; disabled?: boolean }[],
+  droppable: [] as { id?: unknown; disabled?: boolean }[],
+}))
 vi.mock('@dnd-kit/react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@dnd-kit/react')>()
   return {
@@ -23,6 +27,14 @@ vi.mock('@dnd-kit/react', async (importOriginal) => {
     DragDropProvider: (props: React.ComponentProps<typeof DragDropProvider>) => {
       drag.end = props.onDragEnd as (event: DragEndEvent) => void
       return <actual.DragDropProvider {...props} />
+    },
+    useDraggable: (options: { id?: unknown; disabled?: boolean }) => {
+      drag.draggable.push(options)
+      return actual.useDraggable(options as never)
+    },
+    useDroppable: (options: { id?: unknown; disabled?: boolean }) => {
+      drag.droppable.push(options)
+      return actual.useDroppable(options as never)
     },
   }
 })
@@ -37,6 +49,8 @@ vi.mock('../../src/api', async (importOriginal) => ({
   fetchImages: vi.fn(),
   fetchMarkers: vi.fn(),
   fetchMarker: vi.fn(),
+  addBoardMarker: vi.fn(),
+  setMarkerFavourite: vi.fn(),
   updateBoard: vi.fn(),
   updateMarker: vi.fn(),
   deleteBoard: vi.fn(),
@@ -50,6 +64,8 @@ vi.mock('../../src/api', async (importOriginal) => ({
 beforeEach(() => {
   vi.clearAllMocks()
   clearViewAllSession()
+  drag.draggable.length = 0
+  drag.droppable.length = 0
   vi.mocked(api.fetchCollections).mockResolvedValue([])
   vi.mocked(api.fetchBoards).mockResolvedValue(BOARDS_FIXTURES)
   vi.mocked(api.fetchBoard).mockImplementation(
@@ -77,6 +93,8 @@ beforeEach(() => {
   ])
   vi.mocked(api.fetchMarkers).mockResolvedValue(BOARD_ITEMS)
   vi.mocked(api.fetchMarker).mockResolvedValue(BOARD_ITEMS[0])
+  vi.mocked(api.addBoardMarker).mockResolvedValue(BOARDS_FIXTURES[0])
+  vi.mocked(api.setMarkerFavourite).mockResolvedValue(BOARD_ITEMS[0])
   vi.mocked(api.updateMarker).mockResolvedValue(BOARD_ITEMS[0])
   vi.mocked(api.deleteBoard).mockResolvedValue()
   vi.mocked(api.deleteMarker).mockResolvedValue()
@@ -240,10 +258,10 @@ describe('BoardsPage', () => {
     )
   })
   it('leaves other tile actions visually unchanged while a favourite saves', async () => {
-    vi.mocked(api.updateMarker).mockReturnValueOnce(new Promise(() => {}))
+    vi.mocked(api.setMarkerFavourite).mockReturnValueOnce(new Promise(() => {}))
     await setup()
     fireEvent.click(screen.getByRole('button', { name: `Favourite ${BOARD_ITEMS[0].title}` }))
-    await waitFor(() => expect(api.updateMarker).toHaveBeenCalled())
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalled())
     expect(
       screen.getByRole('button', { name: 'Set Next studio project cover image' }),
     ).toBeEnabled()
@@ -309,7 +327,8 @@ describe('BoardsPage', () => {
     const chip = screen.getByRole('group', { name: 'Architecture inspiration' })
     const row = screen.getByRole('region', { name: 'Boards' })
     const chips = within(row).getAllByRole('group')
-    expect(Array.from(row.children).slice(1)).toEqual(chips)
+    // [New Board, FavouritesBoardCard?] sit before the sortable chip groups.
+    expect(Array.from(row.children).slice(-chips.length)).toEqual(chips)
     expect(chip).toHaveStyle({ flex: '0 0 auto', width: '300px' })
     expect(within(chip).queryByTestId('DragIndicatorIcon')).not.toBeInTheDocument()
     fireEvent.click(
@@ -414,7 +433,11 @@ describe('BoardsPage', () => {
     )
     fireEvent.click(row.getByRole('button', { name: 'Favourite Rose window' }))
     await waitFor(() =>
-      expect(api.updateMarker).toHaveBeenCalledWith(7, { version: 3, favourite: false }, false),
+      expect(api.setMarkerFavourite).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 7 }),
+        false,
+        false,
+      ),
     )
     expect(view.onOpenMarker).not.toHaveBeenCalled()
     fireEvent.click(row.getByRole('button', { name: 'Actions for Rose window' }))
@@ -576,22 +599,29 @@ describe('BoardsPage', () => {
     ['Table', true],
     ['Table', false],
   ] as const)(
-    'hides read-only favourite controls in %s with favourite=%s',
+    'shows the interactive per-user star on read-only Markers in %s with favourite=%s',
     async (view, favourite) => {
       vi.mocked(api.fetchMarkers).mockResolvedValue([
         { ...BOARD_ITEMS[0], favourite, permissions: { can_edit: false, can_delete: false } },
       ])
       await setup()
       fireEvent.click(screen.getByRole('button', { name: `${view} view` }))
-      expect(
-        screen.queryByRole('button', { name: 'Favourite Rose window' }),
-      ).not.toBeInTheDocument()
-      const indicator = screen.queryByRole('img', { name: 'Favourite Rose window' })
-      if (favourite) {
-        expect(indicator).toBeVisible()
-        expect(indicator!.querySelector('svg')).toHaveStyle({ color: 'rgb(255, 255, 255)' })
-      } else expect(indicator).not.toBeInTheDocument()
+      const star = screen.getByRole('button', { name: 'Favourite Rose window' })
+      expect(star).toHaveAttribute('aria-pressed', String(favourite))
+      // The static badge is gone (#2066): read-only Markers star/unstar
+      // through PUT/DELETE /markers/{id}/favourite, not a versioned PATCH.
+      expect(screen.queryByRole('img', { name: 'Favourite Rose window' })).not.toBeInTheDocument()
+      fireEvent.click(star)
+      await waitFor(() =>
+        expect(api.setMarkerFavourite).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 7 }),
+          !favourite,
+          false,
+        ),
+      )
       expect(api.updateMarker).not.toHaveBeenCalled()
+      // No success snackbar — the star flips silently.
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     },
   )
   it.each(['Cards', 'Table'])('uses a white filled favourite star in %s', async (view) => {
@@ -602,7 +632,7 @@ describe('BoardsPage', () => {
     expect(within(toggle).getByTestId('StarIcon')).toHaveStyle({ color: 'rgb(255, 255, 255)' })
   })
   it('retains table rows and exposes errors when a favourite mutation fails', async () => {
-    vi.mocked(api.updateMarker).mockRejectedValue(
+    vi.mocked(api.setMarkerFavourite).mockRejectedValue(
       new api.ApiError(422, 'Unable to update favourite'),
     )
     await setup()
@@ -734,16 +764,16 @@ describe('BoardsPage', () => {
   it('offers deduplicated Board and Marker owners, including owners with no visible Board', async () => {
     const guestOwner = { user_id: 88, program_id: null, name: 'Taylor', role: 'student' as const }
     vi.mocked(api.fetchMarkers).mockResolvedValue([
-      { ...BOARD_ITEMS[0], owners: [guestOwner], board_ids: [2] },
+      { ...BOARD_ITEMS[0], owners: [guestOwner], board_ids: [2], favourite: false },
       BOARD_ITEMS[1],
-      { ...BOARD_ITEMS[2], owners: [guestOwner], board_ids: [2] },
+      { ...BOARD_ITEMS[2], owners: [guestOwner], board_ids: [2], favourite: false },
     ])
     await setup()
     openFilters()
     fireEvent.click(screen.getByRole('button', { name: 'Owner' }))
     expect(screen.getAllByRole('menuitemradio').map((option) => option.textContent)).toEqual([
       'Anyone',
-      'Mine',
+      'My markers',
       'Alex',
       'Morgan',
       'Taylor',
@@ -905,7 +935,7 @@ describe('BoardsPage', () => {
   })
   it('explains when the dropped Marker cannot be edited', async () => {
     vi.mocked(api.fetchMarkers).mockResolvedValue([
-      { ...BOARD_ITEMS[0], permissions: { can_edit: false, can_delete: false } },
+      { ...BOARD_ITEMS[0], favourite: false, permissions: { can_edit: false, can_delete: false } },
     ])
     await setup()
     dropOnBoard(3)
@@ -913,6 +943,7 @@ describe('BoardsPage', () => {
       await screen.findByText("You can't add this Marker to Next studio project"),
     ).toBeVisible()
     expect(api.updateMarker).not.toHaveBeenCalled()
+    expect(api.addBoardMarker).not.toHaveBeenCalled()
   })
   it('explains when the dropped Marker is no longer available', async () => {
     vi.mocked(api.fetchMarkers).mockResolvedValue([])
@@ -933,21 +964,21 @@ describe('BoardsPage', () => {
     expect(api.updateMarker).not.toHaveBeenCalled()
   })
   it('explains rejection while another mutation is pending', async () => {
-    vi.mocked(api.updateMarker).mockReturnValue(new Promise(() => {}))
+    vi.mocked(api.setMarkerFavourite).mockReturnValue(new Promise(() => {}))
     await setup()
     fireEvent.click(screen.getByRole('button', { name: 'Favourite Rose window' }))
     dropOnBoard(3)
     expect(await screen.findByText('Wait for the current change to finish.')).toBeVisible()
-    expect(api.updateMarker).toHaveBeenCalledTimes(1)
+    expect(api.setMarkerFavourite).toHaveBeenCalledTimes(1)
   })
   it('explains rejection after a conflict', async () => {
-    vi.mocked(api.updateMarker).mockRejectedValue(new api.ApiError(409, 'Conflict'))
+    vi.mocked(api.setMarkerFavourite).mockRejectedValue(new api.ApiError(409, 'Conflict'))
     await setup()
     fireEvent.click(screen.getByRole('button', { name: 'Favourite Rose window' }))
     await screen.findByRole('alert')
     dropOnBoard(3)
     expect(await screen.findByText('Reload latest changes before dropping Markers.')).toBeVisible()
-    expect(api.updateMarker).toHaveBeenCalledTimes(1)
+    expect(api.setMarkerFavourite).toHaveBeenCalledTimes(1)
   })
   it('explains rejected reorder in a read-only opened Board', async () => {
     vi.mocked(api.fetchBoard).mockResolvedValue({
@@ -1117,14 +1148,14 @@ describe('BoardsPage', () => {
   })
   it('discards Board-local dialogs and late mutation reloads after navigating to another Board', async () => {
     let finish: (item: (typeof BOARD_ITEMS)[0]) => void = () => {}
-    vi.mocked(api.updateMarker).mockReturnValueOnce(
+    vi.mocked(api.setMarkerFavourite).mockReturnValueOnce(
       new Promise((resolve) => {
         finish = resolve
       }),
     )
     const view = await setup(1)
     fireEvent.click(screen.getByRole('button', { name: 'Favourite Rose window' }))
-    await waitFor(() => expect(api.updateMarker).toHaveBeenCalled())
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalled())
     view.rerender(
       <AuthContext.Provider value={BOARD_AUTH}>
         <BoardsPage
@@ -1153,7 +1184,12 @@ describe('BoardsPage', () => {
     await setup(null, { currentUser: { ...BOARD_USER, role: 'student' } })
     const row = screen.getByRole('region', { name: 'Boards' })
     expect(within(row).getAllByRole('button')[0]).toHaveAccessibleName('New Board')
-    expect(within(row).getAllByRole('button', { name: /^Open Board:/ })).toHaveLength(1)
+    // The virtual Favourites card leads the Board chips (#2066).
+    expect(
+      within(row)
+        .getAllByRole('button', { name: /^Open Board:/ })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Open Board: Favourites', 'Open Board: Architecture inspiration'])
     expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: `Reorder ${readOnly.name}` }),
@@ -1194,10 +1230,10 @@ describe('BoardsPage', () => {
     vi.mocked(api.fetchBoards).mockResolvedValue([readOnly])
     await setup()
     expect(
-      within(screen.getByRole('region', { name: 'Boards' })).queryByRole('button', {
-        name: /^Open Board:/,
-      }),
-    ).not.toBeInTheDocument()
+      within(screen.getByRole('region', { name: 'Boards' }))
+        .queryAllByRole('button', { name: /^Open Board:/ })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Open Board: Favourites'])
     expect(screen.getByRole('button', { name: 'New Board' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'All Boards' }))
     const dialog = await screen.findByRole('dialog', { name: 'All Boards' })
@@ -1468,7 +1504,11 @@ describe('BoardsPage', () => {
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Favourite Rose window' }))
     await waitFor(() =>
-      expect(api.updateMarker).toHaveBeenCalledWith(7, { version: 3, favourite: false }, false),
+      expect(api.setMarkerFavourite).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 7 }),
+        false,
+        false,
+      ),
     )
   })
 
@@ -1627,7 +1667,7 @@ describe('BoardsPage', () => {
     expect(api.deleteBoard).toHaveBeenCalledWith(1, 5, false)
   })
   it('surfaces OCC conflicts with an explicit reload and no optimistic mutation', async () => {
-    vi.mocked(api.updateMarker).mockRejectedValueOnce(new api.ApiError(409, 'stale'))
+    vi.mocked(api.setMarkerFavourite).mockRejectedValueOnce(new api.ApiError(409, 'stale'))
     await setup()
     fireEvent.click(screen.getByRole('button', { name: 'Favourite Rose window' }))
     await screen.findByText(/Reload the latest version/)
@@ -1863,5 +1903,230 @@ describe('admin view-all opt-in (#1985)', () => {
     expect(
       await screen.findByText('This board is Private — only its owners can see it.'),
     ).toBeInTheDocument()
+  })
+})
+describe('per-user favourites and pointer saves (#2066)', () => {
+  const morganOwner = { user_id: 77, program_id: null, name: 'Morgan', role: 'instructor' as const }
+  const pointerItem = (over: Partial<(typeof BOARD_ITEMS)[0]> = {}) => ({
+    ...BOARD_ITEMS[0],
+    id: 55,
+    title: 'Morgan’s pick',
+    owners: [morganOwner],
+    permissions: { can_edit: false, can_delete: false },
+    ...over,
+  })
+
+  it('lists starred Markers the caller does not own in the unfiltered overview', async () => {
+    vi.mocked(api.fetchMarkers).mockResolvedValue([
+      pointerItem(),
+      pointerItem({ id: 56, title: 'Hidden pick', favourite: false }),
+    ])
+    await setup()
+    expect(screen.getByRole('button', { name: 'Open Marker: Morgan’s pick' })).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Open Marker: Hidden pick' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('hides the Favourites card at zero starred Markers', async () => {
+    vi.mocked(api.fetchMarkers).mockResolvedValue(
+      BOARD_ITEMS.map((item) => ({ ...item, favourite: false })),
+    )
+    await setup()
+    expect(
+      within(screen.getByRole('region', { name: 'Boards' })).queryByRole('button', {
+        name: 'Open Board: Favourites',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows the Favourites card first in the Boards row', async () => {
+    await setup()
+    const opens = within(screen.getByRole('region', { name: 'Boards' })).getAllByRole('button', {
+      name: /^Open Board:/,
+    })
+    expect(opens[0]).toHaveAccessibleName('Open Board: Favourites')
+  })
+
+  it('opens the virtual Favourites view with Add to Board… and no Move switch', async () => {
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Board: Favourites' }))
+    const dialog = await screen.findByRole('dialog', { name: /Favourites/ })
+    expect(within(dialog).getByText('2 Markers')).toBeInTheDocument()
+    const cards = within(dialog).getAllByRole('button', { name: /^Open Marker:/ })
+    expect(cards.map((el) => el.getAttribute('aria-label'))).toEqual(
+      BOARD_ITEMS.filter((item) => item.favourite).map((item) => `Open Marker: ${item.title}`),
+    )
+    // Every row carries Add to Board…; there is no selection or reordering.
+    expect(within(dialog).getAllByRole('button', { name: /^Add .+ to Board$/ })).toHaveLength(
+      cards.length,
+    )
+    expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+    // The add-mode picker: no Move switch, "Add" primary action.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add Rose window to Board' }))
+    const picker = await screen.findByRole('dialog', { name: 'Add “Rose window” to Board…' })
+    expect(within(picker).queryByRole('switch')).not.toBeInTheDocument()
+    expect(within(picker).getByRole('button', { name: 'Add' })).toBeInTheDocument()
+    fireEvent.mouseDown(within(picker).getByRole('combobox', { name: 'Destination Board' }))
+    // The virtual card is never a destination.
+    expect(screen.queryByRole('option', { name: 'Favourites' })).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
+  })
+
+  it('pointer-saves a dragged read-only starred Marker onto owned Boards only', async () => {
+    const editShare = {
+      ...BOARDS_FIXTURES[1],
+      id: 8,
+      name: 'Morgan’s edit share',
+      owners: [morganOwner],
+      permissions: { ...BOARDS_FIXTURES[1].permissions, can_edit: true },
+    }
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, editShare])
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointerItem()])
+    await setup()
+    // Editable but not owned → refused (and not a DropArea target either).
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:55', type: 'board-member' },
+        target: { id: 'save:8' },
+      },
+    } as unknown as DragEndEvent)
+    expect(
+      await screen.findByText("You can't add this Marker to Morgan’s edit share"),
+    ).toBeVisible()
+    expect(api.addBoardMarker).not.toHaveBeenCalled()
+    // Owned → POST /boards/{id}/markers with the Board's version.
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:55', type: 'board-member' },
+        target: { id: 'save:3' },
+      },
+    } as unknown as DragEndEvent)
+    await waitFor(() =>
+      expect(api.addBoardMarker).toHaveBeenCalledWith(3, 55, BOARDS_FIXTURES[1].version, false),
+    )
+    expect(api.updateMarker).not.toHaveBeenCalled()
+    await screen.findByText('Saved to Next studio project')
+  })
+
+  it('excludes read-only rows from the overview reorder payload', async () => {
+    vi.mocked(api.reorderMarkers).mockResolvedValueOnce(
+      BOARD_ITEMS.map((item) => ({ ...item, version: item.version + 10 })),
+    )
+    vi.mocked(api.fetchMarkers).mockResolvedValue([...BOARD_ITEMS, pointerItem()])
+    await setup()
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:7', type: 'board-member', index: 2, initialIndex: 0 },
+      },
+    } as unknown as DragEndEvent)
+    await waitFor(() => expect(api.reorderMarkers).toHaveBeenCalled())
+    expect(vi.mocked(api.reorderMarkers).mock.calls[0][0].map((item) => item.marker_id)).toEqual([
+      8, 9, 7, 10, 11, 12,
+    ])
+    expect(
+      vi.mocked(api.reorderMarkers).mock.calls[0][0].some((item) => item.marker_id === 55),
+    ).toBe(false)
+  })
+
+  it('moves a pointer inside an editable Board and undoes it', async () => {
+    const pointer = pointerItem()
+    const editShare = {
+      ...BOARDS_FIXTURES[1],
+      id: 8,
+      name: 'Morgan’s edit share',
+      owners: [morganOwner],
+      permissions: { ...BOARDS_FIXTURES[1].permissions, can_edit: true },
+    }
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, editShare])
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 1
+        ? { ...BOARDS_FIXTURES[0], markers: [pointer] }
+        : ([...BOARDS_FIXTURES, editShare].find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    await setup(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Move/Save Morgan’s pick to Board' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Save “Morgan’s pick” to…' })
+    fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Destination Board' }))
+    expect(await screen.findByRole('option', { name: 'Next studio project' })).toBeInTheDocument()
+    // Pointer destinations are Boards the caller owns — an editable but
+    // non-owned Board is refused, and the virtual Favourites never lists.
+    expect(screen.queryByRole('option', { name: 'Morgan’s edit share' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Favourites' })).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
+    fireEvent.click(within(dialog).getByRole('switch', { name: /Move: also remove/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.addBoardMarker).toHaveBeenCalledWith(3, 55, BOARDS_FIXTURES[1].version, false),
+    )
+    expect(api.removeBoardMarker).toHaveBeenCalledWith(1, 55, BOARDS_FIXTURES[0].version, false)
+    expect(api.updateMarker).not.toHaveBeenCalled()
+    await screen.findByText('Moved to Next studio project')
+    // The snackbar renders outside the open Board dialog's modal tree.
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', hidden: true }))
+    await waitFor(() =>
+      expect(api.removeBoardMarker).toHaveBeenCalledWith(3, 55, BOARDS_FIXTURES[1].version, false),
+    )
+    expect(api.addBoardMarker).toHaveBeenLastCalledWith(1, 55, BOARDS_FIXTURES[0].version, false)
+  })
+
+  it('offers Add to Board…, not Move/Save, for a pointer not linked to the open Board', async () => {
+    vi.mocked(api.fetchMarkers).mockResolvedValue([
+      ...BOARD_ITEMS,
+      pointerItem({ board_ids: [], pointer_board_ids: [2] }),
+    ])
+    await setup(1)
+    // The pointer card renders in the overview backdrop behind the open
+    // (editable) Board — it has no link on Board 1 to move, so only an Add
+    // affordance shows (the backdrop is aria-hidden under the dialog).
+    expect(
+      screen.getByRole('button', { name: 'Add Morgan’s pick to Board', hidden: true }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Move/Save Morgan’s pick to Board', hidden: true }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('disables dragging on Favourites view cards and Board drop zones while open', async () => {
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Board: Favourites' }))
+    await screen.findByRole('dialog', { name: /Favourites/ })
+    const favFrames = drag.draggable.filter((call) => String(call.id).startsWith('fav:'))
+    expect(favFrames.length).toBeGreaterThan(0)
+    expect(favFrames.every((call) => call.disabled === true)).toBe(true)
+    const saveZones = new Map(
+      drag.droppable
+        .filter((call) => String(call.id).startsWith('save:'))
+        .map((call) => [String(call.id), call]),
+    )
+    expect(saveZones.size).toBeGreaterThan(0)
+    expect([...saveZones.values()].every((call) => call.disabled === true)).toBe(true)
+  })
+
+  it('bulk favourites include read-only Markers', async () => {
+    vi.mocked(api.fetchMarkers).mockResolvedValue([
+      { ...BOARD_ITEMS[0], favourite: false },
+      pointerItem(),
+    ])
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Rose window' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Morgan’s pick' }))
+    fireEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Selected Markers' })).getByRole('button', {
+        name: 'Favourite',
+      }),
+    )
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalledTimes(2))
+    expect(api.setMarkerFavourite).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 55 }),
+      true,
+      false,
+    )
+    expect(api.updateMarker).not.toHaveBeenCalled()
   })
 })

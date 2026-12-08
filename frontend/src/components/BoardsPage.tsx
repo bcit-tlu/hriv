@@ -64,6 +64,7 @@ import SelectAll from '@mui/icons-material/SelectAll'
 import Star from '@mui/icons-material/Star'
 import StarBorder from '@mui/icons-material/StarBorder'
 import DriveFileMove from '@mui/icons-material/DriveFileMove'
+import PlaylistAdd from '@mui/icons-material/PlaylistAdd'
 import ViewModule from '@mui/icons-material/ViewModule'
 import TableRows from '@mui/icons-material/TableRows'
 import AccessCue from './AccessCue'
@@ -84,7 +85,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import { alpha, getContrastRatio, useTheme } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
-import { saveMarkerToBoard } from '../markerSave'
+import { isPointerSave, saveMarkerOrPointer, undoPointerSave } from '../markerSave'
 import MarkerSaveToDialog from './MarkerSaveToDialog'
 import { formatRelativeTime } from '../formatUtils'
 import FilterBar from './FilterBar'
@@ -108,6 +109,7 @@ import {
   reorderBoardMarkers,
   reorderBoards,
   reorderMarkers,
+  setMarkerFavourite,
   updateBoard,
   updateMarker,
   userMessage,
@@ -126,6 +128,7 @@ import { useBoardsData } from '../useBoardsData'
 import CategoryBreadcrumb, { buildCategoryPaths } from './CategoryBreadcrumb'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
+import FavouritesBoardCard from './FavouritesBoardCard'
 import MarkerFormDialog from './MarkerFormDialog'
 import RenewingThumbnail from './RenewingThumbnail'
 import AllBoardsDialog from './AllBoardsDialog'
@@ -181,16 +184,16 @@ const MARKER_TABLE_COLUMN_OPTIONS: readonly ColumnVisibilityOption<MarkerTableCo
 type SortableMarkerColumn = Exclude<MarkerTableColumn, 'thumbnail' | 'boards'>
 const MARKER_TABLE_ALL_COLUMNS = MARKER_TABLE_COLUMN_OPTIONS.map((option) => option.key)
 
-/** Returns the Undo that restores the editable assignments held before the
- *  save, pinned to the version the save returned. */
+/** Returns the Undo that restores the pre-save state — prior editable
+ *  assignments for editable Markers, prior pointer links for read-only
+ *  starred ones (#2066). */
 async function saveToBoard(
   item: ApiMarker,
   targetId: number,
   sourceId: number | null,
   adminAccess?: boolean,
 ): Promise<NoticeUndo> {
-  const { undo } = await saveMarkerToBoard(item, targetId, sourceId, adminAccess)
-  return { kind: 'assignments', ...undo }
+  return saveMarkerOrPointer(item, targetId, sourceId, adminAccess)
 }
 
 export default function BoardsPage({
@@ -379,10 +382,16 @@ export default function BoardsPage({
   // Board (its markers) is fetched, so the dialog never pops in empty.
   const boardSummary =
     board ?? (boardId != null ? data.boards.find((row) => row.id === boardId) : undefined) ?? null
+  // The virtual Favourites view (#2066): every starred Marker the caller can
+  // see, unaffected by the overview facets, and purely client-side — it is
+  // never a Board, so it can't enter pickers, All Boards or `?board=` links.
+  const starredItems = data.recent.filter((item) => item.favourite)
   const [edit, setEdit] = useState<'new' | 'edit' | null>(null)
   const [owners, setOwners] = useState(false)
   const [showBoardConfirm, setShowBoardConfirm] = useState(false)
   const [savingItem, setSavingItem] = useState<ApiMarker | null>(null)
+  const [favouritesOpen, setFavouritesOpen] = useState(false)
+  const [saveMode, setSaveMode] = useState<'move' | 'add'>('move')
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [menuItem, setMenuItem] = useState<ApiMarker | null>(null)
   const [deletingItem, setDeletingItem] = useState<ApiMarker | null>(null)
@@ -443,10 +452,12 @@ export default function BoardsPage({
   const boardScoped = scopes.length > 0 || hiddenFilter != null
   const filteredItems = data.recent.filter(
     (item) =>
-      // "My Markers" stays ownership-scoped until view-all elevates the
-      // fetch — elevated rows the server returned must not be hidden again
+      // "My Markers" covers owned Markers plus anything the caller starred
+      // (#2066) — elevated rows the server returned must not be hidden again
       // by the personal-ownership clause (#1985).
-      (elevatedAccess || item.owners.some((o) => o.user_id === currentUser?.id)) &&
+      (elevatedAccess ||
+        item.owners.some((o) => o.user_id === currentUser?.id) ||
+        item.favourite) &&
       (!needle || `${item.title} ${item.description ?? ''}`.toLocaleLowerCase().includes(needle)) &&
       (!boardScoped || markerBoardIds(item).some((id) => scopeIds.has(id))) &&
       ownerMatches(item) &&
@@ -520,29 +531,31 @@ export default function BoardsPage({
   // the Undo into a 409 instead of being silently overwritten.
   const undoNotice = (undo: NoticeUndo) => {
     const job =
-      undo.kind === 'assignments'
-        ? () =>
-            updateMarker(
-              undo.markerId,
-              {
-                version: undo.version,
-                board_assignments: undo.assignments,
-              },
-              undo.adminAccess,
-            )
-        : undo.kind === 'boards'
-          ? () => reorderBoards(undo.items, undo.adminAccess)
-          : undo.kind === 'markers'
-            ? () => reorderMarkers(undo.items, undo.adminAccess)
-            : () =>
-                reorderBoardMarkers(
-                  undo.boardId,
-                  {
-                    version: undo.version,
-                    items: undo.ids.map((marker_id) => ({ marker_id })),
-                  },
-                  undo.adminAccess,
-                )
+      undo.kind === 'pointer'
+        ? () => undoPointerSave(undo)
+        : undo.kind === 'assignments'
+          ? () =>
+              updateMarker(
+                undo.markerId,
+                {
+                  version: undo.version,
+                  board_assignments: undo.assignments,
+                },
+                undo.adminAccess,
+              )
+          : undo.kind === 'boards'
+            ? () => reorderBoards(undo.items, undo.adminAccess)
+            : undo.kind === 'markers'
+              ? () => reorderMarkers(undo.items, undo.adminAccess)
+              : () =>
+                  reorderBoardMarkers(
+                    undo.boardId,
+                    {
+                      version: undo.version,
+                      items: undo.ids.map((marker_id) => ({ marker_id })),
+                    },
+                    undo.adminAccess,
+                  )
     void run(job).then((ok) => {
       if (ok) setNotice(null)
     })
@@ -652,7 +665,13 @@ export default function BoardsPage({
           notify(`Already in ${destination.name}`, 'info')
           return
         }
-        if (!item.permissions.can_edit) {
+        // A read-only starred Marker saves as a pointer — only onto a Board
+        // the caller owns (user or program owner, #2066); anything else is
+        // refused with the same copy.
+        if (
+          !item.permissions.can_edit &&
+          !(item.favourite && ownsBoard(destination, currentUser))
+        ) {
           notify(`You can't add this Marker to ${destination.name}`)
           return
         }
@@ -668,17 +687,21 @@ export default function BoardsPage({
           if (ok) notify(`Saved to ${destination.name}`, 'success', undo)
         })
       } else if (!board && !filtered) {
+        // The overview reorder is owner-only server-side (#2066): resolve and
+        // submit editable rows only — a read-only starred card drops back as
+        // a no-op rather than 403ing the whole write.
+        const sortableRows = filteredItems.filter((row) => row.permissions.can_edit)
         const ids = resolveReorderedKeys(
-          filteredItems.map((row) => `item:${row.id}`),
+          sortableRows.map((row) => `item:${row.id}`),
           event,
         )
         if (ids) {
-          const previous = filteredItems.map((row) => row.id)
+          const previous = sortableRows.map((row) => row.id)
           let undo: NoticeUndo | undefined
           void run(async () => {
             const saved = await reorderMarkers(
               ids.flatMap((id) => {
-                const row = filteredItems.find((candidate) => `item:${candidate.id}` === id)
+                const row = sortableRows.find((candidate) => `item:${candidate.id}` === id)
                 return row ? [{ marker_id: row.id, version: row.version }] : []
               }),
               elevatedAccess,
@@ -734,17 +757,8 @@ export default function BoardsPage({
   }
   const itemBoards = (item: ApiMarker) => data.boards.filter((row) => markerOnBoard(item, row.id))
   const favouriteAction = (item: ApiMarker) => {
-    if (!item.permissions.can_edit)
-      return item.favourite ? (
-        <Box
-          component="span"
-          role="img"
-          aria-label={`Favourite ${item.title}`}
-          sx={{ display: 'inline-flex', p: 0.5, borderRadius: '50%', bgcolor: 'primary.main' }}
-        >
-          <Star sx={{ color: 'common.white' }} fontSize="small" />
-        </Box>
-      ) : null
+    // The star is a per-user toggle open to every role (#2066): the
+    // PUT/DELETE favourite endpoints need no edit permission and no OCC.
     return (
       <Tooltip title="Favourite">
         <IconButton
@@ -759,11 +773,7 @@ export default function BoardsPage({
           disabled={conflict}
           onClick={() =>
             void run(() =>
-              updateMarker(
-                item.id,
-                { version: item.version, favourite: !item.favourite },
-                elevatedAccess || boardAccess(board),
-              ),
+              setMarkerFavourite(item, !item.favourite, elevatedAccess || boardAccess(board)),
             )
           }
         >
@@ -793,33 +803,72 @@ export default function BoardsPage({
         </IconButton>
       </Tooltip>
     )
-  const moveAction = (item: ApiMarker) =>
-    item.permissions.can_edit && (
-      <Tooltip title="Move/Save to Board">
-        <IconButton
-          size="small"
-          aria-label={`Move/Save ${item.title} to Board`}
-          disabled={conflict}
-          onClick={() => {
-            if (busy) return
-            setError(null)
-            setSavingItem(item)
-          }}
-        >
-          <DriveFileMove fontSize="small" />
-        </IconButton>
-      </Tooltip>
-    )
-  const memberCard = (item: ApiMarker, index: number, inBoard = false) => (
+  // Read-only starred Markers save as pointers (#2066): inside a Board the
+  // caller can edit AND that already links them they keep the Move/Save
+  // action (add + optional source link removal); elsewhere they get Add to
+  // Board… — no Move switch since there is no source link to remove.
+  const pointerMoveAllowed = (item: ApiMarker) =>
+    isPointerSave(item) &&
+    board != null &&
+    !!board.permissions.can_edit &&
+    markerOnBoard(item, board.id)
+  const moveAction = (item: ApiMarker) => {
+    if (item.permissions.can_edit || pointerMoveAllowed(item))
+      return (
+        <Tooltip title="Move/Save to Board">
+          <IconButton
+            size="small"
+            aria-label={`Move/Save ${item.title} to Board`}
+            disabled={conflict}
+            onClick={() => {
+              if (busy) return
+              setError(null)
+              setSaveMode('move')
+              setSavingItem(item)
+            }}
+          >
+            <DriveFileMove fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )
+    return isPointerSave(item) ? addAction(item) : null
+  }
+  const addAction = (item: ApiMarker) => (
+    <Tooltip title="Add to Board…">
+      <IconButton
+        size="small"
+        aria-label={`Add ${item.title} to Board`}
+        disabled={conflict}
+        onClick={() => {
+          if (busy) return
+          setError(null)
+          setSaveMode('add')
+          setSavingItem(item)
+        }}
+      >
+        <PlaylistAdd fontSize="small" />
+      </IconButton>
+    </Tooltip>
+  )
+  const memberCard = (item: ApiMarker, index: number, inBoard = false, favourites = false) => (
     <SortableFrame
       key={item.id}
-      id={`${!inBoard && boardId != null ? 'backdrop' : 'item'}:${item.id}`}
+      id={`${favourites ? 'fav' : !inBoard && boardId != null ? 'backdrop' : 'item'}:${item.id}`}
       index={index}
       type="board-member"
       group="members"
       hideHandle
-      disabled={selecting || busy || conflict || (inBoard ? !canEdit : !item.permissions.can_edit)}
-      sortable={inBoard || !filtered}
+      // Read-only starred cards stay draggable (pointer saves onto owned
+      // Boards, #2066) but never sortable — see the `sortable` prop below.
+      // Selection does not exist in the Favourites view (#2066).
+      disabled={
+        favourites ||
+        selecting ||
+        busy ||
+        conflict ||
+        (inBoard ? !canEdit : !item.permissions.can_edit && !isPointerSave(item))
+      }
+      sortable={favourites ? false : inBoard || (!filtered && item.permissions.can_edit)}
       label={item.title}
     >
       <Card
@@ -828,7 +877,7 @@ export default function BoardsPage({
         sx={{
           position: 'relative',
           height: '100%',
-          outline: selecting && selectedIds.includes(item.id) ? '3px solid' : 'none',
+          outline: selecting && !favourites && selectedIds.includes(item.id) ? '3px solid' : 'none',
           outlineColor: markerAccentColor,
         }}
       >
@@ -839,8 +888,10 @@ export default function BoardsPage({
           component="div"
           role="button"
           tabIndex={0}
-          onClick={() => (selecting ? toggleSelected(item.id) : onOpenMarker(item))}
-          aria-label={selecting ? `Select ${item.title}` : `Open Marker: ${item.title}`}
+          onClick={() => (selecting && !favourites ? toggleSelected(item.id) : onOpenMarker(item))}
+          aria-label={
+            selecting && !favourites ? `Select ${item.title}` : `Open Marker: ${item.title}`
+          }
           sx={{
             display: 'flex',
             flexDirection: 'column',
@@ -899,7 +950,7 @@ export default function BoardsPage({
             </Typography>
           </CardContent>
         </CardActionArea>
-        {selecting && (
+        {selecting && !favourites && (
           // Top-left select indicator like the Collection Manage Images
           // tiles (#1567): an opaque white fill inside the outline so it
           // reads over any thumbnail, checked flips the fill.
@@ -938,7 +989,7 @@ export default function BoardsPage({
           })}
         >
           {favouriteAction(item)}
-          {moveAction(item)}
+          {favourites ? addAction(item) : moveAction(item)}
           {editAction(item)}
         </Box>
       </Card>
@@ -1231,10 +1282,12 @@ export default function BoardsPage({
   )
   // Bulk actions act on the actionable subset — a read-only pick never blocks
   // or receives an edit it isn't permitted to get.
-  const selectedEditable = selectedItems.filter((item) => item.permissions.can_edit)
   const selectedDeletable = selectedItems.filter((item) => item.permissions.can_delete)
-  const allFavourited =
-    selectedEditable.length > 0 && selectedEditable.every((item) => item.favourite)
+  // Board saves cover editable Markers and read-only starred pointers (#2066).
+  const selectedMovable = selectedItems.filter(
+    (item) => item.permissions.can_edit || isPointerSave(item),
+  )
+  const allFavourited = selectedItems.length > 0 && selectedItems.every((item) => item.favourite)
   const selectionButtons = selectedIds.length > 0 && (
     <Box
       role="toolbar"
@@ -1269,17 +1322,13 @@ export default function BoardsPage({
         variant="outlined"
         size="small"
         startIcon={allFavourited ? <Star /> : <StarBorder />}
-        disabled={selectedEditable.length === 0}
+        disabled={selectedItems.length === 0}
         onClick={() => {
           const value = !allFavourited
           void run(() =>
             Promise.all(
-              selectedEditable.map((item) =>
-                updateMarker(
-                  item.id,
-                  { version: item.version, favourite: value },
-                  elevatedAccess || boardAccess(board),
-                ),
+              selectedItems.map((item) =>
+                setMarkerFavourite(item, value, elevatedAccess || boardAccess(board)),
               ),
             ),
           )
@@ -1291,8 +1340,8 @@ export default function BoardsPage({
         variant="outlined"
         size="small"
         startIcon={<DriveFileMove />}
-        disabled={selectedEditable.length === 0}
-        onClick={() => setBulkSave(selectedEditable)}
+        disabled={selectedMovable.length === 0}
+        onClick={() => setBulkSave(selectedMovable)}
       >
         Move to Board
       </Button>
@@ -1336,7 +1385,9 @@ export default function BoardsPage({
       {owner !== 'any' && (
         <Chip
           size="small"
-          label={owner === 'mine' ? 'Mine' : ownerOptions.find((o) => o.value === owner)?.label}
+          label={
+            owner === 'mine' ? 'My markers' : ownerOptions.find((o) => o.value === owner)?.label
+          }
           onDelete={() => setOwner('any')}
         />
       )}
@@ -1434,7 +1485,7 @@ export default function BoardsPage({
           multiple={false}
           options={[
             { value: 'any', label: 'Anyone' },
-            { value: 'mine', label: 'Mine' },
+            { value: 'mine', label: 'My markers' },
             ...ownerOptions,
           ]}
           selectedValues={[owner]}
@@ -1695,6 +1746,13 @@ export default function BoardsPage({
               <Add />
             </Button>
           </Tooltip>
+          {starredItems.length > 0 && (
+            <FavouritesBoardCard
+              count={starredItems.length}
+              titleHeadingLevel="h2"
+              onOpen={() => setFavouritesOpen(true)}
+            />
+          )}
           {rows.map((row) => (
             <SortableFrame
               key={row.id}
@@ -1710,14 +1768,17 @@ export default function BoardsPage({
                 id={`save:${row.id}`}
                 label={`Save to ${row.name}`}
                 enabled={
-                  !!activeItem?.permissions.can_edit &&
+                  !!activeItem &&
                   row.permissions.can_edit &&
-                  !markerOnBoard(activeItem, row.id)
+                  !markerOnBoard(activeItem, row.id) &&
+                  (activeItem.permissions.can_edit ||
+                    (activeItem.favourite && ownsBoard(row, currentUser)))
                 }
                 blocked={!!activeItem && markerOnBoard(activeItem, row.id)}
-                // Hidden behind an open Board, the (tall) Board cards would otherwise
-                // catch member drags meant as reorders inside that Board.
-                disabled={boardId != null}
+                // Hidden behind an open Board or the Favourites view, the
+                // (tall) Board cards would otherwise catch member drags meant
+                // as reorders inside that view (#2066).
+                disabled={boardId != null || favouritesOpen}
               >
                 <BoardCard
                   board={row}
@@ -1798,6 +1859,45 @@ export default function BoardsPage({
               </Typography>
             )}
           </>
+        )}
+        {/* Virtual Favourites view (#2066): renders while the card is open
+            AND at least one starred Marker survives — unstarring the last row
+            drops the count to 0 and the dialog unmounts itself. Rows are
+            `fav:`-id'd non-sortable member cards: star toggle, Edit/Delete by
+            permission and Add to Board… (pointers → owned Boards only). */}
+        {favouritesOpen && starredItems.length > 0 && (
+          <Dialog
+            open
+            onClose={() => setFavouritesOpen(false)}
+            fullScreen={mobile}
+            fullWidth
+            maxWidth="lg"
+            aria-labelledby="favourites-dialog-title"
+            slotProps={{ paper: { sx: { height: { xs: '100%', sm: '85vh' } } } }}
+          >
+            <DialogTitle id="favourites-dialog-title" component="div">
+              <Stack direction="row" alignItems="center" spacing={1}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
+                  <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>
+                    Favourites
+                  </Typography>
+                  <Typography component="span" variant="body2" color="text.secondary">
+                    {`${starredItems.length} ${starredItems.length === 1 ? 'Marker' : 'Markers'}`}
+                  </Typography>
+                </Box>
+                <IconButton aria-label="Close" onClick={() => setFavouritesOpen(false)}>
+                  <Close />
+                </IconButton>
+              </Stack>
+            </DialogTitle>
+            <DialogContent>
+              <Box
+                sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 234px)', gap: 2 }}
+              >
+                {starredItems.map((item, index) => memberCard(item, index, false, true))}
+              </Box>
+            </DialogContent>
+          </Dialog>
         )}
         <Dialog
           open={boardId != null}
@@ -2140,7 +2240,7 @@ export default function BoardsPage({
             <ListItemText>Edit Details</ListItemText>
           </MenuItem>
         )}
-        {menuItem?.permissions.can_edit && (
+        {menuItem && (menuItem.permissions.can_edit || pointerMoveAllowed(menuItem)) && (
           <MenuItem
             onClick={() => {
               const item = menuItem
@@ -2148,6 +2248,7 @@ export default function BoardsPage({
               setMenuItem(null)
               if (item) {
                 setError(null)
+                setSaveMode('move')
                 setSavingItem(item)
               }
             }}
@@ -2156,6 +2257,25 @@ export default function BoardsPage({
               <DriveFileMove fontSize="small" />
             </ListItemIcon>
             <ListItemText>Move/Save to Board</ListItemText>
+          </MenuItem>
+        )}
+        {menuItem && isPointerSave(menuItem) && !pointerMoveAllowed(menuItem) && (
+          <MenuItem
+            onClick={() => {
+              const item = menuItem
+              setMenuAnchor(null)
+              setMenuItem(null)
+              if (item) {
+                setError(null)
+                setSaveMode('add')
+                setSavingItem(item)
+              }
+            }}
+          >
+            <ListItemIcon>
+              <PlaylistAdd fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Add to Board</ListItemText>
           </MenuItem>
         )}
         {menuItem?.permissions.can_delete && (
@@ -2210,6 +2330,8 @@ export default function BoardsPage({
       {savingItem && (
         <MarkerSaveToDialog
           items={[savingItem]}
+          mode={saveMode}
+          currentUser={currentUser}
           // Elevated Boards never reach pickers (#1985): saving another
           // owner's Private board as a target isn't an opt-in action.
           boards={data.boards.filter(
@@ -2246,6 +2368,7 @@ export default function BoardsPage({
       {bulkSave && (
         <MarkerSaveToDialog
           items={bulkSave}
+          currentUser={currentUser}
           boards={data.boards.filter(
             (row) => !(adminViewAll && boardNeedsAdminAccess(row, currentUser)),
           )}
@@ -2262,7 +2385,7 @@ export default function BoardsPage({
             void run(() =>
               Promise.all(
                 items.map((item) =>
-                  saveMarkerToBoard(item, targetId, move ? boardId : null, access),
+                  saveMarkerOrPointer(item, targetId, move ? boardId : null, access),
                 ),
               ),
             ).then((ok) => {
