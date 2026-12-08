@@ -185,6 +185,33 @@ describe('layoutCallouts', () => {
       p.rect.bottom > box.top
     expect(covers).toBe(false)
   })
+  it("never covers the card's own pin, even when that costs another pin", () => {
+    // 200×200 bounds, pin A near the top: both clamped top candidates would
+    // cover A's own pin box while avoiding pin B; the bottom candidates
+    // cover B. Keeping A clickable wins.
+    const b2: Bounds = { left: 0, top: 0, right: 200, bottom: 200 }
+    const a = card(1, 100, 20)
+    const pinB = { x: 95, y: 120 }
+    const [p] = layoutCallouts(
+      [{ id: 1, pin: a.pin, size: { width: 100, height: 40 } }],
+      [a.pin, pinB],
+      b2,
+      none,
+    )
+    expect(p.quadrant).toBe('bottom-right')
+    const own = {
+      left: a.pin.x - 13.5,
+      top: a.pin.y - 13.5,
+      right: a.pin.x + 13.5,
+      bottom: a.pin.y + 13.5,
+    }
+    const coversOwn =
+      p.rect.left < own.right &&
+      p.rect.right > own.left &&
+      p.rect.top < own.bottom &&
+      p.rect.bottom > own.top
+    expect(coversOwn).toBe(false)
+  })
   it('is stable for identical input', () => {
     const first = card(1, 300, 200)
     const second = card(2, 380, 150)

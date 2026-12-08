@@ -205,6 +205,12 @@ export function layoutCallouts(
       const overlapArea = (r: Bounds) =>
         Math.max(0, Math.min(r.right, bounds.right) - Math.max(r.left, bounds.left)) *
         Math.max(0, Math.min(r.bottom, bounds.bottom) - Math.max(r.top, bounds.top))
+      const ownPin = {
+        left: card.pin.x - PIN_RADIUS,
+        top: card.pin.y - PIN_RADIUS,
+        right: card.pin.x + PIN_RADIUS,
+        bottom: card.pin.y + PIN_RADIUS,
+      }
       const scored = QUADRANT_ORDER.map((q) => {
         const raw = rects.get(q)!
         const clamped = clampToBounds(raw, bounds)
@@ -212,6 +218,7 @@ export function layoutCallouts(
           q,
           rect: clamped,
           area: overlapArea(raw),
+          ownPin: intersects(clamped, ownPin) ? 1 : 0,
           pins: pinBoxes.filter((obstacle) => intersects(clamped, obstacle)).length,
           cards: placed.filter((obstacle) => intersects(clamped, obstacle)).length,
         }
@@ -219,11 +226,13 @@ export function layoutCallouts(
       let pick = scored[0]
       for (const s of scored.slice(1)) {
         if (
-          s.pins < pick.pins ||
-          (s.pins === pick.pins &&
-            (s.cards < pick.cards ||
-              (s.cards === pick.cards &&
-                (s.area > pick.area || (s.area === pick.area && s.q === prev)))))
+          s.ownPin < pick.ownPin ||
+          (s.ownPin === pick.ownPin &&
+            (s.pins < pick.pins ||
+              (s.pins === pick.pins &&
+                (s.cards < pick.cards ||
+                  (s.cards === pick.cards &&
+                    (s.area > pick.area || (s.area === pick.area && s.q === prev)))))))
         )
           pick = s
       }
