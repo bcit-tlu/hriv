@@ -102,6 +102,11 @@ class BoardViewerContext:
             link for link in links if not getattr(link, "is_pointer", False)
         )
 
+    def pointer_boards(self, links: Iterable[BoardMarker]) -> list[Board]:
+        return self.visible_boards(
+            link for link in links if getattr(link, "is_pointer", False)
+        )
+
     def is_link_visible(
         self,
         link: BoardMarker,
@@ -216,9 +221,8 @@ def marker_out(
     marker: Marker,
     boards: list[Board],
     *,
-    authoritative_boards: list[Board] | None = None,
+    pointer_boards: list[Board] | None = None,
 ) -> MarkerOut:
-    source_boards = boards if authoritative_boards is None else authoritative_boards
     return MarkerOut(
         id=marker.id, image_id=marker.image_id, title=marker.title,
         category_name=(
@@ -234,7 +238,9 @@ def marker_out(
             CollectionOwnerOut(user_id=o.id, name=o.name, role=o.role)
             for o in sorted(marker.owners, key=lambda o: (o.name.casefold(), o.id))
         ],
-        board_ids=[b.id for b in boards], source=ctx.source(marker, source_boards),
+        board_ids=[b.id for b in boards],
+        pointer_board_ids=[b.id for b in (pointer_boards or [])],
+        source=ctx.source(marker, boards),
         permissions=MarkerPermissionsOut(
             can_edit=can_edit_marker(ctx.user, marker),
             can_delete=can_delete_marker(ctx.user, marker),
@@ -301,9 +307,11 @@ def board_out(
         item_links = memberships.get(link.marker_id, [])
         auth_boards = ctx.authoritative_boards(item_links)
         if ctx.can_view_marker(link.marker, auth_boards):
-            boards = ctx.visible_boards(item_links)
             fields = marker_out(
-                ctx, link.marker, boards, authoritative_boards=auth_boards,
+                ctx,
+                link.marker,
+                auth_boards,
+                pointer_boards=ctx.pointer_boards(item_links),
             ).model_dump()
             fields["sort_order"] = link.sort_order
             members.append(MarkerOut(**fields))

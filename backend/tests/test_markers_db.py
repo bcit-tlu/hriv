@@ -134,6 +134,48 @@ async def test_departing_co_owner_prunes_unbacked_pointers(db) -> None:
     assert remaining_boards == {auth_board.id}
 
 
+async def test_departing_user_ignores_unrelated_pointers_on_other_boards(db) -> None:
+    """Regression (#2070): when Bob's Board holds a pointer to departing Alice's
+    Marker AND a pointer to third-party Charlie's Marker, deleting Alice must
+    not scan or require locks on Charlie's Board (no 409)."""
+    suffix = uuid4().hex
+    alice = User(name="alice", email=f"{suffix}-alice@example.test", role="instructor")
+    bob = User(name="bob", email=f"{suffix}-bob@example.test", role="student")
+    charlie = User(name="charlie", email=f"{suffix}-charlie@example.test", role="instructor")
+    image = Image(name="unrelated-ptr", thumb="", tile_sources="")
+    db.add_all([alice, bob, charlie, image])
+    await db.flush()
+    alice_board = Board(name="alice-b", owners=[alice], visibility="public")
+    bob_board = Board(name="bob-b", owners=[bob], visibility="private")
+    charlie_board = Board(name="charlie-b", owners=[charlie], visibility="public")
+    m_alice = Marker(image_id=image.id, title="m-alice", x=0.2, y=0.2, zoom=2, owners=[alice])
+    m_charlie = Marker(image_id=image.id, title="m-charlie", x=0.4, y=0.4, zoom=2, owners=[charlie])
+    db.add_all([alice_board, bob_board, charlie_board, m_alice, m_charlie])
+    await db.flush()
+    await db.execute(marker_favourites.insert(), [
+        {"user_id": bob.id, "marker_id": m_alice.id},
+        {"user_id": bob.id, "marker_id": m_charlie.id},
+    ])
+    db.add_all([
+        BoardMarker(board_id=alice_board.id, marker_id=m_alice.id, is_pointer=False),
+        BoardMarker(board_id=charlie_board.id, marker_id=m_charlie.id, is_pointer=False),
+        BoardMarker(board_id=bob_board.id, marker_id=m_alice.id, is_pointer=True),
+        BoardMarker(board_id=bob_board.id, marker_id=m_charlie.id, is_pointer=True),
+    ])
+    await db.flush()
+
+    await _delete_sole_owned_markers_and_boards(db, {alice.id})
+    await db.flush()
+    await db.execute(delete(User).where(User.id == alice.id))
+    await db.flush()
+    assert await db.get(Marker, m_alice.id) is None
+    assert await db.get(Marker, m_charlie.id) is not None
+    bob_links = (await db.scalars(
+        select(BoardMarker.marker_id).where(BoardMarker.board_id == bob_board.id)
+    )).all()
+    assert bob_links == [m_charlie.id]
+
+
 async def test_migration_0054_upgrade_and_downgrade(db) -> None:
     import importlib
     from alembic.migration import MigrationContext

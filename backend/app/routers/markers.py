@@ -62,7 +62,6 @@ async def visible_markers(
         auth_boards = ctx.authoritative_boards(links)
         if not ctx.can_view_marker(item, auth_boards):
             continue
-        boards = ctx.visible_boards(links)
         if board_id is not None and not any(
             ctx.can_view_board(link.board)
             and link.board_id == board_id
@@ -105,7 +104,14 @@ async def visible_markers(
             continue
         if scope is not None and source != scope:
             continue
-        rows.append(marker_out(ctx, item, boards, authoritative_boards=auth_boards))
+        rows.append(
+            marker_out(
+                ctx,
+                item,
+                auth_boards,
+                pointer_boards=ctx.pointer_boards(links),
+            )
+        )
     return rows
 
 
@@ -159,12 +165,16 @@ async def get_marker(
     auth_boards = ctx.authoritative_boards(links)
     if not ctx.can_view_marker(item, auth_boards):
         raise HTTPException(404, "Marker not found")
-    boards = ctx.visible_boards(links)
     return read_response(
         request,
         response,
         user,
-        marker_out(ctx, item, boards, authoritative_boards=auth_boards),
+        marker_out(
+            ctx,
+            item,
+            auth_boards,
+            pointer_boards=ctx.pointer_boards(links),
+        ),
     )
 
 
@@ -304,6 +314,22 @@ async def delete_marker(
     return Response(status_code=204)
 
 
+async def _lock_marker_for_favourite(
+    db: AsyncSession, user: User, admin_access: bool, marker_id: int,
+) -> tuple[BoardViewerContext, dict, Marker, list]:
+    for attempt in range(3):
+        ctx = await BoardViewerContext.build(db, user, admin_access)
+        try:
+            boards, items, links = await lock_marker_graph(db, ctx, [marker_id])
+            return ctx, boards, items[marker_id], links.get(marker_id, [])
+        except HTTPException as exc:
+            if exc.status_code != 409 or attempt == 2:
+                raise
+            await db.rollback()
+            await db.refresh(user)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
 @router.put("/{marker_id}/favourite", response_model=MarkerOut)
 async def favourite_marker(
     marker_id: int, response: Response,
@@ -311,11 +337,10 @@ async def favourite_marker(
     db: AsyncSession = Depends(get_db),
     admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> MarkerOut:
-    ctx = await BoardViewerContext.build(db, user, admin_access)
-    boards, items, links = await lock_marker_graph(db, ctx, [marker_id])
-    await set_marker_favourite(
-        db, ctx, items[marker_id], boards, links.get(marker_id, []), True,
+    ctx, boards, item, item_links = await _lock_marker_for_favourite(
+        db, user, admin_access, marker_id,
     )
+    await set_marker_favourite(db, ctx, item, boards, item_links, True)
     await commit_write(db, user, "marker.favourited", marker_id)
     result = await marker_projection(db, ctx, marker_id)
     response.headers["ETag"] = f'"{result.version}"'
@@ -329,11 +354,10 @@ async def unfavourite_marker(
     db: AsyncSession = Depends(get_db),
     admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> MarkerOut:
-    ctx = await BoardViewerContext.build(db, user, admin_access)
-    boards, items, links = await lock_marker_graph(db, ctx, [marker_id])
-    await set_marker_favourite(
-        db, ctx, items[marker_id], boards, links.get(marker_id, []), False,
+    ctx, boards, item, item_links = await _lock_marker_for_favourite(
+        db, user, admin_access, marker_id,
     )
+    await set_marker_favourite(db, ctx, item, boards, item_links, False)
     await commit_write(db, user, "marker.unfavourited", marker_id)
     result = await marker_projection(db, ctx, marker_id)
     response.headers["ETag"] = f'"{result.version}"'

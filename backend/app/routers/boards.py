@@ -10,7 +10,7 @@ from ..auth import admin_access_opt_in, get_current_user
 from ..authz import (
     can_attach_program_to_collection, can_change_board_scope,
     can_delete_board, can_edit_board, can_edit_marker, can_hide_board,
-    can_transfer_board,
+    can_transfer_board, is_board_owner,
 )
 from ..board_views import (
     BoardViewerContext, board_load_options, board_out, board_summary_out,
@@ -24,7 +24,7 @@ from ..board_writes import (
     touch_markers,
 )
 from ..markers import require_markers_enabled
-from ..models import Board, BoardMarker, Program, User
+from ..models import Board, BoardMarker, Program, User, marker_favourites
 from ..schemas import (
     BoardCreate, BoardMarkerAdd, BoardMarkersOrder, BoardOrderUpdate, BoardOut,
     BoardOwnersUpdate,
@@ -477,8 +477,24 @@ async def add_board_marker(
     if any(link.board_id == board_id for link in links):
         raise HTTPException(422, "Marker is already on this Board")
     is_pointer = not can_edit_marker(user, item)
-    if is_pointer and item.id not in ctx.favourite_marker_ids:
-        raise HTTPException(422, "Only favourited Markers can be added to a Board")
+    if is_pointer:
+        if not is_board_owner(user, board):
+            raise HTTPException(
+                422, "Saved pointers require a Board you user-own"
+            )
+        # Re-read the caller's favourite row AFTER acquiring both the Board
+        # and Marker FOR UPDATE locks so a concurrent unstar cannot race
+        # ahead and leave an unstarred pointer behind.
+        still_favourited = bool(await db.scalar(
+            select(marker_favourites.c.marker_id).where(
+                marker_favourites.c.user_id == user.id,
+                marker_favourites.c.marker_id == item.id,
+            )
+        ))
+        if not still_favourited:
+            raise HTTPException(
+                422, "Only favourited Markers can be added to a Board"
+            )
     await bump_board(db, ctx, board, expected_version(request, body.version))
     if not is_pointer:
         await touch_markers(db, [item.id])

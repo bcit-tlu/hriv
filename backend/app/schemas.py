@@ -1810,6 +1810,7 @@ class MarkerOut(BaseModel):
     version: int
     owners: list[CollectionOwnerOut]
     board_ids: list[int]
+    pointer_board_ids: list[int] = []
     source: Literal["mine", "instructor", "public"] | None = None
     permissions: MarkerPermissionsOut
     created_at: datetime

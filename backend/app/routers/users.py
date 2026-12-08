@@ -132,10 +132,14 @@ async def _delete_sole_owned_markers_and_boards(
         and all(owner.id in departing_ids for owner in board.owners)
     ]
     dying_ids = {board.id for board in dying}
+    # Only surviving Boards that actually had a departing co-owner
+    # (``board.id in board_ids``) can lose pointer backing here; scanning
+    # unrelated Boards pulled into ``locked`` solely as ``parent_ids`` would
+    # pull in third-party Markers whose own Boards were never locked.
     surviving_pointer_ids = {
         link.marker_id
         for board in locked.values()
-        if board.id not in dying_ids
+        if board.id in board_ids and board.id not in dying_ids
         for link in board.marker_links
         if link.is_pointer
     }

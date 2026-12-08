@@ -328,9 +328,14 @@ viewer rather than on the shared `markers` row:
 - `POST /api/boards/{id}/markers` (`{marker_id, version?}` / `If-Match`) lets a
   Board editor (`can_edit_board`) attach a visible Marker onto their Board:
   Marker editors create an authoritative link (`is_pointer = false`); other
-  viewers require an active favourite (`(user.id, marker_id)` in
-  `marker_favourites`, else **422**) and create a saved pointer
-  (`is_pointer = true`). Duplicate Board membership is **422**.
+  viewers must user-own the Board and hold an active favourite (`(user.id,
+marker_id)` in `marker_favourites`, re-verified after locking the Board and
+  Marker, else **422**), creating a saved pointer (`is_pointer = true`).
+  Duplicate Board membership is **422**. `MarkerOut.board_ids` lists
+  caller-visible authoritative Boards only, while `MarkerOut.pointer_board_ids`
+  lists caller-visible pointer Boards; neither `PATCH /api/markers/{id}` nor
+  Board/Marker owner updates ever promote a saved pointer to an authoritative
+  link.
 - **Exam-hide & narrowing invariant:** `can_view_marker` and `source` evaluate
   only **authoritative** Boards (`is_pointer = false`). A pointer on a student's
   Private or Public Board never widens access to peers outside the Marker's

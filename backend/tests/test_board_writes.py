@@ -1307,10 +1307,13 @@ async def test_per_user_favourite_and_pointer_board_lifecycle(world):
     assert check_fav.json()["favourite"] is True
 
     # Unstarring removes ``marker_favourites`` AND prunes the pointer + cover on ``cram``.
+    before_unstar = (await world.client.get(f"/api/markers/{inst_marker['id']}")).json()
+    assert before_unstar["board_ids"] == [world.boards["instructor"]]
+    assert before_unstar["pointer_board_ids"] == [cram["id"]]
     unstarred = await world.client.delete(f"/api/markers/{inst_marker['id']}/favourite")
     assert unstarred.status_code == 200
     assert unstarred.json()["favourite"] is False
-    assert cram["id"] not in unstarred.json()["board_ids"]
+    assert unstarred.json()["pointer_board_ids"] == []
     cram_after = (await world.client.get(f"/api/boards/{cram['id']}")).json()
     assert cram_after["markers"] == []
     assert cram_after["marker_count"] == 0
@@ -1517,34 +1520,181 @@ async def test_ownership_transitions_and_public_pointer_drawer_visibility(
     ).json()
     assert pub_marker["id"] in {m["id"] for m in drawer_saved}
 
-    # Promoting ``student`` to a Marker co-owner upgrades their pointer to an
-    # authoritative link so unstarring no longer drops it from ``stud_board``.
-    world.caller["role"] = "other"
-    promoted = await world.client.put(
-        f"/api/markers/{pub_marker['id']}/owners",
+    # Security regression (#2070): neither Marker owner updates nor Board owner
+    # updates nor Admin assignment PATCHes may promote ``is_pointer=True`` to an
+    # authoritative link (which would bypass Restricted scope on a public Board).
+    world.caller["role"] = "instructor"
+    restricted_board = (await world.client.post("/api/boards", json={
+        "name": "Restricted source",
+        "visibility": "restricted",
+        "program_ids": [world.programs[0]],
+    })).json()
+    restricted_marker = await world.create(
+        assignments=[{"board_id": restricted_board["id"]}],
+        title="Scoped secret",
+    )
+    world.caller["role"] = "student"
+    assert (await world.client.put(f"/api/markers/{restricted_marker['id']}/favourite")).status_code == 200
+    stud_board = await world.board("student")
+    stud_added = await world.client.post(
+        f"/api/boards/{stud_board['id']}/markers",
+        json={"marker_id": restricted_marker["id"], "version": stud_board["version"]},
+    )
+    assert stud_added.status_code == 200
+
+    # Admin adds ``instructor`` (the Marker owner) to ``stud_board``'s owners
+    # AND patches ``restricted_marker`` assignments — pointer stays a pointer!
+    world.caller["role"] = "admin"
+    owners_resp = await world.client.put(
+        f"/api/boards/{stud_board['id']}/owners",
         json={
-            "user_ids": [world.users["other"], world.users["student"]],
-            "version": pub_marker["version"],
+            "user_ids": [world.users["student"], world.users["instructor"]],
+            "version": stud_added.json()["version"],
         },
     )
-    assert promoted.status_code == 200
-    world.caller["role"] = "student"
-    await world.client.delete(f"/api/markers/{pub_marker['id']}/favourite")
-    after_unstar = await world.board("student")
-    assert [m["id"] for m in after_unstar["markers"]] == [pub_marker["id"]]
-
-    # Board transfer to a program clears user owners and prunes non-owner pointers.
-    world.caller["role"] = "instructor"
-    inst_board = await world.board("instructor")
-    assert (await world.client.put(f"/api/markers/{pub_marker['id']}/favourite")).status_code == 200
-    inst_added = await world.client.post(
-        f"/api/boards/{inst_board['id']}/markers",
-        json={"marker_id": pub_marker["id"], "version": inst_board["version"]},
+    assert owners_resp.status_code == 200
+    extra_board = await world.board("admin")
+    admin_view = (await world.client.get(f"/api/markers/{restricted_marker['id']}")).json()
+    assert admin_view["board_ids"] == [restricted_board["id"]]
+    assert admin_view["pointer_board_ids"] == [stud_board["id"]]
+    patched = await world.client.patch(
+        f"/api/markers/{restricted_marker['id']}",
+        json={
+            "version": admin_view["version"],
+            "board_assignments": [
+                {"board_id": restricted_board["id"]},
+                {"board_id": extra_board["id"]},
+                {"board_id": stud_board["id"]},
+            ],
+        },
     )
-    assert inst_added.status_code == 200
+    assert patched.status_code == 200
+    assert sorted(patched.json()["board_ids"]) == sorted([restricted_board["id"], extra_board["id"]])
+    assert patched.json()["pointer_board_ids"] == [stud_board["id"]]
+
+    # Remove ``extra_board`` so ``restricted_board`` is the sole authoritative
+    # Board again; ``other`` (outside programs[0]) still cannot see it via ``stud_board``.
+    reverted = await world.client.patch(
+        f"/api/markers/{restricted_marker['id']}",
+        json={
+            "version": patched.json()["version"],
+            "board_assignments": [{"board_id": restricted_board["id"]}],
+        },
+    )
+    assert reverted.status_code == 200
+    world.caller["role"] = "other"
+    assert (await world.client.get(f"/api/markers/{restricted_marker['id']}")).status_code == 404
+    assert [
+        m["id"] for m in (await world.client.get(f"/api/boards/{stud_board['id']}")).json()["markers"]
+    ] == [pub_marker["id"]]
+
+    # Program-only Boards have no user owners, so adding a saved pointer 422s;
+    # transferring a user Board to a program prunes existing pointers.
+    world.caller["role"] = "instructor"
+    prog_board = (await world.client.post(
+        "/api/boards", json={"name": "To transfer", "visibility": "public"}
+    )).json()
+    assert (await world.client.put(f"/api/markers/{pub_marker['id']}/favourite")).status_code == 200
+    prog_added = await world.client.post(
+        f"/api/boards/{prog_board['id']}/markers",
+        json={"marker_id": pub_marker["id"], "version": prog_board["version"]},
+    )
+    assert prog_added.status_code == 200
     transferred = await world.client.post(
-        f"/api/boards/{inst_board['id']}/transfer",
-        json={"program_id": world.programs[0], "version": inst_added.json()["version"]},
+        f"/api/boards/{prog_board['id']}/transfer",
+        json={"program_id": world.programs[0], "version": prog_added.json()["version"]},
     )
     assert transferred.status_code == 200
     assert transferred.json()["markers"] == []
+    rejected_prog = await world.client.post(
+        f"/api/boards/{prog_board['id']}/markers",
+        json={"marker_id": pub_marker["id"], "version": transferred.json()["version"]},
+    )
+    assert rejected_prog.status_code == 422
+
+
+async def test_concurrent_add_pointer_and_unstar_never_strands_pointer(world, monkeypatch):
+    """Two-session concurrency regression (#2070): whether unstar commits first
+    after add built its initial BoardViewerContext, OR add commits a new Board
+    link after unstar read the initial membership graph, no unstarred pointer
+    is ever left behind."""
+    import asyncio
+    from app.board_views import BoardViewerContext
+
+    world.caller["role"] = "instructor"
+    marker = await world.create(
+        assignments=[{"board_id": world.boards["instructor"]}],
+        title="Race target",
+    )
+
+    # Ordering 1: ``add_board_marker`` builds ``BoardViewerContext`` (seeing the
+    # star), then ``unfavourite_marker`` runs in another session and commits
+    # before ``add_board_marker`` acquires locks -> ``add_board_marker`` 422s!
+    world.caller["role"] = "student"
+    assert (await world.client.put(f"/api/markers/{marker['id']}/favourite")).status_code == 200
+    target_board = (await world.client.post(
+        "/api/boards", json={"name": "Race board 1", "visibility": "private"}
+    )).json()
+
+    orig_build = BoardViewerContext.build
+    entered = asyncio.Event()
+    proceed = asyncio.Event()
+    hooked = False
+
+    async def hooked_build(db, user, admin_access=False):
+        nonlocal hooked
+        ctx = await orig_build(db, user, admin_access)
+        if not hooked:
+            hooked = True
+            entered.set()
+            await proceed.wait()
+        return ctx
+
+    monkeypatch.setattr(BoardViewerContext, "build", hooked_build)
+    add_task = asyncio.create_task(world.client.post(
+        f"/api/boards/{target_board['id']}/markers",
+        json={"marker_id": marker["id"], "version": target_board["version"]},
+    ))
+    await entered.wait()
+    monkeypatch.setattr(BoardViewerContext, "build", orig_build)
+    unstar_1 = await world.client.delete(f"/api/markers/{marker['id']}/favourite")
+    assert unstar_1.status_code == 200
+    proceed.set()
+    add_1 = await add_task
+    assert add_1.status_code == 422
+    assert (await world.client.get(f"/api/boards/{target_board['id']}")).json()["markers"] == []
+
+    # Ordering 2: ``unfavourite_marker`` reads initial ``BoardMarker`` parents
+    # before ``target_board`` is linked, then ``add_board_marker`` commits the
+    # pointer -> ``unfavourite_marker`` retries ``lock_marker_graph`` and prunes!
+    assert (await world.client.put(f"/api/markers/{marker['id']}/favourite")).status_code == 200
+    orig_lock_boards = board_writes.lock_boards
+    entered_2 = asyncio.Event()
+    proceed_2 = asyncio.Event()
+    hooked_2 = False
+
+    async def hooked_lock_boards(db, ids):
+        nonlocal hooked_2
+        if not hooked_2:
+            hooked_2 = True
+            entered_2.set()
+            await proceed_2.wait()
+        return await orig_lock_boards(db, ids)
+
+    monkeypatch.setattr(board_writes, "lock_boards", hooked_lock_boards)
+    unstar_task = asyncio.create_task(
+        world.client.delete(f"/api/markers/{marker['id']}/favourite")
+    )
+    await entered_2.wait()
+    monkeypatch.setattr(board_writes, "lock_boards", orig_lock_boards)
+    tb_fresh = (await world.client.get(f"/api/boards/{target_board['id']}")).json()
+    add_2 = await world.client.post(
+        f"/api/boards/{target_board['id']}/markers",
+        json={"marker_id": marker["id"], "version": tb_fresh["version"]},
+    )
+    assert add_2.status_code == 200
+    proceed_2.set()
+    unstar_2 = await unstar_task
+    assert unstar_2.status_code == 200, unstar_2.text
+    assert unstar_2.json()["favourite"] is False
+    assert (await world.client.get(f"/api/boards/{target_board['id']}")).json()["markers"] == []
