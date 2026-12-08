@@ -26,6 +26,9 @@ vi.mock('../../src/api', async (importOriginal) => ({
   fetchMarker: vi.fn(),
   fetchPrograms: vi.fn(),
   fetchGroups: vi.fn(),
+  addBoardMarker: vi.fn(),
+  removeBoardMarker: vi.fn(),
+  setMarkerFavourite: vi.fn(),
   updateMarker: vi.fn(),
   deleteMarker: vi.fn(),
   reorderBoardMarkers: vi.fn(),
@@ -40,6 +43,7 @@ beforeEach(() => {
   vi.mocked(api.fetchMarker).mockResolvedValue(BOARDS_FIXTURES[0].markers[0])
   vi.mocked(api.fetchPrograms).mockResolvedValue([])
   vi.mocked(api.fetchGroups).mockResolvedValue([])
+  vi.mocked(api.setMarkerFavourite).mockResolvedValue(BOARDS_FIXTURES[0].markers[0])
   vi.mocked(api.updateMarker).mockResolvedValue(BOARDS_FIXTURES[0].markers[0])
   vi.mocked(api.deleteMarker).mockResolvedValue(undefined)
   vi.mocked(api.reorderBoardMarkers).mockResolvedValue(BOARDS_FIXTURES[0])
@@ -131,16 +135,29 @@ describe('BoardDialog', () => {
     await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
     fireEvent.click(screen.getByRole('button', { name: 'Favourite Stone columns' }))
     await waitFor(() =>
-      expect(api.updateMarker).toHaveBeenCalledWith(8, { version: 3, favourite: true }),
+      expect(api.setMarkerFavourite).toHaveBeenCalledWith(expect.objectContaining({ id: 8 }), true),
     )
     await waitFor(() => expect(api.fetchBoard).toHaveBeenCalledTimes(2))
     expect(onChanged).toHaveBeenCalledTimes(1)
   })
 
+  it('stars a read-only marker through the per-user favourite endpoint', async () => {
+    setup(2)
+    await screen.findByRole('heading', { name: 'Shared discoveries Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Morgan’s shared view' }))
+    await waitFor(() =>
+      expect(api.setMarkerFavourite).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 90 }),
+        false,
+      ),
+    )
+    expect(api.updateMarker).not.toHaveBeenCalled()
+  })
+
   it('clears a 409 block only after a successful reload', async () => {
     setup()
     await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
-    vi.mocked(api.updateMarker).mockRejectedValueOnce(new ApiError(409, 'version conflict'))
+    vi.mocked(api.setMarkerFavourite).mockRejectedValueOnce(new ApiError(409, 'version conflict'))
     fireEvent.click(screen.getByRole('button', { name: 'Favourite Stone columns' }))
     await screen.findByRole('alert')
     expect(screen.getByRole('button', { name: 'Favourite Stone columns' })).toBeDisabled()
@@ -177,11 +194,8 @@ describe('BoardDialog', () => {
     const toolbar = screen.getByRole('toolbar', { name: 'Selected Markers' })
     expect(toolbar).toHaveTextContent('2 selected')
     fireEvent.click(within(toolbar).getByRole('button', { name: 'Favourite' }))
-    await waitFor(() => expect(api.updateMarker).toHaveBeenCalledTimes(2))
-    expect(api.updateMarker).toHaveBeenCalledWith(7, {
-      version: expect.any(Number),
-      favourite: true,
-    })
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalledTimes(2))
+    expect(api.setMarkerFavourite).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), true)
     // The bulk Move picker lazy-loads destination Boards.
     fireEvent.click(within(toolbar).getByRole('button', { name: 'Move to Board' }))
     const picker = await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })
@@ -208,14 +222,17 @@ describe('BoardDialog', () => {
     )
   })
 
-  it('keeps bulk actions disabled for read-only markers', async () => {
+  it('enables bulk star and pointer saves on a read-only starred marker', async () => {
+    // The shared view is read-only but favourited (#2066): the per-user star
+    // and a pointer save onto an owned Board are both available; Delete
+    // still tracks marker permissions.
     setup(2)
     await screen.findByRole('heading', { name: 'Shared discoveries Board' })
     fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Morgan’s shared view' }))
     const toolbar = screen.getByRole('toolbar', { name: 'Selected Markers' })
-    expect(within(toolbar).getByRole('button', { name: 'Favourite' })).toBeDisabled()
-    expect(within(toolbar).getByRole('button', { name: 'Move to Board' })).toBeDisabled()
+    expect(within(toolbar).getByRole('button', { name: 'Unfavourite' })).toBeEnabled()
+    expect(within(toolbar).getByRole('button', { name: 'Move to Board' })).toBeEnabled()
     expect(within(toolbar).getByRole('button', { name: 'Delete' })).toBeDisabled()
   })
 

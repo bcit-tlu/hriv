@@ -2926,6 +2926,20 @@ export function removeBoardMarker(
     headers: { 'If-Match': `"${version}"` },
   })
 }
+/** Links a Marker to a Board (#2066). `version` is the Board's OCC version.
+ *  For a Marker the caller can't edit this writes a saved-Board pointer,
+ *  which the server accepts only for Board owners on a favourited Marker. */
+export function addBoardMarker(
+  boardId: number,
+  markerId: number,
+  version: number,
+  adminAccess?: boolean,
+): Promise<ApiBoard> {
+  return request(`/boards/${boardId}/markers${adminAccessQuery(adminAccess)}`, {
+    method: 'POST',
+    body: JSON.stringify({ marker_id: markerId, version }),
+  })
+}
 export function fetchMarkers(
   filters: MarkerFilters = {},
   init?: RequestInit,
@@ -2940,6 +2954,23 @@ export function createMarker(body: MarkerCreate, adminAccess?: boolean): Promise
     method: 'POST',
     body: JSON.stringify(body),
   })
+}
+export function favouriteMarker(id: number, adminAccess?: boolean): Promise<ApiMarker> {
+  return request(`/markers/${id}/favourite${adminAccessQuery(adminAccess)}`, { method: 'PUT' })
+}
+export function unfavouriteMarker(id: number, adminAccess?: boolean): Promise<ApiMarker> {
+  return request(`/markers/${id}/favourite${adminAccessQuery(adminAccess)}`, {
+    method: 'DELETE',
+  })
+}
+/** Per-user star toggle (#2066): unlike the PATCH `favourite` field this is
+ *  open to every caller who can view the Marker and carries no OCC. */
+export function setMarkerFavourite(
+  item: Pick<ApiMarker, 'id'>,
+  value: boolean,
+  adminAccess?: boolean,
+): Promise<ApiMarker> {
+  return value ? favouriteMarker(item.id, adminAccess) : unfavouriteMarker(item.id, adminAccess)
 }
 export function updateMarker(
   id: number,

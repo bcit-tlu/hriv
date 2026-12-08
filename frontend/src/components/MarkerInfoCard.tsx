@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Alert, Box, Button, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material'
-import { alpha } from '@mui/material/styles'
+import { Alert, Box, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
 import { Edit, Room, Star, StarBorder } from '@mui/icons-material'
-import { ApiError, fetchBoards, fetchMarker, updateMarker, userMessage } from '../api'
+import { fetchBoards, setMarkerFavourite, userMessage } from '../api'
 import { markerOnBoard } from '../boardUtils'
 import type { ApiBoardSummary, ApiMarker } from '../types'
 
@@ -43,29 +42,19 @@ export default function MarkerInfoCard({
   const [savedItem, setSavedItem] = useState<ApiMarker | null>(null)
   const [busy, setBusy] = useState(false)
   const [favouriteError, setFavouriteError] = useState<string | null>(null)
-  const [favouriteConflict, setFavouriteConflict] = useState(false)
   const current = savedItem?.id === item.id && savedItem.version > item.version ? savedItem : item
-  const changeFavourite = async (reload = false) => {
+  // The star is a per-user toggle open to every role (#2066): the
+  // PUT/DELETE favourite endpoints need no edit permission and carry no OCC,
+  // so a conflict/reload path is unnecessary.
+  const changeFavourite = async () => {
     setBusy(true)
     setFavouriteError(null)
     try {
-      const updated = reload
-        ? await fetchMarker(current.id)
-        : await updateMarker(current.id, {
-            version: current.version,
-            favourite: !current.favourite,
-          })
+      const updated = await setMarkerFavourite(current, !current.favourite)
       setSavedItem(updated)
-      setFavouriteConflict(false)
       await onChanged?.()
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setFavouriteConflict(true)
-        setFavouriteError('This Marker changed. Reload current values before trying again.')
-      } else
-        setFavouriteError(
-          userMessage(err, reload ? 'Unable to reload Marker.' : 'Unable to change favourite.'),
-        )
+      setFavouriteError(userMessage(err, 'Unable to change favourite.'))
     } finally {
       setBusy(false)
     }
@@ -153,7 +142,6 @@ export default function MarkerInfoCard({
                   <IconButton
                     size="small"
                     aria-label={`Edit ${current.title}`}
-                    disabled={favouriteConflict}
                     onClick={() => {
                       if (!busy) onEdit(current)
                     }}
@@ -164,69 +152,25 @@ export default function MarkerInfoCard({
                 </Tooltip>
               )}
             </Box>
-            {current.permissions.can_edit ? (
-              <Tooltip title={current.favourite ? 'Remove favourite' : 'Add favourite'}>
-                <IconButton
-                  size="small"
-                  aria-label="Favourite"
-                  aria-pressed={current.favourite}
-                  disabled={busy || favouriteConflict}
-                  onClick={() => void changeFavourite()}
-                  sx={markerFavouriteButtonSx(current.favourite)}
-                >
-                  {current.favourite ? (
-                    <Star sx={{ color: 'common.white' }} fontSize="small" />
-                  ) : (
-                    <StarBorder sx={{ color: 'common.white' }} fontSize="small" />
-                  )}
-                </IconButton>
-              </Tooltip>
-            ) : (
-              <Tooltip title={current.favourite ? 'Favourite' : 'Not favourited'}>
-                <Box
-                  component="span"
-                  role="img"
-                  aria-label={current.favourite ? 'Favourite' : 'Not favourited'}
-                  sx={{
-                    display: 'inline-flex',
-                    flexShrink: 0,
-                    p: 0.5,
-                    borderRadius: '50%',
-                    bgcolor: (theme) =>
-                      current.favourite
-                        ? markerAccentColor(theme)
-                        : alpha(theme.palette.common.black, 0.55),
-                  }}
-                >
-                  {current.favourite ? (
-                    <Star sx={{ color: 'common.white' }} fontSize="small" />
-                  ) : (
-                    <StarBorder sx={{ color: 'common.white' }} fontSize="small" />
-                  )}
-                </Box>
-              </Tooltip>
-            )}
+            <Tooltip title={current.favourite ? 'Remove favourite' : 'Add favourite'}>
+              <IconButton
+                size="small"
+                aria-label="Favourite"
+                aria-pressed={current.favourite}
+                disabled={busy}
+                onClick={() => void changeFavourite()}
+                sx={markerFavouriteButtonSx(current.favourite)}
+              >
+                {current.favourite ? (
+                  <Star sx={{ color: 'common.white' }} fontSize="small" />
+                ) : (
+                  <StarBorder sx={{ color: 'common.white' }} fontSize="small" />
+                )}
+              </IconButton>
+            </Tooltip>
           </Box>
           <Stack spacing={1} sx={{ mt: 0.5 }}>
-            {favouriteError && (
-              <Alert
-                severity="error"
-                action={
-                  favouriteConflict ? (
-                    <Button
-                      size="small"
-                      color="inherit"
-                      disabled={busy}
-                      onClick={() => void changeFavourite(true)}
-                    >
-                      Reload current
-                    </Button>
-                  ) : undefined
-                }
-              >
-                {favouriteError}
-              </Alert>
-            )}
+            {favouriteError && <Alert severity="error">{favouriteError}</Alert>}
             {current.description && (
               <Typography
                 variant="caption"
