@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { KeyboardSensor, PointerSensor } from '@dnd-kit/react'
 import { PointerActivationConstraints } from '@dnd-kit/dom'
 import type { BoardAssignment } from '../types'
+import type { PointerUndo } from '../markerSave'
 
 export type NoticeUndo =
   | {
@@ -13,13 +14,7 @@ export type NoticeUndo =
     }
   | { kind: 'boards'; items: { board_id: number; version: number }[]; adminAccess?: boolean }
   | { kind: 'markers'; items: { marker_id: number; version: number }[]; adminAccess?: boolean }
-  | {
-      kind: 'pointer'
-      markerId: number
-      added: number
-      removed: number | null
-      adminAccess?: boolean
-    }
+  | ({ kind: 'pointer' } & PointerUndo)
   | {
       kind: 'members'
       boardId: number

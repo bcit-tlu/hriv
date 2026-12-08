@@ -2034,7 +2034,8 @@ describe('per-user favourites and pointer saves (#2066)', () => {
   })
 
   it('moves a pointer inside an editable Board and undoes it', async () => {
-    const pointer = pointerItem()
+    // The member's link to Board 1 is a POINTER link — Move removes it.
+    const pointer = pointerItem({ board_ids: [], pointer_board_ids: [1] })
     const editShare = {
       ...BOARDS_FIXTURES[1],
       id: 8,
@@ -2072,6 +2073,90 @@ describe('per-user favourites and pointer saves (#2066)', () => {
       expect(api.removeBoardMarker).toHaveBeenCalledWith(3, 55, BOARDS_FIXTURES[1].version, false),
     )
     expect(api.addBoardMarker).toHaveBeenLastCalledWith(1, 55, BOARDS_FIXTURES[0].version, false)
+  })
+
+  it('offers Add to Board… inside an editable Board when the link is authoritative', async () => {
+    // Morgan's own save put her Marker on Board 1 (`board_ids`) — a pointer
+    // Move must not unlink someone else's membership (#2066).
+    const pointer = pointerItem({ board_ids: [1], pointer_board_ids: [] })
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 1
+        ? { ...BOARDS_FIXTURES[0], markers: [pointer] }
+        : (BOARDS_FIXTURES.find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    await setup(1)
+    expect(screen.getByRole('button', { name: 'Add Morgan’s pick to Board' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Move/Save Morgan’s pick to Board' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('refuses a pointer save onto a program-owned editable Board', async () => {
+    // BOARD_USER belongs to program 1, but program ownership is not direct
+    // user ownership — pointer destinations count user-owner rows only.
+    const programBoard = {
+      ...BOARDS_FIXTURES[1],
+      id: 9,
+      name: 'Program studio',
+      owner_program_id: 1,
+      owners: [{ user_id: null, program_id: 1, name: 'Design', role: null }],
+      permissions: { ...BOARDS_FIXTURES[1].permissions, can_edit: true },
+    }
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, programBoard])
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointerItem()])
+    await setup()
+    drag.end?.({
+      canceled: false,
+      operation: {
+        source: { id: 'item:55', type: 'board-member' },
+        target: { id: 'save:9' },
+      },
+    } as unknown as DragEndEvent)
+    expect(await screen.findByText("You can't add this Marker to Program studio")).toBeVisible()
+    expect(api.addBoardMarker).not.toHaveBeenCalled()
+  })
+
+  it('closes and forgets the Favourites view when the last star is removed', async () => {
+    let items = BOARD_ITEMS.map((item, index) => ({
+      ...item,
+      favourite: index === 0 || index === 1,
+    }))
+    vi.mocked(api.fetchMarkers).mockImplementation(async () => items)
+    vi.mocked(api.setMarkerFavourite).mockImplementation(async (item, value) => {
+      items = items.map((row) => (row.id === item.id ? { ...row, favourite: value } : row))
+      return items.find((row) => row.id === item.id)!
+    })
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Board: Favourites' }))
+    const dialog = await screen.findByRole('dialog', { name: /Favourites/ })
+    // Unstar both rows; after the second the view unmounts and resets.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Favourite Rose window' }))
+    fireEvent.click(
+      await within(await screen.findByRole('dialog', { name: /Favourites/ })).findByRole('button', {
+        name: 'Favourite Stone columns',
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: /Favourites/ })).not.toBeInTheDocument(),
+    )
+    // Board drop targets are enabled again — the closed view no longer masks them.
+    const saveZones = new Map(
+      drag.droppable
+        .filter((call) => String(call.id).startsWith('save:'))
+        .map((call) => [String(call.id), call]),
+    )
+    expect(saveZones.size).toBeGreaterThan(0)
+    expect([...saveZones.values()].every((call) => call.disabled === false)).toBe(true)
+    // Starring another Marker brings the card back but does NOT reopen the view.
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Tracery details' }))
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('region', { name: 'Boards' })).getByRole('button', {
+          name: 'Open Board: Favourites',
+        }),
+      ).toBeInTheDocument(),
+    )
+    expect(screen.queryByRole('dialog', { name: /Favourites/ })).not.toBeInTheDocument()
   })
 
   it('offers Add to Board…, not Move/Save, for a pointer not linked to the open Board', async () => {

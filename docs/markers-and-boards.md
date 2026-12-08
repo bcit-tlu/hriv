@@ -947,7 +947,8 @@ Marker, its previous pointer links (#2066) — pinned to the version the save
 returned so a later edit makes Undo conflict instead of being overwritten.
 A read-only starred Marker drags like any card but never sorts into the
 overview order (`PUT /api/markers/order` is owner-only): it drops only onto
-Boards the caller owns as a saved-Board pointer
+Boards the caller owns directly (program-owned Boards are excluded) as a
+saved-Board pointer
 (`POST /api/boards/{id}/markers`), while editable Markers drop onto any
 editable Board. Removing a pointer link from a Board leaves the caller's
 star intact.

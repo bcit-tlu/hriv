@@ -1736,7 +1736,8 @@ selection MouseTracker ignores their presses.
   switch); the view closes when the count reaches zero.
 - Dragging editable overview Marker cards saves onto editable Board chips;
   read-only starred cards also drag but save as pointers — onto Boards the
-  caller owns only — and never join the list reorder (#2066),
+  caller owns directly (program-owned Boards are excluded) — and never join
+  the list reorder (#2066),
   preserving existing memberships. The dragged tile dims and gains a 3px solid
   primary outline; a valid target carries the shared Category/Image drop-zone
   treatment — a 3px dashed outline with a 3px offset, a slight scale-up, and an

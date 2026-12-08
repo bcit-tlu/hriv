@@ -144,8 +144,9 @@ a view does not move its position; renaming places it at the new alphabetical po
 Favourite stars are filled white in Cards and Table, with a contrasting background
 so the selected state stays visible on light surfaces too. The star is a personal
 bookmark every role can use — including on views you can only read — and a starred
-view you don't own can still be dragged or added onto a Board you own as a
-saved-Board pointer. Removing that link later keeps your star.
+view you don't own can still be dragged or added onto a Board you own
+directly (program-owned Boards are excluded) as a saved-Board pointer.
+Removing that link later keeps your star.
 Cards are 234px wide with 96px thumbnails and content-fit height, and use Collections-style pin/title/category metadata;
 the scope pill lives on the Board tiles instead, so saved-view cards are shorter.
 Table shows title, category, Boards, favourite and actions. Click a Board name

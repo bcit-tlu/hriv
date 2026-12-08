@@ -13,7 +13,7 @@ import {
   TextField,
 } from '@mui/material'
 import { fetchBoard, userMessage } from '../api'
-import { markerOnBoard, ownsBoard } from '../boardUtils'
+import { markerOnBoard, userOwnsBoard } from '../boardUtils'
 import { isSubmitKey } from '../formKeys'
 import { isPointerSave } from '../markerSave'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, User } from '../types'
@@ -48,7 +48,7 @@ export default function MarkerSaveToDialog({
    *  is never touched (#2066). */
   mode?: 'move' | 'add'
   /** Pointer saves (read-only starred Markers) may only target Boards the
-   *  caller owns (user or program owner, #2066). */
+   *  caller user-owns directly — program-owned Boards are excluded (#2066). */
   currentUser?: User | null
   /** Portal host — forwarded so a Board dialog opened inside a fullscreen
    *  viewer keeps this picker inside it too. */
@@ -59,7 +59,7 @@ export default function MarkerSaveToDialog({
     (board) =>
       board.permissions.can_edit &&
       !items.every((item) => markerOnBoard(item, board.id)) &&
-      (!pointerItems || ownsBoard(board, currentUser ?? null)),
+      (!pointerItems || userOwnsBoard(board, currentUser ?? null)),
   )
   // Destinations can arrive after mount (BoardDialog loads them on demand), so
   // the target derives: the explicit pick wins while still eligible, else the

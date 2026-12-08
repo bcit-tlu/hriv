@@ -50,7 +50,7 @@ import {
   updateBoard,
   userMessage,
 } from '../api'
-import { isPointerSave, saveMarkerOrPointer } from '../markerSave'
+import { isPointerSave, saveMarkersToBoard } from '../markerSave'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
 import { boardOwners, markerOnBoard, moveBoardMember } from '../boardUtils'
 import AccessCue from './AccessCue'
@@ -841,16 +841,14 @@ export default function BoardDialog({
           }}
           onSave={(targetId, move) => {
             const items = bulkSave.filter((item) => !markerOnBoard(item, targetId))
-            void run(() =>
-              Promise.all(
-                items.map((item) => saveMarkerOrPointer(item, targetId, move ? board.id : null)),
-              ),
-            ).then((ok) => {
-              if (!ok) return
-              setBulkSave(null)
-              setDestBoards(null)
-              setSelection((ids) => ids.filter((id) => !items.some((m) => m.id === id)))
-            })
+            void run(() => saveMarkersToBoard(items, targetId, move ? board.id : null)).then(
+              (ok) => {
+                if (!ok) return
+                setBulkSave(null)
+                setDestBoards(null)
+                setSelection((ids) => ids.filter((id) => !items.some((m) => m.id === id)))
+              },
+            )
           }}
         />
       )}

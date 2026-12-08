@@ -85,7 +85,12 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import { alpha, getContrastRatio, useTheme } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
-import { isPointerSave, saveMarkerOrPointer, undoPointerSave } from '../markerSave'
+import {
+  isPointerSave,
+  saveMarkerOrPointer,
+  saveMarkersToBoard,
+  undoPointerSave,
+} from '../markerSave'
 import MarkerSaveToDialog from './MarkerSaveToDialog'
 import { formatRelativeTime } from '../formatUtils'
 import FilterBar from './FilterBar'
@@ -121,6 +126,7 @@ import {
   markerOnBoard,
   moveBoardMember,
   ownsBoard,
+  userOwnsBoard,
 } from '../boardUtils'
 import type { ApiImage } from '../api'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
@@ -391,6 +397,10 @@ export default function BoardsPage({
   const [showBoardConfirm, setShowBoardConfirm] = useState(false)
   const [savingItem, setSavingItem] = useState<ApiMarker | null>(null)
   const [favouritesOpen, setFavouritesOpen] = useState(false)
+  // Render-phase reset (#2066): unstarring the last row inside the view must
+  // not leave `favouritesOpen` true — that would keep Board drop targets
+  // disabled and reopen the empty view the next time anything is starred.
+  if (favouritesOpen && starredItems.length === 0) setFavouritesOpen(false)
   const [saveMode, setSaveMode] = useState<'move' | 'add'>('move')
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [menuItem, setMenuItem] = useState<ApiMarker | null>(null)
@@ -666,11 +676,11 @@ export default function BoardsPage({
           return
         }
         // A read-only starred Marker saves as a pointer — only onto a Board
-        // the caller owns (user or program owner, #2066); anything else is
-        // refused with the same copy.
+        // the caller user-owns directly (program-owned Boards are excluded,
+        // #2066); anything else is refused with the same copy.
         if (
           !item.permissions.can_edit &&
-          !(item.favourite && ownsBoard(destination, currentUser))
+          !(item.favourite && userOwnsBoard(destination, currentUser))
         ) {
           notify(`You can't add this Marker to ${destination.name}`)
           return
@@ -804,14 +814,15 @@ export default function BoardsPage({
       </Tooltip>
     )
   // Read-only starred Markers save as pointers (#2066): inside a Board the
-  // caller can edit AND that already links them they keep the Move/Save
-  // action (add + optional source link removal); elsewhere they get Add to
-  // Board… — no Move switch since there is no source link to remove.
+  // caller can edit AND that links them via a POINTER link they keep the
+  // Move/Save action (add + pointer-link removal); an authoritative
+  // membership is the Marker's own save, so elsewhere they get Add to
+  // Board… — no Move switch since there is no pointer link to remove.
   const pointerMoveAllowed = (item: ApiMarker) =>
     isPointerSave(item) &&
     board != null &&
     !!board.permissions.can_edit &&
-    markerOnBoard(item, board.id)
+    (item.pointer_board_ids?.includes(board.id) ?? false)
   const moveAction = (item: ApiMarker) => {
     if (item.permissions.can_edit || pointerMoveAllowed(item))
       return (
@@ -1772,7 +1783,7 @@ export default function BoardsPage({
                   row.permissions.can_edit &&
                   !markerOnBoard(activeItem, row.id) &&
                   (activeItem.permissions.can_edit ||
-                    (activeItem.favourite && ownsBoard(row, currentUser)))
+                    (activeItem.favourite && userOwnsBoard(row, currentUser)))
                 }
                 blocked={!!activeItem && markerOnBoard(activeItem, row.id)}
                 // Hidden behind an open Board or the Favourites view, the
@@ -2382,23 +2393,19 @@ export default function BoardsPage({
             const destination = data.boards.find((row) => row.id === targetId)
             const items = bulkSave.filter((item) => !markerOnBoard(item, targetId))
             const access = elevatedAccess || boardAccess(board) || boardAccess(destination)
-            void run(() =>
-              Promise.all(
-                items.map((item) =>
-                  saveMarkerOrPointer(item, targetId, move ? boardId : null, access),
-                ),
-              ),
-            ).then((ok) => {
-              if (!ok) return
-              setBulkSave(null)
-              setSelection({ boardId, ids: [] })
-              notify(
-                `${items.length === 1 ? '1 Marker' : `${items.length} Markers`} ${
-                  move ? 'moved' : 'saved'
-                } to ${destination?.name ?? 'Board'}`,
-                'success',
-              )
-            })
+            void run(() => saveMarkersToBoard(items, targetId, move ? boardId : null, access)).then(
+              (ok) => {
+                if (!ok) return
+                setBulkSave(null)
+                setSelection({ boardId, ids: [] })
+                notify(
+                  `${items.length === 1 ? '1 Marker' : `${items.length} Markers`} ${
+                    move ? 'moved' : 'saved'
+                  } to ${destination?.name ?? 'Board'}`,
+                  'success',
+                )
+              },
+            )
           }}
         />
       )}

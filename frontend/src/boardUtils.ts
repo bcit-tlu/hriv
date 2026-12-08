@@ -11,6 +11,13 @@ export function ownsBoard(board: ApiBoardSummary, user: User | null): boolean {
 
 export { markerBoardIds, markerOnBoard } from './markerBoardIds'
 
+/** Direct user ownership only (#2066): the server's pointer-save check counts
+ *  user-owner rows, so program-owned Boards are not valid pointer
+ *  destinations even when the caller can edit them. */
+export function userOwnsBoard(board: ApiBoardSummary, user: User | null): boolean {
+  return user != null && board.owners.some((owner) => owner.user_id === user.id)
+}
+
 /**
  * True when this Board reaches the caller only through the admin opt-in
  * (#1985): it is Private and the caller isn't an owner. Follow-up requests

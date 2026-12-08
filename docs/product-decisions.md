@@ -233,9 +233,10 @@ specified in detail.
   recent lists, All Boards and `?board=` links.
 - Read-only starred Markers save as Board pointers (#2066): they are
   draggable but not list-sortable (the overview reorder submits editable
-  rows only), drop targets are limited to Boards the caller owns (user or
-  program owner, matching the backend's `is_board_owner`), "Add to Board…"
-  replaces Move/Save outside an editable Board, and removing a pointer link
+  rows only), drop targets are limited to Boards the caller owns directly
+  (the backend's `is_board_owner` accepts user-owner rows only — program-owned
+  Boards are excluded), "Add to Board…" replaces Move/Save unless the open
+  editable Board links the Marker via a pointer, and removing a pointer link
   never touches the star.
 - Marker labels default on: a newly saved Marker carries no row override — it
   lands selected, focused and with its information card open and stays

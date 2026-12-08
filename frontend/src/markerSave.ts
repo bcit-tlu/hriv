@@ -1,5 +1,12 @@
-import { addBoardMarker, fetchBoard, fetchMarker, removeBoardMarker, updateMarker } from './api'
-import { markerOnBoard } from './markerBoardIds'
+import {
+  addBoardMarker,
+  fetchBoard,
+  fetchMarker,
+  removeBoardMarker,
+  reorderBoardMarkers,
+  updateBoard,
+  updateMarker,
+} from './api'
 import type { ApiMarker, BoardAssignment } from './types'
 
 export interface MarkerAssignmentUndo {
@@ -55,7 +62,17 @@ export async function saveMarkerToBoard(
 export interface PointerUndo {
   markerId: number
   added: number
+  /** Board versions captured at mutation time — Undo replays them verbatim
+   *  (no refetch), so a Board changed in between 409s through the existing
+   *  conflict UI like every other Undo (#2066). */
+  addedVersion: number
   removed: number | null
+  removedVersion: number | null
+  /** Source member order and cover state captured before the link dropped,
+   *  so Undo restores the row's position and cover pin — a bare re-add would
+   *  append at the end and lose the pinned cover. */
+  removedOrder: number[] | null
+  removedWasCover: boolean
   adminAccess?: boolean
 }
 
@@ -77,25 +94,70 @@ export async function savePointerToBoard(
   adminAccess?: boolean,
 ): Promise<{ undo: PointerUndo }> {
   const target = await fetchBoard(targetId, undefined, adminAccess)
-  await addBoardMarker(targetId, item.id, target.version, adminAccess)
-  // Only remove a source link the Marker actually carries — an overview card
-  // behind an open Board would otherwise 404 after the add already landed.
-  const removed = sourceId != null && markerOnBoard(item, sourceId) ? sourceId : null
+  const added = await addBoardMarker(targetId, item.id, target.version, adminAccess)
+  // A Move removes only a POINTER link — an authoritative membership
+  // (`board_ids`) on an editable Board is the Marker's own save and must not
+  // be unlinked here; a backdrop card behind an open Board would otherwise
+  // 404 after the add already landed.
+  const removed =
+    sourceId != null && (item.pointer_board_ids?.includes(sourceId) ?? false) ? sourceId : null
+  let removedVersion: number | null = null
+  let removedOrder: number[] | null = null
+  let removedWasCover = false
   if (removed != null) {
     const source = await fetchBoard(removed, undefined, adminAccess)
-    await removeBoardMarker(removed, item.id, source.version, adminAccess)
+    removedOrder = source.markers.map((member) => member.id)
+    removedWasCover = source.cover_marker_id === item.id
+    const dropped = await removeBoardMarker(removed, item.id, source.version, adminAccess)
+    removedVersion = dropped.version
   }
   return {
-    undo: { markerId: item.id, added: targetId, removed, adminAccess },
+    undo: {
+      markerId: item.id,
+      added: targetId,
+      addedVersion: added.version,
+      removed,
+      removedVersion,
+      removedOrder,
+      removedWasCover,
+      adminAccess,
+    },
   }
 }
 
 export async function undoPointerSave(undo: PointerUndo): Promise<void> {
-  const added = await fetchBoard(undo.added, undefined, undo.adminAccess)
-  await removeBoardMarker(undo.added, undo.markerId, added.version, undo.adminAccess)
-  if (undo.removed != null) {
-    const removed = await fetchBoard(undo.removed, undefined, undo.adminAccess)
-    await addBoardMarker(undo.removed, undo.markerId, removed.version, undo.adminAccess)
+  const dropped = await removeBoardMarker(
+    undo.added,
+    undo.markerId,
+    undo.addedVersion,
+    undo.adminAccess,
+  )
+  if (undo.removed != null && undo.removedVersion != null) {
+    // The version chain continues from the response each call returns — the
+    // first leg's version stands only when it hit the same Board.
+    let board = await addBoardMarker(
+      undo.removed,
+      undo.markerId,
+      dropped.id === undo.removed ? dropped.version : undo.removedVersion,
+      undo.adminAccess,
+    )
+    if (undo.removedOrder) {
+      board = await reorderBoardMarkers(
+        undo.removed,
+        {
+          version: board.version,
+          items: undo.removedOrder.map((marker_id) => ({ marker_id })),
+        },
+        undo.adminAccess,
+      )
+    }
+    if (undo.removedWasCover) {
+      await updateBoard(
+        undo.removed,
+        { cover_marker_id: undo.markerId, version: board.version },
+        undo.adminAccess,
+      )
+    }
   }
 }
 
@@ -113,4 +175,20 @@ export async function saveMarkerOrPointer(
   }
   const { undo } = await saveMarkerToBoard(item, targetId, sourceId, adminAccess)
   return { kind: 'assignments', ...undo }
+}
+
+/** Bulk variant (#2066): saves run SEQUENTIALLY so each pointer add re-reads
+ *  the target's version after the previous write — parallel saves would
+ *  OCC-conflict against a stale version. */
+export async function saveMarkersToBoard(
+  items: ApiMarker[],
+  targetId: number,
+  sourceId: number | null,
+  adminAccess?: boolean,
+): Promise<MarkerSaveUndo[]> {
+  const undos: MarkerSaveUndo[] = []
+  for (const item of items) {
+    undos.push(await saveMarkerOrPointer(item, targetId, sourceId, adminAccess))
+  }
+  return undos
 }
