@@ -1834,6 +1834,44 @@ describe('Marker viewer tool', () => {
       expect(apiMocks.fetchImageMarkers).toHaveBeenLastCalledWith(42)
     },
   )
+  it('disables the callout star while the Marker is under edit in the dock', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    const star = () =>
+      within(viewer().container.querySelector<HTMLElement>('[data-callout-id="7"]')!).getByRole(
+        'button',
+        { name: 'Favourite' },
+      )
+    fireEvent.click(await canvas.findByRole('button', { name: 'View Marker: Rose window' }))
+    expect(star()).toBeEnabled()
+    fireEvent.click(canvas.getByRole('button', { name: 'Edit Rose window' }))
+    await canvas.findByRole('region', { name: 'Edit Marker' })
+    expect(star()).toBeDisabled()
+  })
+  it('unmounts callout cards and tethers while canvas annotation editing is on', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(<ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled canEditContent />)
+    const pin = () =>
+      within(viewer().container).getByRole('button', { name: 'View Marker: Rose window' })
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    await within(viewer().container).findByRole('button', { name: 'View Marker: Rose window' })
+    expect(card()).not.toBeNull()
+    const editButton = () => buttonByTooltip('Canvas annotations (add shapes, text, links)')
+    await act(async () => editButton().options.onClick())
+    expect(screen.getByText('canvas edit: true')).toBeInTheDocument()
+    expect(card()).toBeNull()
+    expect(viewer().container.querySelectorAll('svg line')).toHaveLength(0)
+    // Pins are untouched — only the card layer is suppressed.
+    expect(pin()).toBeTruthy()
+    await act(async () => editButton().options.onClick())
+    expect(screen.getByText('canvas edit: false')).toBeInTheDocument()
+    expect(card()).not.toBeNull()
+  })
   it('dismisses the selection on outside presses, and opens drawer edits in place', async () => {
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
     render(

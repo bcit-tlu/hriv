@@ -590,13 +590,16 @@ export default function MarkerFormDialog({
         const values = {
           title: title.trim(),
           description: description.trim() || null,
-          favourite,
         }
         if (baseline)
           await services.updateMarker(
             baseline.id,
             {
               ...values,
+              // Only send favourite when the user flipped it in this form —
+              // the callout card's star may have changed it meanwhile, and a
+              // stale value would revert that toggle (#2068).
+              ...(favourite !== baseline.favourite ? { favourite } : {}),
               // The picker replaces only Boards the caller can see and edit;
               // an untouched picker is not a replacement, so omit the field
               // unless it changed — otherwise a text edit would rewrite
@@ -615,6 +618,7 @@ export default function MarkerFormDialog({
               zoom,
               rotation,
               ...values,
+              favourite,
               board_assignments: assignments,
               image_id: imageId,
             },

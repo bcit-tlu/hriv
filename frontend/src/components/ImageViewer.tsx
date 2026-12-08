@@ -2660,6 +2660,8 @@ export default function ImageViewer({
                     if (item) toggleMarkerFavourite(item)
                   }}
                   favouriteBusyId={favouriteBusyId}
+                  favouriteDisabledId={editingMarker?.id ?? null}
+                  cardsHidden={canvasEditMode}
                 />
                 {editingMarker && (
                   <MarkerEditDock

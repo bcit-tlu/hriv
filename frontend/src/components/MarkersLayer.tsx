@@ -36,6 +36,8 @@ export default function MarkersLayer({
   onEdit,
   onToggleFavourite,
   favouriteBusyId = null,
+  favouriteDisabledId = null,
+  cardsHidden = false,
   peekResetKey,
 }: {
   viewer: OpenSeadragon.Viewer
@@ -47,6 +49,12 @@ export default function MarkersLayer({
   onEdit?: (item: Marker) => void
   onToggleFavourite?: (item: Marker) => void
   favouriteBusyId?: number | null
+  /** The Marker being edited in the dock — its star stays disabled so the
+   *  open form's stale `favourite` can't be reverted mid-edit (#2068). */
+  favouriteDisabledId?: number | null
+  /** Canvas annotation edit mode owns the overlay — cards and tethers stay
+   *  unmounted while it runs (#2068). Pins are untouched. */
+  cardsHidden?: boolean
   /** Any change clears the assessment-mode peek (#2068); #2069's Playback
    *  stepping passes its step counter here. */
   peekResetKey?: unknown
@@ -76,6 +84,7 @@ export default function MarkersLayer({
   // Cards mount when they could be shown; the per-frame zoom gate then
   // fades them — React state never drives 60fps visibility (#2068).
   const cardMounted = (item: Marker) =>
+    !cardsHidden &&
     item.markerVisible !== false &&
     (item.id === -1 || item.labelVisible !== false || item.id === peekId)
   const setTether = (
@@ -195,7 +204,7 @@ export default function MarkersLayer({
       events.forEach((event) => viewer.removeHandler(event, onViewport))
       viewer.removeHandler('animation-finish', onFinish)
     }
-  }, [viewer, items, peekId, selectedId])
+  }, [viewer, items, peekId, selectedId, cardsHidden])
   return createPortal(
     <div
       data-hriv-canvas-ui
@@ -322,7 +331,7 @@ export default function MarkersLayer({
             favourite={item.favourite ?? false}
             canEdit={item.permissions?.can_edit ?? false}
             fullPage={fullPage}
-            busy={favouriteBusyId === item.id}
+            busy={favouriteBusyId === item.id || favouriteDisabledId === item.id}
             onEdit={item.id === -1 ? undefined : () => onEdit?.(item)}
             onToggleFavourite={
               item.id === -1 || !onToggleFavourite ? undefined : () => onToggleFavourite(item)

@@ -163,6 +163,20 @@ describe('MarkerFormDialog', () => {
       )
     },
   )
+  it('omits favourite from the edit PATCH until the star is flipped', async () => {
+    const { api, user } = await setup({ item: MARKER_FIXTURE })
+    const save = () => screen.getByRole('button', { name: 'Save changes' })
+    // MARKER_FIXTURE.favourite is true; an untouched star sends nothing so a
+    // callout-card toggle made while the form was open is not reverted.
+    await user.click(save())
+    await waitFor(() => expect(api.updateMarker).toHaveBeenCalledTimes(1))
+    expect(api.updateMarker.mock.calls[0][1]).not.toHaveProperty('favourite')
+    api.updateMarker.mockClear()
+    await user.click(screen.getByRole('button', { name: 'Favourite' }))
+    await user.click(save())
+    await waitFor(() => expect(api.updateMarker).toHaveBeenCalledTimes(1))
+    expect(api.updateMarker.mock.calls[0][1]).toMatchObject({ favourite: false })
+  })
   it('cancels secondary delete confirmation without losing the inline draft, and retains deletion errors there', async () => {
     const { user, api, onClose } = await setup({ inline: true, item: MARKER_FIXTURE })
     await user.clear(screen.getByRole('textbox', { name: /^Title/ }))

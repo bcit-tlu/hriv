@@ -79,17 +79,54 @@ function rectFor(card: CalloutInput, quadrant: CalloutQuadrant): Bounds {
   }
 }
 
-function cornerFor(quadrant: CalloutQuadrant, rect: Bounds) {
-  switch (quadrant) {
-    case 'top-right':
-      return { x: rect.left, y: rect.bottom }
-    case 'top-left':
-      return { x: rect.right, y: rect.bottom }
-    case 'bottom-right':
-      return { x: rect.left, y: rect.top }
-    case 'bottom-left':
-      return { x: rect.right, y: rect.top }
+/** The rect corner closest to the pin — the tether's card end. */
+function nearestCorner(pin: { x: number; y: number }, rect: Bounds) {
+  const corners = [
+    { x: rect.left, y: rect.top },
+    { x: rect.right, y: rect.top },
+    { x: rect.left, y: rect.bottom },
+    { x: rect.right, y: rect.bottom },
+  ]
+  let best = corners[0]
+  let bestDist = Math.hypot(best.x - pin.x, best.y - pin.y)
+  for (const corner of corners.slice(1)) {
+    const dist = Math.hypot(corner.x - pin.x, corner.y - pin.y)
+    if (dist < bestDist) {
+      best = corner
+      bestDist = dist
+    }
   }
+  return best
+}
+
+/** Shift a rect inside `bounds`. A card wider than the bounds right-aligns
+ *  so its trailing Edit/Star buttons stay reachable; a taller one aligns its
+ *  top so the title stays visible. */
+function clampToBounds(rect: Bounds, bounds: Bounds): Bounds {
+  const width = rect.right - rect.left
+  const height = rect.bottom - rect.top
+  let { left, top, right, bottom } = rect
+  if (width >= bounds.right - bounds.left) {
+    right = bounds.right
+    left = right - width
+  } else if (left < bounds.left) {
+    right += bounds.left - left
+    left = bounds.left
+  } else if (right > bounds.right) {
+    left -= right - bounds.right
+    right = bounds.right
+  }
+  if (height >= bounds.bottom - bounds.top) {
+    top = bounds.top
+    bottom = top + height
+  } else if (top < bounds.top) {
+    bottom += bounds.top - top
+    top = bounds.top
+  } else if (bottom > bounds.bottom) {
+    top -= bottom - bounds.bottom
+    bottom = bounds.bottom
+  }
+  return { left, top, right, bottom }
 }
 
 function fits(rect: Bounds, bounds: Bounds): boolean {
@@ -118,8 +155,9 @@ function inflate(rect: Bounds, margin: number): Bounds {
  *  OTHER pin's 27×27 box. A previous quadrant survives unless an earlier
  *  candidate fits with `hysteresis` px of clearance, so cards do not bounce
  *  between slots while panning along an edge. With no valid slot the
- *  previous quadrant (or top-right) is kept anyway — a partially clipped
- *  card beats a vanished one. */
+ *  largest-overlap quadrant is clamped into the bounds — a partially
+ *  clipped card beats a vanished one, and a too-wide card keeps its
+ *  right edge (and trailing actions) reachable. */
 export function layoutCallouts(
   cards: CalloutInput[],
   pins: { x: number; y: number }[],
@@ -148,17 +186,35 @@ export function layoutCallouts(
     }
     let quadrant = QUADRANT_ORDER.find((q) => valid(q)) ?? null
     const prev = previous.get(card.id)
-    if (prev) {
-      if (quadrant == null) {
-        quadrant = prev
-      } else if (valid(prev)) {
+    let rect: Bounds
+    if (quadrant == null) {
+      // Nothing fits: take the quadrant whose rect overlaps `bounds` the
+      // most — ties resolve in QUADRANT_ORDER order, with a tie-winning
+      // `previous` preferred — then clamp it into the bounds so a sliver of
+      // card (and its trailing actions) stays reachable in narrow panes.
+      const overlapArea = (r: Bounds) =>
+        Math.max(0, Math.min(r.right, bounds.right) - Math.max(r.left, bounds.left)) *
+        Math.max(0, Math.min(r.bottom, bounds.bottom) - Math.max(r.top, bounds.top))
+      let best = QUADRANT_ORDER[0]
+      let bestArea = overlapArea(rects.get(best)!)
+      for (const q of QUADRANT_ORDER.slice(1)) {
+        const a = overlapArea(rects.get(q)!)
+        if (a > bestArea) {
+          best = q
+          bestArea = a
+        }
+      }
+      if (prev && overlapArea(rects.get(prev)!) === bestArea) best = prev
+      quadrant = best
+      rect = clampToBounds(rects.get(quadrant)!, bounds)
+    } else {
+      if (prev && valid(prev)) {
         const earlier = QUADRANT_ORDER.slice(0, QUADRANT_ORDER.indexOf(prev))
         if (!earlier.some((q) => valid(q, hysteresis))) quadrant = prev
       }
+      rect = rects.get(quadrant)!
     }
-    quadrant ??= 'top-right'
-    const rect = rects.get(quadrant)!
-    const corner = cornerFor(quadrant, rect)
+    const corner = nearestCorner(card.pin, rect)
     const dx = corner.x - card.pin.x
     const dy = corner.y - card.pin.y
     const length = Math.hypot(dx, dy) || 1

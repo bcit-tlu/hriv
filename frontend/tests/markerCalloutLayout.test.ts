@@ -101,19 +101,58 @@ describe('layoutCallouts', () => {
     const [q3] = layoutCallouts([card(1, far.x, far.y)], [far], bounds, prev2)
     expect(q3.quadrant).toBe('top-right')
   })
-  it('keeps the previous quadrant when nothing fits', async () => {
-    // 300×100 bounds + a 160×60 card leave no valid slot near the corner.
-    const tight: Bounds = { left: 0, top: 0, right: 300, bottom: 100 }
-    const pin = { x: 8, y: 8 }
-    const previous = new Map<number, CalloutQuadrant>([[1, 'bottom-left']])
-    const [p] = layoutCallouts([card(1, pin.x, pin.y)], [pin], tight, previous)
-    expect(p.quadrant).toBe('bottom-left')
-  })
-  it('defaults to top-right when nothing fits and there is no previous', () => {
+  it('picks the largest-overlap quadrant when nothing fits, then clamps', () => {
+    // 300×100 bounds + a 160×60 card leave no valid slot near the corner;
+    // only the bottom-right rect overlaps the bounds at all.
     const tight: Bounds = { left: 0, top: 0, right: 300, bottom: 100 }
     const pin = { x: 8, y: 8 }
     const [p] = layoutCallouts([card(1, pin.x, pin.y)], [pin], tight, none)
-    expect(p.quadrant).toBe('top-right')
+    expect(p.quadrant).toBe('bottom-right')
+    // Bottom overflows (77.5+60 > 100) → shifted up; within bounds.
+    expect(p.rect).toEqual({ left: 77.5, top: 40, right: 237.5, bottom: 100 })
+    // The tether endpoints come from the clamped rect.
+    expect(p.corner).toEqual({ x: 77.5, y: 40 })
+    const d = Math.hypot(p.pinEdge.x - pin.x, p.pinEdge.y - pin.y)
+    expect(d).toBeCloseTo(13.5)
+    expect(p.pinEdge.x).toBeGreaterThan(pin.x)
+    expect(p.pinEdge.y).toBeGreaterThan(pin.y)
+  })
+  it('prefers the previous quadrant on an overlap tie when nothing fits', () => {
+    // Symmetric pin: bottom-right and bottom-left overlap identically.
+    const tight: Bounds = { left: 0, top: 0, right: 300, bottom: 100 }
+    const pin = { x: 150, y: 8 }
+    const previous = new Map<number, CalloutQuadrant>([[1, 'bottom-left']])
+    const [p] = layoutCallouts([card(1, pin.x, pin.y)], [pin], tight, previous)
+    expect(p.quadrant).toBe('bottom-left')
+    const [p2] = layoutCallouts([card(1, pin.x, pin.y)], [pin], tight, none)
+    expect(p2.quadrant).toBe('bottom-right') // QUADRANT_ORDER tie-break
+  })
+  it('right-aligns a card wider than the bounds so its actions stay reachable', () => {
+    const narrow: Bounds = { left: 0, top: 0, right: 150, bottom: 400 }
+    const pin = { x: 100, y: 100 }
+    const [p] = layoutCallouts(
+      [{ id: 1, pin, size: { width: 200, height: 60 } }],
+      [pin],
+      narrow,
+      none,
+    )
+    expect(p.rect.right).toBe(150)
+    expect(p.rect.left).toBe(150 - 200)
+    // The clamped rect's nearest corner feeds the tether.
+    expect(p.corner).toEqual({ x: 150, y: 169.5 })
+    expect(p.pinEdge.x).toBeGreaterThan(pin.x)
+    expect(p.pinEdge.y).toBeGreaterThan(pin.y)
+  })
+  it('shifts a fitting-width card back into bounds horizontally', () => {
+    // bottom-left wins on overlap; its rect pokes past the left edge.
+    const b: Bounds = { left: 0, top: 0, right: 260, bottom: 400 }
+    const pin = { x: 140, y: 100 }
+    const [p] = layoutCallouts([card(1, pin.x, pin.y)], [pin], b, none)
+    expect(p.quadrant).toBe('bottom-left')
+    expect(p.rect.left).toBe(0)
+    expect(p.rect.right).toBe(160)
+    expect(p.rect.top).toBeCloseTo(169.5)
+    expect(p.corner).toEqual({ x: 160, y: 169.5 })
   })
   it('is stable for identical input', () => {
     const first = card(1, 300, 200)

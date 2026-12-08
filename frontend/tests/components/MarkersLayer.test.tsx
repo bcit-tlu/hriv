@@ -339,6 +339,43 @@ describe('MarkersLayer', () => {
       expect(button).toHaveStyle({ color: pin })
     }
   })
+  it('disables the card buttons for the marker under edit', () => {
+    const v = fakeViewer()
+    mountViewer(v)
+    render(
+      <MarkersLayer
+        viewer={v.instance}
+        items={[MARKER_FIXTURE]}
+        onEdit={vi.fn()}
+        onToggleFavourite={vi.fn()}
+        favouriteDisabledId={7}
+      />,
+    )
+    const card = cardOf(v)!
+    expect(within(card).getByRole('button', { name: 'Favourite' })).toBeDisabled()
+    expect(within(card).getByRole('button', { name: 'Edit Rose window' })).toBeDisabled()
+  })
+  it('mounts no cards or tethers while cardsHidden is on, and restores them after', () => {
+    const v = fakeViewer()
+    mountViewer(v)
+    const rendered = render(
+      <MarkersLayer viewer={v.instance} items={[MARKER_FIXTURE]} cardsHidden />,
+    )
+    // Pins keep rendering — only the card layer is suppressed.
+    expect(within(v.container).getByRole('button', { name: 'View Marker: Rose window' }))
+    expect(cardOf(v)).toBeNull()
+    expect(v.container.querySelectorAll('line')).toHaveLength(0)
+    rendered.rerender(<MarkersLayer viewer={v.instance} items={[MARKER_FIXTURE]} />)
+    const card = cardOf(v)!
+    expect(card).not.toBeNull()
+    act(() => v.handlers.get('animation')?.())
+    expect(v.container.querySelectorAll('line').length).toBeGreaterThan(0)
+    // Toggling back off unmounts again.
+    rendered.rerender(<MarkersLayer viewer={v.instance} items={[MARKER_FIXTURE]} cardsHidden />)
+    expect(cardOf(v)).toBeNull()
+    expect(v.container.querySelectorAll('line')).toHaveLength(0)
+    expect(card.isConnected).toBe(false)
+  })
   it('renders an empty layer for no Markers', () => {
     const v = fakeViewer()
     render(<MarkersLayer viewer={v.instance} items={[]} />)
