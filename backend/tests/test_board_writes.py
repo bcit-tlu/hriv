@@ -1557,6 +1557,25 @@ async def test_ownership_transitions_and_public_pointer_drawer_visibility(
     admin_view = (await world.client.get(f"/api/markers/{restricted_marker['id']}")).json()
     assert admin_view["board_ids"] == [restricted_board["id"]]
     assert admin_view["pointer_board_ids"] == [stud_board["id"]]
+    stud_before = await world.board("student")
+    # Submitting a pointer Board in ``board_assignments`` is rejected with 422
+    # and leaves both pointer ``sort_order`` and Board ``version`` untouched.
+    rejected_ptr = await world.client.patch(
+        f"/api/markers/{restricted_marker['id']}",
+        json={
+            "version": admin_view["version"],
+            "board_assignments": [
+                {"board_id": restricted_board["id"]},
+                {"board_id": stud_board["id"], "sort_order": 99},
+            ],
+        },
+    )
+    assert rejected_ptr.status_code == 422
+    stud_after_reject = await world.board("student")
+    assert stud_after_reject["version"] == stud_before["version"]
+    assert [m["sort_order"] for m in stud_after_reject["markers"]] == [
+        m["sort_order"] for m in stud_before["markers"]
+    ]
     patched = await world.client.patch(
         f"/api/markers/{restricted_marker['id']}",
         json={
@@ -1564,7 +1583,6 @@ async def test_ownership_transitions_and_public_pointer_drawer_visibility(
             "board_assignments": [
                 {"board_id": restricted_board["id"]},
                 {"board_id": extra_board["id"]},
-                {"board_id": stud_board["id"]},
             ],
         },
     )

@@ -256,8 +256,11 @@ async def replace_assignments(
         if not link.is_pointer and link.board_id not in editable
     ]
     requested = {assignment.board_id for assignment in assignments}
-    authoritative_requested = requested - set(pointers)
-    if not retained and not authoritative_requested:
+    if requested & set(pointers):
+        raise HTTPException(
+            422, "Saved pointers cannot be modified via board_assignments"
+        )
+    if not retained and not requested:
         raise HTTPException(422, "A Marker must belong to at least one Board")
     for board_id, link in editable.items():
         if board_id not in requested:
@@ -267,7 +270,7 @@ async def replace_assignments(
             if link.board.cover_marker_id == item.id:
                 link.board.cover_marker_id = None
     for assignment in assignments:
-        link = editable.get(assignment.board_id) or pointers.get(assignment.board_id)
+        link = editable.get(assignment.board_id)
         if link is None:
             board = boards[assignment.board_id]
             next_order = max((link.sort_order for link in board.marker_links), default=-1) + 1
@@ -278,7 +281,7 @@ async def replace_assignments(
             db.add(link)
         if assignment.sort_order is not None:
             link.sort_order = assignment.sort_order
-    await bump_board_membership_versions(db, set(editable) | authoritative_requested)
+    await bump_board_membership_versions(db, set(editable) | requested)
 
 
 async def prune_invalid_pointers(

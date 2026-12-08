@@ -333,8 +333,9 @@ marker_id)` in `marker_favourites`, re-verified after locking the Board and
   Marker, else **422**), creating a saved pointer (`is_pointer = true`).
   Duplicate Board membership is **422**. `MarkerOut.board_ids` lists
   caller-visible authoritative Boards only, while `MarkerOut.pointer_board_ids`
-  lists caller-visible pointer Boards; neither `PATCH /api/markers/{id}` nor
-  Board/Marker owner updates ever promote a saved pointer to an authoritative
+  lists caller-visible pointer Boards; submitting a pointer Board in
+  `PATCH /api/markers/{id}` `board_assignments` is rejected with **422**, and
+  Board/Marker owner updates never promote a saved pointer to an authoritative
   link.
 - **Exam-hide & narrowing invariant:** `can_view_marker` and `source` evaluate
   only **authoritative** Boards (`is_pointer = false`). A pointer on a student's

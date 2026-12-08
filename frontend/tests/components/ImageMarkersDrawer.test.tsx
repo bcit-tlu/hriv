@@ -352,7 +352,8 @@ describe('ImageMarkersDrawer', () => {
       ...MARKER_FIXTURE,
       id: 11,
       title: 'Shared view',
-      board_ids: [1, 2],
+      board_ids: [2],
+      pointer_board_ids: [1],
     }
     const orphan = { ...MARKER_FIXTURE, id: 12, title: 'Orphan view', board_ids: [99] }
     render(<Example items={[item, orphan]} />)

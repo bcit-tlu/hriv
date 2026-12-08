@@ -112,7 +112,14 @@ import {
   updateMarker,
   userMessage,
 } from '../api'
-import { boardNeedsAdminAccess, boardOwners, moveBoardMember, ownsBoard } from '../boardUtils'
+import {
+  boardNeedsAdminAccess,
+  boardOwners,
+  markerBoardIds,
+  markerOnBoard,
+  moveBoardMember,
+  ownsBoard,
+} from '../boardUtils'
 import type { ApiImage } from '../api'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
 import { useBoardsData } from '../useBoardsData'
@@ -441,7 +448,7 @@ export default function BoardsPage({
       // by the personal-ownership clause (#1985).
       (elevatedAccess || item.owners.some((o) => o.user_id === currentUser?.id)) &&
       (!needle || `${item.title} ${item.description ?? ''}`.toLocaleLowerCase().includes(needle)) &&
-      (!boardScoped || item.board_ids.some((id) => scopeIds.has(id))) &&
+      (!boardScoped || markerBoardIds(item).some((id) => scopeIds.has(id))) &&
       ownerMatches(item) &&
       (!favourites || item.favourite),
   )
@@ -450,8 +457,7 @@ export default function BoardsPage({
       (!needle || `${row.name} ${row.description ?? ''}`.toLocaleLowerCase().includes(needle)) &&
       scopeIds.has(row.id) &&
       ownerMatches(row) &&
-      (!favourites ||
-        data.recent.some((item) => item.favourite && item.board_ids.includes(row.id))),
+      (!favourites || data.recent.some((item) => item.favourite && markerOnBoard(item, row.id))),
   )
   const ownerOptions = Array.from(
     new Map(
@@ -642,7 +648,7 @@ export default function BoardsPage({
           notify(`You can't add Markers to ${destination.name}`)
           return
         }
-        if (item.board_ids.includes(destination.id)) {
+        if (markerOnBoard(item, destination.id)) {
           notify(`Already in ${destination.name}`, 'info')
           return
         }
@@ -726,8 +732,7 @@ export default function BoardsPage({
       }
     }
   }
-  const itemBoards = (item: ApiMarker) =>
-    data.boards.filter((row) => item.board_ids.includes(row.id))
+  const itemBoards = (item: ApiMarker) => data.boards.filter((row) => markerOnBoard(item, row.id))
   const favouriteAction = (item: ApiMarker) => {
     if (!item.permissions.can_edit)
       return item.favourite ? (
@@ -1707,9 +1712,9 @@ export default function BoardsPage({
                 enabled={
                   !!activeItem?.permissions.can_edit &&
                   row.permissions.can_edit &&
-                  !activeItem.board_ids.includes(row.id)
+                  !markerOnBoard(activeItem, row.id)
                 }
-                blocked={!!activeItem?.board_ids.includes(row.id)}
+                blocked={!!activeItem && markerOnBoard(activeItem, row.id)}
                 // Hidden behind an open Board, the (tall) Board cards would otherwise
                 // catch member drags meant as reorders inside that Board.
                 disabled={boardId != null}
@@ -2252,7 +2257,7 @@ export default function BoardsPage({
           onClose={() => setBulkSave(null)}
           onSave={(targetId, move) => {
             const destination = data.boards.find((row) => row.id === targetId)
-            const items = bulkSave.filter((item) => !item.board_ids.includes(targetId))
+            const items = bulkSave.filter((item) => !markerOnBoard(item, targetId))
             const access = elevatedAccess || boardAccess(board) || boardAccess(destination)
             void run(() =>
               Promise.all(

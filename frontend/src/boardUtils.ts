@@ -9,6 +9,19 @@ export function ownsBoard(board: ApiBoardSummary, user: User | null): boolean {
   )
 }
 
+export function markerBoardIds(item: Pick<ApiMarker, 'board_ids' | 'pointer_board_ids'>): number[] {
+  return item.pointer_board_ids?.length
+    ? [...new Set([...item.board_ids, ...item.pointer_board_ids])]
+    : item.board_ids
+}
+
+export function markerOnBoard(
+  item: Pick<ApiMarker, 'board_ids' | 'pointer_board_ids'>,
+  boardId: number,
+): boolean {
+  return item.board_ids.includes(boardId) || (item.pointer_board_ids?.includes(boardId) ?? false)
+}
+
 /**
  * True when this Board reaches the caller only through the admin opt-in
  * (#1985): it is Private and the caller isn't an owner. Follow-up requests
