@@ -38,6 +38,7 @@ API for the [password-management validation flow](docs/password-management.md).
 | Search visible Boards/Markers (Markers flag)             | Yes   | Yes        | Yes   | Yes†    |
 | Seed Collections from saved views (Markers flag)         | Yes   | Yes        | Yes   | Yes¶    |
 | View Boards and Markers (feature-gated API)              | Yes   | Yes        | Yes   | Yes†    |
+| Favourite visible Markers & add pointers to own Boards   | Yes   | Yes        | Yes   | Yes†    |
 | All Boards discovery, including others' private Boards¹  | Yes   | Yes        | Yes   | No      |
 | Create/edit owned Boards and Markers (feature-gated API) | Yes   | Yes        | Yes   | Yes     |
 | View image uploader name                                 | Yes   | Yes        | No    | No      |
