@@ -636,11 +636,9 @@ export default function ImageViewer({
       setFocusMarkerId(null)
       setOpenCardId(null)
     }
-    const escape = (event: KeyboardEvent) => {
-      // Capture phase, so an Escape the unpinned drawer stops on its own
-      // window listener still reaches us — one press closes both (#2068).
-      // Never stopPropagation/preventDefault here: MUI dialogs, menus and
-      // listboxes keep their own Escape, and the drawer's closer must run.
+    const inMarkersSurface = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('[data-hriv-markers-surface]') != null
+    const dropSelection = (event: KeyboardEvent) => {
       if (editingMarker || !hasSelection() || event.key !== 'Escape' || event.defaultPrevented)
         return
       const target = event.target
@@ -653,11 +651,27 @@ export default function ImageViewer({
       setFocusMarkerId(null)
       setOpenCardId(null)
     }
+    // Capture phase, Markers surfaces only: an Escape the unpinned drawer
+    // stops on its own element handler still reaches us — one press closes
+    // both card and drawer (#2068). Other viewer chrome (Image Info etc.)
+    // stops its own Escape before the bubble phase, so the bubble listener
+    // leaves it untouched; it also skips surface targets capture handled.
+    // Neither listener stops propagation.
+    const escapeCapture = (event: KeyboardEvent) => {
+      if (!inMarkersSurface(event.target)) return
+      dropSelection(event)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (inMarkersSurface(event.target)) return
+      dropSelection(event)
+    }
     doc.addEventListener('pointerdown', outside, true)
-    doc.addEventListener('keydown', escape, true)
+    doc.addEventListener('keydown', escapeCapture, true)
+    doc.addEventListener('keydown', escape)
     return () => {
       doc.removeEventListener('pointerdown', outside, true)
-      doc.removeEventListener('keydown', escape, true)
+      doc.removeEventListener('keydown', escapeCapture, true)
+      doc.removeEventListener('keydown', escape)
     }
   }, [panelHost, viewerInstance, editingMarker, selectedMarkerId, focusMarkerId, openCardId])
   const undoMarkerReorder = () => {

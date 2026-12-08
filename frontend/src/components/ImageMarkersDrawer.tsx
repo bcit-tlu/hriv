@@ -723,6 +723,7 @@ export default function ImageMarkersDrawer({
       elevation={embedded ? 0 : 8}
       square
       data-hriv-canvas-ui
+      data-hriv-markers-surface
       onKeyDown={(e: ReactKeyboardEvent<HTMLElement>) => {
         if (e.key === 'Escape' && !pinned) {
           e.stopPropagation()

@@ -1382,6 +1382,38 @@ describe('Marker viewer tool', () => {
     await waitFor(() => expect(card()).toBeNull())
     await waitFor(() => expect(canvas.queryByRole('complementary', { name: 'Markers' })).toBeNull())
   })
+  it('leaves the card open when other viewer chrome keeps its own Escape', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    const onOtherEscape = vi.fn()
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+        {/* Chrome like the Image Info drawer: stops the Escape it handles
+            before it can reach the document-bubble listener (#2068). */}
+        <div
+          role="complementary"
+          aria-label="Image Info"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.stopPropagation()
+              onOtherEscape()
+            }
+          }}
+        >
+          <button type="button">info row</button>
+        </div>
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    const pin = await canvas.findByRole('button', { name: 'View Marker: Rose window' })
+    fireEvent.click(pin)
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    expect(card()).not.toBeNull()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'info row' }), { key: 'Escape' })
+    expect(onOtherEscape).toHaveBeenCalled()
+    expect(card()).not.toBeNull()
+    expect(pin).toHaveAttribute('aria-pressed', 'true')
+  })
   it('leaves the open callout alone when Escape lands inside a dialog or menu', async () => {
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
     render(
