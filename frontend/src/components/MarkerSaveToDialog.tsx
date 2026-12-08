@@ -27,6 +27,7 @@ export default function MarkerSaveToDialog({
   source,
   mode = 'move',
   currentUser,
+  canMove = true,
   onClose,
   onSave,
   error,
@@ -50,16 +51,26 @@ export default function MarkerSaveToDialog({
   /** Pointer saves (read-only starred Markers) may only target Boards the
    *  caller user-owns directly — program-owned Boards are excluded (#2066). */
   currentUser?: User | null
+  /** Whether a Move may drop source links — false when any selected item
+   *  can't leave the source (an authoritative link stays) (#2066). */
+  canMove?: boolean
   /** Portal host — forwarded so a Board dialog opened inside a fullscreen
    *  viewer keeps this picker inside it too. */
   container?: HTMLElement | null
 }) {
-  const pointerItems = items.some(isPointerSave)
+  // The direct-ownership gate applies per destination, and only to pointer
+  // candidates not already on it — re-saving a pointer to a Board it sits on
+  // never needs ownership (#2066).
   const options = boards.filter(
     (board) =>
       board.permissions.can_edit &&
       !items.every((item) => markerOnBoard(item, board.id)) &&
-      (!pointerItems || userOwnsBoard(board, currentUser ?? null)),
+      items.every(
+        (item) =>
+          !isPointerSave(item) ||
+          markerOnBoard(item, board.id) ||
+          userOwnsBoard(board, currentUser ?? null),
+      ),
   )
   // Destinations can arrive after mount (BoardDialog loads them on demand), so
   // the target derives: the explicit pick wins while still eligible, else the
@@ -160,7 +171,7 @@ export default function MarkerSaveToDialog({
                   </MenuItem>
                 ))}
               </TextField>
-              {mode === 'move' && source?.permissions.can_edit && (
+              {mode === 'move' && canMove && source?.permissions.can_edit && (
                 <FormControlLabel
                   control={
                     <Switch

@@ -12,6 +12,7 @@ vi.mock('../src/api', () => ({
 }))
 import * as api from '../src/api'
 import {
+  canMoveFromSource,
   isPointerSave,
   saveMarkerOrPointer,
   saveMarkersToBoard,
@@ -58,6 +59,17 @@ describe('isPointerSave', () => {
   })
 })
 
+describe('canMoveFromSource', () => {
+  it.each([
+    ['editable Marker', editable, 2, true],
+    ['pointer linked by pointer_board_ids', readOnlyStarred, 2, true],
+    ['pointer linked authoritatively', authoritativeStarred, 2, false],
+    ['pointer on another Board', readOnlyStarred, 3, false],
+  ])('%s → %s', (_name, item, sourceId, expected) => {
+    expect(canMoveFromSource(item, sourceId)).toBe(expected)
+  })
+})
+
 describe('savePointerToBoard', () => {
   it('links the Marker via the Board version without touching it', async () => {
     const { undo } = await savePointerToBoard(readOnlyStarred, 1, null)
@@ -70,12 +82,11 @@ describe('savePointerToBoard', () => {
       addedVersion: 5,
       removed: null,
       removedVersion: null,
-      removedOrder: null,
       removedWasCover: false,
       adminAccess: undefined,
     })
   })
-  it('a Move removes the POINTER link from the source Board and captures order/cover', async () => {
+  it('a Move removes the POINTER link from the source Board and captures the cover', async () => {
     const source = {
       ...BOARD_FIXTURE,
       id: 2,
@@ -95,7 +106,6 @@ describe('savePointerToBoard', () => {
       addedVersion: 5,
       removed: 2,
       removedVersion: 9,
-      removedOrder: [4, 7, 9],
       removedWasCover: true,
       adminAccess: undefined,
     })
@@ -122,24 +132,18 @@ describe('undoPointerSave', () => {
       addedVersion: 5,
       removed: null,
       removedVersion: null,
-      removedOrder: null,
       removedWasCover: false,
     })
     expect(api.fetchBoard).not.toHaveBeenCalled()
     expect(api.removeBoardMarker).toHaveBeenCalledWith(1, 7, 5, undefined)
     expect(api.addBoardMarker).not.toHaveBeenCalled()
   })
-  it('re-adds the removed pointer then restores order and cover, chaining versions', async () => {
+  it('restores the SOURCE link before removing the destination, then re-pins the cover', async () => {
+    vi.mocked(api.addBoardMarker).mockResolvedValueOnce({ ...BOARD_FIXTURE, id: 2, version: 20 })
     vi.mocked(api.removeBoardMarker).mockResolvedValueOnce({
       ...BOARD_FIXTURE,
       id: 1,
       version: 11,
-    })
-    vi.mocked(api.addBoardMarker).mockResolvedValueOnce({ ...BOARD_FIXTURE, id: 2, version: 20 })
-    vi.mocked(api.reorderBoardMarkers).mockResolvedValueOnce({
-      ...BOARD_FIXTURE,
-      id: 2,
-      version: 21,
     })
     await undoPointerSave({
       markerId: 7,
@@ -147,50 +151,44 @@ describe('undoPointerSave', () => {
       addedVersion: 5,
       removed: 2,
       removedVersion: 9,
-      removedOrder: [4, 7, 9],
       removedWasCover: true,
     })
     expect(api.fetchBoard).not.toHaveBeenCalled()
-    expect(api.removeBoardMarker).toHaveBeenCalledWith(1, 7, 5, undefined)
     expect(api.addBoardMarker).toHaveBeenCalledWith(2, 7, 9, undefined)
-    expect(api.reorderBoardMarkers).toHaveBeenCalledWith(
-      2,
-      {
-        version: 20,
-        items: [{ marker_id: 4 }, { marker_id: 7 }, { marker_id: 9 }],
-      },
-      undefined,
+    expect(api.removeBoardMarker).toHaveBeenCalledWith(1, 7, 5, undefined)
+    // Order matters: a stale source 409s harmlessly while the destination
+    // link is still intact (#2066).
+    expect(vi.mocked(api.addBoardMarker).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(api.removeBoardMarker).mock.invocationCallOrder[0],
     )
-    expect(api.updateBoard).toHaveBeenCalledWith(2, { cover_marker_id: 7, version: 21 }, undefined)
+    // No order restore — a filtered reorder would push unseen members to the
+    // end; the link returns at the end of the Board (#2066).
+    expect(api.reorderBoardMarkers).not.toHaveBeenCalled()
+    expect(api.updateBoard).toHaveBeenCalledWith(2, { cover_marker_id: 7, version: 20 }, undefined)
   })
-  it('reuses the first leg’s returned version only when it hit the same Board', async () => {
-    // Same-Board move undo: the removal response IS the source's version.
+  it('reuses the restore’s returned version only when it hit the same Board', async () => {
+    // Same-Board edge: the restore response IS the destination's version,
+    // and the removal's response bumps the version the cover re-pin needs.
+    vi.mocked(api.addBoardMarker).mockResolvedValueOnce({ ...BOARD_FIXTURE, id: 2, version: 13 })
     vi.mocked(api.removeBoardMarker).mockResolvedValueOnce({
       ...BOARD_FIXTURE,
       id: 2,
-      version: 12,
+      version: 14,
     })
-    vi.mocked(api.addBoardMarker).mockResolvedValueOnce({ ...BOARD_FIXTURE, id: 2, version: 13 })
     await undoPointerSave({
       markerId: 7,
       added: 2,
       addedVersion: 5,
       removed: 2,
       removedVersion: 9,
-      removedOrder: [4, 7, 9],
-      removedWasCover: false,
+      removedWasCover: true,
     })
-    expect(api.removeBoardMarker).toHaveBeenCalledWith(2, 7, 5, undefined)
-    expect(api.addBoardMarker).toHaveBeenCalledWith(2, 7, 12, undefined)
-    expect(api.reorderBoardMarkers).toHaveBeenCalledWith(
-      2,
-      { version: 13, items: [{ marker_id: 4 }, { marker_id: 7 }, { marker_id: 9 }] },
-      undefined,
-    )
-    expect(api.updateBoard).not.toHaveBeenCalled()
+    expect(api.addBoardMarker).toHaveBeenCalledWith(2, 7, 9, undefined)
+    expect(api.removeBoardMarker).toHaveBeenCalledWith(2, 7, 13, undefined)
+    expect(api.updateBoard).toHaveBeenCalledWith(2, { cover_marker_id: 7, version: 14 }, undefined)
   })
-  it('a 409 mid-chain surfaces instead of being swallowed', async () => {
-    vi.mocked(api.reorderBoardMarkers).mockRejectedValueOnce(new Error('Board changed'))
+  it('a stale source 409s before the destination link is touched', async () => {
+    vi.mocked(api.addBoardMarker).mockRejectedValueOnce(new Error('Board changed'))
     await expect(
       undoPointerSave({
         markerId: 7,
@@ -198,10 +196,24 @@ describe('undoPointerSave', () => {
         addedVersion: 5,
         removed: 2,
         removedVersion: 9,
-        removedOrder: [4, 7, 9],
+        removedWasCover: false,
+      }),
+    ).rejects.toThrow('Board changed')
+    expect(api.removeBoardMarker).not.toHaveBeenCalled()
+  })
+  it('a stale destination still surfaces after the source restore — the link sits on both Boards', async () => {
+    vi.mocked(api.removeBoardMarker).mockRejectedValueOnce(new Error('Board changed'))
+    await expect(
+      undoPointerSave({
+        markerId: 7,
+        added: 1,
+        addedVersion: 5,
+        removed: 2,
+        removedVersion: 9,
         removedWasCover: true,
       }),
     ).rejects.toThrow('Board changed')
+    expect(api.addBoardMarker).toHaveBeenCalledWith(2, 7, 9, undefined)
     expect(api.updateBoard).not.toHaveBeenCalled()
   })
 })

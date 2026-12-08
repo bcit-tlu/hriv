@@ -2192,6 +2192,115 @@ describe('per-user favourites and pointer saves (#2066)', () => {
     expect([...saveZones.values()].every((call) => call.disabled === true)).toBe(true)
   })
 
+  it('hides the bulk Move switch when a selected pointer sits on the source authoritatively', async () => {
+    // A read-only starred Marker linked to Board 1 by its OWN membership
+    // (`board_ids`) can't be moved off it — bulk Move must become a copy.
+    const pointer = pointerItem({ board_ids: [1], pointer_board_ids: [] })
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 1
+        ? { ...BOARDS_FIXTURES[0], markers: [BOARD_ITEMS[0], pointer] }
+        : (BOARDS_FIXTURES.find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    await setup(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Rose window' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Morgan’s pick' }))
+    fireEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Selected Markers' })).getByRole('button', {
+        name: 'Move to Board',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })
+    expect(
+      within(dialog).queryByRole('switch', { name: /Move: also remove/ }),
+    ).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('keeps the bulk Move switch when every selected item can leave the source', async () => {
+    const pointer = pointerItem({ board_ids: [], pointer_board_ids: [1] })
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 1
+        ? { ...BOARDS_FIXTURES[0], markers: [BOARD_ITEMS[0], pointer] }
+        : (BOARDS_FIXTURES.find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    await setup(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Rose window' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Morgan’s pick' }))
+    fireEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Selected Markers' })).getByRole('button', {
+        name: 'Move to Board',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })
+    expect(within(dialog).getByRole('switch', { name: /Move: also remove/ })).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('keeps a program-owned destination in the bulk picker when the pointer already sits on it', async () => {
+    // The direct-ownership gate applies per destination — re-saving a pointer
+    // to a Board it already sits on never needs ownership (#2066).
+    const programBoard = {
+      ...BOARDS_FIXTURES[1],
+      id: 9,
+      name: 'Program studio',
+      owner_program_id: 1,
+      owners: [{ user_id: null, program_id: 1, name: 'Design', role: null }],
+      permissions: { ...BOARDS_FIXTURES[1].permissions, can_edit: true },
+    }
+    const onProgram = pointerItem({ board_ids: [], pointer_board_ids: [1, 9] })
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, programBoard])
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 1
+        ? { ...BOARDS_FIXTURES[0], markers: [BOARD_ITEMS[0], onProgram] }
+        : ([...BOARDS_FIXTURES, programBoard].find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    await setup(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Rose window' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Morgan’s pick' }))
+    fireEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Selected Markers' })).getByRole('button', {
+        name: 'Move to Board',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })
+    fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Destination Board' }))
+    expect(await screen.findByRole('option', { name: 'Program studio' })).toBeInTheDocument()
+  })
+
+  it('excludes a program-owned destination when a bulk pointer does not sit on it', async () => {
+    const programBoard = {
+      ...BOARDS_FIXTURES[1],
+      id: 9,
+      name: 'Program studio',
+      owner_program_id: 1,
+      owners: [{ user_id: null, program_id: 1, name: 'Design', role: null }],
+      permissions: { ...BOARDS_FIXTURES[1].permissions, can_edit: true },
+    }
+    const notOnProgram = pointerItem({ board_ids: [], pointer_board_ids: [1] })
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, programBoard])
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 1
+        ? { ...BOARDS_FIXTURES[0], markers: [BOARD_ITEMS[0], notOnProgram] }
+        : ([...BOARDS_FIXTURES, programBoard].find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    await setup(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Rose window' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Morgan’s pick' }))
+    fireEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Selected Markers' })).getByRole('button', {
+        name: 'Move to Board',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })
+    fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Destination Board' }))
+    await screen.findByRole('option', { name: 'Next studio project' })
+    expect(screen.queryByRole('option', { name: 'Program studio' })).not.toBeInTheDocument()
+  })
+
   it('bulk favourites include read-only Markers', async () => {
     vi.mocked(api.fetchMarkers).mockResolvedValue([
       { ...BOARD_ITEMS[0], favourite: false },

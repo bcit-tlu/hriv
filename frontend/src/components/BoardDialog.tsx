@@ -50,7 +50,7 @@ import {
   updateBoard,
   userMessage,
 } from '../api'
-import { isPointerSave, saveMarkersToBoard } from '../markerSave'
+import { canMoveFromSource, isPointerSave, saveMarkersToBoard } from '../markerSave'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
 import { boardOwners, markerOnBoard, moveBoardMember } from '../boardUtils'
 import AccessCue from './AccessCue'
@@ -830,6 +830,7 @@ export default function BoardDialog({
           boards={destBoards ?? []}
           container={container}
           currentUser={currentUser}
+          canMove={bulkSave.every((item) => canMoveFromSource(item, board.id))}
           source={board}
           busy={busy}
           conflict={conflict}

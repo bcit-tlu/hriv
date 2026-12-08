@@ -237,7 +237,8 @@ specified in detail.
   (the backend's `is_board_owner` accepts user-owner rows only — program-owned
   Boards are excluded), "Add to Board…" replaces Move/Save unless the open
   editable Board links the Marker via a pointer, and removing a pointer link
-  never touches the star.
+  never touches the star. Undoing a pointer move restores the link and its
+  cover pin; the link returns at the end of the source Board (#2066).
 - Marker labels default on: a newly saved Marker carries no row override — it
   lands selected, focused and with its information card open and stays
   labelled after dismissal, following its Board preference (#2046, #2067).

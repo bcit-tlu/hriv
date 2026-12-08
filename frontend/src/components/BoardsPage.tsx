@@ -86,6 +86,7 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import { alpha, getContrastRatio, useTheme } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
 import {
+  canMoveFromSource,
   isPointerSave,
   saveMarkerOrPointer,
   saveMarkersToBoard,
@@ -822,7 +823,7 @@ export default function BoardsPage({
     isPointerSave(item) &&
     board != null &&
     !!board.permissions.can_edit &&
-    (item.pointer_board_ids?.includes(board.id) ?? false)
+    canMoveFromSource(item, board.id)
   const moveAction = (item: ApiMarker) => {
     if (item.permissions.can_edit || pointerMoveAllowed(item))
       return (
@@ -2380,6 +2381,7 @@ export default function BoardsPage({
         <MarkerSaveToDialog
           items={bulkSave}
           currentUser={currentUser}
+          canMove={boardId != null && bulkSave.every((item) => canMoveFromSource(item, boardId))}
           boards={data.boards.filter(
             (row) => !(adminViewAll && boardNeedsAdminAccess(row, currentUser)),
           )}
