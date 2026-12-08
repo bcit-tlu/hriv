@@ -162,13 +162,13 @@ npm run format:check
 ```
 
 When touching `*.stories.*` or `*.docs.mdx`, also verify the Storybook build
-and story tests (play functions run in Chromium; CI's `frontend-checks` runs
-them one file at a time, because dialog/popover stories time out in parallel):
+and story tests (play functions run in Chromium; the script runs files
+serially by default because dialog/popover stories can time out in parallel):
 
 ```bash
 npm run build-storybook
 npx playwright install chromium  # once per machine
-npm run test:storybook -- --run --no-file-parallelism
+npm run test:storybook -- --run
 ```
 
 Run the frontend suite before a PR when practical:
