@@ -48,6 +48,14 @@ Select the pin to check that attention still reveals its title. Reload to
 verify the Board preference persists; neither the row menu nor the info
 card should offer a label toggle.
 
+For #2073, star a visible read-only Marker from its info card and confirm
+the same personal star appears in Boards & Markers without a success
+snackbar. Open **Favourites** beside **New Board**, choose **Add to Board…**,
+and confirm the picker has no Move switch and excludes program-only Boards
+as destinations for the pointer. Drag the starred card onto a directly owned
+Board from the overview and use Undo; the star stays on. Unstar the final
+Marker and confirm both the Favourites dialog and its tile disappear.
+
 `MARKERS_ENABLED` defaults to false (Helm `markers.enabled`); local
 Compose defaults it to true. `GET /api/features` must report `markers`
 accordingly. With the flag off, all methods on `/api/boards` and

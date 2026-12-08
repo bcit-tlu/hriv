@@ -16,12 +16,11 @@ Board-loading failures leave outside/Escape dismissal usable.
 The header keeps the Marker icon to the left of its subtitle2 title in both modes.
 The pencil is immediately beside the title and the star stays at the far
 right — there is no per-Marker label toggle; label visibility is a per-Board
-preference set from the markers drawer (#2067). For API-authorized editors the
-view-mode star toggles Favourite
-immediately through
-the versioned API. It shows progress/errors and requires Reload current after a
-conflict. Read-only users retain a non-interactive indicator. There is no visible
-status sentence; compact caption text matches the page footer.
+preference set from the markers drawer (#2067). The view-mode star toggles
+the viewer's personal favourite through `PUT/DELETE /api/markers/{id}/favourite`,
+even on a read-only Marker. It reports errors in the card but has no version
+token, Reload current action, or success snackbar. The star inside the
+edit form still saves with the rest of the form.
 
 The pencil replaces the card content with the shared inline form: title,
 checkbox Boards picker, title-row favourite star, Save/Cancel and permitted Delete.

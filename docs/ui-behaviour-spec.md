@@ -1643,7 +1643,7 @@ selection MouseTracker ignores their presses.
 - All Boards is an outlined, right-aligned button in the title row for every
   signed-in role (epic #1975 §7). Its large dialog lists every
   API-returned Board, including others' private and already-chipped Boards.
-  It uses the page's Filter by bar (Title, Scope, Hidden, Owner/Mine, Favourites) plus
+  It uses the page's Filter by bar (Title, Scope, Hidden, Owner, Favourites) plus
   a Show facet with two options: Public & Shared keeps API-returned public,
   program/group-restricted or co-owned/program-member Boards outside the chip
   row (other users' private Boards stay excluded for every role), and Instructor
@@ -1726,13 +1726,12 @@ selection MouseTracker ignores their presses.
 - The Collections filter bar components provide popover facets for
   title/description search (Title), Private/Restricted/Public scope
   (multi-select), Hidden (single-select Hidden only/Shown only, its
-  own `hidden` facet — #1982), owner/Mine (Owner) and Favourite
+  own `hidden` facet — #1982), Owner (including **My markers**) and Favourite
   (single-select Favourites only) — on
   both the Board row and overview collage. Scope uses any visible Board
   membership, including visible saved pointers; Favourite Boards are those
-  holding a Marker starred by the current viewer. A read-only Marker can
-  show the viewer's star as an indicator rather than an editable tile
-  action; the dedicated favourite API does not require edit permission. Active
+  holding a Marker starred by the current viewer. Read-only Markers also
+  have an interactive personal star. Active
   facets show deletable summary chips, and Clear filters resets all facets.
 - A virtual Favourites tile leads the Boards row while at least one Marker
   is starred (#2066): it matches BoardCard's footprint but is client-only —

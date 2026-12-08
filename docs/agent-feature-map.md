@@ -303,8 +303,8 @@ See [the drawer contract](markers-and-boards.md#markers-drawer-1773).
 
 ### Boards page (#1771)
 
-`components/BoardsPage.tsx` owns the Boards row, recent/favourite collage,
-ordered cards, isolated DnD surfaces and Move/Save links. `useBoardsData.ts` loads
+`components/BoardsPage.tsx` owns the Boards row, the overview of owned and
+starred Markers, ordered cards and isolated DnD surfaces. `useBoardsData.ts` loads
 complete Board lists and selected projections; `boardUtils.ts` owns location,
 ownership and membership-order helpers. `BoardEditDialog.tsx` handles metadata
 and restricted scope; `BoardOwnersDialog.tsx` adapts the Collections picker.
@@ -313,6 +313,11 @@ and restricted scope; `BoardOwnersDialog.tsx` adapts the Collections picker.
 `AppShell.tsx`, `App.tsx`, `useShareableImageState.ts` and
 `useNavigationHistory.ts` wire the feature-gated utility and deep links.
 Cards reuse the existing saved image viewport URL, preserving Board history.
+For #2073, `FavouritesBoardCard.tsx` opens a client-only dialog rendered by
+`BoardsPage.tsx`. `api.ts` (`setMarkerFavourite`) backs the stars in
+`BoardsPage.tsx`, `BoardDialog.tsx` and `MarkerInfoCard.tsx`. `markerSave.ts`
+(`saveMarkerOrPointer`) chooses assignment or pointer writes and Undo;
+`MarkerSaveToDialog.tsx` uses `mode="add"` for copy-only flows.
 See [the page contract](markers-and-boards.md#boards-page-1771) and
 [its separate DnD contract](drag-and-drop.md#boards-page-1771).
 

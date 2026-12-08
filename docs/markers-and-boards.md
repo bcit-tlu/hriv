@@ -838,7 +838,7 @@ returned by the backend for the signed-in user, including editable owned Boards
 already in the chip row (`AllBoardsDialog`, #1978). With `ACCESS_LEVELS_ENABLED`,
 default reads exclude others' Private Boards for every role; admins see them only
 through the **Include others' Private items** opt-in. It uses the page's filter
-bar — Title, Scope, Hidden (Hidden only / Shown only), Owner/Mine and Favourites —
+bar — Title, Scope, Hidden (Hidden only / Shown only), Owner (including **My markers**) and Favourites —
 plus a **Show** facet with two options: **Public & Shared** narrows to
 server-authorized Boards outside the chip row that are public, restricted by
 program/group, or shared with the current user through co-ownership or program
@@ -968,7 +968,7 @@ field saves when Save is enabled; Ctrl/⌘+Enter saves from any field, including
 Description. The Move/Save to Board dialog saves on Ctrl/⌘+Enter, because plain
 Enter opens its Destination menu.
 Filled favourite stars are white on both cards and table rows. A contrasting
-background keeps the white star legible, including read-only favourite indicators.
+background keeps the white star legible, including on read-only Markers.
 Dragging a member card reorders members within the Board, without a separate handle icon;
 Board reorder applies only to editable owned Boards. Read-only program-owned
 Boards remain discoverable through the All Boards dialog's Public & Shared
@@ -988,12 +988,14 @@ Read-only Boards cannot accept saves. Rejected drops stay unhighlighted and expl
 duplicate membership or missing edit permission in the page snackbar, without sending a mutation.
 Drop notices reuse the app's bottom-centre Snackbar and filled Alert: green success
 for a saved link, info for duplicate membership and warning for other refusals.
-**Move/Save to…** also offers an explicit atomic move that removes the source link
-in the same PATCH. Other editable Board links retain their positions; non-editable
+For editable Markers, **Move/Save to…** can remove the source in the same
+assignment PATCH. Other editable Board links retain their positions; non-editable
 links remain server-preserved. If any membership or
 destination read fails, saving is blocked rather than sending a partial list.
-Board editors can remove other owners' Markers from their Board, but only
-Marker editors may save to another Board or edit/favourite the Marker.
+For read-only starred Markers, **Add to Board…** adds a pointer; a Move
+from an editable source Board can remove an existing pointer but not an
+authoritative link. Board editors can remove other owners' Markers from
+their Board without gaining Marker edit authority.
 
 Board deletion confirms that otherwise orphaned Markers will be deleted.
 Removing the last authoritative link instead surfaces a 422 without deleting

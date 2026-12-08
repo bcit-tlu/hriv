@@ -315,7 +315,7 @@ their surfaces for dragging without a separate grip icon. Clicking still opens t
   Each chip is a 300px compact horizontal `BoardCard` (#2039, #2043) and its `save:`
   `DropArea` fills the row height; the ids, types, collision priorities and
   sensors are unchanged. The `save:` drop areas remain disabled
-  (`useDroppable({ disabled })`) while a Board is open, so a member drag inside
+  (`useDroppable({ disabled })`) while a Board or Favourites is open, so a member drag inside
   the dialog always reorders instead of saving to a covered Board. The
   `ReorderInsideOpenBoard` story drops over a covered `save:` area and checks
   the reorder write.
@@ -324,14 +324,15 @@ their surfaces for dragging without a separate grip icon. Clicking still opens t
   pointer links), leaving hidden members to the backend. A pointer's
   position is independent of its position on the authoritative Board.
 
-Overview cards use `useDraggable` card surfaces, not sortable targets.
-`save:{boardId}` bins on editable Board tabs accept owned/editable
-overview Markers and add a link without removing the source, with target outline
-feedback and a success snackbar. Non-owner Board editors
-can reorder/move members within their Board but cannot use cross-Board save.
-The explicit Move/Save dialog supports atomic cross-Board moves and is also the
-accessible alternative. These Board page gestures edit authoritative links;
-they do not create saved pointers.
+Overview cards use card surfaces for dragging. Editable Markers can
+reorder when overview filters are clear; read-only starred Markers can drag
+to save but cannot reorder. `save:{boardId}` bins on editable Board tabs
+add a link without removing the source, with target outline feedback and a
+success snackbar. A read-only starred Marker creates a saved pointer only
+on a Board the caller owns directly, not a Board they only edit through
+program ownership. Undo removes the added link, not the favourite.
+**Move/Save** and **Add to Board…** are the explicit alternatives.
+Favourites itself has no drag or drop targets.
 Drop regions expose accessible names: `Save to {Board}`.
 Read-only owned Boards stay out of the chip row — discoverable through the All
 Boards dialog's Public & Shared filter instead — for
@@ -354,8 +355,8 @@ are warning. The close control and timeout dismiss it; click-away does not.
 Sensors follow the existing policy: Pointer distance 8px, touch hold 250ms with
 5px tolerance, plus KeyboardSensor. Board chip surfaces activate Board sorting;
 member card surfaces activate member dragging. Clicks and icon actions below the
-activation threshold retain their normal behavior. Move/Save and the editor are
-the explicit alternatives to dragging. Cancelled
+activation threshold retain their normal behavior. Move/Save, Add to Board…
+and the editor are the explicit alternatives to dragging. Cancelled
 drags make no request. Same-surface ordering reuses `resolveReorderedKeys` and
 the dnd-kit projected source index. No Browse near/far-half split applies here.
 Failures retain the server-rendered order and 409s require explicit reload.

@@ -291,6 +291,13 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   Browser stories: `npm run test:storybook -- --run src/components/AllBoardsDialog.stories.tsx src/components/BoardCard.stories.tsx src/components/BoardsPage.stories.tsx`.
   Include `ReorderInsideOpenBoard`: hidden save drop areas must not intercept
   member reorder inside an open Board.
+- For #2073, run
+  `npm test -- BoardsPage BoardDialog MarkerInfoCard markerApi markerSave`.
+  Cover read-only star toggles, bulk starring of every selection, the
+  **My markers** filter, virtual Favourites and last-star dismissal, and
+  direct Board ownership for pointer drops and **Add to Board…**. Check
+  that a read-only card can save as a pointer but cannot reorder, and
+  that Undo removes the link without un-starring the Marker.
 - Browser stories: `npm run test:storybook -- --run src/components/BoardsPage.stories.tsx src/components/BoardEditDialog.stories.tsx src/components/BoardOwnersDialog.stories.tsx`
 - Cover owned/shared lists, restricted attach authority, OCC reload,
   full membership order, failed membership-read safety, last-authoritative-link removal,

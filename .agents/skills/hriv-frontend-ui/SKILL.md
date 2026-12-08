@@ -111,7 +111,12 @@ authoritative links survive assignment PATCHes; never infer removal from
 absent `board_ids`. Student drawers omit `public`-source rows unless the
 caller has a saved pointer on their own Board. These are backend gates,
 not AccessCue presentation rules. `MarkerOut.favourite` is the viewer's star,
-not a shared Marker field.
+not a shared Marker field. View-mode stars use `setMarkerFavourite` rather
+than a versioned Marker PATCH, including for read-only rows. Keep virtual
+Favourites out of Board pickers, URLs and DnD. Use `saveMarkerOrPointer`
+for Board saves and the resulting Undo kind; add-only flows use
+`MarkerSaveToDialog` with `mode="add"`.
+
 Keep the viewer's **Starred only** filter local to `ImageViewer`, separate
 from persisted visibility preferences. Resolve resting labels in
 `useMarkerVisibilityPrefs` against all visible Board IDs, including pointers

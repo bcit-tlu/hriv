@@ -164,6 +164,13 @@ Remove the pointer without losing the star; re-add it and unstar to verify
 cleanup. Use the [test matrix](../../../docs/agent-test-matrix.md#changed-marker-favourites-or-saved-board-pointers)
 for co-owner, reorder, and orphan cases.
 
+For star and pointer UI (#2073), follow the
+[manual checks](../../../docs/TESTING.md#markers-and-boards-dark-launch):
+star a read-only Marker, check the overview and virtual Favourites, and
+exercise **Add to Board…** and drag-to-save. Run the
+[Boards page tests](../../../docs/agent-test-matrix.md#changed-boards-page-1771)
+for bulk selection, target gating and pointer Undo.
+
 For viewer presentation (#2072), follow the
 [manual viewer checks](../../../docs/TESTING.md#markers-and-boards-dark-launch)
 in both the embedded panel and the legacy drawer. Use a Marker that appears
