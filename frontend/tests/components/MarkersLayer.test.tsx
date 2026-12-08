@@ -166,7 +166,7 @@ describe('MarkersLayer', () => {
     for (const mode of ['light', 'dark'] as const) {
       const v = fakeViewer()
       const theme = createTheme({ palette: { mode } })
-      render(
+      const rendered = render(
         <ThemeProvider theme={theme}>
           <MarkersLayer
             viewer={v.instance}
@@ -175,6 +175,9 @@ describe('MarkersLayer', () => {
           />
         </ThemeProvider>,
       )
+      // jsdom 31+ returns an empty computed style for detached elements, so
+      // the fake viewer container must live inside the rendered tree.
+      rendered.container.appendChild(v.container)
       const button = within(v.container).getByRole('button')
       expect(button).toHaveStyle({ color: pin })
       // The selected label carries the same provenance colour.

@@ -64,6 +64,7 @@ const classmateView: ApiMarker = {
 }
 function Example({
   items = rows,
+  allItems,
   boards: boardsProp = boards,
   boardsPending = false,
   currentUser = BOARD_USER,
@@ -80,6 +81,7 @@ function Example({
   starredCount,
 }: {
   items?: ApiMarker[]
+  allItems?: ApiMarker[]
   boards?: typeof boards
   boardsPending?: boolean
   currentUser?: User | null
@@ -117,6 +119,7 @@ function Example({
         onOpenChange={setOpen}
         triggerRef={triggerRef}
         items={items}
+        allItems={allItems}
         boards={boardsPending ? undefined : boardsProp}
         currentUser={currentUser}
         prefs={prefs}
@@ -712,6 +715,35 @@ describe('ImageMarkersDrawer', () => {
     // its earlier entry rather than appending a duplicate.
     expect(JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!).boards).toEqual([
       { id: 4, labelVisible: true },
+    ])
+  })
+  it('writes shared Boards with only unstarred markers under Starred only', () => {
+    const peerBoard: ApiBoard = { ...classmateBoard, id: 6, name: 'Peer picks' }
+    const peerView: ApiMarker = {
+      ...classmateView,
+      id: 16,
+      title: 'Peer view',
+      board_ids: [6],
+      favourite: false,
+    }
+    const starredView = { ...classmateView, favourite: true }
+    // Starred only filters `items` to the starred row; Board 6's marker is
+    // filtered out of the groups but still covered by the header toggle.
+    render(
+      <Example
+        items={[...rows.filter((item) => item.favourite === true), starredView]}
+        allItems={[...rows, starredView, peerView]}
+        boards={[...boards, classmateBoard, peerBoard]}
+        starredOnly
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (5)' }))
+    const section = screen.getByRole('region', { name: 'Public & Shared' })
+    fireEvent.click(within(section).getByRole('button', { name: 'Public & Shared markers' }))
+    fireEvent.click(within(section).getByRole('button', { name: 'Public & Shared labels' }))
+    expect(JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!).boards).toEqual([
+      { id: 4, labelVisible: false },
+      { id: 6, labelVisible: false },
     ])
   })
   it('writes Board ids and source-group defaults from the Other label toggle', () => {

@@ -118,6 +118,11 @@ export function ImageMarkersTrigger({
 
 export interface ImageMarkersListProps {
   items: ApiMarker[]
+  /** Unfiltered image markers (defaults to `items`). Under Starred only the
+   *  caller pre-filters `items`, but the Public & Shared header toggle still
+   *  needs the full set so a shared Board whose markers are all unstarred is
+   *  neither dropped from the pressed state nor the write (#2067). */
+  allItems?: ApiMarker[]
   /** Boards used to group the rows; `undefined` while the list is loading. */
   boards?: ApiBoardSummary[]
   /** Viewer identity used to split owned/instructor Boards from shared Boards. */
@@ -310,6 +315,7 @@ function SortableMarkerRow({
 export default function ImageMarkersDrawer({
   embedded = false,
   items,
+  allItems = items,
   boards,
   currentUser = null,
   open,
@@ -365,6 +371,13 @@ export default function ImageMarkersDrawer({
   const sharedRows = [
     ...new Map(sharedGroups.flatMap((group) => group.rows).map((row) => [row.id, row])).values(),
   ]
+  // The Public & Shared header toggle covers every shared Board with at
+  // least one Marker in the unfiltered `allItems` — a Board whose markers
+  // are all filtered out (Starred only) still reads and writes (#2067),
+  // while a Board with no Markers on this image counts for neither.
+  const sharedAllBoardIds = sharedBoards
+    .filter((board) => allItems.some((item) => markerOnBoard(item, board.id)))
+    .map((board) => board.id)
   const groups: DrawerGroup[] = [
     ...(draftTitle !== undefined
       ? [{ key: 'unsaved', title: 'Unsaved', boardId: null, rows: [], draft: true }]
@@ -842,20 +855,14 @@ export default function ImageMarkersDrawer({
                   sharedRows,
                   'Public & Shared',
                   (() => {
-                    // Only Boards rendered on this image count — a shared
-                    // Board with no rows here must not read "mixed" or take
-                    // the write (#2067).
-                    const ids = sharedGroups.map((group) => group.boardId as number)
-                    const all = ids.every((id) => prefs.boardLabelVisible(id))
-                    const some = ids.some((id) => prefs.boardLabelVisible(id))
+                    const all = sharedAllBoardIds.every((id) => prefs.boardLabelVisible(id))
+                    const some = sharedAllBoardIds.some((id) => prefs.boardLabelVisible(id))
                     return !all && some ? 'mixed' : all
                   })(),
                   () =>
                     prefs.setBoardLabels(
-                      sharedGroups.map((group) => group.boardId as number),
-                      !sharedGroups.every((group) =>
-                        prefs.boardLabelVisible(group.boardId as number),
-                      ),
+                      sharedAllBoardIds,
+                      !sharedAllBoardIds.every((id) => prefs.boardLabelVisible(id)),
                     ),
                 )}
               </Box>

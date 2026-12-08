@@ -524,8 +524,12 @@ export default function ImageViewer({
   const handleReorderMarkers = (ordered: ApiMarker[]) => {
     if (imageId == null) return
     const image = imageId
+    // With Starred only on the payload covers just the starred editable
+    // rows and the server returns versions only for those — scope Undo to
+    // the submitted ids so filtered-out Markers don't void it (#2072).
+    const submitted = new Set(ordered.map((row) => row.id))
     const previousIds = markers.items
-      .filter((row) => row.permissions.can_edit)
+      .filter((row) => submitted.has(row.id))
       .sort((a, b) => a.image_sort_order - b.image_sort_order || a.id - b.id)
       .map((row) => row.id)
     void reorderImageMarkers(
@@ -2502,6 +2506,7 @@ export default function ImageViewer({
                         drawerId={drawerId + '-list'}
                         open={panelOpen}
                         items={drawerItems}
+                        allItems={markers.items}
                         boards={markers.boards ?? undefined}
                         currentUser={auth?.currentUser ?? null}
                         draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}
@@ -2536,6 +2541,7 @@ export default function ImageViewer({
                     <ImageMarkersDrawer
                       key={drawerIdentity}
                       items={drawerItems}
+                      allItems={markers.items}
                       boards={markers.boards ?? undefined}
                       currentUser={auth?.currentUser ?? null}
                       draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}

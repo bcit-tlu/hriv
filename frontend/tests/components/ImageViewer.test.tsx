@@ -712,6 +712,62 @@ describe('Marker viewer tool', () => {
       ]),
     )
   })
+  it('offers Undo scoped to the starred rows when reordering under Starred only', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    // Starred A (7) and C (9) frame unstarred B (8); under Starred only the
+    // drop payload and the server response cover A and C only (#2072).
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, id: 7, title: 'Alpha', favourite: true, image_sort_order: 0 },
+      { ...MARKER_FIXTURE, id: 8, title: 'Beta', favourite: false, image_sort_order: 1 },
+      { ...MARKER_FIXTURE, id: 9, title: 'Gamma', favourite: true, image_sort_order: 2 },
+    ])
+    apiMocks.reorderImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, id: 9, version: 4 },
+      { ...MARKER_FIXTURE, id: 7, version: 4 },
+    ])
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="7"]')).not.toBeNull(),
+    )
+    fireEvent.click(await within(viewer().container).findByRole('button', { name: 'Markers (3)' }))
+    await screen.findByRole('complementary')
+    fireEvent.click(screen.getByRole('button', { name: 'Starred only' }))
+    // Drag Gamma above Alpha inside the Board group.
+    act(() => {
+      drag.end?.({
+        canceled: false,
+        operation: {
+          source: {
+            id: 'board:1:item:9',
+            type: 'drawer-marker:board:1:mine',
+            index: 0,
+            initialIndex: 1,
+          },
+        },
+      } as unknown as DragEndEvent)
+    })
+    await waitFor(() =>
+      expect(apiMocks.reorderImageMarkers).toHaveBeenCalledWith(42, [
+        { marker_id: 9, version: 3 },
+        { marker_id: 7, version: 3 },
+      ]),
+    )
+    // Undo is offered even though B never entered the payload, and replays
+    // only A and C in their previous stored order.
+    expect(await within(viewer().container).findByText('Order saved')).toBeInTheDocument()
+    fireEvent.click(within(viewer().container).getByRole('button', { name: 'Undo' }))
+    await waitFor(() =>
+      expect(apiMocks.reorderImageMarkers).toHaveBeenLastCalledWith(42, [
+        { marker_id: 7, version: 4 },
+        { marker_id: 9, version: 4 },
+      ]),
+    )
+  })
   it.each([true, false])(
     'reveals, navigates to and focuses a hidden marker passed through markerFocus, panel=%s',
     async (viewerPanel) => {
