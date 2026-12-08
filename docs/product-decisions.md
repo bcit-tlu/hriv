@@ -239,32 +239,39 @@ specified in detail.
   editable Board links the Marker via a pointer, and removing a pointer link
   never touches the star. Undoing a pointer move restores the link and its
   cover pin; the link returns at the end of the source Board (#2066).
-- Marker labels default on: a newly saved Marker carries no row override — it
-  lands selected, focused and with its information card open and stays
-  labelled after dismissal, following its Board preference (#2046, #2067).
-  Any selected,
-  focused, hovered or
-  keyboard-focused pin names itself the same way — attention, not preference,
-  drives that layer. There is no per-Marker label choice at all (#2067): label
-  visibility is a per-Board preference, toggled from the Board group's heading
-  label toggle (or the Public & Shared header, which writes every shared Board
-  with Markers on this image; the
+- Marker callout cards default on: a newly saved Marker carries no row
+  override — it lands selected, focused and with its callout card showing,
+  and stays labelled after deselection, following its Board preference
+  (#2046, #2067, #2068). The card shows only while the current zoom sits
+  within 1.5x of the Marker's saved zoom (panning never hides it); with
+  labels off, a pin click peeks just that card until the pin is re-clicked,
+  another pin is peeked, or it leaves the zoom range. Hover, focus and
+  selection never reveal a card — the attention layer is gone. There is no
+  per-Marker label choice at all (#2067): label visibility is a per-Board
+  preference, toggled from the Board group's heading label toggle (or the
+  Public & Shared header, which writes every shared Board with Markers on
+  this image; the
   Other group writes the Board ids its rows carry plus the source-group
   fallback for unboarded rows). Precedence: hidden
-  Marker > attention
-  (selected/focused/hovered/keyboard-focused) > per-Board label preference —
-  a label hides when ANY Board it appears under has labels off, an
+  Marker > per-Board label preference —
+  a card hides when ANY Board it appears under has labels off, an
   every-Board rule that deliberately favours Assessment mode so a student's
   pointer on their own Board can't re-show labels an instructor hid — >
   source-group default for markers with no visible Board. Legacy per-Marker
   `labelVisible`/`labelUserSet` rows in the stored preferences are silently
-  ignored. Pressing a
-  drawer/panel row opens the Marker's information card, not just focus. The
-  viewer never auto-opens the markers surface on save or on marker presses:
+  ignored. The card carries a Favourite star in both modes and an Edit
+  pencil only for editable Markers outside full page; authoring stays in
+  the docked top-right panel (#2068). The viewer never auto-opens the
+  markers surface on save or on marker presses:
   an amber MUI dot badge — 10px with a surface ring, matching the AppBar bell
   convention — marks the closed panel toggle / Markers tab / legacy
-  drawer trigger until the list is seen (attention, not a count). The
-  information card carries no label toggle (#2067).
+  drawer trigger until the list is seen (attention, not a count).
+- Callout card placement (#2068): each shown card anchors in a corner slot
+  offset 56px past the pin's 13.5px edge — top-right first, then top-left,
+  bottom-right, bottom-left — clipped by the viewer bounds and blocked by
+  already-placed cards and other pins; a settled quadrant holds until an
+  earlier slot fits with a 20px hysteresis margin, and a 1px white tether
+  over a 3px halo joins the pin edge to the card corner.
 - Marker provenance is colour-coded three ways (#2067): "My markers"
   (pin `#1565C0`; surface `#4A78A7` light / `#2196F3` dark), "Instructor
   markers" (pin `#D97706`; surface `#B45309` light / `#F59E0B` dark) and
@@ -285,7 +292,7 @@ specified in detail.
   Clear stay visible while collapsed); Multi-select / Choose columns and the
   selection toolbar align right in that same row (#2046).
 - Every viewer drawer persists its open state per user in localStorage —
-  an open panel, info card or details drawer stays open across remounts,
+  an open panel, markers drawer or details drawer stays open across remounts,
   image changes and reloads until the user intentionally closes it, and an
   intentionally closed one stays closed. Where a drawer still carries a pin
   (the Markers drawer and My collections), it rides the same record:

@@ -531,18 +531,24 @@ labels an instructor hid) — > the source-group default for markers on no
 visible Board. There is no per-Marker label choice; legacy `labelVisible` /
 `labelUserSet` override rows in stored preferences are ignored on read.
 Clicking a marker smoothly restores its
-saved pan/zoom/rotation, highlights it and opens a non-modal information card;
+saved pan/zoom/rotation and highlights it;
 pressing a drawer/panel row does the same.
-The card shows title, optional description, visible Board names and favourite
-state, with the Marker icon left of the title and pencil immediately to its right.
+Each marker carries a tethered callout card beside its pin — title, optional
+description, a pencil and the favourite star — which shows while the current
+zoom sits within 1.5x of the saved zoom and its labels are on; with labels
+off, a pin click peeks just that card (#2068). The card anchors in a corner
+slot 56px past the pin's edge, top-right first then top-left, bottom-right,
+bottom-left, with a 20px hysteresis and a tether line back to the pin. Hover,
+focus and selection never reveal a card. The pencil appears only for
+authorized editors outside full page and opens the OCC-protected edit form
+(title, Boards, favourite star, Save/Cancel and permitted Delete) docked
+top-right.
 The card carries no per-Marker label toggle — labels are a per-Board
-preference set from the drawer (#2067). The view-mode star is a per-user
+preference set from the drawer (#2067). The star is a per-user
 toggle open to every role (#2066): it calls `PUT/DELETE
 /api/markers/{id}/favourite`, which needs no edit permission and no OCC, so
-there is no conflict/reload path for it. It has no close X: outside pointer presses deselect and dismiss it; Escape
-also closes it. Other marker presses select that marker instead. Only authorized
-editors see the pencil, which turns the card itself into the OCC-protected edit
-form (title, Boards, favourite star, Save/Cancel and permitted Delete). Description
+there is no conflict/reload path for it. Outside pointer presses deselect; Escape
+also clears the selection. Other marker presses select that marker instead. Description
 starts collapsed under More options, including existing text, without auto-expansion.
 Delete opens a secondary confirmation dialog; cancelling it retains the editor draft.
 Drawer row Edit selects/pans to the Marker, focuses its row and
@@ -677,7 +683,7 @@ Board id its rows carry plus the source-group label default for rows with no
 Board ids. A label hides when ANY Board the marker appears under has labels
 off. Labels default on: a newly saved
 Marker carries no override — it lands selected, focused and with its
-information card open, and stays labelled after dismissal like any other
+callout card showing, and stays labelled after deselection like any other
 Marker (a Board label toggle can still hide it). Draft-placement labels still
 follow the typed title live. Shared preferences are the
 viewer's single source
@@ -686,7 +692,7 @@ labels. Collection embeds use the same preferences rather than external override
 Rows show titles only. Their **⋮** menus start with Show/Hide marker followed
 by permitted Edit/Delete actions — there is no per-row label item (#2067);
 Edit re-centres the Marker and opens the in-card editor,
-while Delete opens the shared confirmation dialog without the information card.
+while Delete opens the shared confirmation dialog without the edit dock.
 Group headings replace the ellipsis with inline eye and label icon buttons
 (mixed states via `aria-pressed="mixed"`); the label icon disables whenever
 every marker in the group is hidden. Each Board heading also carries a 16px
@@ -956,7 +962,7 @@ The New Board form opens with a one-line description of what Boards are for.
 The Marker edit form lists Description before Boards. An active favourite star
 sits on a Marker-blue disc. Saving a favourite does not disable or restyle the
 other tile actions; they ignore clicks until the save finishes. The viewer's
-Marker info card behaves the same: its Edit button keeps its look while the star
+Marker callout card behaves the same: its Edit button keeps its look while the star
 saves.
 The Board Owners dialog names the Board as "<name> Board" in its subtitle.
 While placement is armed, the viewer's Add Marker toolbar button shows a blue
@@ -1095,7 +1101,7 @@ The selected tab persists at `hrivpref:viewer-panel:user:<id>` — a fresh read
 wins on remount so another browser tab's newer choice is never overwritten,
 with a session map fallback when storage is unavailable.
 Anonymous viewers and unavailable storage use memory.
-Placement and information cards stay over the image, offset from the closed toggle.
+Placement and callout cards stay over the image, offset from the closed toggle.
 Starting placement with Details open selects Markers; Escape still cancels drafts,
 disarms placement and dismisses menus, but does not close this permanent panel.
 Entering canvas annotation editing also leaves an already-open panel in place.
@@ -1132,7 +1138,7 @@ the current session, including Sequence steps; it cannot survive a page reload.
 ## Viewer polish
 
 After a successful creation, the new Marker replaces the previous selection,
-lands selected and focused with its information card open — and stays
+lands selected and focused with its callout card showing — and stays
 labelled afterwards, since labels default on and no override is written. The
 viewer no longer
 opens the markers surface automatically: when the Markers list is already
@@ -1142,8 +1148,7 @@ AppBar bell convention) badges the closed panel toggle (or the
 Markers tab button while the open panel sits on another tab, or the legacy
 drawer trigger) until the list is seen. Marker presses alone never open the
 panel or drawer. Selection does not revert to the previous row; failed saves keep the draft.
-The information card's star sits immediately right of the label Show/Hide
-toggle,
+The callout card's star sits at the title row's right, next to the pencil,
 without a visible Favourite/Not a favourite sentence. Edit still changes favourite.
 Viewer panel rows, group labels, details and help now use caption typography,
 matching the 12px page footer at the default scale. Titles and form inputs use

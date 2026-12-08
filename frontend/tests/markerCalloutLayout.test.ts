@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest'
+import {
+  inZoomRange,
+  layoutCallouts,
+  MARKER_CARD_ZOOM_FACTOR,
+  type Bounds,
+  type CalloutQuadrant,
+} from '../src/markerCalloutLayout'
+
+const bounds: Bounds = { left: 0, top: 0, right: 600, bottom: 400 }
+const size = { width: 160, height: 60 }
+const card = (id: number, x: number, y: number, s = size) => ({
+  id,
+  pin: { x, y },
+  size: s,
+})
+const none = new Map<number, CalloutQuadrant>()
+
+describe('inZoomRange', () => {
+  it('holds inside [saved/k, saved*k] and fails outside', () => {
+    expect(inZoomRange(2.5, 2.5)).toBe(true)
+    expect(inZoomRange(2.5 / MARKER_CARD_ZOOM_FACTOR, 2.5)).toBe(true)
+    expect(inZoomRange(2.5 * MARKER_CARD_ZOOM_FACTOR, 2.5)).toBe(true)
+    expect(inZoomRange(2.5 / MARKER_CARD_ZOOM_FACTOR - 0.01, 2.5)).toBe(false)
+    expect(inZoomRange(2.5 * MARKER_CARD_ZOOM_FACTOR + 0.01, 2.5)).toBe(false)
+  })
+})
+
+describe('layoutCallouts', () => {
+  it('defaults to top-right, 56px past the 27px pin', () => {
+    const [p] = layoutCallouts([card(1, 300, 200)], [card(1, 300, 200).pin], bounds, none)
+    expect(p.quadrant).toBe('top-right')
+    // Card's bottom-left corner sits 56px past the 13.5px pin radius.
+    expect(p.rect.left).toBeCloseTo(300 + 13.5 + 56)
+    expect(p.rect.bottom).toBeCloseTo(200 - 13.5 - 56)
+    expect(p.corner).toEqual({ x: p.rect.left, y: p.rect.bottom })
+    // The tether's pin end sits on the 13.5px circle toward the corner.
+    const d = Math.hypot(p.pinEdge.x - 300, p.pinEdge.y - 200)
+    expect(d).toBeCloseTo(13.5)
+    expect(p.pinEdge.x).toBeGreaterThan(300)
+    expect(p.pinEdge.y).toBeLessThan(200)
+  })
+  it('falls back to top-left against the right edge', () => {
+    const [p] = layoutCallouts([card(1, 560, 200)], [{ x: 560, y: 200 }], bounds, none)
+    expect(p.quadrant).toBe('top-left')
+    expect(p.rect.right).toBeCloseTo(560 - 13.5 - 56)
+    expect(p.corner).toEqual({ x: p.rect.right, y: p.rect.bottom })
+  })
+  it('falls back to bottom-right against the top edge', () => {
+    const [p] = layoutCallouts([card(1, 300, 20)], [{ x: 300, y: 20 }], bounds, none)
+    expect(p.quadrant).toBe('bottom-right')
+    expect(p.rect.top).toBeCloseTo(20 + 13.5 + 56)
+    expect(p.corner).toEqual({ x: p.rect.left, y: p.rect.top })
+  })
+  it('lands bottom-left in the top-right corner', () => {
+    const pin = { x: 560, y: 20 }
+    const [p] = layoutCallouts([card(1, pin.x, pin.y)], [pin], bounds, none)
+    expect(p.quadrant).toBe('bottom-left')
+    expect(p.rect.right).toBeCloseTo(pin.x - 13.5 - 56)
+    expect(p.rect.top).toBeCloseTo(pin.y + 13.5 + 56)
+    expect(p.corner).toEqual({ x: p.rect.right, y: p.rect.top })
+  })
+  it('clears a higher-priority card', () => {
+    const first = card(1, 300, 200)
+    const second = card(2, 380, 150)
+    const [a, b] = layoutCallouts([first, second], [first.pin, second.pin], bounds, none)
+    expect(a.quadrant).toBe('top-right')
+    // Second card's top-right slot would overlap the first card's rect.
+    expect(b.quadrant).not.toBe('top-right')
+    const overlaps =
+      b.rect.left < a.rect.right &&
+      b.rect.right > a.rect.left &&
+      b.rect.top < a.rect.bottom &&
+      b.rect.bottom > a.rect.top
+    expect(overlaps).toBe(false)
+  })
+  it('clears another visible pin', () => {
+    const pin = { x: 300, y: 200 }
+    // Another pin parked exactly in the top-right slot blocks it.
+    const other = { x: 300 + 13.5 + 56 + 20, y: 200 - 13.5 - 56 - 20 }
+    const [p] = layoutCallouts([card(1, pin.x, pin.y)], [pin, other], bounds, none)
+    expect(p.quadrant).toBe('top-left')
+  })
+  it('keeps the previous quadrant until an earlier one clears by 20px', () => {
+    // Card at the right edge sits top-left; top-right stays invalid while its
+    // rect inflated by 20px would still cross the right bound.
+    const pin = { x: 560, y: 200 }
+    const previous = new Map<number, CalloutQuadrant>([[1, 'top-left']])
+    const [p] = layoutCallouts([card(1, pin.x, pin.y)], [pin], bounds, previous)
+    expect(p.quadrant).toBe('top-left')
+    // Slide the pin left until top-right fits but not with 20px to spare:
+    // top-right rect ends at pin.x + 69.5 + 160 → needs <= 580 for the
+    // inflated check, i.e. stays top-left until pin.x <= 350.5… pick x=430:
+    // top-right right edge = 430+229.5 = 659.5 > 600 → still invalid; move
+    // further: right edge <= 580 ⇒ pin.x <= 350.5; raw fit needs <= 370.5.
+    const mid = { x: 360, y: 200 } // raw top-right fits (589.5 <= 600) but not +20
+    const prev2 = new Map<number, CalloutQuadrant>([[1, 'top-left']])
+    const [q2] = layoutCallouts([card(1, mid.x, mid.y)], [mid], bounds, prev2)
+    expect(q2.quadrant).toBe('top-left')
+    const far = { x: 340, y: 200 } // inflated right edge = 340+229.5+20 = 589.5 <= 600
+    const [q3] = layoutCallouts([card(1, far.x, far.y)], [far], bounds, prev2)
+    expect(q3.quadrant).toBe('top-right')
+  })
+  it('keeps the previous quadrant when nothing fits', async () => {
+    // 300×100 bounds + a 160×60 card leave no valid slot near the corner.
+    const tight: Bounds = { left: 0, top: 0, right: 300, bottom: 100 }
+    const pin = { x: 8, y: 8 }
+    const previous = new Map<number, CalloutQuadrant>([[1, 'bottom-left']])
+    const [p] = layoutCallouts([card(1, pin.x, pin.y)], [pin], tight, previous)
+    expect(p.quadrant).toBe('bottom-left')
+  })
+  it('defaults to top-right when nothing fits and there is no previous', () => {
+    const tight: Bounds = { left: 0, top: 0, right: 300, bottom: 100 }
+    const pin = { x: 8, y: 8 }
+    const [p] = layoutCallouts([card(1, pin.x, pin.y)], [pin], tight, none)
+    expect(p.quadrant).toBe('top-right')
+  })
+  it('is stable for identical input', () => {
+    const first = card(1, 300, 200)
+    const second = card(2, 380, 150)
+    const pins = [first.pin, second.pin]
+    const prev = new Map<number, CalloutQuadrant>([[2, 'bottom-left']])
+    const a = layoutCallouts([first, second], pins, bounds, prev)
+    const b = layoutCallouts([first, second], pins, bounds, prev)
+    expect(a).toEqual(b)
+  })
+})

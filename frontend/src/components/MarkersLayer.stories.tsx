@@ -193,13 +193,23 @@ export const Placement: Story = {
     await expect(page.queryByRole('button', { name: 'More options' })).not.toBeInTheDocument()
   },
 }
-export const InfoCard: Story = {
+export const CalloutCard: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Reset visibility' }))
     await userEvent.click(await canvas.findByRole('button', { name: 'View Marker: Rose window' }))
-    await expect(await canvas.findByRole('region', { name: 'Marker information' })).toBeVisible()
-    await expect(await canvas.findByText(BOARD_FIXTURE.name)).toBeVisible()
+    // The callout card beside the pin: title + description, Edit pencil and
+    // Favourite star (multiple markers share the fixture description, so
+    // scope queries to the Rose window card itself). The card fades in once
+    // the zoom settles inside the saved-zoom window.
+    const card = canvasElement.querySelector<HTMLElement>('[data-callout-id="7"]')!
+    // The card fades in over 150ms — wait for the transition to finish or
+    // jest-dom still treats opacity:0 as hidden.
+    await waitFor(() => expect(getComputedStyle(card).opacity).toBe('1'))
+    await expect(within(card).getByText('Rose window')).toBeVisible()
+    await expect(within(card).getByText('Look closely at the tracery.')).toBeVisible()
+    await expect(within(card).getByRole('button', { name: 'Edit Rose window' })).toBeVisible()
+    await expect(within(card).getByRole('button', { name: 'Favourite' })).toBeVisible()
     await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument()
   },
 }

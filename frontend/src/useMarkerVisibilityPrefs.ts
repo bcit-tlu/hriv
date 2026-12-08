@@ -12,14 +12,12 @@ type Override = {
   markerVisible?: boolean
 }
 export type MarkerVisibility = Visibility
-/** Live label state shared by the viewport layer and the drawers/list:
- *  a hidden marker never labels itself; attention (selected/focused/hovered)
- *  can still name a visible pin; otherwise the resolved preference rules. */
-export function markerLabelShown(
-  state: MarkerVisibility,
-  opts: { attention?: boolean } = {},
-): boolean {
-  return state.markerVisible && (!!opts.attention || state.labelVisible)
+/** Live label state shared by the viewport layer and the drawers/list: a
+ *  hidden marker never labels itself, otherwise the resolved preference
+ *  rules. Attention no longer reveals a card (#2068) — assessment-mode
+ *  reveal is the MarkersLayer pin-click peek instead. */
+export function markerLabelShown(state: MarkerVisibility): boolean {
+  return state.markerVisible && state.labelVisible
 }
 interface Preferences {
   groups: Record<MarkerSource, Visibility>

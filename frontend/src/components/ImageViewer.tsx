@@ -20,7 +20,7 @@ import ImageMarkersDrawer, { ImageMarkersTrigger, ImageMarkersList } from './Ima
 import { undoItems } from './boardDndUtils'
 import MarkerFormDialog, { MarkerDeleteDialog } from './MarkerFormDialog'
 import MarkersLayer from './MarkersLayer'
-import MarkerInfoCard from './MarkerInfoCard'
+import MarkerEditDock from './MarkerEditDock'
 import { useTheme } from '@mui/material/styles'
 import type { ResponsiveStyleValue } from '@mui/system'
 import {
@@ -34,6 +34,7 @@ import {
   deleteMarker,
   fetchMarker,
   reorderImageMarkers,
+  setMarkerFavourite,
   userMessage,
   type ApiImage,
 } from '../api'
@@ -301,10 +302,11 @@ export default function ImageViewer({
   const [editingMarker, setEditingMarker] = useState<ApiMarker | null>(null)
   const [selectedMarkerId, setSelectedMarkerId] = useState<number | null>(null)
   const [focusMarkerId, setFocusMarkerId] = useState<number | null>(null)
-  // The pin under the pointer/keyboard focus — lifted out of MarkersLayer so
-  // the drawer and card label icons render the same live state (#2046).
-  const [activeMarkerId, setActiveMarkerId] = useState<number | null>(null)
-  const [infoMarkerId, setInfoMarkerId] = useState<number | null>(null)
+  // OSD full-page is presenter mode (#2068): callout cards hide their Edit
+  // pencil. Synced from the viewer's 'full-page' handler.
+  const [fullPage, setFullPage] = useState(false)
+  const [favouriteBusyId, setFavouriteBusyId] = useState<number | null>(null)
+  const [favouriteError, setFavouriteError] = useState<string | null>(null)
   // Starred-only filter (#2067) — session state, not persisted. Applies to
   // both the canvas pins and the drawer/panel list.
   const [starredOnly, setStarredOnly] = useState(false)
@@ -336,7 +338,6 @@ export default function ImageViewer({
     if (editingMarker) return false
     if (markerDraft?.imageId === imageId) return
     setEditingMarker(null)
-    setInfoMarkerId(null)
     setFocusMarkerId(null)
     setDraftTitle('New Marker')
     setMarkerDraft({ imageId, view })
@@ -386,7 +387,6 @@ export default function ImageViewer({
     navigateToMarker(viewerInstance, item)
     selectMarker(item, { focus: true })
     setMarkerDraft(null)
-    setInfoMarkerId(item.id)
     setEditingMarker(item)
   }
   const beginMarkerDelete = (item: ApiMarker) => {
@@ -437,7 +437,7 @@ export default function ImageViewer({
       },
       (error) => {
         // A 404 means the marker was deleted — drop the cached row so the
-        // canvas anchor and info card disappear instead of lingering.
+        // canvas pin and callout card disappear instead of lingering.
         if (!cancelled && error instanceof ApiError && error.status === 404)
           setExternalFocusMarker(null)
       },
@@ -472,7 +472,6 @@ export default function ImageViewer({
       setAppliedFocus(markerFocus)
       setSelectedMarkerId(item.id)
       setFocusMarkerId(item.id)
-      if (!editingMarker) setInfoMarkerId(item.id)
       // An external focus on a non-starred marker must not land hidden by the
       // starred-only filter.
       if (starredOnly && item.favourite !== true) setStarredOnly(false)
@@ -553,6 +552,56 @@ export default function ImageViewer({
       },
     )
   }
+  // Per-user star from the callout card (#2066, #2068): the PUT/DELETE
+  // endpoints need no edit permission and no OCC, so failures just land in
+  // the shared marker error alert slot.
+  const toggleMarkerFavourite = (item: ApiMarker) => {
+    setFavouriteBusyId(item.id)
+    void setMarkerFavourite(item, !item.favourite)
+      .then(
+        () => {
+          setFavouriteError(null)
+          void markers.reload()
+        },
+        (err) => setFavouriteError(userMessage(err, 'Unable to change favourite.')),
+      )
+      .finally(() => setFavouriteBusyId(null))
+  }
+  // Canvas presses outside pins/cards and this viewer's own chrome clear the
+  // Marker selection — the dismissal the retired information card owned
+  // (#2068). Chrome inside a second Synchronized viewer's subtree does not
+  // count as "inside". An open editor keeps its draft either way.
+  useEffect(() => {
+    // The side panel shrinks the OSD container in panel mode; in legacy
+    // drawer mode fall back to the viewer container itself (matches the old
+    // chromeRoot ?? container behaviour).
+    const host = panelHost ?? viewerInstance?.container
+    if (!host) return
+    const doc = host.ownerDocument
+    const hasSelection = () => selectedMarkerId != null || focusMarkerId != null
+    const outside = (event: PointerEvent) => {
+      if (editingMarker || !hasSelection() || !(event.target instanceof Element)) return
+      const chrome = event.target.closest('[data-hriv-canvas-ui]')
+      if (chrome && host.contains(chrome)) return
+      setSelectedMarkerId(null)
+      setFocusMarkerId(null)
+    }
+    const escape = (event: KeyboardEvent) => {
+      // Only consume Escape when there is a selection to drop — otherwise it
+      // must keep propagating (e.g. to the unpinned legacy drawer's closer).
+      if (!editingMarker && hasSelection() && event.key === 'Escape' && !event.defaultPrevented) {
+        event.stopPropagation()
+        setSelectedMarkerId(null)
+        setFocusMarkerId(null)
+      }
+    }
+    doc.addEventListener('pointerdown', outside, true)
+    doc.addEventListener('keydown', escape)
+    return () => {
+      doc.removeEventListener('pointerdown', outside, true)
+      doc.removeEventListener('keydown', escape)
+    }
+  }, [panelHost, viewerInstance, editingMarker, selectedMarkerId, focusMarkerId])
   const undoMarkerReorder = () => {
     const saved = markerOrderSaved
     setMarkerOrderSaved(null)
@@ -574,7 +623,6 @@ export default function ImageViewer({
       await markers.reload()
       setSelectedMarkerId((id) => (id === deletingMarker.id ? null : id))
       setFocusMarkerId((id) => (id === deletingMarker.id ? null : id))
-      setInfoMarkerId((id) => (id === deletingMarker.id ? null : id))
       clearDelete()
     } catch (err) {
       const conflict = err instanceof ApiError && err.status === 409
@@ -603,7 +651,7 @@ export default function ImageViewer({
     container.style.width = shrink ? 'calc(100% - 256px)' : '100%'
     // A band overlaying the frame's top edge (the sequence filmstrip in
     // OSD full-page) insets the viewport's top — the image area and every
-    // container child (corner docks, info card, nav) start below the band
+    // container child (corner docks, callout cards, nav) start below the band
     // instead of painting under it.
     container.style.top = viewportTopInset > 0 ? `${viewportTopInset}px` : '0px'
     container.style.height = viewportTopInset > 0 ? `calc(100% - ${viewportTopInset}px)` : '100%'
@@ -2133,12 +2181,14 @@ export default function ImageViewer({
       if (event.fullPage) emitToolbarAction('full_screen')
       syncFullPageIcon()
       setNavControlsHidden(event.fullPage)
+      setFullPage(event.fullPage)
       applyFullPagePresentation(event.fullPage)
     })
     // Run once now: a setFullPage(true) from the fullscreen handoff path can
     // fire 'full-page' before this handler is registered.
     syncFullPageIcon()
     setNavControlsHidden(viewer.isFullPage())
+    setFullPage(viewer.isFullPage())
     applyFullPagePresentation(viewer.isFullPage())
     viewer.addHandler('resize', () => {
       pendingHomeResize = homeViewportAtLastSettledStateRef.current
@@ -2523,7 +2573,6 @@ export default function ImageViewer({
                           if (editingMarker) return
                           navigateToMarker(viewerInstance, item)
                           selectMarker(item, { reveal: false })
-                          setInfoMarkerId(item.id)
                         }}
                         onEdit={(item) => {
                           beginMarkerEdit(item)
@@ -2567,7 +2616,6 @@ export default function ImageViewer({
                         if (editingMarker) return
                         navigateToMarker(viewerInstance, item)
                         selectMarker(item, { reveal: false })
-                        setInfoMarkerId(item.id)
                       }}
                       onEdit={(item) => {
                         beginMarkerEdit(item)
@@ -2593,9 +2641,6 @@ export default function ImageViewer({
                       : []),
                   ]}
                   selectedId={selectedMarkerId}
-                  focusId={focusMarkerId}
-                  activeId={activeMarkerId}
-                  onActiveChange={setActiveMarkerId}
                   onSelect={(marker) => {
                     if (editingMarker) return
                     const item = displayItems.find((value) => value.id === marker.id)
@@ -2604,33 +2649,33 @@ export default function ImageViewer({
                     setFocusMarkerId(null)
                     setMarkerDraft(null)
                     setEditingMarker(null)
-                    setInfoMarkerId(item.id)
                   }}
+                  fullPage={fullPage}
+                  onEdit={(marker) => {
+                    const item = displayItems.find((value) => value.id === marker.id)
+                    if (item) beginMarkerEdit(item)
+                  }}
+                  onToggleFavourite={(marker) => {
+                    const item = displayItems.find((value) => value.id === marker.id)
+                    if (item) toggleMarkerFavourite(item)
+                  }}
+                  favouriteBusyId={favouriteBusyId}
                 />
-                {infoMarkerId != null &&
-                  displayItems
-                    .filter((item) => item.id === infoMarkerId)
-                    .map((item) => (
-                      <MarkerInfoCard
-                        key={item.id}
-                        item={item}
-                        container={viewerInstance.container}
-                        chromeRoot={panelHost}
-                        editing={editingMarker?.id === item.id}
-                        userId={auth?.currentUser?.id}
-                        onChanged={markers.reload}
-                        onCancelEdit={() => setEditingMarker(null)}
-                        onClose={() => {
-                          setInfoMarkerId(null)
-                          setSelectedMarkerId(null)
-                          setFocusMarkerId(null)
-                          setEditingMarker(null)
-                        }}
-                        onEdit={(current) => {
-                          beginMarkerEdit(current)
-                        }}
-                      />
-                    ))}
+                {editingMarker && (
+                  <MarkerEditDock
+                    key={editingMarker.id}
+                    item={editingMarker}
+                    container={viewerInstance.container}
+                    userId={auth?.currentUser?.id}
+                    onChanged={markers.reload}
+                    onCancelEdit={() => setEditingMarker(null)}
+                    onClose={() => {
+                      setSelectedMarkerId(null)
+                      setFocusMarkerId(null)
+                      setEditingMarker(null)
+                    }}
+                  />
+                )}
                 {markerDraft?.imageId === imageId && (
                   <MarkerFormDialog
                     key="new"
@@ -2648,7 +2693,6 @@ export default function ImageViewer({
                       // follows its group preference like any other Marker.
                       navigateToMarker(viewerInstance, created)
                       setSelectedMarkerId(created.id)
-                      setInfoMarkerId(created.id)
                       setFocusMarkerId(created.id)
                       // Never auto-open the markers surface; the badge marks the
                       // new row until the list is seen. A visible list needs no
@@ -2661,14 +2705,14 @@ export default function ImageViewer({
                     }}
                   />
                 )}
-                {(markers.error ?? markerOrderError) &&
+                {(markers.error ?? markerOrderError ?? favouriteError) &&
                   createPortal(
                     <Alert
                       severity="error"
                       data-hriv-canvas-ui
                       sx={{ position: 'absolute', bottom: 64, left: 8, zIndex: 25 }}
                     >
-                      {markers.error ?? markerOrderError}
+                      {markers.error ?? markerOrderError ?? favouriteError}
                     </Alert>,
                     viewerInstance.container,
                   )}

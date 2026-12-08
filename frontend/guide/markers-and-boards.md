@@ -32,13 +32,14 @@ for a description; toggle the outlined/filled star in the title row for Favourit
 another placement. **Cancel** or Escape removes the unsaved marker; Escape again,
 or the toolbar pin, turns placement off. An unsaved view also appears in the drawer.
 
-Click a saved marker to restore its view and open its information card. The card
-shows its Marker icon, title, description, visible Boards and favourite state. The
-pencil sits immediately beside its title, and every viewer can toggle the
-star directly in view mode — it's a personal bookmark, not an edit. Use the pencil
-to edit in place if permitted. The card has no X: press outside to deselect and
-close it, or Escape. Another marker selects that Marker. Drawer **⋮ → Edit** selects,
-focuses and pans to the same Marker and opens the same inline editor, with Boards,
+Click a saved marker to restore its view. Its callout card floats beside the
+pin — title, optional description, a pencil and a favourite star — while the
+zoom stays near the view it saved; with labels off, clicking the pin peeks
+just that card. Every viewer can toggle the star — it's a personal bookmark,
+not an edit. Use the pencil to edit in place if permitted (it hides in full
+page); the form opens docked top-right. Press outside or Escape to deselect.
+Another marker selects that Marker. Drawer **⋮ → Edit** selects,
+focuses and pans to the same Marker and opens the same docked editor, with Boards,
 star, Save/Cancel and permitted Delete. Description is collapsed under More options
 even when filled; opening it reveals the saved text. Delete opens a separate
 confirmation dialog; cancelling that dialog leaves your draft untouched.
@@ -69,8 +70,8 @@ instructor or shared markers.
 Choosing a marker from Boards & Markers or from search always shows it on the
 canvas, even if you had hidden it, and recentres on its saved view; drawer
 **⋮ → Edit** and **Delete** also show a hidden marker on the canvas. Clicking
-a row in the Markers drawer or panel recentres on its saved view, selects the
-row and opens its information card — a hidden marker stays off the canvas and
+a row in the Markers drawer or panel recentres on its saved view and selects
+the row — a hidden marker stays off the canvas and
 your visibility preferences remain untouched.
 Markers have white circular backgrounds with blue icons, staying upright and
 the same size as you zoom or rotate; label styling is unchanged.
@@ -240,11 +241,10 @@ The earlier pin instructions apply only to the legacy Synchronized-pane drawers;
 flag-off image viewers keep their Details drawer (with collection memberships at
 the bottom).
 
-Saving a new Marker selects it and opens its information card; its label stays
-shown, like other Markers' labels by default. A selected, focused or hovered
-marker always shows its label; use the label button left of the star on the
-card — or the drawer's row/group menu — to show or hide it, and your choice
-wins over that automatic display. Saving no longer opens the panel
+Saving a new Marker selects it and shows its callout card; labels stay
+shown, like other Markers' labels by default. Labels are a per-Board
+choice set from the drawer's group toggles, and when they're off a pin
+click peeks just that card. Saving no longer opens the panel
 automatically: if the Markers list is already visible, its row scrolls into view
 and receives keyboard focus; otherwise an amber dot badges the panel toggle (or
 Markers tab) until you open the list. The panel and forms use compact text and

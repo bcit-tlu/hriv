@@ -1793,19 +1793,22 @@ selection MouseTracker ignores their presses.
   per-user favourite toggle open to every role (#2066). Favourite in the create/edit form is a tooltip-labelled
   outlined/filled title-row star with aria-pressed, not a checkbox. Cancel removes the draft marker;
   the draft also appears in a leading Unsaved drawer group. One draft is edited at a time.
-- Marker clicks open a top-right information card showing title, optional description,
-  visible Board names and favourite state, without a close X. Outside pointer presses
-  deselect/close it; another marker selects instead. Escape also closes it. The authorized-only
-  pencil replaces its contents with the shared inline edit form, not a central dialog;
+- Each Marker carries a tethered callout card showing its title, optional
+  description and favourite state, anchored in a corner slot beside its pin —
+  top-right preferred, then top-left, bottom-right, bottom-left, with 20px
+  hysteresis against slot bouncing (#2068). The card shows while the current
+  zoom sits within 1.5x of the saved zoom and its labels are on; with labels
+  off, a pin click peeks just that card. Hover, focus and selection never
+  reveal a card. Outside pointer presses deselect; another marker selects
+  instead. Escape also clears the selection. An authorized-only pencil on the
+  card (hidden in full page) opens the shared inline edit form docked
+  top-right, not a central dialog;
   drawer Edit selects/focuses/pans to the same Marker and opens this editor.
-  Both modes keep the Marker icon left of the title, with the view-mode pencil
-  immediately beside the title. The card carries no per-Marker label toggle —
-  labels are a per-Board preference set from the drawer (#2067). Labels
-  default on; a selected, focused, hovered or keyboard-focused pin names
-  itself even when its own label is hidden.
+  The card carries no per-Marker label toggle —
+  labels are a per-Board preference set from the drawer (#2067).
   Every label control — the group icons, the Board label toggles — mirrors
-  the live canvas state. Label precedence (#2067): hidden Marker > attention
-  > per-Board label preference (a label hides when ANY Board it appears
+  the live canvas state. Label precedence (#2067): hidden Marker
+  > per-Board label preference (a card hides when ANY Board it appears
   > under has labels off) > source-group default for markers on no visible
   > Board. There is no per-Marker label choice.
   > Authorized users
@@ -1956,7 +1959,7 @@ selection MouseTracker ignores their presses.
   way. Marker presses alone never open the panel or drawer.
 - Existing grouped row/visibility menus, dimmed hidden titles and stable menu portal
   behavior are reused without per-item metadata; a row press selects, pans and
-  opens the Marker's information card. Placement floats beside the image
+  zooms to the Marker's saved view, where its callout card shows. Placement floats beside the image
   and switches an open Details panel to Markers. Closed-panel floating cards leave
   room for the toggle. Details retains its metadata and Viewer controls help text.
   The panel's Details lists every metadata field (copyright, programs, groups,
@@ -1981,16 +1984,17 @@ selection MouseTracker ignores their presses.
 ### Viewer Marker polish
 
 - Successful creation selects the returned Marker, re-orients the viewport onto
-  it (matching row Edit and marker-click navigation) and opens its info card —
-  labels default on, so it stays labelled after the card is dismissed. When
+  it (matching row Edit and marker-click navigation) and shows its callout
+  card — labels default on, so it stays labelled after the selection clears. When
   the markers list is already visible, keyboard focus moves to its list row,
   expanding and scrolling the group as necessary; when it is not, the surface
   stays untouched and an amber dot badges the trigger until the list is seen —
   no auto-open on save.
   Drawer Delete opens the shared confirmation dialog alone — never the
-  information card or editor. Later reloads do
+  edit dock. Later reloads do
   not steal focus. Failed saves preserve the draft and previous selection.
-- The card's favourite star is a named, tooltip-equipped indicator immediately
-  right of the label Show/Hide toggle, without a visible status sentence.
+- The callout card's favourite star is a named, tooltip-equipped toggle at the
+  title row's right, open to every role in both modes, without a visible
+  status sentence.
 - Dense caption-sized list, metadata and help text follow the page footer scale;
   body2/subtitle2 titles and small form controls preserve the visual hierarchy.

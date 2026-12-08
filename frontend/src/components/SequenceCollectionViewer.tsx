@@ -431,7 +431,7 @@ export default function SequenceCollectionViewer({
     setLockEngaged(hasLockedOverlays)
   }
 
-  // Canvas edit mode: viewport furniture (the info card, panel trigger) is
+  // Canvas edit mode: viewport furniture (marker callouts, panel trigger) is
   // disabled while annotations are being edited; switching members always
   // ends the session.
   const [canvasEditActive, setCanvasEditActive] = useState(false)

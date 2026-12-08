@@ -246,13 +246,13 @@ describe('useMarkerVisibilityPrefs', () => {
     expect(read).not.toHaveBeenCalled()
     read.mockRestore()
   })
-  it('markerLabelShown orders marker gate, attention, preference', () => {
+  it('markerLabelShown is marker gate and preference — attention no longer reveals', () => {
     const off = { markerVisible: true, labelVisible: false }
     const on = { markerVisible: true, labelVisible: true }
-    // A hidden marker never labels itself, whatever else is true.
-    expect(markerLabelShown({ ...on, markerVisible: false }, { attention: true })).toBe(false)
-    // Attention beats the resting preference.
-    expect(markerLabelShown(off, { attention: true })).toBe(true)
+    // A hidden marker never labels itself.
+    expect(markerLabelShown({ ...on, markerVisible: false })).toBe(false)
+    // Attention no longer reveals a card (#2068) — assessment-mode reveal is
+    // the MarkersLayer pin-click peek instead.
     expect(markerLabelShown(off)).toBe(false)
     expect(markerLabelShown(on)).toBe(true)
   })

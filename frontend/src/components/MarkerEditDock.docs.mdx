@@ -1,0 +1,16 @@
+import { Meta, Primary, Stories, Title } from '@storybook/addon-docs/blocks'
+import * as DockStories from './MarkerEditDock.stories'
+
+<Meta of={DockStories} />
+<Title />
+
+The docked inline Marker editor (#2068). The floating read-only Marker
+information card was retired — pin-anchored callout cards on the canvas own
+viewing (title, description, star, Edit pencil) — so this dock is only the
+`markerPanelSx` top-right panel hosting the shared inline `MarkerFormDialog`
+while an edit is in flight. Mounted by ImageViewer only while
+`editingMarker` is set; the pencil lives on the callout card, the drawer `⋮`
+Edit, and the saved-toast Change button.
+
+<Primary />
+<Stories includePrimary={false} />
