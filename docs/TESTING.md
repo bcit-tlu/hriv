@@ -34,6 +34,20 @@ rather than accepting any blank dialog as success. Last, switch back to
 **Table view** (reopening restored Cards, which has no rows) and open a focused
 row with Enter/Space; this opens the Board and closes All Boards.
 
+For the viewer (#2072), open the Markers drawer and the embedded Markers tab.
+Check blue/amber/slate provenance on canvas pins and selected labels, and
+matching provenance icons by the Board headings. Star one of two visible
+Markers: check its row badge, turn on **Starred only**, and confirm the
+unstarred row and pin are filtered out. Verify the filter resets on reload,
+on unstar of the last favourite, and when a `?marker=` link focuses an unstarred
+Marker without remounting the viewer.
+
+Place one Marker on two visible Boards. Turn labels off on only one Board,
+deselect and move focus away: its pin remains but its resting label hides.
+Select the pin to check that attention still reveals its title. Reload to
+verify the Board preference persists; neither the row menu nor the info
+card should offer a label toggle.
+
 `MARKERS_ENABLED` defaults to false (Helm `markers.enabled`); local
 Compose defaults it to true. `GET /api/features` must report `markers`
 accordingly. With the flag off, all methods on `/api/boards` and

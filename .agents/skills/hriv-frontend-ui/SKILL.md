@@ -112,6 +112,14 @@ absent `board_ids`. Student drawers omit `public`-source rows unless the
 caller has a saved pointer on their own Board. These are backend gates,
 not AccessCue presentation rules. `MarkerOut.favourite` is the viewer's star,
 not a shared Marker field.
+Keep the viewer's **Starred only** filter local to `ImageViewer`, separate
+from persisted visibility preferences. Resolve resting labels in
+`useMarkerVisibilityPrefs` against all visible Board IDs, including pointers
+via `markerBoardIds.ts`. One Board with labels off hides a resting label;
+attention still names visible pins. Do not add row label overrides to
+`MarkerInfoCard` or the drawer menu. Use `getMarkerSourceColor` from
+`theme.ts` for canvas and drawer colours; the pin and surface variants differ.
+
 Clients must omit locked scope fields during hidden-item content edits;
 `permissions.can_change_scope` is false for callers without hide authority.
 See `docs/access-levels.md` and the flag/write tests in the test matrix.

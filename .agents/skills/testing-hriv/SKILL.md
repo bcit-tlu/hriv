@@ -164,6 +164,14 @@ Remove the pointer without losing the star; re-add it and unstar to verify
 cleanup. Use the [test matrix](../../../docs/agent-test-matrix.md#changed-marker-favourites-or-saved-board-pointers)
 for co-owner, reorder, and orphan cases.
 
+For viewer presentation (#2072), follow the
+[manual viewer checks](../../../docs/TESTING.md#markers-and-boards-dark-launch)
+in both the embedded panel and the legacy drawer. Use a Marker that appears
+under two Boards (a visible saved pointer counts) for the label check, and
+verify the starred filter is temporary while Board label preferences survive
+reload. In a filtered list, check reorder and Undo affect the editable
+displayed rows without moving the filtered-out rows.
+
 For reorder (#2056), use an editable Board with at least two visible Markers
 and an image with at least two editable Markers in the same group and source
 tier. In the standalone Board dialog (opened from the viewer or AppBar),

@@ -61,7 +61,7 @@ thumbnail scopes and eager loading). See
   `collection_slots.py` uses the same access gate; `board_writes.py` prunes
   unbacked pointers and checks orphans against authoritative links.
 - `board_archives.py` preserves favourites and pointers and converts legacy
-  shared stars. `boardUtils.ts` combines `board_ids` and `pointer_board_ids`
+  shared stars. `markerBoardIds.ts` combines `board_ids` and `pointer_board_ids`
   for presentation and duplicate checks; `MarkerFormDialog.tsx` keeps
   pointers out of editable assignments.
 
@@ -262,16 +262,18 @@ Link/Unlink under Image details in the top-right viewer control column.
 
 See `frontend/src/components/ImageMarkersDrawer.tsx` for its
 trigger, grouped controls and rows; `frontend/src/useMarkerVisibilityPrefs.ts`
-owns bounded, per-user marker/label defaults and overrides shared across panes.
+owns bounded, per-user preferences shared across panes: row overrides are
+for marker visibility only, and label preferences are keyed by Board ID.
 Saving a Marker writes no override — labels default on — and raises an
 amber dot on the closed panel toggle / Markers tab / legacy trigger instead of
-auto-opening the list; `MarkerInfoCard.tsx` carries a matching per-row label
-toggle left of the star. `MarkersLayer` shows any selected, focused, hovered or
-keyboard-focused pin's label regardless of its saved preference. All label
-controls mirror one live `markerLabelShown` state (`useMarkerVisibilityPrefs`)
-so icons never disagree with the canvas; an intentional per-Marker toggle
-(`labelUserSet`) beats attention and resting preference,
-and a drawer/panel row press opens the information card.
+auto-opening the list. A row press opens `MarkerInfoCard.tsx`, which has
+no label toggle. At rest, any containing Board with labels off suppresses
+the label; `MarkersLayer.tsx` still names visible pins on selection, focus
+or hover. `theme.ts` provides provenance colours for canvas glyphs, selected
+label backgrounds and 16px `Room` icons on drawer headings.
+`ImageViewer.tsx` owns the non-persisted **Starred only** filter for both
+canvas and list; `ImageMarkersDrawer.tsx` renders the header switch and
+starred row badges.
 `ImageViewer.tsx` hosts the TOP_LEFT control and reuses `useImageMarkers`;
 `SequenceCollectionViewer.tsx` hides conflicting navigation arrows while open.
 Board headings open `components/BoardDialog.tsx` over the image (#1942); it

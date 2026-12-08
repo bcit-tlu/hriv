@@ -73,15 +73,27 @@ canvas, even if you had hidden it, and recentres on its saved view; drawer
 a row in the Markers drawer or panel recentres on its saved view, selects the
 row and opens its information card — a hidden marker stays off the canvas and
 your visibility preferences remain untouched.
-Markers have white circular backgrounds with blue icons, staying upright and
-the same size as you zoom or rotate; label styling is unchanged.
+Markers stay upright and the same size as you zoom or rotate. Their white
+pin discs have blue icons for **My markers**, amber for **Instructor markers**,
+and slate for **Public & Shared**. A selected pin's title background uses
+its pin colour. Board headings use the same three colour families to identify
+their groups.
 
 The top-left pin opens the Markers drawer without hiding the image toolbar.
-Use **⋮** for Show/Hide marker, then Show/Hide label and, when allowed,
-Edit or Delete. Label actions use LabelOff (Hide) / Label (Show) icons, including
-the eye and label icons beside each group heading. A group action applies to all
-views in that Board; a Mixed group action shows all.
-These display preferences are remembered for your account.
+Use **⋮** to show or hide a marker and, when allowed, edit or delete it.
+Use the eye beside a Board heading to show or hide its markers, and the label
+icon to control their titles. If a marker appears on several Boards, turning
+labels off on any one hides its title at rest. A visible pin still shows its
+title when selected, focused or hovered. The row menu and information card
+do not have individual label switches. These display preferences are
+remembered for your account.
+
+Your starred views have a filled star beside their row menu. When the list
+has a starred view, **Starred only** in the drawer or Markers tab header
+filters both the list and canvas. Your draft or a view you're editing stays
+visible. This filter is not saved: it clears if no stars remain or a link
+opens an unstarred view in the viewer.
+
 Hidden-marker titles are dimmed and identified as hidden to screen readers.
 **Pin Markers** keeps the drawer open between images, through sequence navigation
 and when opening another image page. The pin and the drawer's open state are
@@ -237,8 +249,8 @@ if the student has saved it to a Board they own. It can still be opened
 through its original Board while that Board is visible.
 
 On larger screens the image and minimap make room for the panel. On phones it
-covers the image until closed. The row **⋮** menus and the eye/label icons
-beside each group control marker/label visibility, editing and deletion. Placement still floats over the
+covers the image until closed. It uses the same row menus, Board eye and label
+controls, and **Starred only** filter as the drawer. Placement still floats over the
 image; starting a new view with Image details open switches the panel to Markers.
 Escape still cancels a draft before turning off placement, without closing the panel.
 The earlier pin instructions apply only to the legacy Synchronized-pane drawers;

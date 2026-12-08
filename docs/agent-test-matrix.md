@@ -490,14 +490,18 @@ ImageViewer` (from `frontend/`).
 
 - Preferences, groups, independent eyes/switches, remount/storage events:
   `npm test -- useMarkerVisibilityPrefs ImageMarkersDrawer`.
-- Live label state (#2046) and persisted viewer drawers (#2048): labels default
-  on with no save-stamp override, attention (selected/focused/hovered) labels,
-  `labelUserSet` precedence, and every label control (info card, row menu,
-  group icons) mirroring the canvas; row presses open the information card;
+- Viewer labels, provenance and starred filtering (#2072):
+  `npm test -- useMarkerVisibilityPrefs ImageMarkersDrawer ImageViewer MarkerInfoCard MarkersLayer theme.test`.
+  Cover Board label preferences (including pointer memberships and the
+  500-entry cap), ignored legacy row label overrides, attention labels on
+  visible pins, provenance colours, and the lack of per-Marker label controls.
+  Check the starred badge and filter in both headers, canvas/list parity,
+  and reset on zero stars or external focus on a non-starred Marker.
+- Persisted viewer drawers (#2048): row presses open the information card;
   every viewer drawer's `open`+`pinned` state persists per user in `localStorage`
   across remounts, image changes and reloads (#2048, reversing #2046's
   session-scoped ruling):
-  `npm test -- useMarkerVisibilityPrefs usePinnedDrawerState useViewerPanelState MarkerInfoCard MarkersLayer ViewerSidePanel ImageViewer`.
+  `npm test -- usePinnedDrawerState useViewerPanelState ViewerSidePanel ImageViewer`.
 - In-place Board dialog and `?marker=` focus links (#1942):
   `npm test -- BoardDialog useShareableImageState ImageViewer App.test`.
 - OSD control portal, gating, navigation, single-fetch integration and embeds:
