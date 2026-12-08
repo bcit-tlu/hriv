@@ -85,7 +85,11 @@ export const ReadOnly: Story = {
   args: { editable: false, favourite: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('img', { name: 'Not favourited' })).toBeVisible()
+    // The star is interactive for every role (#2066) — no static badge.
+    await expect(canvas.getByRole('button', { name: 'Favourite' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
     await expect(canvas.queryByText('Not a favourite')).not.toBeInTheDocument()
     await expect(canvas.queryByRole('button', { name: 'Edit Rose window' })).not.toBeInTheDocument()
     await expect(

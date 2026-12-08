@@ -151,6 +151,7 @@ const apiMocks = vi.hoisted(() => ({
   cancelCount: vi.fn(),
   deleteMarker: vi.fn(),
   fetchMarker: vi.fn(),
+  setMarkerFavourite: vi.fn(),
   updateMarker: vi.fn(),
   reorderImageMarkers: vi.fn(),
 }))
@@ -182,6 +183,7 @@ vi.mock('../../src/api', async (importOriginal) => {
     cancelCount: apiMocks.cancelCount,
     deleteMarker: apiMocks.deleteMarker,
     fetchMarker: apiMocks.fetchMarker,
+    setMarkerFavourite: apiMocks.setMarkerFavourite,
     updateMarker: apiMocks.updateMarker,
     reorderImageMarkers: apiMocks.reorderImageMarkers,
   }
@@ -1626,7 +1628,7 @@ describe('Marker viewer tool', () => {
   it('auto-resets starred-only when the last starred Marker is unstarred', async () => {
     const plain = { ...MARKER_FIXTURE, id: 8, title: 'Plain view', favourite: false }
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE, plain])
-    apiMocks.updateMarker.mockResolvedValue({
+    apiMocks.setMarkerFavourite.mockResolvedValue({
       ...MARKER_FIXTURE,
       version: 4,
       favourite: false,
@@ -1647,7 +1649,7 @@ describe('Marker viewer tool', () => {
     fireEvent.click(panel().getByRole('button', { name: 'View Marker: Rose window' }))
     apiMocks.fetchImageMarkers.mockResolvedValue([plain])
     fireEvent.click(await canvas.findByRole('button', { name: 'Favourite' }))
-    await waitFor(() => expect(apiMocks.updateMarker).toHaveBeenCalled())
+    await waitFor(() => expect(apiMocks.setMarkerFavourite).toHaveBeenCalled())
     await waitFor(() =>
       expect(panel().getByRole('button', { name: 'View Marker: Plain view' })).toBeTruthy(),
     )

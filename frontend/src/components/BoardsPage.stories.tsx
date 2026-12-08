@@ -120,6 +120,9 @@ export const Basic: Story = {
       'The arcade',
       'A study in geometry',
       'Light through glass',
+      // Starred markers surface in My markers even when someone else owns
+      // them (#2066) — Morgan's favourited shared view.
+      'Morgan’s shared view',
     ])
   },
 }
@@ -353,7 +356,8 @@ export const ErrorState: Story = { args: { state: 'error' } }
 async function expectHorizontalBoardChips(row: HTMLElement) {
   await waitFor(async () => {
     const chips = within(row).getAllByRole('group')
-    await expect(Array.from(row.children).slice(1)).toEqual(chips)
+    // [New Board, FavouritesBoardCard?] lead the sortable chip groups (#2066).
+    await expect(Array.from(row.children).slice(-chips.length)).toEqual(chips)
     const bounds = chips.map((chip) => chip.getBoundingClientRect())
     await expect(bounds[0].height).toBeGreaterThan(0)
     for (let i = 1; i < bounds.length; i++) {
@@ -374,7 +378,8 @@ export const KeyboardReorder: Story = {
       expect(writes.mock.calls.some((call) => call[0] === '/api/boards/order')).toBe(true),
     )
     await waitFor(() =>
-      expect(canvas.getAllByRole('button', { name: /^Open Board:/ })[0]).toHaveAccessibleName(
+      // [0] is the virtual Favourites card; the first real chip follows it.
+      expect(canvas.getAllByRole('button', { name: /^Open Board:/ })[1]).toHaveAccessibleName(
         'Open Board: Next studio project',
       ),
     )
@@ -410,10 +415,10 @@ export const ReadOnlyOwnedBoard: Story = {
       expect(
         within(canvas.getByRole('region', { name: 'Boards' })).getAllByRole('button', {
           name: /^Open Board:/,
-        })[0],
+        })[1],
       ).toHaveAccessibleName('Open Board: Another editable Board'),
     )
-    await expect(within(readOnly).getAllByRole('button', { name: /^Open Board:/ })).toHaveLength(2)
+    await expect(within(readOnly).getAllByRole('button', { name: /^Open Board:/ })).toHaveLength(3)
     await expectHorizontalBoardChips(readOnly)
     await userEvent.click(canvas.getByRole('button', { name: 'All Boards' }))
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', {

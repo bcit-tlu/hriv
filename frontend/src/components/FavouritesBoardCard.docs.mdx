@@ -1,0 +1,32 @@
+import { Controls, Meta, Primary, Stories, Subtitle, Title } from '@storybook/addon-docs/blocks'
+import * as FavouritesBoardCardStories from './FavouritesBoardCard.stories'
+
+<Meta of={FavouritesBoardCardStories} />
+
+<Title />
+
+<Subtitle>
+  Virtual "Favourites" tile: a client-only Board-shaped card that opens the starred-Markers view
+  (#2066).
+</Subtitle>
+
+## When to use
+
+Rendered as the first tile in the My Boards row while at least one Marker is starred. It matches
+`BoardCard`'s compact footprint but is not a real Board — it is never sortable, never a drop
+target, and never appears in Board pickers, All Boards, recent lists or `?board=` links.
+
+## Interactive example
+
+<Primary />
+
+<Controls of={FavouritesBoardCardStories.Basic} />
+
+## Implementation guidance
+
+- The square cover area is a large `Star` on the Marker-accent colour; the h-level title is
+  "Favourites" and the metadata line is the singular/plural Marker count.
+- Callers hide the card at a count of 0 and open the client-side Favourites dialog on `onOpen`.
+- The action area's accessible name is `Open Board: Favourites`, matching the other Board tiles.
+
+<Stories />

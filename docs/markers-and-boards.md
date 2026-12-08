@@ -537,8 +537,10 @@ pressing a drawer/panel row does the same.
 The card shows title, optional description, visible Board names and favourite
 state, with the Marker icon left of the title and pencil immediately to its right.
 The card carries no per-Marker label toggle — labels are a per-Board
-preference set from the drawer (#2067). Authorized users can toggle the view-mode star through the versioned API; conflicts
-require Reload current. It has no close X: outside pointer presses deselect and dismiss it; Escape
+preference set from the drawer (#2067). The view-mode star is a per-user
+toggle open to every role (#2066): it calls `PUT/DELETE
+/api/markers/{id}/favourite`, which needs no edit permission and no OCC, so
+there is no conflict/reload path for it. It has no close X: outside pointer presses deselect and dismiss it; Escape
 also closes it. Other marker presses select that marker instead. Only authorized
 editors see the pencil, which turns the card itself into the OCC-protected edit
 form (title, Boards, favourite star, Save/Cancel and permitted Delete). Description
@@ -634,8 +636,9 @@ over the viewer — the same title, scope and owner chrome, marker grid, Edit
 pencil, owners affordances and Multi-select as the Boards & Markers dialog —
 without leaving
 the current image. Marker tiles inside it navigate to their saved views; its
-selection toolbar bulk-favourites, bulk-moves (shared `MarkerSaveToDialog` +
-`saveMarkerToBoard`, destinations lazy-fetched) and bulk-deletes, while
+selection toolbar bulk-favourites (per-user, covering every pick — #2066),
+bulk-moves (shared `MarkerSaveToDialog` + `saveMarkerOrPointer`, destinations
+lazy-fetched and restricted to owned Boards for pointer saves) and bulk-deletes, while
 reorder, remove-from-board and Collection seeds stay on the page via the
 “Open Boards & Markers” action
 without deep-linking the Board. Headings are not
@@ -768,7 +771,16 @@ The same flag gates direct links and all page requests.
 Frontend telemetry preserves `boards` in both page and from-page dimensions.
 
 The overview has one horizontally scrolling row of Board cards, starting with
-**New Board**. Owned Boards share that row as 300px `BoardCard`s (#1978) — the
+**New Board**. A virtual **Favourites** tile (`FavouritesBoardCard`, #2066)
+follows it whenever at least one Marker is starred — a client-only view that
+is not a Board: it is never sortable or a drop target and never appears in
+Board pickers, All Boards, recent lists or `?board=` deep links, and it hides
+again at zero. Clicking it opens a Board-style dialog titled "Favourites"
+that lists every starred Marker the caller can see with the same card grid:
+the per-row star (unstarring drops the row), Edit/Delete per the Marker's own
+permissions, and **Add to Board…** on every row (add mode — no Move switch —
+via `saveMarkerOrPointer`); the dialog closes itself when the last star is
+removed. Owned Boards share that row as 300px `BoardCard`s (#1978) — the
 same width the All Boards dialog's card grid uses: a
 70px square cover flush left (the pinned cover, else a renewing member
 thumbnail, else the outlined Boards icon), a one-line h6 name that truncates
@@ -793,7 +805,8 @@ Every signed-in role has an outlined **All Boards** button at its
 right, above the Board row (epic #1975 §7); it lists only backend-authorized Boards.
 Only the page heading changes; the Boards & Markers navigation label remains unchanged.
 Below it, **My Markers** contains Collections-style Cards/Table controls and then
-the filter bar. There is no Graph view. Only personally owned Markers appear; both lists are
+the filter bar. There is no Graph view. Personally owned Markers appear, plus
+any Marker the caller has starred (#2066); both lists are
 fetched in pages of 200 without the former recent-60 cap.
 Overview Cards and Table share Multi-select parity: the Cards view gets a
 Multi-select button on a right-aligned row above the grid (Table rows already
@@ -811,7 +824,10 @@ shared `AccessCue` component lives on the Board tiles instead, leaving Marker
 tiles correspondingly shorter.
 The pin replaces the collection icon; category replaces the image count, with
 Uncategorized as the fallback. Top-right actions are Favourite (Star/StarBorder,
-in Collections' Set cover position) and Move/Save. The title-row pencil opens the
+in Collections' Set cover position) and Move/Save. The star is the per-user
+toggle every role can use (#2066) — a silent `PUT/DELETE
+/markers/{id}/favourite`, no PATCH and no snackbar — and a read-only starred
+Marker gets **Add to Board…** instead of Move/Save outside an editable Board. The title-row pencil opens the
 existing edit dialog, including Delete and, for Board editors, Remove from this Board.
 Card clicks still open the exact saved view. There is no per-card overflow or drag glyph.
 Table uses the same filters, permissions and actions, with Title, Category,
@@ -860,7 +876,8 @@ scoping, not a privacy/security boundary; All Boards adds no new API permissions
 The field uses the existing image visibility gate and eagerly loaded category.
 Collections' filter components provide title/description search, Private /
 Restricted / Public scope, a standalone **Hidden** filter (single-select
-Hidden only/Shown only, #1982), owner/Mine, and
+Hidden only/Shown only, #1982), owner (the **My markers** option — renamed
+from "Mine" in #2066), and
 Favourite filters on both surfaces.
 The Hidden facet filters the Board overview locally, leaving All Boards
 discovery and assignment pickers' caller-visible data unchanged; it does not
@@ -871,10 +888,12 @@ chips and a Clear filters action. Multi-select sits at the right of the collage 
 While it is on and nothing is picked, a `role="status"` hint — _Select Markers to act
 on_ — fills the selection slot to its left; the "N selected" toolbar replaces it
 after the first pick (#1976). The toolbar's bulk actions mirror the row and card
-menus: **Favourite**/**Unfavourite** (flips once every editable pick is starred),
+menus: **Favourite**/**Unfavourite** (per-user, flips once every pick is
+starred — #2066),
 **Move to Board** (the shared destination picker; members already on the target
 are skipped) and **Delete** (confirm first), each acting on the permitted subset —
-Favourite/Move need `can_edit`, Delete needs `can_delete` — plus the
+Favourite needs no permission, Move accepts `can_edit` Markers and read-only
+starred pointers, Delete needs `can_delete` — plus the
 Collections-gated Create/Add to Collection where enabled. The status region stays
 mounted empty in the open Board's
 toolbar, so screen readers announce the hint when Multi-select turns on, and the hint wraps
@@ -924,8 +943,16 @@ Order saved snackbar's Undo restores the prior order. Favourite, membership and
 title changes do not change that order.
 The Board dialog title reads "<name> Board (<n> markers)". Saving a Marker to a
 Board (drop or Move/Save to…) shows a success snackbar whose Undo restores the
-Marker's previous editable Board assignments, pinned to the version the save
+Marker's previous editable Board assignments — or, for a read-only starred
+Marker, its previous pointer links (#2066) — pinned to the version the save
 returned so a later edit makes Undo conflict instead of being overwritten.
+A read-only starred Marker drags like any card but never sorts into the
+overview order (`PUT /api/markers/order` is owner-only): it drops only onto
+Boards the caller owns directly (program-owned Boards are excluded) as a
+saved-Board pointer
+(`POST /api/boards/{id}/markers`), while editable Markers drop onto any
+editable Board. Removing a pointer link from a Board leaves the caller's
+star intact.
 The New Board form opens with a one-line description of what Boards are for.
 The Marker edit form lists Description before Boards. An active favourite star
 sits on a Marker-blue disc. Saving a favourite does not disable or restyle the

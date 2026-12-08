@@ -4,7 +4,8 @@ FROM node:22-trixie-slim
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
-RUN npm install -g npm@12.1.0 \
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries \
+    && npm install -g npm@12.1.0 \
     && npm ci \
     && npx playwright install --with-deps chromium \
     && apt-get upgrade -y \
