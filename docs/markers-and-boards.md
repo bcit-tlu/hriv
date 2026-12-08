@@ -292,7 +292,10 @@ and permission fields are reused in write responses.
 | `DELETE /api/markers/{id}`                    | Concurrency header; 204 and thumbnail cleanup                                                                                    |
 | `PUT /api/markers/order`                      | `items: [{marker_id, version}]`; ordered Markers                                                                                 |
 | `PUT /api/images/{id}/markers/order`          | `items: [{marker_id, version}]` (the caller's editable items); ordered drawer Markers                                            |
+| `PUT /api/markers/{id}/favourite`             | Idempotent per-user favourite on any visible Marker; 200 Marker (no `Marker.version` bump)                                       |
+| `DELETE /api/markers/{id}/favourite`          | Idempotent unfavourite; prunes unbacked non-authoritative pointer links on Boards; 200 Marker                                    |
 | `PUT /api/markers/{id}/owners`                | Nonempty active-user `user_ids` and token; Marker                                                                                |
+| `POST /api/boards/{id}/markers`               | `marker_id`, parent token; attaches owned Marker (`is_pointer=false`) or favourited non-owned pointer (`is_pointer=true`); Board |
 | `PUT /api/boards/{id}/markers/order`          | `items: [{marker_id}]`, parent token; Board detail                                                                               |
 | `DELETE /api/boards/{id}/markers/{marker_id}` | Parent concurrency header; Board detail                                                                                          |
 
@@ -304,13 +307,56 @@ renders the Board-icon placeholder. The two are mutually exclusive —
 writing either clears the other — and deleting the pinned marker clears the
 pin (`SET NULL`).
 
-Every Marker must have at least one Board link. Missing/empty
+Every Marker must have at least one **authoritative** Board link
+(`board_markers.is_pointer = false`). Missing/empty
 `board_assignments` on create is 422. Assignments contain `board_id` and
 optional `sort_order`; new links
 append by default. Duplicate Board assignments are 422. Every submitted
 Board must be visible and editable.
-Create checks image visibility using the same context as the drawer.
-Coordinates/rotation must be finite; zoom must be positive.
+
+### Per-user favourites and saved pointers (`0054_marker_favourites`, #2065)
+
+`marker_favourites(user_id, marker_id, created_at)` stores personal stars per
+viewer rather than on the shared `markers` row:
+
+- `PUT /api/markers/{id}/favourite` and `DELETE /api/markers/{id}/favourite`
+  are open to any authenticated user who can view the Marker (`can_view_marker`),
+  without `can_edit_marker` or an `If-Match` / `Marker.version` bump.
+  `MarkerOut.favourite` and `GET /api/markers?favourite=true|false` evaluate
+  against the current caller. `POST /api/markers` and `PATCH /api/markers/{id}`
+  continue accepting `favourite` for the caller's own row in `marker_favourites`.
+- `POST /api/boards/{id}/markers` (`{marker_id, version?}` / `If-Match`) lets a
+  Board editor (`can_edit_board`) attach a visible Marker onto their Board:
+  Marker editors create an authoritative link (`is_pointer = false`); other
+  viewers must user-own the Board and hold an active favourite (`(user.id,
+marker_id)` in `marker_favourites`, re-verified after locking the Board and
+  Marker, else **422**), creating a saved pointer (`is_pointer = true`).
+  Duplicate Board membership is **422**. `MarkerOut.board_ids` lists
+  caller-visible authoritative Boards only, while `MarkerOut.pointer_board_ids`
+  lists caller-visible pointer Boards; submitting a pointer Board in
+  `PATCH /api/markers/{id}` `board_assignments` is rejected with **422**, and
+  Board/Marker owner updates never promote a saved pointer to an authoritative
+  link.
+- **Exam-hide & narrowing invariant:** `can_view_marker` and `source` evaluate
+  only **authoritative** Boards (`is_pointer = false`). A pointer on a student's
+  Private or Public Board never widens access to peers outside the Marker's
+  scope, keeps the author's provenance (`instructor` / `public`), and
+  automatically disappears from Board details, `marker_count`, `cover_thumb`,
+  and lists whenever the authoritative Board is hidden (e.g. during an exam),
+  reappearing once unhidden. Under `ACCESS_LEVELS_ENABLED`, a `public`-source
+  Marker explicitly linked via pointer to a student's own Board is included in
+  that student's image drawer.
+- **Lifecycle & unstar cleanup:** Removing a pointer via
+  `DELETE /api/boards/{id}/markers/{marker_id}` leaves `marker_favourites`
+  intact and never triggers the last-Board **422**. Unstarring via
+  `DELETE /api/markers/{id}/favourite` removes `(user.id, marker_id)` and
+  prunes `is_pointer = true` links on any Board where no remaining Board owner
+  owns or favourites the Marker (leaving authored Markers on their
+  authoritative Boards). Deleting the last authoritative Board deletes the
+  Marker and its thumbnail as an orphan and cascades all pointers and
+  favourites.
+  Create checks image visibility using the same context as the drawer.
+  Coordinates/rotation must be finite; zoom must be positive.
 
 A Marker editor's assignment PATCH replaces **only visible-and-editable
 Board links**. Links on Boards the caller cannot edit retain their order
@@ -462,10 +508,14 @@ Escape removes the draft first. Only one unsaved placement is open at a time.
 If a new point would sit beneath the panel, the viewer pans it clear of the panel.
 
 `MarkersLayer` portals into `viewer.container` under
-`data-hriv-canvas-ui`, independently of Fabric. White circular discs with vibrant
-blue pin glyphs are 27 CSS pixels and titles use 13-pixel text; neither scales nor rotates with the image.
+`data-hriv-canvas-ui`, independently of Fabric. White circular discs are 27
+CSS pixels and titles use 13-pixel text; neither scales nor rotates with the image.
 Saved and draft markers share the same glyph — MUI's `Room` pin icon on a
-white disc with a subtle ring and shadow. Title-label styling is unchanged.
+white disc with a subtle ring and shadow — coloured by provenance (#2067):
+"My markers" blue `#1565C0`, "Instructor markers" amber `#D97706` and
+"Public & Shared" slate `#546E7A` (identical in both modes; a `null` source
+renders as public). The selected pin's label background uses the same colour;
+unselected labels stay dark. Title-label styling is otherwise unchanged.
 The layer reprojects anchors on animation, animation-finish, open, resize,
 rotate and flip. Each marker accepts `markerVisible` and
 `labelVisible` props, both true by default. A hidden marker always hides its
@@ -473,24 +523,23 @@ label: labels render only while `markerVisible` is on, so label visibility
 never outlives marker visibility, though an on-marker label may still be
 toggled off independently. The drawer's shared visibility preferences supply
 each row's saved state; above it, a selected, focused, hovered or
-keyboard-focused pin always names itself. Every label control renders this
-_live_ state — including
-attention — so an icon never disagrees with the canvas, and an intentional
-per-Marker toggle (`labelUserSet` on the override row) beats every automatic
-layer: hidden marker > explicit choice > attention > resting
-override > group default. A `labelVisible` override only counts as resting
-state when it was an intentional choice — automation rows like the retired
-save-stamp fall back to the group default rather than holding labels off.
+keyboard-focused pin always names itself. Label precedence (#2067): hidden
+marker > attention > per-Board label preference — a label hides when ANY
+Board it appears under has labels off (the every-Board rule favours
+Assessment mode: a student's pointer on their own Board cannot re-show
+labels an instructor hid) — > the source-group default for markers on no
+visible Board. There is no per-Marker label choice; legacy `labelVisible` /
+`labelUserSet` override rows in stored preferences are ignored on read.
 Clicking a marker smoothly restores its
 saved pan/zoom/rotation, highlights it and opens a non-modal information card;
 pressing a drawer/panel row does the same.
 The card shows title, optional description, visible Board names and favourite
 state, with the Marker icon left of the title and pencil immediately to its right.
-A per-Marker label Show/Hide toggle (Label/LabelOff, `aria-pressed`) rides
-immediately left of the star for every viewer — it stays interactive for
-read-only users since label visibility is view state, and disables while the
-marker itself is hidden. Authorized users can toggle the view-mode star through the versioned API; conflicts
-require Reload current. It has no close X: outside pointer presses deselect and dismiss it; Escape
+The card carries no per-Marker label toggle — labels are a per-Board
+preference set from the drawer (#2067). The view-mode star is a per-user
+toggle open to every role (#2066): it calls `PUT/DELETE
+/api/markers/{id}/favourite`, which needs no edit permission and no OCC, so
+there is no conflict/reload path for it. It has no close X: outside pointer presses deselect and dismiss it; Escape
 also closes it. Other marker presses select that marker instead. Only authorized
 editors see the pencil, which turns the card itself into the OCC-protected edit
 form (title, Boards, favourite star, Save/Cancel and permitted Delete). Description
@@ -586,8 +635,9 @@ over the viewer — the same title, scope and owner chrome, marker grid, Edit
 pencil, owners affordances and Multi-select as the Boards & Markers dialog —
 without leaving
 the current image. Marker tiles inside it navigate to their saved views; its
-selection toolbar bulk-favourites, bulk-moves (shared `MarkerSaveToDialog` +
-`saveMarkerToBoard`, destinations lazy-fetched) and bulk-deletes, while
+selection toolbar bulk-favourites (per-user, covering every pick — #2066),
+bulk-moves (shared `MarkerSaveToDialog` + `saveMarkerOrPointer`, destinations
+lazy-fetched and restricted to owned Boards for pointer saves) and bulk-deletes, while
 reorder, remove-from-board and Collection seeds stay on the page via the
 “Open Boards & Markers” action
 without deep-linking the Board. Headings are not
@@ -607,34 +657,49 @@ selections never land on an invisible marker. The separate edit action uses
 API `permissions.can_edit`
 and opens the existing OCC-protected form.
 
-Marker and label actions are stored independently at both row and group
-levels. `mine` and `instructor` source markers default to shown, while
+Marker and label actions are stored independently: marker visibility as
+per-Marker row overrides and per-source group defaults, labels as a per-Board
+preference (#2067). `mine` and `instructor` source markers default to shown, while
 `public`-source markers start canvas-hidden (their labels stay enabled but
 cannot render while the marker is hidden) until the viewer opts in — matching
 the collapsed Public & Shared section they group under. Source-level defaults
 still apply to rows
-without overrides, but the group icons write the choice as a row override on
+without overrides, but the group eye icons write the choice as a row override on
 every member of that Board in one batched update, leaving other Boards and
 other images' rows untouched. A subsequent row action overrides it per Marker.
 Mixed states remain
 accessible; toggling a mixed group shows all. Label visibility follows marker
 visibility in the rendered layer — a hidden marker hides its label — while a
-shown marker's label toggles independently. Labels default on: a newly saved
+shown marker's label follows its Boards' preferences: a Board group's label
+toggle reads/writes that Board's preference, the Public & Shared section
+header toggles every shared Board at once, and the Other group writes every
+Board id its rows carry plus the source-group label default for rows with no
+Board ids. A label hides when ANY Board the marker appears under has labels
+off. Labels default on: a newly saved
 Marker carries no override — it lands selected, focused and with its
-information card open, and stays labelled after dismissal, following its
-group default like any other Marker (the group "toggle all" batch action can
-still hide it). Draft-placement labels still
+information card open, and stays labelled after dismissal like any other
+Marker (a Board label toggle can still hide it). Draft-placement labels still
 follow the typed title live. Shared preferences are the
 viewer's single source
 of visibility state, so drawer controls always reflect the rendered markers and
 labels. Collection embeds use the same preferences rather than external overrides.
-Rows show titles only. Their **⋮** menus start with Show/Hide marker, followed by
-Show/Hide label (disabled while the marker is hidden) and permitted
-Edit/Delete actions; Edit re-centres the Marker and opens the in-card editor,
+Rows show titles only. Their **⋮** menus start with Show/Hide marker followed
+by permitted Edit/Delete actions — there is no per-row label item (#2067);
+Edit re-centres the Marker and opens the in-card editor,
 while Delete opens the shared confirmation dialog without the information card.
 Group headings replace the ellipsis with inline eye and label icon buttons
 (mixed states via `aria-pressed="mixed"`); the label icon disables whenever
-every marker in the group is hidden. Hidden-marker row titles use `text.disabled` (contrast-safe
+every marker in the group is hidden. Each Board heading also carries a 16px
+`Room` provenance icon in its tier's surface colour — "My markers" `#4A78A7`
+/ `#2196F3`, "Instructor markers" `#B45309` / `#F59E0B`, "Public & Shared"
+`#6B6966` / `#90A4AE` (light / dark) — and the section carries a
+`data-provenance` attribute. Starred rows show a filled-star badge left of
+the ⋮ button, and a **Starred only** toggle — in the legacy drawer's header
+row, or a compact header atop the embedded panel list — appears whenever the
+unfiltered list holds a starred Marker; it filters canvas pins and list rows
+to favourites, keeps the draft and the Marker being edited visible, is not
+persisted, and auto-resets when the starred count reaches zero or an external
+marker focus lands on a non-starred Marker. Hidden-marker row titles use `text.disabled` (contrast-safe
 `text.secondary` in light mode, since the row is still navigable) and an accessible
 “marker hidden” suffix. The drawer stops above
 the bottom toolbar so tools remain usable. Unsaved placements also appear in a
@@ -657,10 +722,13 @@ allows the underlying image interaction to continue.
 
 Preferences use `hriv.markerVisibility.<userId>`. Parsing validates the shape
 and defaults corrupt values safely; at most 500 recently changed row overrides
-are retained. A source change invalidates an old source-specific row override.
+are retained, and the per-Board label map is likewise capped at the 500 most
+recently written Boards. A source change invalidates an old source-specific
+row override. Legacy per-Marker `labelVisible`/`labelUserSet` rows are dropped
+on read — label state is per-Board now (#2067).
 `source: null` Markers (omitted from the drawer but still pinned on the
-canvas) keep working per-Marker overrides — the info card's label toggle and
-select-intent `markerVisible` writes — persisted under a null source.
+canvas) keep working per-Marker marker overrides — select-intent
+`markerVisible` writes — persisted under a null source.
 Mounted synchronized panes share changes immediately, and browser tabs observe
 storage events. Storage failures fall back to memory; anonymous previews use
 memory only. Switching users selects a different preference key immediately.
@@ -702,7 +770,16 @@ The same flag gates direct links and all page requests.
 Frontend telemetry preserves `boards` in both page and from-page dimensions.
 
 The overview has one horizontally scrolling row of Board cards, starting with
-**New Board**. Owned Boards share that row as 300px `BoardCard`s (#1978) — the
+**New Board**. A virtual **Favourites** tile (`FavouritesBoardCard`, #2066)
+follows it whenever at least one Marker is starred — a client-only view that
+is not a Board: it is never sortable or a drop target and never appears in
+Board pickers, All Boards, recent lists or `?board=` deep links, and it hides
+again at zero. Clicking it opens a Board-style dialog titled "Favourites"
+that lists every starred Marker the caller can see with the same card grid:
+the per-row star (unstarring drops the row), Edit/Delete per the Marker's own
+permissions, and **Add to Board…** on every row (add mode — no Move switch —
+via `saveMarkerOrPointer`); the dialog closes itself when the last star is
+removed. Owned Boards share that row as 300px `BoardCard`s (#1978) — the
 same width the All Boards dialog's card grid uses: a
 70px square cover flush left (the pinned cover, else a renewing member
 thumbnail, else the outlined Boards icon), a one-line h6 name that truncates
@@ -727,7 +804,8 @@ Every signed-in role has an outlined **All Boards** button at its
 right, above the Board row (epic #1975 §7); it lists only backend-authorized Boards.
 Only the page heading changes; the Boards & Markers navigation label remains unchanged.
 Below it, **My Markers** contains Collections-style Cards/Table controls and then
-the filter bar. There is no Graph view. Only personally owned Markers appear; both lists are
+the filter bar. There is no Graph view. Personally owned Markers appear, plus
+any Marker the caller has starred (#2066); both lists are
 fetched in pages of 200 without the former recent-60 cap.
 Overview Cards and Table share Multi-select parity: the Cards view gets a
 Multi-select button on a right-aligned row above the grid (Table rows already
@@ -745,7 +823,10 @@ shared `AccessCue` component lives on the Board tiles instead, leaving Marker
 tiles correspondingly shorter.
 The pin replaces the collection icon; category replaces the image count, with
 Uncategorized as the fallback. Top-right actions are Favourite (Star/StarBorder,
-in Collections' Set cover position) and Move/Save. The title-row pencil opens the
+in Collections' Set cover position) and Move/Save. The star is the per-user
+toggle every role can use (#2066) — a silent `PUT/DELETE
+/markers/{id}/favourite`, no PATCH and no snackbar — and a read-only starred
+Marker gets **Add to Board…** instead of Move/Save outside an editable Board. The title-row pencil opens the
 existing edit dialog, including Delete and, for Board editors, Remove from this Board.
 Card clicks still open the exact saved view. There is no per-card overflow or drag glyph.
 Table uses the same filters, permissions and actions, with Title, Category,
@@ -794,7 +875,8 @@ scoping, not a privacy/security boundary; All Boards adds no new API permissions
 The field uses the existing image visibility gate and eagerly loaded category.
 Collections' filter components provide title/description search, Private /
 Restricted / Public scope, a standalone **Hidden** filter (single-select
-Hidden only/Shown only, #1982), owner/Mine, and
+Hidden only/Shown only, #1982), owner (the **My markers** option — renamed
+from "Mine" in #2066), and
 Favourite filters on both surfaces.
 The Hidden facet filters the Board overview locally, leaving All Boards
 discovery and assignment pickers' caller-visible data unchanged; it does not
@@ -805,10 +887,12 @@ chips and a Clear filters action. Multi-select sits at the right of the collage 
 While it is on and nothing is picked, a `role="status"` hint — _Select Markers to act
 on_ — fills the selection slot to its left; the "N selected" toolbar replaces it
 after the first pick (#1976). The toolbar's bulk actions mirror the row and card
-menus: **Favourite**/**Unfavourite** (flips once every editable pick is starred),
+menus: **Favourite**/**Unfavourite** (per-user, flips once every pick is
+starred — #2066),
 **Move to Board** (the shared destination picker; members already on the target
 are skipped) and **Delete** (confirm first), each acting on the permitted subset —
-Favourite/Move need `can_edit`, Delete needs `can_delete` — plus the
+Favourite needs no permission, Move accepts `can_edit` Markers and read-only
+starred pointers, Delete needs `can_delete` — plus the
 Collections-gated Create/Add to Collection where enabled. The status region stays
 mounted empty in the open Board's
 toolbar, so screen readers announce the hint when Multi-select turns on, and the hint wraps
@@ -858,8 +942,16 @@ Order saved snackbar's Undo restores the prior order. Favourite, membership and
 title changes do not change that order.
 The Board dialog title reads "<name> Board (<n> markers)". Saving a Marker to a
 Board (drop or Move/Save to…) shows a success snackbar whose Undo restores the
-Marker's previous editable Board assignments, pinned to the version the save
+Marker's previous editable Board assignments — or, for a read-only starred
+Marker, its previous pointer links (#2066) — pinned to the version the save
 returned so a later edit makes Undo conflict instead of being overwritten.
+A read-only starred Marker drags like any card but never sorts into the
+overview order (`PUT /api/markers/order` is owner-only): it drops only onto
+Boards the caller owns directly (program-owned Boards are excluded) as a
+saved-Board pointer
+(`POST /api/boards/{id}/markers`), while editable Markers drop onto any
+editable Board. Removing a pointer link from a Board leaves the caller's
+star intact.
 The New Board form opens with a one-line description of what Boards are for.
 The Marker edit form lists Description before Boards. An active favourite star
 sits on a Marker-blue disc. Saving a favourite does not disable or restyle the

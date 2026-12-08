@@ -3,17 +3,18 @@ import { createPortal } from 'react-dom'
 import OpenSeadragon from 'openseadragon'
 import { Room } from '@mui/icons-material'
 import { alpha, useTheme } from '@mui/material/styles'
-import type { MarkerView } from '../types'
+import type { MarkerSource, MarkerView } from '../types'
 import { adjustMarkerPixelForFlip, navigateToMarker } from '../markerViewport'
 import { markerLabelShown } from '../useMarkerVisibilityPrefs'
+import { getMarkerSourceColor } from '../theme'
 
 export interface Marker extends MarkerView {
   id: number
   title: string
+  /** Provenance tier — colours the pin and the selected label (#2067). */
+  source?: MarkerSource | null
   markerVisible?: boolean
   labelVisible?: boolean
-  /** An intentional label choice suppresses the attention state. */
-  labelUserSet?: boolean
 }
 
 export default function MarkersLayer({
@@ -40,12 +41,13 @@ export default function MarkersLayer({
   const [innerActive, setInnerActive] = useState<number | null>(null)
   const activeId = activeIdProp !== undefined ? activeIdProp : innerActive
   const setActive = onActiveChange ?? setInnerActive
+  const pinColor = (item: Marker) =>
+    getMarkerSourceColor(theme.palette.mode, item.source ?? null, 'pin')
   const showsLabel = (item: Marker) =>
     markerLabelShown(
       {
         markerVisible: item.markerVisible !== false,
         labelVisible: item.labelVisible !== false,
-        labelUserSet: item.labelUserSet === true,
       },
       {
         attention: item.id === selectedId || item.id === focusId || item.id === activeId,
@@ -111,7 +113,7 @@ export default function MarkersLayer({
                 justifyContent: 'center',
                 pointerEvents: 'auto',
                 cursor: 'pointer',
-                color: '#1565c0',
+                color: pinColor(item),
                 border: 0,
                 borderRadius: '50%',
                 boxShadow: `0 1px 4px ${alpha(theme.palette.common.black, 1 / 3)}`,
@@ -135,7 +137,7 @@ export default function MarkersLayer({
                 font: '500 13px/24px Roboto, sans-serif',
                 padding: '0 7px',
                 color: '#fff',
-                background: selectedId === item.id ? '#1565c0' : '#212121e6',
+                background: selectedId === item.id ? pinColor(item) : '#212121e6',
               }}
             >
               {item.title}

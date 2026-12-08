@@ -6,9 +6,11 @@ import { describe, it, expect } from 'vitest'
 import {
   buildTheme,
   getGroupChipColors,
+  getMarkerSourceColor,
   getPresentationColors,
   getSurfaceVariant,
   getVisibilityColors,
+  MARKER_SOURCE_LABELS,
 } from '../src/theme'
 
 describe('buildTheme', () => {
@@ -105,5 +107,42 @@ describe('getPresentationColors', () => {
     const c = getPresentationColors('dark')
     expect(c.laser).toBe('#00CC00')
     expect(c.ink).toBe('#00E5FF')
+  })
+})
+
+describe('getMarkerSourceColor', () => {
+  it('returns the same pin colours in both modes', () => {
+    for (const mode of ['light', 'dark'] as const) {
+      expect(getMarkerSourceColor(mode, 'mine', 'pin')).toBe('#1565C0')
+      expect(getMarkerSourceColor(mode, 'instructor', 'pin')).toBe('#D97706')
+      expect(getMarkerSourceColor(mode, 'public', 'pin')).toBe('#546E7A')
+    }
+  })
+
+  it('returns light-mode surface colours', () => {
+    expect(getMarkerSourceColor('light', 'mine')).toBe('#4A78A7')
+    expect(getMarkerSourceColor('light', 'instructor')).toBe('#B45309')
+    expect(getMarkerSourceColor('light', 'public')).toBe('#6B6966')
+  })
+
+  it('returns dark-mode surface colours', () => {
+    expect(getMarkerSourceColor('dark', 'mine')).toBe('#2196F3')
+    expect(getMarkerSourceColor('dark', 'instructor')).toBe('#F59E0B')
+    expect(getMarkerSourceColor('dark', 'public')).toBe('#90A4AE')
+  })
+
+  it('treats a null source as public and defaults to the surface surface', () => {
+    expect(getMarkerSourceColor('light', null)).toBe('#6B6966')
+    expect(getMarkerSourceColor('dark', null, 'pin')).toBe('#546E7A')
+  })
+})
+
+describe('MARKER_SOURCE_LABELS', () => {
+  it('names the three provenances', () => {
+    expect(MARKER_SOURCE_LABELS).toEqual({
+      mine: 'My markers',
+      instructor: 'Instructor markers',
+      public: 'Public & Shared',
+    })
   })
 })

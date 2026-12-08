@@ -255,6 +255,7 @@ describe('ManagePage', () => {
     expect(screen.queryByRole('columnheader', { name: 'Copyright' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Description' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Created' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Uploaded by' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Dimensions' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'File Size' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Measurement' })).not.toBeInTheDocument()
@@ -523,6 +524,37 @@ describe('ManagePage', () => {
       updated_at: '2026-01-02T00:00:00Z',
     }
   }
+
+  it('shows uploader names in the opt-in Uploaded by column and sorts by them (#1657)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchImages).mockResolvedValue([
+      { ...makeManageImage(101, 'Blood Smear'), uploaded_by_name: 'Zoe Park' },
+      { ...makeManageImage(102, 'Gram Stain'), uploaded_by_name: 'Amir Khan' },
+      { ...makeManageImage(103, 'Seed Slide'), uploaded_by_name: null },
+    ])
+    render(<ManagePage categories={categories} programs={programs} groups={groups} />)
+
+    await screen.findByText('Blood Smear')
+    await user.click(screen.getByRole('button', { name: 'Choose columns' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Uploaded by' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+
+    const header = await screen.findByRole('columnheader', { name: 'Uploaded by' })
+    const seedRow = screen.getByText('Seed Slide').closest('tr')!
+    expect(within(seedRow).getByText('—')).toBeInTheDocument()
+
+    await user.click(within(header).getByRole('button', { name: 'Uploaded by' }))
+    const order = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) =>
+          ['Blood Smear', 'Gram Stain', 'Seed Slide'].find((n) => row.textContent?.includes(n)),
+        )
+    // Ascending: no uploader first, then by name.
+    expect(order()).toEqual(['Seed Slide', 'Gram Stain', 'Blood Smear'])
+  }, 30_000)
 
   it('does not offer the Collections column while the feature flag is off', async () => {
     const user = userEvent.setup()

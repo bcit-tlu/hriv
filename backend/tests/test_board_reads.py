@@ -18,6 +18,7 @@ from app.database import get_db, settings
 from app.middleware import MarkersFeatureMiddleware
 from app.models import (
     Board, BoardMarker, Category, Group, Image, Marker, Program, User,
+    marker_favourites,
 )
 from app.routers import boards, images, markers
 from app.tile_tokens import TileTokenError, validate_tile_token
@@ -134,13 +135,14 @@ async def world(monkeypatch):
             items = {}
 
             def add(key, *, owner=None, image="visible", on=("public",), favourite=False, thumb=False):
+                resolved_owner = owner if owner is not None else other
                 item = Marker(
                     title=key, image=imgs[image], x=.5, y=.375, zoom=2,
-                    owners=[owner] if owner is not None else [other],
-                    favourite=favourite, sort_order=100,
+                    owners=[resolved_owner],
+                    sort_order=100,
                 )
                 db.add(item)
-                items[key] = (item, on, thumb)
+                items[key] = (item, on, thumb, resolved_owner if favourite else None)
                 return item
 
             add("mine", owner=users["student"], on=("private", "public", "instructor"), favourite=True, thumb=True)
@@ -154,9 +156,15 @@ async def world(monkeypatch):
             for key in ("inactive", "hidden", "program", "group"):
                 add(f"image_{key}", image=key, owner=users["student"])
             await db.flush()
-            for item, on, thumb in items.values():
+            for item, on, thumb, fav_user in items.values():
                 if thumb:
                     item.thumb = f"/api/tiles/42/markers/{item.id}.jpg"
+                if fav_user is not None:
+                    await db.execute(
+                        marker_favourites.insert().values(
+                            user_id=fav_user.id, marker_id=item.id,
+                        )
+                    )
                 for index, key in enumerate(on):
                     db.add(BoardMarker(
                         board_id=bs[key].id, marker_id=item.id,
@@ -165,7 +173,7 @@ async def world(monkeypatch):
             await db.flush()
             # Fresh identities force the API to prove every relationship load.
             ids = {key: value.id for key, value in users.items()}
-            item_ids = {key: item.id for key, (item, _, _) in items.items()}
+            item_ids = {key: item.id for key, (item, _, _, _) in items.items()}
             board_ids = {key: board.id for key, board in bs.items()}
             image_ids = {key: img.id for key, img in imgs.items()}
             db.expunge_all()
@@ -624,10 +632,14 @@ async def test_marker_filters_and_unlabelled_items(world):
         assert filtered and all(row["source"] == scope for row in filtered.values())
     fav = by_title(await world.client.get("/api/markers?favourite=true"))
     assert set(fav) == {"mine"}
+    non_fav = by_title(await world.client.get("/api/markers?favourite=false"))
+    assert "mine" not in non_fav and "instructor" in non_fav
     assert by_title(await world.client.get(f"/api/markers?image_id={world.images['inactive']}")) == {}
     world.caller["role"] = "staff"
     rows = by_title(await world.client.get("/api/markers"))
     assert rows["private"]["source"] is None
+    assert rows["mine"]["favourite"] is False
+    assert by_title(await world.client.get("/api/markers?favourite=true")) == {}
 
 
 async def test_thumbnail_scopes_are_never_full_tile_tokens(world):

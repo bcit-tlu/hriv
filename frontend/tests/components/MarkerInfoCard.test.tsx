@@ -2,10 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
 import MarkerInfoCard from '../../src/components/MarkerInfoCard'
-import {
-  resetMarkerVisibilityPrefsForTests,
-  useMarkerVisibilityPrefs,
-} from '../../src/useMarkerVisibilityPrefs'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from '../../src/components/markerFixtures'
 
 vi.mock('../../src/api', async (importOriginal) => ({
@@ -13,6 +9,7 @@ vi.mock('../../src/api', async (importOriginal) => ({
   fetchBoards: vi.fn(),
   fetchBoard: vi.fn(),
   fetchMarker: vi.fn(),
+  setMarkerFavourite: vi.fn(),
   updateMarker: vi.fn(),
 }))
 afterEach(() => vi.clearAllMocks())
@@ -91,6 +88,8 @@ describe('MarkerInfoCard', () => {
     )
     expect(screen.queryByRole('button', { name: 'Close Marker information' })).toBeNull()
     expect(screen.queryByText('Favourite', { exact: true })).not.toBeInTheDocument()
+    // No per-Marker label toggle — labels are a per-Board preference (#2067).
+    expect(screen.queryByRole('button', { name: 'Rose window label' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Edit Rose window' }))
     expect(edit).toHaveBeenCalledOnce()
     fireEvent.pointerDown(screen.getByRole('heading', { name: MARKER_FIXTURE.title }))
@@ -117,13 +116,17 @@ describe('MarkerInfoCard', () => {
     )
     expect(await screen.findByText('No visible Boards')).toBeInTheDocument()
     expect(screen.queryByText('Not a favourite')).not.toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Not favourited' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Favourite' })).not.toBeInTheDocument()
+    // The star is an interactive per-user toggle for every role (#2066) —
+    // no static badge, but still no Edit affordance.
+    expect(screen.getByRole('button', { name: 'Favourite' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
     expect(screen.queryByRole('button', { name: /Edit/ })).not.toBeInTheDocument()
   })
   it('persists view-mode favourite toggles and edits with the latest returned version', async () => {
     vi.mocked(api.fetchBoards).mockResolvedValue([])
-    vi.mocked(api.updateMarker)
+    vi.mocked(api.setMarkerFavourite)
       .mockResolvedValueOnce({ ...MARKER_FIXTURE, version: 4, favourite: false })
       .mockResolvedValueOnce({ ...MARKER_FIXTURE, version: 5, favourite: true })
     const changed = vi.fn(),
@@ -145,89 +148,62 @@ describe('MarkerInfoCard', () => {
       ),
     )
     await waitFor(() => expect(screen.getByRole('button', { name: 'Favourite' })).toBeEnabled())
-    expect(api.updateMarker).toHaveBeenLastCalledWith(7, { version: 3, favourite: false })
+    expect(api.setMarkerFavourite).toHaveBeenLastCalledWith(
+      expect.objectContaining({ version: 3 }),
+      false,
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Favourite' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Favourite' })).toBeEnabled())
-    expect(api.updateMarker).toHaveBeenLastCalledWith(7, { version: 4, favourite: true })
+    expect(api.setMarkerFavourite).toHaveBeenLastCalledWith(
+      expect.objectContaining({ version: 4 }),
+      true,
+    )
     expect(changed).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByRole('button', { name: 'Edit Rose window' }))
     expect(edit).toHaveBeenCalledWith(expect.objectContaining({ version: 5, favourite: true }))
   })
-  it.each([403, 409])(
-    'retains favourite state after an API %s and requires reload for conflicts',
-    async (status) => {
-      vi.mocked(api.fetchBoards).mockResolvedValue([])
-      vi.mocked(api.updateMarker).mockRejectedValueOnce(new api.ApiError(status, 'Denied'))
-      vi.mocked(api.fetchMarker).mockResolvedValue({ ...MARKER_FIXTURE, version: 6 })
-      render(
-        <MarkerInfoCard
-          item={MARKER_FIXTURE}
-          container={document.body}
-          onClose={vi.fn()}
-          onEdit={vi.fn()}
-        />,
-      )
-      fireEvent.click(screen.getByRole('button', { name: 'Favourite' }))
-      expect(await screen.findByRole('alert')).toBeVisible()
-      expect(screen.getByRole('button', { name: 'Favourite' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      )
-      if (status === 409) {
-        expect(screen.getByRole('button', { name: 'Favourite' })).toBeDisabled()
-        fireEvent.click(screen.getByRole('button', { name: 'Reload current' }))
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Favourite' })).toBeEnabled())
-        expect(api.fetchMarker).toHaveBeenCalledWith(7)
-      }
-    },
-  )
-  it('toggles the marker label from the card header, independent of edit rights', async () => {
-    resetMarkerVisibilityPrefsForTests()
-    vi.mocked(api.fetchBoards).mockResolvedValue([BOARD_FIXTURE])
-    function Harness({ canEdit }: { canEdit: boolean }) {
-      const prefs = useMarkerVisibilityPrefs()
-      return (
-        <MarkerInfoCard
-          item={{
-            ...MARKER_FIXTURE,
-            permissions: { can_edit: canEdit, can_delete: canEdit },
-          }}
-          container={document.body}
-          onClose={() => {}}
-          onEdit={() => {}}
-          prefs={prefs}
-        />
-      )
-    }
-    const { rerender } = render(<Harness canEdit={false} />)
-    // The label sits left of the (read-only) star for non-editors too —
-    // label visibility is view state, not edit authority.
-    const toggle = await screen.findByRole('button', { name: 'Rose window label' })
-    expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    // The toggle sits immediately left of the star in the header's trailing
-    // state cluster (its Tooltip span is the sibling of the star's wrapper).
-    expect(toggle.parentElement?.nextElementSibling).toContainElement(
-      screen.getByRole('img', { name: 'Favourite' }),
+  it('stars a read-only Marker through the per-user favourite endpoint', async () => {
+    vi.mocked(api.fetchBoards).mockResolvedValue([])
+    vi.mocked(api.setMarkerFavourite).mockResolvedValueOnce({
+      ...MARKER_FIXTURE,
+      favourite: true,
+    })
+    render(
+      <MarkerInfoCard
+        item={{
+          ...MARKER_FIXTURE,
+          favourite: false,
+          permissions: { can_edit: false, can_delete: false },
+        }}
+        container={document.body}
+        onClose={vi.fn()}
+        onEdit={vi.fn()}
+      />,
     )
-    fireEvent.click(toggle)
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite' }))
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
-        'aria-pressed',
-        'false',
-      ),
+      expect(api.setMarkerFavourite).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), true),
     )
-    rerender(<Harness canEdit />)
-    expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
+    expect(api.updateMarker).not.toHaveBeenCalled()
+  })
+  it('retains favourite state after an API failure and shows the error', async () => {
+    vi.mocked(api.fetchBoards).mockResolvedValue([])
+    vi.mocked(api.setMarkerFavourite).mockRejectedValueOnce(new api.ApiError(403, 'Denied'))
+    render(
+      <MarkerInfoCard
+        item={MARKER_FIXTURE}
+        container={document.body}
+        onClose={vi.fn()}
+        onEdit={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite' }))
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Favourite' })).toHaveAttribute(
       'aria-pressed',
-      'false',
+      'true',
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Rose window label' }))
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      ),
-    )
+    expect(screen.getByRole('button', { name: 'Favourite' })).toBeEnabled()
   })
   it('dismisses on presses inside another viewers chrome but not its own', async () => {
     vi.mocked(api.fetchBoards).mockResolvedValue([])

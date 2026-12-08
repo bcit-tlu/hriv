@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
-import { alpha } from '@mui/material/styles'
+import { alpha, useTheme } from '@mui/material/styles'
 import type { PopoverActions } from '@mui/material/Popover'
 import {
   Alert,
@@ -29,6 +29,8 @@ import {
   ExpandLess,
   ExpandMore,
   MoreVert,
+  Star,
+  StarBorder,
   Visibility,
   VisibilityOff,
   Label,
@@ -39,8 +41,9 @@ import {
 import { DragDropProvider } from '@dnd-kit/react'
 import type { DragEndEvent } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
-import type { ApiBoardSummary, ApiMarker, User } from '../types'
-import { ownsBoard } from '../boardUtils'
+import type { ApiBoardSummary, ApiMarker, MarkerSource, User } from '../types'
+import { markerBoardIds, markerOnBoard, ownsBoard } from '../boardUtils'
+import { getMarkerSourceColor } from '../theme'
 import { useBoardDndSensors } from './boardDndUtils'
 import { resolveReorderedKeys } from './columnVisibilityUtils'
 import { farHalfReorderCollision } from './sortableTileGridUtils'
@@ -115,16 +118,17 @@ export function ImageMarkersTrigger({
 
 export interface ImageMarkersListProps {
   items: ApiMarker[]
+  /** Unfiltered image markers (defaults to `items`). Under Starred only the
+   *  caller pre-filters `items`, but the Public & Shared header toggle still
+   *  needs the full set so a shared Board whose markers are all unstarred is
+   *  neither dropped from the pressed state nor the write (#2067). */
+  allItems?: ApiMarker[]
   /** Boards used to group the rows; `undefined` while the list is loading. */
   boards?: ApiBoardSummary[]
   /** Viewer identity used to split owned/instructor Boards from shared Boards. */
   currentUser?: User | null
   drawerId: string
   prefs: MarkerVisibilityPrefs
-  /** Live label state including attention — the drawers and menus render
-   *  this so an icon never disagrees with the canvas (#2046). Falls back to
-   *  the saved preference in non-viewer embeds. */
-  labelShown?: (item: ApiMarker) => boolean
   selectedId?: number | null
   focusId?: number | null
   error?: string | null
@@ -137,6 +141,12 @@ export interface ImageMarkersListProps {
    *  in their new order after a drop — the caller persists and reloads.
    *  When absent, no drag handles render. */
   onReorder?: (ordered: ApiMarker[]) => void
+  /** Starred-only filter state (#2067) — owned by the caller, which also
+   *  pre-filters `items`. The toggle renders only when a callback is given
+   *  AND `starredCount` (unfiltered starred total) is above zero. */
+  starredOnly?: boolean
+  onStarredOnlyChange?: (value: boolean) => void
+  starredCount?: number
   draftTitle?: string
   /** Actual visibility of the host panel — false while the panel is closed
    *  (CSS-hidden but still mounted) so the focus/scroll effect can't focus
@@ -160,6 +170,8 @@ interface DrawerGroup {
   boardId: number | null
   rows: ApiMarker[]
   draft?: boolean
+  /** Provenance tier colouring the heading pin icon (#2067). */
+  source?: MarkerSource
 }
 
 /** Sortable-id/key helpers — the same Marker can appear under several Board
@@ -229,7 +241,7 @@ function MarkerRowBody({
           minWidth: 0,
           width: '100%',
           pl: sortable ? 5 : 2,
-          pr: 5,
+          pr: item.favourite ? 9 : 5,
           py: 0.5,
           '&:hover': { bgcolor: 'transparent' },
         }}
@@ -254,7 +266,10 @@ function MarkerRowBody({
           }}
         />
       </ListItemButton>
-      <Box sx={{ position: 'absolute', right: 8, display: 'flex' }}>
+      <Box sx={{ position: 'absolute', right: 8, display: 'flex', alignItems: 'center' }}>
+        {item.favourite === true && (
+          <Star titleAccess="Starred" sx={{ fontSize: 16, color: 'text.secondary', mr: 0.5 }} />
+        )}
         <IconButton
           size="small"
           aria-label={`${item.title} options`}
@@ -300,6 +315,7 @@ function SortableMarkerRow({
 export default function ImageMarkersDrawer({
   embedded = false,
   items,
+  allItems = items,
   boards,
   currentUser = null,
   open,
@@ -309,7 +325,6 @@ export default function ImageMarkersDrawer({
   triggerRef,
   drawerId,
   prefs,
-  labelShown,
   selectedId,
   focusId,
   error,
@@ -318,8 +333,12 @@ export default function ImageMarkersDrawer({
   onDelete,
   onOpenBoard,
   onReorder,
+  starredOnly = false,
+  onStarredOnlyChange,
+  starredCount = 0,
   draftTitle,
 }: Props) {
+  const theme = useTheme()
   const [menu, setMenu] = useState<{
     anchor: HTMLElement
     item: ApiMarker
@@ -335,19 +354,30 @@ export default function ImageMarkersDrawer({
   const sharedBoards = (boards ?? []).filter(
     (board) => !ownsBoard(board, currentUser) && !instructorOwned(board),
   )
-  const boardGroup = (board: ApiBoardSummary): DrawerGroup => ({
+  const boardGroup = (board: ApiBoardSummary, source: MarkerSource): DrawerGroup => ({
     key: `board:${board.id}`,
     title: board.name,
     boardId: board.id,
-    rows: items.filter((item) => item.board_ids.includes(board.id)),
+    rows: items.filter((item) => markerOnBoard(item, board.id)),
+    source,
   })
-  const prominentGroups = [...ownBoards, ...instructorBoards]
-    .map(boardGroup)
+  const prominentGroups = [
+    ...ownBoards.map((board) => boardGroup(board, 'mine')),
+    ...instructorBoards.map((board) => boardGroup(board, 'instructor')),
+  ].filter((group) => group.rows.length > 0)
+  const sharedGroups = sharedBoards
+    .map((board) => boardGroup(board, 'public'))
     .filter((group) => group.rows.length > 0)
-  const sharedGroups = sharedBoards.map(boardGroup).filter((group) => group.rows.length > 0)
   const sharedRows = [
     ...new Map(sharedGroups.flatMap((group) => group.rows).map((row) => [row.id, row])).values(),
   ]
+  // The Public & Shared header toggle covers every shared Board with at
+  // least one Marker in the unfiltered `allItems` — a Board whose markers
+  // are all filtered out (Starred only) still reads and writes (#2067),
+  // while a Board with no Markers on this image counts for neither.
+  const sharedAllBoardIds = sharedBoards
+    .filter((board) => allItems.some((item) => markerOnBoard(item, board.id)))
+    .map((board) => board.id)
   const groups: DrawerGroup[] = [
     ...(draftTitle !== undefined
       ? [{ key: 'unsaved', title: 'Unsaved', boardId: null, rows: [], draft: true }]
@@ -355,12 +385,13 @@ export default function ImageMarkersDrawer({
     ...prominentGroups,
   ]
   const otherGroup: DrawerGroup | null =
-    boards !== undefined && items.some((item) => !item.board_ids.some((id) => knownIds.has(id)))
+    boards !== undefined &&
+    items.some((item) => !markerBoardIds(item).some((id) => knownIds.has(id)))
       ? {
           key: 'other',
           title: 'Other',
           boardId: null,
-          rows: items.filter((item) => !item.board_ids.some((id) => knownIds.has(id))),
+          rows: items.filter((item) => !markerBoardIds(item).some((id) => knownIds.has(id))),
         }
       : null
   const [sharedOpen, setSharedOpen] = useState(false)
@@ -431,54 +462,88 @@ export default function ImageMarkersDrawer({
     row.scrollIntoView?.({ block: 'nearest' })
     focusedId.current = focusId
   }, [focusId, items, boards, open, sharedOpen])
-  const visibilityToggles = (rows: ApiMarker[], title: string) => {
-    const labelOn = (item: ApiMarker) =>
-      prefs.visibilityFor(item).markerVisible &&
-      (labelShown?.(item) ?? prefs.visibilityFor(item).labelVisible)
+  // Labels belong to visible pins only — a hidden pin can never carry one,
+  // so counting it would leave a label toggle stuck on "Show" forever.
+  const somePinVisible = (rows: ApiMarker[]) =>
+    rows.some((item) => prefs.visibilityFor(item).markerVisible)
+  const markerToggle = (rows: ApiMarker[], title: string) => {
     const markerAll = rows.every((item) => prefs.visibilityFor(item).markerVisible)
-    const markerSome = rows.some((item) => prefs.visibilityFor(item).markerVisible)
-    // Labels belong to visible pins only — a hidden pin can never carry one,
-    // so counting it would leave the group toggle stuck on "Show" forever.
-    const shownRows = rows.filter((item) => prefs.visibilityFor(item).markerVisible)
-    const labelAll = shownRows.length > 0 && shownRows.every(labelOn)
-    const labelSome = shownRows.some(labelOn)
+    const markerSome = somePinVisible(rows)
     return (
-      <>
-        <Tooltip title={markerAll ? 'Hide markers' : 'Show markers'}>
-          <span>
-            <IconButton
-              size="small"
-              aria-label={`${title} markers`}
-              aria-pressed={!markerAll && markerSome ? 'mixed' : markerAll}
-              onClick={() => prefs.setItems(rows, 'markerVisible', !markerAll)}
-            >
-              {markerAll ? <Visibility fontSize="small" /> : <VisibilityOff fontSize="small" />}
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip
-          title={
-            !markerSome
-              ? 'Labels follow marker visibility'
-              : labelAll
-                ? 'Hide labels'
-                : 'Show labels'
-          }
-        >
-          <span>
-            <IconButton
-              size="small"
-              aria-label={`${title} labels`}
-              aria-pressed={markerSome ? (!labelAll && labelSome ? 'mixed' : labelAll) : false}
-              disabled={!markerSome}
-              onClick={() => prefs.setItems(rows, 'labelVisible', !labelAll, { user: true })}
-            >
-              {markerSome && labelAll ? <Label fontSize="small" /> : <LabelOff fontSize="small" />}
-            </IconButton>
-          </span>
-        </Tooltip>
-      </>
+      <Tooltip title={markerAll ? 'Hide markers' : 'Show markers'}>
+        <span>
+          <IconButton
+            size="small"
+            aria-label={`${title} markers`}
+            aria-pressed={!markerAll && markerSome ? 'mixed' : markerAll}
+            onClick={() => prefs.setItems(rows, 'markerVisible', !markerAll)}
+          >
+            {markerAll ? <Visibility fontSize="small" /> : <VisibilityOff fontSize="small" />}
+          </IconButton>
+        </span>
+      </Tooltip>
     )
+  }
+  /** Label toggle — a per-Board preference write (#2067). `pressed` reports
+   *  the scope's current label state; disabled when no row has a visible pin. */
+  const labelToggle = (
+    rows: ApiMarker[],
+    title: string,
+    pressed: boolean | 'mixed',
+    onClick: () => void,
+  ) => {
+    const markerSome = somePinVisible(rows)
+    return (
+      <Tooltip
+        title={
+          !markerSome
+            ? 'Labels follow marker visibility'
+            : pressed === true
+              ? 'Hide labels'
+              : 'Show labels'
+        }
+      >
+        <span>
+          <IconButton
+            size="small"
+            aria-label={`${title} labels`}
+            aria-pressed={markerSome ? pressed : false}
+            disabled={!markerSome}
+            onClick={onClick}
+          >
+            {markerSome && pressed === true ? (
+              <Label fontSize="small" />
+            ) : (
+              <LabelOff fontSize="small" />
+            )}
+          </IconButton>
+        </span>
+      </Tooltip>
+    )
+  }
+  /** Label toggle for a Board group — reads/writes that Board's pref. */
+  const boardLabelToggle = (group: DrawerGroup) =>
+    group.boardId != null &&
+    labelToggle(group.rows, group.title, prefs.boardLabelVisible(group.boardId), () =>
+      prefs.setBoardLabels(
+        [group.boardId as number],
+        !prefs.boardLabelVisible(group.boardId as number),
+      ),
+    )
+  /** "Other" group: Board ids its rows carry get a boards write; rows with
+   *  no Board ids fall back to their source group default (#2067). */
+  const otherLabelToggle = (group: DrawerGroup) => {
+    const shown = group.rows.filter((item) => prefs.visibilityFor(item).markerVisible)
+    const all = shown.length > 0 && shown.every((item) => prefs.visibilityFor(item).labelVisible)
+    const some = shown.some((item) => prefs.visibilityFor(item).labelVisible)
+    const next = !all
+    return labelToggle(group.rows, group.title, !all && some ? 'mixed' : all, () => {
+      const ids = [...new Set(group.rows.flatMap(markerBoardIds))]
+      if (ids.length) prefs.setBoardLabels(ids, next)
+      for (const item of group.rows)
+        if (markerBoardIds(item).length === 0 && item.source != null)
+          prefs.setGroup(item.source, 'labelVisible', next)
+    })
   }
   const renderGroup = (group: DrawerGroup) => {
     const rows = group.rows
@@ -487,6 +552,7 @@ export default function ImageMarkersDrawer({
         component="section"
         key={group.key}
         aria-label={group.title}
+        data-provenance={group.source}
         sx={{ borderBottom: 1, borderColor: 'divider' }}
       >
         <Box
@@ -498,6 +564,17 @@ export default function ImageMarkersDrawer({
             bgcolor: 'action.hover',
           }}
         >
+          {group.source != null && (
+            <Room
+              aria-hidden
+              sx={{
+                fontSize: 16,
+                flexShrink: 0,
+                mr: 0.5,
+                color: getMarkerSourceColor(theme.palette.mode, group.source, 'surface'),
+              }}
+            />
+          )}
           {group.boardId != null && onOpenBoard ? (
             <Button
               onClick={() => onOpenBoard(group.boardId as number)}
@@ -525,7 +602,16 @@ export default function ImageMarkersDrawer({
               {group.title}
             </Typography>
           )}
-          {rows.length > 0 && visibilityToggles(rows, group.title)}
+          {rows.length > 0 && (
+            <>
+              {markerToggle(rows, group.title)}
+              {group.boardId != null
+                ? boardLabelToggle(group)
+                : group.key === 'other'
+                  ? otherLabelToggle(group)
+                  : null}
+            </>
+          )}
         </Box>
         <List dense disablePadding>
           {group.draft && (
@@ -573,6 +659,19 @@ export default function ImageMarkersDrawer({
       </Box>
     )
   }
+  // Starred-only filter (#2067) — visible only when the caller wires the
+  // filter up AND the unfiltered list actually contains a starred Marker.
+  const starredToggle = onStarredOnlyChange != null && starredCount > 0 && (
+    <Tooltip title={starredOnly ? 'Show all markers' : 'Show starred markers only'}>
+      <IconButton
+        aria-label="Starred only"
+        aria-pressed={starredOnly}
+        onClick={() => onStarredOnlyChange(!starredOnly)}
+      >
+        {starredOnly ? <Star /> : <StarBorder />}
+      </IconButton>
+    </Tooltip>
+  )
   const close = () => {
     setMenu(null)
     onOpenChange(false)
@@ -649,14 +748,14 @@ export default function ImageMarkersDrawer({
           sx={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'flex-end',
             px: 2,
             py: 1,
             borderBottom: 1,
             borderColor: 'divider',
           }}
         >
-          <Box sx={{ display: 'flex' }}>
+          {starredToggle}
+          <Box sx={{ display: 'flex', ml: 'auto' }}>
             <IconButton
               aria-label={pinned ? 'Unpin Markers' : 'Pin Markers'}
               aria-pressed={pinned}
@@ -674,6 +773,20 @@ export default function ImageMarkersDrawer({
         </Box>
       )}
       <Box sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }} tabIndex={0}>
+        {embedded && starredToggle && (
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              px: 1,
+              py: 0.25,
+              borderBottom: 1,
+              borderColor: 'divider',
+            }}
+          >
+            {starredToggle}
+          </Box>
+        )}
         {error && <Alert severity="error">{error}</Alert>}
         {!error && items.length === 0 && draftTitle === undefined && (
           <Typography variant="caption" component="p" sx={{ p: 1.5 }} color="text.secondary">
@@ -699,6 +812,7 @@ export default function ImageMarkersDrawer({
             <Box
               component="section"
               aria-label="Public & Shared"
+              data-provenance="public"
               sx={{ borderBottom: 1, borderColor: 'divider' }}
             >
               <Box
@@ -710,6 +824,15 @@ export default function ImageMarkersDrawer({
                   bgcolor: 'action.hover',
                 }}
               >
+                <Room
+                  aria-hidden
+                  sx={{
+                    fontSize: 16,
+                    flexShrink: 0,
+                    mr: 0.5,
+                    color: getMarkerSourceColor(theme.palette.mode, 'public', 'surface'),
+                  }}
+                />
                 <Button
                   onClick={() => setSharedOpen((value) => !value)}
                   aria-expanded={sharedOpen}
@@ -727,7 +850,21 @@ export default function ImageMarkersDrawer({
                     Public &amp; Shared
                   </Typography>
                 </Button>
-                {visibilityToggles(sharedRows, 'Public & Shared')}
+                {markerToggle(sharedRows, 'Public & Shared')}
+                {labelToggle(
+                  sharedRows,
+                  'Public & Shared',
+                  (() => {
+                    const all = sharedAllBoardIds.every((id) => prefs.boardLabelVisible(id))
+                    const some = sharedAllBoardIds.some((id) => prefs.boardLabelVisible(id))
+                    return !all && some ? 'mixed' : all
+                  })(),
+                  () =>
+                    prefs.setBoardLabels(
+                      sharedAllBoardIds,
+                      !sharedAllBoardIds.every((id) => prefs.boardLabelVisible(id)),
+                    ),
+                )}
               </Box>
               <Collapse in={sharedOpen} unmountOnExit id={`${drawerId}-shared`}>
                 {sharedGroups.map(renderGroup)}
@@ -750,40 +887,28 @@ export default function ImageMarkersDrawer({
         container={() => drawerRef.current?.parentElement ?? null}
       >
         {menu &&
-          (['markerVisible', 'labelVisible'] as const).map((field) => {
+          (() => {
             const visible = prefs.visibilityFor(menu.item)
-            const all =
-              field === 'labelVisible'
-                ? (labelShown?.(menu.item) ?? visible.labelVisible)
-                : visible[field]
-            const marker = field === 'markerVisible'
+            const all = visible.markerVisible
             return (
               <MenuItem
-                key={field}
-                aria-label={`${menu.item.title} ${marker ? 'marker' : 'labels'}`}
+                aria-label={`${menu.item.title} marker`}
                 role="menuitemcheckbox"
                 aria-checked={all}
-                disabled={!marker && !visible.markerVisible}
                 onClick={() => {
-                  prefs.setItem(menu.item, field, !all, { user: true })
+                  prefs.setItem(menu.item, 'markerVisible', !all)
                   setMenu(null)
                 }}
               >
-                {marker ? (
-                  all ? (
-                    <Visibility fontSize="small" sx={{ mr: 1 }} />
-                  ) : (
-                    <VisibilityOff fontSize="small" sx={{ mr: 1 }} />
-                  )
-                ) : all ? (
-                  <LabelOff fontSize="small" sx={{ mr: 1 }} />
+                {all ? (
+                  <Visibility fontSize="small" sx={{ mr: 1 }} />
                 ) : (
-                  <Label fontSize="small" sx={{ mr: 1 }} />
+                  <VisibilityOff fontSize="small" sx={{ mr: 1 }} />
                 )}
-                {all ? 'Hide' : 'Show'} {marker ? 'marker' : 'label'}
+                {all ? 'Hide' : 'Show'} marker
               </MenuItem>
             )
-          })}
+          })()}
         {menu?.item.permissions.can_edit && (
           <MenuItem
             onClick={() => {
