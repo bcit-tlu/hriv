@@ -145,7 +145,8 @@ Cards are 234px wide with 96px thumbnails and content-fit height, and use Collec
 the scope pill lives on the Board tiles instead, so saved-view cards are shorter.
 Table shows title, category, Boards, favourite and actions. Click a Board name
 in the table to open it.
-The top-right star toggles Favourite; the move icon opens **Move/Save to…**.
+The top-right star toggles your personal Favourite on views you can edit;
+it does not change anyone else's favourites. The move icon opens **Move/Save to…**.
 The pencil beside the title opens Edit, with Delete and Remove from this Board
 when permitted. Clicking a view still opens its saved image location.
 
@@ -164,7 +165,8 @@ The title is larger than its smaller secondary Marker count, matching Collection
 The Collections-style scope pill sits beside **Managed by {owner names}**; its
 transfer icon opens owner management when permitted. The pencil opens Edit Board,
 where **Delete Board** sits below the fields. It requires confirmation and warns
-that Markers left without a Board will be permanently deleted. Conflicts require
+that Markers left without an original Board membership will be permanently
+deleted. Saved references on other Boards do not keep those Markers alive. Conflicts require
 Reload latest before saving or deleting. **Create Collection** is an
 outlined button just left of Close (disabled for an empty Board). There is no Board
 **⋮** menu. Reorder cards by dragging them to arrange
@@ -228,10 +230,11 @@ on the image viewer the original Share View control remains unchanged.
 
 Image, Sequence and Synchronized lists keep your own and instructor views
 prominent (including markers on instructor/admin or program-owned Boards).
-Markers that only reach you through a classmate's public or shared Board are
-listed too, tucked under the collapsed **Public & Shared** section and hidden
-from the canvas until you opt in. You can also browse them through
-**Boards & Markers → All Boards → Public & Shared**.
+Views returned from classmates' public or shared Boards are tucked under
+**Public & Shared** and hidden from the canvas until you opt in. With access
+levels enabled, a classmate's public view appears in a student's drawer only
+if the student has saved it to a Board they own. It can still be opened
+through its original Board while that Board is visible.
 
 On larger screens the image and minimap make room for the panel. On phones it
 covers the image until closed. The row **⋮** menus and the eye/label icons

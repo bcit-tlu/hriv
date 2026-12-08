@@ -52,6 +52,13 @@ models, schemas, auth dependencies, migrations, or backend tests.
   Board version, and changes order on membership links, not on the Markers. See
   `docs/markers-and-boards.md` for the version and visibility contracts.
 
+- Keep Marker stars per user in `marker_favourites`. The dedicated
+  `PUT/DELETE /api/markers/{id}/favourite` routes require Marker visibility,
+  not edit permission or a Marker version token. Versioned
+  `POST /api/boards/{id}/markers` creates a pointer for a non-editor only
+  on a Board they user-own and only for a Marker they have starred. Pass
+  authoritative memberships to Marker visibility, source and orphan checks.
+
 - Keep routers thin: request validation and auth in routers, durable behavior in
   helpers such as `admin_ops.py`, `processing.py`, `visibility.py`, or services
   already present in `backend/app`.

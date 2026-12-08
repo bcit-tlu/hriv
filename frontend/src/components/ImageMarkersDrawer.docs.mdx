@@ -17,7 +17,8 @@ full-page mode and shares its existing image-data request with the markers.
 The redundant Markers (total) heading is removed in both the legacy drawer and
 the shared viewer panel. Rows group under their associated Boards: the markers
 hook pages through the visible-Board summaries and each Marker lists under
-every Board in its board_ids. Groups are tiered by ownership — the viewer's
+every visible Board in its `board_ids` or `pointer_board_ids`. Saved pointers
+do not grant visibility or change the Marker source tier. Groups are tiered by ownership — the viewer's
 own Boards first, then instructor or program Boards, while remaining visible
 Boards sit inside a collapsed Public & Shared section (it expands on click or
 when a shared row is focused) whose markers start hidden on the canvas.
@@ -100,8 +101,8 @@ visibility preferences and stable menu portal remain shared. Persistent and
 Permanent stories cover navigation persistence and non-dismissal on outside
 presses/Escape. Synchronized continues to exercise the legacy interface.
 All viewer variants keep My and Instructor markers prominent in both the list
-and the canvas. Markers that only reach the viewer through a classmate's public
-or shared Board stay in the collapsed Public & Shared section and render hidden
-on the canvas until the viewer opts in; they are also browsable through
-Boards & Markers → All Boards → Public & Shared, without changing backend
-visibility.
+and the canvas. Returned Markers are grouped under their visible Boards;
+classmates' Boards are in the collapsed Public & Shared section. Public-source
+Markers start hidden on the canvas. With access levels enabled, the API
+only returns public-source rows to a student's drawer if they saved a
+pointer on a Board they own and the Marker is still visible.

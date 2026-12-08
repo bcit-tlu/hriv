@@ -217,15 +217,16 @@ Board contributes nothing to the drawer.
 
 With `ACCESS_LEVELS_ENABLED` the Marker read gate itself tightens (epic
 #1975 §7): a Marker is visible only when its image is visible **and** the
-caller owns it or sees ≥1 of its Boards — for every role, so a Marker
+caller owns it or sees ≥1 of its authoritative Boards — for every role, so a Marker
 reachable only through another owner's Private Board is 404 for admins
 too unless they use `admin_access=true`. An opted-in admin's drawer can
 include source-less Markers with a Private Board link, but not source-less
-Hidden/Restricted-only Markers. `board_ids` on Marker payloads lists caller-visible Boards only, a
-Board the caller cannot see never contributes a `source` tag, and the
-image Marker drawer omits `public`-source rows for students (they stay
-readable through visible Board detail, including via All Boards discovery
-for every signed-in role).
+Hidden/Restricted-only Markers. `board_ids` lists caller-visible authoritative
+Boards; `pointer_board_ids` lists caller-visible saved pointers. Pointers never
+grant access or contribute a `source` tag. The image Marker drawer omits
+`public`-source rows for students unless they saved the visible Marker as a
+pointer on a Board they user-own; otherwise it remains readable through its
+visible authoritative Board.
 On the write side, a Board membership
 is replaceable only when the Board is _both_ visible and editable —
 links on invisible Boards are retained like uneditable ones and count

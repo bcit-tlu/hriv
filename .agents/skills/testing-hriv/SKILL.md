@@ -155,6 +155,15 @@ Backup-service S3/Azure testing needs credentials; see `testing-backup-service`.
 
 ## Markers and Boards close-out checks
 
+For favourites and pointers (#2070), use two users who can see the same
+Marker. Via the API, star it as only one user and verify that their star
+does not change the other user's projection or the Marker version. Save it
+as a pointer on a Board that user owns, and verify visibility, member count
+and cover still follow the authoritative Board when it is hidden and shown.
+Remove the pointer without losing the star; re-add it and unstar to verify
+cleanup. Use the [test matrix](../../../docs/agent-test-matrix.md#changed-marker-favourites-or-saved-board-pointers)
+for co-owner, reorder, and orphan cases.
+
 For reorder (#2056), use an editable Board with at least two visible Markers
 and an image with at least two editable Markers in the same group and source
 tier. In the standalone Board dialog (opened from the viewer or AppBar),

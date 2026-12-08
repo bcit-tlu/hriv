@@ -40,7 +40,8 @@ including in Board dialogs. Program ownership follows program membership.
 Card rows size to their content without a minimum-height floor, as in Collections.
 Table titles are plain text; clicking a row opens its saved view. Row actions do not navigate.
 Rows are keyboard-focusable and open with Enter or Space; nested controls keep their own activation.
-Read-only Markers hide the favourite toggle; existing favourites keep a non-interactive star.
+Favourite state is per viewer. Read-only Markers hide the favourite toggle;
+a Marker the viewer has starred keeps a non-interactive star on this page.
 All Boards is outlined at the right of the title row for admins, instructors and
 staff; students have no discovery action. Its large dialog lists all
 API-returned Boards, including private ones, under a row of filter popover
@@ -101,8 +102,9 @@ a Marker editor loads its Board picker without reloading the page.
 
 Cards open the existing shareable image viewer with the exact saved viewport;
 browser Back restores the Board URL. Board deletion warns that
-otherwise orphaned Markers will be deleted. Board removal instead preserves
-the backend's last-Board guard.
+otherwise orphaned Markers will be deleted; saved pointers do not keep them
+alive. Member removal protects the last authoritative link, but removing
+a saved pointer leaves the viewer's favourite intact.
 
 The pin replaces the Collection icon and Category (Uncategorized fallback) replaces
 the item count; Marker cards carry no access cue — the shared

@@ -145,8 +145,11 @@ Run `test_admin_ops.py` and PostgreSQL-backed `test_migration_access_levels.py`
 (`TEST_DATABASE_URL`) for marked/unmarked imports and migration parity.
 
 `board_archives.py` owns flag-independent export/import ordering for Boards,
-Markers and their five association tables. Keep numeric sequence resets
-in `admin_ops.py` aligned. Missing keys in older dumps mean empty saved-view tables.
+Markers and their six association tables, including `marker_favourites`.
+Keep numeric sequence resets in `admin_ops.py` aligned. Older dumps without
+saved-view tables restore no saved views. For archives with Markers but no
+`marker_favourites` key, import legacy starred Markers as favourites for
+their owners; a missing `board_markers.is_pointer` defaults to false.
 `snapshot_files.py` selects only authoritative Marker/slot JPEGs inside the otherwise
 excluded tile root. Restores merge these via the existing rollback-capable renames;
 same-source tile rebuild promotion must retain both namespaces. Run admin_ops,

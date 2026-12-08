@@ -104,10 +104,14 @@ Keep destination pickers and image-viewer Marker surfaces unelevated; see
 session-reset and request-propagation checks.
 True is 404 with the flag off and 403 for other roles; false/omitted is not
 elevated. Program ownership is not user ownership. The API applies
-Marker ownership-or-visible-Board reads to every role, returns only visible
-`board_ids`, and omits `public`-source rows from student drawers. Invisible
-Board memberships survive assignment PATCHes; never infer removal from absent
-`board_ids`. These are backend gates, not AccessCue presentation rules.
+Marker ownership-or-visible-authoritative-Board reads to every role.
+Use `markerBoardIds` / `markerOnBoard` for presentation or duplicate
+checks; keep `pointer_board_ids` out of assignment PATCHes. Invisible
+authoritative links survive assignment PATCHes; never infer removal from
+absent `board_ids`. Student drawers omit `public`-source rows unless the
+caller has a saved pointer on their own Board. These are backend gates,
+not AccessCue presentation rules. `MarkerOut.favourite` is the viewer's star,
+not a shared Marker field.
 Clients must omit locked scope fields during hidden-item content edits;
 `permissions.can_change_scope` is false for callers without hide authority.
 See `docs/access-levels.md` and the flag/write tests in the test matrix.

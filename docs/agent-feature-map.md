@@ -43,12 +43,27 @@ Backend entry points: `routers/boards.py`, `routers/markers.py`, and
 owns batch loading, visibility context and serialization; `authz.py`
 exposes Board and Marker capability predicates. `schemas.py` defines the
 read projections. `markers.py` and `MarkersFeatureMiddleware` gate the
-dark launch. No frontend is wired yet.
+runtime flag; see the viewer and Boards page entries below.
 
 Tests: `test_board_authz.py` (role/dual-gate/capability matrices) and
 `test_board_reads.py` (PostgreSQL API, drawer sources, conditional GET,
 thumbnail scopes and eager loading). See
 [Markers and Boards](markers-and-boards.md).
+
+### Marker favourites and saved Board pointers (#2070)
+
+- `0054_marker_favourites` replaces the shared star with `marker_favourites`
+  and distinguishes authoritative Board links from `board_markers.is_pointer`.
+  `routers/markers.py` sets or clears the caller's star; `routers/boards.py`
+  adds a Board member, using a pointer when the caller cannot edit the Marker.
+- `board_views.py` uses authoritative memberships for access and source
+  and checks pointer visibility for Board details, counts and covers.
+  `collection_slots.py` uses the same access gate; `board_writes.py` prunes
+  unbacked pointers and checks orphans against authoritative links.
+- `board_archives.py` preserves favourites and pointers and converts legacy
+  shared stars. `boardUtils.ts` combines `board_ids` and `pointer_board_ids`
+  for presentation and duplicate checks; `MarkerFormDialog.tsx` keeps
+  pointers out of editable assignments.
 
 ### Regular image viewer information
 
@@ -113,9 +128,10 @@ item switches and collection close.
   `ACCESS_LEVELS_ENABLED` is on, including for admins; program ownership does
   not grant Private access. `collection_views.py`/`board_views.py` apply the
   gate across reads and writes; `routers/collections.py` also conceals move
-  and bulk payloads. `BoardViewerContext.can_view_marker` applies owner-or-visible-
-  Board reads to every role, `routers/markers.py` omits student drawer public
-  sources, and `board_writes.py` retains invisible memberships. Private writes
+  and bulk payloads. `BoardViewerContext.can_view_marker` uses ownership or
+  a visible authoritative Board for every role. `routers/markers.py` omits
+  public-source rows from student drawers unless saved to a user-owned Board,
+  and `board_writes.py` retains invisible memberships. Private writes
   cannot leave zero user owners. See [Access levels](access-levels.md) and the
   owners-only regression entry in [the test matrix](agent-test-matrix.md).
 - **Admin Private opt-in** (#1984): `auth.admin_access_opt_in` authorizes
@@ -276,7 +292,8 @@ See [the drawer contract](markers-and-boards.md#markers-drawer-1773).
   independent of My Markers and Board member order.
 - `BoardDialog.tsx` and `BoardsPage.tsx` share the sortable frames in
   `components/boardDnd.tsx` and both save member order through
-  `routers/boards.py` (`PUT /api/boards/{id}/markers/order`). The shared
+  `routers/boards.py` (`PUT /api/boards/{id}/markers/order`), including any
+  pointers visible to the caller. The shared
   sensors and Undo helpers are in `components/boardDndUtils.ts`; the viewer
   also uses these helpers. Save-to-Board drop zones remain page-only.
   See the [drag-and-drop contract](drag-and-drop.md#boards-page-1771) and

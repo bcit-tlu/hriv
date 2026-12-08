@@ -1720,7 +1720,10 @@ selection MouseTracker ignores their presses.
   own `hidden` facet — #1982), owner/Mine (Owner) and Favourite
   (single-select Favourites only) — on
   both the Board row and overview collage. Scope uses any visible Board
-  membership; Favourite Boards are those holding a favourite Marker. Active
+  membership, including visible saved pointers; Favourite Boards are those
+  holding a Marker starred by the current viewer. A read-only Marker can
+  show the viewer's star as an indicator rather than an editable tile
+  action; the dedicated favourite API does not require edit permission. Active
   facets show deletable summary chips, and Clear filters resets all facets.
 - Dragging editable overview Marker cards saves onto editable Board chips,
   preserving existing memberships. The dragged tile dims and gains a 3px solid
@@ -1748,10 +1751,11 @@ selection MouseTracker ignores their presses.
   ("everyone" or the listed programs and groups, #1982); the PATCH sends
   `{hidden, version}`. Create Collection is a right-aligned outlined button
   immediately left of Close, disabled for empty Boards. There is no Board overflow.
-  Delete is in Edit Board, with a second confirmation and orphan-Marker warning;
+  Delete is in Edit Board, with a second confirmation and orphan-Marker warning
+  (saved pointers do not keep a Marker alive);
   version conflicts block mutations until an explicit reload. Its ordered collage
   scrolls independently and does not inherit overview filters. Editable Boards
-  retain member reorder. Multi-select sits at the right of each collage toolbar
+  retain member reorder, including pointers visible to the caller. Multi-select sits at the right of each collage toolbar
   and keeps every selection action, including that button, on the same row. The
   in-place `BoardDialog` opened from a Markers drawer Board heading carries the
   same member reorder (whole-card `useSortable`, "Order saved" snackbar with

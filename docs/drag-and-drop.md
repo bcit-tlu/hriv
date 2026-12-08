@@ -320,8 +320,9 @@ their surfaces for dragging without a separate grip icon. Clicking still opens t
   `ReorderInsideOpenBoard` story drops over a covered `save:` area and checks
   the reorder write.
 - `board-member` / `item:{id}`: members sort in one flat Board group. The
-  request contains every visible member exactly once, leaving hidden members to
-  the backend.
+  request contains every visible member exactly once (including visible
+  pointer links), leaving hidden members to the backend. A pointer's
+  position is independent of its position on the authoritative Board.
 
 Overview cards use `useDraggable` card surfaces, not sortable targets.
 `save:{boardId}` bins on editable Board tabs accept owned/editable
@@ -329,7 +330,8 @@ overview Markers and add a link without removing the source, with target outline
 feedback and a success snackbar. Non-owner Board editors
 can reorder/move members within their Board but cannot use cross-Board save.
 The explicit Move/Save dialog supports atomic cross-Board moves and is also the
-accessible alternative.
+accessible alternative. These Board page gestures edit authoritative links;
+they do not create saved pointers.
 Drop regions expose accessible names: `Save to {Board}`.
 Read-only owned Boards stay out of the chip row — discoverable through the All
 Boards dialog's Public & Shared filter instead — for

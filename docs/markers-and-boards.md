@@ -188,13 +188,13 @@ to admit that Private Board on the request. False/omitted does not elevate;
 true returns 404 while the flag is off and 403 for non-admins with the flag
 on (see [Access levels](access-levels.md)). This owner exception
 permits an owner to retain access even if all its Boards are private to
-someone else. `board_ids` lists only Boards visible on that request: it omits
+someone else. `board_ids` lists only authoritative Boards visible on that request: it omits
 invisible Private Boards, but includes another owner's Private Board when
 an admin's `admin_access=true` opt-in makes it visible.
 The drawer returns 404 for an invisible or nonexistent image, and with the
-flag on a student's drawer omits `public`-source rows entirely (another
-user's Marker on a public Board stays readable through visible Board detail;
-All Boards discovery is available to students too).
+flag on a student's drawer omits `public`-source rows unless the student
+saved a pointer on a Board they own. A visible public Marker stays readable
+through its authoritative Board detail even without a pointer.
 
 Source tags have strict precedence:
 
@@ -279,25 +279,25 @@ read routers. Visibility is checked before authority: invisible ids return
 404, visible resources the caller cannot edit return 403. Read projections
 and permission fields are reused in write responses.
 
-| Endpoint                                      | Body / result                                                                                                                    |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/boards`                            | `name`, optional `description`, `visibility`, `hidden` (curator-only), `program_ids`, `group_ids`; 201 Board detail              |
-| `PATCH /api/boards/{id}`                      | Same editable fields plus concurrency token; Board detail                                                                        |
-| `DELETE /api/boards/{id}`                     | Concurrency header; 204, deletes orphaned Markers and derived files                                                              |
-| `PUT /api/boards/order`                       | `items: [{board_id, version}]`; ordered Board details                                                                            |
-| `PUT /api/boards/{id}/owners`                 | `user_ids` and token; Board detail                                                                                               |
-| `POST /api/boards/{id}/transfer`              | Required nullable `program_id` and token; Board detail                                                                           |
-| `POST /api/markers`                           | `image_id`, `title`, `x`, `y`, `zoom`, nonempty `board_assignments`; optional `description`, `rotation`, `favourite`; 201 Marker |
-| `PATCH /api/markers/{id}`                     | Mutable create fields except `image_id`, plus token; Marker                                                                      |
-| `DELETE /api/markers/{id}`                    | Concurrency header; 204 and thumbnail cleanup                                                                                    |
-| `PUT /api/markers/order`                      | `items: [{marker_id, version}]`; ordered Markers                                                                                 |
-| `PUT /api/images/{id}/markers/order`          | `items: [{marker_id, version}]` (the caller's editable items); ordered drawer Markers                                            |
-| `PUT /api/markers/{id}/favourite`             | Idempotent per-user favourite on any visible Marker; 200 Marker (no `Marker.version` bump)                                       |
-| `DELETE /api/markers/{id}/favourite`          | Idempotent unfavourite; prunes unbacked non-authoritative pointer links on Boards; 200 Marker                                    |
-| `PUT /api/markers/{id}/owners`                | Nonempty active-user `user_ids` and token; Marker                                                                                |
-| `POST /api/boards/{id}/markers`               | `marker_id`, parent token; attaches owned Marker (`is_pointer=false`) or favourited non-owned pointer (`is_pointer=true`); Board |
-| `PUT /api/boards/{id}/markers/order`          | `items: [{marker_id}]`, parent token; Board detail                                                                               |
-| `DELETE /api/boards/{id}/markers/{marker_id}` | Parent concurrency header; Board detail                                                                                          |
+| Endpoint                                      | Body / result                                                                                                                                              |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/boards`                            | `name`, optional `description`, `visibility`, `hidden` (curator-only), `program_ids`, `group_ids`; 201 Board detail                                        |
+| `PATCH /api/boards/{id}`                      | Same editable fields plus concurrency token; Board detail                                                                                                  |
+| `DELETE /api/boards/{id}`                     | Concurrency header; 204, deletes orphaned Markers and derived files                                                                                        |
+| `PUT /api/boards/order`                       | `items: [{board_id, version}]`; ordered Board details                                                                                                      |
+| `PUT /api/boards/{id}/owners`                 | `user_ids` and token; Board detail                                                                                                                         |
+| `POST /api/boards/{id}/transfer`              | Required nullable `program_id` and token; Board detail                                                                                                     |
+| `POST /api/markers`                           | `image_id`, `title`, `x`, `y`, `zoom`, nonempty `board_assignments`; optional `description`, `rotation`, `favourite`; 201 Marker                           |
+| `PATCH /api/markers/{id}`                     | Mutable create fields except `image_id`, plus token; Marker                                                                                                |
+| `DELETE /api/markers/{id}`                    | Concurrency header; 204 and thumbnail cleanup                                                                                                              |
+| `PUT /api/markers/order`                      | `items: [{marker_id, version}]`; ordered Markers                                                                                                           |
+| `PUT /api/images/{id}/markers/order`          | `items: [{marker_id, version}]` (the caller's editable items); ordered drawer Markers                                                                      |
+| `PUT /api/markers/{id}/favourite`             | Idempotent per-user favourite on any visible Marker; 200 Marker (no `Marker.version` bump)                                                                 |
+| `DELETE /api/markers/{id}/favourite`          | Idempotent unfavourite; prunes unbacked non-authoritative pointer links on Boards; 200 Marker                                                              |
+| `PUT /api/markers/{id}/owners`                | Nonempty active-user `user_ids` and token; Marker                                                                                                          |
+| `POST /api/boards/{id}/markers`               | `marker_id`, parent token; attaches an editable Marker as authoritative, or a favourited read-only Marker as a pointer on a user-owned Board; Board detail |
+| `PUT /api/boards/{id}/markers/order`          | `items: [{marker_id}]`, parent token; Board detail                                                                                                         |
+| `DELETE /api/boards/{id}/markers/{marker_id}` | Parent concurrency header; Board detail                                                                                                                    |
 
 `PATCH /api/boards/{id}` also accepts the tile cover fields, mirroring the
 Collections picker: `cover_marker_id` pins a member marker's thumbnail on
@@ -368,8 +368,9 @@ An empty replacement is accepted only if such retained links keep
 the Marker on at least one Board; otherwise it is 422. Explicitly submitting
 an uneditable Board is 403 (404 if invisible). Board editors can reorder or
 remove someone else's Marker from their own Board without gaining edit
-authority over the Marker itself. Board removal returns 422 for the last
-link. Deleting a Board instead deletes any newly orphaned Markers and cleans
+authority over the Marker itself. Removing the last authoritative link
+returns 422; removing a pointer leaves the favourite intact. Deleting a Board
+instead deletes any newly orphaned Markers and cleans
 their files after commit; shared Markers and their thumbnails survive.
 
 Board member reorder submits every **visible** member once. Invisible
@@ -949,8 +950,9 @@ Board editors can remove other owners' Markers from their Board, but only
 Marker editors may save to another Board or edit/favourite the Marker.
 
 Board deletion confirms that otherwise orphaned Markers will be deleted.
-Removing one link instead surfaces the backend's last-Board 422 without deleting
-the Marker. Mutations refresh projections silently, keeping loaded cards and
+Removing the last authoritative link instead surfaces a 422 without deleting
+the Marker; saved pointers do not satisfy that guard. Mutations refresh
+projections silently, keeping loaded cards and
 Board covers mounted; refresh errors retain the last loaded data and show an error.
 Creating a Board adds the returned Board locally before opening it. Opening or
 closing a Board dialog fetches only its detail, not the overview; opening an

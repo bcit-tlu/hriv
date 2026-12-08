@@ -88,9 +88,11 @@ specified in detail.
     elevated rows as destinations. False/omitted does not elevate. True returns
     404 while the flag is off and 403 for non-admins with the flag on. A Marker
     reachable only through another owner's private Board is likewise
-    invisible to them unless they use that opt-in. Marker `board_ids` discloses caller-visible Boards
-    only, the student drawer omits `public`-source rows, and assignment
-    PATCHes retain — never drop — links to Boards the caller cannot see.
+    invisible to them unless they use that opt-in. Marker `board_ids` discloses
+    only caller-visible authoritative Boards. The student drawer omits
+    `public`-source rows unless saved as a pointer on a Board the student
+    owns. Pointers never grant access, and assignment PATCHes retain links
+    to Boards the caller cannot see.
     See [`access-levels.md`](access-levels.md) and
     [`markers-and-boards.md`](markers-and-boards.md).
 

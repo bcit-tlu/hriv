@@ -293,7 +293,7 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   member reorder inside an open Board.
 - Browser stories: `npm run test:storybook -- --run src/components/BoardsPage.stories.tsx src/components/BoardEditDialog.stories.tsx src/components/BoardOwnersDialog.stories.tsx`
 - Cover owned/shared lists, restricted attach authority, OCC reload,
-  full membership order, failed membership-read safety, last-Board removal,
+  full membership order, failed membership-read safety, last-authoritative-link removal,
   orphan-deletion warning, thumbnail renewal and exact saved-view/back navigation.
 - Cover the Board Multi-select hint with zero picks, its disappearance on the
   first pick and return after deselecting all, and Cancel selection clearing picks.
@@ -305,6 +305,15 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - These DnD providers are separate from Browse. Verify whole-tile Board
   and member reorder, grip-based image Marker reorder, and page-only
   cross-Board save; retain Browse's [feel-test contract](drag-and-drop.md).
+
+### Changed Marker favourites or saved Board pointers
+
+- backend: with `TEST_DATABASE_URL` pointing to a migrated PostgreSQL test
+  database, run `poetry run pytest tests/test_board_writes.py tests/test_board_reads.py tests/test_collection_slots.py tests/test_markers_db.py`
+  for per-user isolation, Board ownership, exam hide/unhide, collection seeds,
+  reorder with hidden pointers, and prune/orphan lifecycle.
+- For archive changes, include `tests/test_admin_ops.py`. For UI changes,
+  run `npx vitest run --config vite.config.ts tests/components/MarkerFormDialog.test.tsx tests/components/ImageMarkersDrawer.test.tsx tests/components/BoardsPage.test.tsx tests/components/BoardDialog.test.tsx`.
 
 ### Changed image metadata / versioning (annotations, overlays, measurement)
 

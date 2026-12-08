@@ -63,11 +63,20 @@ Boundaries, in order of importance:
   for every role, except an admin explicitly opting in with `admin_access=true`.
   Student owners retain access to hidden
   Boards. Marker reads still require image visibility and Marker ownership
-  or a visible Board (students always; every role with the flag on). The low-level authz
+  or a visible authoritative Board (students always; every role with the
+  flag on). A saved pointer never grants Marker or image access. The low-level authz
   helper alone does not enforce the hidden flag.
   Hidden Boards contribute no instructor/public Marker drawer source, even
   for curators; this does not revoke direct read access to an otherwise
   visible Marker. See [access levels](docs/access-levels.md).
+
+- **Marker favourites and saved pointers**: any caller who can read a Marker
+  can star or unstar it for themselves via `PUT/DELETE /api/markers/{id}/favourite`,
+  without Marker edit authority or a Marker version bump. The versioned
+  `POST /api/boards/{id}/markers` requires a visible, editable destination
+  Board and a visible Marker. A caller without Marker edit authority must
+  user-own the destination Board and have favourited the Marker; that link
+  is a pointer, not an authoritative membership.
 
 - **Board and Marker reorder writes** (`MARKERS_ENABLED`):
   `PUT /api/boards/{id}/markers/order` requires a visible, editable Board
