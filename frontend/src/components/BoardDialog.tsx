@@ -52,7 +52,7 @@ import {
 } from '../api'
 import { saveMarkerToBoard } from '../markerSave'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
-import { boardOwners, moveBoardMember } from '../boardUtils'
+import { boardOwners, markerOnBoard, moveBoardMember } from '../boardUtils'
 import AccessCue from './AccessCue'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
@@ -851,7 +851,7 @@ export default function BoardDialog({
             setDestBoards(null)
           }}
           onSave={(targetId, move) => {
-            const items = bulkSave.filter((item) => !item.board_ids.includes(targetId))
+            const items = bulkSave.filter((item) => !markerOnBoard(item, targetId))
             void run(() =>
               Promise.all(
                 items.map((item) => saveMarkerToBoard(item, targetId, move ? board.id : null)),
