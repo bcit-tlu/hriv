@@ -26,7 +26,7 @@ import {
 import TableRows from '@mui/icons-material/TableRows'
 import ViewColumn from '@mui/icons-material/ViewColumn'
 import ViewModule from '@mui/icons-material/ViewModule'
-import { boardOwners, boardOwnersText, ownsBoard } from '../boardUtils'
+import { boardOwners, boardOwnersText, markerOnBoard, ownsBoard } from '../boardUtils'
 import { graphToggleSx } from '../collectionsGraph/toggleStyles'
 import { formatRelativeTime } from '../formatUtils'
 import type {
@@ -216,7 +216,7 @@ export default function AllBoardsDialog({
         (owner === 'mine'
           ? ownsBoard(row, currentUser)
           : row.owners.some((o) => ownerKey(o) === owner))) &&
-      (!favourites || recent.some((item) => item.favourite && item.board_ids.includes(row.id))),
+      (!favourites || recent.some((item) => item.favourite && markerOnBoard(item, row.id))),
   )
   const clearFilters = () => {
     setQuery('')

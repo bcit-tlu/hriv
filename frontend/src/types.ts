@@ -138,6 +138,7 @@ export interface ApiMarker extends MarkerView {
   version: number
   owners: { user_id: number | null; program_id: number | null; name: string; role: Role | null }[]
   board_ids: number[]
+  pointer_board_ids?: number[]
   source: MarkerSource | null
   permissions: { can_edit: boolean; can_delete: boolean }
   created_at: string

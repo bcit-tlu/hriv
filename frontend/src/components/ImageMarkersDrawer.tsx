@@ -40,7 +40,7 @@ import { DragDropProvider } from '@dnd-kit/react'
 import type { DragEndEvent } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
 import type { ApiBoardSummary, ApiMarker, User } from '../types'
-import { ownsBoard } from '../boardUtils'
+import { markerBoardIds, markerOnBoard, ownsBoard } from '../boardUtils'
 import { useBoardDndSensors } from './boardDndUtils'
 import { resolveReorderedKeys } from './columnVisibilityUtils'
 import { farHalfReorderCollision } from './sortableTileGridUtils'
@@ -339,7 +339,7 @@ export default function ImageMarkersDrawer({
     key: `board:${board.id}`,
     title: board.name,
     boardId: board.id,
-    rows: items.filter((item) => item.board_ids.includes(board.id)),
+    rows: items.filter((item) => markerOnBoard(item, board.id)),
   })
   const prominentGroups = [...ownBoards, ...instructorBoards]
     .map(boardGroup)
@@ -355,12 +355,13 @@ export default function ImageMarkersDrawer({
     ...prominentGroups,
   ]
   const otherGroup: DrawerGroup | null =
-    boards !== undefined && items.some((item) => !item.board_ids.some((id) => knownIds.has(id)))
+    boards !== undefined &&
+    items.some((item) => !markerBoardIds(item).some((id) => knownIds.has(id)))
       ? {
           key: 'other',
           title: 'Other',
           boardId: null,
-          rows: items.filter((item) => !item.board_ids.some((id) => knownIds.has(id))),
+          rows: items.filter((item) => !markerBoardIds(item).some((id) => knownIds.has(id))),
         }
       : null
   const [sharedOpen, setSharedOpen] = useState(false)

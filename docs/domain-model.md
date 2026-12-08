@@ -7,16 +7,19 @@ the schema** — change the model _and_ generate a migration in the same PR (see
 
 ## Entities
 
-### Marker and Board _(added in `0046_inuksuks_and_boards`; `boards.hidden` in `0051_access_levels`)_
+### Marker and Board _(added in `0046_inuksuks_and_boards`; `boards.hidden` in `0051_access_levels`; per-user `marker_favourites` in `0054_marker_favourites`)_
 
 - **Marker** (`markers`): a bookmark on one image, with required `title`
   (255 characters), `x`, `y`, and `zoom`; `rotation` defaults to zero.
   Optional `description` and `thumb` store text and a cropped thumbnail path.
-  `favourite` defaults to false; `sort_order` to zero; `version` to one
+  `sort_order` defaults to zero; `version` to one
   (optimistic concurrency). `image_id` is indexed and **CASCADE** on image
   deletion. `created_by_user_id` is nullable creator audit (**SET NULL**).
+  Per-user favourites live in `marker_favourites(user_id, marker_id, created_at)`
+  (composite PK, **CASCADE** FKs, `marker_id` indexed; migrated from the former
+  shared `markers.favourite` column in `0054_marker_favourites`).
   Three independent order fields exist: `sort_order` drives the flat "My
-  Markers" list, `board_markers.sort_order` orders members inside a Board,
+  markers" list, `board_markers.sort_order` orders members inside a Board,
   and `image_sort_order` (added in `0053_marker_image_order`, backfilled
   with a dense per-image rank in (`sort_order`, `id`) order so positions
   are unique per image) orders the Markers drawer within a single image.
@@ -40,9 +43,13 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   whose entire owner set is departing, except program-owned boards. Co-owned
   objects survive. Creator audit does not grant ownership.
 - **Membership:** `board_markers` has composite PK `(board_id, marker_id)`
-  with **CASCADE** FKs and `sort_order` (zero). An index covers
-  `(board_id, sort_order)`. Removing a Board never deletes a linked Marker
-  that is still on another Board.
+  with **CASCADE** FKs, `sort_order` (zero), and `is_pointer` (`boolean`,
+  default `false`, added in `0054_marker_favourites`). An index covers
+  `(board_id, sort_order)`. Authoritative links (`is_pointer = false`) keep a
+  Marker alive and govern read visibility and source provenance; non-owner
+  saved pointers (`is_pointer = true`) reference a favourited Marker without
+  widening access or preventing orphan deletion when the last authoritative
+  Board is deleted.
 - **Caps:** `STUDENT_MAX_BOARDS = 10`, `STUDENT_MAX_MARKERS = 200`.
   These constants are for subsequent creation APIs, not DB constraints.
 - **Dark launch:** `MARKERS_ENABLED=false` by default. See
@@ -455,8 +462,10 @@ allocates imported IDs above restored snapshot filenames to avoid collisions.
 ### Saved-view archive relationships (#1775)
 
 Admin JSON archives additionally preserve `boards`, `markers`,
-`board_owners`, `board_programs`, `board_groups`, `marker_owners` and
-`board_markers` as explicit table records. IDs, timestamps, owner/scope links,
+`board_owners`, `board_programs`, `board_groups`, `marker_owners`,
+`marker_favourites`, and `board_markers` as explicit table records. Pre-`0054`
+dumps lacking `marker_favourites` backfill owner favourites from legacy
+`markers.favourite = true` on import. IDs, timestamps, owner/scope links,
 Board membership and saved-view order round-trip independently of the feature
 flag. Imports delete association records before their parents and insert Boards
 and Markers before their associations. Numeric sequences for Boards and

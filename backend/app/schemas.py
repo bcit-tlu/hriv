@@ -1769,6 +1769,11 @@ class BoardMarkerOrderItem(BaseModel):
     marker_id: int
 
 
+class BoardMarkerAdd(BaseModel):
+    marker_id: int = Field(gt=0)
+    version: int | None = Field(None, ge=1)
+
+
 class BoardMarkersOrder(BaseModel):
     items: list[BoardMarkerOrderItem]
     version: int | None = Field(None, ge=1)
@@ -1812,6 +1817,7 @@ class MarkerOut(BaseModel):
     version: int
     owners: list[CollectionOwnerOut]
     board_ids: list[int]
+    pointer_board_ids: list[int] = []
     source: Literal["mine", "instructor", "public"] | None = None
     permissions: MarkerPermissionsOut
     created_at: datetime

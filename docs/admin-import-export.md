@@ -577,8 +577,12 @@ See also: [Domain model](domain-model.md), [Groups](groups.md),
 ## Saved-view records and snapshots (#1775)
 
 The DB archive now additionally includes `boards`, `markers`,
-`board_owners`, `board_programs`, `board_groups`, `marker_owners` and
-`board_markers`, preserving IDs, timestamps and relationships. These records and
+`board_owners`, `board_programs`, `board_groups`, `marker_owners`,
+`marker_favourites`, and `board_markers`, preserving IDs, timestamps,
+per-user favourites, `is_pointer` flags, and relationships. Pre-`0054`
+archives lacking `marker_favourites` backfill owner favourites from legacy
+`markers.favourite = true` rows on import, and missing `board_markers.is_pointer`
+values default to `false`. These records and
 Collection slots export and import regardless of the Markers runtime flag.
 Saved views on omitted rebuild-fixture images and their association rows are omitted.
 Older archives without the new table keys remain valid and restore no saved views.
