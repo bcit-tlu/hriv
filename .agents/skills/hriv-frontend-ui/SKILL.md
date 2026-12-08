@@ -125,6 +125,11 @@ and preserve Edit Details order: Name, Description, Category, Instructor note,
 Copyright. Both fields have a 500-character limit. See
 `docs/image-metadata-and-versioning.md` and the image-text test-matrix entry.
 
+Manage Images' **Uploaded by** column uses `uploaded_by_name` from
+`GET /api/images/`, not per-row source-info requests. Keep it hidden by
+default and sortable when enabled through **Choose columns**, with `—`
+for an unknown uploader.
+
 ```bash
 npm test -- <test file or pattern>
 ```

@@ -1364,6 +1364,10 @@ committed on Save) in the edit modals.
   (`NoteDisplay`, or `—`) and has a matching sort header and text filter. The
   page is editor-only, and `instructor_note` is scrubbed from student payloads
   regardless.
+- **Uploaded by** is off by default. Admins and instructors can turn it on
+  in **Choose columns** and sort by the uploader's display name. It shows the
+  uploader of the latest completed source, or `—` if unknown; it does not add
+  a filter to the **Filter by** bar.
 - Manage → Measurement review (`MeasurementReviewPage.tsx`) groups Scan next
   10, Scan all, Re-scan outdated and Refresh in an **Actions** menu; **Approve
   selected** stays a standalone button. A **Category** column shows the full

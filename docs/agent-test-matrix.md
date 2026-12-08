@@ -317,6 +317,17 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - frontend: `npm test -- useProcessingJobs pollProcessingJob UploadImageModal FileDropZone`
 - skill: [`.agents/skills/testing-image-processing/SKILL.md`](../.agents/skills/testing-image-processing/SKILL.md)
 
+### Changed image uploader attribution or the Manage Images Uploaded by column
+
+- backend: `poetry run pytest tests/test_router_images.py -k uploader` checks
+  role-gated list and source-info responses. Run
+  `poetry run pytest tests/test_image_uploader_names_db.py` with
+  `TEST_DATABASE_URL` pointing to a migrated PostgreSQL test database to
+  check latest-completed-source selection and missing attribution.
+- frontend: `npx vitest run --config vite.config.ts tests/components/ManagePage.test.tsx`
+  checks that **Uploaded by** starts hidden, shows known names and `—` for
+  unknowns, and sorts when enabled.
+
 ### Changed image replacement
 
 - backend: `poetry run pytest tests/test_router_images.py tests/test_processing.py`

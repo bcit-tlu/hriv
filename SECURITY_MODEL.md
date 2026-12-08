@@ -49,6 +49,12 @@ Boundaries, in order of importance:
   Captions and description dialogs never display instructor notes, even for
   curators sharing a screen. See [image metadata](docs/image-metadata-and-versioning.md).
 
+- **Image upload attribution**: `GET /api/images/` returns
+  `uploaded_by_name` only as a non-null value for admins and instructors when
+  the latest completed source has a known uploader. Staff and students
+  receive `null` server-side. The same role gate applies to the uploader
+  fields on `GET /api/images/{id}/source-info`.
+
 - **Board visibility** (`MARKERS_ENABLED`): `BoardViewerContext.can_view_board`
   in `board_views.py` rejects hidden Boards for students who do not own them
   before applying `authz.can_view_board`'s owner/public/restricted dual gate.

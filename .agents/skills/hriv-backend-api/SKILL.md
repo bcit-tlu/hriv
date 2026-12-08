@@ -39,6 +39,12 @@ models, schemas, auth dependencies, migrations, or backend tests.
   fall back to `origin`), rather than rejecting both. Exports still use the
   canonical fields. See `docs/image-metadata-and-versioning.md`.
 
+- Keep uploader attribution server-gated to admin/instructor. For
+  `GET /api/images/`, `uploader_names_by_image` resolves the latest completed
+  source for each image in one query; return `uploaded_by_name: null` when
+  that source has no known uploader or the caller is staff/student. Do not
+  fall back to the uploader of an older source.
+
 - Keep Marker orders independent (#2056). `PUT /api/images/{id}/markers/order`
   checks image/Marker visibility, Marker edit authority and per-item versions,
   then permutes `image_sort_order` only within the submitted footprint.

@@ -425,8 +425,11 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   synthetic classification are derived from the referenced user when
   `image.upload.processed`, `image.deleted`, or `category.deleted` events are
   emitted, not persisted on the source/import row. This lets `event.synthetic`
-  reflect the current `User.metadata_` and keeps the API response schemas
-  (`SourceImageOut`, `BulkImportJobOut`) from exposing upload attribution.
+  reflect the current `User.metadata_`. `SourceImageOut` and
+  `BulkImportJobOut` do not expose upload attribution; the image list and
+  source-info endpoints resolve uploader names separately for admins and
+  instructors from the latest completed source. See
+  [source image information](image-metadata-and-versioning.md#source-image-information).
 - **Migrations:** review `alembic revision --autogenerate` output carefully —
   several indexes are named explicitly in `__table_args__` to keep autogenerate
   from proposing spurious rename/drop operations.
