@@ -11,7 +11,7 @@ import { AuthContext } from '../authContextValue'
 import type { ApiMarker, MarkerView } from '../types'
 import { useImageMarkers } from '../useImageMarkers'
 import { adjustMarkerPixelForFlip, navigateToMarker, navigateToView } from '../markerViewport'
-import { markerLabelShown, useMarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
+import { useMarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
 import { usePinnedDrawerState } from '../usePinnedDrawerState'
 import ViewerSidePanel, { ViewerPanelToggle } from './ViewerSidePanel'
 import { useViewerPanelState } from '../useViewerPanelState'
@@ -305,6 +305,16 @@ export default function ImageViewer({
   // the drawer and card label icons render the same live state (#2046).
   const [activeMarkerId, setActiveMarkerId] = useState<number | null>(null)
   const [infoMarkerId, setInfoMarkerId] = useState<number | null>(null)
+  // Starred-only filter (#2067) — session state, not persisted. Applies to
+  // both the canvas pins and the drawer/panel list.
+  const [starredOnly, setStarredOnly] = useState(false)
+  const starredCount = markers.items.reduce(
+    (count, item) => count + (item.favourite === true ? 1 : 0),
+    0,
+  )
+  // Render-phase reset: nothing left to filter by (unstarred the last one,
+  // or switched to an image with none).
+  if (starredOnly && starredCount === 0) setStarredOnly(false)
   const [draftTitle, setDraftTitle] = useState('New Marker')
   const [deletingMarker, setDeletingMarker] = useState<ApiMarker | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -370,14 +380,6 @@ export default function ImageViewer({
     setSelectedMarkerId(item.id)
     setFocusMarkerId(focus ? item.id : null)
   }
-  // The one live label state shared by the canvas, the drawer/list controls
-  // and the info-card icon: an intentional per-Marker choice wins, then
-  // attention (selected/focused/hovered), then the saved preference (#2046).
-  const labelShownFor = (item: ApiMarker) =>
-    markerLabelShown(visibilityPrefs.visibilityFor(item), {
-      attention:
-        item.id === selectedMarkerId || item.id === focusMarkerId || item.id === activeMarkerId,
-    })
   const [savedToast, setSavedToast] = useState<{ marker: ApiMarker; names: string[] } | null>(null)
   const beginMarkerEdit = (item: ApiMarker) => {
     if (!viewerInstance || (editingMarker && editingMarker.id !== item.id)) return
@@ -455,6 +457,15 @@ export default function ImageViewer({
     externalFocusMarker && !markers.items.some((v) => v.id === externalFocusMarker.id)
       ? [...markers.items, externalFocusMarker]
       : markers.items
+  // The starred-only filter drops non-favourites from the canvas and the
+  // drawer list; the Marker being edited stays visible so an in-progress
+  // edit can't be filtered out from under the user.
+  const visibleItems = starredOnly
+    ? displayItems.filter((item) => item.favourite || item.id === editingMarker?.id)
+    : displayItems
+  const drawerItems = starredOnly
+    ? markers.items.filter((item) => item.favourite || item.id === editingMarker?.id)
+    : markers.items
   if (markerFocus && markerFocus !== appliedFocus) {
     const item = focusItem
     if (item) {
@@ -462,6 +473,9 @@ export default function ImageViewer({
       setSelectedMarkerId(item.id)
       setFocusMarkerId(item.id)
       if (!editingMarker) setInfoMarkerId(item.id)
+      // An external focus on a non-starred marker must not land hidden by the
+      // starred-only filter.
+      if (starredOnly && item.favourite !== true) setStarredOnly(false)
     }
   } else if (!markerFocus && appliedFocus) {
     setAppliedFocus(null)
@@ -2487,12 +2501,14 @@ export default function ImageViewer({
                         key={drawerIdentity}
                         drawerId={drawerId + '-list'}
                         open={panelOpen}
-                        items={markers.items}
+                        items={drawerItems}
                         boards={markers.boards ?? undefined}
                         currentUser={auth?.currentUser ?? null}
                         draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}
                         prefs={visibilityPrefs}
-                        labelShown={labelShownFor}
+                        starredOnly={starredOnly}
+                        onStarredOnlyChange={setStarredOnly}
+                        starredCount={starredCount}
                         selectedId={selectedMarkerId}
                         focusId={focusMarkerId}
                         error={markers.error ?? markerOrderError}
@@ -2519,7 +2535,7 @@ export default function ImageViewer({
                 ? createPortal(
                     <ImageMarkersDrawer
                       key={drawerIdentity}
-                      items={markers.items}
+                      items={drawerItems}
                       boards={markers.boards ?? undefined}
                       currentUser={auth?.currentUser ?? null}
                       draftTitle={markerDraft?.imageId === imageId ? draftTitle : undefined}
@@ -2533,7 +2549,9 @@ export default function ImageViewer({
                       triggerRef={markersTriggerRef}
                       drawerId={drawerId}
                       prefs={visibilityPrefs}
-                      labelShown={labelShownFor}
+                      starredOnly={starredOnly}
+                      onStarredOnlyChange={setStarredOnly}
+                      starredCount={starredCount}
                       selectedId={selectedMarkerId}
                       focusId={focusMarkerId}
                       error={markers.error ?? markerOrderError}
@@ -2560,7 +2578,7 @@ export default function ImageViewer({
                 <MarkersLayer
                   viewer={viewerInstance}
                   items={[
-                    ...displayItems.map((item) => ({
+                    ...visibleItems.map((item) => ({
                       ...item,
                       ...visibilityPrefs.visibilityFor(item),
                     })),
@@ -2594,8 +2612,6 @@ export default function ImageViewer({
                         chromeRoot={panelHost}
                         editing={editingMarker?.id === item.id}
                         userId={auth?.currentUser?.id}
-                        prefs={visibilityPrefs}
-                        labelShown={labelShownFor(item)}
                         onChanged={markers.reload}
                         onCancelEdit={() => setEditingMarker(null)}
                         onClose={() => {

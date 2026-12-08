@@ -2,10 +2,12 @@ import {
   alpha,
   createTheme,
   darken,
+  type PaletteMode,
   type SxProps,
   type Theme,
   type ThemeOptions,
 } from '@mui/material/styles'
+import type { MarkerSource } from './types'
 
 // ---------------------------------------------------------------------------
 // Colour palettes – edit these values to adjust light / dark appearance.
@@ -237,13 +239,49 @@ export const appBarAvatarSx = {
 export const appBarClusterGap = { xs: 0.25, sm: 0.5, md: 1 } as const
 
 // ---------------------------------------------------------------------------
-// Marker accent + favourite-star face
+// Marker provenance colours + favourite-star face
 // ---------------------------------------------------------------------------
 
+/** Where a Marker token is rendered: `pin` is the glyph on the white 27px
+ *  canvas disc (same in both modes); `surface` is chrome on themed surfaces
+ *  (drawer headings, tiles, badges). */
+export type MarkerColorSurface = 'pin' | 'surface'
+
+/** Display names for the three marker provenances (#2067). */
+export const MARKER_SOURCE_LABELS: Record<MarkerSource, string> = {
+  mine: 'My markers',
+  instructor: 'Instructor markers',
+  public: 'Public & Shared',
+}
+
+const MARKER_SOURCE_COLORS: Record<
+  MarkerColorSurface,
+  Record<PaletteMode, Record<MarkerSource, string>>
+> = {
+  pin: {
+    light: { mine: '#1565C0', instructor: '#D97706', public: '#546E7A' },
+    dark: { mine: '#1565C0', instructor: '#D97706', public: '#546E7A' },
+  },
+  surface: {
+    light: { mine: '#4A78A7', instructor: '#B45309', public: '#6B6966' },
+    dark: { mine: '#2196F3', instructor: '#F59E0B', public: '#90A4AE' },
+  },
+}
+
+/** Provenance colour for a Marker source; a null source (no contributing
+ *  Board supplied one) renders as `public`. */
+export function getMarkerSourceColor(
+  mode: PaletteMode,
+  source: MarkerSource | null,
+  surface: MarkerColorSurface = 'surface',
+): string {
+  return MARKER_SOURCE_COLORS[surface][mode][source ?? 'public']
+}
+
 /** Marker tile/pin accent — blue in both modes, deliberately distinct from
- *  the red primary brand colour. */
+ *  the red primary brand colour. Equals the 'mine' surface colour. */
 export function markerAccentColor(theme: Theme): string {
-  return theme.palette.mode === 'dark' ? '#2196F3' : '#4A78A7'
+  return getMarkerSourceColor(theme.palette.mode, 'mine', 'surface')
 }
 
 /** Marker favourite-star face, shared by the table cell, tile overlays, the
