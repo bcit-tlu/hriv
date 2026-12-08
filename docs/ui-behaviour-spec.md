@@ -1959,6 +1959,9 @@ selection MouseTracker ignores their presses.
   amber attention dot ringed in the surface colour (the AppBar bell convention)
   until the list is seen; the legacy Markers trigger badges the same
   way. Marker presses alone never open the panel or drawer.
+  The same surfaces carry a red dot while something on the image is hidden
+  beyond its defaults — a pin or label off, or Starred only on; Public &
+  Shared's default-hidden markers don't count, and amber wins while unseen.
 - Existing grouped row/visibility menus, dimmed hidden titles and stable menu portal
   behavior are reused without per-item metadata; a row press selects, pans and
   zooms to the Marker's saved view, where its callout card shows. Placement floats beside the image

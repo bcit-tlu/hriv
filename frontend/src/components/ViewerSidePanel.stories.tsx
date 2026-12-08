@@ -20,6 +20,7 @@ function Example({
   initialTab = 'markers',
   saved = false,
   badged = false,
+  filtersActive = false,
   markersTab = true,
   linksActions,
   linksHint,
@@ -28,6 +29,7 @@ function Example({
   initialTab?: ViewerPanelTab
   saved?: boolean
   badged?: boolean
+  filtersActive?: boolean
   markersTab?: boolean
   linksActions?: React.ReactNode
   linksHint?: React.ReactNode
@@ -57,6 +59,7 @@ function Example({
           <ViewerPanelToggle
             open={false}
             badged={badged}
+            filtersActive={filtersActive}
             onToggle={() => setOpen(true)}
             panelId="example-panel"
           />
@@ -67,6 +70,7 @@ function Example({
         tab={tab}
         markersTab={markersTab}
         markersBadged={badged}
+        markersFiltersActive={filtersActive}
         onTabChange={setTab}
         onClose={() => setOpen(false)}
         panelId="example-panel"
@@ -194,6 +198,22 @@ export const SavedBadge: Story = {
     await expect(toggle).toBeVisible()
     await userEvent.click(toggle)
     await expect(canvas.getByRole('button', { name: 'View Marker: New saved view' })).toBeVisible()
+  },
+}
+/** A hidden pin/label (or Starred only) reddens the dot — the amber "new
+ *  marker" badge wins while it's active, then the red cue shows (#2068). */
+export const FiltersActive: Story = {
+  args: { filtersActive: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const toggle = canvas.getByRole('button', {
+      name: 'Open viewer panel (some markers or labels hidden)',
+    })
+    await expect(toggle).toBeVisible()
+    await userEvent.click(toggle)
+    await expect(
+      canvas.getByRole('button', { name: 'Show Markers (some markers or labels hidden)' }),
+    ).toBeVisible()
   },
 }
 export const NewlySaved: Story = {

@@ -177,6 +177,12 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
   return {
     groups: prefs.groups,
     visibilityFor,
+    /** The built-in per-source pin default (mine/instructor on, Public &
+     *  Shared off, null on) — NOT the user's current group value, so the
+     *  "something is hidden" badge ignores stock-hidden public pins (#2068). */
+    defaultMarkerVisible(itemSource: MarkerSource | null): boolean {
+      return itemSource ? defaults().groups[itemSource].markerVisible : true
+    },
     boardLabelVisible(boardId: number): boolean {
       return boardPrefs.get(boardId) ?? true
     },

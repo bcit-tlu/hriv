@@ -247,5 +247,8 @@ choice set from the drawer's group toggles, and when they're off clicks
 never reveal a card. Saving no longer opens the panel
 automatically: if the Markers list is already visible, its row scrolls into view
 and receives keyboard focus; otherwise an amber dot badges the panel toggle (or
-Markers tab) until you open the list. The panel and forms use compact text and
+Markers tab) until you open the list. Those same triggers carry a red dot while
+anything on the image is hidden — a pin or label switched off, or **Starred
+only** on — so you can spot leftover filters at a glance; the amber new-marker
+dot wins while it's active. The panel and forms use compact text and
 spacing like the page footer.

@@ -1358,6 +1358,168 @@ describe('Marker viewer tool', () => {
       'Rose window',
     )
   })
+  it('closes the open callout and the unpinned drawer on one Escape from a drawer row', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    // Attach like real OSD so keypresses inside the drawer's portal bubble
+    // to the document listener.
+    ;(osdState.viewerOptions.at(-1)!.element as HTMLElement).appendChild(viewer().element)
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (1)' }))
+    const drawer = await canvas.findByRole('complementary', { name: 'Markers' })
+    fireEvent.click(within(drawer).getByRole('button', { name: 'View Marker: Rose window' }))
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    expect(card()).not.toBeNull()
+    // The drawer's own window keydown stops the Escape it consumes — the
+    // viewer's capture listener must already have run, closing both (#2068).
+    fireEvent.keyDown(within(drawer).getByRole('button', { name: 'Rose window options' }), {
+      key: 'Escape',
+    })
+    await waitFor(() => expect(card()).toBeNull())
+    await waitFor(() => expect(canvas.queryByRole('complementary', { name: 'Markers' })).toBeNull())
+  })
+  it('leaves the open callout alone when Escape lands inside a dialog or menu', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+        <div role="dialog" aria-label="Modal">
+          <button type="button">inside</button>
+        </div>
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'View Marker: Rose window' }))
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    expect(card()).not.toBeNull()
+    // Dialogs and menus own their Escape; the card stays open (#2068).
+    fireEvent.keyDown(screen.getByRole('button', { name: 'inside' }), { key: 'Escape' })
+    expect(card()).not.toBeNull()
+  })
+  it('shows no Markers badge at defaults — public markers stay hidden by default', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      MARKER_FIXTURE,
+      { ...MARKER_FIXTURE, id: 8, title: 'Shared view', source: 'public' },
+    ])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    const trigger = await within(viewer().container).findByRole('button', {
+      name: 'Markers (2)',
+    })
+    // Public & Shared rest hidden by default — that alone is not a cue.
+    expect(trigger.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-invisible')
+  })
+  it('ignores Public & Shared markers the user turned on', async () => {
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({ items: [{ id: 8, source: 'public', markerVisible: true }] }),
+    )
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, id: 8, title: 'Shared view', source: 'public' },
+    ])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    const trigger = await within(viewer().container).findByRole('button', {
+      name: 'Markers (1)',
+    })
+    expect(trigger.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-invisible')
+  })
+  it.each([
+    [
+      'a pin hidden beyond its default',
+      { items: [{ id: 7, source: 'mine', markerVisible: false }] },
+    ],
+    ['a label switched off', { boards: [{ id: 1, labelVisible: false }] }],
+  ])('reddens the Markers trigger when %s (#2068)', async (name, prefs) => {
+    localStorage.setItem('hriv.markerVisibility.9', JSON.stringify(prefs))
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    const trigger = await within(viewer().container).findByRole('button', {
+      name: 'Markers (1, some markers or labels hidden)',
+    })
+    const dot = trigger.querySelector('.MuiBadge-dot')
+    expect(dot).not.toHaveClass('MuiBadge-invisible')
+    expect(dot).toHaveClass('MuiBadge-colorPrimary')
+  })
+  it('reddens the Markers trigger while Starred only is on (#2068)', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (1)' }))
+    fireEvent.click(await canvas.findByRole('button', { name: 'Starred only' }))
+    const trigger = canvas.getByRole('button', {
+      name: 'Markers (1, some markers or labels hidden)',
+    })
+    expect(trigger.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-colorPrimary')
+  })
+  it('lets the amber new-marker badge win over the red hidden cue', async () => {
+    // A pin is hidden beyond its default AND a new Marker lands unseen —
+    // the trigger names both, but the single dot stays amber (#2068).
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({ items: [{ id: 7, source: 'mine', markerVisible: false }] }),
+    )
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    act(() => buttonByTooltip('Add Marker').options.onClick())
+    act(() => viewer().fire('canvas-click', { quick: true, position: { x: 30, y: 40 } }))
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE, CREATED_MARKER])
+    fireEvent.click(screen.getByRole('button', { name: 'Create Marker' }))
+    const trigger = await within(viewer().container).findByRole('button', {
+      name: 'Markers (2, new marker, some markers or labels hidden)',
+    })
+    expect(trigger.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-colorWarning')
+    // Once the list is seen the amber clears; the red cue remains.
+    fireEvent.click(trigger)
+    await within(viewer().container).findByRole('complementary', { name: 'Markers' })
+    const cleared = within(viewer().container).getByRole('button', {
+      name: 'Markers (2, some markers or labels hidden)',
+    })
+    expect(cleared.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-colorPrimary')
+  })
+  it('reddens the panel toggle and Markers tab while filters hide something (#2068)', async () => {
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({ items: [{ id: 7, source: 'mine', markerVisible: false }] }),
+    )
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const toggle = await within(viewer().container).findByRole('button', {
+      name: 'Open viewer panel (some markers or labels hidden)',
+    })
+    expect(toggle.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-colorPrimary')
+    fireEvent.click(toggle)
+    const tab = await screen.findByRole('button', {
+      name: 'Show Markers (some markers or labels hidden)',
+    })
+    expect(tab.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-colorPrimary')
+  })
   it.each([true, false])(
     'rests labels on the per-Board preference while attention still names a pin, viewerPanel=%s',
     async (viewerPanel) => {

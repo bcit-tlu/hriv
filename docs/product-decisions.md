@@ -268,7 +268,12 @@ specified in detail.
   markers surface on save or on marker presses:
   an amber MUI dot badge — 10px with a surface ring, matching the AppBar bell
   convention — marks the closed panel toggle / Markers tab / legacy
-  drawer trigger until the list is seen (attention, not a count).
+  drawer trigger until the list is seen (attention, not a count). The same
+  surfaces carry a red `primary` dot while something on the image is hidden
+  beyond its defaults — a pin or label switched off, or Starred only on
+  (operator ruling 2026-12-08): Public & Shared's stock-hidden markers don't
+  count, turning them on doesn't count, and amber wins while a new marker is
+  unseen — one dot only.
 - Callout card placement (#2068): each shown card anchors in a corner slot
   offset 56px past the pin's 13.5px edge — top-right first, then top-left,
   bottom-right, bottom-left — clipped by the viewer bounds and blocked by

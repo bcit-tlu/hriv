@@ -56,6 +56,9 @@ interface TriggerProps {
   count: number
   /** Amber attention dot — a saved Marker waits unseen in the list. */
   badged?: boolean
+  /** Red attention dot — something on this image is hidden beyond its
+   *  defaults (a pin/label off, or Starred only). Amber wins (#2068). */
+  filtersActive?: boolean
   disabled?: boolean
   drawerId: string
   onOpenChange: (open: boolean) => void
@@ -67,6 +70,7 @@ export function ImageMarkersTrigger({
   pinned = false,
   count,
   badged = false,
+  filtersActive = false,
   disabled,
   drawerId,
   onOpenChange,
@@ -84,7 +88,7 @@ export function ImageMarkersTrigger({
         <IconButton
           ref={triggerRef}
           data-hriv-canvas-ui
-          aria-label={`Markers (${count}${badged ? ', new marker' : ''})`}
+          aria-label={`Markers (${count}${badged ? ', new marker' : ''}${filtersActive ? ', some markers or labels hidden' : ''})`}
           aria-expanded={open}
           aria-controls={drawerId}
           disabled={disabled}
@@ -103,9 +107,9 @@ export function ImageMarkersTrigger({
         >
           <Badge
             variant="dot"
-            color="warning"
+            color={badged ? 'warning' : 'primary'}
             overlap="circular"
-            invisible={!badged}
+            invisible={!badged && !filtersActive}
             sx={markerBadgeDotSx}
           >
             <Room />

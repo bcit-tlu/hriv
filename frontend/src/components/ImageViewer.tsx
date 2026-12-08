@@ -320,6 +320,20 @@ export default function ImageViewer({
   // Render-phase reset: nothing left to filter by (unstarred the last one,
   // or switched to an image with none).
   if (starredOnly && starredCount === 0) setStarredOnly(false)
+  // Red "something is hidden" dot on the Markers triggers (#2068): Starred
+  // only, a pin hidden beyond its stock per-source default (Public & Shared
+  // default-hidden doesn't count), or a visible pin whose labels are off.
+  // This image's markers only; the draft is excluded. Amber wins while a
+  // new marker is unseen — the Badge resolves the precedence.
+  const markersFiltersActive =
+    starredOnly ||
+    markers.items.some((item) => {
+      const vis = visibilityPrefs.visibilityFor(item)
+      return (
+        (vis.markerVisible === false && visibilityPrefs.defaultMarkerVisible(item.source)) ||
+        (vis.markerVisible !== false && vis.labelVisible === false)
+      )
+    })
   const [draftTitle, setDraftTitle] = useState('New Marker')
   const [deletingMarker, setDeletingMarker] = useState<ApiMarker | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -623,20 +637,27 @@ export default function ImageViewer({
       setOpenCardId(null)
     }
     const escape = (event: KeyboardEvent) => {
-      // Only consume Escape when there is a selection to drop — otherwise it
-      // must keep propagating (e.g. to the unpinned legacy drawer's closer).
-      if (!editingMarker && hasSelection() && event.key === 'Escape' && !event.defaultPrevented) {
-        event.stopPropagation()
-        setSelectedMarkerId(null)
-        setFocusMarkerId(null)
-        setOpenCardId(null)
-      }
+      // Capture phase, so an Escape the unpinned drawer stops on its own
+      // window listener still reaches us — one press closes both (#2068).
+      // Never stopPropagation/preventDefault here: MUI dialogs, menus and
+      // listboxes keep their own Escape, and the drawer's closer must run.
+      if (editingMarker || !hasSelection() || event.key !== 'Escape' || event.defaultPrevented)
+        return
+      const target = event.target
+      if (
+        target instanceof Element &&
+        target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
+      )
+        return
+      setSelectedMarkerId(null)
+      setFocusMarkerId(null)
+      setOpenCardId(null)
     }
     doc.addEventListener('pointerdown', outside, true)
-    doc.addEventListener('keydown', escape)
+    doc.addEventListener('keydown', escape, true)
     return () => {
       doc.removeEventListener('pointerdown', outside, true)
-      doc.removeEventListener('keydown', escape)
+      doc.removeEventListener('keydown', escape, true)
     }
   }, [panelHost, viewerInstance, editingMarker, selectedMarkerId, focusMarkerId, openCardId])
   const undoMarkerReorder = () => {
@@ -2532,6 +2553,7 @@ export default function ImageViewer({
                       open={markersDrawerOpen}
                       count={markers.items.length}
                       badged={markersBadge}
+                      filtersActive={markersFiltersActive}
                       disabled={canvasEditMode}
                       drawerId={drawerId}
                       triggerRef={markersTriggerRef}
@@ -2551,6 +2573,7 @@ export default function ImageViewer({
                     tab={panelState.tab}
                     markersTab={markersEnabled}
                     markersBadged={markersBadge}
+                    markersFiltersActive={markersFiltersActive}
                     disabled={canvasEditMode}
                     onTabChange={(tab) => {
                       if (tab === 'markers') setBadgeFor(null)
@@ -2844,6 +2867,7 @@ export default function ImageViewer({
             <ViewerPanelToggle
               open={false}
               badged={markersBadge}
+              filtersActive={markersFiltersActive}
               panelId={drawerId}
               triggerRef={markersTriggerRef}
               disabled={canvasEditMode}
