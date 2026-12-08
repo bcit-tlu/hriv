@@ -13,14 +13,17 @@ and icons remain upright.
 visibility** leaves one label without its marker and another marker without its
 label. Both default to visible, and a hidden marker always hides its label. A
 selected, focused, hovered or keyboard-focused pin names itself regardless of
-its saved label preference — but an intentional per-Marker toggle
-(`labelUserSet`) beats every automatic layer: hidden marker > explicit choice >
-attention > resting override > group default. Clicking a marker restores its saved position,
-zoom and rotation, highlights it, and opens its details. The toolbar's pin
-button arms persistent quick-click placement while pan/zoom stay available.
-Escape cancels the draft first, then disarms the tool. Markers are 27px white
-circular discs with vibrant blue glyphs, a subtle ring and shadow; their existing title labels are unchanged. Marker clicks
-open the information card, with an explicit pencil for editing.
+its saved label preference; precedence is hidden marker > attention > per-Board
+label preference (a label hides when ANY Board it appears under has labels off)
+
+> source-group default for markers on no visible Board (#2067). Clicking a marker restores its saved position,
+> zoom and rotation, highlights it, and opens its details. The toolbar's pin
+> button arms persistent quick-click placement while pan/zoom stay available.
+> Escape cancels the draft first, then disarms the tool. Markers are 27px white
+> circular discs whose Room glyphs carry the provenance colour — "My markers"
+> blue, "Instructor markers" amber, "Public & Shared" slate — with a subtle ring
+> and shadow; the selected pin's label background takes the same colour. Marker clicks
+> open the information card, with an explicit pencil for editing.
 
 Markers render the Material `Room` icon on a white disc. Both saved and draft
 markers share it, staying upright and constant-size under zoom, rotation and flip.

@@ -1778,15 +1778,15 @@ selection MouseTracker ignores their presses.
   pencil replaces its contents with the shared inline edit form, not a central dialog;
   drawer Edit selects/focuses/pans to the same Marker and opens this editor.
   Both modes keep the Marker icon left of the title, with the view-mode pencil
-  immediately beside the title. A per-Marker label Show/Hide toggle (Label/LabelOff,
-  aria-pressed, disabled while the marker itself is hidden) rides immediately left
-  of the star for every viewer — the header's trailing state cluster. Labels
+  immediately beside the title. The card carries no per-Marker label toggle —
+  labels are a per-Board preference set from the drawer (#2067). Labels
   default on; a selected, focused, hovered or keyboard-focused pin names
   itself even when its own label is hidden.
-  Every label control — the card icon, the row menu, the group icons — mirrors
-  the live canvas state, and an intentional per-Marker toggle beats every
-  automatic layer: hidden Marker > explicit choice > attention
-  > resting override > group default.
+  Every label control — the group icons, the Board label toggles — mirrors
+  the live canvas state. Label precedence (#2067): hidden Marker > attention
+  > per-Board label preference (a label hides when ANY Board it appears
+  > under has labels off) > source-group default for markers on no visible
+  > Board. There is no per-Marker label choice.
   > Authorized users
   > can toggle the view-mode star
   > through the versioned API; conflicts require Reload current before retrying.
@@ -1837,14 +1837,26 @@ selection MouseTracker ignores their presses.
   instructor row leaves it last of yours.
   Group headings carry inline eye and label icon buttons (aria-pressed, Mixed
   states included) instead of an ellipsis menu; the label icon disables while
-  every group marker is hidden. Row menus put Show/Hide marker first, then the
-  label action (disabled while its marker is hidden), then Edit/Delete only when
-  permitted. Hide/Show label(s) use LabelOff/Label icons. A hidden marker always
-  hides its label; a shown marker's label toggles independently. Public-source
+  every group marker is hidden. Board headings are preceded by a 16px `Room`
+  provenance icon in the tier's surface colour (own Boards "My markers" blue,
+  instructor Boards amber, Public & Shared slate) and the section carries a
+  `data-provenance` attribute (#2067). The label icon writes the per-Board
+  label preference: a Board group toggles that Board, the Public & Shared
+  header toggles every shared Board at once, and the Other group writes every
+  Board id its rows carry plus the source-group default for rows with none.
+  Row menus put Show/Hide marker first, then Edit/Delete only when
+  permitted — there is no per-row label item (#2067). A hidden marker always
+  hides its label; a shown marker's label hides when ANY Board it appears
+  under has labels off, falling back to its source-group default when it
+  lists no visible Board. Public-source
   markers default to canvas-hidden (labels enabled but inert while hidden).
-  A newly saved Marker carries no row override — labels default on and state
-  is per-Marker, so other Markers and source-group defaults keep theirs and
-  the group "toggle all" remains the only bulk switch. Draft-placement labels still
+  Starred rows carry a filled-star badge left of the ⋮ button; a Starred only
+  header toggle (a compact header row in the embedded panel list) filters the
+  canvas pins and the list to favourites whenever the unfiltered list holds
+  one, is not persisted, and auto-resets when the starred count reaches zero
+  or an external marker focus lands on a non-starred Marker (#2067).
+  A newly saved Marker carries no row override — labels default on and other
+  Markers' preferences keep theirs. Draft-placement labels still
   update live as the title is typed.
   Other default/override/Mixed and localStorage
   semantics remain unchanged.
@@ -1871,8 +1883,11 @@ selection MouseTracker ignores their presses.
   including OSD, without consuming placement. Menu portal content is inside;
   its stable container prevents leftover modal backdrops. Pinned drawers ignore
   outside presses and Escape.
-- Markers are upright constant-size 27px white discs with blue glyphs and a subtle
-  contrast ring/shadow, rendered as MUI `Room` icons. Labels retain
+- Markers are upright constant-size 27px white discs whose `Room` glyphs are
+  coloured by provenance — "My markers" `#1565C0`, "Instructor markers"
+  `#D97706`, "Public & Shared" `#546E7A` in both modes — with a subtle
+  contrast ring/shadow; the selected pin's label background takes the same
+  colour (#2067). Labels retain
   their existing styling. The top-left pin has no badge and matches the adjacent
   white-on-dark OSD controls; the placement tool shares all normal toolbar states.
 

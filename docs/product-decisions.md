@@ -218,30 +218,44 @@ specified in detail.
   are enabled, and Multi-select itself is no longer Collections-gated (#2043).
 - Marker labels default on: a newly saved Marker carries no row override — it
   lands selected, focused and with its information card open and stays
-  labelled after dismissal, following its group default (#2046). Any selected,
+  labelled after dismissal, following its Board preference (#2046, #2067).
+  Any selected,
   focused, hovered or
   keyboard-focused pin names itself the same way — attention, not preference,
-  drives that layer. Every label control —
-  info-card icon, drawer row menu, group icons — renders the _live_ state so
-  an icon never disagrees with the canvas, and an intentional per-Marker
-  toggle (`labelUserSet`) beats every automatic layer. Precedence: hidden
-  Marker > intentional per-Marker choice > attention
-  (selected/focused/hovered/keyboard-focused) > resting per-Marker override >
-  group default; a group-default reset returns rows to automatic, and a
-  resting `labelVisible` override counts only when it was an intentional
-  choice — unflagged `true` rows are provably manual (the retired save-stamp
-  only wrote `false`) and stay effective, while ambiguous unflagged `false`
-  rows fall back to the group default; a re-hide writes `labelUserSet` and
-  sticks. Pressing a
+  drives that layer. There is no per-Marker label choice at all (#2067): label
+  visibility is a per-Board preference, toggled from the Board group's heading
+  label toggle (or the Public & Shared header, which writes every shared Board
+  with Markers on this image; the
+  Other group writes the Board ids its rows carry plus the source-group
+  fallback for unboarded rows). Precedence: hidden
+  Marker > attention
+  (selected/focused/hovered/keyboard-focused) > per-Board label preference —
+  a label hides when ANY Board it appears under has labels off, an
+  every-Board rule that deliberately favours Assessment mode so a student's
+  pointer on their own Board can't re-show labels an instructor hid — >
+  source-group default for markers with no visible Board. Legacy per-Marker
+  `labelVisible`/`labelUserSet` rows in the stored preferences are silently
+  ignored. Pressing a
   drawer/panel row opens the Marker's information card, not just focus. The
   viewer never auto-opens the markers surface on save or on marker presses:
   an amber MUI dot badge — 10px with a surface ring, matching the AppBar bell
   convention — marks the closed panel toggle / Markers tab / legacy
   drawer trigger until the list is seen (attention, not a count). The
-  information card repeats the per-Marker label toggle immediately left of the
-  favourite star — the header's trailing state cluster — and keeps it
-  interactive for read-only users since it is view state, not edit authority
-  (#2043).
+  information card carries no label toggle (#2067).
+- Marker provenance is colour-coded three ways (#2067): "My markers"
+  (pin `#1565C0`; surface `#4A78A7` light / `#2196F3` dark), "Instructor
+  markers" (pin `#D97706`; surface `#B45309` light / `#F59E0B` dark) and
+  "Public & Shared" (pin `#546E7A`; surface `#6B6966` light / `#90A4AE` dark).
+  The pin glyph on the canvas disc and a 16px Room icon in each drawer Board
+  heading carry it; a marker with no source renders as public. Copy says
+  "My markers", never "Mine".
+- The markers drawer badges starred (favourite) rows with a small filled star
+  left of the ⋮ button, and offers a Starred only toggle in the header — or a
+  compact header in the embedded panel list — whenever the unfiltered list
+  holds a starred Marker (#2067). The filter hides non-starred pins on the
+  canvas and rows in the list (the draft and the Marker being edited stay),
+  is not persisted, and auto-resets when the last starred Marker is unstarred
+  or when an external `?marker=` focus lands on a non-starred Marker.
 - The Boards & Markers FilterBar stays above the surfaces it filters — its
   facets narrow both the Boards row and the Markers list — but collapses to a
   Filter by toggle button in a shared controls row (active-filter chips and

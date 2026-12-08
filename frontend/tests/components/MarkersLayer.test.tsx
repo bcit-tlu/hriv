@@ -157,6 +157,35 @@ describe('MarkersLayer', () => {
     fireEvent.blur(pin)
     expect(within(v.container).queryByText('Rose window')).toBeNull()
   })
+  it.each([
+    ['mine', '#1565C0'],
+    ['instructor', '#D97706'],
+    ['public', '#546E7A'],
+    [null, '#546E7A'],
+  ] as const)('colours the %s pin %s in both modes', (source, pin) => {
+    for (const mode of ['light', 'dark'] as const) {
+      const v = fakeViewer()
+      const theme = createTheme({ palette: { mode } })
+      const rendered = render(
+        <ThemeProvider theme={theme}>
+          <MarkersLayer
+            viewer={v.instance}
+            items={[{ ...MARKER_FIXTURE, source }]}
+            selectedId={7}
+          />
+        </ThemeProvider>,
+      )
+      // jsdom 31+ returns an empty computed style for detached elements, so
+      // the fake viewer container must live inside the rendered tree.
+      rendered.container.appendChild(v.container)
+      const button = within(v.container).getByRole('button')
+      expect(button).toHaveStyle({ color: pin })
+      // The selected label carries the same provenance colour.
+      expect(within(v.container).getByText('Rose window')).toHaveStyle({
+        backgroundColor: pin,
+      })
+    }
+  })
   it('renders an empty layer for no Markers', () => {
     const v = fakeViewer()
     render(<MarkersLayer viewer={v.instance} items={[]} />)
