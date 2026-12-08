@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Tooling: run this repo's CLIs via `nix-shell --run` (or `direnv exec .` after `direnv allow`) before concluding a tool is missing. Use the repo's `shell.nix` first and provision any tools it does not provide separately.
+Tooling: run this repo's CLIs via `nix-shell --run` or `direnv exec .` before concluding a tool is missing. On the org snapshot, every path under the repos directory is trusted; run commands with the worktree as the working directory or via `direnv exec .`. Use the repo's `shell.nix` first and provision any tools it does not provide separately.
 
 HRIV is a monorepo: React/Vite frontend, FastAPI backend, backup service,
 restore-validation orchestrator, Helm charts. Component detail lives in
@@ -93,7 +93,7 @@ lives, and the [domain model](docs/domain-model.md) for schema details.
 - Do issue/PR work in a git worktree, not the main checkout: `git fetch origin && git worktree add .worktrees/<name> -b <type>/<issue>-<slug> origin/main` (`.worktrees/` is gitignored).
 - Keep the main checkout on a clean, up-to-date `main`; after the PR merges, `git worktree remove .worktrees/<name>` (`git worktree prune` clears stale registrations).
 - If the session's configured workspace directory is missing or empty, locate the real checkout before running commands.
-- Worktree tooling: the pre-commit hook runs the frontend `format:staged` script and fails without `frontend/node_modules` in the worktree — `npm ci` there, or `cp -al` the main checkout's `node_modules` (a symlink is enough for docs-only commits but breaks the Storybook vitest config). `poetry`/`npm` come from the nix shell (`direnv allow` once per worktree, or `nix-shell -p poetry --run "..."`). The hook also prints a non-blocking warning when staged in-app images (`frontend/public/`, `frontend/guide/images/`; 512 KiB budget) are oversized — compress rather than bypass it.
+- Worktree tooling: the pre-commit hook runs the frontend `format:staged` script and fails without `frontend/node_modules` in the worktree — `npm ci` there, or `cp -al` the main checkout's `node_modules` (a symlink is enough for docs-only commits but breaks the Storybook vitest config). `poetry`/`npm` come from the nix shell (no `direnv allow` needed on the org snapshot, see Tooling above; or `nix-shell -p poetry --run "..."`). The hook also prints a non-blocking warning when staged in-app images (`frontend/public/`, `frontend/guide/images/`; 512 KiB budget) are oversized — compress rather than bypass it.
 - Follow the [local-review skill](.agents/skills/local-review/SKILL.md) before handing a branch off for local review.
 - Frontend unit tests: `npx vitest run --config vite.config.ts <files>` (the default vitest config is Storybook-only); `npm run build` is the type check.
 - Backend formatting: the backend is not `ruff format`-ed — never run `ruff format` (it reflows unrelated lines even on single files); follow the surrounding style by hand.
