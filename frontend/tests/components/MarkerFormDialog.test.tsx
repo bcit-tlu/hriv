@@ -523,6 +523,42 @@ describe('MarkerFormDialog', () => {
       ),
     )
   })
+  it('excludes pointer_board_ids from selectable Save to destinations including after conflict reload', async () => {
+    const pointerBoard = {
+      ...BOARD_FIXTURE,
+      id: 6,
+      name: 'Student pointer study',
+      permissions: { ...BOARD_FIXTURE.permissions, can_edit: true },
+    }
+    const api = services()
+    api.fetchBoards.mockResolvedValue([BOARD_FIXTURE, pointerBoard])
+    api.fetchBoard.mockImplementation(async (id: number) =>
+      id === 6 ? pointerBoard : BOARD_FIXTURE,
+    )
+    const { user } = await setup({
+      services: api,
+      item: { ...MARKER_FIXTURE, board_ids: [1], pointer_board_ids: [6] },
+    })
+    await openPicker(user)
+    expect(rowNames()).not.toContain('Student pointer study')
+    await closePicker(user)
+
+    api.updateMarker.mockRejectedValueOnce(
+      new ApiError(409, 'stale', {
+        ...MARKER_FIXTURE,
+        version: 4,
+        board_ids: [1],
+        pointer_board_ids: [6],
+      }),
+    )
+    await user.type(screen.getByLabelText('Title *'), ' updated')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('changed since you opened it')
+    await user.click(screen.getByRole('button', { name: 'Reload current' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled())
+    await openPicker(user)
+    expect(rowNames()).not.toContain('Student pointer study')
+  })
   it('omits board_assignments from an edit PATCH that leaves the picker untouched', async () => {
     const { api, user } = await setup({ item: MARKER_FIXTURE })
     const savedTo = screen.getByRole('region', { name: 'Saved to' })
