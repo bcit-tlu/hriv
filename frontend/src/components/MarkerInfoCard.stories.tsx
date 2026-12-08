@@ -4,15 +4,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within, userEvent, waitFor } from 'storybook/test'
 import MarkerInfoCard from './MarkerInfoCard'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from './markerFixtures'
-import {
-  resetMarkerVisibilityPrefsForTests,
-  useMarkerVisibilityPrefs,
-} from '../useMarkerVisibilityPrefs'
 
 function Card({ editable = true, favourite = true }: { editable?: boolean; favourite?: boolean }) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [editing, setEditing] = useState(false)
-  const prefs = useMarkerVisibilityPrefs()
   return (
     <Box
       ref={setContainer}
@@ -29,7 +24,6 @@ function Card({ editable = true, favourite = true }: { editable?: boolean; favou
           onClose={() => {}}
           onEdit={() => setEditing(true)}
           editing={editing}
-          prefs={prefs}
           onCancelEdit={() => setEditing(false)}
         />
       )}
@@ -41,7 +35,6 @@ const meta = {
   component: Card,
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
-    resetMarkerVisibilityPrefsForTests()
     const original = globalThis.fetch
     let item = { ...MARKER_FIXTURE }
     globalThis.fetch = async (input, init) => {
@@ -78,11 +71,10 @@ export const Basic: Story = {
       canvas.queryByRole('button', { name: 'Close Marker information' }),
     ).not.toBeInTheDocument()
     await expect(canvas.queryByText('Favourite', { exact: true })).not.toBeInTheDocument()
-    // Per-Marker label toggle rides immediately left of the star.
-    const labelToggle = canvas.getByRole('button', { name: 'Rose window label' })
-    await expect(labelToggle).toHaveAttribute('aria-pressed', 'true')
-    await userEvent.click(labelToggle)
-    await expect(labelToggle).toHaveAttribute('aria-pressed', 'false')
+    // No per-Marker label toggle — labels are a per-Board preference (#2067).
+    await expect(
+      canvas.queryByRole('button', { name: 'Rose window label' }),
+    ).not.toBeInTheDocument()
     await expect(await within(canvasElement).findByText(BOARD_FIXTURE.name)).toBeVisible()
     await expect(
       within(canvasElement).getByRole('button', { name: 'Edit Rose window' }),
@@ -93,14 +85,16 @@ export const ReadOnly: Story = {
   args: { editable: false, favourite: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('img', { name: 'Not favourited' })).toBeVisible()
+    // The star is interactive for every role (#2066) — no static badge.
+    await expect(canvas.getByRole('button', { name: 'Favourite' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
     await expect(canvas.queryByText('Not a favourite')).not.toBeInTheDocument()
     await expect(canvas.queryByRole('button', { name: 'Edit Rose window' })).not.toBeInTheDocument()
-    // Label visibility is view state — the toggle stays for read-only users.
-    await expect(canvas.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await expect(
+      canvas.queryByRole('button', { name: 'Rose window label' }),
+    ).not.toBeInTheDocument()
   },
 }
 export const InlineEdit: Story = {

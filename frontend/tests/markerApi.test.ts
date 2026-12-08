@@ -77,6 +77,25 @@ const cases: {
     path: '/boards/1/markers/7',
     version: 5,
   },
+  {
+    name: 'add Board Marker',
+    call: () => api.addBoardMarker(1, 7, 5),
+    method: 'POST',
+    path: '/boards/1/markers',
+    body: { marker_id: 7, version: 5 },
+  },
+  {
+    name: 'favourite Marker',
+    call: () => api.favouriteMarker(7),
+    method: 'PUT',
+    path: '/markers/7/favourite',
+  },
+  {
+    name: 'unfavourite Marker',
+    call: () => api.unfavouriteMarker(7),
+    method: 'DELETE',
+    path: '/markers/7/favourite',
+  },
   { name: 'list Markers', call: () => api.fetchMarkers(), method: 'GET', path: '/markers' },
   {
     name: 'image Markers',
@@ -175,6 +194,15 @@ describe('Board / Marker API contracts', () => {
     }
     expect(api.markerConflictCurrent(new api.ApiError(409, 'stale', current))).toBe(current)
   })
+  it.each([true, false])(
+    'setMarkerFavourite dispatches to the per-user favourite endpoint (value=%s)',
+    async (value) => {
+      await api.setMarkerFavourite({ id: 7 }, value)
+      const [url, init] = fetchMock.mock.calls[0]
+      expect(url).toBe('/api/markers/7/favourite')
+      expect(init.method).toBe(value ? 'PUT' : 'DELETE')
+    },
+  )
   it.each(cases)('$name', async ({ call, method, path, body, version }) => {
     await call()
     const [url, init] = fetchMock.mock.calls[0]

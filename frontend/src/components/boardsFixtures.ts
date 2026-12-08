@@ -141,11 +141,15 @@ export function installBoardsFetch(
 ) {
   const original = globalThis.fetch
   let boards = structuredClone(initialBoards)
+  // Discovery fixtures reuse a board's member list (marker 90 appears under
+  // boards 2, 5 and 6) — dedupe across boards as well as BOARD_ITEMS so
+  // /api/markers never returns the same id twice.
+  const seen = new Set(BOARD_ITEMS.map((item) => item.id))
   let items = structuredClone([
     ...BOARD_ITEMS,
     ...initialBoards
       .flatMap((board) => board.markers)
-      .filter((item) => !BOARD_ITEMS.some((owned) => owned.id === item.id)),
+      .filter((item) => !seen.has(item.id) && seen.add(item.id)),
   ])
   globalThis.fetch = async (input, init) => {
     const url = new URL(
@@ -182,6 +186,14 @@ export function installBoardsFetch(
     const boardId = Number(path.match(/^\/api\/boards\/(\d+)/)?.[1])
     if (boardId && method === 'GET')
       return Response.json(boards.find((board) => board.id === boardId))
+    const favouriteId = Number(path.match(/^\/api\/markers\/(\d+)\/favourite$/)?.[1])
+    if (favouriteId && (method === 'PUT' || method === 'DELETE')) {
+      const favourite = method === 'PUT'
+      items = items.map((item) =>
+        item.id === favouriteId ? { ...item, favourite, version: item.version + 1 } : item,
+      )
+      return Response.json(items.find((item) => item.id === favouriteId))
+    }
     const body: unknown = init?.body ? JSON.parse(String(init.body)) : null
     onWrite?.(path, body)
     if (

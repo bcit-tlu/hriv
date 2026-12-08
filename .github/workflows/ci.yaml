@@ -285,12 +285,38 @@ jobs:
       - name: Test with coverage (Vitest)
         run: npm run test:coverage
 
+      # Runner apt mirrors have dropped font packages mid-download and failed
+      # this job after the tests passed. Cache the browser download, let apt
+      # retry each package, and retry the system-deps install as a whole.
+      - name: Resolve Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Playwright system dependencies
+        run: |
+          echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
+          for attempt in 1 2 3; do
+            if npx playwright install-deps chromium; then
+              exit 0
+            fi
+            echo "::warning::Playwright system-deps install attempt ${attempt}/3 failed"
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --only-shell chromium
+
       # Storybook play functions + axe checks (vitest.config.ts) run in
       # headless Chromium. Files run one at a time: in parallel, dialog
       # transitions time out under load and fail at random (#1961).
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps --only-shell chromium
-
       - name: Storybook play tests (Vitest browser)
         run: npm run test:storybook -- --run --no-file-parallelism
 

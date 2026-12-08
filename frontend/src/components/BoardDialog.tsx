@@ -46,13 +46,13 @@ import {
   fetchBoards,
   fetchMarker,
   reorderBoardMarkers,
+  setMarkerFavourite,
   updateBoard,
-  updateMarker,
   userMessage,
 } from '../api'
-import { saveMarkerToBoard } from '../markerSave'
+import { canMoveFromSource, isPointerSave, saveMarkersToBoard } from '../markerSave'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
-import { boardOwners, moveBoardMember } from '../boardUtils'
+import { boardOwners, markerOnBoard, moveBoardMember } from '../boardUtils'
 import AccessCue from './AccessCue'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
@@ -205,10 +205,14 @@ export default function BoardDialog({
   const toggleSelected = (id: number) =>
     setSelection((ids) => (ids.includes(id) ? ids.filter((key) => key !== id) : [...ids, id]))
   const selectedItems = (board?.markers ?? []).filter((item) => selection.includes(item.id))
-  const selectedEditable = selectedItems.filter((item) => item.permissions.can_edit)
+  // Board saves cover editable Markers and read-only starred pointers (#2066).
+  const selectedMovable = selectedItems.filter(
+    (item) => item.permissions.can_edit || isPointerSave(item),
+  )
   const selectedDeletable = selectedItems.filter((item) => item.permissions.can_delete)
-  const allFavourited =
-    selectedEditable.length > 0 && selectedEditable.every((item) => item.favourite)
+  // Starred state is per-user and open to every role (#2066): the bulk
+  // toggle covers all selected Markers, not just the editable ones.
+  const allFavourited = selectedItems.length > 0 && selectedItems.every((item) => item.favourite)
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true)
@@ -306,18 +310,9 @@ export default function BoardDialog({
     void run(() => updateBoard(board.id, { hidden: false, version: board.version }))
   }
 
+  // The star is a per-user toggle open to every role (#2066): the
+  // PUT/DELETE favourite endpoints need no edit permission and no OCC.
   const favouriteAction = (item: ApiMarker) => {
-    if (!item.permissions.can_edit)
-      return item.favourite ? (
-        <Box
-          component="span"
-          role="img"
-          aria-label={`Favourite ${item.title}`}
-          sx={{ display: 'inline-flex', p: 0.5, borderRadius: '50%', bgcolor: 'primary.main' }}
-        >
-          <Star sx={{ color: 'common.white' }} fontSize="small" />
-        </Box>
-      ) : null
     return (
       <Tooltip title="Favourite">
         <IconButton
@@ -332,9 +327,7 @@ export default function BoardDialog({
           disabled={busy || conflict}
           onClick={(event) => {
             event.stopPropagation()
-            void run(() =>
-              updateMarker(item.id, { version: item.version, favourite: !item.favourite }),
-            )
+            void run(() => setMarkerFavourite(item, !item.favourite))
           }}
         >
           {item.favourite ? (
@@ -660,17 +653,12 @@ export default function BoardDialog({
                         variant="outlined"
                         size="small"
                         startIcon={allFavourited ? <Star /> : <StarBorder />}
-                        disabled={selectedEditable.length === 0 || busy || conflict}
+                        disabled={selectedItems.length === 0 || busy || conflict}
                         onClick={() => {
                           const value = !allFavourited
                           void run(() =>
                             Promise.all(
-                              selectedEditable.map((item) =>
-                                updateMarker(item.id, {
-                                  version: item.version,
-                                  favourite: value,
-                                }),
-                              ),
+                              selectedItems.map((item) => setMarkerFavourite(item, value)),
                             ),
                           )
                         }}
@@ -681,8 +669,8 @@ export default function BoardDialog({
                         variant="outlined"
                         size="small"
                         startIcon={<DriveFileMove />}
-                        disabled={selectedEditable.length === 0 || busy || conflict}
-                        onClick={() => setBulkSave(selectedEditable)}
+                        disabled={selectedMovable.length === 0 || busy || conflict}
+                        onClick={() => setBulkSave(selectedMovable)}
                       >
                         Move to Board
                       </Button>
@@ -841,6 +829,8 @@ export default function BoardDialog({
           items={bulkSave}
           boards={destBoards ?? []}
           container={container}
+          currentUser={currentUser}
+          canMove={bulkSave.every((item) => canMoveFromSource(item, board.id))}
           source={board}
           busy={busy}
           conflict={conflict}
@@ -851,17 +841,15 @@ export default function BoardDialog({
             setDestBoards(null)
           }}
           onSave={(targetId, move) => {
-            const items = bulkSave.filter((item) => !item.board_ids.includes(targetId))
-            void run(() =>
-              Promise.all(
-                items.map((item) => saveMarkerToBoard(item, targetId, move ? board.id : null)),
-              ),
-            ).then((ok) => {
-              if (!ok) return
-              setBulkSave(null)
-              setDestBoards(null)
-              setSelection((ids) => ids.filter((id) => !items.some((m) => m.id === id)))
-            })
+            const items = bulkSave.filter((item) => !markerOnBoard(item, targetId))
+            void run(() => saveMarkersToBoard(items, targetId, move ? board.id : null)).then(
+              (ok) => {
+                if (!ok) return
+                setBulkSave(null)
+                setDestBoards(null)
+                setSelection((ids) => ids.filter((id) => !items.some((m) => m.id === id)))
+              },
+            )
           }}
         />
       )}

@@ -24,7 +24,7 @@ from .authz import (
 from .access_levels import ACCESS_LEVEL_SORT_ORDER, access_level
 from .collection_views import _owners_out
 from .database import settings
-from .models import Board, BoardMarker, Image, Marker, User
+from .models import Board, BoardMarker, Image, Marker, User, marker_favourites
 from .schemas import (
     BoardOut, BoardPermissionsOut,
     BoardSummaryOut, CollectionOwnerOut, MarkerOut, MarkerPermissionsOut,
@@ -39,6 +39,7 @@ class BoardViewerContext:
         user: User,
         excluded_category_ids: set[int] | None,
         admin_access: bool = False,
+        favourite_marker_ids: set[int] | None = None,
     ) -> None:
         self.user = user
         self.program_ids = {p.id for p in user.programs}
@@ -47,6 +48,9 @@ class BoardViewerContext:
         # The explicit admin view-all opt-in (#1984): admits Private items
         # on this request only — already role/flag-authorized upstream.
         self.admin_access = admin_access
+        self.favourite_marker_ids: set[int] = (
+            set(favourite_marker_ids) if favourite_marker_ids is not None else set()
+        )
 
     @classmethod
     async def build(
@@ -57,7 +61,14 @@ class BoardViewerContext:
             excluded = await get_student_excluded_category_ids(
                 db, {p.id for p in user.programs}, {g.id for g in user.groups},
             )
-        return cls(user, excluded, admin_access)
+        favourites: set[int] = set()
+        if isinstance(db, AsyncSession) and getattr(user, "id", None) is not None:
+            favourites = set((await db.execute(
+                select(marker_favourites.c.marker_id).where(
+                    marker_favourites.c.user_id == user.id
+                )
+            )).scalars())
+        return cls(user, excluded, admin_access, favourites)
 
     def can_view_board(self, board: Board) -> bool:
         # A hidden Board drops out for students who do not own it —
@@ -84,6 +95,32 @@ class BoardViewerContext:
         return sorted(
             (link.board for link in links if self.can_view_board(link.board)),
             key=lambda board: board.id,
+        )
+
+    def authoritative_boards(self, links: Iterable[BoardMarker]) -> list[Board]:
+        return self.visible_boards(
+            link for link in links if not getattr(link, "is_pointer", False)
+        )
+
+    def pointer_boards(self, links: Iterable[BoardMarker]) -> list[Board]:
+        return self.visible_boards(
+            link for link in links if getattr(link, "is_pointer", False)
+        )
+
+    def is_link_visible(
+        self,
+        link: BoardMarker,
+        memberships: dict[int, list[BoardMarker]] | None = None,
+    ) -> bool:
+        if not self.can_view_image(link.marker.image):
+            return False
+        if not getattr(link, "is_pointer", False):
+            return True
+        if memberships is None:
+            return False
+        return self.can_view_marker(
+            link.marker,
+            self.authoritative_boards(memberships.get(link.marker_id, [])),
         )
 
     def can_view_marker(self, marker: Marker, boards: list[Board]) -> bool:
@@ -180,7 +217,11 @@ def marker_thumb(marker: Marker) -> str | None:
 
 
 def marker_out(
-    ctx: BoardViewerContext, marker: Marker, boards: list[Board],
+    ctx: BoardViewerContext,
+    marker: Marker,
+    boards: list[Board],
+    *,
+    pointer_boards: list[Board] | None = None,
 ) -> MarkerOut:
     return MarkerOut(
         id=marker.id, image_id=marker.image_id, title=marker.title,
@@ -190,14 +231,16 @@ def marker_out(
         ),
         description=marker.description, x=marker.x, y=marker.y,
         zoom=marker.zoom, rotation=marker.rotation, thumb=marker_thumb(marker),
-        favourite=marker.favourite, sort_order=marker.sort_order,
+        favourite=marker.id in ctx.favourite_marker_ids, sort_order=marker.sort_order,
         image_sort_order=marker.image_sort_order,
         version=marker.version,
         owners=[
             CollectionOwnerOut(user_id=o.id, name=o.name, role=o.role)
             for o in sorted(marker.owners, key=lambda o: (o.name.casefold(), o.id))
         ],
-        board_ids=[b.id for b in boards], source=ctx.source(marker, boards),
+        board_ids=[b.id for b in boards],
+        pointer_board_ids=[b.id for b in (pointer_boards or [])],
+        source=ctx.source(marker, boards),
         permissions=MarkerPermissionsOut(
             can_edit=can_edit_marker(ctx.user, marker),
             can_delete=can_delete_marker(ctx.user, marker),
@@ -206,9 +249,16 @@ def marker_out(
     )
 
 
-def board_summary_out(ctx: BoardViewerContext, board: Board) -> BoardSummaryOut:
+def board_summary_out(
+    ctx: BoardViewerContext,
+    board: Board,
+    memberships: dict[int, list[BoardMarker]] | None = None,
+) -> BoardSummaryOut:
     visible = sorted(
-        (link for link in board.marker_links if ctx.can_view_image(link.marker.image)),
+        (
+            link for link in board.marker_links
+            if ctx.is_link_visible(link, memberships)
+        ),
         key=lambda link: (link.sort_order, link.marker_id),
     )
     pinned = (
@@ -254,13 +304,19 @@ def board_out(
 ) -> BoardOut:
     members = []
     for link in sorted(board.marker_links, key=lambda link: (link.sort_order, link.marker_id)):
-        boards = ctx.visible_boards(memberships.get(link.marker_id, []))
-        if ctx.can_view_marker(link.marker, boards):
-            fields = marker_out(ctx, link.marker, boards).model_dump()
+        item_links = memberships.get(link.marker_id, [])
+        auth_boards = ctx.authoritative_boards(item_links)
+        if ctx.can_view_marker(link.marker, auth_boards):
+            fields = marker_out(
+                ctx,
+                link.marker,
+                auth_boards,
+                pointer_boards=ctx.pointer_boards(item_links),
+            ).model_dump()
             fields["sort_order"] = link.sort_order
             members.append(MarkerOut(**fields))
     return BoardOut(
-        **board_summary_out(ctx, board).model_dump(),
+        **board_summary_out(ctx, board, memberships).model_dump(),
         markers=members,
     )
 

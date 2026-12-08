@@ -64,6 +64,7 @@ const classmateView: ApiMarker = {
 }
 function Example({
   items = rows,
+  allItems,
   boards: boardsProp = boards,
   boardsPending = false,
   currentUser = BOARD_USER,
@@ -75,8 +76,12 @@ function Example({
   selectedId,
   draftTitle,
   onReorder,
+  starredOnly,
+  onStarredOnlyChange,
+  starredCount,
 }: {
   items?: ApiMarker[]
+  allItems?: ApiMarker[]
   boards?: typeof boards
   boardsPending?: boolean
   currentUser?: User | null
@@ -88,6 +93,9 @@ function Example({
   selectedId?: number
   draftTitle?: string
   onReorder?: (ordered: ApiMarker[]) => void
+  starredOnly?: boolean
+  onStarredOnlyChange?: (value: boolean) => void
+  starredCount?: number
 }) {
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState(false)
@@ -111,6 +119,7 @@ function Example({
         onOpenChange={setOpen}
         triggerRef={triggerRef}
         items={items}
+        allItems={allItems}
         boards={boardsPending ? undefined : boardsProp}
         currentUser={currentUser}
         prefs={prefs}
@@ -122,6 +131,9 @@ function Example({
         onOpenBoard={onOpenBoard}
         onReorder={onReorder}
         draftTitle={draftTitle}
+        starredOnly={starredOnly}
+        onStarredOnlyChange={onStarredOnlyChange}
+        starredCount={starredCount}
       />
     </div>
   )
@@ -273,30 +285,29 @@ describe('ImageMarkersDrawer', () => {
     fireEvent.pointerDown(document.body)
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
   })
-  it.each(['Architecture inspiration', 'Rose window'])(
-    'removes the modal backdrop after changing %s labels',
-    async (name) => {
-      render(<Example />)
-      fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
-      if (name === 'Architecture inspiration') {
-        fireEvent.click(screen.getByRole('button', { name: 'Architecture inspiration labels' }))
-        expect(document.querySelector('.MuiModal-root')).toBeNull()
-        toggleMarker('Architecture inspiration', true)
-        expect(
-          screen.getByRole('button', { name: 'Architecture inspiration markers' }),
-        ).toHaveAttribute('aria-pressed', 'false')
-        return
-      }
-      fireEvent.click(screen.getByRole('button', { name: `${name} options` }))
-      await waitFor(() => expect(screen.getByRole('menu')).toBeVisible())
-      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: `${name} labels` }))
-      await waitFor(() => expect(document.querySelector('.MuiModal-root')).toBeNull())
-      toggleMarker('Architecture inspiration', true)
-      expect(
-        screen.getByRole('button', { name: 'Architecture inspiration markers' }),
-      ).toHaveAttribute('aria-pressed', 'false')
-    },
-  )
+  it('removes the modal backdrop after a row marker toggle and writes Board labels without one', async () => {
+    render(<Example />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Architecture inspiration labels' }))
+    expect(document.querySelector('.MuiModal-root')).toBeNull()
+    toggleMarker('Architecture inspiration', true)
+    expect(
+      screen.getByRole('button', { name: 'Architecture inspiration markers' }),
+    ).toHaveAttribute('aria-pressed', 'false')
+    toggleMarker('Architecture inspiration', true)
+    fireEvent.click(screen.getByRole('button', { name: 'Rose window options' }))
+    await waitFor(() => expect(screen.getByRole('menu')).toBeVisible())
+    // No per-row label item — labels are a per-Board preference (#2067).
+    expect(screen.getAllByRole('menuitemcheckbox').map((item) => item.textContent)).toEqual([
+      'Hide marker',
+    ])
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
+    await waitFor(() => expect(document.querySelector('.MuiModal-root')).toBeNull())
+    toggleMarker('Architecture inspiration', true)
+    expect(
+      screen.getByRole('button', { name: 'Architecture inspiration markers' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
   it.each(['light', 'dark'] as const)('uses %s theme colors for the trigger', (mode) => {
     const theme = createTheme({ palette: { mode, common: { black: '#102030', white: '#f0e0d0' } } })
     render(
@@ -352,7 +363,8 @@ describe('ImageMarkersDrawer', () => {
       ...MARKER_FIXTURE,
       id: 11,
       title: 'Shared view',
-      board_ids: [1, 2],
+      board_ids: [2],
+      pointer_board_ids: [1],
     }
     const orphan = { ...MARKER_FIXTURE, id: 12, title: 'Orphan view', board_ids: [99] }
     render(<Example items={[item, orphan]} />)
@@ -387,7 +399,7 @@ describe('ImageMarkersDrawer', () => {
     expect(within(group).getByText('Window study')).toBeInTheDocument()
     expect(within(group).queryByRole('button', { name: /^View Marker:/ })).not.toBeInTheDocument()
   })
-  it('keeps labels independent, exposes mixed groups and group operations set row overrides', () => {
+  it('keeps labels independent, exposes mixed groups and writes the per-Board label preference', () => {
     render(<Example />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
     const groupMarkers = screen.getByRole('button', {
@@ -408,21 +420,13 @@ describe('ImageMarkersDrawer', () => {
     toggleMarker('Rose window')
     expect(groupMarkers).toHaveAttribute('aria-pressed', 'mixed')
     expect(groupLabels).toBeEnabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Rose window options' }))
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Rose window labels' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
-    expect(
-      within(screen.getByRole('menuitemcheckbox', { name: 'Rose window labels' })).getByTestId(
-        'LabelOffIcon',
-      ),
-    ).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window labels' }))
-    // Hidden pins no longer count toward the group label state — with 'My
-    // second' hidden, Rose window's toggle-off leaves the group all-off.
+    // The label toggle writes Board 1's label preference (#2067).
+    fireEvent.click(groupLabels)
     expect(groupLabels).toHaveAttribute('aria-pressed', 'false')
     expect(within(groupLabels).getByTestId('LabelOffIcon')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!).boards).toEqual([
+      { id: 1, labelVisible: false },
+    ])
     fireEvent.click(groupLabels)
     expect(groupLabels).toHaveAttribute('aria-pressed', 'true')
     expect(within(groupLabels).getByTestId('LabelIcon')).toBeInTheDocument()
@@ -492,7 +496,7 @@ describe('ImageMarkersDrawer', () => {
       within(menu)
         .getAllByRole('menuitemcheckbox')
         .map((item) => item.textContent),
-    ).toEqual(['Show marker', 'Hide label'])
+    ).toEqual(['Show marker'])
     expect(
       within(menu).getByRole('menuitemcheckbox', { name: 'Rose window marker' }),
     ).toHaveAttribute('aria-checked', 'false')
@@ -501,10 +505,7 @@ describe('ImageMarkersDrawer', () => {
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
     ).toEqual(['Edit', 'Delete'])
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Rose window labels' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
+    expect(screen.queryByRole('menuitemcheckbox', { name: /labels/ })).toBeNull()
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: 'Close Markers' }))
     await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull())
@@ -629,5 +630,243 @@ describe('ImageMarkersDrawer', () => {
     } as unknown as DragEndEvent)
     expect(onReorder).toHaveBeenCalledTimes(1)
     expect(onReorder.mock.calls[0][0].map((row: ApiMarker) => row.id)).toEqual([8, 7])
+  })
+  it('writes every shared Board pref from the Public & Shared header toggle', () => {
+    render(<Example items={[...rows, classmateView]} boards={[...boards, classmateBoard]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (5)' }))
+    // Public-source pins start hidden — the label toggle stays disabled until
+    // the section shows a marker.
+    const toggle = screen.getByRole('button', { name: 'Public & Shared labels' })
+    expect(toggle).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Public & Shared markers' }))
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!).boards).toEqual([
+      { id: 4, labelVisible: false },
+    ])
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  })
+  it('reports a mixed Public & Shared label state when some shared Boards are off', () => {
+    const peerBoard: ApiBoard = { ...classmateBoard, id: 5, name: 'Peer picks' }
+    const peerView: ApiMarker = {
+      ...classmateView,
+      id: 16,
+      title: 'Peer view',
+      board_ids: [5],
+    }
+    render(
+      <Example
+        items={[...rows, classmateView, peerView]}
+        boards={[...boards, classmateBoard, peerBoard]}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (6)' }))
+    const section = screen.getByRole('region', { name: 'Public & Shared' })
+    fireEvent.click(within(section).getByRole('button', { name: 'Public & Shared markers' }))
+    fireEvent.click(within(section).getByRole('button', { name: 'Public & Shared' }))
+    // Turn one Board group's labels off — the section header goes mixed.
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Classmate picks' })).getByRole('button', {
+        name: 'Classmate picks labels',
+      }),
+    )
+    expect(within(section).getByRole('button', { name: 'Public & Shared labels' })).toHaveAttribute(
+      'aria-pressed',
+      'mixed',
+    )
+    // A click from mixed turns every shared Board back on.
+    fireEvent.click(within(section).getByRole('button', { name: 'Public & Shared labels' }))
+    expect(within(section).getByRole('button', { name: 'Public & Shared labels' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!).boards).toEqual([
+      { id: 4, labelVisible: true },
+      { id: 5, labelVisible: true },
+    ])
+  })
+  it('ignores shared Boards with no rows on this image in the header toggle', () => {
+    const emptySharedBoard: ApiBoard = { ...classmateBoard, id: 6, name: 'Quiet picks' }
+    render(
+      <Example
+        items={[...rows, classmateView]}
+        boards={[...boards, classmateBoard, emptySharedBoard]}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (5)' }))
+    const section = screen.getByRole('region', { name: 'Public & Shared' })
+    fireEvent.click(within(section).getByRole('button', { name: 'Public & Shared markers' }))
+    fireEvent.click(within(section).getByRole('button', { name: 'Public & Shared' }))
+    // Hide the rendered Board's labels — a rowless Board's pref (default on)
+    // must not push the header to mixed, and it gets no write.
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Classmate picks' })).getByRole('button', {
+        name: 'Classmate picks labels',
+      }),
+    )
+    expect(within(section).getByRole('button', { name: 'Public & Shared labels' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    fireEvent.click(within(section).getByRole('button', { name: 'Public & Shared labels' }))
+    // The rowless Board 6 is never written; the rewrite of Board 4 replaces
+    // its earlier entry rather than appending a duplicate.
+    expect(JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!).boards).toEqual([
+      { id: 4, labelVisible: true },
+    ])
+  })
+  it('writes shared Boards with only unstarred markers under Starred only', () => {
+    const peerBoard: ApiBoard = { ...classmateBoard, id: 6, name: 'Peer picks' }
+    const peerView: ApiMarker = {
+      ...classmateView,
+      id: 16,
+      title: 'Peer view',
+      board_ids: [6],
+      favourite: false,
+    }
+    const starredView = { ...classmateView, favourite: true }
+    // Starred only filters `items` to the starred row; Board 6's marker is
+    // filtered out of the groups but still covered by the header toggle.
+    render(
+      <Example
+        items={[...rows.filter((item) => item.favourite === true), starredView]}
+        allItems={[...rows, starredView, peerView]}
+        boards={[...boards, classmateBoard, peerBoard]}
+        starredOnly
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (5)' }))
+    const section = screen.getByRole('region', { name: 'Public & Shared' })
+    fireEvent.click(within(section).getByRole('button', { name: 'Public & Shared markers' }))
+    fireEvent.click(within(section).getByRole('button', { name: 'Public & Shared labels' }))
+    expect(JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!).boards).toEqual([
+      { id: 4, labelVisible: false },
+      { id: 6, labelVisible: false },
+    ])
+  })
+  it('writes Board ids and source-group defaults from the Other label toggle', () => {
+    const orphan = {
+      ...MARKER_FIXTURE,
+      id: 12,
+      title: 'Orphan view',
+      board_ids: [99],
+      source: 'mine' as const,
+    }
+    const free = {
+      ...MARKER_FIXTURE,
+      id: 15,
+      title: 'Unboarded view',
+      board_ids: [] as number[],
+      source: 'instructor' as const,
+    }
+    render(<Example items={[orphan, free]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (2)' }))
+    const toggle = screen.getByRole('button', { name: 'Other labels' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
+    expect(stored.boards).toEqual([{ id: 99, labelVisible: false }])
+    expect(stored.groups.instructor.labelVisible).toBe(false)
+    // The 'mine' group is untouched — its row carries a Board id.
+    expect(stored.groups.mine.labelVisible).toBe(true)
+  })
+  it('colours the provenance pin icon per Board classification', () => {
+    render(<Example items={[...rows, classmateView]} boards={[...boards, classmateBoard]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (5)' }))
+    const icon = (region: string) =>
+      within(screen.getByRole('region', { name: region })).getByTestId('RoomIcon')
+    expect(screen.getByRole('region', { name: 'Architecture inspiration' })).toHaveAttribute(
+      'data-provenance',
+      'mine',
+    )
+    expect(icon('Architecture inspiration')).toHaveStyle({ color: '#4A78A7' })
+    expect(screen.getByRole('region', { name: 'Shared discoveries' })).toHaveAttribute(
+      'data-provenance',
+      'instructor',
+    )
+    expect(icon('Shared discoveries')).toHaveStyle({ color: '#B45309' })
+    expect(screen.getByRole('region', { name: 'Public & Shared' })).toHaveAttribute(
+      'data-provenance',
+      'public',
+    )
+    expect(icon('Public & Shared')).toHaveStyle({ color: '#6B6966' })
+    // Unsaved and Other carry no provenance icon.
+    const orphan = { ...MARKER_FIXTURE, id: 14, title: 'Orphan view', board_ids: [99] }
+    render(<Example items={[orphan]} draftTitle="Window study" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (1)' }))
+    expect(
+      within(screen.getByRole('region', { name: 'Unsaved' })).queryByTestId('RoomIcon'),
+    ).toBeNull()
+    expect(screen.getByRole('region', { name: 'Unsaved' })).not.toHaveAttribute('data-provenance')
+    expect(screen.getByRole('region', { name: 'Other' })).not.toHaveAttribute('data-provenance')
+  })
+  it('badges starred rows with a filled star only', () => {
+    const plain = { ...MARKER_FIXTURE, id: 11, title: 'Plain view', favourite: false }
+    render(<Example items={[MARKER_FIXTURE, plain]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (2)' }))
+    const starred = screen.getByRole('button', { name: 'View Marker: Rose window' }).closest('li')!
+    expect(within(starred).getByTitle('Starred')).toBeInTheDocument()
+    const unstarred = screen.getByRole('button', { name: 'View Marker: Plain view' }).closest('li')!
+    expect(within(unstarred).queryByTitle('Starred')).toBeNull()
+  })
+  it('hides the starred-only toggle at zero starred and toggles the filter otherwise', () => {
+    const onStarredOnlyChange = vi.fn()
+    const plain = { ...MARKER_FIXTURE, id: 11, title: 'Plain view', favourite: false }
+    const { unmount } = render(
+      <Example
+        items={[plain]}
+        onStarredOnlyChange={onStarredOnlyChange}
+        starredOnly={false}
+        starredCount={0}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (1)' }))
+    expect(screen.queryByRole('button', { name: 'Starred only' })).toBeNull()
+    unmount()
+    render(
+      <Example
+        items={[MARKER_FIXTURE, plain]}
+        onStarredOnlyChange={onStarredOnlyChange}
+        starredOnly={false}
+        starredCount={1}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (2)' }))
+    const toggle = screen.getByRole('button', { name: 'Starred only' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(within(toggle).getByTestId('StarBorderIcon')).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(onStarredOnlyChange).toHaveBeenCalledWith(true)
+  })
+  it('renders the starred-only toggle pressed with the Star icon when on', () => {
+    render(<Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const toggle = screen.getByRole('button', { name: 'Starred only' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(within(toggle).getByTestId('StarIcon')).toBeInTheDocument()
+  })
+  it('shows the starred-only toggle in the embedded list header', () => {
+    function Embedded() {
+      const prefs = useMarkerVisibilityPrefs(9)
+      return (
+        <ImageMarkersList
+          drawerId="list"
+          items={rows}
+          boards={boards}
+          currentUser={BOARD_USER}
+          prefs={prefs}
+          onSelect={vi.fn()}
+          onEdit={vi.fn()}
+          starredOnly={false}
+          onStarredOnlyChange={vi.fn()}
+          starredCount={2}
+        />
+      )
+    }
+    render(<Embedded />)
+    expect(screen.getByRole('button', { name: 'Starred only' })).toBeInTheDocument()
   })
 })

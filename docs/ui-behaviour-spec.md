@@ -1672,17 +1672,22 @@ selection MouseTracker ignores their presses.
   Create Collection and an outlined Add to Collection (Collections-enabled only —
   the Board dialog's flow, seeding CollectionEditDialog with the selected Markers,
   and listing every editable collection, disabling full ones), plus outlined
-  Favourite/Unfavourite (flips once every editable pick is starred), Move to
-  Board (shared MarkerSaveToDialog; members already on the target are skipped)
-  and Delete (confirm first) — each acting on the permissioned subset
-  (`can_edit` for Favourite/Move, `can_delete` for Delete); the bar renders once at
+  Favourite/Unfavourite (per-user since #2066 — flips once every pick is
+  starred, regardless of `can_edit`), Move to
+  Board (shared MarkerSaveToDialog; members already on the target are skipped;
+  read-only starred picks save as pointers onto owned Boards)
+  and Delete (confirm first) — each acting on the permitted subset
+  (no permission for Favourite, `can_edit` or a starred pointer for Move,
+  `can_delete` for Delete); the bar renders once at
   least one Marker is selected. In select mode each Marker card carries a
   top-left checkbox overlay on its thumbnail and a primary outline when
   checked, matching the Collection Manage Images tiles.
   The fully paginated overview keeps the saved Marker order (`sort_order`, then numeric ID),
   which drag-reorder and its Undo change; favourite/membership updates and renames do not
   affect order. Filled stars use the primary accent.
-  Both views show only personally owned Markers, fetched in pages of 200. Cards
+  Both views show personally owned Markers plus anything the caller starred
+  (#2066), fetched in pages of 200. The Owner facet's "Mine" option and chip
+  read "My markers" here (All Boards keeps "Mine" for its Board scope). Cards
   show the image's parent category below the title, or Uncategorized when absent.
   Cards are 234px wide with proportionally scaled 96px covers, including in Board dialogs.
   Marker cards carry no access cue — the shared Collections access cue lives on
@@ -1691,6 +1696,10 @@ selection MouseTracker ignores their presses.
   title render in the Marker accent blue (#4A78A7 light / #2196F3 dark) and the
   category line's tooltip reads In category {name}.
   Top-right Star/StarBorder favourite takes Collections' cover-picker position, beside Move/Save.
+  The star is a per-user toggle every role gets (#2066): silent `PUT/DELETE
+/markers/{id}/favourite`, no PATCH, no snackbar, no static badge. A
+  read-only starred Marker shows Add to Board… instead of Move/Save outside
+  an editable Board; inside one it keeps Move/Save and the remove action.
   The pencil opens the existing editor; Delete and Remove from this Board remain there.
   The editor mimics Edit Image/Edit Collection chrome: a View Marker button sits
   at the top right of the dialog heading and Delete is a wide destructive button
@@ -1718,7 +1727,17 @@ selection MouseTracker ignores their presses.
   both the Board row and overview collage. Scope uses any visible Board
   membership; Favourite Boards are those holding a favourite Marker. Active
   facets show deletable summary chips, and Clear filters resets all facets.
-- Dragging editable overview Marker cards saves onto editable Board chips,
+- A virtual Favourites tile leads the Boards row while at least one Marker
+  is starred (#2066): it matches BoardCard's footprint but is client-only —
+  not sortable, not a drop target, absent from pickers/recent/All Boards/
+  `?board=` links and hidden at zero. It opens a Board-style dialog listing
+  every starred Marker with per-row star (unstarring drops the row),
+  Edit/Delete per permission and Add to Board… on every row (no Move
+  switch); the view closes when the count reaches zero.
+- Dragging editable overview Marker cards saves onto editable Board chips;
+  read-only starred cards also drag but save as pointers — onto Boards the
+  caller owns directly (program-owned Boards are excluded) — and never join
+  the list reorder (#2066),
   preserving existing memberships. The dragged tile dims and gains a 3px solid
   primary outline; a valid target carries the shared Category/Image drop-zone
   treatment — a 3px dashed outline with a 3px offset, a slight scale-up, and an
@@ -1730,8 +1749,9 @@ selection MouseTracker ignores their presses.
   or You can't add Markers to {Board name}; no mutation is sent.
   The bottom-centre Snackbar contains the app's filled Alert, using success for
   saves, info for duplicates and warning for other refusals.
-  Filled favourite stars are white in Cards and Table, with contrasting backgrounds
-  for editable toggles and read-only indicators alike.
+  Filled favourite stars are white in Cards and Table, with contrasting
+  backgrounds — the same interactive star for every role since #2066 (the
+  static read-only badge is gone).
   Failures retain data and show the error. Browse collision logic is unchanged.
 - A Board opens in a large dialog, full-screen below the small breakpoint. Its
   fixed heading holds title, authorized edit pencil, count and Select. The exact
@@ -1769,7 +1789,8 @@ selection MouseTracker ignores their presses.
   draft first, then disarms placement on the next press; the toolbar also disarms it.
 - Placement uses a compact non-modal top-right panel: selected Title, required
   remembered Board picker and a slide-in Add Board pane, titled Add Marker.
-  Description starts under collapsed More options. Favourite is a tooltip-labelled
+  Description starts under collapsed More options. The view-mode star is the
+  per-user favourite toggle open to every role (#2066). Favourite in the create/edit form is a tooltip-labelled
   outlined/filled title-row star with aria-pressed, not a checkbox. Cancel removes the draft marker;
   the draft also appears in a leading Unsaved drawer group. One draft is edited at a time.
 - Marker clicks open a top-right information card showing title, optional description,
@@ -1778,15 +1799,15 @@ selection MouseTracker ignores their presses.
   pencil replaces its contents with the shared inline edit form, not a central dialog;
   drawer Edit selects/focuses/pans to the same Marker and opens this editor.
   Both modes keep the Marker icon left of the title, with the view-mode pencil
-  immediately beside the title. A per-Marker label Show/Hide toggle (Label/LabelOff,
-  aria-pressed, disabled while the marker itself is hidden) rides immediately left
-  of the star for every viewer — the header's trailing state cluster. Labels
+  immediately beside the title. The card carries no per-Marker label toggle —
+  labels are a per-Board preference set from the drawer (#2067). Labels
   default on; a selected, focused, hovered or keyboard-focused pin names
   itself even when its own label is hidden.
-  Every label control — the card icon, the row menu, the group icons — mirrors
-  the live canvas state, and an intentional per-Marker toggle beats every
-  automatic layer: hidden Marker > explicit choice > attention
-  > resting override > group default.
+  Every label control — the group icons, the Board label toggles — mirrors
+  the live canvas state. Label precedence (#2067): hidden Marker > attention
+  > per-Board label preference (a label hides when ANY Board it appears
+  > under has labels off) > source-group default for markers on no visible
+  > Board. There is no per-Marker label choice.
   > Authorized users
   > can toggle the view-mode star
   > through the versioned API; conflicts require Reload current before retrying.
@@ -1837,14 +1858,26 @@ selection MouseTracker ignores their presses.
   instructor row leaves it last of yours.
   Group headings carry inline eye and label icon buttons (aria-pressed, Mixed
   states included) instead of an ellipsis menu; the label icon disables while
-  every group marker is hidden. Row menus put Show/Hide marker first, then the
-  label action (disabled while its marker is hidden), then Edit/Delete only when
-  permitted. Hide/Show label(s) use LabelOff/Label icons. A hidden marker always
-  hides its label; a shown marker's label toggles independently. Public-source
+  every group marker is hidden. Board headings are preceded by a 16px `Room`
+  provenance icon in the tier's surface colour (own Boards "My markers" blue,
+  instructor Boards amber, Public & Shared slate) and the section carries a
+  `data-provenance` attribute (#2067). The label icon writes the per-Board
+  label preference: a Board group toggles that Board, the Public & Shared
+  header toggles every shared Board at once, and the Other group writes every
+  Board id its rows carry plus the source-group default for rows with none.
+  Row menus put Show/Hide marker first, then Edit/Delete only when
+  permitted — there is no per-row label item (#2067). A hidden marker always
+  hides its label; a shown marker's label hides when ANY Board it appears
+  under has labels off, falling back to its source-group default when it
+  lists no visible Board. Public-source
   markers default to canvas-hidden (labels enabled but inert while hidden).
-  A newly saved Marker carries no row override — labels default on and state
-  is per-Marker, so other Markers and source-group defaults keep theirs and
-  the group "toggle all" remains the only bulk switch. Draft-placement labels still
+  Starred rows carry a filled-star badge left of the ⋮ button; a Starred only
+  header toggle (a compact header row in the embedded panel list) filters the
+  canvas pins and the list to favourites whenever the unfiltered list holds
+  one, is not persisted, and auto-resets when the starred count reaches zero
+  or an external marker focus lands on a non-starred Marker (#2067).
+  A newly saved Marker carries no row override — labels default on and other
+  Markers' preferences keep theirs. Draft-placement labels still
   update live as the title is typed.
   Other default/override/Mixed and localStorage
   semantics remain unchanged.
@@ -1871,8 +1904,11 @@ selection MouseTracker ignores their presses.
   including OSD, without consuming placement. Menu portal content is inside;
   its stable container prevents leftover modal backdrops. Pinned drawers ignore
   outside presses and Escape.
-- Markers are upright constant-size 27px white discs with blue glyphs and a subtle
-  contrast ring/shadow, rendered as MUI `Room` icons. Labels retain
+- Markers are upright constant-size 27px white discs whose `Room` glyphs are
+  coloured by provenance — "My markers" `#1565C0`, "Instructor markers"
+  `#D97706`, "Public & Shared" `#546E7A` in both modes — with a subtle
+  contrast ring/shadow; the selected pin's label background takes the same
+  colour (#2067). Labels retain
   their existing styling. The top-left pin has no badge and matches the adjacent
   white-on-dark OSD controls; the placement tool shares all normal toolbar states.
 
