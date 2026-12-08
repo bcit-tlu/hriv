@@ -30,26 +30,38 @@ full management page. Markers with no visible Board fall under a trailing Other 
 and an open draft sits in a leading Unsaved group.
 
 Each row's ⋮ menu starts
-with Show/Hide marker, then Show/Hide label and permitted Edit/Delete.
-Hide/Show label(s) use LabelOff/Label icons. Group headings carry inline eye and
-label icon buttons instead of a ⋮ menu, and the information card repeats the
-per-Marker toggle immediately left of its star. Labels default on, so a newly
-saved Marker carries no override — it lands focused with its information card
-open and stays labelled after dismissal like any other Marker (a group "toggle
+with Show/Hide marker, then permitted Edit/Delete — there is no per-Marker
+label choice anymore (#2067). Group headings carry inline eye and
+label icon buttons instead of a ⋮ menu. The eye flips per-Marker
+marker-visibility overrides as before; the label icon now writes the per-Board
+label preference — a Board group's toggle reads/writes that Board, the
+collapsed Public & Shared header toggles every shared Board at once, and the
+Other group writes every Board id its rows carry plus the source-group label
+default for rows with no Board ids. Labels default on, so a newly
+saved Marker stays labelled after dismissal like any other Marker (a group "toggle
 all" still hides it with its peers). Any selected, focused, hovered or keyboard-focused pin
-names itself the same way regardless of its saved preference. Every label
-control — the card icon, the row menu and the group icons — mirrors the live
-canvas state, so an icon never disagrees with what is on the image; and an
-intentional per-Marker toggle (`labelUserSet`) beats every automatic layer:
-hidden marker > explicit choice > attention > resting override
+names itself the same way regardless of its saved preference. Label
+precedence is: hidden marker > attention > per-Board label preference —
+a label hides when ANY Board group it appears under has labels off (the
+every-Board rule deliberately favours Assessment mode, so a student's pointer
+on their own Board can't re-show labels an instructor hid) — and markers with
+no visible Board fall back to their source-group default.
 
-> group default (a group-default reset returns rows to automatic). A hidden marker always hides its label —
-> the row and group label controls disable while markers are hidden — while a shown
-> marker's label toggles independently. Group actions write the choice as a row
+> A hidden marker always hides its label —
+> the group label controls disable while markers are hidden.
+> Eye-group actions write the choice as a row
 > override on every member of that group in one batched update, leaving other
 > Boards and other images untouched; a later row action overrides the group.
 > Mixed groups show
 > accessible “Mixed” states (aria-pressed); clicking a mixed group shows all.
+> Board group titles are preceded by a 16px Room pin in the group's
+> provenance colour — your Boards in the "My markers" surface colour,
+> instructor Boards in amber, Public & Shared in slate (#2067).
+> Rows for starred (favourite) Markers carry a small filled-star badge left of
+> the ⋮ button, and a "Starred only" header toggle — in the drawer's header
+> row, or a compact list header in the embedded panel — filters the canvas
+> pins and the list to starred Markers while any exist; it is not persisted
+> and resets itself when the last starred Marker is unstarred.
 > A row navigates, focuses the pin and opens its information card; selecting a canvas-hidden row
 > leaves it hidden — the click preserves the viewer's visibility choices.
 > Edit/delete intents and the `?marker=` navigation used by Boards & Markers
@@ -73,7 +85,8 @@ Unpinned panels retract on outside presses/clicks, including the OSD canvas, wit
 consuming placement clicks. Their menu portals count as inside; the stable viewer
 portal container survives menu exit transitions. Escape closes temporary panels only.
 
-Preferences are scoped to the signed-in user, bounded to 500 recent overrides,
+Preferences are scoped to the signed-in user — per-Marker marker overrides and
+per-Board label preferences each bounded to the 500 most recent entries —
 and shared across synchronized panes and browser tabs. Sequence navigation
 arrows hide while this panel is open, rather than painting over its rows.
 
