@@ -1373,7 +1373,7 @@ agrees to be bound by the terms and conditions of this License
 Agreement.
 
 ================================================================================
-grpcio@1.85.4
+grpcio@1.86.0
 License: Apache-2.0
 Homepage: https://grpc.io
 ================================================================================

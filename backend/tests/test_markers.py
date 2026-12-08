@@ -11,20 +11,24 @@ from app.middleware import MarkersFeatureMiddleware
 from app.models import (
     Board, BoardMarker, Marker,
     STUDENT_MAX_BOARDS, STUDENT_MAX_MARKERS,
-    board_groups, board_owners, board_programs, marker_owners,
+    board_groups, board_owners, board_programs, marker_favourites,
+    marker_owners,
 )
 
 
 def test_schema_contract() -> None:
     assert STUDENT_MAX_BOARDS == 10
     assert STUDENT_MAX_MARKERS == 200
+    assert "favourite" not in Marker.__table__.c
+    assert BoardMarker.__table__.c.is_pointer.nullable is False
+    assert BoardMarker.__table__.c.is_pointer.server_default.arg == "false"
     for model in (Board, Marker):
         c = model.__table__.c
         assert c.version.nullable is False
         assert c.version.server_default.arg == "1"
         assert next(iter(c.created_by_user_id.foreign_keys)).ondelete == "SET NULL"
         assert c.created_at.type.timezone and c.updated_at.type.timezone
-    for table in (board_groups, board_owners, board_programs, marker_owners):
+    for table in (board_groups, board_owners, board_programs, marker_owners, marker_favourites):
         assert len(table.primary_key.columns) == 2
         assert all(fk.ondelete == "CASCADE" for fk in table.foreign_keys)
     assert {c.name for c in BoardMarker.__table__.primary_key} == {"board_id", "marker_id"}

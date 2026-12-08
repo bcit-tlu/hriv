@@ -7,7 +7,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import admin_access_opt_in, get_current_user
-from ..authz import can_delete_marker, can_edit_marker
+from ..authz import can_delete_marker, can_edit_marker, is_board_owner
 from ..board_memberships import bump_board_membership_versions
 from ..access_levels import access_level
 from ..board_views import (
@@ -18,11 +18,11 @@ from ..database import get_db, settings
 from ..board_writes import (
     bump_marker, cleanup_thumbnails, commit_write, enforce_cap,
     expected_version, marker_projection, lock_boards, lock_image_geometry, lock_marker_graph,
-    owner_targets, regenerate_thumbnail, replace_assignments,
-    thumbnail_target, validate_assignments,
+    owner_targets, prune_invalid_pointers, regenerate_thumbnail, replace_assignments,
+    set_marker_favourite, thumbnail_target, validate_assignments,
 )
 from ..markers import require_markers_enabled
-from ..models import Image, Marker, User
+from ..models import Image, Marker, User, marker_favourites
 from ..schemas import (
     BoardOwnersUpdate, MarkerCreate, MarkerOrderUpdate, MarkerOut, MarkerUpdate,
 )
@@ -48,14 +48,19 @@ async def visible_markers(
     if image_id is not None:
         stmt = stmt.where(Marker.image_id == image_id)
     if favourite is not None:
-        stmt = stmt.where(Marker.favourite == favourite)
+        fav_subquery = select(marker_favourites.c.marker_id).where(
+            marker_favourites.c.user_id == ctx.user.id
+        )
+        stmt = stmt.where(
+            Marker.id.in_(fav_subquery) if favourite else ~Marker.id.in_(fav_subquery)
+        )
     items = (await db.execute(stmt)).scalars().unique().all()
     memberships = await load_memberships(db, (item.id for item in items))
     rows = []
     for item in items:
         links = memberships.get(item.id, [])
-        boards = ctx.visible_boards(links)
-        if not ctx.can_view_marker(item, boards):
+        auth_boards = ctx.authoritative_boards(links)
+        if not ctx.can_view_marker(item, auth_boards):
             continue
         if board_id is not None and not any(
             ctx.can_view_board(link.board)
@@ -63,7 +68,7 @@ async def visible_markers(
             for link in links
         ):
             continue
-        source = ctx.source(item, boards)
+        source = ctx.source(item, auth_boards)
         if drawer and (
             # A Marker another user keeps solely on a Private Board yields
             # no drawer source — it stays out of the drawer for everyone
@@ -77,23 +82,36 @@ async def visible_markers(
                     ctx.admin_access
                     and any(
                         access_level(b.visibility, b.hidden) == "private"
-                        for b in boards
+                        for b in auth_boards
                     )
                 )
             )
             or (
                 # Epic #1975 §7: a student's drawer carries only their own
                 # and instructor-curated Markers — another user's Marker on
-                # a public Board stays discoverable through All Boards.
+                # a public Board stays discoverable through All Boards,
+                # unless the student explicitly saved a pointer to one of
+                # their own Boards.
                 settings.access_levels_enabled
                 and ctx.user.role == "student"
                 and source == "public"
+                and not any(
+                    link.is_pointer and is_board_owner(ctx.user, link.board)
+                    for link in links
+                )
             )
         ):
             continue
         if scope is not None and source != scope:
             continue
-        rows.append(marker_out(ctx, item, boards))
+        rows.append(
+            marker_out(
+                ctx,
+                item,
+                auth_boards,
+                pointer_boards=ctx.pointer_boards(links),
+            )
+        )
     return rows
 
 
@@ -143,10 +161,21 @@ async def get_marker(
     if item is None:
         raise HTTPException(404, "Marker not found")
     memberships = await load_memberships(db, [item.id])
-    boards = ctx.visible_boards(memberships.get(item.id, []))
-    if not ctx.can_view_marker(item, boards):
+    links = memberships.get(item.id, [])
+    auth_boards = ctx.authoritative_boards(links)
+    if not ctx.can_view_marker(item, auth_boards):
         raise HTTPException(404, "Marker not found")
-    return read_response(request, response, user, marker_out(ctx, item, boards))
+    return read_response(
+        request,
+        response,
+        user,
+        marker_out(
+            ctx,
+            item,
+            auth_boards,
+            pointer_boards=ctx.pointer_boards(links),
+        ),
+    )
 
 
 @router.post("", response_model=MarkerOut, status_code=201)
@@ -167,7 +196,7 @@ async def create_marker(
     item = Marker(
         image=image, title=body.title, description=body.description,
         x=body.x, y=body.y, zoom=body.zoom, rotation=body.rotation,
-        favourite=body.favourite, owners=owners, created_by_user_id=user.id,
+        owners=owners, created_by_user_id=user.id,
     )
     db.add(item)
     await db.flush()
@@ -177,6 +206,8 @@ async def create_marker(
     # already holds.
     item.image_sort_order = item.id
     await replace_assignments(db, ctx, item, boards, [], body.board_assignments)
+    if body.favourite:
+        await set_marker_favourite(db, ctx, item, boards, [], True)
     item_id, version = item.id, item.version
     await commit_write(db, user, "marker.created", item_id)
     await regenerate_thumbnail(db, item_id, version)
@@ -247,7 +278,9 @@ async def update_marker(
     if body.rotation is not None:
         item.rotation = body.rotation
     if body.favourite is not None:
-        item.favourite = body.favourite
+        await set_marker_favourite(
+            db, ctx, item, boards, links.get(item.id, []), body.favourite,
+        )
     if geometry_changed:
         item.thumb = None
     version = item.version
@@ -281,6 +314,56 @@ async def delete_marker(
     return Response(status_code=204)
 
 
+async def _lock_marker_for_favourite(
+    db: AsyncSession, user: User, admin_access: bool, marker_id: int,
+) -> tuple[BoardViewerContext, dict, Marker, list]:
+    for attempt in range(3):
+        ctx = await BoardViewerContext.build(db, user, admin_access)
+        try:
+            boards, items, links = await lock_marker_graph(db, ctx, [marker_id])
+            return ctx, boards, items[marker_id], links.get(marker_id, [])
+        except HTTPException as exc:
+            if exc.status_code != 409 or attempt == 2:
+                raise
+            await db.rollback()
+            await db.refresh(user)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+@router.put("/{marker_id}/favourite", response_model=MarkerOut)
+async def favourite_marker(
+    marker_id: int, response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+) -> MarkerOut:
+    ctx, boards, item, item_links = await _lock_marker_for_favourite(
+        db, user, admin_access, marker_id,
+    )
+    await set_marker_favourite(db, ctx, item, boards, item_links, True)
+    await commit_write(db, user, "marker.favourited", marker_id)
+    result = await marker_projection(db, ctx, marker_id)
+    response.headers["ETag"] = f'"{result.version}"'
+    return result
+
+
+@router.delete("/{marker_id}/favourite", response_model=MarkerOut)
+async def unfavourite_marker(
+    marker_id: int, response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+) -> MarkerOut:
+    ctx, boards, item, item_links = await _lock_marker_for_favourite(
+        db, user, admin_access, marker_id,
+    )
+    await set_marker_favourite(db, ctx, item, boards, item_links, False)
+    await commit_write(db, user, "marker.unfavourited", marker_id)
+    result = await marker_projection(db, ctx, marker_id)
+    response.headers["ETag"] = f'"{result.version}"'
+    return result
+
+
 @router.put("/{marker_id}/owners", response_model=MarkerOut)
 async def replace_marker_owners(
     marker_id: int, body: BoardOwnersUpdate, request: Request, response: Response,
@@ -294,13 +377,13 @@ async def replace_marker_owners(
     )).scalars().unique().one_or_none()
     memberships = await load_memberships(db, [marker_id])
     if item is None or not ctx.can_view_marker(
-        item, ctx.visible_boards(memberships.get(marker_id, [])),
+        item, ctx.authoritative_boards(memberships.get(marker_id, [])),
     ):
         raise HTTPException(404, "Marker not found")
     if not can_edit_marker(user, item):
         raise HTTPException(403, "You may not manage this Marker's owners")
     owners = await owner_targets(db, body.user_ids)
-    _, items, _ = await lock_marker_graph(db, ctx, [marker_id])
+    boards, items, links = await lock_marker_graph(db, ctx, [marker_id])
     item = items[marker_id]
     if not can_edit_marker(user, item):
         raise HTTPException(403, "You may not manage this Marker's owners")
@@ -309,6 +392,7 @@ async def replace_marker_owners(
     await enforce_cap(db, owners, {owner.id for owner in item.owners}, "marker")
     await bump_marker(db, ctx, item, expected_version(request, body.version))
     item.owners = owners
+    await prune_invalid_pointers(db, item, boards, links.get(marker_id, []))
     await commit_write(db, user, "marker.owners_updated", marker_id)
     result = await marker_projection(db, ctx, marker_id)
     response.headers["ETag"] = f'"{result.version}"'

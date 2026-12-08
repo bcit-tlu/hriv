@@ -1883,7 +1883,8 @@ async def test_export_archive_stamps_access_model() -> None:
         "access_model": "access_levels",
         **{name: [] for name in (
             "boards", "markers", "board_owners", "board_programs",
-            "board_groups", "marker_owners", "board_markers",
+            "board_groups", "marker_owners", "marker_favourites",
+            "board_markers",
         )},
     }
 

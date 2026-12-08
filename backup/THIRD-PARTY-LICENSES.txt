@@ -615,7 +615,7 @@ Homepage: https://github.com/googleapis/google-cloud-python/tree/main/packages/g
    limitations under the License.
 
 ================================================================================
-grpcio@1.85.4
+grpcio@1.86.0
 License: Apache-2.0
 Homepage: https://grpc.io
 ================================================================================

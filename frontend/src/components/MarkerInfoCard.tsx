@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Alert, Box, Button, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material'
-import { alpha } from '@mui/material/styles'
+import { Alert, Box, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
-import { Edit, Label, LabelOff, Room, Star, StarBorder } from '@mui/icons-material'
-import { ApiError, fetchBoards, fetchMarker, updateMarker, userMessage } from '../api'
+import { Edit, Room, Star, StarBorder } from '@mui/icons-material'
+import { fetchBoards, setMarkerFavourite, userMessage } from '../api'
+import { markerOnBoard } from '../boardUtils'
 import type { ApiBoardSummary, ApiMarker } from '../types'
-import type { MarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
 
 import { markerPanelSx } from './markerPanelStyles'
 import MarkerFormDialog from './MarkerFormDialog'
@@ -19,8 +18,6 @@ export default function MarkerInfoCard({
   onEdit,
   editing = false,
   userId,
-  prefs,
-  labelShown,
   onCancelEdit,
   onChanged,
 }: {
@@ -35,13 +32,6 @@ export default function MarkerInfoCard({
   onEdit: (item: ApiMarker) => void
   editing?: boolean
   userId?: number
-  /** Viewer marker/label visibility preferences — drives the per-Marker label
-   *  toggle left of the favourite star. Omitted in non-viewer embeds. */
-  prefs?: MarkerVisibilityPrefs
-  /** Live label state including attention, so the toggle icon never
-   *  disagrees with the canvas (#2046). Falls back to the saved preference
-   *  when omitted. */
-  labelShown?: boolean
   onCancelEdit?: () => void
   onChanged?: () => Promise<void> | void
 }) {
@@ -52,31 +42,19 @@ export default function MarkerInfoCard({
   const [savedItem, setSavedItem] = useState<ApiMarker | null>(null)
   const [busy, setBusy] = useState(false)
   const [favouriteError, setFavouriteError] = useState<string | null>(null)
-  const [favouriteConflict, setFavouriteConflict] = useState(false)
   const current = savedItem?.id === item.id && savedItem.version > item.version ? savedItem : item
-  const markerVis = prefs?.visibilityFor(current)
-  const labelOn = labelShown ?? markerVis?.labelVisible ?? false
-  const changeFavourite = async (reload = false) => {
+  // The star is a per-user toggle open to every role (#2066): the
+  // PUT/DELETE favourite endpoints need no edit permission and carry no OCC,
+  // so a conflict/reload path is unnecessary.
+  const changeFavourite = async () => {
     setBusy(true)
     setFavouriteError(null)
     try {
-      const updated = reload
-        ? await fetchMarker(current.id)
-        : await updateMarker(current.id, {
-            version: current.version,
-            favourite: !current.favourite,
-          })
+      const updated = await setMarkerFavourite(current, !current.favourite)
       setSavedItem(updated)
-      setFavouriteConflict(false)
       await onChanged?.()
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setFavouriteConflict(true)
-        setFavouriteError('This Marker changed. Reload current values before trying again.')
-      } else
-        setFavouriteError(
-          userMessage(err, reload ? 'Unable to reload Marker.' : 'Unable to change favourite.'),
-        )
+      setFavouriteError(userMessage(err, 'Unable to change favourite.'))
     } finally {
       setBusy(false)
     }
@@ -164,7 +142,6 @@ export default function MarkerInfoCard({
                   <IconButton
                     size="small"
                     aria-label={`Edit ${current.title}`}
-                    disabled={favouriteConflict}
                     onClick={() => {
                       if (!busy) onEdit(current)
                     }}
@@ -175,99 +152,25 @@ export default function MarkerInfoCard({
                 </Tooltip>
               )}
             </Box>
-            {markerVis && (
-              <Tooltip
-                title={
-                  !markerVis.markerVisible
-                    ? 'Labels follow marker visibility'
-                    : labelOn
-                      ? 'Hide label'
-                      : 'Show label'
-                }
+            <Tooltip title={current.favourite ? 'Remove favourite' : 'Add favourite'}>
+              <IconButton
+                size="small"
+                aria-label="Favourite"
+                aria-pressed={current.favourite}
+                disabled={busy}
+                onClick={() => void changeFavourite()}
+                sx={markerFavouriteButtonSx(current.favourite)}
               >
-                <span>
-                  <IconButton
-                    size="small"
-                    aria-label={`${current.title} label`}
-                    aria-pressed={markerVis.markerVisible ? labelOn : false}
-                    disabled={!markerVis.markerVisible}
-                    onClick={() =>
-                      prefs?.setItem(current, 'labelVisible', !labelOn, { user: true })
-                    }
-                    sx={{ flexShrink: 0 }}
-                  >
-                    {markerVis.markerVisible && labelOn ? (
-                      <Label fontSize="small" />
-                    ) : (
-                      <LabelOff fontSize="small" />
-                    )}
-                  </IconButton>
-                </span>
-              </Tooltip>
-            )}
-            {current.permissions.can_edit ? (
-              <Tooltip title={current.favourite ? 'Remove favourite' : 'Add favourite'}>
-                <IconButton
-                  size="small"
-                  aria-label="Favourite"
-                  aria-pressed={current.favourite}
-                  disabled={busy || favouriteConflict}
-                  onClick={() => void changeFavourite()}
-                  sx={markerFavouriteButtonSx(current.favourite)}
-                >
-                  {current.favourite ? (
-                    <Star sx={{ color: 'common.white' }} fontSize="small" />
-                  ) : (
-                    <StarBorder sx={{ color: 'common.white' }} fontSize="small" />
-                  )}
-                </IconButton>
-              </Tooltip>
-            ) : (
-              <Tooltip title={current.favourite ? 'Favourite' : 'Not favourited'}>
-                <Box
-                  component="span"
-                  role="img"
-                  aria-label={current.favourite ? 'Favourite' : 'Not favourited'}
-                  sx={{
-                    display: 'inline-flex',
-                    flexShrink: 0,
-                    p: 0.5,
-                    borderRadius: '50%',
-                    bgcolor: (theme) =>
-                      current.favourite
-                        ? markerAccentColor(theme)
-                        : alpha(theme.palette.common.black, 0.55),
-                  }}
-                >
-                  {current.favourite ? (
-                    <Star sx={{ color: 'common.white' }} fontSize="small" />
-                  ) : (
-                    <StarBorder sx={{ color: 'common.white' }} fontSize="small" />
-                  )}
-                </Box>
-              </Tooltip>
-            )}
+                {current.favourite ? (
+                  <Star sx={{ color: 'common.white' }} fontSize="small" />
+                ) : (
+                  <StarBorder sx={{ color: 'common.white' }} fontSize="small" />
+                )}
+              </IconButton>
+            </Tooltip>
           </Box>
           <Stack spacing={1} sx={{ mt: 0.5 }}>
-            {favouriteError && (
-              <Alert
-                severity="error"
-                action={
-                  favouriteConflict ? (
-                    <Button
-                      size="small"
-                      color="inherit"
-                      disabled={busy}
-                      onClick={() => void changeFavourite(true)}
-                    >
-                      Reload current
-                    </Button>
-                  ) : undefined
-                }
-              >
-                {favouriteError}
-              </Alert>
-            )}
+            {favouriteError && <Alert severity="error">{favouriteError}</Alert>}
             {current.description && (
               <Typography
                 variant="caption"
@@ -282,7 +185,7 @@ export default function MarkerInfoCard({
             ) : (
               <Typography variant="caption" component="p" color="text.secondary">
                 {boards
-                  .filter((board) => current.board_ids.includes(board.id))
+                  .filter((board) => markerOnBoard(current, board.id))
                   .map((board) => board.name)
                   .join(' · ') || (loaded ? 'No visible Boards' : 'Loading Boards…')}
               </Typography>

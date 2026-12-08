@@ -676,6 +676,14 @@ marker_owners = Table(
     Index("idx_marker_owners_user", "user_id"),
 )
 
+marker_favourites = Table(
+    "marker_favourites", Base.metadata,
+    Column("user_id", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("marker_id", Integer, ForeignKey("markers.id", ondelete="CASCADE"), primary_key=True),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Index("idx_marker_favourites_marker", "marker_id"),
+)
+
 board_owners = Table(
     "board_owners", Base.metadata,
     Column("board_id", Integer, ForeignKey("boards.id", ondelete="CASCADE"), primary_key=True),
@@ -717,12 +725,6 @@ class Marker(Base):
         server_default="0",
     )
     thumb: Mapped[str | None] = mapped_column(Text, nullable=True)
-    favourite: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=False,
-        server_default="false",
-    )
     sort_order: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
@@ -881,6 +883,12 @@ class BoardMarker(Base):
         nullable=False,
         default=0,
         server_default="0",
+    )
+    is_pointer: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
     )
 
     board: Mapped["Board"] = relationship("Board", back_populates="marker_links")

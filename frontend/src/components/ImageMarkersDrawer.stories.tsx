@@ -18,7 +18,7 @@ const classmateBoard: ApiBoard = {
 }
 const items: ApiMarker[] = [
   MARKER_FIXTURE,
-  { ...MARKER_FIXTURE, id: 8, title: 'Stone columns', x: 0.7, y: 0.5 },
+  { ...MARKER_FIXTURE, id: 8, title: 'Stone columns', x: 0.7, y: 0.5, favourite: false },
   {
     ...MARKER_FIXTURE,
     id: 9,
@@ -239,12 +239,18 @@ export const LabelOnly: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Rose window options' }))
     await userEvent.click(canvas.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Rose window options' }))
-    // The label checkbox mirrors live state — off while the marker is hidden.
+    // The row menu carries only the marker toggle — labels are a per-Board
+    // preference (#2067), not a per-Marker choice.
     await expect(
       within(canvasElement.ownerDocument.body).getByRole('menuitemcheckbox', {
-        name: 'Rose window labels',
+        name: 'Rose window marker',
       }),
     ).toHaveAttribute('aria-checked', 'false')
+    await expect(
+      within(canvasElement.ownerDocument.body).queryByRole('menuitemcheckbox', {
+        name: /labels/,
+      }),
+    ).not.toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
     await expect(
       canvas.getAllByRole('button', { name: 'View Marker: Rose window (marker hidden)' }),
@@ -327,14 +333,35 @@ export const OptionsMenu: Story = {
     )
     const tool = canvasElement.querySelector<HTMLElement>('[title="Add Marker"]')
     await expect(
-      within(canvas.getByRole('menuitemcheckbox', { name: 'Rose window labels' })).getByTestId(
-        'LabelOffIcon',
+      within(canvas.getByRole('menuitemcheckbox', { name: 'Rose window marker' })).getByTestId(
+        'VisibilityIcon',
       ),
     ).toBeVisible()
     await expect(tool).toBeVisible()
     const drawer = canvas.getByRole('complementary', { hidden: true }).getBoundingClientRect()
     const toolbar = tool!.getBoundingClientRect()
     await expect(drawer.left).toBeGreaterThanOrEqual(toolbar.right)
+  },
+}
+/** Starred rows carry a filled-star badge; the header toggle filters the
+ *  canvas pins and the list to starred Markers only (#2067). */
+export const StarredOnly: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const toggle = await canvas.findByRole('button', { name: 'Starred only' })
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(toggle)
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(
+      canvas.queryByRole('button', { name: /View Marker: Stone columns/ }),
+    ).not.toBeInTheDocument()
+    // Filtered-out markers leave the canvas entirely — no anchor is rendered.
+    await expect(canvasElement.querySelector('[data-marker-id="8"]')).toBeNull()
+    const drawer = within(canvas.getByRole('complementary'))
+    await expect(drawer.getByRole('button', { name: 'View Marker: Rose window' })).toBeVisible()
+    await userEvent.click(toggle)
+    await expect(drawer.getByRole('button', { name: 'View Marker: Stone columns' })).toBeVisible()
   },
 }
 export const Empty: Story = {

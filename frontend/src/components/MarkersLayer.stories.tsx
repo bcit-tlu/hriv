@@ -20,6 +20,15 @@ const items: ApiMarker[] = [
     source: 'instructor',
     permissions: { can_edit: false, can_delete: false },
   },
+  {
+    ...MARKER_FIXTURE,
+    id: 9,
+    x: 0.4,
+    y: 0.5,
+    title: 'Vaulted ceiling',
+    source: 'public',
+    permissions: { can_edit: false, can_delete: false },
+  },
 ]
 const tileSource = { type: 'image', url: '/hriv-splash2.jpg', width: 1024, height: 1024 }
 function MarkerViewer() {
@@ -41,8 +50,8 @@ function MarkerViewer() {
           onClick={() => {
             for (const item of items) {
               prefs.setItem(item, 'markerVisible', true)
-              prefs.setItem(item, 'labelVisible', true)
             }
+            prefs.setBoardLabels([BOARD_FIXTURE.id], true)
           }}
         >
           Reset visibility
@@ -99,12 +108,9 @@ export const IndependentVisibility: Story = {
     await userEvent.click(drawer.getByRole('button', { name: 'Public & Shared' }))
     await userEvent.click(drawer.getByRole('button', { name: 'Rose window options' }))
     await userEvent.click(canvas.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
-    await userEvent.click(drawer.getByRole('button', { name: 'Stone columns options' }))
-    await userEvent.click(
-      within(canvasElement.ownerDocument.body).getByRole('menuitemcheckbox', {
-        name: 'Stone columns labels',
-      }),
-    )
+    // Labels are a per-Board preference now (#2067) — the Board group's
+    // label toggle turns every label under it off at once.
+    await userEvent.click(drawer.getByRole('button', { name: 'Architecture inspiration labels' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Close viewer panel' }))
     // The paper stays mounted but goes visibility:hidden at the exit's
     // end — the default role query filters it once the slide completes.
@@ -120,6 +126,20 @@ export const IndependentVisibility: Story = {
     )
     await expect(canvas.getByRole('button', { name: 'View Marker: Stone columns' })).toBeVisible()
     canvas.queryAllByText('Stone columns').forEach((el) => expect(el).not.toBeVisible())
+    canvas.queryAllByText('Vaulted ceiling').forEach((el) => expect(el).not.toBeVisible())
+  },
+}
+/** All three provenances on one canvas: mine (blue), instructor (amber),
+ *  public (slate) — #2067. */
+export const Provenance: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Reset visibility' }))
+    for (const title of ['Rose window', 'Stone columns', 'Vaulted ceiling']) {
+      await expect(
+        await canvas.findByRole('button', { name: `View Marker: ${title}` }),
+      ).toBeVisible()
+    }
   },
 }
 export const Placement: Story = {
