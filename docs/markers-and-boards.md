@@ -509,10 +509,14 @@ Escape removes the draft first. Only one unsaved placement is open at a time.
 If a new point would sit beneath the panel, the viewer pans it clear of the panel.
 
 `MarkersLayer` portals into `viewer.container` under
-`data-hriv-canvas-ui`, independently of Fabric. White circular discs with vibrant
-blue pin glyphs are 27 CSS pixels and titles use 13-pixel text; neither scales nor rotates with the image.
+`data-hriv-canvas-ui`, independently of Fabric. White circular discs are 27
+CSS pixels and titles use 13-pixel text; neither scales nor rotates with the image.
 Saved and draft markers share the same glyph — MUI's `Room` pin icon on a
-white disc with a subtle ring and shadow. Title-label styling is unchanged.
+white disc with a subtle ring and shadow — coloured by provenance (#2067):
+"My markers" blue `#1565C0`, "Instructor markers" amber `#D97706` and
+"Public & Shared" slate `#546E7A` (identical in both modes; a `null` source
+renders as public). The selected pin's label background uses the same colour;
+unselected labels stay dark. Title-label styling is otherwise unchanged.
 The layer reprojects anchors on animation, animation-finish, open, resize,
 rotate and flip. Each marker accepts `markerVisible` and
 `labelVisible` props, both true by default. A hidden marker always hides its
@@ -520,23 +524,20 @@ label: labels render only while `markerVisible` is on, so label visibility
 never outlives marker visibility, though an on-marker label may still be
 toggled off independently. The drawer's shared visibility preferences supply
 each row's saved state; above it, a selected, focused, hovered or
-keyboard-focused pin always names itself. Every label control renders this
-_live_ state — including
-attention — so an icon never disagrees with the canvas, and an intentional
-per-Marker toggle (`labelUserSet` on the override row) beats every automatic
-layer: hidden marker > explicit choice > attention > resting
-override > group default. A `labelVisible` override only counts as resting
-state when it was an intentional choice — automation rows like the retired
-save-stamp fall back to the group default rather than holding labels off.
+keyboard-focused pin always names itself. Label precedence (#2067): hidden
+marker > attention > per-Board label preference — a label hides when ANY
+Board it appears under has labels off (the every-Board rule favours
+Assessment mode: a student's pointer on their own Board cannot re-show
+labels an instructor hid) — > the source-group default for markers on no
+visible Board. There is no per-Marker label choice; legacy `labelVisible` /
+`labelUserSet` override rows in stored preferences are ignored on read.
 Clicking a marker smoothly restores its
 saved pan/zoom/rotation, highlights it and opens a non-modal information card;
 pressing a drawer/panel row does the same.
 The card shows title, optional description, visible Board names and favourite
 state, with the Marker icon left of the title and pencil immediately to its right.
-A per-Marker label Show/Hide toggle (Label/LabelOff, `aria-pressed`) rides
-immediately left of the star for every viewer — it stays interactive for
-read-only users since label visibility is view state, and disables while the
-marker itself is hidden. Authorized users can toggle the view-mode star through the versioned API; conflicts
+The card carries no per-Marker label toggle — labels are a per-Board
+preference set from the drawer (#2067). Authorized users can toggle the view-mode star through the versioned API; conflicts
 require Reload current. It has no close X: outside pointer presses deselect and dismiss it; Escape
 also closes it. Other marker presses select that marker instead. Only authorized
 editors see the pencil, which turns the card itself into the OCC-protected edit
@@ -654,34 +655,49 @@ selections never land on an invisible marker. The separate edit action uses
 API `permissions.can_edit`
 and opens the existing OCC-protected form.
 
-Marker and label actions are stored independently at both row and group
-levels. `mine` and `instructor` source markers default to shown, while
+Marker and label actions are stored independently: marker visibility as
+per-Marker row overrides and per-source group defaults, labels as a per-Board
+preference (#2067). `mine` and `instructor` source markers default to shown, while
 `public`-source markers start canvas-hidden (their labels stay enabled but
 cannot render while the marker is hidden) until the viewer opts in — matching
 the collapsed Public & Shared section they group under. Source-level defaults
 still apply to rows
-without overrides, but the group icons write the choice as a row override on
+without overrides, but the group eye icons write the choice as a row override on
 every member of that Board in one batched update, leaving other Boards and
 other images' rows untouched. A subsequent row action overrides it per Marker.
 Mixed states remain
 accessible; toggling a mixed group shows all. Label visibility follows marker
 visibility in the rendered layer — a hidden marker hides its label — while a
-shown marker's label toggles independently. Labels default on: a newly saved
+shown marker's label follows its Boards' preferences: a Board group's label
+toggle reads/writes that Board's preference, the Public & Shared section
+header toggles every shared Board at once, and the Other group writes every
+Board id its rows carry plus the source-group label default for rows with no
+Board ids. A label hides when ANY Board the marker appears under has labels
+off. Labels default on: a newly saved
 Marker carries no override — it lands selected, focused and with its
-information card open, and stays labelled after dismissal, following its
-group default like any other Marker (the group "toggle all" batch action can
-still hide it). Draft-placement labels still
+information card open, and stays labelled after dismissal like any other
+Marker (a Board label toggle can still hide it). Draft-placement labels still
 follow the typed title live. Shared preferences are the
 viewer's single source
 of visibility state, so drawer controls always reflect the rendered markers and
 labels. Collection embeds use the same preferences rather than external overrides.
-Rows show titles only. Their **⋮** menus start with Show/Hide marker, followed by
-Show/Hide label (disabled while the marker is hidden) and permitted
-Edit/Delete actions; Edit re-centres the Marker and opens the in-card editor,
+Rows show titles only. Their **⋮** menus start with Show/Hide marker followed
+by permitted Edit/Delete actions — there is no per-row label item (#2067);
+Edit re-centres the Marker and opens the in-card editor,
 while Delete opens the shared confirmation dialog without the information card.
 Group headings replace the ellipsis with inline eye and label icon buttons
 (mixed states via `aria-pressed="mixed"`); the label icon disables whenever
-every marker in the group is hidden. Hidden-marker row titles use `text.disabled` (contrast-safe
+every marker in the group is hidden. Each Board heading also carries a 16px
+`Room` provenance icon in its tier's surface colour — "My markers" `#4A78A7`
+/ `#2196F3`, "Instructor markers" `#B45309` / `#F59E0B`, "Public & Shared"
+`#6B6966` / `#90A4AE` (light / dark) — and the section carries a
+`data-provenance` attribute. Starred rows show a filled-star badge left of
+the ⋮ button, and a **Starred only** toggle — in the legacy drawer's header
+row, or a compact header atop the embedded panel list — appears whenever the
+unfiltered list holds a starred Marker; it filters canvas pins and list rows
+to favourites, keeps the draft and the Marker being edited visible, is not
+persisted, and auto-resets when the starred count reaches zero or an external
+marker focus lands on a non-starred Marker. Hidden-marker row titles use `text.disabled` (contrast-safe
 `text.secondary` in light mode, since the row is still navigable) and an accessible
 “marker hidden” suffix. The drawer stops above
 the bottom toolbar so tools remain usable. Unsaved placements also appear in a
@@ -704,10 +720,13 @@ allows the underlying image interaction to continue.
 
 Preferences use `hriv.markerVisibility.<userId>`. Parsing validates the shape
 and defaults corrupt values safely; at most 500 recently changed row overrides
-are retained. A source change invalidates an old source-specific row override.
+are retained, and the per-Board label map is likewise capped at the 500 most
+recently written Boards. A source change invalidates an old source-specific
+row override. Legacy per-Marker `labelVisible`/`labelUserSet` rows are dropped
+on read — label state is per-Board now (#2067).
 `source: null` Markers (omitted from the drawer but still pinned on the
-canvas) keep working per-Marker overrides — the info card's label toggle and
-select-intent `markerVisible` writes — persisted under a null source.
+canvas) keep working per-Marker marker overrides — select-intent
+`markerVisible` writes — persisted under a null source.
 Mounted synchronized panes share changes immediately, and browser tabs observe
 storage events. Storage failures fall back to memory; anonymous previews use
 memory only. Switching users selects a different preference key immediately.

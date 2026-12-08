@@ -1,39 +1,37 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import type { ApiMarker, MarkerSource } from './types'
+import { markerBoardIds } from './markerBoardIds'
 
 export type VisibilityKind = 'markerVisible' | 'labelVisible'
 type Visibility = Record<VisibilityKind, boolean>
-/** A per-Marker override row. `labelUserSet` distinguishes an intentional
- *  label choice (card icon, drawer menu, batch toggles) from automatic
- *  writes — an explicit choice pins a label on or off above every other
- *  layer. Unflagged rows predate the flag: a `true` is provably manual (the
- *  retired save-stamp only wrote `false`) and stays effective as the resting
- *  preference, while an ambiguous `false` falls back to the group default;
- *  the attention state can still name a focused/hovered pin either way. */
-type Override = Partial<Visibility> & {
+/** A per-Marker override row — marker visibility only (#2067). Label state
+ *  lives on the per-Board `boards` list instead of per-Marker rows. */
+type Override = {
   id: number
   source: MarkerSource | null
-  labelUserSet?: boolean
+  markerVisible?: boolean
 }
-export interface MarkerVisibility extends Visibility {
-  labelUserSet: boolean
-}
-/** Live label state shared by the viewport layer, the drawers/list and the
- *  info-card icon: marker gate, then an intentional per-Marker choice, then
- *  attention (selected/focused/hovered), then the saved preference. */
+export type MarkerVisibility = Visibility
+/** Live label state shared by the viewport layer and the drawers/list:
+ *  a hidden marker never labels itself; attention (selected/focused/hovered)
+ *  can still name a visible pin; otherwise the resolved preference rules. */
 export function markerLabelShown(
   state: MarkerVisibility,
   opts: { attention?: boolean } = {},
 ): boolean {
-  if (!state.markerVisible) return false
-  if (state.labelUserSet) return state.labelVisible
-  if (opts.attention) return true
-  return state.labelVisible
+  return state.markerVisible && (!!opts.attention || state.labelVisible)
 }
 interface Preferences {
   groups: Record<MarkerSource, Visibility>
   items: Override[]
+  /** Per-Board label preference — a label hides when ANY Board group it
+   *  appears under has labels off (Assessment mode favours the instructor's
+   *  choice over a student's own-Board re-show, #2067). Ordered oldest →
+   *  newest write; a re-write moves the Board to the end, so the entry cap
+   *  evicts the oldest write regardless of Board id. */
+  boards: BoardLabelEntry[]
 }
+type BoardLabelEntry = { id: number; labelVisible: boolean }
 export const MAX_MARKER_VISIBILITY_ENTRIES = 500
 const eventName = 'hriv:marker-visibility'
 const fallback = new Map<string, string>()
@@ -45,6 +43,7 @@ const defaults = (): Preferences => ({
     public: { markerVisible: false, labelVisible: true },
   },
   items: [],
+  boards: [],
 })
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -77,12 +76,31 @@ function parse(raw: string | null): Preferences {
           continue
         const entry: Override = { id: item.id, source: item.source }
         if (typeof item.markerVisible === 'boolean') entry.markerVisible = item.markerVisible
-        if (typeof item.labelVisible === 'boolean') entry.labelVisible = item.labelVisible
-        if (typeof item.labelUserSet === 'boolean' && entry.labelVisible !== undefined)
-          entry.labelUserSet = item.labelUserSet
+        // Legacy labelVisible / labelUserSet rows are dropped: labels are a
+        // per-Board preference now, so a stale per-Marker label row carries
+        // no meaning and is silently ignored on read.
+        if (entry.markerVisible === undefined) continue
         items.set(entry.id, entry)
       }
       result.items = [...items.values()]
+    }
+    if (Array.isArray(value.boards)) {
+      // Dedupe by re-inserting: the last occurrence of an id wins the value
+      // and the recency position, then the cap keeps the newest writes.
+      const entries = new Map<number, BoardLabelEntry>()
+      for (const entry of value.boards) {
+        if (
+          !record(entry) ||
+          typeof entry.id !== 'number' ||
+          !Number.isSafeInteger(entry.id) ||
+          entry.id < 1 ||
+          typeof entry.labelVisible !== 'boolean'
+        )
+          continue
+        entries.delete(entry.id)
+        entries.set(entry.id, { id: entry.id, labelVisible: entry.labelVisible })
+      }
+      result.boards = [...entries.values()].slice(-MAX_MARKER_VISIBILITY_ENTRIES)
     }
   } catch {
     /* Corrupt or old preferences fall back to visible markers and labels. */
@@ -137,53 +155,53 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
     () => null,
   )
   const prefs = useMemo(() => parse(raw), [raw])
-  const visibilityFor = (item: Pick<ApiMarker, 'id' | 'source'>): MarkerVisibility => {
+  const boardPrefs = useMemo(
+    () => new Map(prefs.boards.map((entry) => [entry.id, entry.labelVisible])),
+    [prefs],
+  )
+  const visibilityFor = (
+    item: Pick<ApiMarker, 'id' | 'source' | 'board_ids' | 'pointer_board_ids'>,
+  ): MarkerVisibility => {
     const group = item.source
       ? prefs.groups[item.source]
       : { markerVisible: true, labelVisible: true }
     const override = prefs.items.find(
       (entry) => entry.id === item.id && entry.source === item.source,
     )
+    const ids = markerBoardIds(item)
     return {
       markerVisible: override?.markerVisible ?? group.markerVisible,
-      // A flagged choice wins outright. Unflagged rows predate the flag: the
-      // retired save-stamp only ever wrote `false`, so an unflagged `true` is
-      // provably a manual choice and stays effective as the resting
-      // preference. An unflagged `false` is ambiguous (stamp residue vs a
-      // legacy hide) and falls back to the group default — the labels-on
-      // revert (#2046) favours clearing stamp residue, and a re-hide writes
-      // `labelUserSet` so the new choice sticks.
-      labelVisible:
-        override?.labelVisible === true ||
-        (override?.labelUserSet === true && override.labelVisible === false)
-          ? (override?.labelVisible ?? group.labelVisible)
-          : group.labelVisible,
-      labelUserSet: override?.labelVisible !== undefined && override.labelUserSet === true,
+      // A label hides when ANY Board group it appears under has labels off;
+      // a Marker on no visible Board falls back to its source group default.
+      labelVisible: ids.length ? ids.every((id) => boardPrefs.get(id) ?? true) : group.labelVisible,
     }
   }
   return {
     groups: prefs.groups,
     visibilityFor,
+    boardLabelVisible(boardId: number): boolean {
+      return boardPrefs.get(boardId) ?? true
+    },
+    setBoardLabels(boardIds: number[], visible: boolean) {
+      if (!enabled || !boardIds.length) return
+      const next = parse(read(key, persist))
+      const ids = new Set(boardIds)
+      // Re-append so the most recently written Board wins the entry cap.
+      next.boards = next.boards.filter((entry) => !ids.has(entry.id))
+      for (const id of ids) next.boards.push({ id, labelVisible: visible })
+      next.boards = next.boards.slice(-MAX_MARKER_VISIBILITY_ENTRIES)
+      write(key, persist, next)
+    },
     setGroup(name: MarkerSource, kind: VisibilityKind, visible: boolean) {
       if (!enabled) return
       const next = parse(read(key, persist))
       next.groups[name][kind] = visible
-      for (const item of next.items)
-        if (item.source === name) {
-          delete item[kind]
-          if (kind === 'labelVisible') delete item.labelUserSet
-        }
-      next.items = next.items.filter(
-        (item) => item.markerVisible !== undefined || item.labelVisible !== undefined,
-      )
+      if (kind === 'markerVisible')
+        for (const item of next.items) if (item.source === name) delete item.markerVisible
+      next.items = next.items.filter((item) => item.markerVisible !== undefined)
       write(key, persist, next)
     },
-    setItem(
-      item: Pick<ApiMarker, 'id' | 'source'>,
-      kind: VisibilityKind,
-      visible: boolean,
-      opts?: { user?: boolean },
-    ) {
+    setItem(item: Pick<ApiMarker, 'id' | 'source'>, kind: 'markerVisible', visible: boolean) {
       if (!enabled) return
       const next = parse(read(key, persist))
       const existing = next.items.find(
@@ -195,17 +213,11 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
         id: item.id,
         source: item.source,
         [kind]: visible,
-        ...(kind === 'labelVisible' ? { labelUserSet: opts?.user === true } : {}),
       })
       next.items = next.items.slice(-MAX_MARKER_VISIBILITY_ENTRIES)
       write(key, persist, next)
     },
-    setItems(
-      rows: Pick<ApiMarker, 'id' | 'source'>[],
-      kind: VisibilityKind,
-      visible: boolean,
-      opts?: { user?: boolean },
-    ) {
+    setItems(rows: Pick<ApiMarker, 'id' | 'source'>[], kind: 'markerVisible', visible: boolean) {
       if (!enabled || !rows.length) return
       const next = parse(read(key, persist))
       const ids = new Set(rows.map((item) => item.id))
@@ -220,7 +232,6 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
           id: item.id,
           source: item.source,
           [kind]: visible,
-          ...(kind === 'labelVisible' ? { labelUserSet: opts?.user === true } : {}),
         })
       }
       next.items = next.items.slice(-MAX_MARKER_VISIBILITY_ENTRIES)
