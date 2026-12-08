@@ -154,6 +154,37 @@ describe('layoutCallouts', () => {
     expect(p.rect.top).toBeCloseTo(169.5)
     expect(p.corner).toEqual({ x: 160, y: 169.5 })
   })
+  it('places no card for a pin outside the bounds, but does just inside', () => {
+    // A pin panned off-screen must not drag its card back over the canvas.
+    expect(layoutCallouts([card(1, -30, 200)], [{ x: -30, y: 200 }], bounds, none)).toEqual([])
+    expect(layoutCallouts([card(1, 700, 200)], [{ x: 700, y: 200 }], bounds, none)).toEqual([])
+    expect(layoutCallouts([card(1, 300, -10)], [{ x: 300, y: -10 }], bounds, none)).toEqual([])
+    // bounds.bottom already excludes the 56px toolbar strip.
+    expect(layoutCallouts([card(1, 300, 410)], [{ x: 300, y: 410 }], bounds, none)).toEqual([])
+    const [p] = layoutCallouts([card(1, 0, 0)], [{ x: 0, y: 0 }], bounds, none)
+    expect(p.quadrant).toBe('bottom-right')
+  })
+  it('prefers the clamped candidate that covers no other pin', () => {
+    const tight: Bounds = { left: 0, top: 0, right: 300, bottom: 100 }
+    const a = card(1, 150, 50)
+    const pinB = { x: 240, y: 50 }
+    const [p] = layoutCallouts([a], [a.pin, pinB], tight, none)
+    // The right-side clamped rects cover pin B's 27×27 box; the left ones
+    // do not, so the left-hand candidate wins on coverage first.
+    expect(p.quadrant).toBe('top-left')
+    const box = {
+      left: pinB.x - 13.5,
+      top: pinB.y - 13.5,
+      right: pinB.x + 13.5,
+      bottom: pinB.y + 13.5,
+    }
+    const covers =
+      p.rect.left < box.right &&
+      p.rect.right > box.left &&
+      p.rect.top < box.bottom &&
+      p.rect.bottom > box.top
+    expect(covers).toBe(false)
+  })
   it('is stable for identical input', () => {
     const first = card(1, 300, 200)
     const second = card(2, 380, 150)

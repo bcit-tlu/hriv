@@ -154,10 +154,11 @@ function inflate(rect: Bounds, margin: number): Bounds {
  *  whose rect stays inside `bounds` and clears every placed card and every
  *  OTHER pin's 27×27 box. A previous quadrant survives unless an earlier
  *  candidate fits with `hysteresis` px of clearance, so cards do not bounce
- *  between slots while panning along an edge. With no valid slot the
- *  largest-overlap quadrant is clamped into the bounds — a partially
- *  clipped card beats a vanished one, and a too-wide card keeps its
- *  right edge (and trailing actions) reachable. */
+ *  between slots while panning along an edge. A pin outside `bounds`
+ *  gets no card at all. With no valid slot, the candidate covering the
+ *  fewest other pins and placed cards is clamped into the bounds — a
+ *  partially clipped card beats a vanished one, and a too-wide card
+ *  keeps its right edge (and trailing actions) reachable. */
 export function layoutCallouts(
   cards: CalloutInput[],
   pins: { x: number; y: number }[],
@@ -168,17 +169,24 @@ export function layoutCallouts(
   const placed: Bounds[] = []
   const placements: CalloutPlacement[] = []
   for (const card of cards) {
-    const obstacles = [
-      ...placed,
-      ...pins
-        .filter((pin) => pin.x !== card.pin.x || pin.y !== card.pin.y)
-        .map((pin) => ({
-          left: pin.x - PIN_RADIUS,
-          top: pin.y - PIN_RADIUS,
-          right: pin.x + PIN_RADIUS,
-          bottom: pin.y + PIN_RADIUS,
-        })),
-    ]
+    // A pin panned off-screen yields no card — clamping it back would cover
+    // pins and controls that are actually visible.
+    if (
+      card.pin.x < bounds.left ||
+      card.pin.x > bounds.right ||
+      card.pin.y < bounds.top ||
+      card.pin.y > bounds.bottom
+    )
+      continue
+    const pinBoxes = pins
+      .filter((pin) => pin.x !== card.pin.x || pin.y !== card.pin.y)
+      .map((pin) => ({
+        left: pin.x - PIN_RADIUS,
+        top: pin.y - PIN_RADIUS,
+        right: pin.x + PIN_RADIUS,
+        bottom: pin.y + PIN_RADIUS,
+      }))
+    const obstacles = [...placed, ...pinBoxes]
     const rects = new Map(QUADRANT_ORDER.map((q) => [q, rectFor(card, q)]))
     const valid = (q: CalloutQuadrant, margin = 0) => {
       const rect = margin ? inflate(rects.get(q)!, margin) : rects.get(q)!
@@ -188,25 +196,39 @@ export function layoutCallouts(
     const prev = previous.get(card.id)
     let rect: Bounds
     if (quadrant == null) {
-      // Nothing fits: take the quadrant whose rect overlaps `bounds` the
-      // most — ties resolve in QUADRANT_ORDER order, with a tie-winning
-      // `previous` preferred — then clamp it into the bounds so a sliver of
-      // card (and its trailing actions) stays reachable in narrow panes.
+      // Nothing fits: score each clamped candidate by how many other pins
+      // and placed cards it would still cover, preferring the fewest;
+      // ties go to the largest pre-clamp overlap area, then `previous`,
+      // then QUADRANT_ORDER. A partially clipped card beats a vanished
+      // one, and a too-wide card keeps its right edge (and trailing
+      // actions) reachable in narrow panes.
       const overlapArea = (r: Bounds) =>
         Math.max(0, Math.min(r.right, bounds.right) - Math.max(r.left, bounds.left)) *
         Math.max(0, Math.min(r.bottom, bounds.bottom) - Math.max(r.top, bounds.top))
-      let best = QUADRANT_ORDER[0]
-      let bestArea = overlapArea(rects.get(best)!)
-      for (const q of QUADRANT_ORDER.slice(1)) {
-        const a = overlapArea(rects.get(q)!)
-        if (a > bestArea) {
-          best = q
-          bestArea = a
+      const scored = QUADRANT_ORDER.map((q) => {
+        const raw = rects.get(q)!
+        const clamped = clampToBounds(raw, bounds)
+        return {
+          q,
+          rect: clamped,
+          area: overlapArea(raw),
+          pins: pinBoxes.filter((obstacle) => intersects(clamped, obstacle)).length,
+          cards: placed.filter((obstacle) => intersects(clamped, obstacle)).length,
         }
+      })
+      let pick = scored[0]
+      for (const s of scored.slice(1)) {
+        if (
+          s.pins < pick.pins ||
+          (s.pins === pick.pins &&
+            (s.cards < pick.cards ||
+              (s.cards === pick.cards &&
+                (s.area > pick.area || (s.area === pick.area && s.q === prev)))))
+        )
+          pick = s
       }
-      if (prev && overlapArea(rects.get(prev)!) === bestArea) best = prev
-      quadrant = best
-      rect = clampToBounds(rects.get(quadrant)!, bounds)
+      quadrant = pick.q
+      rect = pick.rect
     } else {
       if (prev && valid(prev)) {
         const earlier = QUADRANT_ORDER.slice(0, QUADRANT_ORDER.indexOf(prev))
