@@ -2,10 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/api'
 import MarkerInfoCard from '../../src/components/MarkerInfoCard'
-import {
-  resetMarkerVisibilityPrefsForTests,
-  useMarkerVisibilityPrefs,
-} from '../../src/useMarkerVisibilityPrefs'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from '../../src/components/markerFixtures'
 
 vi.mock('../../src/api', async (importOriginal) => ({
@@ -91,6 +87,8 @@ describe('MarkerInfoCard', () => {
     )
     expect(screen.queryByRole('button', { name: 'Close Marker information' })).toBeNull()
     expect(screen.queryByText('Favourite', { exact: true })).not.toBeInTheDocument()
+    // No per-Marker label toggle — labels are a per-Board preference (#2067).
+    expect(screen.queryByRole('button', { name: 'Rose window label' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Edit Rose window' }))
     expect(edit).toHaveBeenCalledOnce()
     fireEvent.pointerDown(screen.getByRole('heading', { name: MARKER_FIXTURE.title }))
@@ -181,54 +179,6 @@ describe('MarkerInfoCard', () => {
       }
     },
   )
-  it('toggles the marker label from the card header, independent of edit rights', async () => {
-    resetMarkerVisibilityPrefsForTests()
-    vi.mocked(api.fetchBoards).mockResolvedValue([BOARD_FIXTURE])
-    function Harness({ canEdit }: { canEdit: boolean }) {
-      const prefs = useMarkerVisibilityPrefs()
-      return (
-        <MarkerInfoCard
-          item={{
-            ...MARKER_FIXTURE,
-            permissions: { can_edit: canEdit, can_delete: canEdit },
-          }}
-          container={document.body}
-          onClose={() => {}}
-          onEdit={() => {}}
-          prefs={prefs}
-        />
-      )
-    }
-    const { rerender } = render(<Harness canEdit={false} />)
-    // The label sits left of the (read-only) star for non-editors too —
-    // label visibility is view state, not edit authority.
-    const toggle = await screen.findByRole('button', { name: 'Rose window label' })
-    expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    // The toggle sits immediately left of the star in the header's trailing
-    // state cluster (its Tooltip span is the sibling of the star's wrapper).
-    expect(toggle.parentElement?.nextElementSibling).toContainElement(
-      screen.getByRole('img', { name: 'Favourite' }),
-    )
-    fireEvent.click(toggle)
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
-        'aria-pressed',
-        'false',
-      ),
-    )
-    rerender(<Harness canEdit />)
-    expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Rose window label' }))
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Rose window label' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      ),
-    )
-  })
   it('dismisses on presses inside another viewers chrome but not its own', async () => {
     vi.mocked(api.fetchBoards).mockResolvedValue([])
     const close = vi.fn()

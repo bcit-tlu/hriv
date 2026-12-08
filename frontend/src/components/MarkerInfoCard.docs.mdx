@@ -14,15 +14,10 @@ outside presses; chrome belonging to a second Synchronized viewer does.
 Board-loading failures leave outside/Escape dismissal usable.
 
 The header keeps the Marker icon to the left of its subtitle2 title in both modes.
-The pencil is immediately beside the title; the star stays at the far right,
-with the per-Marker label toggle immediately left of it — the header's trailing
-state cluster. The icon mirrors the live canvas state (attention or session
-overrides included), and pressing it writes an intentional choice that beats
-every automatic layer until changed again. Label visibility is view state, so
-the toggle stays interactive
-for read-only users (the star alone degrades to a non-interactive indicator);
-it disables while the marker itself is hidden since a hidden pin cannot carry
-a label. For API-authorized editors the view-mode star toggles Favourite
+The pencil is immediately beside the title and the star stays at the far
+right — there is no per-Marker label toggle; label visibility is a per-Board
+preference set from the markers drawer (#2067). For API-authorized editors the
+view-mode star toggles Favourite
 immediately through
 the versioned API. It shows progress/errors and requires Reload current after a
 conflict. Read-only users retain a non-interactive indicator. There is no visible

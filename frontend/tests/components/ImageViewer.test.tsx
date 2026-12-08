@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { Profiler } from 'react'
+import { Profiler, useState } from 'react'
 import { AuthContext } from '../../src/authContextValue'
 import { BOARD_AUTH } from '../../src/components/boardsFixtures'
 import { cleanup, render, screen, act, fireEvent, waitFor, within } from '@testing-library/react'
@@ -151,6 +151,7 @@ const apiMocks = vi.hoisted(() => ({
   cancelCount: vi.fn(),
   deleteMarker: vi.fn(),
   fetchMarker: vi.fn(),
+  updateMarker: vi.fn(),
   reorderImageMarkers: vi.fn(),
 }))
 
@@ -181,6 +182,7 @@ vi.mock('../../src/api', async (importOriginal) => {
     cancelCount: apiMocks.cancelCount,
     deleteMarker: apiMocks.deleteMarker,
     fetchMarker: apiMocks.fetchMarker,
+    updateMarker: apiMocks.updateMarker,
     reorderImageMarkers: apiMocks.reorderImageMarkers,
   }
 })
@@ -538,6 +540,7 @@ beforeEach(() => {
   apiMocks.fetchBoards.mockReset().mockResolvedValue([BOARD_FIXTURE])
   apiMocks.deleteMarker.mockReset().mockResolvedValue(undefined)
   apiMocks.fetchMarker.mockReset()
+  apiMocks.updateMarker.mockReset()
   apiMocks.reorderImageMarkers.mockReset()
 })
 
@@ -706,6 +709,62 @@ describe('Marker viewer tool', () => {
       expect(apiMocks.reorderImageMarkers).toHaveBeenLastCalledWith(42, [
         { marker_id: 7, version: 4 },
         { marker_id: 8, version: 4 },
+      ]),
+    )
+  })
+  it('offers Undo scoped to the starred rows when reordering under Starred only', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    // Starred A (7) and C (9) frame unstarred B (8); under Starred only the
+    // drop payload and the server response cover A and C only (#2072).
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, id: 7, title: 'Alpha', favourite: true, image_sort_order: 0 },
+      { ...MARKER_FIXTURE, id: 8, title: 'Beta', favourite: false, image_sort_order: 1 },
+      { ...MARKER_FIXTURE, id: 9, title: 'Gamma', favourite: true, image_sort_order: 2 },
+    ])
+    apiMocks.reorderImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, id: 9, version: 4 },
+      { ...MARKER_FIXTURE, id: 7, version: 4 },
+    ])
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="7"]')).not.toBeNull(),
+    )
+    fireEvent.click(await within(viewer().container).findByRole('button', { name: 'Markers (3)' }))
+    await screen.findByRole('complementary')
+    fireEvent.click(screen.getByRole('button', { name: 'Starred only' }))
+    // Drag Gamma above Alpha inside the Board group.
+    act(() => {
+      drag.end?.({
+        canceled: false,
+        operation: {
+          source: {
+            id: 'board:1:item:9',
+            type: 'drawer-marker:board:1:mine',
+            index: 0,
+            initialIndex: 1,
+          },
+        },
+      } as unknown as DragEndEvent)
+    })
+    await waitFor(() =>
+      expect(apiMocks.reorderImageMarkers).toHaveBeenCalledWith(42, [
+        { marker_id: 9, version: 3 },
+        { marker_id: 7, version: 3 },
+      ]),
+    )
+    // Undo is offered even though B never entered the payload, and replays
+    // only A and C in their previous stored order.
+    expect(await within(viewer().container).findByText('Order saved')).toBeInTheDocument()
+    fireEvent.click(within(viewer().container).getByRole('button', { name: 'Undo' }))
+    await waitFor(() =>
+      expect(apiMocks.reorderImageMarkers).toHaveBeenLastCalledWith(42, [
+        { marker_id: 7, version: 4 },
+        { marker_id: 9, version: 4 },
       ]),
     )
   })
@@ -1278,22 +1337,10 @@ describe('Marker viewer tool', () => {
       name: 'View Marker: New saved view',
     })
     expect(pin).toHaveAttribute('aria-pressed', 'true')
-    // Focused + selected on save, the pin names itself until dismissed — its
-    // saved label-hidden preference resumes afterwards.
+    // Focused + selected on save, the pin names itself until dismissed.
     expect(
       viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
     ).toHaveTextContent('New saved view')
-    // The card's icon mirrors the live state: on while the fresh Marker has
-    // attention — and an intentional toggle beats it, pinning the pin bare.
-    const labelToggle = within(viewer().container).getByRole('button', {
-      name: 'New saved view label',
-    })
-    expect(labelToggle).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(labelToggle)
-    expect(labelToggle).toHaveAttribute('aria-pressed', 'false')
-    expect(
-      viewer().container.querySelector(`[data-marker-id="${CREATED_MARKER.id}"] span`),
-    ).toBeNull()
     // Drawer stays closed; the trigger shows the attention dot.
     expect(within(viewer().container).queryByRole('complementary', { name: 'Markers' })).toBeNull()
     const trigger = within(viewer().container).getByRole('button', {
@@ -1314,7 +1361,7 @@ describe('Marker viewer tool', () => {
     ).toBeTruthy()
   })
   it.each([true, false])(
-    'pins an intentional label choice above attention, viewerPanel=%s',
+    'rests labels on the per-Board preference while attention still names a pin, viewerPanel=%s',
     async (viewerPanel) => {
       apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
       render(
@@ -1345,21 +1392,28 @@ describe('Marker viewer tool', () => {
         await waitFor(() => expect(markerRow()).toBeTruthy())
       }
       await openList()
-      // A card-toggle is an intentional choice: it beats attention, so the
-      // pin stays bare while selected and after deselect.
+      const boardLabels = () =>
+        (viewerPanel ? screen : canvas).getByRole('button', {
+          name: 'Architecture inspiration labels',
+        })
+      // The Board label preference governs the resting state (#2067); while
+      // the pin holds attention the label still shows.
       fireEvent.click(markerRow()!)
       expect(labelSpan()).toHaveTextContent('Rose window')
-      fireEvent.click(canvas.getByRole('button', { name: 'Rose window label' }))
-      expect(labelSpan()).toBeNull()
+      fireEvent.click(boardLabels())
+      expect(labelSpan()).toHaveTextContent('Rose window')
       fireEvent.keyDown(document.body, { key: 'Escape' })
       expect(labelSpan()).toBeNull()
-      // Toggling it back on is just as deliberate: the label persists through
-      // deselect instead of needing attention to stay named.
+      // Re-selecting names the pin through attention again; a second deselect
+      // returns to the hidden Board preference.
       await openList()
       fireEvent.click(markerRow()!)
-      fireEvent.click(canvas.getByRole('button', { name: 'Rose window label' }))
       expect(labelSpan()).toHaveTextContent('Rose window')
       fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(labelSpan()).toBeNull()
+      // Turning the Board's labels back on restores the resting label.
+      await openList()
+      fireEvent.click(boardLabels())
       expect(labelSpan()).toHaveTextContent('Rose window')
     },
   )
@@ -1475,28 +1529,25 @@ describe('Marker viewer tool', () => {
     expect(groupMarkers).toHaveAttribute('aria-pressed', 'mixed')
     click(groupMarkers)
     expect(groupMarkers).toHaveAttribute('aria-pressed', 'true')
-    const labels = (name: string) => {
-      click(drawer.getByRole('button', { name: `${name} options` }))
-      click(canvas.getByRole('menuitemcheckbox', { name: `${name} labels` }))
-    }
+    // The group label toggle writes Board 1's per-Board preference (#2067).
     click(groupLabels)
     expect(instance.container.querySelector('[data-marker-id="7"] span')).toBeNull()
+    expect(instance.container.querySelector('[data-marker-id="8"] span')).toBeNull()
     expect(instance.container.querySelector('[data-marker-id="7"] button')).not.toBeNull()
-    labels('Rose window')
-    expect(groupLabels).toHaveAttribute('aria-pressed', 'mixed')
     click(groupLabels)
+    expect(instance.container.querySelector('[data-marker-id="7"] span')).not.toBeNull()
     expect(instance.container.querySelector('[data-marker-id="8"] span')).not.toBeNull()
     expect(osdState.viewers).toHaveLength(1)
     expect(apiMocks.fetchImageMarkers).toHaveBeenCalledTimes(1)
   })
-  it('hides labels on a real pointer press even when selection supplies the only label', async () => {
-    // The resting label is off via the group default (no intentional
-    // override), so selecting the pin is the only thing making it show.
+  it('writes the Board label preference on a real pointer press without clearing selection', async () => {
+    // The resting label is off via the Board's own preference (#2067), so
+    // selecting the pin is the only thing making it show.
     localStorage.setItem(
       'hriv.markerVisibility.9',
       JSON.stringify({
-        groups: { mine: { markerVisible: true, labelVisible: false } },
         items: [],
+        boards: [{ id: 1, labelVisible: false }],
       }),
     )
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
@@ -1519,16 +1570,119 @@ describe('Marker viewer tool', () => {
     // (and the live state it supplies) before click decides what to write.
     fireEvent.pointerDown(groupLabels)
     fireEvent.click(groupLabels)
-    expect(viewer().container.querySelector('[data-marker-id="7"] span')).toBeNull()
+    // Selection still supplies attention, so the label stays; the Board
+    // preference now rests on too.
+    expect(viewer().container.querySelector('[data-marker-id="7"] span')).toHaveTextContent(
+      'Rose window',
+    )
     // The card survives — the press was panel chrome, not a canvas press.
     expect(
       within(viewer().container).getByRole('region', { name: 'Marker information' }),
     ).toBeTruthy()
     const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9') ?? '{}') as {
-      items: Array<{ id: number; labelVisible?: boolean; labelUserSet?: boolean }>
+      boards: { id: number; labelVisible: boolean }[]
     }
-    expect(stored.items).toContainEqual(
-      expect.objectContaining({ id: 7, labelVisible: false, labelUserSet: true }),
+    expect(stored.boards).toEqual([{ id: 1, labelVisible: true }])
+  })
+  it.each([true, false])(
+    'filters canvas pins and the list to starred markers, viewerPanel=%s',
+    async (viewerPanel) => {
+      const plain = { ...MARKER_FIXTURE, id: 8, title: 'Plain view', favourite: false }
+      apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE, plain])
+      render(
+        <AuthContext.Provider value={BOARD_AUTH}>
+          <ImageViewer
+            tileSources="/test.dzi"
+            imageId={42}
+            markersEnabled
+            viewerPanel={viewerPanel}
+          />
+        </AuthContext.Provider>,
+      )
+      const canvas = within(viewer().container)
+      fireEvent.click(
+        await canvas.findByRole('button', {
+          name: viewerPanel ? 'Open viewer panel' : 'Markers (2)',
+        }),
+      )
+      const list = within(
+        await (viewerPanel ? screen : canvas).findByRole('complementary', { hidden: true }),
+      )
+      const toggle = await list.findByRole('button', { name: 'Starred only' })
+      expect(toggle).toHaveAttribute('aria-pressed', 'false')
+      fireEvent.click(toggle)
+      expect(toggle).toHaveAttribute('aria-pressed', 'true')
+      // The unstarred pin and row disappear; the starred one stays.
+      expect(viewer().container.querySelector('[data-marker-id="8"] button')).toBeNull()
+      expect(list.queryByRole('button', { name: 'View Marker: Plain view' })).toBeNull()
+      expect(list.getByRole('button', { name: 'View Marker: Rose window' })).toBeTruthy()
+      expect(viewer().container.querySelector('[data-marker-id="7"] button')).not.toBeNull()
+      fireEvent.click(toggle)
+      expect(toggle).toHaveAttribute('aria-pressed', 'false')
+      expect(list.getByRole('button', { name: 'View Marker: Plain view' })).toBeTruthy()
+      expect(viewer().container.querySelector('[data-marker-id="8"] button')).not.toBeNull()
+    },
+  )
+  it('auto-resets starred-only when the last starred Marker is unstarred', async () => {
+    const plain = { ...MARKER_FIXTURE, id: 8, title: 'Plain view', favourite: false }
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE, plain])
+    apiMocks.updateMarker.mockResolvedValue({
+      ...MARKER_FIXTURE,
+      version: 4,
+      favourite: false,
+    })
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const toggle = await screen.findByRole('button', { name: 'Starred only' })
+    fireEvent.click(toggle)
+    const panel = () => within(screen.getByRole('complementary'))
+    expect(panel().queryByRole('button', { name: 'View Marker: Plain view' })).toBeNull()
+    // Unstar the last starred Marker from its info card — the reload drops
+    // starredCount to zero and the filter resets itself.
+    fireEvent.click(panel().getByRole('button', { name: 'View Marker: Rose window' }))
+    apiMocks.fetchImageMarkers.mockResolvedValue([plain])
+    fireEvent.click(await canvas.findByRole('button', { name: 'Favourite' }))
+    await waitFor(() => expect(apiMocks.updateMarker).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(panel().getByRole('button', { name: 'View Marker: Plain view' })).toBeTruthy(),
+    )
+    expect(screen.queryByRole('button', { name: 'Starred only' })).toBeNull()
+    expect(viewer().container.querySelector('[data-marker-id="8"] button')).not.toBeNull()
+  })
+  it('resets starred-only when an external focus lands on a non-starred Marker', async () => {
+    const plain = { ...MARKER_FIXTURE, id: 8, title: 'Plain view', favourite: false }
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE, plain])
+    function Harness() {
+      const [focus, setFocus] = useState<{
+        id: number
+        imageId: number
+      } | null>(null)
+      return (
+        <AuthContext.Provider value={BOARD_AUTH}>
+          <button onClick={() => setFocus({ id: 8, imageId: 42 })}>Focus plain</button>
+          <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled markerFocus={focus} />
+        </AuthContext.Provider>
+      )
+    }
+    render(<Harness />)
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const toggle = await screen.findByRole('button', { name: 'Starred only' })
+    fireEvent.click(toggle)
+    const panel = () => within(screen.getByRole('complementary'))
+    expect(panel().queryByRole('button', { name: 'View Marker: Plain view' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Focus plain' }))
+    await waitFor(() =>
+      expect(panel().getByRole('button', { name: 'View Marker: Plain view' })).toBeTruthy(),
+    )
+    expect(screen.getByRole('button', { name: 'Starred only' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
     )
   })
   it('shares one image request with the right viewer panel, navigates, highlights and independently hides markers', async () => {
@@ -1576,15 +1730,13 @@ describe('Marker viewer tool', () => {
     // Hiding the marker suppresses its label too — no separate label action needed.
     expect(viewer().container.querySelector('[data-marker-id="7"]')).toBeEmptyDOMElement()
     fireEvent.click(within(drawer).getByRole('button', { name: 'Rose window options' }))
-    expect(canvas.getByRole('menuitemcheckbox', { name: 'Rose window labels' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
-    // The checkbox mirrors live state: a hidden marker's label cannot show.
-    expect(canvas.getByRole('menuitemcheckbox', { name: 'Rose window labels' })).toHaveAttribute(
+    // The menu carries only the marker toggle — labels are a per-Board
+    // preference now (#2067).
+    expect(canvas.getByRole('menuitemcheckbox', { name: 'Rose window marker' })).toHaveAttribute(
       'aria-checked',
       'false',
     )
+    expect(canvas.queryByRole('menuitemcheckbox', { name: /labels/ })).toBeNull()
     fireEvent.keyDown(canvas.getByRole('menu'), { key: 'Escape' })
     expect(
       within(drawer).getByRole('button', { name: 'View Marker: Rose window (marker hidden)' }),
