@@ -13,6 +13,7 @@ import {
   TextField,
 } from '@mui/material'
 import { fetchBoard, userMessage } from '../api'
+import { markerOnBoard } from '../boardUtils'
 import { isSubmitKey } from '../formKeys'
 import type { ApiBoard, ApiBoardSummary, ApiMarker } from '../types'
 
@@ -45,8 +46,7 @@ export default function MarkerSaveToDialog({
   container?: HTMLElement | null
 }) {
   const options = boards.filter(
-    (board) =>
-      board.permissions.can_edit && !items.every((item) => item.board_ids.includes(board.id)),
+    (board) => board.permissions.can_edit && !items.every((item) => markerOnBoard(item, board.id)),
   )
   // Destinations can arrive after mount (BoardDialog loads them on demand), so
   // the target derives: the explicit pick wins while still eligible, else the

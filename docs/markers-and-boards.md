@@ -292,7 +292,10 @@ and permission fields are reused in write responses.
 | `DELETE /api/markers/{id}`                    | Concurrency header; 204 and thumbnail cleanup                                                                                    |
 | `PUT /api/markers/order`                      | `items: [{marker_id, version}]`; ordered Markers                                                                                 |
 | `PUT /api/images/{id}/markers/order`          | `items: [{marker_id, version}]` (the caller's editable items); ordered drawer Markers                                            |
+| `PUT /api/markers/{id}/favourite`             | Idempotent per-user favourite on any visible Marker; 200 Marker (no `Marker.version` bump)                                       |
+| `DELETE /api/markers/{id}/favourite`          | Idempotent unfavourite; prunes unbacked non-authoritative pointer links on Boards; 200 Marker                                    |
 | `PUT /api/markers/{id}/owners`                | Nonempty active-user `user_ids` and token; Marker                                                                                |
+| `POST /api/boards/{id}/markers`               | `marker_id`, parent token; attaches owned Marker (`is_pointer=false`) or favourited non-owned pointer (`is_pointer=true`); Board |
 | `PUT /api/boards/{id}/markers/order`          | `items: [{marker_id}]`, parent token; Board detail                                                                               |
 | `DELETE /api/boards/{id}/markers/{marker_id}` | Parent concurrency header; Board detail                                                                                          |
 
@@ -304,13 +307,56 @@ renders the Board-icon placeholder. The two are mutually exclusive —
 writing either clears the other — and deleting the pinned marker clears the
 pin (`SET NULL`).
 
-Every Marker must have at least one Board link. Missing/empty
+Every Marker must have at least one **authoritative** Board link
+(`board_markers.is_pointer = false`). Missing/empty
 `board_assignments` on create is 422. Assignments contain `board_id` and
 optional `sort_order`; new links
 append by default. Duplicate Board assignments are 422. Every submitted
 Board must be visible and editable.
-Create checks image visibility using the same context as the drawer.
-Coordinates/rotation must be finite; zoom must be positive.
+
+### Per-user favourites and saved pointers (`0054_marker_favourites`, #2065)
+
+`marker_favourites(user_id, marker_id, created_at)` stores personal stars per
+viewer rather than on the shared `markers` row:
+
+- `PUT /api/markers/{id}/favourite` and `DELETE /api/markers/{id}/favourite`
+  are open to any authenticated user who can view the Marker (`can_view_marker`),
+  without `can_edit_marker` or an `If-Match` / `Marker.version` bump.
+  `MarkerOut.favourite` and `GET /api/markers?favourite=true|false` evaluate
+  against the current caller. `POST /api/markers` and `PATCH /api/markers/{id}`
+  continue accepting `favourite` for the caller's own row in `marker_favourites`.
+- `POST /api/boards/{id}/markers` (`{marker_id, version?}` / `If-Match`) lets a
+  Board editor (`can_edit_board`) attach a visible Marker onto their Board:
+  Marker editors create an authoritative link (`is_pointer = false`); other
+  viewers must user-own the Board and hold an active favourite (`(user.id,
+marker_id)` in `marker_favourites`, re-verified after locking the Board and
+  Marker, else **422**), creating a saved pointer (`is_pointer = true`).
+  Duplicate Board membership is **422**. `MarkerOut.board_ids` lists
+  caller-visible authoritative Boards only, while `MarkerOut.pointer_board_ids`
+  lists caller-visible pointer Boards; submitting a pointer Board in
+  `PATCH /api/markers/{id}` `board_assignments` is rejected with **422**, and
+  Board/Marker owner updates never promote a saved pointer to an authoritative
+  link.
+- **Exam-hide & narrowing invariant:** `can_view_marker` and `source` evaluate
+  only **authoritative** Boards (`is_pointer = false`). A pointer on a student's
+  Private or Public Board never widens access to peers outside the Marker's
+  scope, keeps the author's provenance (`instructor` / `public`), and
+  automatically disappears from Board details, `marker_count`, `cover_thumb`,
+  and lists whenever the authoritative Board is hidden (e.g. during an exam),
+  reappearing once unhidden. Under `ACCESS_LEVELS_ENABLED`, a `public`-source
+  Marker explicitly linked via pointer to a student's own Board is included in
+  that student's image drawer.
+- **Lifecycle & unstar cleanup:** Removing a pointer via
+  `DELETE /api/boards/{id}/markers/{marker_id}` leaves `marker_favourites`
+  intact and never triggers the last-Board **422**. Unstarring via
+  `DELETE /api/markers/{id}/favourite` removes `(user.id, marker_id)` and
+  prunes `is_pointer = true` links on any Board where no remaining Board owner
+  owns or favourites the Marker (leaving authored Markers on their
+  authoritative Boards). Deleting the last authoritative Board deletes the
+  Marker and its thumbnail as an orphan and cascades all pointers and
+  favourites.
+  Create checks image visibility using the same context as the drawer.
+  Coordinates/rotation must be finite; zoom must be positive.
 
 A Marker editor's assignment PATCH replaces **only visible-and-editable
 Board links**. Links on Boards the caller cannot edit retain their order

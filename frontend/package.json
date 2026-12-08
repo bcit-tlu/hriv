@@ -19,7 +19,7 @@
     "build-storybook": "storybook build",
     "chromatic": "chromatic --build-script-name build-storybook",
     "test": "vitest run --config vite.config.ts",
-    "test:storybook": "vitest --config vitest.config.ts",
+    "test:storybook": "vitest --config vitest.config.ts --no-file-parallelism",
     "test:storybook:watch": "vitest --config vitest.config.ts --watch",
     "test:watch": "vitest --config vite.config.ts",
     "test:coverage": "vitest run --config vite.config.ts --coverage"

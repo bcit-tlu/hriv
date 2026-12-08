@@ -5,6 +5,7 @@ import { alpha } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
 import { Edit, Label, LabelOff, Room, Star, StarBorder } from '@mui/icons-material'
 import { ApiError, fetchBoards, fetchMarker, updateMarker, userMessage } from '../api'
+import { markerOnBoard } from '../boardUtils'
 import type { ApiBoardSummary, ApiMarker } from '../types'
 import type { MarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
 
@@ -282,7 +283,7 @@ export default function MarkerInfoCard({
             ) : (
               <Typography variant="caption" component="p" color="text.secondary">
                 {boards
-                  .filter((board) => current.board_ids.includes(board.id))
+                  .filter((board) => markerOnBoard(current, board.id))
                   .map((board) => board.name)
                   .join(' · ') || (loaded ? 'No visible Boards' : 'Loading Boards…')}
               </Typography>

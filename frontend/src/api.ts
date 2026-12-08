@@ -441,6 +441,8 @@ export interface ApiImage {
   file_size: number | null
   created_at: string
   updated_at: string
+  /** Uploader's name, on list rows for admins and instructors only (#1657). */
+  uploaded_by_name?: string | null
 }
 
 interface ApiImageSourceInfo {
@@ -2988,7 +2990,14 @@ export function replaceMarkerOwners(
 }
 export type MarkerConflict = Pick<
   ApiMarker,
-  'id' | 'version' | 'title' | 'description' | 'favourite' | 'board_ids' | 'permissions'
+  | 'id'
+  | 'version'
+  | 'title'
+  | 'description'
+  | 'favourite'
+  | 'board_ids'
+  | 'pointer_board_ids'
+  | 'permissions'
 >
 function isMarkerConflict(value: unknown): value is MarkerConflict {
   return (
@@ -3000,6 +3009,9 @@ function isMarkerConflict(value: unknown): value is MarkerConflict {
     typeof value.favourite === 'boolean' &&
     Array.isArray(value.board_ids) &&
     value.board_ids.every((id: unknown) => typeof id === 'number') &&
+    (value.pointer_board_ids === undefined ||
+      (Array.isArray(value.pointer_board_ids) &&
+        value.pointer_board_ids.every((id: unknown) => typeof id === 'number'))) &&
     isRecord(value.permissions) &&
     typeof value.permissions.can_edit === 'boolean' &&
     typeof value.permissions.can_delete === 'boolean'

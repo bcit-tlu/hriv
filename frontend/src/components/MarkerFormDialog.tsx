@@ -472,7 +472,10 @@ export default function MarkerFormDialog({
         // existing membership (loaded below so a save retains it), but an
         // opt-in is never a grant to pin Markers onto others' Private
         // Boards.
-        const selectableBoards = editableBoards.filter((board) => !boardIsElevated(board))
+        const pointerIds = new Set(baseline?.pointer_board_ids ?? [])
+        const selectableBoards = editableBoards.filter(
+          (board) => !boardIsElevated(board) && !pointerIds.has(board.id),
+        )
         const recents = recentBoards(userId)
         const remembered = recents.find((id) => selectableBoards.some((board) => board.id === id))
         const ids = baseline?.board_ids ?? (remembered == null ? [] : [remembered])
