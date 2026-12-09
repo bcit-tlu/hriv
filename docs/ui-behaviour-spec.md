@@ -280,8 +280,11 @@ images> / Empty` format used on category tiles.
   with the bottom edge of the frame: `ImageViewer` applies
   `vertical-align: bottom` to bottom-dock descendants to counter the
   inline-block baseline strut that otherwise lifts them a few px. The
-  strip's button order is select, lock, clear, laser, ink, then the canvas
-  pencil-edit toggle last (admin/instructor only).
+  strip's button order is select (with the clear button stacked directly
+  above it), lock, laser, ink, then the canvas pencil-edit toggle last
+  (admin/instructor only). The clear-selections button stacks directly
+  above the selection button when rectangles exist (operator ruling
+  2026-12-09).
 - Active and pressed toolbar buttons show a solid `primary.main` red icon
   instead of a pressed tint or outline: every `*_pressed` background is solid
   `primary.main` (#A74A4A), and the selection and canvas-edit toggles swap to
@@ -2048,9 +2051,14 @@ selection MouseTracker ignores their presses.
 - Marker Playback (#2069): entering full page swaps the marker toolbar button
   to "Marker Playback" (play-overlay icons) and pressing it opens a
   translucent bar over the bottom-left canvas — Skip to first / Previous /
-  Play–Pause / Next, a provenance-coloured Board-title readout with an
-  `i / N` counter, and a 2px spark-line that sweeps the 5.5s dwell once the
-  viewport has settled at the stop. The queue walks the visible drawer order
+  Play–Pause / Next, a Board-title readout led by the canvas pin's white
+  disc in the stop's provenance pin colour with an `i / N` counter, and a
+  3px spark-line along the top edge on a faint full-width track, sweeping
+  the 5.5s dwell in the stop's dark-surface provenance colour once the
+  viewport has settled. The bar face is 75% black (the provenance colours
+  and white icons keep ≥3:1 non-text contrast over it even on bright
+  imagery) and lifts to 104px while the clear-selections button overlaps
+  its lane. The queue walks the visible drawer order
   (own Boards, instructor Boards, shared Boards, then Other); the same
   Marker under several Boards is a stop per Board, canvas-hidden pins are
   skipped, and labels-off pins keep their stop but show no callout card. The

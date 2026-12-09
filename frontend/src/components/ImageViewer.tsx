@@ -714,18 +714,33 @@ export default function ImageViewer({
     left: number
     aboveDrawer: boolean
     height: number
-  }>({ left: 8, aboveDrawer: false, height: 0 })
+    bottom: number
+  }>({ left: 8, aboveDrawer: false, height: 0, bottom: 56 })
+  // Mirrors the clear-selections button's shown/hidden state so the
+  // measure effect re-runs when it appears above the selection button.
+  const [clearButtonVisible, setClearButtonVisible] = useState(false)
   useEffect(() => {
     const container = viewerInstance?.container
     if (!container || !playback.open || !fullPage) return
     const measure = () => {
       const bar = container.querySelector<HTMLElement>('[data-hriv-playback-bar]')
       const aside = container.querySelector<HTMLElement>('aside[aria-label="Markers"]')
+      // The clear-selections button hovers above the selection button in
+      // the bar's bottom-left lane — lift the bar past it while they
+      // horizontally overlap (2026-12-09 ruling).
+      const clear = container.querySelector<HTMLElement>('[data-hriv-clear-overlays]')
+      let bottom = 56
+      if (bar && clearButtonVisible && clear) {
+        const barRect = bar.getBoundingClientRect()
+        const clearRect = clear.getBoundingClientRect()
+        if (clearRect.left < barRect.right && clearRect.right > barRect.left)
+          bottom = 56 + (clearRect.height || 48)
+      }
       if (!aside || !markersDrawerOpen) {
         setPlaybackBarInset((prev) =>
           prev.left === 8 && !prev.aboveDrawer
-            ? { ...prev, height: bar?.offsetHeight ?? prev.height }
-            : { left: 8, aboveDrawer: false, height: bar?.offsetHeight ?? 0 },
+            ? { ...prev, height: bar?.offsetHeight ?? prev.height, bottom }
+            : { left: 8, aboveDrawer: false, height: bar?.offsetHeight ?? 0, bottom },
         )
         return
       }
@@ -737,6 +752,7 @@ export default function ImageViewer({
         left: fits ? drawerRight + 8 : 8,
         aboveDrawer: !fits,
         height: bar?.offsetHeight ?? 0,
+        bottom,
       })
     }
     measure()
@@ -747,14 +763,24 @@ export default function ImageViewer({
       .querySelectorAll('aside[aria-label="Markers"], [data-hriv-playback-bar]')
       .forEach((el) => observer.observe(el))
     return () => observer.disconnect()
-  }, [viewerInstance, playback.open, playback.index, fullPage, markersDrawerOpen])
+  }, [
+    viewerInstance,
+    playback.open,
+    playback.index,
+    fullPage,
+    markersDrawerOpen,
+    clearButtonVisible,
+  ])
   // Render-phase reset (the cardShownId pattern): a closed bar or normal
   // view carries no inset, so stale state can't resurface on reopen.
   if (
     (!playback.open || !fullPage) &&
-    (playbackBarInset.left !== 8 || playbackBarInset.aboveDrawer || playbackBarInset.height !== 0)
+    (playbackBarInset.left !== 8 ||
+      playbackBarInset.aboveDrawer ||
+      playbackBarInset.height !== 0 ||
+      playbackBarInset.bottom !== 56)
   )
-    setPlaybackBarInset({ left: 8, aboveDrawer: false, height: 0 })
+    setPlaybackBarInset({ left: 8, aboveDrawer: false, height: 0, bottom: 56 })
   const navigatedFocus = useRef<typeof appliedFocus>(null)
   const [focusRevealPending, setFocusRevealPending] = useState(false)
   // An open card closes when its Marker leaves the canvas list, loses its
@@ -1613,7 +1639,15 @@ export default function ImageViewer({
         onClearOverlaysRef.current?.()
       },
     })
+    // The clear button is not an OSD control of its own — it lives inside
+    // the selection wrapper, pinned directly above the selection button,
+    // so the two travel together (2026-12-09 ruling). It carries a marker
+    // attribute for the playback bar's overlap measurement.
     const clearWrapper = document.createElement('div')
+    clearWrapper.dataset.hrivClearOverlays = ''
+    clearWrapper.style.position = 'absolute'
+    clearWrapper.style.left = '0'
+    clearWrapper.style.bottom = '100%'
     clearWrapper.style.display = 'inline-block'
     clearButton.element.style.lineHeight = '0'
     clearWrapper.appendChild(clearButton.element)
@@ -1623,6 +1657,7 @@ export default function ImageViewer({
       const empty = overlaysRef.current.length === 0
       const disabled = locked || empty
       clearWrapper.style.display = disabled ? 'none' : 'inline-block'
+      setClearButtonVisible(!disabled)
       clearButton.element.style.opacity = disabled ? '0.3' : '1'
       clearButton.element.style.pointerEvents = disabled ? 'none' : 'auto'
       clearWrapper.style.cursor = disabled ? 'not-allowed' : 'pointer'
@@ -1643,7 +1678,16 @@ export default function ImageViewer({
       onClick: () => toggleSelectionMode(),
     })
     selectionButton.element.style.lineHeight = '0'
-    viewer.addControl(selectionButton.element, {
+    // The wrapper is the BOTTOM_LEFT control: the selection button stays
+    // in flow while the clear button hovers above it out of flow — DOM
+    // order keeps the clear button next in the tab order.
+    const selectionWrapper = document.createElement('div')
+    selectionWrapper.style.position = 'relative'
+    selectionWrapper.style.display = 'inline-block'
+    selectionWrapper.style.lineHeight = '0'
+    selectionWrapper.appendChild(selectionButton.element)
+    selectionWrapper.appendChild(clearWrapper)
+    viewer.addControl(selectionWrapper, {
       anchor: OpenSeadragon.ControlAnchor.BOTTOM_LEFT,
     })
     let markerMode = false
@@ -2353,19 +2397,13 @@ export default function ImageViewer({
       updateLockIcon()
     }
 
-    // Add clear button to toolbar (created above, before selection tracker).
-    // updateClearButtonState must run AFTER addControl: OSD's ControlDock
-    // sets element.style.display = 'inline-block' on every added control,
-    // which would undo the initial hidden state. Nothing else writes the
-    // element's display later (setControlsEnabled/setVisible only touch the
-    // OSD-created wrapper), so the reorder alone keeps it hidden.
-    viewer.addControl(clearWrapper, {
-      anchor: OpenSeadragon.ControlAnchor.BOTTOM_LEFT,
-    })
+    // The clear button rides inside the selection wrapper added above —
+    // not a control of its own, so ControlDock never forces its display
+    // and updateClearButtonState's initial 'none' holds.
     updateClearButtonState()
 
-    // Presentation tools dock after the selection-adjacent controls (lock,
-    // clear) so those sit directly next to the selection button; laser/ink
+    // Presentation tools dock after the selection-adjacent controls (the
+    // selection+clear wrapper, lock) so they sit right after; laser/ink
     // are hidden outside full-page anyway.
     viewer.addControl(laserWrapper, {
       anchor: OpenSeadragon.ControlAnchor.BOTTOM_LEFT,
@@ -3309,6 +3347,7 @@ export default function ImageViewer({
               playing={playback.playing}
               settled={playback.settled}
               left={playbackBarInset.left}
+              bottom={playbackBarInset.bottom}
               zIndex={playbackBarInset.aboveDrawer ? 31 : 26}
               onFirst={playbackBarActions.first}
               onPrev={playbackBarActions.prev}

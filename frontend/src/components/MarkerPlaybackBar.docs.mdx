@@ -28,10 +28,14 @@ shared Boards, then Other — with the same Marker under several Boards as separ
 ## Behaviour
 
 - Opens in the **unstarted** state (`— / N`): Next, Skip to first or Play moves to stop 0.
-- While playing, the 2px spark-line sweeps the 5500ms dwell once the viewport animation has
-  settled; settling on the last stop stops playback without a trailing countdown.
-- The readout pin takes the group's provenance colour (mine / instructor / public); the
-  unboarded Other group shows no pin.
+- While playing, the 3px spark-line along the top edge sweeps the 5500ms dwell in the
+  stop's dark-surface provenance colour over a faint full-width track, once the viewport
+  animation has settled; settling on the last stop stops playback without a trailing
+  countdown.
+- The readout pin is the canvas pin's white disc carrying the provenance pin colour
+  (mine / instructor / public); the unboarded Other group shows no disc.
+- The bar face is 75% black so the provenance progress colours and white icons keep
+  ≥3:1 non-text contrast even over bright imagery.
 - `Space` toggles Play/Pause and `[` / `]` step between stops while full-page Playback is
   open; a user pan/zoom gesture or arming Ink pauses but keeps the bar.
 

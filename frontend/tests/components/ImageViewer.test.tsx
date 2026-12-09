@@ -3818,6 +3818,28 @@ describe('ImageViewer selection rectangles', () => {
     expect(clearWrapper.style.display).toBe('none')
   })
 
+  it('docks the clear button directly above the selection button', () => {
+    render(<ImageViewer tileSources="/tiles.dzi" />)
+    const clearWrapper = buttonByTooltip('Clear all selection rectangles').element
+      .parentElement as HTMLElement
+    const selectionButton = buttonByTooltip('Draw selection rectangle').element
+    const wrapper = selectionButton.parentElement as HTMLElement
+    // Same wrapper: clear hovers above, out of flow — tab order is
+    // selection then clear.
+    expect(clearWrapper.parentElement).toBe(wrapper)
+    expect(clearWrapper.style.position).toBe('absolute')
+    expect(clearWrapper.style.bottom).toBe('100%')
+    expect(wrapper.children[0]).toBe(selectionButton)
+    expect(wrapper.children[1]).toBe(clearWrapper)
+    expect(clearWrapper.style.display).toBe('none')
+    // Rectangles show it in place; clicking still clears.
+    drawRect()
+    expect(clearWrapper.style.display).toBe('inline-block')
+    act(() => buttonByTooltip('Clear all selection rectangles').options.onClick())
+    expect(viewer().removeOverlay).toHaveBeenCalled()
+    expect(clearWrapper.style.display).toBe('none')
+  })
+
   it('hides the lock button until it can be used', () => {
     const { rerender } = render(
       <ImageViewer tileSources="/tiles.dzi" canEditContent onLockOverlays={vi.fn()} />,
@@ -4181,9 +4203,10 @@ describe('ImageViewer presentation tools (#1876)', () => {
     const laser = dockIndex('Laser pointer')
     const ink = dockIndex('Freehand ink')
     expect(selection).toBeGreaterThanOrEqual(0)
+    // Clear is not its own control — it rides the selection wrapper.
+    expect(clear).toBe(selection)
     expect(lock).toBeGreaterThan(selection)
-    expect(clear).toBeGreaterThan(lock)
-    expect(laser).toBeGreaterThan(clear)
+    expect(laser).toBeGreaterThan(lock)
     expect(ink).toBeGreaterThan(laser)
     // The pencil is always the final icon in the toolbar.
     expect(canvasEdit).toBeGreaterThan(ink)
@@ -5106,5 +5129,38 @@ describe('Marker Playback (#2069)', () => {
     fireEvent.keyDown(viewer().canvas, { key: ']' })
     await waitFor(() => expect(bar()).toHaveStyle('left: 8px'))
     await waitFor(() => expect(bar()).toHaveStyle('z-index: 31'))
+  })
+
+  it('lifts the bar past the clear-selections button while they overlap', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    const rect = (over: Partial<DOMRect>): DOMRect =>
+      ({
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+        ...over,
+      }) as DOMRect
+    const clearEl = viewer().container.querySelector<HTMLElement>('[data-hriv-clear-overlays]')!
+    // The bar's lane crosses the selection button's column; the clear
+    // button hovering above it (48px) forces bottom 56 + 48.
+    vi.spyOn(bar(), 'getBoundingClientRect').mockReturnValue(
+      rect({ left: 8, right: 400, bottom: 600 }),
+    )
+    vi.spyOn(clearEl, 'getBoundingClientRect').mockReturnValue(
+      rect({ left: 8, right: 56, height: 48, bottom: 96 }),
+    )
+    drawRect()
+    await waitFor(() => expect(bar()).toHaveStyle('bottom: 104px'))
+    // Clearing the rectangles hides the button — back to 56.
+    act(() => buttonByTooltip('Clear all selection rectangles').options.onClick())
+    await waitFor(() => expect(bar()).toHaveStyle('bottom: 56px'))
   })
 })
