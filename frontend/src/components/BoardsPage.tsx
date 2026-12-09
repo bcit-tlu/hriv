@@ -550,12 +550,29 @@ export default function BoardsPage({
     const job =
       undo.kind === 'favourite'
         ? async () => {
-            await favouriteMarker(undo.markerId, undo.adminAccess)
-            // Restored pointer links append at the end — the same
-            // accepted limitation as pointer-move Undo.
+            const marker = await favouriteMarker(undo.markerId, undo.adminAccess)
+            // A link survives on a Board a co-owner still owns/stars the
+            // Marker on — skip it. A raced duplicate still 422s; treat that
+            // as success and keep the remaining restores going.
             for (const boardId of undo.pointerBoardIds) {
-              const fresh = await fetchBoard(boardId, undefined, undo.adminAccess)
-              await addBoardMarker(boardId, undo.markerId, fresh.version, undo.adminAccess)
+              if (markerOnBoard(marker, boardId)) continue
+              try {
+                const fresh = await fetchBoard(boardId, undefined, undo.adminAccess)
+                const updated = await addBoardMarker(
+                  boardId,
+                  undo.markerId,
+                  fresh.version,
+                  undo.adminAccess,
+                )
+                if (undo.coverBoardIds.includes(boardId))
+                  await updateBoard(
+                    boardId,
+                    { cover_marker_id: undo.markerId, version: updated.version },
+                    undo.adminAccess,
+                  )
+              } catch (err) {
+                if (!(err instanceof ApiError && err.status === 422)) throw err
+              }
             }
           }
         : undo.kind === 'pointer'
@@ -809,11 +826,17 @@ export default function BoardsPage({
               unstarring &&
               !elevatedAccess &&
               !item.owners.some((o) => o.user_id === currentUser?.id)
-            const pointerBoardIds = lost
-              ? (item.pointer_board_ids ?? []).filter((id) =>
-                  data.boards.some((row) => row.id === id && userOwnsBoard(row, currentUser)),
+            const ownedPointerBoards = lost
+              ? data.boards.filter(
+                  (row) =>
+                    (item.pointer_board_ids ?? []).includes(row.id) &&
+                    userOwnsBoard(row, currentUser),
                 )
               : []
+            const pointerBoardIds = ownedPointerBoards.map((row) => row.id)
+            const coverBoardIds = ownedPointerBoards
+              .filter((row) => row.cover_marker_id === item.id)
+              .map((row) => row.id)
             void run(() =>
               setMarkerFavourite(item, !item.favourite, elevatedAccess || boardAccess(board)),
             ).then((ok) => {
@@ -822,6 +845,7 @@ export default function BoardsPage({
                   kind: 'favourite',
                   markerId: item.id,
                   pointerBoardIds,
+                  coverBoardIds,
                   adminAccess: elevatedAccess || boardAccess(board),
                 })
             })
@@ -1600,6 +1624,52 @@ export default function BoardsPage({
       </Stack>
     </Box>
   )
+  // Snackbar renders inline (no portal), so mounting it inside an open
+  // dialog's children keeps its Undo inside that dialog's focus trap —
+  // the same pattern BoardDialog uses for its notice.
+  const noticeSnackbar = (
+    <Snackbar
+      open={!!notice}
+      autoHideDuration={5000}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      sx={{ zIndex: 1500 }}
+      onClose={(_event, reason) => {
+        if (reason !== 'clickaway') setNotice(null)
+      }}
+    >
+      <Alert
+        variant="filled"
+        severity={notice?.severity ?? 'info'}
+        sx={(theme) => {
+          const colors = theme.palette[notice?.severity ?? 'info']
+          const background = theme.palette.mode === 'dark' ? colors.dark : colors.main
+          return {
+            color:
+              getContrastRatio(background, theme.palette.common.white) >= 4.5
+                ? theme.palette.common.white
+                : theme.palette.common.black,
+          }
+        }}
+        action={
+          notice?.undo ? (
+            <Button
+              variant="outlined"
+              color="inherit"
+              size="small"
+              onClick={() => {
+                if (notice.undo) undoNotice(notice.undo)
+              }}
+            >
+              Undo
+            </Button>
+          ) : undefined
+        }
+        onClose={() => setNotice(null)}
+      >
+        {notice?.message}
+      </Alert>
+    </Snackbar>
+  )
   if (!enabled) return null
   return (
     <Box>
@@ -1946,6 +2016,7 @@ export default function BoardsPage({
                 {starredItems.map((item, index) => memberCard(item, index, false, true))}
               </Box>
             </DialogContent>
+            {boardId == null && noticeSnackbar}
           </Dialog>
         )}
         <Dialog
@@ -2119,6 +2190,9 @@ export default function BoardsPage({
               </>
             )}
           </DialogContent>
+          {/* Gated on boardId so the page-level copy takes over the moment
+              the dialog starts its close transition — no duplicate. */}
+          {boardId != null && noticeSnackbar}
         </Dialog>
       </DragDropProvider>
       <ColumnVisibilityDialog
@@ -2138,47 +2212,7 @@ export default function BoardsPage({
         onClose={() => setCoverPicker(null)}
         onSave={(markerId, blank) => void saveCover(markerId, blank)}
       />
-      <Snackbar
-        open={!!notice}
-        autoHideDuration={5000}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        sx={{ zIndex: 1500 }}
-        onClose={(_event, reason) => {
-          if (reason !== 'clickaway') setNotice(null)
-        }}
-      >
-        <Alert
-          variant="filled"
-          severity={notice?.severity ?? 'info'}
-          sx={(theme) => {
-            const colors = theme.palette[notice?.severity ?? 'info']
-            const background = theme.palette.mode === 'dark' ? colors.dark : colors.main
-            return {
-              color:
-                getContrastRatio(background, theme.palette.common.white) >= 4.5
-                  ? theme.palette.common.white
-                  : theme.palette.common.black,
-            }
-          }}
-          action={
-            notice?.undo ? (
-              <Button
-                variant="outlined"
-                color="inherit"
-                size="small"
-                onClick={() => {
-                  if (notice.undo) undoNotice(notice.undo)
-                }}
-              >
-                Undo
-              </Button>
-            ) : undefined
-          }
-          onClose={() => setNotice(null)}
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
+      {boardId == null && !(favouritesOpen && starredItems.length > 0) && noticeSnackbar}
       {edit && (edit === 'new' || board) && (
         <BoardEditDialog
           board={edit === 'edit' ? board : null}

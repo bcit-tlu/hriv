@@ -40,6 +40,9 @@ export type NoticeUndo =
       /** Owned-Board pointer links the server prunes on unstar — restored
        *  (appended) by the Undo (2026-12-09 ruling). */
       pointerBoardIds: number[]
+      /** Subset of `pointerBoardIds` that had this Marker pinned as cover —
+       *  the Undo re-pins it after re-adding. */
+      coverBoardIds: number[]
       adminAccess?: boolean
     }
 
