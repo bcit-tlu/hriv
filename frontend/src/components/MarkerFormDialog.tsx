@@ -90,6 +90,11 @@ export interface MarkerFormDialogProps {
    * new destinations. Defaults to no-op for unflagged callsites.
    */
   boardIsElevated?: (board: ApiBoardSummary) => boolean
+  /** When provided, already-saved Board names in "Saved to" render as
+   *  brand-red links that open the Board (viewer hosts pass the drawer
+   *  heading's handler; omit where opening would lose unsaved edits —
+   *  Boards & Markers, a Board dialog's own editor). */
+  onOpenBoard?: (boardId: number) => void
 }
 const RECENT_BOARDS_LIMIT = 50
 const SEARCH_THRESHOLD = 8
@@ -387,6 +392,7 @@ export default function MarkerFormDialog({
   onEscape,
   adminAccess = false,
   boardIsElevated = neverElevated,
+  onOpenBoard,
 }: MarkerFormDialogProps) {
   const [baseline, setBaseline] = useState<api.MarkerConflict | null>(item)
   const [title, setTitle] = useState(item?.title ?? (placement ? 'New Marker' : ''))
@@ -833,9 +839,33 @@ export default function MarkerFormDialog({
                       }}
                     >
                       <BoardCover board={board} size={32} radius={0.5} />
-                      <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>
-                        {board.name}
-                      </Typography>
+                      {onOpenBoard && initialIds.has(board.id) ? (
+                        <Button
+                          aria-label={`Open Board: ${board.name}`}
+                          disableFocusRipple
+                          onClick={() => onOpenBoard(board.id)}
+                          sx={{
+                            p: 0.5,
+                            minWidth: 0,
+                            flex: 1,
+                            textTransform: 'none',
+                            justifyContent: 'flex-start',
+                            '&.Mui-focusVisible': {
+                              outline: '2px solid',
+                              outlineColor: 'primary.main',
+                              outlineOffset: -2,
+                            },
+                          }}
+                        >
+                          <Typography variant="body2" noWrap>
+                            {board.name}
+                          </Typography>
+                        </Button>
+                      ) : (
+                        <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>
+                          {board.name}
+                        </Typography>
+                      )}
                       <Tooltip title={`Remove from ${board.name}`}>
                         <IconButton
                           size="small"

@@ -1859,7 +1859,11 @@ selection MouseTracker ignores their presses.
   first-run prompt: "You have no Boards yet." with a "Markers are organized into
   Boards." supporting line, a centered Create Board and
   Cancel. Editing shows a Saved to list with remove × and Save to another Board (a dashed
-  Choose a Board row when empty). The
+  Choose a Board row when empty). In the viewer's docked editor, each
+  already-saved Board name is a brand-red link (aria-label "Open Board:
+  {name}") that opens the Board dialog while the edit stays mounted;
+  Boards & Markers and a Board dialog's own editor keep plain names
+  because opening there would drop unsaved edits. The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
   set (name, description, and the `AccessLevelField` "Visible to" audience radio —
