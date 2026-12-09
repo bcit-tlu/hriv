@@ -292,7 +292,9 @@ specified in detail.
   bottom-right, bottom-left — clipped by the viewer bounds and blocked by
   already-placed cards and other pins; a settled quadrant holds until an
   earlier slot fits with a 20px hysteresis margin, and a 1px white tether
-  over a 3px halo joins the pin edge to the card corner.
+  over a 3px soft-grey halo (`rgba(117,117,117,0.6)` — neither the pin disc
+  nor the card has an outline, so a dark halo read as a hard edge;
+  operator ruling 2026-12-08) joins the pin edge to the card corner.
 - Marker provenance is colour-coded three ways (#2067): "My markers"
   (pin `#1565C0`; surface `#1565C0` light / `#2196F3` dark — the light
   surface unifies with the pin, operator ruling 2026-12-08), "Instructor

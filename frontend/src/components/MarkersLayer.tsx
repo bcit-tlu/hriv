@@ -209,7 +209,7 @@ export default function MarkersLayer({
                 pair.halo = el ?? undefined
                 tethers.current.set(item.id, pair)
               }}
-              stroke="rgba(0,0,0,0.55)"
+              stroke="rgba(117,117,117,0.6)"
               strokeWidth={3}
               style={{ display: 'none' }}
             />

@@ -1797,7 +1797,9 @@ selection MouseTracker ignores their presses.
 - Each Marker carries a tethered callout card showing its title, optional
   description and favourite state, anchored in a corner slot beside its pin —
   top-right preferred, then top-left, bottom-right, bottom-left, with 20px
-  hysteresis against slot bouncing (#2068). The card opens only on intent — a
+  hysteresis against slot bouncing (#2068). A 1px white tether over a 3px
+  soft-grey halo (`rgba(117,117,117,0.6)`, operator ruling 2026-12-08)
+  joins the pin edge to the card corner. The card opens only on intent — a
   pin click, a drawer/panel row press, a new Marker or a `?marker=` deep
   link — while its labels are on; with labels off, clicks never reveal a
   card and there is no zoom gating (operator ruling, 2026-12-08). Hover,
