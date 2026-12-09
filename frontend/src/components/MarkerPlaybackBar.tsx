@@ -39,6 +39,11 @@ export default function MarkerPlaybackBar({
   left = 8,
   bottom = 56,
   zIndex = 26,
+  opacity = 1,
+  onMouseEnter,
+  onMouseLeave,
+  onFocus,
+  onBlur,
 }: {
   /** Playable stop count — zero disables every control. */
   count: number
@@ -64,6 +69,16 @@ export default function MarkerPlaybackBar({
   onPrev: () => void
   onPlayPause: () => void
   onNext: () => void
+  /** Mirrors the OSD toolbar's autoFade opacity while paused — the parent
+   *  passes 1 while playing. */
+  opacity?: number
+  /** Hover/focus inside the bar re-shows the OSD controls (and thus the
+   *  bar); the blur leave resumes the fade when the pointer is off the
+   *  canvas. Wired to `setControlsEnabled` by the parent. */
+  onMouseEnter?: () => void
+  onMouseLeave?: () => void
+  onFocus?: () => void
+  onBlur?: (event: React.FocusEvent<HTMLElement>) => void
 }) {
   const theme = useTheme()
   const last = index != null && index >= count - 1
@@ -92,11 +107,17 @@ export default function MarkerPlaybackBar({
       data-hriv-playback-bar
       role="toolbar"
       aria-label="Marker Playback"
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onFocus={onFocus}
+      onBlur={onBlur}
       sx={{
         position: 'absolute',
         bottom,
         left,
         zIndex,
+        opacity,
+        pointerEvents: opacity <= 0 ? 'none' : undefined,
         overflow: 'hidden',
         color: 'common.white',
         bgcolor: 'rgba(0,0,0,0.333)',
@@ -188,8 +209,8 @@ export default function MarkerPlaybackBar({
           {source && (
             <Box
               sx={{
-                width: 24,
-                height: 24,
+                width: 28,
+                height: 28,
                 borderRadius: '50%',
                 bgcolor: '#fff',
                 display: 'flex',
@@ -199,7 +220,7 @@ export default function MarkerPlaybackBar({
             >
               <Room
                 sx={{
-                  fontSize: 18,
+                  fontSize: 22,
                   color: getMarkerSourceColor(theme.palette.mode, source, 'pin'),
                 }}
               />
@@ -207,7 +228,7 @@ export default function MarkerPlaybackBar({
           )}
           {index != null && (
             <Typography
-              variant="caption"
+              variant="body1"
               noWrap
               title={title ?? undefined}
               sx={{ maxWidth: 140, textShadow: '0 0 2px rgba(0,0,0,0.8)' }}
@@ -215,7 +236,7 @@ export default function MarkerPlaybackBar({
               {title}
             </Typography>
           )}
-          <Typography variant="caption" sx={{ ml: '8px', textShadow: '0 0 2px rgba(0,0,0,0.8)' }}>
+          <Typography variant="body1" sx={{ ml: '8px', textShadow: '0 0 2px rgba(0,0,0,0.8)' }}>
             {index != null ? `· ${index + 1} / ${count}` : `— / ${count}`}
           </Typography>
         </Box>

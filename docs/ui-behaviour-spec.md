@@ -2063,8 +2063,16 @@ selection MouseTracker ignores their presses.
   corners, 48px square buttons with ≈32px white glyphs that keep rest on
   hover and fill the primary red `#A74A4A` while pressed (focus-visible
   adds a white outline; disabled dims to 35%), and a shadowed white
-  readout; it lifts to 104px while the clear-selections button overlaps
-  its lane. The queue walks the visible drawer order
+  body1 readout beside a 28px white provenance disc (the Image Info
+  drawer's body1 baseline, with the callout card and Markers drawer/panel
+  scaled to match — operator ruling 2026-12-09); it lifts to 104px while
+  the clear-selections button overlaps its lane. While unstarted or
+  paused the bar mirrors the OSD toolbar's autoFade — pointer-events off
+  at opacity 0, and hovering or focusing the bar re-shows the controls —
+  and stays opaque only while playing (operator ruling 2026-12-09). The
+  toolbar icon itself is the white pin glyph with a small bottom-right
+  play badge; the pressed/active face is the red square holding the
+  canvas pin's white disc in pin blue with a grey badge. The queue walks the visible drawer order
   (own Boards, instructor Boards, shared Boards, then Other); the same
   Marker under several Boards is a stop per Board, canvas-hidden pins are
   skipped, and labels-off pins keep their stop but show no callout card. The

@@ -364,7 +364,18 @@ specified in detail.
   `rgba(0,0,0,0.333)` face, square corners, 48px square buttons with
   ≈32px white glyphs, `#A74A4A` pressed fill, 8px readout gaps; it lifts
   past the clear-selections button while they overlap (operator ruling
-  2026-12-09).
+  2026-12-09). While unstarted or paused the bar mirrors the OSD toolbar's
+  autoFade opacity (pointer-events off at 0; hovering or focusing the bar
+  re-shows the controls like OSD's own chrome), staying opaque only while
+  playing (operator ruling 2026-12-09). The toolbar icon is the white pin
+  glyph with a small bottom-right play badge; the pressed/active face is
+  the red square holding the canvas pin's white disc in pin blue with a
+  grey badge (operator ruling 2026-12-09). In full page the Playback
+  surfaces scale to the Image Info drawer's body1 baseline for
+  back-of-lab legibility — the bar readout and callout card at body1, a
+  28px provenance disc, drawer rows at body1 with subtitle1 Board
+  headings, 20px pins/star badges and medium toggles; normal view is
+  unchanged (operator ruling 2026-12-09).
   The queue follows the visible drawer
   order — own Boards, instructor Boards, shared Boards, then Other — the
   same Marker under several Boards is a separate stop per Board, and only

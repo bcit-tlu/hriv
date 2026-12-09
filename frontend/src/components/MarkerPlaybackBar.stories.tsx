@@ -38,6 +38,13 @@ export const Paused: Story = {
   args: { playing: false, settled: true },
 }
 
+/** Full-page presenter look: body1 readout, 28px provenance disc
+ *  (operator ruling 2026-12-09). Kept opaque — a mid-fade frame is
+ *  intentionally receded chrome and can't meet text contrast. */
+export const FullPage: Story = {
+  args: { playing: false, settled: true, opacity: 1 },
+}
+
 export const PublicProvenance: Story = {
   args: { index: 2, title: 'Class board', source: 'public' },
 }

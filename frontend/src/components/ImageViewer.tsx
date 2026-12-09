@@ -781,6 +781,37 @@ export default function ImageViewer({
       playbackBarInset.bottom !== 56)
   )
     setPlaybackBarInset({ left: 8, aboveDrawer: false, height: 0, bottom: 56 })
+  // OSD's autoFade animates the controls' inline opacity
+  // (Control.setOpacity → wrapper.style.opacity each frame); a paused or
+  // unstarted bar mirrors the toolbar's fade so presenter chrome doesn't
+  // linger over the canvas. While playing it stays at opacity 1, and
+  // hover/focus inside the bar re-shows the controls (and thus the bar) —
+  // the same keepControlsEnabled/releaseControls contract as the corner
+  // triggers (operator ruling 2026-12-09).
+  const [toolbarDock, setToolbarDock] = useState<HTMLElement | null>(null)
+  const [toolbarOpacity, setToolbarOpacity] = useState(1)
+  useEffect(() => {
+    if (!toolbarDock || !playback.open || !fullPage) return
+    // autoFade animates every control *wrapper* (dock children) in
+    // lockstep — the dock's own style never changes, so read a child's.
+    const read = () => {
+      const wrapper = toolbarDock.firstElementChild as HTMLElement | null
+      const raw = wrapper?.style.opacity ?? ''
+      setToolbarOpacity(raw === '' ? 1 : Number(raw))
+    }
+    const observer = new MutationObserver(read)
+    observer.observe(toolbarDock, {
+      attributes: true,
+      attributeFilter: ['style'],
+      subtree: true,
+    })
+    const frame = requestAnimationFrame(read)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [toolbarDock, playback.open, fullPage])
+  if ((!playback.open || !fullPage) && toolbarOpacity !== 1) setToolbarOpacity(1)
   const navigatedFocus = useRef<typeof appliedFocus>(null)
   const [focusRevealPending, setFocusRevealPending] = useState(false)
   // An open card closes when its Marker leaves the canvas list, loses its
@@ -2459,6 +2490,7 @@ export default function ImageViewer({
       toolbarAnchor = toolbarAnchor.parentElement
     }
     if (toolbarAnchor) toolbarAnchor.style.zIndex = '25'
+    setToolbarDock(toolbarAnchor)
 
     // --- Top-right viewport control (e.g. the "Image details" trigger) ---
     // Anchored as an OSD control so autoFade fades it with the toolbar;
@@ -3093,6 +3125,7 @@ export default function ImageViewer({
                     markers={
                       <ImageMarkersList
                         key={drawerIdentity}
+                        fullPage={fullPage}
                         drawerId={drawerId + '-list'}
                         open={panelOpen}
                         items={drawerItems}
@@ -3130,6 +3163,7 @@ export default function ImageViewer({
                 ? createPortal(
                     <ImageMarkersDrawer
                       key={drawerIdentity}
+                      fullPage={fullPage}
                       bottomInset={
                         playback.open && fullPage && playbackBarInset.aboveDrawer
                           ? // Bar lift (bottom > 56) stacks on top of its
@@ -3351,6 +3385,19 @@ export default function ImageViewer({
               left={playbackBarInset.left}
               bottom={playbackBarInset.bottom}
               zIndex={playbackBarInset.aboveDrawer ? 31 : 26}
+              opacity={playback.playing ? 1 : toolbarOpacity}
+              onMouseEnter={() => viewerInstance.setControlsEnabled(true)}
+              onFocus={() => viewerInstance.setControlsEnabled(true)}
+              onMouseLeave={() => {
+                if (!viewerInstance.container.matches(':hover'))
+                  viewerInstance.setControlsEnabled(false)
+              }}
+              onBlur={(event) => {
+                const next = event.relatedTarget
+                if (next instanceof Node && event.currentTarget.contains(next)) return
+                if (viewerInstance.container.matches(':hover')) return
+                viewerInstance.setControlsEnabled(false)
+              }}
               onFirst={playbackBarActions.first}
               onPrev={playbackBarActions.prev}
               onPlayPause={playbackBarActions.playPause}

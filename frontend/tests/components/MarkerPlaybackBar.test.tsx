@@ -139,6 +139,37 @@ describe('MarkerPlaybackBar', () => {
     expect(a.onNext).toHaveBeenCalledTimes(1)
   })
 
+  it('renders the readout at body1 and mirrors the toolbar fade', () => {
+    const { rerender } = render(
+      <MarkerPlaybackBar
+        count={2}
+        index={0}
+        title="Lecture pins"
+        source="mine"
+        playing={false}
+        settled={false}
+        opacity={0.4}
+        {...actions()}
+      />,
+    )
+    const toolbar = screen.getByRole('toolbar', { name: 'Marker Playback' })
+    expect(toolbar).toHaveStyle('opacity: 0.4')
+    expect(screen.getByText('Lecture pins')).toHaveClass('MuiTypography-body1')
+    expect(screen.getByText('· 1 / 2')).toHaveClass('MuiTypography-body1')
+    rerender(
+      <MarkerPlaybackBar
+        count={2}
+        index={0}
+        title="Lecture pins"
+        playing={false}
+        settled={false}
+        opacity={0}
+        {...actions()}
+      />,
+    )
+    expect(toolbar).toHaveStyle('pointer-events: none')
+  })
+
   it('renders no pin icon without a provenance source', () => {
     render(
       <MarkerPlaybackBar

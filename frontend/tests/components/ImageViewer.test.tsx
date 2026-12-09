@@ -5177,4 +5177,74 @@ describe('Marker Playback (#2069)', () => {
     act(() => buttonByTooltip('Clear all selection rectangles').options.onClick())
     await waitFor(() => expect(bar()).toHaveStyle('bottom: 56px'))
   })
+
+  const toolbarDock = () => {
+    let el: HTMLElement | null = buttonByTooltip('Marker Playback').element
+    while (el && el.parentElement !== viewer().container) el = el.parentElement
+    return el!
+  }
+  const fadeToolbar = (opacity: number) => {
+    const wrapper = toolbarDock().firstElementChild as HTMLElement
+    act(() => {
+      wrapper.style.opacity = String(opacity)
+    })
+  }
+
+  it('mirrors the OSD toolbar fade while unstarted or paused', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    expect(bar()).toHaveStyle('opacity: 1')
+    fadeToolbar(0.4)
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 0.4'))
+    fadeToolbar(0)
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 0'))
+    expect(bar()).toHaveStyle('pointer-events: none')
+    fadeToolbar(1)
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 1'))
+    // Same while paused mid-playback.
+    fireEvent.click(barButton('Play'))
+    fireEvent.click(barButton('Pause'))
+    fadeToolbar(0.4)
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 0.4'))
+    // Exiting full page closes the bar and resets the mirrored fade, so a
+    // reopened bar can't inherit a stale fade.
+    exitFullPage()
+    enterFullPage()
+    fadeToolbar(0.4)
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 0.4'))
+  })
+
+  it('stays at opacity 1 while playing', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.click(barButton('Play'))
+    fadeToolbar(0.2)
+    await act(async () => {})
+    expect(bar()).toHaveStyle('opacity: 1')
+    expect(bar()).not.toHaveStyle('pointer-events: none')
+  })
+
+  it('keeps the OSD controls (and so the bar) visible on bar hover and focus', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.mouseEnter(bar()!)
+    expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(true)
+    fireEvent.mouseLeave(bar()!)
+    // jsdom never matches :hover — the pointer is off the canvas, so the
+    // fade resumes.
+    expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(false)
+    fireEvent.focusIn(barButton('Next marker'))
+    expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(true)
+    // Blur to another bar control keeps the controls up.
+    const prev = barButton('Previous marker')
+    fireEvent.focusOut(barButton('Next marker'), { relatedTarget: prev })
+    expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(true)
+    // Blur out of the bar entirely resumes the fade.
+    fireEvent.focusOut(prev, { relatedTarget: document.body })
+    expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(false)
+  })
 })
