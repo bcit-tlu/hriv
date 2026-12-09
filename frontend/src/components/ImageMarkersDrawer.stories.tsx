@@ -316,9 +316,8 @@ export const TieredBoards: Story = {
   },
 }
 export const Sequence: Story = { args: { kind: 'sequence' }, play: TieredBoards.play }
-/** Dark mode: the primary-on-grey group headings fell under AA — this
- *  variant runs the same play (and its axe check) under the dark theme
- *  (#2064). */
+/** Dark mode: exercises the header bands on the dark background.default
+ *  token — the primary.main headings clear 4.5:1 there. */
 export const TieredBoardsDark: Story = {
   globals: { theme: 'dark' },
   play: TieredBoards.play,
@@ -366,8 +365,8 @@ export const FullPage: Story = {
     )
   },
 }
-/** Same presenter scale under the dark theme — exercises the dark
- *  `drawerHeadingColor` token in axe (#2064). */
+/** Same presenter scale under the dark theme — axe covers the dark
+ *  header bands too. */
 export const FullPageDark: Story = {
   args: { kind: 'fullpage' },
   globals: { theme: 'dark' },

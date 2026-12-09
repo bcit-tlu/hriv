@@ -326,9 +326,11 @@ specified in detail.
   "Labels follow marker visibility" state keeps its grey — while the
   active Favourites chip: grey fill (#E0E0E0 light / #424242 dark) with a
   marker-blue star; text stays text.primary (AA) (operator ruling,
-  2026-12-08). Drawer heading text uses `drawerHeadingColor` —
-  primary.dark in light mode, primary.light in dark — for AA contrast on
-  the header surface in every view (operator ruling, 2026-12-09)
+  2026-12-08). Drawer Board and section headings use the brand
+  `primary.main` red in both themes; header rows use the opposite
+  existing background token (`background.default` on paper surfaces,
+  `background.paper` on default surfaces) so the red clears 4.5:1
+  without introducing a new shade (operator ruling 2026-12-09)
   (the Search dialog's toggle-chip pattern, operator ruling 2026-12-08;
   #2067, #2068). The chip right-aligns in the legacy drawer header — left
   of the pin/close cluster with a 1u gap — and in the embedded panel's

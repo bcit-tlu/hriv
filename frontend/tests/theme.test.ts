@@ -6,7 +6,6 @@ import { describe, it, expect } from 'vitest'
 import type { Theme } from '@mui/material/styles'
 import {
   buildTheme,
-  drawerHeadingColor,
   favouriteActiveFill,
   favouriteActiveStateFill,
   getGroupChipColors,
@@ -176,7 +175,7 @@ describe('favourite-star face (#2068)', () => {
   })
 })
 
-describe('drawerHeadingColor', () => {
+describe('drawer heading contrast (#2064)', () => {
   // Minimal WCAG math: sRGB channel → relative luminance → ratio.
   const chan = (v: number) => {
     const c = v / 255
@@ -192,31 +191,16 @@ describe('drawerHeadingColor', () => {
     const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a)
     return (hi + 0.05) / (lo + 0.05)
   }
-  // The drawer group headers sit on `action.hover` over the surface
-  // beneath — composite the two so the AA floor is tested against what
-  // the eye actually sees.
-  const over = (top: string, bottom: string) => {
-    const [r, g, b, a] = top.match(/[\d.]+/g)!.map(Number)
-    const bn = parseInt(bottom.slice(1), 16)
-    const mix = (c: number, d: number) => Math.round(c * a + d * (1 - a))
-    const hex = (v: number) => v.toString(16).padStart(2, '0')
-    return `#${hex(mix(r, (bn >> 16) & 0xff))}${hex(mix(g, (bn >> 8) & 0xff))}${hex(mix(b, bn & 0xff))}`
-  }
   it.each(['light', 'dark'] as const)(
-    'passes WCAG AA (≥4.5:1) on the composited header surface in %s mode',
+    'primary.main passes WCAG AA (≥4.5:1) on the background.default header band in %s mode',
     (mode) => {
       const theme = buildTheme(mode)
-      const headerBg = over(theme.palette.action.hover, theme.palette.background.paper)
-      expect(contrast(drawerHeadingColor(theme), headerBg)).toBeGreaterThanOrEqual(4.5)
+      expect(
+        contrast(theme.palette.primary.main, theme.palette.background.default),
+      ).toBeGreaterThanOrEqual(4.5)
+      expect(
+        contrast(theme.palette.primary.main, theme.palette.background.paper),
+      ).toBeGreaterThanOrEqual(4.5)
     },
   )
-  it('returns primary.dark in light mode and primary.light in dark mode', () => {
-    expect(drawerHeadingColor(buildTheme('light'))).toBe(buildTheme('light').palette.primary.dark)
-    expect(drawerHeadingColor(buildTheme('dark'))).toBe(buildTheme('dark').palette.primary.light)
-  })
-  it('also clears AA on the greyer embedded-panel surface (light #e3e3e3)', () => {
-    // The embedded panel can composite to a darker grey than
-    // action.hover-on-paper — primary.main only reached 4.39 there.
-    expect(contrast(drawerHeadingColor(buildTheme('light')), '#E3E3E3')).toBeGreaterThanOrEqual(4.5)
-  })
 })

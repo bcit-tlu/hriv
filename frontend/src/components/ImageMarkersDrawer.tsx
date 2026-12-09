@@ -47,7 +47,6 @@ import { markerBoardIds, markerOnBoard } from '../boardUtils'
 import { buildDrawerGroups } from '../markerDrawerGroups'
 import type { DrawerGroup } from '../markerDrawerGroups'
 import {
-  drawerHeadingColor,
   favouriteActiveFill,
   favouriteActiveStateFill,
   getMarkerSourceColor,
@@ -593,7 +592,10 @@ export default function ImageMarkersDrawer({
             alignItems: 'center',
             px: 1,
             py: 0.5,
-            bgcolor: 'action.hover',
+            // Header band sits on a paper surface (legacy aside Paper and the
+            // embedded ViewerSidePanel Paper alike) — the opposite background
+            // token keeps the primary.main heading ≥4.5:1 (ruling 2026-12-09).
+            bgcolor: 'background.default',
           }}
         >
           {group.source != null && (
@@ -611,8 +613,9 @@ export default function ImageMarkersDrawer({
             <Button
               onClick={() => onOpenBoard(group.boardId as number)}
               aria-label={`Open Board: ${group.title}`}
+              // Brand primary.main in every mode and view — the same red
+              // as buttons elsewhere (operator ruling 2026-12-09).
               sx={{
-                color: drawerHeadingColor(theme),
                 p: 0.5,
                 minWidth: 0,
                 flex: 1,
@@ -904,7 +907,7 @@ export default function ImageMarkersDrawer({
                   alignItems: 'center',
                   px: 1,
                   py: 0.5,
-                  bgcolor: 'action.hover',
+                  bgcolor: 'background.default',
                 }}
               >
                 <Room
@@ -921,9 +924,6 @@ export default function ImageMarkersDrawer({
                   aria-expanded={sharedOpen}
                   aria-controls={`${drawerId}-shared`}
                   sx={{
-                    // AA on the grey header surface — one token in every
-                    // view (drawerHeadingColor).
-                    color: drawerHeadingColor(theme),
                     p: 0.5,
                     minWidth: 0,
                     flex: 1,
