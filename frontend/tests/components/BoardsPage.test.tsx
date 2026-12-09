@@ -1954,6 +1954,10 @@ describe('per-user favourites and pointer saves (#2066)', () => {
       name: /^Open Board:/,
     })
     expect(opens[0]).toHaveAccessibleName('Open Board: Favourites')
+    // The virtual tile takes the shared Board-card frame width (#2066).
+    expect(screen.getByTestId('favourites-board-card').parentElement).toHaveStyle({
+      width: '300px',
+    })
   })
 
   it('opens the virtual Favourites view with Add to Board… and no Move switch', async () => {
