@@ -5050,5 +5050,50 @@ describe('Marker Playback (#2069)', () => {
     pressMarkerButton()
     await waitFor(() => expect(bar()).toHaveStyle('left: 8px'))
     await waitFor(() => expect(bar()).toHaveStyle('z-index: 31'))
+    // The drawer scroll area is padded past the overlaid bar.
+    const scroll = aside.querySelector('[data-hriv-drawer-scroll]')
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 8px'))
+    // Stub the bar's measured height — the inset follows it. A ] keypress
+    // steps without a pointer press (a press would close the unpinned
+    // drawer), re-running the measure via the stop change.
+    Object.defineProperty(bar(), 'offsetHeight', { configurable: true, get: () => 40 })
+    fireEvent.keyDown(viewer().canvas, { key: ']' })
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 48px'))
+  })
+
+  it('re-measures when the bar grows and falls back over the drawer', async () => {
+    await setup()
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (2)' }))
+    const aside = await canvas.findByRole('complementary', { name: 'Markers' })
+    const rect = (over: Partial<DOMRect>): DOMRect =>
+      ({
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+        ...over,
+      }) as DOMRect
+    vi.spyOn(aside, 'getBoundingClientRect').mockReturnValue(rect({ right: 328, width: 320 }))
+    vi.spyOn(viewer().container, 'getBoundingClientRect').mockReturnValue(
+      rect({ right: 1000, width: 1000, height: 600, bottom: 600 }),
+    )
+    enterFullPage()
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toHaveStyle('left: 336px'))
+    // No overlay → no scroll padding.
+    expect(aside.querySelector('[data-hriv-drawer-scroll]')).toHaveStyle('padding-bottom: 0px')
+    // A wider bar (long stop title) no longer fits beside the drawer. ]
+    // steps with a keypress — a pointer press on the bar would close the
+    // unpinned drawer before the re-measure mattered.
+    Object.defineProperty(bar(), 'offsetWidth', { configurable: true, get: () => 800 })
+    fireEvent.keyDown(viewer().canvas, { key: ']' })
+    await waitFor(() => expect(bar()).toHaveStyle('left: 8px'))
+    await waitFor(() => expect(bar()).toHaveStyle('z-index: 31'))
   })
 })

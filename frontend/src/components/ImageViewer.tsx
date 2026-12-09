@@ -713,36 +713,41 @@ export default function ImageViewer({
   const [playbackBarInset, setPlaybackBarInset] = useState<{
     left: number
     aboveDrawer: boolean
-  }>({ left: 8, aboveDrawer: false })
+    height: number
+  }>({ left: 8, aboveDrawer: false, height: 0 })
   useEffect(() => {
     const container = viewerInstance?.container
     if (!container || !playback.open || !fullPage) return
     const measure = () => {
+      const bar = container.querySelector<HTMLElement>('[data-hriv-playback-bar]')
       const aside = container.querySelector<HTMLElement>('aside[aria-label="Markers"]')
       if (!aside || !markersDrawerOpen) {
         setPlaybackBarInset((prev) =>
-          prev.left === 8 && !prev.aboveDrawer ? prev : { left: 8, aboveDrawer: false },
+          prev.left === 8 && !prev.aboveDrawer
+            ? { ...prev, height: bar?.offsetHeight ?? prev.height }
+            : { left: 8, aboveDrawer: false, height: bar?.offsetHeight ?? 0 },
         )
         return
       }
       const containerRect = container.getBoundingClientRect()
       const drawerRight = aside.getBoundingClientRect().right - containerRect.left
-      const barWidth =
-        container.querySelector<HTMLElement>('[data-hriv-playback-bar]')?.offsetWidth || 320
+      const barWidth = bar?.offsetWidth || 320
       const fits = drawerRight + 8 + barWidth <= containerRect.width
-      setPlaybackBarInset(
-        fits ? { left: drawerRight + 8, aboveDrawer: false } : { left: 8, aboveDrawer: true },
-      )
+      setPlaybackBarInset({
+        left: fits ? drawerRight + 8 : 8,
+        aboveDrawer: !fits,
+        height: bar?.offsetHeight ?? 0,
+      })
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(container)
-    const aside = container.querySelector('aside[aria-label="Markers"]')
-    if (aside) observer.observe(aside)
+    container
+      .querySelectorAll('aside[aria-label="Markers"], [data-hriv-playback-bar]')
+      .forEach((el) => observer.observe(el))
     return () => observer.disconnect()
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- DOM measurement can only run post-mount
-  }, [viewerInstance, playback.open, fullPage, markersDrawerOpen])
+  }, [viewerInstance, playback.open, playback.index, fullPage, markersDrawerOpen])
   const navigatedFocus = useRef<typeof appliedFocus>(null)
   const [focusRevealPending, setFocusRevealPending] = useState(false)
   // An open card closes when its Marker leaves the canvas list, loses its
@@ -3080,6 +3085,7 @@ export default function ImageViewer({
                 ? createPortal(
                     <ImageMarkersDrawer
                       key={drawerIdentity}
+                      bottomInset={playbackBarInset.aboveDrawer ? playbackBarInset.height + 8 : 0}
                       items={drawerItems}
                       allItems={markers.items}
                       boards={markers.boards ?? undefined}

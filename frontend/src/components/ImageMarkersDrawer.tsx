@@ -181,6 +181,10 @@ export interface ImageMarkersListProps {
 interface Props extends ImageMarkersListProps {
   embedded?: boolean
   open: boolean
+  /** Extra bottom padding (px) inside the scroll area — the full-page
+   *  playback bar passes its height while it overlays the drawer so the
+   *  last rows stay reachable. */
+  bottomInset?: number
   pinned: boolean
   onPinnedChange: (pinned: boolean) => void
   onOpenChange: (open: boolean) => void
@@ -342,6 +346,7 @@ function SortableMarkerRow({
 }
 export default function ImageMarkersDrawer({
   embedded = false,
+  bottomInset = 0,
   items,
   allItems = items,
   boards,
@@ -814,7 +819,11 @@ export default function ImageMarkersDrawer({
           </Box>
         </Box>
       )}
-      <Box sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }} tabIndex={0}>
+      <Box
+        data-hriv-drawer-scroll
+        sx={{ overflowY: 'auto', minHeight: 0, flex: 1, paddingBottom: `${bottomInset}px` }}
+        tabIndex={0}
+      >
         {embedded && starredToggle && (
           <Box
             sx={{
