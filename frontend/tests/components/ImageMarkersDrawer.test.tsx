@@ -222,6 +222,18 @@ describe('ImageMarkersDrawer', () => {
       expect(sharedHeading.parentElement).toHaveStyle({
         backgroundColor: theme.palette.background.default,
       })
+      // No focus ripple (it would tint the band under the red text);
+      // focus-visible shows a primary outline instead.
+      for (const heading of [boardHeading, sharedHeading]) {
+        expect(heading.querySelector('.MuiTouchRipple-root')).toBeNull()
+        heading.classList.add('Mui-focusVisible')
+        expect(heading).toHaveStyle({
+          outlineStyle: 'solid',
+          outlineWidth: '2px',
+          outlineColor: theme.palette.primary.main,
+        })
+        heading.classList.remove('Mui-focusVisible')
+      }
     },
   )
   it.each(['light', 'dark'] as const)(

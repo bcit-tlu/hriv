@@ -614,13 +614,21 @@ export default function ImageMarkersDrawer({
               onClick={() => onOpenBoard(group.boardId as number)}
               aria-label={`Open Board: ${group.title}`}
               // Brand primary.main in every mode and view — the same red
-              // as buttons elsewhere (operator ruling 2026-12-09).
+              // as buttons elsewhere (operator ruling 2026-12-09). The
+              // focus ripple would tint the band under the red text, so
+              // focus-visible gets an outline instead.
+              disableFocusRipple
               sx={{
                 p: 0.5,
                 minWidth: 0,
                 flex: 1,
                 textTransform: 'none',
                 justifyContent: 'flex-start',
+                '&.Mui-focusVisible': {
+                  outline: '2px solid',
+                  outlineColor: 'primary.main',
+                  outlineOffset: -2,
+                },
               }}
             >
               <Typography
@@ -923,12 +931,18 @@ export default function ImageMarkersDrawer({
                   onClick={() => setSharedOpen((value) => !value)}
                   aria-expanded={sharedOpen}
                   aria-controls={`${drawerId}-shared`}
+                  disableFocusRipple
                   sx={{
                     p: 0.5,
                     minWidth: 0,
                     flex: 1,
                     textTransform: 'none',
                     justifyContent: 'flex-start',
+                    '&.Mui-focusVisible': {
+                      outline: '2px solid',
+                      outlineColor: 'primary.main',
+                      outlineOffset: -2,
+                    },
                   }}
                 >
                   {sharedOpen ? (
