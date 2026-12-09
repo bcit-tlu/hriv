@@ -4,6 +4,13 @@ import { PointerActivationConstraints } from '@dnd-kit/dom'
 import type { BoardAssignment } from '../types'
 import type { PointerUndo } from '../markerSave'
 
+/**
+ * Fixed footprint of a Board tile in the Boards row (#2066). Shared so the
+ * non-sortable FavouritesBoardCard wrapper can take the same width without
+ * becoming a drop target.
+ */
+export const boardCardFrameSx = { flex: '0 0 auto', width: 300 } as const
+
 export type NoticeUndo =
   | {
       kind: 'assignments'

@@ -1,12 +1,11 @@
 import {
   alpha,
   createTheme,
-  darken,
   type PaletteMode,
-  type SxProps,
   type Theme,
   type ThemeOptions,
 } from '@mui/material/styles'
+import type { SystemStyleObject } from '@mui/system'
 import type { MarkerSource } from './types'
 
 // ---------------------------------------------------------------------------
@@ -263,7 +262,9 @@ const MARKER_SOURCE_COLORS: Record<
     dark: { mine: '#1565C0', instructor: '#D97706', public: '#546E7A' },
   },
   surface: {
-    light: { mine: '#4A78A7', instructor: '#B45309', public: '#6B6966' },
+    // 'mine' surface = the pin blue in light mode (unified, operator
+    // ruling 2026-12-08).
+    light: { mine: '#1565C0', instructor: '#B45309', public: '#6B6966' },
     dark: { mine: '#2196F3', instructor: '#F59E0B', public: '#90A4AE' },
   },
 }
@@ -284,19 +285,33 @@ export function markerAccentColor(theme: Theme): string {
   return getMarkerSourceColor(theme.palette.mode, 'mine', 'surface')
 }
 
-/** Marker favourite-star face, shared by the table cell, tile overlays, the
- *  view-page info popover and the Marker dialog: on = white filled star over
- *  the primary (red) disc; off = white outline star over a low-opacity black
- *  disc — proportionally darker than whatever surface it floats over. */
-export function markerFavouriteButtonSx(favourite: boolean): SxProps<Theme> {
+/** Grey round fill behind an active favourite star — shared by the
+ *  Favourites filter chip and `markerFavouriteButtonSx` (#2068). */
+export function favouriteActiveFill(theme: Theme): string {
+  return theme.palette.mode === 'dark' ? '#424242' : '#E0E0E0'
+}
+
+/** Hover / focus-visible / active fill for the active favourite star. */
+export function favouriteActiveStateFill(theme: Theme): string {
+  return theme.palette.mode === 'dark' ? '#3D3D3D' : '#D6D6D6'
+}
+
+/** The one favourite-star face (operator ruling, 2026-12-08): on = a
+ *  marker-blue filled star on the grey round fill; off = a plain outline
+ *  star in the surrounding default icon colour. Image overlay clusters are
+ *  the one exception: they keep their translucent black disc for the off
+ *  state via their `:not([data-favourite-star])` rule — a favourited star
+ *  stays exempt so the grey disc shows (#2043). */
+export function markerFavouriteButtonSx(
+  favourite: boolean,
+): SystemStyleObject<Theme> | ((theme: Theme) => SystemStyleObject<Theme>) {
   return favourite
     ? (theme: Theme) => ({
-        bgcolor: markerAccentColor(theme),
-        '&:hover': { bgcolor: darken(markerAccentColor(theme), 0.2) },
+        bgcolor: favouriteActiveFill(theme),
+        '& .MuiSvgIcon-root': { color: markerAccentColor(theme) },
+        '&:hover': { bgcolor: favouriteActiveStateFill(theme) },
+        '&.Mui-focusVisible': { bgcolor: favouriteActiveStateFill(theme) },
+        '&:active': { bgcolor: favouriteActiveStateFill(theme) },
       })
-    : (theme: Theme) => ({
-        color: theme.palette.common.white,
-        bgcolor: alpha(theme.palette.common.black, 0.55),
-        '&:hover': { bgcolor: alpha(theme.palette.common.black, 0.75) },
-      })
+    : {}
 }

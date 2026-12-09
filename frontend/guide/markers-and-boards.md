@@ -32,13 +32,15 @@ for a description; toggle the outlined/filled star in the title row for Favourit
 another placement. **Cancel** or Escape removes the unsaved marker; Escape again,
 or the toolbar pin, turns placement off. An unsaved view also appears in the drawer.
 
-Click a saved marker to restore its view and open its information card. The card
-shows its Marker icon, title, description, visible Boards and favourite state. The
-pencil sits immediately beside its title, and every viewer can toggle the
-star directly in view mode — it's a personal bookmark, not an edit. Use the pencil
-to edit in place if permitted. The card has no X: press outside to deselect and
-close it, or Escape. Another marker selects that Marker. Drawer **⋮ → Edit** selects,
-focuses and pans to the same Marker and opens the same inline editor, with Boards,
+Click a saved marker to restore its view. Its callout card floats beside the
+pin — title, optional description, a pencil and a favourite star — until you
+press elsewhere, pan or zoom, or hit Escape; clicking that pin again toggles
+its card closed. With labels off, clicking the
+pin never reveals a card. Every viewer can toggle the star — it's a personal bookmark,
+not an edit. Use the pencil to edit in place if permitted (it hides in full
+page); the form opens docked top-right. Press outside or Escape to deselect.
+Another marker selects that Marker. Drawer **⋮ → Edit** selects,
+focuses and pans to the same Marker and opens the same docked editor, with Boards,
 star, Save/Cancel and permitted Delete. Description is collapsed under More options
 even when filled; opening it reveals the saved text. Delete opens a separate
 confirmation dialog; cancelling that dialog leaves your draft untouched.
@@ -58,7 +60,8 @@ Boards list first, then
 instructor-owned or program Boards; Boards shared by classmates sit under a
 collapsed **Public & Shared** section — open it to browse them, and their
 markers stay off the canvas until you show them (the section's eye icon shows
-them all). Headings are not collapsible and
+them all). That opt-in is per image and never remembered — change images or
+reload and they rest hidden again. Headings are not collapsible and
 show no counts; saved views with no visible Board sit under **Other**, and an
 open draft sits under **Unsaved**.
 Your own marker rows carry a grip handle at the left edge — drag it to reorder
@@ -68,9 +71,11 @@ member order or the My Markers list order, and it cannot move your rows past
 instructor or shared markers.
 Choosing a marker from Boards & Markers or from search always shows it on the
 canvas, even if you had hidden it, and recentres on its saved view; drawer
-**⋮ → Edit** and **Delete** also show a hidden marker on the canvas. Clicking
-a row in the Markers drawer or panel recentres on its saved view, selects the
-row and opens its information card — a hidden marker stays off the canvas and
+**⋮ → Edit** and **Delete** also show a hidden marker on the canvas. Those
+reveals last for that visit only — your saved preferences are untouched, so
+the marker rests hidden again on your next visit. Clicking
+a row in the Markers drawer or panel recentres on its saved view and selects
+the row — a hidden marker stays off the canvas and
 your visibility preferences remain untouched.
 Markers have white circular backgrounds with blue icons, staying upright and
 the same size as you zoom or rotate; label styling is unchanged.
@@ -80,7 +85,8 @@ Use **⋮** for Show/Hide marker, then Show/Hide label and, when allowed,
 Edit or Delete. Label actions use LabelOff (Hide) / Label (Show) icons, including
 the eye and label icons beside each group heading. A group action applies to all
 views in that Board; a Mixed group action shows all.
-These display preferences are remembered for your account.
+These display preferences are remembered for your account — except Public &
+Shared pins, which are an opt-in per image and never saved.
 Hidden-marker titles are dimmed and identified as hidden to screen readers.
 **Pin Markers** keeps the drawer open between images, through sequence navigation
 and when opening another image page. The pin and the drawer's open state are
@@ -141,8 +147,9 @@ to act on multiple Markers at once (**Favourite**/**Unfavourite**, **Move to Boa
 are enabled).
 Both overview views are alphabetical by title, ignoring case. Favouriting or moving
 a view does not move its position; renaming places it at the new alphabetical position.
-Favourite stars are filled white in Cards and Table, with a contrasting background
-so the selected state stays visible on light surfaces too. The star is a personal
+Favourite stars are filled marker blue on a grey disc in Cards and Table (the
+shared favourite-star face); unfavourited stars on card overlays keep a white
+outline on the translucent disc so they stay readable on thumbnails. The star is a personal
 bookmark every role can use — including on views you can only read — and a starred
 view you don't own can still be dragged or added onto a Board you own
 directly (program-owned Boards are excluded) as a saved-Board pointer.
@@ -164,6 +171,8 @@ to {Board name}**. Ineligible targets do not highlight and no save is sent.
 Messages use the standard bottom-centre filled alert: green for a successful save,
 info for an existing link and warning for other refusals.
 **Move/Save to…** via the move icon is the explicit alternative, including moving between Boards.
+When no Board can take the Marker, the dialog's **Create a Board** link opens
+New Board over it — the new Board arrives already picked as the destination.
 
 Click a Board tab to open its large dialog (full-screen on a phone). The heading
 keeps its title, scope, count and controls visible while the saved views scroll.
@@ -240,12 +249,15 @@ The earlier pin instructions apply only to the legacy Synchronized-pane drawers;
 flag-off image viewers keep their Details drawer (with collection memberships at
 the bottom).
 
-Saving a new Marker selects it and opens its information card; its label stays
-shown, like other Markers' labels by default. A selected, focused or hovered
-marker always shows its label; use the label button left of the star on the
-card — or the drawer's row/group menu — to show or hide it, and your choice
-wins over that automatic display. Saving no longer opens the panel
+Saving a new Marker selects it and shows its callout card, which stays open
+until the next press, pan, zoom or Escape. Labels are a per-Board
+choice set from the drawer's group toggles, and when they're off clicks
+never reveal a card. Saving no longer opens the panel
 automatically: if the Markers list is already visible, its row scrolls into view
 and receives keyboard focus; otherwise an amber dot badges the panel toggle (or
-Markers tab) until you open the list. The panel and forms use compact text and
+Markers tab) until you open the list. Those same triggers carry a red dot while
+anything on the image is hidden — a pin or its labels switched off — and a
+marker-blue dot while the **Favourites** filter alone is on, so you can spot leftover
+filters at a glance; the amber new-marker
+dot wins while it's active, then red, then blue. The panel and forms use compact text and
 spacing like the page footer.

@@ -4,12 +4,14 @@ import CardActionArea from '@mui/material/CardActionArea'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import Star from '@mui/icons-material/Star'
-import { markerAccentColor } from '../theme'
+import { favouriteActiveFill, markerAccentColor } from '../theme'
 
 /**
  * Virtual "Favourites" tile (#2066): a client-only Board-shaped card that
  * opens the starred-Markers view. It matches BoardCard's compact footprint —
- * square star cover on the Marker accent, h-level title and a count line —
+ * square cover slot holding a circular favourite-active grey disc with a
+ * marker-blue star — the favourite-star norm —
+ * h-level title and a count line —
  * but is not a real Board: no sortable frame, no drop target, and it never
  * appears in Board pickers, All Boards, recent lists or `?board=` links.
  * Callers render it only while at least one Marker is starred.
@@ -59,12 +61,22 @@ export default function FavouritesBoardCard({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            borderRadius: 1,
             flexShrink: 0,
-            bgcolor: (theme) => markerAccentColor(theme),
           }}
         >
-          <Star sx={{ color: 'common.white', fontSize: 36 }} />
+          <Box
+            sx={{
+              width: 48,
+              height: 48,
+              borderRadius: '50%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              bgcolor: (theme) => favouriteActiveFill(theme),
+            }}
+          >
+            <Star sx={{ color: (theme) => markerAccentColor(theme), fontSize: 28 }} />
+          </Box>
         </Box>
         <Stack
           sx={{ justifyContent: 'center', pl: 1.5, pr: 1, minWidth: 0, flex: 1 }}

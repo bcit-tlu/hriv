@@ -13,6 +13,8 @@ import {
   BOARD_ITEMS,
   BOARD_USER,
 } from '../../src/components/boardsFixtures'
+import { createTheme } from '@mui/material/styles'
+import { markerAccentColor } from '../../src/theme'
 import type { ApiBoard } from '../../src/types'
 
 const drag = vi.hoisted(() => ({
@@ -227,7 +229,7 @@ describe('BoardsPage', () => {
       within(screen.getByRole('button', { name: 'Favourite Stone columns' })).getByTestId(
         'StarIcon',
       ),
-    ).toHaveStyle({ color: 'rgb(255, 255, 255)' })
+    ).toHaveStyle({ color: markerAccentColor(createTheme()) })
     dropOnBoard(3)
     await screen.findByText('Saved to Next studio project')
     expect(titles()).toEqual([...initial].reverse())
@@ -608,6 +610,10 @@ describe('BoardsPage', () => {
       fireEvent.click(screen.getByRole('button', { name: `${view} view` }))
       const star = screen.getByRole('button', { name: 'Favourite Rose window' })
       expect(star).toHaveAttribute('aria-pressed', String(favourite))
+      if (view === 'Cards')
+        // Overlay exception (#2068): only the favourited star is exempt from
+        // the cluster's white-outline-on-black disc.
+        expect(star.hasAttribute('data-favourite-star')).toBe(favourite)
       // The static badge is gone (#2066): read-only Markers star/unstar
       // through PUT/DELETE /markers/{id}/favourite, not a versioned PATCH.
       expect(screen.queryByRole('img', { name: 'Favourite Rose window' })).not.toBeInTheDocument()
@@ -624,12 +630,14 @@ describe('BoardsPage', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     },
   )
-  it.each(['Cards', 'Table'])('uses a white filled favourite star in %s', async (view) => {
+  it.each(['Cards', 'Table'])('uses a marker-blue filled favourite star in %s', async (view) => {
     await setup()
     fireEvent.click(screen.getByRole('button', { name: `${view} view` }))
     const toggle = screen.getByRole('button', { name: 'Favourite Rose window' })
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    expect(within(toggle).getByTestId('StarIcon')).toHaveStyle({ color: 'rgb(255, 255, 255)' })
+    expect(within(toggle).getByTestId('StarIcon')).toHaveStyle({
+      color: markerAccentColor(createTheme()),
+    })
   })
   it('retains table rows and exposes errors when a favourite mutation fails', async () => {
     vi.mocked(api.setMarkerFavourite).mockRejectedValue(
@@ -1946,6 +1954,10 @@ describe('per-user favourites and pointer saves (#2066)', () => {
       name: /^Open Board:/,
     })
     expect(opens[0]).toHaveAccessibleName('Open Board: Favourites')
+    // The virtual tile takes the shared Board-card frame width (#2066).
+    expect(screen.getByTestId('favourites-board-card').parentElement).toHaveStyle({
+      width: '300px',
+    })
   })
 
   it('opens the virtual Favourites view with Add to Board… and no Move switch', async () => {
@@ -2322,5 +2334,114 @@ describe('per-user favourites and pointer saves (#2066)', () => {
       false,
     )
     expect(api.updateMarker).not.toHaveBeenCalled()
+  })
+})
+
+describe('Create a Board link in the save dialog (#2068)', () => {
+  it('opens New Board above the empty picker; the created Board becomes the target', async () => {
+    // Only the public read-only Board exists — no eligible destinations —
+    // until the create lands, after which reloads include the new Board.
+    let created: ApiBoard | null = null
+    vi.mocked(api.fetchBoards).mockImplementation(async () =>
+      created ? [BOARDS_FIXTURES[2], created] : [BOARDS_FIXTURES[2]],
+    )
+    vi.mocked(api.createBoard).mockImplementation(async (values) => {
+      created = { ...BOARDS_FIXTURES[0], id: 11, name: values.name }
+      return created
+    })
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 11
+        ? (created ?? BOARDS_FIXTURES[0])
+        : (BOARDS_FIXTURES.find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
+    const table = within(await screen.findByRole('table', { name: 'Markers' }))
+    const row = within(table.getByText('Rose window').closest('tr')!)
+    fireEvent.click(row.getByRole('button', { name: 'Actions for Rose window' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move/Save to Board' }))
+    const saveDialog = await screen.findByRole('dialog', { name: /Save .+ to/ })
+    expect(within(saveDialog).getByText(/No other editable Boards\./)).toBeVisible()
+    // Cancelling New Board leaves the picker exactly as it was.
+    fireEvent.click(within(saveDialog).getByRole('button', { name: 'Create a Board' }))
+    const editor = await screen.findByRole('dialog', { name: 'New Board' })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New Board' })).toBeNull())
+    expect(within(saveDialog).getByText(/No other editable Boards\./)).toBeVisible()
+    // Creating one stacks the editor above and targets the new Board.
+    fireEvent.click(within(saveDialog).getByRole('button', { name: 'Create a Board' }))
+    const editor2 = await screen.findByRole('dialog', { name: 'New Board' })
+    fireEvent.change(within(editor2).getByRole('textbox', { name: 'Name' }), {
+      target: { value: 'Fresh board' },
+    })
+    fireEvent.click(within(editor2).getByRole('button', { name: 'Save Board' }))
+    await waitFor(() => expect(api.createBoard).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(
+        within(saveDialog).getByRole('combobox', { name: 'Destination Board' }),
+      ).toHaveTextContent('Fresh board'),
+    )
+    // The picker survived — saving writes the link to the new Board.
+    fireEvent.click(within(saveDialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateMarker).toHaveBeenCalled())
+    const saveCall = vi.mocked(api.updateMarker).mock.calls.at(-1)!
+    expect(saveCall[0]).toBe(7)
+    expect(saveCall[1].board_assignments).toEqual(expect.arrayContaining([{ board_id: 11 }]))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Save .+ to/ })).toBeNull())
+  })
+
+  it('keeps the bulk picker Move switch and source when creating a Board', async () => {
+    // Inside Board 1's detail view: only the public read-only Board offers
+    // itself, so the picker starts empty; after the create the refetched
+    // list carries it.
+    let created: ApiBoard | null = null
+    vi.mocked(api.fetchBoards).mockImplementation(async () =>
+      created ? [BOARDS_FIXTURES[2], created] : [BOARDS_FIXTURES[2]],
+    )
+    vi.mocked(api.createBoard).mockImplementation(async (values) => {
+      created = { ...BOARDS_FIXTURES[0], id: 12, name: values.name }
+      return created
+    })
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 12
+        ? (created ?? BOARDS_FIXTURES[0])
+        : (BOARDS_FIXTURES.find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    vi.mocked(api.fetchMarker).mockImplementation(
+      async (id) => BOARD_ITEMS.find((item) => item.id === id) ?? BOARD_ITEMS[0],
+    )
+    await setup(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Rose window' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Stone columns' }))
+    fireEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Selected Markers' })).getByRole('button', {
+        name: 'Move to Board',
+      }),
+    )
+    const saveDialog = await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })
+    expect(within(saveDialog).getByText(/No other editable Boards\./)).toBeVisible()
+    fireEvent.click(within(saveDialog).getByRole('button', { name: 'Create a Board' }))
+    const editor = await screen.findByRole('dialog', { name: 'New Board' })
+    fireEvent.change(within(editor).getByRole('textbox', { name: 'Name' }), {
+      target: { value: 'Bulk board' },
+    })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save Board' }))
+    await waitFor(() => expect(api.createBoard).toHaveBeenCalled())
+    // The picker stays open with the Move switch intact and the new Board
+    // selected — a move drops the source link onto it.
+    await waitFor(() =>
+      expect(
+        within(saveDialog).getByRole('combobox', { name: 'Destination Board' }),
+      ).toHaveTextContent('Bulk board'),
+    )
+    const moveSwitch = within(saveDialog).getByRole('switch', { name: /Move: also remove/ })
+    fireEvent.click(moveSwitch)
+    fireEvent.click(within(saveDialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateMarker).toHaveBeenCalledTimes(2))
+    const movedIds = vi.mocked(api.updateMarker).mock.calls.map((call) => call[0])
+    expect(movedIds).toEqual(expect.arrayContaining([7, 8]))
+    for (const call of vi.mocked(api.updateMarker).mock.calls)
+      expect(call[1].board_assignments).toEqual([{ board_id: 12 }])
   })
 })

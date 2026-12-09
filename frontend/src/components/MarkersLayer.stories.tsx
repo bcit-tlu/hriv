@@ -105,7 +105,11 @@ export const IndependentVisibility: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
     const drawer = within(canvas.getByRole('complementary'))
     // Others' Markers sit in the collapsed "Public & Shared" group (#1942).
+    // Opting their pins in is per-image and lives in the viewer's own
+    // transient layer (#2068) — a shared prefs instance can't reach it, so
+    // the story goes through the section eye like a user would.
     await userEvent.click(drawer.getByRole('button', { name: 'Public & Shared' }))
+    await userEvent.click(drawer.getByRole('button', { name: 'Public & Shared markers' }))
     await userEvent.click(drawer.getByRole('button', { name: 'Rose window options' }))
     await userEvent.click(canvas.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
     // Labels are a per-Board preference now (#2067) — the Board group's
@@ -135,6 +139,14 @@ export const Provenance: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Reset visibility' }))
+    // The public pin is a per-image opt-in owned by the viewer's transient
+    // layer (#2068) — reach it through the panel's Public & Shared eye.
+    await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const drawer = within(canvas.getByRole('complementary'))
+    await userEvent.click(drawer.getByRole('button', { name: 'Public & Shared' }))
+    await userEvent.click(drawer.getByRole('button', { name: 'Public & Shared markers' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Close viewer panel' }))
+    await waitFor(() => expect(canvas.queryByRole('complementary')).not.toBeInTheDocument())
     for (const title of ['Rose window', 'Stone columns', 'Vaulted ceiling']) {
       await expect(
         await canvas.findByRole('button', { name: `View Marker: ${title}` }),
@@ -193,13 +205,23 @@ export const Placement: Story = {
     await expect(page.queryByRole('button', { name: 'More options' })).not.toBeInTheDocument()
   },
 }
-export const InfoCard: Story = {
+export const CalloutCard: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Reset visibility' }))
     await userEvent.click(await canvas.findByRole('button', { name: 'View Marker: Rose window' }))
-    await expect(await canvas.findByRole('region', { name: 'Marker information' })).toBeVisible()
-    await expect(await canvas.findByText(BOARD_FIXTURE.name)).toBeVisible()
+    // The callout card beside the pin: title + description, Edit pencil and
+    // Favourite star (multiple markers share the fixture description, so
+    // scope queries to the Rose window card itself). Cards open only on
+    // intent — here, the pin click (#2068).
+    const card = canvasElement.querySelector<HTMLElement>('[data-callout-id="7"]')!
+    // The card fades in over 150ms — wait for the transition to finish or
+    // jest-dom still treats opacity:0 as hidden.
+    await waitFor(() => expect(getComputedStyle(card).opacity).toBe('1'))
+    await expect(within(card).getByText('Rose window')).toBeVisible()
+    await expect(within(card).getByText('Look closely at the tracery.')).toBeVisible()
+    await expect(within(card).getByRole('button', { name: 'Edit Rose window' })).toBeVisible()
+    await expect(within(card).getByRole('button', { name: 'Favourite' })).toBeVisible()
     await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument()
   },
 }

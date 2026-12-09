@@ -30,6 +30,9 @@ export interface BoardEditDialogProps {
   /** Admin view-all opt-in (#1985) — rides the edit/delete/reload calls so
    *  an open elevated Board stays writable. */
   adminAccess?: boolean
+  /** Portal host — forwarded so the dialog stays inside a fullscreen
+   *  viewer when it's opened from a portalled Board dialog. */
+  container?: HTMLElement | null
 }
 
 export interface BoardFieldsProps {
@@ -131,6 +134,7 @@ export default function BoardEditDialog({
   onSaved,
   onDeleted,
   adminAccess = false,
+  container,
 }: BoardEditDialogProps) {
   const [baseline, setBaseline] = useState(board)
   const [name, setName] = useState(board?.name ?? '')
@@ -241,6 +245,7 @@ export default function BoardEditDialog({
       onClose={busy ? undefined : onClose}
       fullWidth
       maxWidth="sm"
+      container={container ?? undefined}
       aria-labelledby="board-edit-dialog-title"
     >
       {/* The button sits beside the title, not inside the h2 — a button in

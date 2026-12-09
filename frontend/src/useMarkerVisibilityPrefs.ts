@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { ApiMarker, MarkerSource } from './types'
 import { markerBoardIds } from './markerBoardIds'
 
@@ -10,16 +10,17 @@ type Override = {
   id: number
   source: MarkerSource | null
   markerVisible?: boolean
+  /** Set only by a row's own ⋮ Show/Hide — Board/section writes and
+   *  programmatic reveals never flag it (#2068). */
+  individual?: boolean
 }
 export type MarkerVisibility = Visibility
-/** Live label state shared by the viewport layer and the drawers/list:
- *  a hidden marker never labels itself; attention (selected/focused/hovered)
- *  can still name a visible pin; otherwise the resolved preference rules. */
-export function markerLabelShown(
-  state: MarkerVisibility,
-  opts: { attention?: boolean } = {},
-): boolean {
-  return state.markerVisible && (!!opts.attention || state.labelVisible)
+/** Live label state shared by the viewport layer and the drawers/list: a
+ *  hidden marker never labels itself, otherwise the resolved preference
+ *  rules. Attention no longer reveals a card (#2068) — assessment-mode
+ *  reveal is the MarkersLayer pin-click peek instead. */
+export function markerLabelShown(state: MarkerVisibility): boolean {
+  return state.markerVisible && state.labelVisible
 }
 interface Preferences {
   groups: Record<MarkerSource, Visibility>
@@ -76,10 +77,16 @@ function parse(raw: string | null): Preferences {
           continue
         const entry: Override = { id: item.id, source: item.source }
         if (typeof item.markerVisible === 'boolean') entry.markerVisible = item.markerVisible
+        if (typeof item.individual === 'boolean') entry.individual = item.individual
         // Legacy labelVisible / labelUserSet rows are dropped: labels are a
         // per-Board preference now, so a stale per-Marker label row carries
         // no meaning and is silently ignored on read.
         if (entry.markerVisible === undefined) continue
+        // Persisted public rows are dropped too: Public & Shared pins are
+        // opt-in per image for every role and never remembered — their
+        // overrides live in the viewer's transient layer instead (#2068,
+        // operator ruling 2026-12-08).
+        if (entry.source === 'public') continue
         items.set(entry.id, entry)
       }
       result.items = [...items.values()]
@@ -132,9 +139,56 @@ export function resetMarkerVisibilityPrefsForTests() {
   fallback.clear()
 }
 
-export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
+type TransientEntry = {
+  id: number
+  source: MarkerSource | null
+  markerVisible: boolean
+  individual?: boolean
+}
+const EMPTY_TRANSIENT: ReadonlyMap<number, TransientEntry> = new Map()
+
+export function useMarkerVisibilityPrefs(userId?: number, enabled = true, imageId?: number) {
   const key = `hriv.markerVisibility.${userId ?? 'session'}`
   const persist = userId != null
+  // Transient per-image layer (#2068, operator ruling 2026-12-08): Public &
+  // Shared pin writes are opt-in for the current image only, and reveal paths
+  // (select/focus/Edit) show a hidden pin for the visit only — neither is
+  // remembered. React state keyed by imageId: it resets on image change and
+  // unmount, is never written to localStorage, and is private to this hook
+  // instance, so synchronized/sequence viewers stay independent.
+  const [transient, setTransient] = useState<{
+    imageId?: number
+    items: Map<number, TransientEntry>
+  }>({ items: new Map() })
+  // Reset on image change — including navigating back — so a stale layer
+  // can never resurface (render-time reset, the React prop-change pattern).
+  if (transient.imageId !== imageId) setTransient({ imageId, items: new Map() })
+  const transientItems = transient.imageId === imageId ? transient.items : EMPTY_TRANSIENT
+  const setTransientItem = (
+    item: Pick<ApiMarker, 'id' | 'source'>,
+    visible: boolean,
+    individual?: boolean,
+  ) =>
+    setTransient((prev) => {
+      const items = prev.imageId === imageId ? new Map(prev.items) : new Map()
+      items.set(item.id, {
+        id: item.id,
+        source: item.source,
+        markerVisible: visible,
+        individual,
+      })
+      return { imageId, items }
+    })
+  /** A persisted write must win over a transient reveal for the same rows —
+   *  e.g. a ⋮ Hide after a `?marker=` reveal (#2068). */
+  const clearTransient = (match: (entry: TransientEntry) => boolean) =>
+    setTransient((prev) => {
+      if (prev.imageId !== imageId || !prev.items.size) return prev
+      const items = new Map(prev.items)
+      let changed = false
+      for (const [id, entry] of items) if (match(entry)) changed = items.delete(id)
+      return changed ? { imageId, items } : prev
+    })
   const raw = useSyncExternalStore(
     (notify) => {
       if (!enabled) return () => {}
@@ -165,11 +219,14 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
     const group = item.source
       ? prefs.groups[item.source]
       : { markerVisible: true, labelVisible: true }
-    const override = prefs.items.find(
-      (entry) => entry.id === item.id && entry.source === item.source,
-    )
+    const transientEntry = transientItems.get(item.id)
+    const override =
+      transientEntry?.source === item.source
+        ? transientEntry
+        : prefs.items.find((entry) => entry.id === item.id && entry.source === item.source)
     const ids = markerBoardIds(item)
     return {
+      // Transient > persisted item override > group default (#2068).
       markerVisible: override?.markerVisible ?? group.markerVisible,
       // A label hides when ANY Board group it appears under has labels off;
       // a Marker on no visible Board falls back to its source group default.
@@ -179,6 +236,12 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
   return {
     groups: prefs.groups,
     visibilityFor,
+    /** The built-in per-source pin default (mine/instructor on, Public &
+     *  Shared off, null on) — NOT the user's current group value, so the
+     *  "something is hidden" badge ignores stock-hidden public pins (#2068). */
+    defaultMarkerVisible(itemSource: MarkerSource | null): boolean {
+      return itemSource ? defaults().groups[itemSource].markerVisible : true
+    },
     boardLabelVisible(boardId: number): boolean {
       return boardPrefs.get(boardId) ?? true
     },
@@ -196,13 +259,35 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
       if (!enabled) return
       const next = parse(read(key, persist))
       next.groups[name][kind] = visible
-      if (kind === 'markerVisible')
-        for (const item of next.items) if (item.source === name) delete item.markerVisible
+      if (kind === 'markerVisible') {
+        clearTransient((entry) => entry.source === name)
+        for (const item of next.items)
+          if (item.source === name) {
+            delete item.markerVisible
+            delete item.individual
+          }
+      }
       next.items = next.items.filter((item) => item.markerVisible !== undefined)
       write(key, persist, next)
     },
-    setItem(item: Pick<ApiMarker, 'id' | 'source'>, kind: 'markerVisible', visible: boolean) {
+    /** `individual` marks the write as the row's own ⋮ Show/Hide — the
+     *  default. `reveal` is the viewer's programmatic un-hide
+     *  (select/focus/Edit): it writes the transient per-image layer so it
+     *  never persists and never flags (#2068). Every write on a
+     *  `source: 'public'` Marker is transient too — Public & Shared pins are
+     *  opt-in per image for every role and never remembered. */
+    setItem(
+      item: Pick<ApiMarker, 'id' | 'source'>,
+      kind: 'markerVisible',
+      visible: boolean,
+      { individual = true, reveal = false }: { individual?: boolean; reveal?: boolean } = {},
+    ) {
       if (!enabled) return
+      if (reveal || item.source === 'public') {
+        setTransientItem(item, visible, reveal ? undefined : individual || undefined)
+        return
+      }
+      clearTransient((entry) => entry.id === item.id)
       const next = parse(read(key, persist))
       const existing = next.items.find(
         (entry) => entry.id === item.id && entry.source === item.source,
@@ -213,22 +298,34 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
         id: item.id,
         source: item.source,
         [kind]: visible,
+        // A reveal write clears any flag a previous ⋮ write left (#2068).
+        individual: individual ? true : undefined,
       })
       next.items = next.items.slice(-MAX_MARKER_VISIBILITY_ENTRIES)
       write(key, persist, next)
     },
     setItems(rows: Pick<ApiMarker, 'id' | 'source'>[], kind: 'markerVisible', visible: boolean) {
       if (!enabled || !rows.length) return
+      // A Board group can mix sources: public rows take the transient
+      // per-image write, the rest persist (#2068).
+      const persisted = rows.filter((item) => item.source !== 'public')
+      for (const item of rows)
+        if (item.source === 'public') setTransientItem(item, visible, undefined)
+      if (!persisted.length) return
+      const ids = new Set(persisted.map((item) => item.id))
+      clearTransient((entry) => ids.has(entry.id))
       const next = parse(read(key, persist))
-      const ids = new Set(rows.map((item) => item.id))
       const previous = new Map(
         next.items.filter((entry) => ids.has(entry.id)).map((entry) => [entry.id, entry]),
       )
       next.items = next.items.filter((entry) => !ids.has(entry.id))
-      for (const item of rows) {
+      for (const item of persisted) {
         const prior = previous.get(item.id)
         next.items.push({
           ...(prior?.source === item.source ? prior : {}),
+          // A Board/section write rewrites the row — it is no longer an
+          // individual choice (#2068).
+          individual: undefined,
           id: item.id,
           source: item.source,
           [kind]: visible,
@@ -236,6 +333,17 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
       }
       next.items = next.items.slice(-MAX_MARKER_VISIBILITY_ENTRIES)
       write(key, persist, next)
+    },
+    /** True when this Marker's visibility was last written by its own ⋮
+     *  menu rather than a Board/section/group write (#2068). */
+    isIndividual(item: Pick<ApiMarker, 'id' | 'source'>): boolean {
+      const transientEntry = transientItems.get(item.id)
+      if (transientEntry && transientEntry.source === item.source)
+        return transientEntry.individual === true
+      return (
+        prefs.items.find((entry) => entry.id === item.id && entry.source === item.source)
+          ?.individual === true
+      )
     },
   }
 }

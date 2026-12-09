@@ -16,6 +16,7 @@ import { alpha, type SxProps, type Theme } from '@mui/material/styles'
 import { Edit, InfoOutlined, Link, Room } from '@mui/icons-material'
 import { ViewerControlHints } from './ImageDetailsDrawer'
 import { markerBadgeDotSx } from './markerPanelStyles'
+import { markerAccentColor } from '../theme'
 import type { ViewerPanelTab } from '../useViewerPanelState'
 
 export function ViewerPanelToggle({
@@ -25,6 +26,8 @@ export function ViewerPanelToggle({
   triggerRef,
   disabled = false,
   badged = false,
+  hiddenActive = false,
+  starredOnly = false,
   side = 'right',
   label,
   tooltipContainer,
@@ -41,6 +44,12 @@ export function ViewerPanelToggle({
   hidden?: boolean
   /** Amber attention dot — a saved Marker waits unseen in the Markers tab. */
   badged?: boolean
+  /** Red attention dot — a pin hidden beyond its defaults or a label off.
+   *  Amber wins (#2068). */
+  hiddenActive?: boolean
+  /** Marker-blue attention dot — Starred only is on and nothing redder
+   *  applies. Only ever badges the closed panel (#2068). */
+  starredOnly?: boolean
   /** Icon glyph anchor — 'left' mirrors the panel icon for left drawers. */
   side?: 'left' | 'right'
   /** Accessible name — defaults to the viewer panel wording. */
@@ -52,6 +61,13 @@ export function ViewerPanelToggle({
   sx?: SxProps<Theme>
 }) {
   const resolvedLabel = label ?? (open ? 'Close viewer panel' : 'Open viewer panel')
+  const attention = [
+    badged ? 'new marker' : null,
+    hiddenActive ? 'some markers or labels hidden' : null,
+    starredOnly && !open ? 'showing starred markers only' : null,
+  ]
+    .filter(Boolean)
+    .join(', ')
   return (
     <Tooltip
       title={resolvedLabel}
@@ -61,7 +77,7 @@ export function ViewerPanelToggle({
     >
       <IconButton
         ref={triggerRef}
-        aria-label={`${resolvedLabel}${badged ? ' (new marker)' : ''}`}
+        aria-label={`${resolvedLabel}${attention ? ` (${attention})` : ''}`}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={onToggle}
@@ -88,10 +104,16 @@ export function ViewerPanelToggle({
       >
         <Badge
           variant="dot"
-          color="warning"
+          color={badged ? 'warning' : hiddenActive ? 'primary' : 'default'}
           overlap="circular"
-          invisible={!badged}
-          sx={markerBadgeDotSx}
+          invisible={!badged && !hiddenActive && !(starredOnly && !open)}
+          sx={[
+            markerBadgeDotSx,
+            // Marker blue when Starred only is the only cue (#2068).
+            !badged && !hiddenActive && starredOnly && !open
+              ? { '& .MuiBadge-dot': { bgcolor: (theme) => markerAccentColor(theme) } }
+              : {},
+          ]}
         >
           <SvgIcon>
             <rect
@@ -131,6 +153,9 @@ export interface ViewerSidePanelProps {
   /** Amber dot on the Markers tab — a saved Marker waits unseen while the
    *  panel is open on another tab. */
   markersBadged?: boolean
+  /** Red dot — a pin hidden beyond its defaults or a label off.
+   *  Amber wins (#2068). */
+  markersHiddenActive?: boolean
   /** Canvas edit mode — the edge toggle locks like the corner trigger. */
   disabled?: boolean
   onTabChange: (tab: ViewerPanelTab) => void
@@ -163,6 +188,7 @@ export default function ViewerSidePanel({
   tab,
   markersTab = true,
   markersBadged = false,
+  markersHiddenActive = false,
   disabled = false,
   onTabChange,
   onClose,
@@ -291,7 +317,7 @@ export default function ViewerSidePanel({
               <ToggleButton
                 disableRipple
                 value="markers"
-                aria-label={markersBadged ? 'Show Markers (new marker)' : 'Show Markers'}
+                aria-label={`Show Markers${markersBadged || markersHiddenActive ? ` (${[markersBadged ? 'new marker' : null, markersHiddenActive ? 'some markers or labels hidden' : null].filter(Boolean).join(', ')})` : ''}`}
               >
                 <Tooltip
                   title="Markers"
@@ -299,9 +325,9 @@ export default function ViewerSidePanel({
                 >
                   <Badge
                     variant="dot"
-                    color="warning"
+                    color={markersBadged ? 'warning' : markersHiddenActive ? 'primary' : 'default'}
                     overlap="circular"
-                    invisible={!markersBadged}
+                    invisible={!markersBadged && !markersHiddenActive}
                     sx={markerBadgeDotSx}
                   >
                     <Room />

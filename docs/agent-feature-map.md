@@ -255,7 +255,8 @@ keyboard-focused pin's label regardless of its saved preference. All label
 controls mirror one live `markerLabelShown` state (`useMarkerVisibilityPrefs`)
 so icons never disagree with the canvas; an intentional per-Marker toggle
 (`labelUserSet`) beats attention and resting preference,
-and a drawer/panel row press opens the information card.
+and a drawer/panel row press selects and focuses the pin (its callout card
+shows at the saved zoom, #2068).
 `ImageViewer.tsx` hosts the TOP_LEFT control and reuses `useImageMarkers`;
 `SequenceCollectionViewer.tsx` hides conflicting navigation arrows while open.
 Board headings open `components/BoardDialog.tsx` over the image (#1942); it

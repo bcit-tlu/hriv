@@ -7,6 +7,7 @@ import {
   Badge,
   Box,
   Button,
+  Chip,
   Collapse,
   IconButton,
   List,
@@ -43,7 +44,12 @@ import type { DragEndEvent } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
 import type { ApiBoardSummary, ApiMarker, MarkerSource, User } from '../types'
 import { markerBoardIds, markerOnBoard, ownsBoard } from '../boardUtils'
-import { getMarkerSourceColor } from '../theme'
+import {
+  favouriteActiveFill,
+  favouriteActiveStateFill,
+  getMarkerSourceColor,
+  markerAccentColor,
+} from '../theme'
 import { useBoardDndSensors } from './boardDndUtils'
 import { resolveReorderedKeys } from './columnVisibilityUtils'
 import { farHalfReorderCollision } from './sortableTileGridUtils'
@@ -56,6 +62,12 @@ interface TriggerProps {
   count: number
   /** Amber attention dot — a saved Marker waits unseen in the list. */
   badged?: boolean
+  /** Red attention dot — a pin hidden beyond its defaults or a label off.
+   *  Amber wins (#2068). */
+  hiddenActive?: boolean
+  /** Marker-blue attention dot — Starred only is on and nothing redder
+   *  applies. Only ever badges the closed drawer (#2068). */
+  starredOnly?: boolean
   disabled?: boolean
   drawerId: string
   onOpenChange: (open: boolean) => void
@@ -67,6 +79,8 @@ export function ImageMarkersTrigger({
   pinned = false,
   count,
   badged = false,
+  hiddenActive = false,
+  starredOnly = false,
   disabled,
   drawerId,
   onOpenChange,
@@ -84,7 +98,7 @@ export function ImageMarkersTrigger({
         <IconButton
           ref={triggerRef}
           data-hriv-canvas-ui
-          aria-label={`Markers (${count}${badged ? ', new marker' : ''})`}
+          aria-label={`Markers (${count}${badged ? ', new marker' : ''}${hiddenActive ? ', some markers or labels hidden' : ''}${starredOnly && !open ? ', showing starred markers only' : ''})`}
           aria-expanded={open}
           aria-controls={drawerId}
           disabled={disabled}
@@ -103,10 +117,17 @@ export function ImageMarkersTrigger({
         >
           <Badge
             variant="dot"
-            color="warning"
+            color={badged ? 'warning' : hiddenActive ? 'primary' : 'default'}
             overlap="circular"
-            invisible={!badged}
-            sx={markerBadgeDotSx}
+            invisible={!badged && !hiddenActive && !(starredOnly && !open)}
+            sx={[
+              markerBadgeDotSx,
+              // Marker blue when Starred only is the only cue — MUI Badge
+              // colours can't express it (#2068).
+              !badged && !hiddenActive && starredOnly && !open
+                ? { '& .MuiBadge-dot': { bgcolor: (theme) => markerAccentColor(theme) } }
+                : {},
+            ]}
           >
             <Room />
           </Badge>
@@ -185,6 +206,9 @@ interface MarkerRowProps {
   item: ApiMarker
   selected: boolean
   hiddenLabel: boolean
+  /** Red ⋮ dot — this row's ⋮-written visibility differs from at least
+   *  one sibling in the rendered group (#2068). */
+  differsBadge?: boolean
   onSelect: (item: ApiMarker) => void
   onOptions: (item: ApiMarker, anchor: HTMLElement) => void
 }
@@ -195,6 +219,7 @@ function MarkerRowBody({
   item,
   selected,
   hiddenLabel,
+  differsBadge = false,
   sortable,
   rowRef,
   handleRef,
@@ -268,15 +293,26 @@ function MarkerRowBody({
       </ListItemButton>
       <Box sx={{ position: 'absolute', right: 8, display: 'flex', alignItems: 'center' }}>
         {item.favourite === true && (
-          <Star titleAccess="Starred" sx={{ fontSize: 16, color: 'text.secondary', mr: 0.5 }} />
+          <Star
+            titleAccess="Starred"
+            sx={{ fontSize: 16, color: (theme) => markerAccentColor(theme), mr: 0.5 }}
+          />
         )}
         <IconButton
           size="small"
-          aria-label={`${item.title} options`}
+          aria-label={`${item.title} options${differsBadge ? ', visibility differs from its Board' : ''}`}
           aria-haspopup="menu"
           onClick={(event) => onOptions(item, event.currentTarget)}
         >
-          <MoreVert fontSize="small" />
+          <Badge
+            variant="dot"
+            color="primary"
+            overlap="circular"
+            invisible={!differsBadge}
+            sx={markerBadgeDotSx}
+          >
+            <MoreVert fontSize="small" />
+          </Badge>
         </IconButton>
       </Box>
     </ListItem>
@@ -476,6 +512,8 @@ export default function ImageMarkersDrawer({
             size="small"
             aria-label={`${title} markers`}
             aria-pressed={!markerAll && markerSome ? 'mixed' : markerAll}
+            // Off or mixed visibility reads as "something is hidden" (#2068).
+            color={markerAll ? 'default' : 'primary'}
             onClick={() => prefs.setItems(rows, 'markerVisible', !markerAll)}
           >
             {markerAll ? <Visibility fontSize="small" /> : <VisibilityOff fontSize="small" />}
@@ -509,6 +547,9 @@ export default function ImageMarkersDrawer({
             aria-label={`${title} labels`}
             aria-pressed={markerSome ? pressed : false}
             disabled={!markerSome}
+            // Off or mixed labels read as "something is hidden" (#2068); the
+            // disabled "labels follow visibility" state keeps its grey.
+            color={markerSome && pressed !== true ? 'primary' : 'default'}
             onClick={onClick}
           >
             {markerSome && pressed === true ? (
@@ -639,6 +680,15 @@ export default function ImageMarkersDrawer({
                 item,
                 selected: item.id === selectedId,
                 hiddenLabel: !visible.markerVisible,
+                // Red ⋮ dot: an individually written visibility that
+                // differs from a sibling in this rendered group (#2068).
+                differsBadge:
+                  prefs.isIndividual(item) &&
+                  rows.some(
+                    (other) =>
+                      other.id !== item.id &&
+                      prefs.visibilityFor(other).markerVisible !== visible.markerVisible,
+                  ),
                 onSelect,
                 onOptions: (marker: ApiMarker, anchor: HTMLElement) =>
                   setMenu({ anchor, item: marker }),
@@ -659,17 +709,43 @@ export default function ImageMarkersDrawer({
       </Box>
     )
   }
-  // Starred-only filter (#2067) — visible only when the caller wires the
-  // filter up AND the unfiltered list actually contains a starred Marker.
+  // Starred-only filter (#2067) — a Favourites chip in the Search-dialog
+  // toggle pattern, visible only when the caller wires the filter up AND
+  // the unfiltered list actually contains a starred Marker. The active
+  // state is the shared favourite face: grey fill, marker-blue star,
+  // text.primary label (#2068).
+  const favouriteFill = favouriteActiveFill(theme)
+  const favouriteStateFill = favouriteActiveStateFill(theme)
   const starredToggle = onStarredOnlyChange != null && starredCount > 0 && (
     <Tooltip title={starredOnly ? 'Show all markers' : 'Show starred markers only'}>
-      <IconButton
-        aria-label="Starred only"
+      <Chip
+        size="small"
+        icon={starredOnly ? <Star /> : <StarBorder />}
+        label="Favourites"
+        // The Tooltip would otherwise claim the accessible name.
+        aria-label="Favourites"
+        variant={starredOnly ? 'filled' : 'outlined'}
         aria-pressed={starredOnly}
         onClick={() => onStarredOnlyChange(!starredOnly)}
-      >
-        {starredOnly ? <Star /> : <StarBorder />}
-      </IconButton>
+        // The active filter carries the marker accent, not the alert red
+        // reserved for the hidden-something cues (#2068). `ml: auto` right-
+        // aligns it in the legacy drawer header; the embedded compact row
+        // uses justifyContent instead.
+        sx={{
+          px: 1,
+          ml: 'auto',
+          ...(starredOnly && {
+            bgcolor: favouriteFill,
+            color: 'text.primary',
+            '& .MuiChip-icon': { color: markerAccentColor(theme) },
+            // MUI's focus-visible/active backgrounds would wash the fill
+            // out under the label (#2068).
+            '&:hover': { bgcolor: favouriteStateFill },
+            '&.Mui-focusVisible': { bgcolor: favouriteStateFill },
+            '&:active': { bgcolor: favouriteStateFill },
+          }),
+        }}
+      />
     </Tooltip>
   )
   const close = () => {
@@ -711,6 +787,7 @@ export default function ImageMarkersDrawer({
       elevation={embedded ? 0 : 8}
       square
       data-hriv-canvas-ui
+      data-hriv-markers-surface
       onKeyDown={(e: ReactKeyboardEvent<HTMLElement>) => {
         if (e.key === 'Escape' && !pinned) {
           e.stopPropagation()
@@ -755,7 +832,9 @@ export default function ImageMarkersDrawer({
           }}
         >
           {starredToggle}
-          <Box sx={{ display: 'flex', ml: 'auto' }}>
+          {/* The chip's own `ml: auto` right-aligns it; the cluster keeps
+           *  a 1u gap — or carries the auto itself when there's no chip. */}
+          <Box sx={{ display: 'flex', ml: starredToggle ? 1 : 'auto' }}>
             <IconButton
               aria-label={pinned ? 'Unpin Markers' : 'Pin Markers'}
               aria-pressed={pinned}
@@ -778,8 +857,9 @@ export default function ImageMarkersDrawer({
             sx={{
               display: 'flex',
               alignItems: 'center',
-              px: 1,
-              py: 0.25,
+              justifyContent: 'flex-end',
+              px: 1.5,
+              py: 0.75,
               borderBottom: 1,
               borderColor: 'divider',
             }}

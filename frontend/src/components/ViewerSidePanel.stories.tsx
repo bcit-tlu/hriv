@@ -20,6 +20,8 @@ function Example({
   initialTab = 'markers',
   saved = false,
   badged = false,
+  hiddenActive = false,
+  starredOnly = false,
   markersTab = true,
   linksActions,
   linksHint,
@@ -28,6 +30,8 @@ function Example({
   initialTab?: ViewerPanelTab
   saved?: boolean
   badged?: boolean
+  hiddenActive?: boolean
+  starredOnly?: boolean
   markersTab?: boolean
   linksActions?: React.ReactNode
   linksHint?: React.ReactNode
@@ -57,6 +61,8 @@ function Example({
           <ViewerPanelToggle
             open={false}
             badged={badged}
+            hiddenActive={hiddenActive}
+            starredOnly={starredOnly}
             onToggle={() => setOpen(true)}
             panelId="example-panel"
           />
@@ -67,6 +73,7 @@ function Example({
         tab={tab}
         markersTab={markersTab}
         markersBadged={badged}
+        markersHiddenActive={hiddenActive}
         onTabChange={setTab}
         onClose={() => setOpen(false)}
         panelId="example-panel"
@@ -194,6 +201,36 @@ export const SavedBadge: Story = {
     await expect(toggle).toBeVisible()
     await userEvent.click(toggle)
     await expect(canvas.getByRole('button', { name: 'View Marker: New saved view' })).toBeVisible()
+  },
+}
+/** A hidden pin/label reddens the dot — the amber "new marker" badge wins
+ *  while it's active, then the red cue shows (#2068). */
+export const FiltersActive: Story = {
+  args: { hiddenActive: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const toggle = canvas.getByRole('button', {
+      name: 'Open viewer panel (some markers or labels hidden)',
+    })
+    await expect(toggle).toBeVisible()
+    await userEvent.click(toggle)
+    await expect(
+      canvas.getByRole('button', { name: 'Show Markers (some markers or labels hidden)' }),
+    ).toBeVisible()
+  },
+}
+/** Starred only alone reads marker blue — but only on the closed opener;
+ *  the Markers tab inside the open panel never carries it (#2068). */
+export const StarredOnlyBadge: Story = {
+  args: { starredOnly: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const toggle = canvas.getByRole('button', {
+      name: 'Open viewer panel (showing starred markers only)',
+    })
+    await expect(toggle).toBeVisible()
+    await userEvent.click(toggle)
+    await expect(canvas.getByRole('button', { name: 'Show Markers' })).toBeVisible()
   },
 }
 export const NewlySaved: Story = {

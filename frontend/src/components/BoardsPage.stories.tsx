@@ -98,6 +98,16 @@ export const Basic: Story = {
     await expect(
       await canvas.findByRole('button', { name: 'Open Board: Architecture inspiration' }),
     ).toBeVisible()
+    // The virtual Favourites tile matches the Board tiles' outer Card
+    // dimensions exactly (operator ruling 2026-12-08, #2066).
+    const favouritesCard = canvas.getByTestId('favourites-board-card')
+    const boardCardEl = canvas
+      .getByRole('group', { name: 'Architecture inspiration' })
+      .querySelector<HTMLElement>('.MuiCard-root')!
+    const favouritesRect = favouritesCard.getBoundingClientRect()
+    const boardRect = boardCardEl.getBoundingClientRect()
+    await expect(Math.abs(favouritesRect.width - boardRect.width)).toBeLessThanOrEqual(1)
+    await expect(Math.abs(favouritesRect.height - boardRect.height)).toBeLessThanOrEqual(1)
     await expect(
       await canvas.findByRole('button', { name: 'Open Marker: Rose window' }),
     ).toBeVisible()
@@ -107,7 +117,7 @@ export const Basic: Story = {
     await expect(card.getBoundingClientRect().width).toBe(234)
     await expect(
       within(card).getByRole('button', { name: 'Favourite Rose window' }).querySelector('svg'),
-    ).toHaveStyle({ color: 'rgb(255, 255, 255)' })
+    ).toHaveStyle({ color: 'rgb(21, 101, 192)' })
     await expect(card.querySelector('img')!.getBoundingClientRect().height).toBe(96)
     await expect(
       canvas
@@ -134,7 +144,7 @@ export const Table: Story = {
     await expect(canvas.getByRole('table', { name: 'Markers' })).toBeVisible()
     await expect(
       canvas.getByRole('button', { name: 'Favourite Rose window' }).querySelector('svg'),
-    ).toHaveStyle({ color: 'rgb(255, 255, 255)' })
+    ).toHaveStyle({ color: 'rgb(21, 101, 192)' })
     await expect(canvas.getByRole('columnheader', { name: 'Boards' })).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Choose columns' })).toBeVisible()
   },
