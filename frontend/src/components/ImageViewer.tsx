@@ -393,7 +393,8 @@ export default function ImageViewer({
   const selectMarker = (item: ApiMarker, opts: { focus?: boolean; reveal?: boolean } = {}) => {
     const { focus = false, reveal = true } = opts
     if (reveal && visibilityPrefs.visibilityFor(item).markerVisible === false)
-      visibilityPrefs.setItem(item, 'markerVisible', true)
+      // A reveal is not the row's own ⋮ choice — it must not flag (#2068).
+      visibilityPrefs.setItem(item, 'markerVisible', true, { individual: false })
     setSelectedMarkerId(item.id)
     setFocusMarkerId(focus ? item.id : null)
   }
@@ -539,7 +540,7 @@ export default function ImageViewer({
     if (appliedFocus.navigate !== false) navigateToMarker(viewerInstance, item)
     else if (appliedFocus.viewport) navigateToView(viewerInstance, appliedFocus.viewport)
     if (visibilityPrefs.visibilityFor(item).markerVisible === false)
-      visibilityPrefs.setItem(item, 'markerVisible', true)
+      visibilityPrefs.setItem(item, 'markerVisible', true, { individual: false })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- visibilityPrefs churns identity; only marker identity matters
   }, [appliedFocus, markers.items, externalFocusMarker, viewerInstance])
   // Marker/Board data can mutate elsewhere while the viewer stays mounted

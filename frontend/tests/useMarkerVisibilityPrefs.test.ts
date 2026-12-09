@@ -104,7 +104,7 @@ describe('useMarkerVisibilityPrefs', () => {
     const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
     expect(stored.items).toEqual([
       { id: 9, source: 'mine', markerVisible: false },
-      { id: 1, source: 'mine', markerVisible: true },
+      { id: 1, source: 'mine', markerVisible: true, individual: true },
     ])
   })
   it('persists markerVisible overrides across remounts; group resets only its own dimension', () => {
@@ -185,7 +185,12 @@ describe('useMarkerVisibilityPrefs', () => {
     act(() => result.current.setItem({ id: 1, source: 'mine' }, 'markerVisible', true))
     const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
     expect(stored.items).toHaveLength(MAX_MARKER_VISIBILITY_ENTRIES)
-    expect(stored.items.at(-1)).toEqual({ id: 1, source: 'mine', markerVisible: true })
+    expect(stored.items.at(-1)).toEqual({
+      id: 1,
+      source: 'mine',
+      markerVisible: true,
+      individual: true,
+    })
   })
   it('bounds saved board entries, keeping the most recently written', () => {
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
@@ -255,5 +260,42 @@ describe('useMarkerVisibilityPrefs', () => {
     // the MarkersLayer pin-click peek instead.
     expect(markerLabelShown(off)).toBe(false)
     expect(markerLabelShown(on)).toBe(true)
+  })
+})
+describe('individual ⋮-write flag (#2068)', () => {
+  it('flags only row ⋮ writes, clears on Board/group writes, and persists', () => {
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
+    expect(result.current.isIndividual(item)).toBe(false)
+    // A ⋮ write flags the row; a Board/section write clears it.
+    act(() => result.current.setItem(item, 'markerVisible', false))
+    expect(result.current.isIndividual(item)).toBe(true)
+    act(() => result.current.setItems([item], 'markerVisible', true))
+    expect(result.current.isIndividual(item)).toBe(false)
+    // A reveal-style write never flags.
+    act(() => result.current.setItem(item, 'markerVisible', false, { individual: false }))
+    expect(result.current.isIndividual(item)).toBe(false)
+    // A group write clears a flagged row too.
+    act(() => result.current.setItem(item, 'markerVisible', false))
+    act(() => result.current.setGroup('mine', 'markerVisible', true))
+    expect(result.current.isIndividual(item)).toBe(false)
+  })
+  it('persists the flag across remounts and drops malformed values', () => {
+    const first = renderHook(() => useMarkerVisibilityPrefs(9))
+    act(() => first.result.current.setItem(item, 'markerVisible', false))
+    first.unmount()
+    const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
+    expect(stored.items[0].individual).toBe(true)
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
+    expect(result.current.isIndividual(item)).toBe(true)
+    // A non-boolean flag parses out — the override itself survives.
+    localStorage.setItem(
+      'hriv.markerVisibility.10',
+      JSON.stringify({
+        items: [{ id: 7, source: 'mine', markerVisible: false, individual: 'yes' }],
+      }),
+    )
+    const other = renderHook(() => useMarkerVisibilityPrefs(10))
+    expect(other.result.current.isIndividual(item)).toBe(false)
+    expect(other.result.current.visibilityFor(item).markerVisible).toBe(false)
   })
 })

@@ -10,6 +10,9 @@ type Override = {
   id: number
   source: MarkerSource | null
   markerVisible?: boolean
+  /** Set only by a row's own ⋮ Show/Hide — Board/section writes and
+   *  programmatic reveals never flag it (#2068). */
+  individual?: boolean
 }
 export type MarkerVisibility = Visibility
 /** Live label state shared by the viewport layer and the drawers/list: a
@@ -74,6 +77,7 @@ function parse(raw: string | null): Preferences {
           continue
         const entry: Override = { id: item.id, source: item.source }
         if (typeof item.markerVisible === 'boolean') entry.markerVisible = item.markerVisible
+        if (typeof item.individual === 'boolean') entry.individual = item.individual
         // Legacy labelVisible / labelUserSet rows are dropped: labels are a
         // per-Board preference now, so a stale per-Marker label row carries
         // no meaning and is silently ignored on read.
@@ -201,11 +205,23 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
       const next = parse(read(key, persist))
       next.groups[name][kind] = visible
       if (kind === 'markerVisible')
-        for (const item of next.items) if (item.source === name) delete item.markerVisible
+        for (const item of next.items)
+          if (item.source === name) {
+            delete item.markerVisible
+            delete item.individual
+          }
       next.items = next.items.filter((item) => item.markerVisible !== undefined)
       write(key, persist, next)
     },
-    setItem(item: Pick<ApiMarker, 'id' | 'source'>, kind: 'markerVisible', visible: boolean) {
+    /** `individual` marks the write as the row's own ⋮ Show/Hide — the
+     *  default. Reveal paths (select/focus) pass `{ individual: false }`
+     *  so they never flag a Marker they merely un-hide (#2068). */
+    setItem(
+      item: Pick<ApiMarker, 'id' | 'source'>,
+      kind: 'markerVisible',
+      visible: boolean,
+      { individual = true }: { individual?: boolean } = {},
+    ) {
       if (!enabled) return
       const next = parse(read(key, persist))
       const existing = next.items.find(
@@ -217,6 +233,7 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
         id: item.id,
         source: item.source,
         [kind]: visible,
+        ...(individual ? { individual: true } : {}),
       })
       next.items = next.items.slice(-MAX_MARKER_VISIBILITY_ENTRIES)
       write(key, persist, next)
@@ -233,6 +250,9 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
         const prior = previous.get(item.id)
         next.items.push({
           ...(prior?.source === item.source ? prior : {}),
+          // A Board/section write rewrites the row — it is no longer an
+          // individual choice (#2068).
+          individual: undefined,
           id: item.id,
           source: item.source,
           [kind]: visible,
@@ -240,6 +260,14 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
       }
       next.items = next.items.slice(-MAX_MARKER_VISIBILITY_ENTRIES)
       write(key, persist, next)
+    },
+    /** True when this Marker's visibility was last written by its own ⋮
+     *  menu rather than a Board/section/group write (#2068). */
+    isIndividual(item: Pick<ApiMarker, 'id' | 'source'>): boolean {
+      return (
+        prefs.items.find((entry) => entry.id === item.id && entry.source === item.source)
+          ?.individual === true
+      )
     },
   }
 }

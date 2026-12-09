@@ -556,6 +556,69 @@ describe('ImageMarkersDrawer', () => {
       expect(dot).toHaveStyle({ backgroundColor: markerAccentColor(createTheme()) })
     }
   })
+  it('badges a row whose ⋮-written visibility differs from its group (#2068)', () => {
+    render(<Example items={rows} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    // 'My second' shares Board 1 with 'Rose window' — hiding it alone mixes
+    // the group, and the ⋮ write flags it as individual.
+    toggleMarker('My second')
+    const options = screen.getByRole('button', {
+      name: 'My second options, visibility differs from its Board',
+    })
+    expect(options.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-colorPrimary')
+    // 'Rose window' was never individually set — no badge.
+    expect(
+      screen.getByRole('button', { name: 'Rose window options' }).querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-invisible')
+    // Showing it again restores agreement — flag stays but nothing differs.
+    // The ⋮ button carries the badged accessible name while it's hidden.
+    fireEvent.click(options)
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'My second marker' }))
+    expect(
+      screen.getByRole('button', { name: 'My second options' }).querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-invisible')
+  })
+  it('clears the differs badge when the Board eye rewrites the group (#2068)', () => {
+    render(<Example items={rows} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    toggleMarker('My second')
+    expect(
+      screen.getByRole('button', {
+        name: 'My second options, visibility differs from its Board',
+      }),
+    ).toBeInTheDocument()
+    // The Board header eye writes the whole group — the individual flag is
+    // dropped, and once the rows agree again there is no badge either way.
+    toggleMarker('Architecture inspiration', true)
+    toggleMarker('Architecture inspiration', true)
+    expect(screen.getByRole('button', { name: 'My second options' })).toBeInTheDocument()
+  })
+  it('badges an individually shown public row among still-hidden siblings (#2068)', () => {
+    const publicA = {
+      ...MARKER_FIXTURE,
+      id: 20,
+      title: 'Public A',
+      source: 'public' as const,
+      board_ids: [2],
+      permissions: { can_edit: false, can_delete: false },
+    }
+    const publicB = { ...publicA, id: 21, title: 'Public B' }
+    render(<Example items={[publicA, publicB]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (2)' }))
+    // Both rest hidden under 'Shared discoveries' — showing one by its ⋮
+    // differs from the still-hidden sibling.
+    toggleMarker('Public A')
+    expect(
+      screen
+        .getByRole('button', {
+          name: 'Public A options, visibility differs from its Board',
+        })
+        .querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-colorPrimary')
+    expect(
+      screen.getByRole('button', { name: 'Public B options' }).querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-invisible')
+  })
   it('lets a partially hidden group still hide its visible labels', () => {
     render(<Example />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
@@ -580,7 +643,11 @@ describe('ImageMarkersDrawer', () => {
     first.unmount()
     render(<Example />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Rose window options' }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Rose window options, visibility differs from its Board',
+      }),
+    )
     const menu = screen.getByRole('menu')
     expect(
       within(menu)

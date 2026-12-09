@@ -308,10 +308,20 @@ specified in detail.
   "Labels follow marker visibility" state keeps its grey — while the
   active Favourites chip fills marker blue with a white label and icon
   (the Search dialog's toggle-chip pattern, operator ruling 2026-12-08;
-  #2067, #2068). The favourite star is one marker-blue motif everywhere it
+  #2067, #2068). The chip right-aligns in the legacy drawer header — left
+  of the pin/close cluster with a 1u gap — and in the embedded panel's
+  compact header row (operator ruling, 2026-12-08). The favourite star is one marker-blue motif everywhere it
   floats on the viewer: the callout card's plain star (outline off,
   accent-blue fill on) and the row badge — only tiles, tables and the
   Marker form keep the red disc face (operator ruling, 2026-12-08).
+  A row's own ⋮ Show/Hide writes an `individual` flag on its override —
+  Board/section eye writes and programmatic reveals (select, `?marker=`
+  focus) never flag and clear any existing one — and while the flag is
+  set and the row's resolved visibility differs from at least one sibling
+  in the same rendered group, the ⋮ carries a red `primary` dot and the
+  accessible suffix ", visibility differs from its Board" (operator
+  ruling, 2026-12-08). Callout card titles centre vertically against the
+  header buttons (operator ruling, 2026-12-08).
 - The Boards & Markers FilterBar stays above the surfaces it filters — its
   facets narrow both the Boards row and the Markers list — but collapses to a
   Filter by toggle button in a shared controls row (active-filter chips and

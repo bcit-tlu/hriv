@@ -1884,11 +1884,17 @@ selection MouseTracker ignores their presses.
   Starred rows carry a marker-blue filled-star badge left of the ⋮ button; a
   Favourites filter chip — marker-blue filled with white label and icon
   while active, the Search dialog's toggle-chip pattern (operator ruling,
-  2026-12-08) — in the header
-  (a compact header row in the embedded panel list) filters the
+  2026-12-08) — right-aligned in the drawer's
+  header left of the pin/close cluster, or a compact right-aligned header
+  row in the embedded panel list — filters the
   canvas pins and the list to favourites whenever the unfiltered list holds
   one, is not persisted, and auto-resets when the starred count reaches zero
   or an external marker focus lands on a non-starred Marker (#2067).
+  A row's own ⋮ Show/Hide flags its override `individual` — Board/section
+  eye writes and programmatic reveals never flag — and while the flag is
+  set and the row differs from at least one sibling in its rendered group,
+  the ⋮ carries a red dot plus the ", visibility differs from its Board"
+  accessible suffix (operator ruling, 2026-12-08).
   A newly saved Marker carries no row override — labels default on and other
   Markers' preferences keep theirs. Draft-placement labels still
   update live as the title is typed.

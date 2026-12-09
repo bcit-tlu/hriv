@@ -238,7 +238,11 @@ export const LabelOnly: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
     await userEvent.click(canvas.getByRole('button', { name: 'Rose window options' }))
     await userEvent.click(canvas.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
-    await userEvent.click(canvas.getByRole('button', { name: 'Rose window options' }))
+    await userEvent.click(
+      canvas.getByRole('button', {
+        name: 'Rose window options, visibility differs from its Board',
+      }),
+    )
     // The row menu carries only the marker toggle — labels are a per-Board
     // preference (#2067), not a per-Marker choice.
     await expect(
@@ -341,6 +345,25 @@ export const OptionsMenu: Story = {
     const drawer = canvas.getByRole('complementary', { hidden: true }).getBoundingClientRect()
     const toolbar = tool!.getBoundingClientRect()
     await expect(drawer.left).toBeGreaterThanOrEqual(toolbar.right)
+  },
+}
+/** Hiding one row through its ⋮ menu flags it individual — while its Board
+ *  group is mixed the ⋮ carries a red "visibility differs" dot (#2068). */
+export const IndividualVisibility: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const doc = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Stone columns options' }))
+    await userEvent.click(
+      await doc.findByRole('menuitemcheckbox', { name: 'Stone columns marker' }),
+    )
+    await expect(
+      canvas.getByRole('button', {
+        name: 'Stone columns options, visibility differs from its Board',
+      }),
+    ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Rose window options' })).toBeVisible()
   },
 }
 /** Starred rows carry a filled-star badge; the Favourites chip filters the

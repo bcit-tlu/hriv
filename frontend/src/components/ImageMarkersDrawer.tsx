@@ -201,6 +201,9 @@ interface MarkerRowProps {
   item: ApiMarker
   selected: boolean
   hiddenLabel: boolean
+  /** Red ⋮ dot — this row's ⋮-written visibility differs from at least
+   *  one sibling in the rendered group (#2068). */
+  differsBadge?: boolean
   onSelect: (item: ApiMarker) => void
   onOptions: (item: ApiMarker, anchor: HTMLElement) => void
 }
@@ -211,6 +214,7 @@ function MarkerRowBody({
   item,
   selected,
   hiddenLabel,
+  differsBadge = false,
   sortable,
   rowRef,
   handleRef,
@@ -291,11 +295,19 @@ function MarkerRowBody({
         )}
         <IconButton
           size="small"
-          aria-label={`${item.title} options`}
+          aria-label={`${item.title} options${differsBadge ? ', visibility differs from its Board' : ''}`}
           aria-haspopup="menu"
           onClick={(event) => onOptions(item, event.currentTarget)}
         >
-          <MoreVert fontSize="small" />
+          <Badge
+            variant="dot"
+            color="primary"
+            overlap="circular"
+            invisible={!differsBadge}
+            sx={markerBadgeDotSx}
+          >
+            <MoreVert fontSize="small" />
+          </Badge>
         </IconButton>
       </Box>
     </ListItem>
@@ -663,6 +675,15 @@ export default function ImageMarkersDrawer({
                 item,
                 selected: item.id === selectedId,
                 hiddenLabel: !visible.markerVisible,
+                // Red ⋮ dot: an individually written visibility that
+                // differs from a sibling in this rendered group (#2068).
+                differsBadge:
+                  prefs.isIndividual(item) &&
+                  rows.some(
+                    (other) =>
+                      other.id !== item.id &&
+                      prefs.visibilityFor(other).markerVisible !== visible.markerVisible,
+                  ),
                 onSelect,
                 onOptions: (marker: ApiMarker, anchor: HTMLElement) =>
                   setMenu({ anchor, item: marker }),
@@ -698,9 +719,12 @@ export default function ImageMarkersDrawer({
         aria-pressed={starredOnly}
         onClick={() => onStarredOnlyChange(!starredOnly)}
         // The active filter carries the marker accent, not the alert red
-        // reserved for the hidden-something cues (#2068).
+        // reserved for the hidden-something cues (#2068). `ml: auto` right-
+        // aligns it in the legacy drawer header; the embedded compact row
+        // uses justifyContent instead.
         sx={{
-          px: 0.5,
+          px: 1,
+          ml: 'auto',
           ...(starredOnly && {
             bgcolor: markerAccentColor(theme),
             color: 'common.white',
@@ -795,7 +819,9 @@ export default function ImageMarkersDrawer({
           }}
         >
           {starredToggle}
-          <Box sx={{ display: 'flex', ml: 'auto' }}>
+          {/* The chip's own `ml: auto` right-aligns it; the cluster keeps
+           *  a 1u gap — or carries the auto itself when there's no chip. */}
+          <Box sx={{ display: 'flex', ml: starredToggle ? 1 : 'auto' }}>
             <IconButton
               aria-label={pinned ? 'Unpin Markers' : 'Pin Markers'}
               aria-pressed={pinned}
@@ -818,8 +844,9 @@ export default function ImageMarkersDrawer({
             sx={{
               display: 'flex',
               alignItems: 'center',
-              px: 1,
-              py: 0.25,
+              justifyContent: 'flex-end',
+              px: 1.5,
+              py: 0.75,
               borderBottom: 1,
               borderColor: 'divider',
             }}
