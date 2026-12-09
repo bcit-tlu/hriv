@@ -74,7 +74,6 @@ function Example({
         markersTab={markersTab}
         markersBadged={badged}
         markersHiddenActive={hiddenActive}
-        markersStarredOnly={starredOnly}
         onTabChange={setTab}
         onClose={() => setOpen(false)}
         panelId="example-panel"
@@ -220,8 +219,8 @@ export const FiltersActive: Story = {
     ).toBeVisible()
   },
 }
-/** Starred only alone reads marker blue — the hidden reasons still win over
- *  it (#2068). */
+/** Starred only alone reads marker blue — but only on the closed opener;
+ *  the Markers tab inside the open panel never carries it (#2068). */
 export const StarredOnlyBadge: Story = {
   args: { starredOnly: true },
   play: async ({ canvasElement }) => {
@@ -231,9 +230,7 @@ export const StarredOnlyBadge: Story = {
     })
     await expect(toggle).toBeVisible()
     await userEvent.click(toggle)
-    await expect(
-      canvas.getByRole('button', { name: 'Show Markers (showing starred markers only)' }),
-    ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Show Markers' })).toBeVisible()
   },
 }
 export const NewlySaved: Story = {

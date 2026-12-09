@@ -2588,7 +2588,6 @@ export default function ImageViewer({
                     markersTab={markersEnabled}
                     markersBadged={markersBadge}
                     markersHiddenActive={markersHiddenActive}
-                    markersStarredOnly={starredOnly}
                     disabled={canvasEditMode}
                     onTabChange={(tab) => {
                       if (tab === 'markers') setBadgeFor(null)

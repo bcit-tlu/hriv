@@ -48,7 +48,7 @@ export function ViewerPanelToggle({
    *  Amber wins (#2068). */
   hiddenActive?: boolean
   /** Marker-blue attention dot — Starred only is on and nothing redder
-   *  applies (#2068). */
+   *  applies. Only ever badges the closed panel (#2068). */
   starredOnly?: boolean
   /** Icon glyph anchor — 'left' mirrors the panel icon for left drawers. */
   side?: 'left' | 'right'
@@ -64,7 +64,7 @@ export function ViewerPanelToggle({
   const attention = [
     badged ? 'new marker' : null,
     hiddenActive ? 'some markers or labels hidden' : null,
-    starredOnly ? 'showing starred markers only' : null,
+    starredOnly && !open ? 'showing starred markers only' : null,
   ]
     .filter(Boolean)
     .join(', ')
@@ -106,11 +106,11 @@ export function ViewerPanelToggle({
           variant="dot"
           color={badged ? 'warning' : hiddenActive ? 'primary' : 'default'}
           overlap="circular"
-          invisible={!badged && !hiddenActive && !starredOnly}
+          invisible={!badged && !hiddenActive && !(starredOnly && !open)}
           sx={[
             markerBadgeDotSx,
             // Marker blue when Starred only is the only cue (#2068).
-            !badged && !hiddenActive && starredOnly
+            !badged && !hiddenActive && starredOnly && !open
               ? { '& .MuiBadge-dot': { bgcolor: (theme) => markerAccentColor(theme) } }
               : {},
           ]}
@@ -156,8 +156,6 @@ export interface ViewerSidePanelProps {
   /** Red dot — a pin hidden beyond its defaults or a label off.
    *  Amber wins (#2068). */
   markersHiddenActive?: boolean
-  /** Marker-blue dot — Starred only is on and nothing redder applies. */
-  markersStarredOnly?: boolean
   /** Canvas edit mode — the edge toggle locks like the corner trigger. */
   disabled?: boolean
   onTabChange: (tab: ViewerPanelTab) => void
@@ -191,7 +189,6 @@ export default function ViewerSidePanel({
   markersTab = true,
   markersBadged = false,
   markersHiddenActive = false,
-  markersStarredOnly = false,
   disabled = false,
   onTabChange,
   onClose,
@@ -320,7 +317,7 @@ export default function ViewerSidePanel({
               <ToggleButton
                 disableRipple
                 value="markers"
-                aria-label={`Show Markers${markersBadged || markersHiddenActive || markersStarredOnly ? ` (${[markersBadged ? 'new marker' : null, markersHiddenActive ? 'some markers or labels hidden' : null, markersStarredOnly ? 'showing starred markers only' : null].filter(Boolean).join(', ')})` : ''}`}
+                aria-label={`Show Markers${markersBadged || markersHiddenActive ? ` (${[markersBadged ? 'new marker' : null, markersHiddenActive ? 'some markers or labels hidden' : null].filter(Boolean).join(', ')})` : ''}`}
               >
                 <Tooltip
                   title="Markers"
@@ -330,13 +327,8 @@ export default function ViewerSidePanel({
                     variant="dot"
                     color={markersBadged ? 'warning' : markersHiddenActive ? 'primary' : 'default'}
                     overlap="circular"
-                    invisible={!markersBadged && !markersHiddenActive && !markersStarredOnly}
-                    sx={[
-                      markerBadgeDotSx,
-                      !markersBadged && !markersHiddenActive && markersStarredOnly
-                        ? { '& .MuiBadge-dot': { bgcolor: (theme) => markerAccentColor(theme) } }
-                        : {},
-                    ]}
+                    invisible={!markersBadged && !markersHiddenActive}
+                    sx={markerBadgeDotSx}
                   >
                     <Room />
                   </Badge>

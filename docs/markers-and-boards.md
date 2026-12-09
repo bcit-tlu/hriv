@@ -700,18 +700,18 @@ while Delete opens the shared confirmation dialog without the edit dock.
 Group headings replace the ellipsis with inline eye and label icon buttons
 (mixed states via `aria-pressed="mixed"`); the label icon disables whenever
 every marker in the group is hidden. Each Board heading also carries a 16px
-`Room` provenance icon in its tier's surface colour — "My markers" `#4A78A7`
+`Room` provenance icon in its tier's surface colour — "My markers" `#1565C0`
 / `#2196F3`, "Instructor markers" `#B45309` / `#F59E0B`, "Public & Shared"
 `#6B6966` / `#90A4AE` (light / dark) — and the section carries a
 `data-provenance` attribute. Starred rows show a marker-blue filled-star
 badge left of
-the ⋮ button, and a **Starred only** toggle — in the legacy drawer's header
+the ⋮ button, and a **Favourites** filter chip — in the legacy drawer's header
 row, or a compact header atop the embedded panel list — appears whenever the
 unfiltered list holds a starred Marker; it filters canvas pins and list rows
 to favourites, keeps the draft and the Marker being edited visible, is not
 persisted, and auto-resets when the starred count reaches zero or an external
-marker focus lands on a non-starred Marker. The active **Starred only** toggle
-carries the marker accent blue; a group header's eye toggle reads primary red
+marker focus lands on a non-starred Marker. The active **Favourites** chip
+fills marker blue with a white label and icon; a group header's eye toggle reads primary red
 while its rows are not fully visible, and its label toggle reads red while
 labels are not fully on — the disabled "Labels follow marker visibility"
 state keeps its grey (operator ruling, 2026-12-08). Hidden-marker row titles use `text.disabled` (contrast-safe

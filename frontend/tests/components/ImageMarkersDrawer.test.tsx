@@ -498,11 +498,14 @@ describe('ImageMarkersDrawer', () => {
     expect(groupLabels).toBeDisabled()
     expect(primary(groupLabels)).toBe(false)
   })
-  it('paints the active Starred only toggle in the marker accent colour', () => {
+  it('paints the active Favourites chip in the marker accent colour', () => {
     render(<Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
-    expect(screen.getByRole('button', { name: 'Starred only' })).toHaveStyle({
-      color: markerAccentColor(createTheme()),
+    const chip = screen.getByRole('button', { name: 'Favourites' })
+    expect(chip).toHaveAttribute('aria-pressed', 'true')
+    expect(chip).toHaveStyle({
+      backgroundColor: markerAccentColor(createTheme()),
+      color: createTheme().palette.common.white,
     })
   })
   it.each<[string, Parameters<typeof ImageMarkersTrigger>[0], string | RegExp]>([
@@ -518,6 +521,13 @@ describe('ImageMarkersDrawer', () => {
       'amber over red and blue',
       { badged: true, hiddenActive: true, starredOnly: true },
       /new marker/,
+    ],
+    // The blue cue never badges the open drawer's trigger (#2068).
+    ['no blue on the open drawer', { open: true, starredOnly: true }, 'Markers (2)'],
+    [
+      'red stays on the open drawer while blue holds',
+      { open: true, hiddenActive: true, starredOnly: true },
+      'Markers (2, some markers or labels hidden)',
     ],
   ])('badges the trigger dot %s (#2068)', (_name, props, namePattern) => {
     render(
@@ -538,6 +548,8 @@ describe('ImageMarkersDrawer', () => {
       expect(dot).toHaveClass('MuiBadge-colorWarning')
     } else if (props.hiddenActive) {
       expect(dot).toHaveClass('MuiBadge-colorPrimary')
+    } else if (props.open) {
+      expect(dot).toHaveClass('MuiBadge-invisible')
     } else {
       expect(dot).not.toHaveClass('MuiBadge-colorPrimary')
       expect(dot).not.toHaveClass('MuiBadge-colorWarning')
@@ -860,7 +872,7 @@ describe('ImageMarkersDrawer', () => {
       'data-provenance',
       'mine',
     )
-    expect(icon('Architecture inspiration')).toHaveStyle({ color: '#4A78A7' })
+    expect(icon('Architecture inspiration')).toHaveStyle({ color: '#1565C0' })
     expect(screen.getByRole('region', { name: 'Shared discoveries' })).toHaveAttribute(
       'data-provenance',
       'instructor',
@@ -904,7 +916,7 @@ describe('ImageMarkersDrawer', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Markers (1)' }))
-    expect(screen.queryByRole('button', { name: 'Starred only' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Favourites' })).toBeNull()
     unmount()
     render(
       <Example
@@ -915,7 +927,7 @@ describe('ImageMarkersDrawer', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Markers (2)' }))
-    const toggle = screen.getByRole('button', { name: 'Starred only' })
+    const toggle = screen.getByRole('button', { name: 'Favourites' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     expect(within(toggle).getByTestId('StarBorderIcon')).toBeInTheDocument()
     fireEvent.click(toggle)
@@ -924,7 +936,7 @@ describe('ImageMarkersDrawer', () => {
   it('renders the starred-only toggle pressed with the Star icon when on', () => {
     render(<Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
-    const toggle = screen.getByRole('button', { name: 'Starred only' })
+    const toggle = screen.getByRole('button', { name: 'Favourites' })
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(within(toggle).getByTestId('StarIcon')).toBeInTheDocument()
   })
@@ -947,6 +959,6 @@ describe('ImageMarkersDrawer', () => {
       )
     }
     render(<Embedded />)
-    expect(screen.getByRole('button', { name: 'Starred only' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Favourites' })).toBeInTheDocument()
   })
 })

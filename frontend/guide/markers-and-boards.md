@@ -250,7 +250,7 @@ automatically: if the Markers list is already visible, its row scrolls into view
 and receives keyboard focus; otherwise an amber dot badges the panel toggle (or
 Markers tab) until you open the list. Those same triggers carry a red dot while
 anything on the image is hidden — a pin or its labels switched off — and a
-marker-blue dot while **Starred only** alone is on, so you can spot leftover
+marker-blue dot while the **Favourites** filter alone is on, so you can spot leftover
 filters at a glance; the amber new-marker
 dot wins while it's active, then red, then blue. The panel and forms use compact text and
 spacing like the page footer.

@@ -27,7 +27,7 @@ function Example({ error = false, onShareView }: { error?: boolean; onShareView?
   )
 }
 
-it('badges the toggle and Markers tab in marker blue for Starred only, red for hidden (#2068)', () => {
+it('badges the closed toggle in marker blue for Starred only — never the Markers tab (#2068)', () => {
   const { rerender } = render(
     <div>
       <ViewerPanelToggle open={false} starredOnly onToggle={() => {}} panelId="panel" />
@@ -35,7 +35,6 @@ it('badges the toggle and Markers tab in marker blue for Starred only, red for h
         panelId="panel"
         open
         tab="links"
-        markersStarredOnly
         onTabChange={() => {}}
         onClose={() => {}}
         markers={<p>No Markers on this image.</p>}
@@ -48,24 +47,20 @@ it('badges the toggle and Markers tab in marker blue for Starred only, red for h
     .querySelector('.MuiBadge-dot') as HTMLElement
   expect(toggleDot).not.toHaveClass('MuiBadge-colorPrimary')
   expect(toggleDot).toHaveStyle({ backgroundColor: accent })
+  // The Markers tab never carries the blue cue — plain name, invisible dot.
   const tabDot = screen
-    .getByRole('button', { name: 'Show Markers (showing starred markers only)' })
+    .getByRole('button', { name: 'Show Markers' })
     .querySelector('.MuiBadge-dot') as HTMLElement
-  expect(tabDot).toHaveStyle({ backgroundColor: accent })
+  expect(tabDot).toHaveClass('MuiBadge-invisible')
+  // The open panel's own toggle keeps it to itself too, while the tab still
+  // carries the red hidden cue.
   rerender(
     <div>
-      <ViewerPanelToggle
-        open={false}
-        starredOnly
-        hiddenActive
-        onToggle={() => {}}
-        panelId="panel"
-      />
+      <ViewerPanelToggle open starredOnly onToggle={() => {}} panelId="panel" />
       <ViewerSidePanel
         panelId="panel"
         open
         tab="links"
-        markersStarredOnly
         markersHiddenActive
         onTabChange={() => {}}
         onClose={() => {}}
@@ -73,12 +68,15 @@ it('badges the toggle and Markers tab in marker blue for Starred only, red for h
       />
     </div>,
   )
-  const redToggle = screen
-    .getByRole('button', {
-      name: 'Open viewer panel (some markers or labels hidden, showing starred markers only)',
-    })
+  // Both open-state toggles (the standalone one and the panel's close
+  // control) keep the blue cue to themselves.
+  for (const toggle of screen.getAllByRole('button', { name: 'Close viewer panel' })) {
+    expect(toggle.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-invisible')
+  }
+  const redTab = screen
+    .getByRole('button', { name: 'Show Markers (some markers or labels hidden)' })
     .querySelector('.MuiBadge-dot') as HTMLElement
-  expect(redToggle).toHaveClass('MuiBadge-colorPrimary')
+  expect(redTab).toHaveClass('MuiBadge-colorPrimary')
 })
 
 it('drops below a top-band inset — the sequence filmstrip in full-page', () => {

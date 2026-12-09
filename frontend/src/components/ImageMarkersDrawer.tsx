@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
-import { alpha, useTheme } from '@mui/material/styles'
+import { alpha, darken, useTheme } from '@mui/material/styles'
 import type { PopoverActions } from '@mui/material/Popover'
 import {
   Alert,
   Badge,
   Box,
   Button,
+  Chip,
   Collapse,
   IconButton,
   List,
@@ -60,7 +61,7 @@ interface TriggerProps {
    *  Amber wins (#2068). */
   hiddenActive?: boolean
   /** Marker-blue attention dot — Starred only is on and nothing redder
-   *  applies (#2068). */
+   *  applies. Only ever badges the closed drawer (#2068). */
   starredOnly?: boolean
   disabled?: boolean
   drawerId: string
@@ -92,7 +93,7 @@ export function ImageMarkersTrigger({
         <IconButton
           ref={triggerRef}
           data-hriv-canvas-ui
-          aria-label={`Markers (${count}${badged ? ', new marker' : ''}${hiddenActive ? ', some markers or labels hidden' : ''}${starredOnly ? ', showing starred markers only' : ''})`}
+          aria-label={`Markers (${count}${badged ? ', new marker' : ''}${hiddenActive ? ', some markers or labels hidden' : ''}${starredOnly && !open ? ', showing starred markers only' : ''})`}
           aria-expanded={open}
           aria-controls={drawerId}
           disabled={disabled}
@@ -113,12 +114,12 @@ export function ImageMarkersTrigger({
             variant="dot"
             color={badged ? 'warning' : hiddenActive ? 'primary' : 'default'}
             overlap="circular"
-            invisible={!badged && !hiddenActive && !starredOnly}
+            invisible={!badged && !hiddenActive && !(starredOnly && !open)}
             sx={[
               markerBadgeDotSx,
               // Marker blue when Starred only is the only cue — MUI Badge
               // colours can't express it (#2068).
-              !badged && !hiddenActive && starredOnly
+              !badged && !hiddenActive && starredOnly && !open
                 ? { '& .MuiBadge-dot': { bgcolor: (theme) => markerAccentColor(theme) } }
                 : {},
             ]}
@@ -682,20 +683,32 @@ export default function ImageMarkersDrawer({
       </Box>
     )
   }
-  // Starred-only filter (#2067) — visible only when the caller wires the
-  // filter up AND the unfiltered list actually contains a starred Marker.
+  // Starred-only filter (#2067) — a Favourites chip in the Search-dialog
+  // toggle pattern, visible only when the caller wires the filter up AND
+  // the unfiltered list actually contains a starred Marker.
   const starredToggle = onStarredOnlyChange != null && starredCount > 0 && (
     <Tooltip title={starredOnly ? 'Show all markers' : 'Show starred markers only'}>
-      <IconButton
-        aria-label="Starred only"
+      <Chip
+        size="small"
+        icon={starredOnly ? <Star /> : <StarBorder />}
+        label="Favourites"
+        // The Tooltip would otherwise claim the accessible name.
+        aria-label="Favourites"
+        variant={starredOnly ? 'filled' : 'outlined'}
         aria-pressed={starredOnly}
         onClick={() => onStarredOnlyChange(!starredOnly)}
         // The active filter carries the marker accent, not the alert red
         // reserved for the hidden-something cues (#2068).
-        sx={starredOnly ? { color: markerAccentColor(theme) } : undefined}
-      >
-        {starredOnly ? <Star /> : <StarBorder />}
-      </IconButton>
+        sx={{
+          px: 0.5,
+          ...(starredOnly && {
+            bgcolor: markerAccentColor(theme),
+            color: 'common.white',
+            '& .MuiChip-icon': { color: 'common.white' },
+            '&:hover': { bgcolor: darken(markerAccentColor(theme), 0.15) },
+          }),
+        }}
+      />
     </Tooltip>
   )
   const close = () => {

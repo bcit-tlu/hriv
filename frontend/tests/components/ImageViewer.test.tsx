@@ -738,7 +738,7 @@ describe('Marker viewer tool', () => {
     )
     fireEvent.click(await within(viewer().container).findByRole('button', { name: 'Markers (3)' }))
     await screen.findByRole('complementary')
-    fireEvent.click(screen.getByRole('button', { name: 'Starred only' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Favourites' }))
     // Drag Gamma above Alpha inside the Board group.
     act(() => {
       drag.end?.({
@@ -1487,7 +1487,7 @@ describe('Marker viewer tool', () => {
     expect(dot).not.toHaveClass('MuiBadge-invisible')
     expect(dot).toHaveClass('MuiBadge-colorPrimary')
   })
-  it('blues the Markers trigger while Starred only is the only cue (#2068)', async () => {
+  it('blues the Markers trigger while Starred only is the only cue — closed drawer only (#2068)', async () => {
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
     render(
       <AuthContext.Provider value={BOARD_AUTH}>
@@ -1496,7 +1496,12 @@ describe('Marker viewer tool', () => {
     )
     const canvas = within(viewer().container)
     fireEvent.click(await canvas.findByRole('button', { name: 'Markers (1)' }))
-    fireEvent.click(await canvas.findByRole('button', { name: 'Starred only' }))
+    fireEvent.click(await canvas.findByRole('button', { name: 'Favourites' }))
+    // The open drawer's trigger never carries the blue dot or its suffix.
+    const openTrigger = canvas.getByRole('button', { name: 'Markers (1)' })
+    expect(openTrigger.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-invisible')
+    // Closing the drawer reveals it.
+    fireEvent.click(openTrigger)
     const trigger = canvas.getByRole('button', {
       name: 'Markers (1, showing starred markers only)',
     })
@@ -1523,11 +1528,38 @@ describe('Marker viewer tool', () => {
     fireEvent.click(
       await canvas.findByRole('button', { name: 'Markers (1, some markers or labels hidden)' }),
     )
-    fireEvent.click(await canvas.findByRole('button', { name: 'Starred only' }))
+    fireEvent.click(await canvas.findByRole('button', { name: 'Favourites' }))
+    // Red stays on the open drawer's trigger; the blue cue holds for close.
+    const openTrigger = canvas.getByRole('button', {
+      name: 'Markers (1, some markers or labels hidden)',
+    })
+    expect(openTrigger.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-colorPrimary')
+    fireEvent.click(openTrigger)
     const trigger = canvas.getByRole('button', {
       name: 'Markers (1, some markers or labels hidden, showing starred markers only)',
     })
     expect(trigger.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-colorPrimary')
+  })
+  it('shows the Starred only dot only on the closed panel toggle, never the Markers tab (#2068)', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Favourites' }))
+    // The open panel's Markers tab carries no blue cue or suffix.
+    const tab = screen.getByRole('button', { name: 'Show Markers' })
+    expect(tab.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-invisible')
+    // The covered toggle is hidden but already armed for the close.
+    fireEvent.click(screen.getByRole('button', { name: 'Close viewer panel' }))
+    const toggle = canvas.getByRole('button', {
+      name: 'Open viewer panel (showing starred markers only)',
+    })
+    expect(toggle.querySelector('.MuiBadge-dot')).not.toHaveClass('MuiBadge-invisible')
+    expect(toggle.querySelector('.MuiBadge-dot')).not.toHaveClass('MuiBadge-colorPrimary')
   })
   it('lets the amber new-marker badge win over the red hidden cue', async () => {
     // A pin is hidden beyond its default AND a new Marker lands unseen —
@@ -1834,7 +1866,7 @@ describe('Marker viewer tool', () => {
       const list = within(
         await (viewerPanel ? screen : canvas).findByRole('complementary', { hidden: true }),
       )
-      const toggle = await list.findByRole('button', { name: 'Starred only' })
+      const toggle = await list.findByRole('button', { name: 'Favourites' })
       expect(toggle).toHaveAttribute('aria-pressed', 'false')
       fireEvent.click(toggle)
       expect(toggle).toHaveAttribute('aria-pressed', 'true')
@@ -1864,7 +1896,7 @@ describe('Marker viewer tool', () => {
     )
     const canvas = within(viewer().container)
     fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
-    const toggle = await screen.findByRole('button', { name: 'Starred only' })
+    const toggle = await screen.findByRole('button', { name: 'Favourites' })
     fireEvent.click(toggle)
     const panel = () => within(screen.getByRole('complementary'))
     expect(panel().queryByRole('button', { name: 'View Marker: Plain view' })).toBeNull()
@@ -1877,7 +1909,7 @@ describe('Marker viewer tool', () => {
     await waitFor(() =>
       expect(panel().getByRole('button', { name: 'View Marker: Plain view' })).toBeTruthy(),
     )
-    expect(screen.queryByRole('button', { name: 'Starred only' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Favourites' })).toBeNull()
     expect(viewer().container.querySelector('[data-marker-id="8"] button')).not.toBeNull()
   })
   it('resets starred-only when an external focus lands on a non-starred Marker', async () => {
@@ -1898,7 +1930,7 @@ describe('Marker viewer tool', () => {
     render(<Harness />)
     const canvas = within(viewer().container)
     fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
-    const toggle = await screen.findByRole('button', { name: 'Starred only' })
+    const toggle = await screen.findByRole('button', { name: 'Favourites' })
     fireEvent.click(toggle)
     const panel = () => within(screen.getByRole('complementary'))
     expect(panel().queryByRole('button', { name: 'View Marker: Plain view' })).toBeNull()
@@ -1906,7 +1938,7 @@ describe('Marker viewer tool', () => {
     await waitFor(() =>
       expect(panel().getByRole('button', { name: 'View Marker: Plain view' })).toBeTruthy(),
     )
-    expect(screen.getByRole('button', { name: 'Starred only' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Favourites' })).toHaveAttribute(
       'aria-pressed',
       'false',
     )

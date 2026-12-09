@@ -263,7 +263,9 @@ const MARKER_SOURCE_COLORS: Record<
     dark: { mine: '#1565C0', instructor: '#D97706', public: '#546E7A' },
   },
   surface: {
-    light: { mine: '#4A78A7', instructor: '#B45309', public: '#6B6966' },
+    // 'mine' surface = the pin blue in light mode (unified, operator
+    // ruling 2026-12-08).
+    light: { mine: '#1565C0', instructor: '#B45309', public: '#6B6966' },
     dark: { mine: '#2196F3', instructor: '#F59E0B', public: '#90A4AE' },
   },
 }

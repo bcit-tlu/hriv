@@ -277,7 +277,9 @@ specified in detail.
   visible pin whose labels are off — and a marker-blue dot while Starred
   only is the only cue (operator ruling 2026-12-08): Public & Shared's
   stock-hidden markers don't count, turning them on doesn't count, and one
-  dot only shows at a time — amber wins, then red, then blue.
+  dot only shows at a time — amber wins, then red, then blue. The blue
+  Starred only dot appears only on the closed drawer/panel opener, never on
+  the Markers tab.
 - Callout card placement (#2068): each shown card anchors in a corner slot
   offset 56px past the pin's 13.5px edge — top-right first, then top-left,
   bottom-right, bottom-left — clipped by the viewer bounds and blocked by
@@ -285,15 +287,16 @@ specified in detail.
   earlier slot fits with a 20px hysteresis margin, and a 1px white tether
   over a 3px halo joins the pin edge to the card corner.
 - Marker provenance is colour-coded three ways (#2067): "My markers"
-  (pin `#1565C0`; surface `#4A78A7` light / `#2196F3` dark), "Instructor
+  (pin `#1565C0`; surface `#1565C0` light / `#2196F3` dark — the light
+  surface unifies with the pin, operator ruling 2026-12-08), "Instructor
   markers" (pin `#D97706`; surface `#B45309` light / `#F59E0B` dark) and
   "Public & Shared" (pin `#546E7A`; surface `#6B6966` light / `#90A4AE` dark).
   The pin glyph on the canvas disc and a 16px Room icon in each drawer Board
   heading carry it; a marker with no source renders as public. Copy says
   "My markers", never "Mine".
 - The markers drawer badges starred (favourite) rows with a small filled
-  star in the marker accent blue left of the ⋮ button, and offers a Starred
-  only toggle in the header — or a
+  star in the marker accent blue left of the ⋮ button, and offers a
+  Favourites filter chip in the header — or a
   compact header in the embedded panel list — whenever the unfiltered list
   holds a starred Marker (#2067). The filter hides non-starred pins on the
   canvas and rows in the list (the draft and the Marker being edited stay),
@@ -303,8 +306,9 @@ specified in detail.
   reads primary red while its rows are not fully visible, and a group
   label toggle reads red while labels are not fully on — the disabled
   "Labels follow marker visibility" state keeps its grey — while the
-  active Starred only toggle carries the marker accent blue (#2067,
-  #2068). The favourite star is one marker-blue motif everywhere it
+  active Favourites chip fills marker blue with a white label and icon
+  (the Search dialog's toggle-chip pattern, operator ruling 2026-12-08;
+  #2067, #2068). The favourite star is one marker-blue motif everywhere it
   floats on the viewer: the callout card's plain star (outline off,
   accent-blue fill on) and the row badge — only tiles, tables and the
   Marker form keep the red disc face (operator ruling, 2026-12-08).

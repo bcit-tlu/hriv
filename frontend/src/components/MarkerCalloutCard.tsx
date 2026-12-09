@@ -35,7 +35,9 @@ export default function MarkerCalloutCard({
         minWidth: 140,
         maxWidth: 220,
         px: '10px',
-        py: '6px',
+        // Small IconButtons (20px glyphs) stand taller than the caption —
+        // trim the card's vertical padding so it doesn't grow (#2068).
+        py: '2px',
         borderRadius: '6px',
         pointerEvents: 'auto',
       }}
@@ -50,31 +52,30 @@ export default function MarkerCalloutCard({
         {canEdit && !fullPage && onEdit && (
           <Tooltip title="Edit Marker">
             <IconButton
+              size="small"
               aria-label={`Edit ${title}`}
               disabled={busy}
               onClick={onEdit}
-              sx={{ width: 24, height: 24, flexShrink: 0 }}
+              sx={{ flexShrink: 0 }}
             >
-              <Edit fontSize="inherit" />
+              <Edit fontSize="small" />
             </IconButton>
           </Tooltip>
         )}
         {onToggleFavourite && (
           <Tooltip title={favourite ? 'Remove favourite' : 'Add favourite'}>
             <IconButton
+              size="small"
               aria-label="Favourite"
               aria-pressed={favourite}
               disabled={busy}
               onClick={onToggleFavourite}
-              sx={{ width: 24, height: 24, flexShrink: 0 }}
+              sx={{ flexShrink: 0 }}
             >
               {favourite ? (
-                <Star
-                  sx={{ color: (theme: Theme) => markerAccentColor(theme) }}
-                  fontSize="inherit"
-                />
+                <Star sx={{ color: (theme: Theme) => markerAccentColor(theme) }} fontSize="small" />
               ) : (
-                <StarBorder fontSize="inherit" />
+                <StarBorder fontSize="small" />
               )}
             </IconButton>
           </Tooltip>

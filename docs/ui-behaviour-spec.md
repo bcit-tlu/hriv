@@ -1627,7 +1627,7 @@ selection MouseTracker ignores their presses.
   a larger single-line h6 name in the Image-tile title colour that truncates
   with an ellipsis (an h2 under the page h1), and a metadata row showing the
   Marker count left-aligned with the shared access cue right-aligned (none for
-  Public, #1979). Elevated tiles carry a thick 2px accent-blue border (#4A78A7
+  Public, #1979). Elevated tiles carry a thick 2px accent-blue border (#1565C0
   light / #2196F3 dark, the Marker blue) that turns brand red on the open
   Board's tile; clicking plays the card's ripple, with the same hover/focus
   highlight. Editable cards keep Set cover image top-right; the row hugs the
@@ -1693,7 +1693,7 @@ selection MouseTracker ignores their presses.
   Marker cards carry no access cue — the shared Collections access cue lives on
   Board tiles instead, leaving Marker tiles correspondingly shorter.
   Pin and title-row edit pencil follow Collection cards; the pin and the h6
-  title render in the Marker accent blue (#4A78A7 light / #2196F3 dark) and the
+  title render in the Marker accent blue (#1565C0 light / #2196F3 dark) and the
   category line's tooltip reads In category {name}.
   Top-right Star/StarBorder favourite takes Collections' cover-picker position, beside Move/Save.
   The star is a per-user toggle every role gets (#2066): silent `PUT/DELETE
@@ -1882,8 +1882,10 @@ selection MouseTracker ignores their presses.
   lists no visible Board. Public-source
   markers default to canvas-hidden (labels enabled but inert while hidden).
   Starred rows carry a marker-blue filled-star badge left of the ⋮ button; a
-  Starred only
-  header toggle (a compact header row in the embedded panel list) filters the
+  Favourites filter chip — marker-blue filled with white label and icon
+  while active, the Search dialog's toggle-chip pattern (operator ruling,
+  2026-12-08) — in the header
+  (a compact header row in the embedded panel list) filters the
   canvas pins and the list to favourites whenever the unfiltered list holds
   one, is not persisted, and auto-resets when the starred count reaches zero
   or an external marker focus lands on a non-starred Marker (#2067).
@@ -1970,7 +1972,9 @@ selection MouseTracker ignores their presses.
   visible pin whose labels are off — and a marker-blue dot while Starred
   only is the only cue; Public &
   Shared's default-hidden markers don't count, and one dot only shows:
-  amber wins, then red, then blue (operator ruling, 2026-12-08).
+  amber wins, then red, then blue (operator ruling, 2026-12-08). The blue
+  Starred only dot appears only on the closed drawer/panel opener, never on
+  the Markers tab.
 - Existing grouped row/visibility menus, dimmed hidden titles and stable menu portal
   behavior are reused without per-item metadata; a row press selects, pans and
   zooms to the Marker's saved view, where its callout card shows. Placement floats beside the image

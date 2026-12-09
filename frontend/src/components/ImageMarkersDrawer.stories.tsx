@@ -343,13 +343,13 @@ export const OptionsMenu: Story = {
     await expect(drawer.left).toBeGreaterThanOrEqual(toolbar.right)
   },
 }
-/** Starred rows carry a filled-star badge; the header toggle filters the
+/** Starred rows carry a filled-star badge; the Favourites chip filters the
  *  canvas pins and the list to starred Markers only (#2067). */
 export const StarredOnly: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
-    const toggle = await canvas.findByRole('button', { name: 'Starred only' })
+    const toggle = await canvas.findByRole('button', { name: 'Favourites' })
     await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(toggle)
     await expect(toggle).toHaveAttribute('aria-pressed', 'true')

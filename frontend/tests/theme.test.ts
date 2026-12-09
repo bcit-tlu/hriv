@@ -120,7 +120,7 @@ describe('getMarkerSourceColor', () => {
   })
 
   it('returns light-mode surface colours', () => {
-    expect(getMarkerSourceColor('light', 'mine')).toBe('#4A78A7')
+    expect(getMarkerSourceColor('light', 'mine')).toBe('#1565C0')
     expect(getMarkerSourceColor('light', 'instructor')).toBe('#B45309')
     expect(getMarkerSourceColor('light', 'public')).toBe('#6B6966')
   })
