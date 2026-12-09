@@ -320,20 +320,19 @@ export default function ImageViewer({
   // Render-phase reset: nothing left to filter by (unstarred the last one,
   // or switched to an image with none).
   if (starredOnly && starredCount === 0) setStarredOnly(false)
-  // Red "something is hidden" dot on the Markers triggers (#2068): Starred
-  // only, a pin hidden beyond its stock per-source default (Public & Shared
-  // default-hidden doesn't count), or a visible pin whose labels are off.
-  // This image's markers only; the draft is excluded. Amber wins while a
-  // new marker is unseen — the Badge resolves the precedence.
-  const markersFiltersActive =
-    starredOnly ||
-    markers.items.some((item) => {
-      const vis = visibilityPrefs.visibilityFor(item)
-      return (
-        (vis.markerVisible === false && visibilityPrefs.defaultMarkerVisible(item.source)) ||
-        (vis.markerVisible !== false && vis.labelVisible === false)
-      )
-    })
+  // "Something is hidden" cues on the Markers triggers (#2068): a pin
+  // hidden beyond its stock per-source default (Public & Shared
+  // default-hidden doesn't count) or a visible pin whose labels are off
+  // reads red; Starred only alone reads marker blue. This image's markers
+  // only; the draft is excluded. Amber wins while a new marker is unseen —
+  // the Badge resolves the precedence.
+  const markersHiddenActive = markers.items.some((item) => {
+    const vis = visibilityPrefs.visibilityFor(item)
+    return (
+      (vis.markerVisible === false && visibilityPrefs.defaultMarkerVisible(item.source)) ||
+      (vis.markerVisible !== false && vis.labelVisible === false)
+    )
+  })
   const [draftTitle, setDraftTitle] = useState('New Marker')
   const [deletingMarker, setDeletingMarker] = useState<ApiMarker | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -2567,7 +2566,8 @@ export default function ImageViewer({
                       open={markersDrawerOpen}
                       count={markers.items.length}
                       badged={markersBadge}
-                      filtersActive={markersFiltersActive}
+                      hiddenActive={markersHiddenActive}
+                      starredOnly={starredOnly}
                       disabled={canvasEditMode}
                       drawerId={drawerId}
                       triggerRef={markersTriggerRef}
@@ -2587,7 +2587,8 @@ export default function ImageViewer({
                     tab={panelState.tab}
                     markersTab={markersEnabled}
                     markersBadged={markersBadge}
-                    markersFiltersActive={markersFiltersActive}
+                    markersHiddenActive={markersHiddenActive}
+                    markersStarredOnly={starredOnly}
                     disabled={canvasEditMode}
                     onTabChange={(tab) => {
                       if (tab === 'markers') setBadgeFor(null)
@@ -2731,6 +2732,12 @@ export default function ImageViewer({
                     if (editingMarker) return
                     const item = displayItems.find((value) => value.id === marker.id)
                     if (!item) return
+                    // A click on the pin whose card is open toggles it
+                    // closed — no navigation, selection untouched (#2068).
+                    if (openCardId === item.id) {
+                      setOpenCardId(null)
+                      return
+                    }
                     setSelectedMarkerId(item.id)
                     setFocusMarkerId(null)
                     setOpenCardId(item.id)
@@ -2881,7 +2888,8 @@ export default function ImageViewer({
             <ViewerPanelToggle
               open={false}
               badged={markersBadge}
-              filtersActive={markersFiltersActive}
+              hiddenActive={markersHiddenActive}
+              starredOnly={starredOnly}
               panelId={drawerId}
               triggerRef={markersTriggerRef}
               disabled={canvasEditMode}

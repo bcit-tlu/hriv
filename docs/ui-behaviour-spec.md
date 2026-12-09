@@ -1800,9 +1800,14 @@ selection MouseTracker ignores their presses.
   pin click, a drawer/panel row press, a new Marker or a `?marker=` deep
   link — while its labels are on; with labels off, clicks never reveal a
   card and there is no zoom gating (operator ruling, 2026-12-08). Hover,
-  focus and selection never reveal a card. Any press outside the card or
+  focus and selection never reveal a card. A repeat press on the pin whose
+  card is open toggles it closed without navigating or clearing the
+  selection; drawer row presses always open. Any press outside the card or
   this viewer's chrome, any user pan/zoom gesture, or Escape closes it — a
-  press on another pin opens that pin's card instead. An authorized-only pencil on the
+  press on another pin opens that pin's card instead. Its star is the
+  shared marker-blue motif: an outline star when off, an accent-blue filled
+  star when on (no disc face — tiles, tables and the Marker form keep that;
+  operator ruling, 2026-12-08). An authorized-only pencil on the
   card (hidden in full page) opens the shared inline edit form docked
   top-right, not a central dialog;
   drawer Edit selects/focuses/pans to the same Marker and opens this editor.
@@ -1876,7 +1881,8 @@ selection MouseTracker ignores their presses.
   under has labels off, falling back to its source-group default when it
   lists no visible Board. Public-source
   markers default to canvas-hidden (labels enabled but inert while hidden).
-  Starred rows carry a filled-star badge left of the ⋮ button; a Starred only
+  Starred rows carry a marker-blue filled-star badge left of the ⋮ button; a
+  Starred only
   header toggle (a compact header row in the embedded panel list) filters the
   canvas pins and the list to favourites whenever the unfiltered list holds
   one, is not persisted, and auto-resets when the starred count reaches zero
@@ -1960,8 +1966,11 @@ selection MouseTracker ignores their presses.
   until the list is seen; the legacy Markers trigger badges the same
   way. Marker presses alone never open the panel or drawer.
   The same surfaces carry a red dot while something on the image is hidden
-  beyond its defaults — a pin or label off, or Starred only on; Public &
-  Shared's default-hidden markers don't count, and amber wins while unseen.
+  beyond its defaults — a pin hidden past its stock per-source default or a
+  visible pin whose labels are off — and a marker-blue dot while Starred
+  only is the only cue; Public &
+  Shared's default-hidden markers don't count, and one dot only shows:
+  amber wins, then red, then blue (operator ruling, 2026-12-08).
 - Existing grouped row/visibility menus, dimmed hidden titles and stable menu portal
   behavior are reused without per-item metadata; a row press selects, pans and
   zooms to the Marker's saved view, where its callout card shows. Placement floats beside the image

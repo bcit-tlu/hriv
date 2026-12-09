@@ -56,9 +56,12 @@ interface TriggerProps {
   count: number
   /** Amber attention dot — a saved Marker waits unseen in the list. */
   badged?: boolean
-  /** Red attention dot — something on this image is hidden beyond its
-   *  defaults (a pin/label off, or Starred only). Amber wins (#2068). */
-  filtersActive?: boolean
+  /** Red attention dot — a pin hidden beyond its defaults or a label off.
+   *  Amber wins (#2068). */
+  hiddenActive?: boolean
+  /** Marker-blue attention dot — Starred only is on and nothing redder
+   *  applies (#2068). */
+  starredOnly?: boolean
   disabled?: boolean
   drawerId: string
   onOpenChange: (open: boolean) => void
@@ -70,7 +73,8 @@ export function ImageMarkersTrigger({
   pinned = false,
   count,
   badged = false,
-  filtersActive = false,
+  hiddenActive = false,
+  starredOnly = false,
   disabled,
   drawerId,
   onOpenChange,
@@ -88,7 +92,7 @@ export function ImageMarkersTrigger({
         <IconButton
           ref={triggerRef}
           data-hriv-canvas-ui
-          aria-label={`Markers (${count}${badged ? ', new marker' : ''}${filtersActive ? ', some markers or labels hidden' : ''})`}
+          aria-label={`Markers (${count}${badged ? ', new marker' : ''}${hiddenActive ? ', some markers or labels hidden' : ''}${starredOnly ? ', showing starred markers only' : ''})`}
           aria-expanded={open}
           aria-controls={drawerId}
           disabled={disabled}
@@ -107,10 +111,17 @@ export function ImageMarkersTrigger({
         >
           <Badge
             variant="dot"
-            color={badged ? 'warning' : 'primary'}
+            color={badged ? 'warning' : hiddenActive ? 'primary' : 'default'}
             overlap="circular"
-            invisible={!badged && !filtersActive}
-            sx={markerBadgeDotSx}
+            invisible={!badged && !hiddenActive && !starredOnly}
+            sx={[
+              markerBadgeDotSx,
+              // Marker blue when Starred only is the only cue — MUI Badge
+              // colours can't express it (#2068).
+              !badged && !hiddenActive && starredOnly
+                ? { '& .MuiBadge-dot': { bgcolor: (theme) => markerAccentColor(theme) } }
+                : {},
+            ]}
           >
             <Room />
           </Badge>
@@ -272,7 +283,10 @@ function MarkerRowBody({
       </ListItemButton>
       <Box sx={{ position: 'absolute', right: 8, display: 'flex', alignItems: 'center' }}>
         {item.favourite === true && (
-          <Star titleAccess="Starred" sx={{ fontSize: 16, color: 'text.secondary', mr: 0.5 }} />
+          <Star
+            titleAccess="Starred"
+            sx={{ fontSize: 16, color: (theme) => markerAccentColor(theme), mr: 0.5 }}
+          />
         )}
         <IconButton
           size="small"

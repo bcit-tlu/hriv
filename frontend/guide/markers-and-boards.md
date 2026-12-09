@@ -34,7 +34,8 @@ or the toolbar pin, turns placement off. An unsaved view also appears in the dra
 
 Click a saved marker to restore its view. Its callout card floats beside the
 pin — title, optional description, a pencil and a favourite star — until you
-press elsewhere, pan or zoom, or hit Escape; with labels off, clicking the
+press elsewhere, pan or zoom, or hit Escape; clicking that pin again toggles
+its card closed. With labels off, clicking the
 pin never reveals a card. Every viewer can toggle the star — it's a personal bookmark,
 not an edit. Use the pencil to edit in place if permitted (it hides in full
 page); the form opens docked top-right. Press outside or Escape to deselect.
@@ -248,7 +249,8 @@ never reveal a card. Saving no longer opens the panel
 automatically: if the Markers list is already visible, its row scrolls into view
 and receives keyboard focus; otherwise an amber dot badges the panel toggle (or
 Markers tab) until you open the list. Those same triggers carry a red dot while
-anything on the image is hidden — a pin or label switched off, or **Starred
-only** on — so you can spot leftover filters at a glance; the amber new-marker
-dot wins while it's active. The panel and forms use compact text and
+anything on the image is hidden — a pin or its labels switched off — and a
+marker-blue dot while **Starred only** alone is on, so you can spot leftover
+filters at a glance; the amber new-marker
+dot wins while it's active, then red, then blue. The panel and forms use compact text and
 spacing like the page footer.

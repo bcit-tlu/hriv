@@ -245,7 +245,10 @@ specified in detail.
   carries no row override — it lands selected, focused and with its
   callout card showing, following its Board preference (#2046, #2067,
   #2068). There is no zoom gating and no assessment peek — with labels
-  off, clicks never reveal a card. Any other press outside the card, any
+  off, clicks never reveal a card. A repeat press on the pin whose card
+  is open toggles it closed without navigating or clearing the
+  selection; drawer row presses always open, never toggle. Any other
+  press outside the card, any
   user pan or zoom gesture, Escape, or losing pin/label visibility
   closes it; presses inside the card or on this viewer's chrome do not.
   Hover, focus and selection never reveal a card — the attention layer
@@ -270,10 +273,11 @@ specified in detail.
   convention — marks the closed panel toggle / Markers tab / legacy
   drawer trigger until the list is seen (attention, not a count). The same
   surfaces carry a red `primary` dot while something on the image is hidden
-  beyond its defaults — a pin or label switched off, or Starred only on
-  (operator ruling 2026-12-08): Public & Shared's stock-hidden markers don't
-  count, turning them on doesn't count, and amber wins while a new marker is
-  unseen — one dot only.
+  beyond its defaults — a pin hidden past its stock per-source default or a
+  visible pin whose labels are off — and a marker-blue dot while Starred
+  only is the only cue (operator ruling 2026-12-08): Public & Shared's
+  stock-hidden markers don't count, turning them on doesn't count, and one
+  dot only shows at a time — amber wins, then red, then blue.
 - Callout card placement (#2068): each shown card anchors in a corner slot
   offset 56px past the pin's 13.5px edge — top-right first, then top-left,
   bottom-right, bottom-left — clipped by the viewer bounds and blocked by
@@ -287,8 +291,9 @@ specified in detail.
   The pin glyph on the canvas disc and a 16px Room icon in each drawer Board
   heading carry it; a marker with no source renders as public. Copy says
   "My markers", never "Mine".
-- The markers drawer badges starred (favourite) rows with a small filled star
-  left of the ⋮ button, and offers a Starred only toggle in the header — or a
+- The markers drawer badges starred (favourite) rows with a small filled
+  star in the marker accent blue left of the ⋮ button, and offers a Starred
+  only toggle in the header — or a
   compact header in the embedded panel list — whenever the unfiltered list
   holds a starred Marker (#2067). The filter hides non-starred pins on the
   canvas and rows in the list (the draft and the Marker being edited stay),
@@ -299,7 +304,10 @@ specified in detail.
   label toggle reads red while labels are not fully on — the disabled
   "Labels follow marker visibility" state keeps its grey — while the
   active Starred only toggle carries the marker accent blue (#2067,
-  #2068).
+  #2068). The favourite star is one marker-blue motif everywhere it
+  floats on the viewer: the callout card's plain star (outline off,
+  accent-blue fill on) and the row badge — only tiles, tables and the
+  Marker form keep the red disc face (operator ruling, 2026-12-08).
 - The Boards & Markers FilterBar stays above the surfaces it filters — its
   facets narrow both the Boards row and the Markers list — but collapses to a
   Filter by toggle button in a shared controls row (active-filter chips and

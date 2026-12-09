@@ -243,7 +243,9 @@ export default function MarkersLayer({
               aria-pressed={selectedId === item.id}
               onClick={(event) => {
                 event.stopPropagation()
-                navigateToMarker(viewer, item)
+                // Clicking the pin whose card is already open toggles it
+                // closed instead — no re-navigation (#2068).
+                if (item.id !== openCardId) navigateToMarker(viewer, item)
                 onSelect?.(item)
               }}
               style={{

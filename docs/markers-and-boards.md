@@ -537,7 +537,9 @@ Each marker carries a tethered callout card beside its pin — title, optional
 description, a pencil and the favourite star — which opens only on intent: a
 pin click, a drawer/panel row press, a new Marker or a `?marker=` deep link
 (#2068, operator ruling 2026-12-08). With labels off, clicks never reveal a
-card; there is no zoom gating. Any press outside the card or the viewer's
+card; there is no zoom gating. A repeat press on the pin whose card is open
+toggles it closed without navigating. Any press outside the card or the
+viewer's
 chrome, any user pan or zoom gesture, or Escape closes it. The card anchors in a corner
 slot 56px past the pin's edge, top-right first then top-left, bottom-right,
 bottom-left, with a 20px hysteresis and a tether line back to the pin. Hover,
@@ -701,7 +703,8 @@ every marker in the group is hidden. Each Board heading also carries a 16px
 `Room` provenance icon in its tier's surface colour — "My markers" `#4A78A7`
 / `#2196F3`, "Instructor markers" `#B45309` / `#F59E0B`, "Public & Shared"
 `#6B6966` / `#90A4AE` (light / dark) — and the section carries a
-`data-provenance` attribute. Starred rows show a filled-star badge left of
+`data-provenance` attribute. Starred rows show a marker-blue filled-star
+badge left of
 the ⋮ button, and a **Starred only** toggle — in the legacy drawer's header
 row, or a compact header atop the embedded panel list — appears whenever the
 unfiltered list holds a starred Marker; it filters canvas pins and list rows

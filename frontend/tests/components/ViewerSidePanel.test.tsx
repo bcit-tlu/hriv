@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { createTheme } from '@mui/material/styles'
 import { expect, it, vi } from 'vitest'
+import { markerAccentColor } from '../../src/theme'
 import ViewerSidePanel, { ViewerPanelToggle } from '../../src/components/ViewerSidePanel'
 import type { ViewerPanelTab } from '../../src/useViewerPanelState'
 
@@ -24,6 +26,60 @@ function Example({ error = false, onShareView }: { error?: boolean; onShareView?
     </div>
   )
 }
+
+it('badges the toggle and Markers tab in marker blue for Starred only, red for hidden (#2068)', () => {
+  const { rerender } = render(
+    <div>
+      <ViewerPanelToggle open={false} starredOnly onToggle={() => {}} panelId="panel" />
+      <ViewerSidePanel
+        panelId="panel"
+        open
+        tab="links"
+        markersStarredOnly
+        onTabChange={() => {}}
+        onClose={() => {}}
+        markers={<p>No Markers on this image.</p>}
+      />
+    </div>,
+  )
+  const accent = markerAccentColor(createTheme())
+  const toggleDot = screen
+    .getByRole('button', { name: 'Open viewer panel (showing starred markers only)' })
+    .querySelector('.MuiBadge-dot') as HTMLElement
+  expect(toggleDot).not.toHaveClass('MuiBadge-colorPrimary')
+  expect(toggleDot).toHaveStyle({ backgroundColor: accent })
+  const tabDot = screen
+    .getByRole('button', { name: 'Show Markers (showing starred markers only)' })
+    .querySelector('.MuiBadge-dot') as HTMLElement
+  expect(tabDot).toHaveStyle({ backgroundColor: accent })
+  rerender(
+    <div>
+      <ViewerPanelToggle
+        open={false}
+        starredOnly
+        hiddenActive
+        onToggle={() => {}}
+        panelId="panel"
+      />
+      <ViewerSidePanel
+        panelId="panel"
+        open
+        tab="links"
+        markersStarredOnly
+        markersHiddenActive
+        onTabChange={() => {}}
+        onClose={() => {}}
+        markers={<p>No Markers on this image.</p>}
+      />
+    </div>,
+  )
+  const redToggle = screen
+    .getByRole('button', {
+      name: 'Open viewer panel (some markers or labels hidden, showing starred markers only)',
+    })
+    .querySelector('.MuiBadge-dot') as HTMLElement
+  expect(redToggle).toHaveClass('MuiBadge-colorPrimary')
+})
 
 it('drops below a top-band inset — the sequence filmstrip in full-page', () => {
   render(

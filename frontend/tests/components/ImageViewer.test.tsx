@@ -1487,7 +1487,7 @@ describe('Marker viewer tool', () => {
     expect(dot).not.toHaveClass('MuiBadge-invisible')
     expect(dot).toHaveClass('MuiBadge-colorPrimary')
   })
-  it('reddens the Markers trigger while Starred only is on (#2068)', async () => {
+  it('blues the Markers trigger while Starred only is the only cue (#2068)', async () => {
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
     render(
       <AuthContext.Provider value={BOARD_AUTH}>
@@ -1498,7 +1498,34 @@ describe('Marker viewer tool', () => {
     fireEvent.click(await canvas.findByRole('button', { name: 'Markers (1)' }))
     fireEvent.click(await canvas.findByRole('button', { name: 'Starred only' }))
     const trigger = canvas.getByRole('button', {
-      name: 'Markers (1, some markers or labels hidden)',
+      name: 'Markers (1, showing starred markers only)',
+    })
+    const dot = trigger.querySelector('.MuiBadge-dot')
+    // Blue is applied via sx on the dot (MUI colours can't express it) —
+    // the colour itself is asserted on a document-mounted trigger in the
+    // drawer suite; the portal here is detached from the document.
+    expect(dot).not.toHaveClass('MuiBadge-colorPrimary')
+    expect(dot).not.toHaveClass('MuiBadge-colorWarning')
+    expect(dot).not.toHaveClass('MuiBadge-invisible')
+  })
+  it('lets the red hidden cue win over Starred only (#2068)', async () => {
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({ boards: [{ id: 1, labelVisible: false }] }),
+    )
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(
+      await canvas.findByRole('button', { name: 'Markers (1, some markers or labels hidden)' }),
+    )
+    fireEvent.click(await canvas.findByRole('button', { name: 'Starred only' }))
+    const trigger = canvas.getByRole('button', {
+      name: 'Markers (1, some markers or labels hidden, showing starred markers only)',
     })
     expect(trigger.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-colorPrimary')
   })
@@ -2135,6 +2162,33 @@ describe('Marker viewer tool', () => {
     open()
     fireEvent.pointerDown(viewer().canvas)
     expect(card(7)).toBeNull()
+  })
+  it('toggles the callout card on repeated presses of the same pin (#2068)', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const pin = await within(viewer().container).findByRole('button', {
+      name: 'View Marker: Rose window',
+    })
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    // First press navigates, selects and opens.
+    fireEvent.click(pin)
+    expect(viewer().viewport.panTo).toHaveBeenCalledTimes(1)
+    expect(pin).toHaveAttribute('aria-pressed', 'true')
+    expect(card()).not.toBeNull()
+    // Second press on the same pin closes the card without navigating and
+    // keeps the selection.
+    fireEvent.click(pin)
+    expect(viewer().viewport.panTo).toHaveBeenCalledTimes(1)
+    expect(pin).toHaveAttribute('aria-pressed', 'true')
+    expect(card()).toBeNull()
+    // Third press re-opens and navigates again.
+    fireEvent.click(pin)
+    expect(viewer().viewport.panTo).toHaveBeenCalledTimes(2)
+    expect(card()).not.toBeNull()
   })
   it('dismisses the selection on outside presses, and opens drawer edits in place', async () => {
     apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])

@@ -505,6 +505,45 @@ describe('ImageMarkersDrawer', () => {
       color: markerAccentColor(createTheme()),
     })
   })
+  it.each<[string, Parameters<typeof ImageMarkersTrigger>[0], string | RegExp]>([
+    ['amber for an unseen new Marker', { badged: true }, /new marker/],
+    ['red for hidden markers or labels', { hiddenActive: true }, /some markers or labels hidden/],
+    [
+      'red over Starred only',
+      { hiddenActive: true, starredOnly: true },
+      /some markers or labels hidden, showing starred markers only/,
+    ],
+    ['marker blue for Starred only alone', { starredOnly: true }, /showing starred markers only/],
+    [
+      'amber over red and blue',
+      { badged: true, hiddenActive: true, starredOnly: true },
+      /new marker/,
+    ],
+  ])('badges the trigger dot %s (#2068)', (_name, props, namePattern) => {
+    render(
+      <ImageMarkersTrigger
+        open={false}
+        count={2}
+        onOpenChange={() => {}}
+        triggerRef={{ current: null }}
+        drawerId="drawer"
+        {...props}
+      />,
+    )
+    const dot = screen
+      .getByRole('button', { name: namePattern })
+      .querySelector('.MuiBadge-dot') as HTMLElement
+    // MUI adds no class for the default colour — marker blue rides on it.
+    if (props.badged) {
+      expect(dot).toHaveClass('MuiBadge-colorWarning')
+    } else if (props.hiddenActive) {
+      expect(dot).toHaveClass('MuiBadge-colorPrimary')
+    } else {
+      expect(dot).not.toHaveClass('MuiBadge-colorPrimary')
+      expect(dot).not.toHaveClass('MuiBadge-colorWarning')
+      expect(dot).toHaveStyle({ backgroundColor: markerAccentColor(createTheme()) })
+    }
+  })
   it('lets a partially hidden group still hide its visible labels', () => {
     render(<Example />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
@@ -847,7 +886,9 @@ describe('ImageMarkersDrawer', () => {
     render(<Example items={[MARKER_FIXTURE, plain]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (2)' }))
     const starred = screen.getByRole('button', { name: 'View Marker: Rose window' }).closest('li')!
-    expect(within(starred).getByTitle('Starred')).toBeInTheDocument()
+    expect(within(starred).getByTitle('Starred')).toHaveStyle({
+      color: markerAccentColor(createTheme()),
+    })
     const unstarred = screen.getByRole('button', { name: 'View Marker: Plain view' }).closest('li')!
     expect(within(unstarred).queryByTitle('Starred')).toBeNull()
   })

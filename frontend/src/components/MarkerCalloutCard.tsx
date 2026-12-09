@@ -1,7 +1,7 @@
 import { Box, IconButton, Paper, Tooltip, Typography } from '@mui/material'
 import type { Theme } from '@mui/material/styles'
 import { Edit, Star, StarBorder } from '@mui/icons-material'
-import { markerFavouriteButtonSx } from '../theme'
+import { markerAccentColor } from '../theme'
 
 /** Minimal pin-anchored callout card (#2068): title, optional description,
  *  an Edit pencil for editable Markers outside full-page, and the per-user
@@ -66,17 +66,15 @@ export default function MarkerCalloutCard({
               aria-pressed={favourite}
               disabled={busy}
               onClick={onToggleFavourite}
-              sx={(theme: Theme) => ({
-                width: 24,
-                height: 24,
-                flexShrink: 0,
-                ...(markerFavouriteButtonSx(favourite) as (t: Theme) => object)(theme),
-              })}
+              sx={{ width: 24, height: 24, flexShrink: 0 }}
             >
               {favourite ? (
-                <Star sx={{ color: 'common.white' }} fontSize="inherit" />
+                <Star
+                  sx={{ color: (theme: Theme) => markerAccentColor(theme) }}
+                  fontSize="inherit"
+                />
               ) : (
-                <StarBorder sx={{ color: 'common.white' }} fontSize="inherit" />
+                <StarBorder fontSize="inherit" />
               )}
             </IconButton>
           </Tooltip>

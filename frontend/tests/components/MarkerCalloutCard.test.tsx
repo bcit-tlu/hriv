@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { createTheme } from '@mui/material/styles'
 import { describe, expect, it, vi } from 'vitest'
 import MarkerCalloutCard from '../../src/components/MarkerCalloutCard'
+import { markerAccentColor } from '../../src/theme'
 
 describe('MarkerCalloutCard', () => {
   it('renders title and description and reports Edit and Favourite', () => {
@@ -44,6 +46,18 @@ describe('MarkerCalloutCard', () => {
       'aria-pressed',
       'false',
     )
+  })
+  it('tints the on-star in the marker accent colour with no disc face', () => {
+    const { rerender } = render(
+      <MarkerCalloutCard title="Rose window" onToggleFavourite={() => {}} />,
+    )
+    const star = screen.getByRole('button', { name: 'Favourite' })
+    expect(star.querySelector('[data-testid="StarBorderIcon"]')).toBeInTheDocument()
+    expect(star).not.toHaveStyle('background-color: rgb(183, 28, 28)')
+    rerender(<MarkerCalloutCard title="Rose window" favourite onToggleFavourite={() => {}} />)
+    expect(star.querySelector('[data-testid="StarIcon"]')).toHaveStyle({
+      color: markerAccentColor(createTheme()),
+    })
   })
   it('marks itself as canvas chrome', () => {
     const { container } = render(<MarkerCalloutCard title="Rose window" />)
