@@ -43,9 +43,7 @@ export const Empty: Story = {
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement.ownerDocument.body)
     const link = await page.findByRole('button', { name: 'Create a Board' })
-    await waitFor(() =>
-      expect(page.getByText(/No other editable Boards\./)).toBeVisible(),
-    )
+    await waitFor(() => expect(page.getByText(/No other editable Boards\./)).toBeVisible())
     await userEvent.click(link)
     await expect(args.onCreateBoard).toHaveBeenCalledTimes(1)
   },

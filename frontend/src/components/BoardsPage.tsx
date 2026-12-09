@@ -394,6 +394,10 @@ export default function BoardsPage({
   // never a Board, so it can't enter pickers, All Boards or `?board=` links.
   const starredItems = data.recent.filter((item) => item.favourite)
   const [edit, setEdit] = useState<'new' | 'edit' | null>(null)
+  // True while New Board was opened from a save picker's Create a Board
+  // link — saving must not navigate to the new Board, or the appliedBoardId
+  // reset unmounts the picker mid-flow (operator ruling, 2026-12-08).
+  const [createFromPicker, setCreateFromPicker] = useState(false)
   const [owners, setOwners] = useState(false)
   const [showBoardConfirm, setShowBoardConfirm] = useState(false)
   const [savingItem, setSavingItem] = useState<ApiMarker | null>(null)
@@ -2147,11 +2151,16 @@ export default function BoardsPage({
           programs={programs}
           groups={groups}
           adminAccess={boardAccess(board)}
-          onClose={() => setEdit(null)}
+          onClose={() => {
+            setEdit(null)
+            setCreateFromPicker(false)
+          }}
           onSaved={(saved) => {
             data.upsertBoard(saved)
-            if (edit === 'new') onSelectBoard(saved.id)
-            else void data.reload()
+            if (edit === 'new') {
+              if (createFromPicker) void data.reload()
+              else onSelectBoard(saved.id)
+            } else void data.reload()
           }}
           onDeleted={() => {
             onSelectBoard(null)
@@ -2353,7 +2362,10 @@ export default function BoardsPage({
           conflict={conflict}
           onReload={() => void reload()}
           error={error}
-          onCreateBoard={() => setEdit('new')}
+          onCreateBoard={() => {
+            setCreateFromPicker(true)
+            setEdit('new')
+          }}
           onClose={() => setSavingItem(null)}
           onSave={(targetId, move) => {
             const destination = data.boards.find((row) => row.id === targetId)
@@ -2390,7 +2402,10 @@ export default function BoardsPage({
           conflict={conflict}
           onReload={() => void reload()}
           error={error}
-          onCreateBoard={() => setEdit('new')}
+          onCreateBoard={() => {
+            setCreateFromPicker(true)
+            setEdit('new')
+          }}
           onClose={() => setBulkSave(null)}
           onSave={(targetId, move) => {
             const destination = data.boards.find((row) => row.id === targetId)

@@ -2339,12 +2339,20 @@ describe('per-user favourites and pointer saves (#2066)', () => {
 
 describe('Create a Board link in the save dialog (#2068)', () => {
   it('opens New Board above the empty picker; the created Board becomes the target', async () => {
-    // Only the public read-only Board exists — no eligible destinations.
-    vi.mocked(api.fetchBoards).mockResolvedValue([BOARDS_FIXTURES[2]])
-    const created = { ...BOARDS_FIXTURES[0], id: 11, name: 'Fresh board' }
-    vi.mocked(api.createBoard).mockResolvedValue(created)
+    // Only the public read-only Board exists — no eligible destinations —
+    // until the create lands, after which reloads include the new Board.
+    let created: ApiBoard | null = null
+    vi.mocked(api.fetchBoards).mockImplementation(async () =>
+      created ? [BOARDS_FIXTURES[2], created] : [BOARDS_FIXTURES[2]],
+    )
+    vi.mocked(api.createBoard).mockImplementation(async (values) => {
+      created = { ...BOARDS_FIXTURES[0], id: 11, name: values.name }
+      return created
+    })
     vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
-      id === 11 ? created : (BOARDS_FIXTURES.find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+      id === 11
+        ? (created ?? BOARDS_FIXTURES[0])
+        : (BOARDS_FIXTURES.find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
     )
     await setup()
     fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
@@ -2373,5 +2381,67 @@ describe('Create a Board link in the save dialog (#2068)', () => {
         within(saveDialog).getByRole('combobox', { name: 'Destination Board' }),
       ).toHaveTextContent('Fresh board'),
     )
+    // The picker survived — saving writes the link to the new Board.
+    fireEvent.click(within(saveDialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateMarker).toHaveBeenCalled())
+    const saveCall = vi.mocked(api.updateMarker).mock.calls.at(-1)!
+    expect(saveCall[0]).toBe(7)
+    expect(saveCall[1].board_assignments).toEqual(expect.arrayContaining([{ board_id: 11 }]))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Save .+ to/ })).toBeNull())
+  })
+
+  it('keeps the bulk picker Move switch and source when creating a Board', async () => {
+    // Inside Board 1's detail view: only the public read-only Board offers
+    // itself, so the picker starts empty; after the create the refetched
+    // list carries it.
+    let created: ApiBoard | null = null
+    vi.mocked(api.fetchBoards).mockImplementation(async () =>
+      created ? [BOARDS_FIXTURES[2], created] : [BOARDS_FIXTURES[2]],
+    )
+    vi.mocked(api.createBoard).mockImplementation(async (values) => {
+      created = { ...BOARDS_FIXTURES[0], id: 12, name: values.name }
+      return created
+    })
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 12
+        ? (created ?? BOARDS_FIXTURES[0])
+        : (BOARDS_FIXTURES.find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    vi.mocked(api.fetchMarker).mockImplementation(
+      async (id) => BOARD_ITEMS.find((item) => item.id === id) ?? BOARD_ITEMS[0],
+    )
+    await setup(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Rose window' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Stone columns' }))
+    fireEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Selected Markers' })).getByRole('button', {
+        name: 'Move to Board',
+      }),
+    )
+    const saveDialog = await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })
+    expect(within(saveDialog).getByText(/No other editable Boards\./)).toBeVisible()
+    fireEvent.click(within(saveDialog).getByRole('button', { name: 'Create a Board' }))
+    const editor = await screen.findByRole('dialog', { name: 'New Board' })
+    fireEvent.change(within(editor).getByRole('textbox', { name: 'Name' }), {
+      target: { value: 'Bulk board' },
+    })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save Board' }))
+    await waitFor(() => expect(api.createBoard).toHaveBeenCalled())
+    // The picker stays open with the Move switch intact and the new Board
+    // selected — a move drops the source link onto it.
+    await waitFor(() =>
+      expect(
+        within(saveDialog).getByRole('combobox', { name: 'Destination Board' }),
+      ).toHaveTextContent('Bulk board'),
+    )
+    const moveSwitch = within(saveDialog).getByRole('switch', { name: /Move: also remove/ })
+    fireEvent.click(moveSwitch)
+    fireEvent.click(within(saveDialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateMarker).toHaveBeenCalledTimes(2))
+    const movedIds = vi.mocked(api.updateMarker).mock.calls.map((call) => call[0])
+    expect(movedIds).toEqual(expect.arrayContaining([7, 8]))
+    for (const call of vi.mocked(api.updateMarker).mock.calls)
+      expect(call[1].board_assignments).toEqual([{ board_id: 12 }])
   })
 })
