@@ -748,6 +748,13 @@ export default function ImageViewer({
       .forEach((el) => observer.observe(el))
     return () => observer.disconnect()
   }, [viewerInstance, playback.open, playback.index, fullPage, markersDrawerOpen])
+  // Render-phase reset (the cardShownId pattern): a closed bar or normal
+  // view carries no inset, so stale state can't resurface on reopen.
+  if (
+    (!playback.open || !fullPage) &&
+    (playbackBarInset.left !== 8 || playbackBarInset.aboveDrawer || playbackBarInset.height !== 0)
+  )
+    setPlaybackBarInset({ left: 8, aboveDrawer: false, height: 0 })
   const navigatedFocus = useRef<typeof appliedFocus>(null)
   const [focusRevealPending, setFocusRevealPending] = useState(false)
   // An open card closes when its Marker leaves the canvas list, loses its
@@ -3085,7 +3092,11 @@ export default function ImageViewer({
                 ? createPortal(
                     <ImageMarkersDrawer
                       key={drawerIdentity}
-                      bottomInset={playbackBarInset.aboveDrawer ? playbackBarInset.height + 8 : 0}
+                      bottomInset={
+                        playback.open && fullPage && playbackBarInset.aboveDrawer
+                          ? playbackBarInset.height + 8
+                          : 0
+                      }
                       items={drawerItems}
                       allItems={markers.items}
                       boards={markers.boards ?? undefined}

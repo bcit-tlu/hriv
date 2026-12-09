@@ -5059,6 +5059,17 @@ describe('Marker Playback (#2069)', () => {
     Object.defineProperty(bar(), 'offsetHeight', { configurable: true, get: () => 40 })
     fireEvent.keyDown(viewer().canvas, { key: ']' })
     await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 48px'))
+    // Closing Playback drops the padding too — the inset is reset and the
+    // prop is gated on the bar being open.
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toBeNull())
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 0px'))
+    // Reopening re-measures fresh; exiting full page drops it again.
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toHaveStyle('z-index: 31'))
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 8px'))
+    act(() => viewer().fire('full-page', { fullPage: false }))
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 0px'))
   })
 
   it('re-measures when the bar grows and falls back over the drawer', async () => {
