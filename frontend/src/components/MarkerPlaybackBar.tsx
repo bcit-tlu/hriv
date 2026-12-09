@@ -2,7 +2,7 @@ import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import { alpha, useTheme } from '@mui/material/styles'
+import { useTheme } from '@mui/material/styles'
 import ChevronLeft from '@mui/icons-material/ChevronLeft'
 import ChevronRight from '@mui/icons-material/ChevronRight'
 import Pause from '@mui/icons-material/Pause'
@@ -10,7 +10,6 @@ import PlayArrow from '@mui/icons-material/PlayArrow'
 import Room from '@mui/icons-material/Room'
 import SkipPrevious from '@mui/icons-material/SkipPrevious'
 import { getMarkerSourceColor } from '../theme'
-import { translucentToolbarButtonSx } from './markerPanelStyles'
 import type { MarkerSource } from '../types'
 
 const DWELL_MS = 5500
@@ -19,7 +18,12 @@ const DWELL_MS = 5500
  *  the bottom-left of the OSD canvas — skip/previous/play/next controls, a
  *  provenance-coloured Board readout with the step counter, and a 3px
  *  spark-line along the top edge that sweeps the 5.5s dwell once the
- *  viewport has settled at the current stop. Purely presentational: the
+ *  viewport has settled at the current stop. Styled to match the OSD
+ *  toolbar beneath it (operator ruling 2026-12-09): the same
+ *  `rgba(0,0,0,0.333)` translucent face on square corners, 48×48 square
+ *  buttons with ≈32px white glyphs, and the `#A74A4A` pressed fill — OSD's
+ *  hover SVG is identical to rest, so hover changes nothing and
+ *  focus-visible carries the outline instead. Purely presentational: the
  *  parent owns the queue and the timer. */
 export default function MarkerPlaybackBar({
   count,
@@ -63,7 +67,25 @@ export default function MarkerPlaybackBar({
 }) {
   const theme = useTheme()
   const last = index != null && index >= count - 1
-  const buttonSx = { ...translucentToolbarButtonSx, width: 32, height: 32 }
+  // OSD toolbar button: 48px square, no rest/hover background (the bar's
+  // translucent face shows through), the #A74A4A pressed fill, and a dimmed
+  // disabled like the zero-stop marker button.
+  const buttonSx = {
+    width: 48,
+    height: 48,
+    borderRadius: 0,
+    color: 'common.white',
+    '&:hover': { bgcolor: 'transparent' },
+    '&:active': { bgcolor: '#A74A4A' },
+    '&.Mui-focusVisible': {
+      bgcolor: 'transparent',
+      outline: '2px solid',
+      outlineColor: 'common.white',
+      outlineOffset: -2,
+    },
+    '&.Mui-disabled': { color: 'common.white', opacity: 0.35 },
+    '& .MuiSvgIcon-root': { fontSize: 32 },
+  }
   return (
     <Box
       data-hriv-canvas-ui
@@ -75,97 +97,81 @@ export default function MarkerPlaybackBar({
         bottom,
         left,
         zIndex,
-        borderRadius: 1,
         overflow: 'hidden',
-        // The bar is always a dark translucent surface — 75% black keeps
-        // the provenance progress colours and white icons ≥3:1 against it
-        // even over bright imagery (WCAG non-text contrast).
         color: 'common.white',
-        bgcolor: (theme) => alpha(theme.palette.common.black, 0.75),
-        backdropFilter: 'blur(2px)',
+        bgcolor: 'rgba(0,0,0,0.333)',
       }}
     >
-      {/* Full-width faint track under the 3px progress sweep so the dwell
-       *  reads as progress; the sweep carries the current stop's
-       *  provenance colour in its dark-surface variant (the bar is always
-       *  dark regardless of theme mode), falling back to marker blue. */}
-      <Box
-        sx={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 3,
-          bgcolor: 'rgba(255,255,255,0.2)',
-        }}
-      >
-        {playing && settled && (
-          <Box
-            key={index}
-            data-testid="playback-dwell"
-            sx={{
-              height: '100%',
-              bgcolor: getMarkerSourceColor('dark', source ?? 'mine', 'surface'),
-              '@keyframes hriv-playback-dwell': {
-                from: { width: '0%' },
-                to: { width: '100%' },
-              },
-              animation: `hriv-playback-dwell ${DWELL_MS}ms linear forwards`,
-            }}
-          />
-        )}
-      </Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', height: 44, px: '8px', gap: '4px' }}>
+      {/* 3px provenance sweep over a 1px dark line — the dark underlay gives
+       *  the light-translucent face's spark-line definition over bright
+       *  imagery (same halo idea as the callout tether). The colour carries
+       *  the current stop's provenance in its dark-surface variant (the bar
+       *  is always dark regardless of theme mode), marker blue by default. */}
+      {playing && settled && (
+        <Box
+          key={index}
+          data-testid="playback-dwell"
+          sx={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            height: 4,
+            background: `linear-gradient(to bottom, ${getMarkerSourceColor('dark', source ?? 'mine', 'surface')} 0 3px, rgba(0,0,0,0.6) 3px 4px)`,
+            '@keyframes hriv-playback-dwell': {
+              from: { width: '0%' },
+              to: { width: '100%' },
+            },
+            animation: `hriv-playback-dwell ${DWELL_MS}ms linear forwards`,
+          }}
+        />
+      )}
+      <Box sx={{ display: 'flex', alignItems: 'center', height: 48, px: '8px' }}>
         <Tooltip title="Skip to first">
           <span>
             <IconButton
-              size="small"
               aria-label="Skip to first"
               disabled={count === 0}
               onClick={onFirst}
               sx={buttonSx}
             >
-              <SkipPrevious fontSize="small" />
+              <SkipPrevious />
             </IconButton>
           </span>
         </Tooltip>
         <Tooltip title="Previous marker">
           <span>
             <IconButton
-              size="small"
               aria-label="Previous marker"
               disabled={index == null || index === 0}
               onClick={onPrev}
               sx={buttonSx}
             >
-              <ChevronLeft fontSize="small" />
+              <ChevronLeft />
             </IconButton>
           </span>
         </Tooltip>
         <Tooltip title={playing ? 'Pause' : 'Play'}>
           <span>
             <IconButton
-              size="small"
               aria-label={playing ? 'Pause' : 'Play'}
               aria-pressed={playing}
               disabled={count === 0}
               onClick={onPlayPause}
               sx={buttonSx}
             >
-              {playing ? <Pause fontSize="small" /> : <PlayArrow fontSize="small" />}
+              {playing ? <Pause /> : <PlayArrow />}
             </IconButton>
           </span>
         </Tooltip>
         <Tooltip title="Next marker">
           <span>
             <IconButton
-              size="small"
               aria-label="Next marker"
               disabled={count === 0 || last}
               onClick={onNext}
               sx={buttonSx}
             >
-              <ChevronRight fontSize="small" />
+              <ChevronRight />
             </IconButton>
           </span>
         </Tooltip>
@@ -174,7 +180,7 @@ export default function MarkerPlaybackBar({
             display: 'flex',
             alignItems: 'center',
             gap: '4px',
-            pl: '4px',
+            ml: '8px',
             color: 'common.white',
             whiteSpace: 'nowrap',
           }}
@@ -200,11 +206,16 @@ export default function MarkerPlaybackBar({
             </Box>
           )}
           {index != null && (
-            <Typography variant="caption" noWrap title={title ?? undefined} sx={{ maxWidth: 140 }}>
+            <Typography
+              variant="caption"
+              noWrap
+              title={title ?? undefined}
+              sx={{ maxWidth: 140, textShadow: '0 0 2px rgba(0,0,0,0.8)' }}
+            >
               {title}
             </Typography>
           )}
-          <Typography variant="caption">
+          <Typography variant="caption" sx={{ ml: '8px', textShadow: '0 0 2px rgba(0,0,0,0.8)' }}>
             {index != null ? `· ${index + 1} / ${count}` : `— / ${count}`}
           </Typography>
         </Box>

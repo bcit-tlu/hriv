@@ -2056,11 +2056,14 @@ selection MouseTracker ignores their presses.
   translucent bar over the bottom-left canvas — Skip to first / Previous /
   Play–Pause / Next, a Board-title readout led by the canvas pin's white
   disc in the stop's provenance pin colour with an `i / N` counter, and a
-  3px spark-line along the top edge on a faint full-width track, sweeping
+  3px spark-line along the top edge over a 1px dark underlay line, sweeping
   the 5.5s dwell in the stop's dark-surface provenance colour once the
-  viewport has settled. The bar face is 75% black (the provenance colours
-  and white icons keep ≥3:1 non-text contrast over it even on bright
-  imagery) and lifts to 104px while the clear-selections button overlaps
+  viewport has settled. The bar matches the OSD toolbar beneath it
+  (operator ruling 2026-12-09): a `rgba(0,0,0,0.333)` face on square
+  corners, 48px square buttons with ≈32px white glyphs that keep rest on
+  hover and fill the primary red `#A74A4A` while pressed (focus-visible
+  adds a white outline; disabled dims to 35%), and a shadowed white
+  readout; it lifts to 104px while the clear-selections button overlaps
   its lane. The queue walks the visible drawer order
   (own Boards, instructor Boards, shared Boards, then Other); the same
   Marker under several Boards is a stop per Board, canvas-hidden pins are

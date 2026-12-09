@@ -358,10 +358,13 @@ specified in detail.
   icons, active face while open) and opens a translucent bar over the
   bottom-left canvas — skip/previous/play/next controls, a Board readout
   led by the canvas pin's white provenance disc with the `i / N` counter,
-  and a 3px spark-line along the bar's top edge (on a faint full-width
-  track, in the stop's dark-surface provenance colour) sweeping the dwell.
-  The bar face is 75% black for ≥3:1 non-text contrast and lifts past the
-  clear-selections button while they overlap (operator ruling 2026-12-09).
+  and a 3px spark-line along the bar's top edge (in the stop's
+  dark-surface provenance colour over a 1px dark underlay) sweeping the
+  dwell. The bar matches the OSD toolbar (operator ruling 2026-12-09):
+  `rgba(0,0,0,0.333)` face, square corners, 48px square buttons with
+  ≈32px white glyphs, `#A74A4A` pressed fill, 8px readout gaps; it lifts
+  past the clear-selections button while they overlap (operator ruling
+  2026-12-09).
   The queue follows the visible drawer
   order — own Boards, instructor Boards, shared Boards, then Other — the
   same Marker under several Boards is a separate stop per Board, and only
