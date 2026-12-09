@@ -1701,6 +1701,10 @@ selection MouseTracker ignores their presses.
   read-only starred Marker shows Add to Board… instead of Move/Save outside
   an editable Board; inside one it keeps Move/Save and the remove action.
   The pencil opens the existing editor; Delete and Remove from this Board remain there.
+  The destination picker's empty state offers a **Create a Board** link that
+  opens New Board above it; a Board created that way lands selected in the
+  list, and cancelling leaves the picker untouched (operator ruling,
+  2026-12-08).
   The editor mimics Edit Image/Edit Collection chrome: a View Marker button sits
   at the top right of the dialog heading and Delete is a wide destructive button
   whose press opens the standard "Delete Marker?" confirmation dialog.
@@ -1810,7 +1814,12 @@ selection MouseTracker ignores their presses.
   card is open toggles it closed without navigating or clearing the
   selection; drawer row presses always open. Any press outside the card or
   this viewer's chrome, any user pan/zoom gesture, or Escape closes it — a
-  press on another pin opens that pin's card instead. Its star is the
+  press on another pin opens that pin's card instead. Any drawer
+  visibility control that hides the open card's marker — the group eye,
+  the row ⋮, a label toggle or the Starred only filter — suspends it, and
+  reversing that control restores the card, unless the user pressed,
+  panned, zoomed or opened another card in between (operator ruling,
+  2026-12-08). Its star is the
   shared favourite-star face: an outline star when off, a marker-blue
   filled star on the grey round fill when on — the same
   `markerFavouriteButtonSx` face as tiles, tables and the Marker form

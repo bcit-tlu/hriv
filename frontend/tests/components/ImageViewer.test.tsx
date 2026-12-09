@@ -2425,6 +2425,255 @@ describe('Marker viewer tool', () => {
     fireEvent.pointerDown(document.body)
     await waitFor(() => expect(pin).toHaveAttribute('aria-pressed', 'false'))
   })
+  it('restores a card suspended by the Board eye when the marker shows again (#2068)', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'View Marker: Rose window' }))
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    expect(card()).not.toBeNull()
+    // Hiding the whole Board group closes the card but suspends it.
+    fireEvent.click(list.getByRole('button', { name: 'Architecture inspiration markers' }))
+    expect(card()).toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Architecture inspiration markers' }))
+    expect(card()).not.toBeNull()
+  })
+  it('restores a card suspended by a row ⋮ Hide marker (#2068)', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'View Marker: Rose window' }))
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    expect(card()).not.toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Rose window options' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
+    expect(card()).toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Rose window options' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
+    expect(card()).not.toBeNull()
+  })
+  it('restores a card suspended by the group label toggle (#2068)', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'View Marker: Rose window' }))
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    expect(card()).not.toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Architecture inspiration labels' }))
+    expect(card()).toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Architecture inspiration labels' }))
+    expect(card()).not.toBeNull()
+  })
+  it('restores a card suspended by the Favourites filter (#2068)', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, favourite: false },
+      { ...MARKER_FIXTURE, id: 8, title: 'Starred view', favourite: true },
+    ])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'View Marker: Rose window' }))
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    expect(card()).not.toBeNull()
+    // Starred only filters the non-favourite off the canvas — the card suspends.
+    fireEvent.click(list.getByRole('button', { name: 'Favourites' }))
+    expect(card()).toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Favourites' }))
+    expect(card()).not.toBeNull()
+  })
+  it('drops a card suspended by the Favourites filter after a canvas press (#2068)', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, favourite: false },
+      { ...MARKER_FIXTURE, id: 8, title: 'Starred view', favourite: true },
+    ])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'View Marker: Rose window' }))
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    expect(card()).not.toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Favourites' }))
+    expect(card()).toBeNull()
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(list.getByRole('button', { name: 'Favourites' }))
+    expect(card()).toBeNull()
+  })
+  it.each([
+    ['a canvas press', 'press'],
+    ['a pan', 'drag'],
+    ['Escape', 'escape'],
+  ] as const)('drops a suspended card after %s — no restore (#2068)', async (_name, kind) => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'View Marker: Rose window' }))
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    expect(card()).not.toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Architecture inspiration markers' }))
+    expect(card()).toBeNull()
+    if (kind === 'press') fireEvent.pointerDown(document.body)
+    else if (kind === 'drag') act(() => viewer().fire('canvas-drag', { gesturePoints: [] }))
+    else fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.click(list.getByRole('button', { name: 'Architecture inspiration markers' }))
+    expect(card()).toBeNull()
+  })
+  it('keeps a different open card when another is re-shown (#2068)', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      MARKER_FIXTURE,
+      { ...MARKER_FIXTURE, id: 8, title: 'My second', x: 0.6, y: 0.4 },
+    ])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'View Marker: Rose window' }))
+    const card = (id: number) => viewer().container.querySelector(`[data-callout-id="${id}"]`)
+    expect(card(7)).not.toBeNull()
+    // Hide Rose window via its ⋮ — its card suspends.
+    fireEvent.click(list.getByRole('button', { name: 'Rose window options' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
+    expect(card(7)).toBeNull()
+    // Opening another pin's card discards the suspension.
+    fireEvent.click(canvas.getByRole('button', { name: 'View Marker: My second' }))
+    expect(card(8)).not.toBeNull()
+    // Re-showing Rose window restores nothing — B stays open alone.
+    fireEvent.click(
+      list.getByRole('button', { name: 'Rose window options, visibility differs from its Board' }),
+    )
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
+    expect(card(8)).not.toBeNull()
+    expect(card(7)).toBeNull()
+  })
+  it('drops a suspended card on image change (#2068)', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'View Marker: Rose window' }))
+    const card = () => viewer().container.querySelector('[data-callout-id="7"]')
+    expect(card()).not.toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Rose window options' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
+    expect(card()).toBeNull()
+    // The next image has no such marker — the suspension clears with it.
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, id: 20, title: 'Elsewhere', board_ids: [1] },
+    ])
+    rendered.rerender(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={43} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeNull())
+    // Back on the original image, showing the marker opens no card.
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    rendered.rerender(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    // The panel persists across the image change — query it directly.
+    const listAgain = within(await screen.findByRole('complementary'))
+    fireEvent.click(listAgain.getByRole('button', { name: 'Rose window options' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
+    expect(card()).toBeNull()
+  })
+  it('restores an opted-in public card through the transient layer (#2068)', async () => {
+    const classmateBoard = {
+      ...BOARD_FIXTURE,
+      id: 4,
+      name: 'Classmate picks',
+      visibility: 'public' as const,
+      owners: [{ user_id: 42, program_id: null, name: 'Sam', role: 'student' as const }],
+      permissions: {
+        can_edit: false,
+        can_change_scope: false,
+        can_delete: false,
+        can_transfer: false,
+      },
+    }
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE, classmateBoard])
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      MARKER_FIXTURE,
+      {
+        ...MARKER_FIXTURE,
+        id: 9,
+        title: 'Other student view',
+        source: 'public',
+        board_ids: [4],
+        permissions: { can_edit: false, can_delete: false },
+      },
+    ])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'Public & Shared' }))
+    fireEvent.click(list.getByRole('button', { name: 'Public & Shared markers' }))
+    fireEvent.click(list.getByRole('button', { name: 'View Marker: Other student view' }))
+    const card = () => viewer().container.querySelector('[data-callout-id="9"]')
+    expect(card()).not.toBeNull()
+    // The section eye suspends and restores through the transient layer.
+    fireEvent.click(list.getByRole('button', { name: 'Public & Shared markers' }))
+    expect(card()).toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Public & Shared markers' }))
+    expect(card()).not.toBeNull()
+  })
 })
 
 const setViewportAtHome = (v: MockViewer) => {

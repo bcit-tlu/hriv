@@ -258,6 +258,11 @@ specified in detail.
   press outside the card, any
   user pan or zoom gesture, Escape, or losing pin/label visibility
   closes it; presses inside the card or on this viewer's chrome do not.
+  Hiding the open card's marker or labels — by group eye, row ⋮, label
+  toggle or the Starred only filter — and showing it again restores the
+  card, unless the user pressed, panned, zoomed or opened another card in
+  between (operator ruling, 2026-12-08); a card that never displayed and
+  a marker that left the list entirely are not remembered.
   Hover, focus and selection never reveal a card — the attention layer
   is gone. There is no
   per-Marker label choice at all (#2067): label visibility is a per-Board
