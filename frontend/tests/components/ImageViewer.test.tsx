@@ -4929,4 +4929,126 @@ describe('Marker Playback (#2069)', () => {
     enterFullPage()
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add Marker' })).toBeNull())
   })
+
+  it('leaves Space to a focused control and only toggles play off it', async () => {
+    await setup()
+    enterFullPage()
+    // A plain focused viewer control — its native Space activation must
+    // never be swallowed by the playback shortcut.
+    const control = document.createElement('button')
+    viewer().canvas.appendChild(control)
+    const pressSpace = (el: Element) => {
+      const event = new KeyboardEvent('keydown', {
+        key: ' ',
+        bubbles: true,
+        cancelable: true,
+      })
+      act(() => el.dispatchEvent(event))
+      return event
+    }
+    // Bar closed: not prevented, and the bar stays closed.
+    expect(pressSpace(control).defaultPrevented).toBe(false)
+    expect(bar()).toBeNull()
+    // Bar open + focused control: not prevented, no Play/Pause toggle.
+    pressMarkerButton()
+    expect(pressSpace(control).defaultPrevented).toBe(false)
+    expect(barButton('Play')).toBeInTheDocument()
+    // On the canvas, Space is ours: toggles play and is prevented.
+    expect(pressSpace(viewer().canvas).defaultPrevented).toBe(true)
+    expect(barButton('Pause')).toBeInTheDocument()
+  })
+
+  it('steps via [ and ] without canvas-key pausing; an arrow key pauses', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.click(barButton('Play'))
+    expect(barButton('Pause')).toBeInTheDocument()
+    // OSD forwards the same keys as canvas-key — ours must not pause.
+    act(() => viewer().fire('canvas-key', { originalEvent: { key: ']' } }))
+    expect(barButton('Pause')).toBeInTheDocument()
+    act(() => viewer().fire('canvas-key', { originalEvent: { key: '[' } }))
+    expect(barButton('Pause')).toBeInTheDocument()
+    act(() => viewer().fire('canvas-key', { originalEvent: { key: 'l' } }))
+    expect(barButton('Pause')).toBeInTheDocument()
+    // A real navigation key pauses.
+    act(() => viewer().fire('canvas-key', { originalEvent: { key: 'ArrowRight' } }))
+    expect(barButton('Play')).toBeInTheDocument()
+    expect(bar()).not.toBeNull()
+  })
+
+  it.each(['navigator-click', 'navigator-drag', 'navigator-scroll', 'canvas-double-click'])(
+    'pauses and closes the card on %s',
+    async (eventName) => {
+      await setup()
+      enterFullPage()
+      pressMarkerButton()
+      fireEvent.click(barButton('Play'))
+      expect(barButton('Pause')).toBeInTheDocument()
+      expect(viewer().container.querySelector('[data-callout-id="7"]')).not.toBeNull()
+      act(() => viewer().fire(eventName))
+      expect(barButton('Play')).toBeInTheDocument()
+      expect(viewer().container.querySelector('[data-callout-id="7"]')).toBeNull()
+      expect(bar()).not.toBeNull()
+    },
+  )
+
+  it('offsets the bar past the open legacy Markers drawer', async () => {
+    await setup()
+    // Open the legacy drawer, then stub its rendered right edge.
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (2)' }))
+    const aside = await canvas.findByRole('complementary', { name: 'Markers' })
+    const rect = (over: Partial<DOMRect>): DOMRect =>
+      ({
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+        ...over,
+      }) as DOMRect
+    vi.spyOn(aside, 'getBoundingClientRect').mockReturnValue(rect({ right: 328, width: 320 }))
+    vi.spyOn(viewer().container, 'getBoundingClientRect').mockReturnValue(
+      rect({ right: 1000, width: 1000, height: 600, bottom: 600 }),
+    )
+    enterFullPage()
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toHaveStyle('left: 336px'))
+    // Drawer closed → back to 8.
+    fireEvent.keyDown(aside, { key: 'Escape' })
+    await waitFor(() => expect(bar()).toHaveStyle('left: 8px'))
+  })
+
+  it('lifts the bar above the drawer when a narrow pane cannot fit both', async () => {
+    await setup()
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (2)' }))
+    const aside = await canvas.findByRole('complementary', { name: 'Markers' })
+    const rect = (over: Partial<DOMRect>): DOMRect =>
+      ({
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+        ...over,
+      }) as DOMRect
+    vi.spyOn(aside, 'getBoundingClientRect').mockReturnValue(rect({ right: 328, width: 320 }))
+    vi.spyOn(viewer().container, 'getBoundingClientRect').mockReturnValue(
+      rect({ right: 340, width: 340, height: 600, bottom: 600 }),
+    )
+    enterFullPage()
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toHaveStyle('left: 8px'))
+    await waitFor(() => expect(bar()).toHaveStyle('z-index: 31'))
+  })
 })

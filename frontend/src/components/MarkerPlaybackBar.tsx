@@ -32,6 +32,8 @@ export default function MarkerPlaybackBar({
   onPrev,
   onPlayPause,
   onNext,
+  left = 8,
+  zIndex = 26,
 }: {
   /** Playable stop count — zero disables every control. */
   count: number
@@ -45,6 +47,11 @@ export default function MarkerPlaybackBar({
   /** True once the viewport animation at this stop has finished — the
    *  spark-line sweeps only while playing AND settled. */
   settled: boolean
+  /** Left offset in the container — shifts right past the open legacy
+   *  Markers drawer. */
+  left?: number
+  /** Raised above the drawer (31) when a narrow pane can't fit both. */
+  zIndex?: number
   onFirst: () => void
   onPrev: () => void
   onPlayPause: () => void
@@ -56,13 +63,14 @@ export default function MarkerPlaybackBar({
   return (
     <Box
       data-hriv-canvas-ui
+      data-hriv-playback-bar
       role="toolbar"
       aria-label="Marker Playback"
       sx={{
         position: 'absolute',
         bottom: 56,
-        left: 8,
-        zIndex: 26,
+        left,
+        zIndex,
         borderRadius: 1,
         overflow: 'hidden',
         // The translucent face of translucentToolbarButtonSx, without its

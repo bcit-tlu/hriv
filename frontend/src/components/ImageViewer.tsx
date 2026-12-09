@@ -707,6 +707,42 @@ export default function ImageViewer({
     playPause: () => playbackCtl.current.playPause(),
     next: () => playbackCtl.current.next(),
   }))
+  // The open legacy Markers drawer overlays the bar's left edge (z 30):
+  // shift the bar past the drawer's rendered right edge, or — when that
+  // would push it off a narrow pane — lift it above the drawer instead.
+  const [playbackBarInset, setPlaybackBarInset] = useState<{
+    left: number
+    aboveDrawer: boolean
+  }>({ left: 8, aboveDrawer: false })
+  useEffect(() => {
+    const container = viewerInstance?.container
+    if (!container || !playback.open || !fullPage) return
+    const measure = () => {
+      const aside = container.querySelector<HTMLElement>('aside[aria-label="Markers"]')
+      if (!aside || !markersDrawerOpen) {
+        setPlaybackBarInset((prev) =>
+          prev.left === 8 && !prev.aboveDrawer ? prev : { left: 8, aboveDrawer: false },
+        )
+        return
+      }
+      const containerRect = container.getBoundingClientRect()
+      const drawerRight = aside.getBoundingClientRect().right - containerRect.left
+      const barWidth =
+        container.querySelector<HTMLElement>('[data-hriv-playback-bar]')?.offsetWidth || 320
+      const fits = drawerRight + 8 + barWidth <= containerRect.width
+      setPlaybackBarInset(
+        fits ? { left: drawerRight + 8, aboveDrawer: false } : { left: 8, aboveDrawer: true },
+      )
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    const aside = container.querySelector('aside[aria-label="Markers"]')
+    if (aside) observer.observe(aside)
+    return () => observer.disconnect()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- DOM measurement can only run post-mount
+  }, [viewerInstance, playback.open, fullPage, markersDrawerOpen])
   const navigatedFocus = useRef<typeof appliedFocus>(null)
   const [focusRevealPending, setFocusRevealPending] = useState(false)
   // An open card closes when its Marker leaves the canvas list, loses its
@@ -1995,9 +2031,19 @@ export default function ImageViewer({
         case 'i':
           if (viewer.isFullPage()) toggleInk()
           break
-        case ' ':
-          if (viewer.isFullPage() && playbackCtl.current.open) playbackCtl.current.playPause()
+        case ' ': {
+          // Space keeps its native activation on focused controls — a
+          // focused toolbar button must press on Space, not toggle
+          // playback — and an unhandled Space is never prevented.
+          const onInteractive =
+            target instanceof Element &&
+            target.closest(
+              'button, a, [role="button"], [role="menuitem"], [role="checkbox"], [role="switch"], input, textarea, select, [contenteditable]',
+            ) != null
+          if (!viewer.isFullPage() || !playbackCtl.current.open || onInteractive) return
+          playbackCtl.current.playPause()
           break
+        }
         case '[':
           if (viewer.isFullPage() && playbackCtl.current.open) playbackCtl.current.prev()
           break
@@ -2621,8 +2667,28 @@ export default function ImageViewer({
       // A user pan/zoom gesture also pauses Marker Playback, bar kept (#2069).
       playbackCtl.current.pause()
     }
-    for (const eventName of ['canvas-drag', 'canvas-scroll', 'canvas-pinch', 'canvas-key'] as const)
-      viewer.addHandler(eventName, closeOpenCard)
+    // Navigator gestures (minimap click/drag/scroll) and double-click /
+    // touch double-tap zoom are user gestures too. canvas-key ignores the
+    // keys handled as toolbar shortcuts — [, ], Space and the L/I
+    // presentation toggles — while real navigation keys still close.
+    const closesOnGesture = (eventName: string, event: unknown) => {
+      if (eventName !== 'canvas-key') return true
+      const key = (event as { originalEvent?: { key?: string } }).originalEvent?.key
+      return key == null || ![' ', '[', ']', 'l', 'L', 'i', 'I'].includes(key)
+    }
+    for (const eventName of [
+      'canvas-drag',
+      'canvas-scroll',
+      'canvas-pinch',
+      'canvas-key',
+      'canvas-double-click',
+      'navigator-click',
+      'navigator-drag',
+      'navigator-scroll',
+    ] as const)
+      viewer.addHandler(eventName, (event) => {
+        if (closesOnGesture(eventName, event)) closeOpenCard()
+      })
 
     const pinchRotationTracker = createPinchRotationTracker()
 
@@ -3225,6 +3291,8 @@ export default function ImageViewer({
               source={playbackStop?.source}
               playing={playback.playing}
               settled={playback.settled}
+              left={playbackBarInset.left}
+              zIndex={playbackBarInset.aboveDrawer ? 31 : 26}
               onFirst={playbackBarActions.first}
               onPrev={playbackBarActions.prev}
               onPlayPause={playbackBarActions.playPause}
