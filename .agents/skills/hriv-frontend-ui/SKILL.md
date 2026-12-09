@@ -117,13 +117,14 @@ Favourites out of Board pickers, URLs and DnD. Use `saveMarkerOrPointer`
 for Board saves and the resulting Undo kind; add-only flows use
 `MarkerSaveToDialog` with `mode="add"`.
 
-Keep the viewer's **Starred only** filter local to `ImageViewer`, separate
-from persisted visibility preferences. Resolve resting labels in
+Keep the viewer's **Favourites** filter local to `ImageViewer`, separate
+from persisted visibility preferences. Resolve label visibility in
 `useMarkerVisibilityPrefs` against all visible Board IDs, including pointers
-via `markerBoardIds.ts`. One Board with labels off hides a resting label;
-attention still names visible pins. Do not add row label overrides to
-`MarkerInfoCard` or the drawer menu. Use `getMarkerSourceColor` from
-`theme.ts` for canvas and drawer colours; the pin and surface variants differ.
+via `markerBoardIds.ts`. One Board with labels off suppresses the callout;
+hover, focus and selection never open it. Keep view-mode stars in
+`MarkerCalloutCard` and editing in `MarkerEditDock`, mounted only while
+editing. Do not add per-row label overrides. Use `getMarkerSourceColor`
+from `theme.ts` for canvas pins and drawer headings.
 
 Clients must omit locked scope fields during hidden-item content edits;
 `permissions.can_change_scope` is false for callers without hide authority.

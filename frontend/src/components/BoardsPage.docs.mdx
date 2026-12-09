@@ -8,7 +8,7 @@ import * as BoardStories from './BoardsPage.stories'
 The feature-gated Boards utility opens `?page=boards`. A short, horizontally
 scrollable Board row starts with New Board (a compact outlined Marker-accent
 `+` button, tooltipped, that stretches to the row height); elevated tiles fixed at
-260px carry a thick 2px accent-blue border (#4A78A7 light / #2196F3 dark, the
+260px carry a thick 2px accent-blue border (#1565C0 light / #2196F3 dark, the
 Marker blue) that turns brand red on the open Board's tile, a square
 cover/renewing thumbnail or placeholder flush left, a
 larger one-line h6 name in the Image-tile title colour that truncates with an
@@ -64,7 +64,7 @@ of overview filters. Choosing one opens the existing Board dialog.
 The hook fetches every page in batches of 200 rather than truncating at 60.
 The overview sorts all those pages together by case-insensitive title, then numeric ID.
 Favourite/membership changes do not reorder it; renames follow alphabetical order.
-Filled favourite stars are white on Cards and Table, against a contrasting background.
+Filled favourite stars are marker blue on a grey disc on Cards and Table.
 Collections' filter components provide popover facets for title/description
 (Title), scope (Private/Restricted/Public, multi-select), Hidden, Owner
 (including My markers) and Favourite (single-select Favourites only) — for both surfaces. A Board
@@ -123,7 +123,7 @@ Star/StarBorder Favourite and Move/Save sit top-right, in the Collections cover/
 positions. The pencil beside the title opens the existing editor: Delete stays there
 and Remove from this Board moves there from the old menu. Card clicks open the view;
 there is no per-card overflow or drag glyph. Board chip reorder uses its surface;
-Marker titles use h6 in the same accent blue (#4A78A7 light / #2196F3 dark), the
+Marker titles use h6 in the same accent blue (#1565C0 light / #2196F3 dark), the
 pin icon matches, and the category line's tooltip reads "In category {name}".
 Markers drag by their card surface. Table follows Collections' outlined table/header
 pattern, with Select, Thumbnail, Title, Image, Description, Category, Boards,

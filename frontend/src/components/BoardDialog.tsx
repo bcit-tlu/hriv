@@ -119,6 +119,7 @@ export default function BoardDialog({
   const [bulkSave, setBulkSave] = useState<ApiMarker[] | null>(null)
   const [bulkDelete, setBulkDelete] = useState<ApiMarker[] | null>(null)
   const [destBoards, setDestBoards] = useState<ApiBoardSummary[] | null>(null)
+  const [createBoard, setCreateBoard] = useState(false)
   const [notice, setNotice] = useState<{
     message: string
     severity: 'success' | 'info' | 'warning'
@@ -319,10 +320,11 @@ export default function BoardDialog({
           size="small"
           aria-label={`Favourite ${item.title}`}
           aria-pressed={item.favourite}
-          // data-favourite-star exempts this button from the overlay
-          // cluster's uniform grey-disc rule — the star carries its own
-          // shared face (blue disc on / grey disc off).
-          data-favourite-star
+          // Only a favourited star carries data-favourite-star: the overlay
+          // cluster's disc rule then leaves it alone so the shared face
+          // (grey disc + marker-blue star) shows; an unfavourited star gets
+          // the cluster's standard white-outline disc (#2043, #2068).
+          data-favourite-star={item.favourite || undefined}
           sx={markerFavouriteButtonSx(item.favourite)}
           disabled={busy || conflict}
           onClick={(event) => {
@@ -330,11 +332,7 @@ export default function BoardDialog({
             void run(() => setMarkerFavourite(item, !item.favourite))
           }}
         >
-          {item.favourite ? (
-            <Star sx={{ color: 'common.white' }} fontSize="small" />
-          ) : (
-            <StarBorder sx={{ color: 'common.white' }} fontSize="small" />
-          )}
+          {item.favourite ? <Star fontSize="small" /> : <StarBorder fontSize="small" />}
         </IconButton>
       </Tooltip>
     )
@@ -785,6 +783,25 @@ export default function BoardDialog({
           }}
         />
       )}
+      {createBoard && (
+        <BoardEditDialog
+          board={null}
+          programs={programs}
+          groups={groups}
+          container={container}
+          onClose={() => setCreateBoard(false)}
+          onSaved={(saved) => {
+            setCreateBoard(false)
+            // The open picker's destination list gains the new Board — its
+            // own auto-select makes it the target.
+            setDestBoards((rows) =>
+              rows && !rows.some((row) => row.id === saved.id) ? [...rows, saved] : rows,
+            )
+            void load()
+            onChanged?.()
+          }}
+        />
+      )}
       {owners && board && (
         <BoardOwnersDialog
           board={board}
@@ -836,6 +853,7 @@ export default function BoardDialog({
           conflict={conflict}
           onReload={() => void reloadLatest()}
           error={error}
+          onCreateBoard={() => setCreateBoard(true)}
           onClose={() => {
             setBulkSave(null)
             setDestBoards(null)

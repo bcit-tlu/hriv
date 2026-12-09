@@ -292,7 +292,7 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   Include `ReorderInsideOpenBoard`: hidden save drop areas must not intercept
   member reorder inside an open Board.
 - For #2073, run
-  `npm test -- BoardsPage BoardDialog MarkerInfoCard markerApi markerSave`.
+  `npm test -- BoardsPage BoardDialog ImageViewer markerApi markerSave`.
   Cover read-only star toggles, bulk starring of every selection, the
   **My markers** filter, virtual Favourites and last-star dismissal, and
   direct Board ownership for pointer drops and **Add to Board…**. Check
@@ -498,13 +498,17 @@ ImageViewer` (from `frontend/`).
 - Preferences, groups, independent eyes/switches, remount/storage events:
   `npm test -- useMarkerVisibilityPrefs ImageMarkersDrawer`.
 - Viewer labels, provenance and starred filtering (#2072):
-  `npm test -- useMarkerVisibilityPrefs ImageMarkersDrawer ImageViewer MarkerInfoCard MarkersLayer theme.test`.
+  `npm test -- useMarkerVisibilityPrefs ImageMarkersDrawer ImageViewer MarkersLayer theme.test`.
   Cover Board label preferences (including pointer memberships and the
-  500-entry cap), ignored legacy row label overrides, attention labels on
-  visible pins, provenance colours, and the lack of per-Marker label controls.
+  500-entry cap), ignored legacy row label overrides, provenance colours, and
+  the lack of per-Marker label controls.
   Check the starred badge and filter in both headers, canvas/list parity,
   and reset on zero stars or external focus on a non-starred Marker.
-- Persisted viewer drawers (#2048): row presses open the information card;
+- Callouts and docked editing (#2076): row presses select and focus the pin;
+  check card intents and dismissal, label gating, tether placement, and
+  editing through the callout or drawer with
+  `npm test -- ImageViewer MarkersLayer markerCalloutLayout MarkerCalloutCard MarkerEditDock`.
+- Persisted viewer drawers (#2048):
   every viewer drawer's `open`+`pinned` state persists per user in `localStorage`
   across remounts, image changes and reloads (#2048, reversing #2046's
   session-scoped ruling):

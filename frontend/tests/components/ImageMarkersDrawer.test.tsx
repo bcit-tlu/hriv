@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, within, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { alpha, createTheme, ThemeProvider } from '@mui/material/styles'
 import Drawer, {
@@ -7,6 +7,7 @@ import Drawer, {
   ImageMarkersTrigger,
 } from '../../src/components/ImageMarkersDrawer'
 import { useMarkerVisibilityPrefs } from '../../src/useMarkerVisibilityPrefs'
+import { markerAccentColor } from '../../src/theme'
 import { MARKER_FIXTURE } from '../../src/components/markerFixtures'
 import { BOARD_USER, BOARDS_FIXTURES } from '../../src/components/boardsFixtures'
 import type { ApiBoard, ApiMarker, User } from '../../src/types'
@@ -466,6 +467,215 @@ describe('ImageMarkersDrawer', () => {
     fireEvent.click(groupLabels)
     expect(groupLabels).toHaveAttribute('aria-pressed', 'false')
   })
+  it('paints the eye/label group toggles red while anything is hidden (#2068)', () => {
+    render(<Example />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const primary = (el: HTMLElement) => el.className.includes('MuiIconButton-colorPrimary')
+    const groupMarkers = screen.getByRole('button', {
+      name: 'Architecture inspiration markers',
+    })
+    const groupLabels = screen.getByRole('button', {
+      name: 'Architecture inspiration labels',
+    })
+    // Fully on — the default colour.
+    expect(primary(groupMarkers)).toBe(false)
+    expect(primary(groupLabels)).toBe(false)
+    // Mixed visibility reads as "something is hidden".
+    toggleMarker('Rose window')
+    expect(groupMarkers).toHaveAttribute('aria-pressed', 'mixed')
+    expect(primary(groupMarkers)).toBe(true)
+    // Labels off — red too; back on — default again.
+    fireEvent.click(groupLabels)
+    expect(primary(groupLabels)).toBe(true)
+    fireEvent.click(groupLabels)
+    expect(primary(groupLabels)).toBe(false)
+    // All pins hidden: the eye stays red but the disabled label toggle keeps
+    // its grey. The group toggle settles mixed to all-on first, so reaching
+    // all-hidden takes a second press.
+    toggleMarker('Architecture inspiration', true)
+    toggleMarker('Architecture inspiration', true)
+    expect(primary(groupMarkers)).toBe(true)
+    expect(groupLabels).toBeDisabled()
+    expect(primary(groupLabels)).toBe(false)
+  })
+  it('paints the active Favourites chip grey with a marker-blue star (#2068)', () => {
+    const theme = createTheme()
+    render(<Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const chip = screen.getByRole('button', { name: 'Favourites' })
+    expect(chip).toHaveAttribute('aria-pressed', 'true')
+    expect(chip).toHaveStyle({
+      backgroundColor: '#E0E0E0',
+      color: theme.palette.text.primary,
+    })
+    expect(within(chip).getByTestId('StarIcon')).toHaveStyle({
+      color: markerAccentColor(theme),
+    })
+  })
+  it('keeps the active Favourites chip grey under focus-visible (#2068)', () => {
+    render(<Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const chip = screen.getByRole('button', { name: 'Favourites' })
+    // MUI's default focus-visible background would wash the grey fill out.
+    chip.classList.add('Mui-focusVisible')
+    expect(chip).toHaveStyle({ backgroundColor: '#D6D6D6' })
+    expect(within(chip).getByTestId('StarIcon')).toHaveStyle({
+      color: markerAccentColor(createTheme()),
+    })
+  })
+  it('uses the dark grey fill on the active Favourites chip in dark mode (#2068)', () => {
+    const theme = createTheme({ palette: { mode: 'dark' } })
+    render(
+      <ThemeProvider theme={theme}>
+        <Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />
+      </ThemeProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const chip = screen.getByRole('button', { name: 'Favourites' })
+    expect(chip).toHaveStyle({
+      backgroundColor: '#424242',
+      color: theme.palette.text.primary,
+    })
+    expect(within(chip).getByTestId('StarIcon')).toHaveStyle({
+      color: markerAccentColor(theme),
+    })
+    chip.classList.add('Mui-focusVisible')
+    expect(chip).toHaveStyle({ backgroundColor: '#3D3D3D' })
+  })
+  it.each<[string, Parameters<typeof ImageMarkersTrigger>[0], string | RegExp]>([
+    ['amber for an unseen new Marker', { badged: true }, /new marker/],
+    ['red for hidden markers or labels', { hiddenActive: true }, /some markers or labels hidden/],
+    [
+      'red over Starred only',
+      { hiddenActive: true, starredOnly: true },
+      /some markers or labels hidden, showing starred markers only/,
+    ],
+    ['marker blue for Starred only alone', { starredOnly: true }, /showing starred markers only/],
+    [
+      'amber over red and blue',
+      { badged: true, hiddenActive: true, starredOnly: true },
+      /new marker/,
+    ],
+    // The blue cue never badges the open drawer's trigger (#2068).
+    ['no blue on the open drawer', { open: true, starredOnly: true }, 'Markers (2)'],
+    [
+      'red stays on the open drawer while blue holds',
+      { open: true, hiddenActive: true, starredOnly: true },
+      'Markers (2, some markers or labels hidden)',
+    ],
+  ])('badges the trigger dot %s (#2068)', (_name, props, namePattern) => {
+    render(
+      <ImageMarkersTrigger
+        open={false}
+        count={2}
+        onOpenChange={() => {}}
+        triggerRef={{ current: null }}
+        drawerId="drawer"
+        {...props}
+      />,
+    )
+    const dot = screen
+      .getByRole('button', { name: namePattern })
+      .querySelector('.MuiBadge-dot') as HTMLElement
+    // MUI adds no class for the default colour — marker blue rides on it.
+    if (props.badged) {
+      expect(dot).toHaveClass('MuiBadge-colorWarning')
+    } else if (props.hiddenActive) {
+      expect(dot).toHaveClass('MuiBadge-colorPrimary')
+    } else if (props.open) {
+      expect(dot).toHaveClass('MuiBadge-invisible')
+    } else {
+      expect(dot).not.toHaveClass('MuiBadge-colorPrimary')
+      expect(dot).not.toHaveClass('MuiBadge-colorWarning')
+      expect(dot).toHaveStyle({ backgroundColor: markerAccentColor(createTheme()) })
+    }
+  })
+  it('badges a row whose ⋮-written visibility differs from its group (#2068)', () => {
+    render(<Example items={rows} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    // 'My second' shares Board 1 with 'Rose window' — hiding it alone mixes
+    // the group, and the ⋮ write flags it as individual.
+    toggleMarker('My second')
+    const options = screen.getByRole('button', {
+      name: 'My second options, visibility differs from its Board',
+    })
+    expect(options.querySelector('.MuiBadge-dot')).toHaveClass('MuiBadge-colorPrimary')
+    // 'Rose window' was never individually set — no badge.
+    expect(
+      screen.getByRole('button', { name: 'Rose window options' }).querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-invisible')
+    // Showing it again restores agreement — flag stays but nothing differs.
+    // The ⋮ button carries the badged accessible name while it's hidden.
+    fireEvent.click(options)
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'My second marker' }))
+    expect(
+      screen.getByRole('button', { name: 'My second options' }).querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-invisible')
+  })
+  it('clears the differs badge when the Board eye rewrites the group (#2068)', () => {
+    render(<Example items={rows} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    toggleMarker('My second')
+    expect(
+      screen.getByRole('button', {
+        name: 'My second options, visibility differs from its Board',
+      }),
+    ).toBeInTheDocument()
+    // The Board header eye writes the whole group — the individual flag is
+    // dropped, and once the rows agree again there is no badge either way.
+    toggleMarker('Architecture inspiration', true)
+    toggleMarker('Architecture inspiration', true)
+    expect(screen.getByRole('button', { name: 'My second options' })).toBeInTheDocument()
+  })
+  it('drops the badge when a reveal write clears the individual flag (#2068)', () => {
+    const seed = renderHook(() => useMarkerVisibilityPrefs(9))
+    // 'My second' hidden by its own ⋮ (flagged); the Board eye then hides
+    // 'Rose window' too — a group write, so no flag.
+    act(() => seed.result.current.setItem({ id: 8, source: 'mine' }, 'markerVisible', false))
+    act(() => seed.result.current.setItems([{ id: 7, source: 'mine' }], 'markerVisible', false))
+    // The Edit/focus reveal un-hides it — a leftover flag must not spread
+    // back in, so the mixed group alone does not badge the row.
+    act(() =>
+      seed.result.current.setItem({ id: 8, source: 'mine' }, 'markerVisible', true, {
+        individual: false,
+      }),
+    )
+    seed.unmount()
+    render(<Example items={rows} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    expect(
+      screen.getByRole('button', { name: 'My second options' }).querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-invisible')
+    expect(
+      screen.getByRole('button', { name: 'Rose window options' }).querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-invisible')
+  })
+  it('badges an individually shown public row among still-hidden siblings (#2068)', () => {
+    const publicA = {
+      ...MARKER_FIXTURE,
+      id: 20,
+      title: 'Public A',
+      source: 'public' as const,
+      board_ids: [2],
+      permissions: { can_edit: false, can_delete: false },
+    }
+    const publicB = { ...publicA, id: 21, title: 'Public B' }
+    render(<Example items={[publicA, publicB]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (2)' }))
+    // Both rest hidden under 'Shared discoveries' — showing one by its ⋮
+    // differs from the still-hidden sibling.
+    toggleMarker('Public A')
+    expect(
+      screen
+        .getByRole('button', {
+          name: 'Public A options, visibility differs from its Board',
+        })
+        .querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-colorPrimary')
+    expect(
+      screen.getByRole('button', { name: 'Public B options' }).querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-invisible')
+  })
   it('lets a partially hidden group still hide its visible labels', () => {
     render(<Example />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
@@ -490,7 +700,11 @@ describe('ImageMarkersDrawer', () => {
     first.unmount()
     render(<Example />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Rose window options' }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Rose window options, visibility differs from its Board',
+      }),
+    )
     const menu = screen.getByRole('menu')
     expect(
       within(menu)
@@ -782,7 +996,7 @@ describe('ImageMarkersDrawer', () => {
       'data-provenance',
       'mine',
     )
-    expect(icon('Architecture inspiration')).toHaveStyle({ color: '#4A78A7' })
+    expect(icon('Architecture inspiration')).toHaveStyle({ color: '#1565C0' })
     expect(screen.getByRole('region', { name: 'Shared discoveries' })).toHaveAttribute(
       'data-provenance',
       'instructor',
@@ -808,7 +1022,9 @@ describe('ImageMarkersDrawer', () => {
     render(<Example items={[MARKER_FIXTURE, plain]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (2)' }))
     const starred = screen.getByRole('button', { name: 'View Marker: Rose window' }).closest('li')!
-    expect(within(starred).getByTitle('Starred')).toBeInTheDocument()
+    expect(within(starred).getByTitle('Starred')).toHaveStyle({
+      color: markerAccentColor(createTheme()),
+    })
     const unstarred = screen.getByRole('button', { name: 'View Marker: Plain view' }).closest('li')!
     expect(within(unstarred).queryByTitle('Starred')).toBeNull()
   })
@@ -824,7 +1040,7 @@ describe('ImageMarkersDrawer', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Markers (1)' }))
-    expect(screen.queryByRole('button', { name: 'Starred only' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Favourites' })).toBeNull()
     unmount()
     render(
       <Example
@@ -835,7 +1051,7 @@ describe('ImageMarkersDrawer', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Markers (2)' }))
-    const toggle = screen.getByRole('button', { name: 'Starred only' })
+    const toggle = screen.getByRole('button', { name: 'Favourites' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     expect(within(toggle).getByTestId('StarBorderIcon')).toBeInTheDocument()
     fireEvent.click(toggle)
@@ -844,7 +1060,7 @@ describe('ImageMarkersDrawer', () => {
   it('renders the starred-only toggle pressed with the Star icon when on', () => {
     render(<Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
-    const toggle = screen.getByRole('button', { name: 'Starred only' })
+    const toggle = screen.getByRole('button', { name: 'Favourites' })
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(within(toggle).getByTestId('StarIcon')).toBeInTheDocument()
   })
@@ -867,6 +1083,6 @@ describe('ImageMarkersDrawer', () => {
       )
     }
     render(<Embedded />)
-    expect(screen.getByRole('button', { name: 'Starred only' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Favourites' })).toBeInTheDocument()
   })
 })

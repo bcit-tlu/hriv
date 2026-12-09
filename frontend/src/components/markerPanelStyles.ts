@@ -2,7 +2,7 @@ import { alpha, type Theme } from '@mui/material/styles'
 
 /** Translucent OSD-furniture button — the same 55% black + blur the viewer's
  *  translucent buttons use, so imagery shows through. Riding drawer toggles
- *  (info card cap, side-panel edge icon) share it so the icon keeps the
+ *  (edit dock cap, side-panel edge icon) share it so the icon keeps the
  *  toolbar look in both open and closed states while it sits over imagery. */
 export const translucentToolbarButtonSx = {
   color: 'common.white',

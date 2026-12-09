@@ -179,6 +179,11 @@ verify the starred filter is temporary while Board label preferences survive
 reload. In a filtered list, check reorder and Undo affect the editable
 displayed rows without moving the filtered-out rows.
 
+For callouts (#2076), verify that a visible pin with labels on opens a
+tethered card on click, hover/focus alone does not reveal it, and disabling
+labels on either Board keeps the card closed. Check that the permitted
+Edit pencil opens the docked editor, not a floating information card.
+
 For reorder (#2056), use an editable Board with at least two visible Markers
 and an image with at least two editable Markers in the same group and source
 tier. In the standalone Board dialog (opened from the viewer or AppBar),

@@ -212,8 +212,15 @@ specified in detail.
   share links, or exports (#1876).
 - Tile overlay action icons (top-right of image/collection/category/board/marker
   tiles) sit on a 55% black disc, 75% on hover — translucent enough to read the
-  thumbnail, opaque enough to discern the glyph; the favourite star's off state
-  shares the same face via `markerFavouriteButtonSx` (#2043).
+  thumbnail, opaque enough to discern the glyph. The favourite star norm is
+  one face everywhere (operator ruling, 2026-12-08): off = a plain outline
+  star in the surrounding default icon colour; on = a marker-blue filled
+  star on a grey round fill (#E0E0E0 light / #424242 dark, state fills
+  #D6D6D6 / #3D3D3D) via `markerFavouriteButtonSx`. Image overlay clusters
+  are the one exception: an unfavourited star keeps the cluster's
+  translucent black disc with a white outline — a bare outline is
+  unreadable on tissue (#2043) — while the favourited state keeps the grey
+  disc + blue star norm.
 - Marker multi-select bulk actions mirror the row/card menus across every
   surface — Favourite/Unfavourite, Move to Board, Delete — acting on the
   permissioned subset of picks; Collection seeds stay extra where Collections
@@ -241,53 +248,116 @@ specified in detail.
   editable Board links the Marker via a pointer, and removing a pointer link
   never touches the star. Undoing a pointer move restores the link and its
   cover pin; the link returns at the end of the source Board (#2066).
-- Marker labels default on: a newly saved Marker carries no row override — it
-  lands selected, focused and with its information card open and stays
-  labelled after dismissal, following its Board preference (#2046, #2067).
-  Any selected,
-  focused, hovered or
-  keyboard-focused pin names itself the same way — attention, not preference,
-  drives that layer. There is no per-Marker label choice at all (#2067): label
-  visibility is a per-Board preference, toggled from the Board group's heading
-  label toggle (or the Public & Shared header, which writes every shared Board
-  with Markers on this image; the
+- Marker callout cards open only on intent (operator ruling, 2026-12-08):
+  a pin click, a drawer/panel row press, a newly saved Marker or a
+  `?marker=` deep link mounts that Marker's card; a newly saved Marker
+  carries no row override — it lands selected, focused and with its
+  callout card showing, following its Board preference (#2046, #2067,
+  #2068). There is no zoom gating and no assessment peek — with labels
+  off, clicks never reveal a card. A repeat press on the pin whose card
+  is open toggles it closed without navigating or clearing the
+  selection; drawer row presses always open, never toggle. Any other
+  press outside the card, any
+  user pan or zoom gesture, Escape, or losing pin/label visibility
+  closes it; presses inside the card or on this viewer's chrome do not.
+  Hiding the open card's marker or labels — by group eye, row ⋮, label
+  toggle or the Starred only filter — and showing it again restores the
+  card, unless the user pressed, panned, zoomed or opened another card in
+  between (operator ruling, 2026-12-08); a card that never displayed and
+  a marker that left the list entirely are not remembered.
+  Hover, focus and selection never reveal a card — the attention layer
+  is gone. There is no
+  per-Marker label choice at all (#2067): label visibility is a per-Board
+  preference, toggled from the Board group's heading label toggle (or the
+  Public & Shared header, which writes every shared Board with Markers on
+  this image; the
   Other group writes the Board ids its rows carry plus the source-group
   fallback for unboarded rows). Precedence: hidden
-  Marker > attention
-  (selected/focused/hovered/keyboard-focused) > per-Board label preference —
-  a label hides when ANY Board it appears under has labels off, an
+  Marker > per-Board label preference —
+  a card hides when ANY Board it appears under has labels off, an
   every-Board rule that deliberately favours Assessment mode so a student's
   pointer on their own Board can't re-show labels an instructor hid — >
   source-group default for markers with no visible Board. Legacy per-Marker
   `labelVisible`/`labelUserSet` rows in the stored preferences are silently
-  ignored. Pressing a
-  drawer/panel row opens the Marker's information card, not just focus. The
-  viewer never auto-opens the markers surface on save or on marker presses:
+  ignored. The card carries a Favourite star in both modes and an Edit
+  pencil only for editable Markers outside full page; authoring stays in
+  the docked top-right panel (#2068). The viewer never auto-opens the
+  markers surface on save or on marker presses:
   an amber MUI dot badge — 10px with a surface ring, matching the AppBar bell
   convention — marks the closed panel toggle / Markers tab / legacy
-  drawer trigger until the list is seen (attention, not a count). The
-  information card carries no label toggle (#2067).
+  drawer trigger until the list is seen (attention, not a count). The same
+  surfaces carry a red `primary` dot while something on the image is hidden
+  beyond its defaults — a pin hidden past its stock per-source default or a
+  visible pin whose labels are off — and a marker-blue dot while Starred
+  only is the only cue (operator ruling 2026-12-08): Public & Shared's
+  stock-hidden markers don't count, turning them on doesn't count, and one
+  dot only shows at a time — amber wins, then red, then blue. The blue
+  Starred only dot appears only on the closed drawer/panel opener, never on
+  the Markers tab.
+- Callout card placement (#2068): each shown card anchors in a corner slot
+  offset 56px past the pin's 13.5px edge — top-right first, then top-left,
+  bottom-right, bottom-left — clipped by the viewer bounds and blocked by
+  already-placed cards and other pins; a settled quadrant holds until an
+  earlier slot fits with a 20px hysteresis margin, and a 1px white tether
+  over a 3px soft-grey halo (`rgba(117,117,117,0.6)` — neither the pin disc
+  nor the card has an outline, so a dark halo read as a hard edge;
+  operator ruling 2026-12-08) joins the pin edge to the card corner.
 - Marker provenance is colour-coded three ways (#2067): "My markers"
-  (pin `#1565C0`; surface `#4A78A7` light / `#2196F3` dark), "Instructor
+  (pin `#1565C0`; surface `#1565C0` light / `#2196F3` dark — the light
+  surface unifies with the pin, operator ruling 2026-12-08), "Instructor
   markers" (pin `#D97706`; surface `#B45309` light / `#F59E0B` dark) and
   "Public & Shared" (pin `#546E7A`; surface `#6B6966` light / `#90A4AE` dark).
   The pin glyph on the canvas disc and a 16px Room icon in each drawer Board
   heading carry it; a marker with no source renders as public. Copy says
   "My markers", never "Mine".
-- The markers drawer badges starred (favourite) rows with a small filled star
-  left of the ⋮ button, and offers a Starred only toggle in the header — or a
+- The markers drawer badges starred (favourite) rows with a small filled
+  star in the marker accent blue left of the ⋮ button, and offers a
+  Favourites filter chip in the header — or a
   compact header in the embedded panel list — whenever the unfiltered list
   holds a starred Marker (#2067). The filter hides non-starred pins on the
   canvas and rows in the list (the draft and the Marker being edited stay),
   is not persisted, and auto-resets when the last starred Marker is unstarred
   or when an external `?marker=` focus lands on a non-starred Marker.
+  Drawer header cues (operator ruling, 2026-12-08): a group eye toggle
+  reads primary red while its rows are not fully visible, and a group
+  label toggle reads red while labels are not fully on — the disabled
+  "Labels follow marker visibility" state keeps its grey — while the
+  active Favourites chip: grey fill (#E0E0E0 light / #424242 dark) with a
+  marker-blue star; text stays text.primary (AA) (operator ruling,
+  2026-12-08)
+  (the Search dialog's toggle-chip pattern, operator ruling 2026-12-08;
+  #2067, #2068). The chip right-aligns in the legacy drawer header — left
+  of the pin/close cluster with a 1u gap — and in the embedded panel's
+  compact header row (operator ruling, 2026-12-08). The favourite star is one marker-blue motif everywhere it
+  floats on the viewer: outline off, accent-blue filled star on the grey
+  round fill on — tiles, tables, the Marker form and the callout card all
+  share it via `markerFavouriteButtonSx`; only the drawer row badge (a
+  16px indicator, not a button) is a bare marker-blue star (operator
+  ruling, 2026-12-08).
+  A row's own ⋮ Show/Hide writes an `individual` flag on its override —
+  Board/section eye writes and programmatic reveals (select, `?marker=`
+  focus) never flag — and while the flag is
+  set and the row's resolved visibility differs from at least one sibling
+  in the same rendered group, the ⋮ carries a red `primary` dot and the
+  accessible suffix ", visibility differs from its Board" (operator
+  ruling, 2026-12-08). Callout card titles centre vertically against the
+  header buttons (operator ruling, 2026-12-08).
+  Public & Shared pins are opt-in per image for every role and never
+  remembered: every `markerVisible` write on a `public`-source Marker —
+  the Public & Shared or a shared Board header eye and a row's own ⋮ —
+  lands in a transient per-image layer that resets on image change and
+  reload, and every programmatic reveal (row Edit/Delete, `?marker=`
+  focus, marker selection) reveals the pin for that visit only, for any
+  source. Only deliberate eye/⋮ choices on `mine`/`instructor`/sourceless
+  Markers persist; legacy persisted `public` item rows are dropped on
+  read (operator ruling, 2026-12-08).
 - The Boards & Markers FilterBar stays above the surfaces it filters — its
   facets narrow both the Boards row and the Markers list — but collapses to a
   Filter by toggle button in a shared controls row (active-filter chips and
   Clear stay visible while collapsed); Multi-select / Choose columns and the
   selection toolbar align right in that same row (#2046).
 - Every viewer drawer persists its open state per user in localStorage —
-  an open panel, info card or details drawer stays open across remounts,
+  an open panel, markers drawer or details drawer stays open across remounts,
   image changes and reloads until the user intentionally closes it, and an
   intentionally closed one stays closed. Where a drawer still carries a pin
   (the Markers drawer and My collections), it rides the same record:

@@ -44,12 +44,10 @@ marker-visibility overrides as before; the label icon now writes the per-Board
 label preference — a Board group's toggle reads/writes that Board, the
 collapsed Public & Shared header toggles every shared Board at once, and the
 Other group writes every Board id its rows carry plus the source-group label
-default for rows with no Board ids. Labels default on, so a newly
-saved Marker stays labelled after dismissal like any other Marker (a group "toggle
-all" still hides it with its peers). Any selected, focused, hovered or keyboard-focused pin
-names itself the same way regardless of its saved preference. Label
-precedence is: hidden marker > attention > per-Board label preference —
-a label hides when ANY Board group it appears under has labels off (the
+default for rows with no Board ids. Labels default on; saving does not
+write a per-Marker override. Hover, focus and selection never open a callout.
+Label precedence is: hidden marker > per-Board label preference —
+a callout is suppressed when ANY Board group it appears under has labels off (the
 every-Board rule deliberately favours Assessment mode, so a student's pointer
 on their own Board can't re-show labels an instructor hid) — and markers with
 no visible Board fall back to their source-group default.
@@ -65,19 +63,19 @@ no visible Board fall back to their source-group default.
 > provenance colour — your Boards in the "My markers" surface colour,
 > instructor Boards in amber, Public & Shared in slate (#2067).
 > Rows for starred (favourite) Markers carry a small filled-star badge left of
-> the ⋮ button, and a "Starred only" header toggle — in the drawer's header
+> the ⋮ button, and a "Favourites" filter chip — in the drawer's header
 > row, or a compact list header in the embedded panel — filters the canvas
 > pins and the list to starred Markers while any exist; it is not persisted
 > and resets itself when the last starred Marker is unstarred.
-> A row navigates, focuses the pin and opens its information card; selecting a canvas-hidden row
+> A row navigates, focuses the pin and selects it; selecting a canvas-hidden row
 > leaves it hidden — the click preserves the viewer's visibility choices.
 > Edit/delete intents and the `?marker=` navigation used by Boards & Markers
 > and search still reveal their target. The explicit owner edit
 > action selects/focuses and pans to the Marker and opens its top-right in-place
 > editor, not a central dialog. Delete opens the shared confirmation dialog alone,
-> without the information card. Outside
-> presses preserve an open editor until Save/Cancel or explicit Escape. The
-> information card has no close X. Rows have titles only; drafts appear in a
+> without the edit dock. Outside
+> presses preserve an open editor until Save/Cancel or explicit Escape.
+> Rows have titles only; drafts appear in a
 > leading Unsaved group. Escape restores focus to the trigger when no draft needs cancelling.
 > Hover backgrounds span the full row, including the separate options button.
 > Hidden-marker titles use text.disabled (contrast-safe text.secondary in light mode)

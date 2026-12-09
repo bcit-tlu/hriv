@@ -251,8 +251,10 @@ Link/Unlink under Image details in the top-right viewer control column.
   `components/ImageViewer.tsx`; flag propagation from `App.tsx` through
   `CollectionsPage.tsx`, `SequenceCollectionViewer.tsx` and
   `SynchronizedCollectionViewer.tsx`.
-- Constant-size icon/title portal: `components/MarkersLayer.tsx`;
-  shared smooth navigation: `markerViewport.ts`.
+- Constant-size pin and tethered callout portal: `components/MarkersLayer.tsx`;
+  card positioning: `markerCalloutLayout.ts`; navigation: `markerViewport.ts`.
+  `ImageViewer.tsx` manages card intent and mounts `MarkerEditDock.tsx`
+  only while editing.
 - Editable Board multi-picker, private Board creation, user-scoped last Board
   and OCC reload/delete: `components/MarkerFormDialog.tsx`.
 - Component stories/docs and corresponding Vitest tests cover these surfaces;
@@ -266,14 +268,12 @@ owns bounded, per-user preferences shared across panes: row overrides are
 for marker visibility only, and label preferences are keyed by Board ID.
 Saving a Marker writes no override — labels default on — and raises an
 amber dot on the closed panel toggle / Markers tab / legacy trigger instead of
-auto-opening the list. A row press opens `MarkerInfoCard.tsx`, which has
-no label toggle. At rest, any containing Board with labels off suppresses
-the label; `MarkersLayer.tsx` still names visible pins on selection, focus
-or hover. `theme.ts` provides provenance colours for canvas glyphs, selected
-label backgrounds and 16px `Room` icons on drawer headings.
-`ImageViewer.tsx` owns the non-persisted **Starred only** filter for both
-canvas and list; `ImageMarkersDrawer.tsx` renders the header switch and
-starred row badges.
+auto-opening the list. A row press selects and focuses the pin and requests
+its callout card; the card requires a visible pin and enabled labels (#2076).
+`theme.ts` provides provenance colours for canvas glyphs and 16px `Room`
+icons on drawer headings. `ImageViewer.tsx` owns the non-persisted starred
+filter for both canvas and list; `ImageMarkersDrawer.tsx` renders the
+**Favourites** chip and starred row badges.
 `ImageViewer.tsx` hosts the TOP_LEFT control and reuses `useImageMarkers`;
 `SequenceCollectionViewer.tsx` hides conflicting navigation arrows while open.
 Board headings open `components/BoardDialog.tsx` over the image (#1942); it
@@ -315,7 +315,8 @@ and restricted scope; `BoardOwnersDialog.tsx` adapts the Collections picker.
 Cards reuse the existing saved image viewport URL, preserving Board history.
 For #2073, `FavouritesBoardCard.tsx` opens a client-only dialog rendered by
 `BoardsPage.tsx`. `api.ts` (`setMarkerFavourite`) backs the stars in
-`BoardsPage.tsx`, `BoardDialog.tsx` and `MarkerInfoCard.tsx`. `markerSave.ts`
+`BoardsPage.tsx`, `BoardDialog.tsx` and the viewer's `MarkerCalloutCard.tsx`
+(via `ImageViewer.tsx`). `markerSave.ts`
 (`saveMarkerOrPointer`) chooses assignment or pointer writes and Undo;
 `MarkerSaveToDialog.tsx` uses `mode="add"` for copy-only flows.
 See [the page contract](markers-and-boards.md#boards-page-1771) and

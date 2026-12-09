@@ -1631,7 +1631,7 @@ selection MouseTracker ignores their presses.
   a larger single-line h6 name in the Image-tile title colour that truncates
   with an ellipsis (an h2 under the page h1), and a metadata row showing the
   Marker count left-aligned with the shared access cue right-aligned (none for
-  Public, #1979). Elevated tiles carry a thick 2px accent-blue border (#4A78A7
+  Public, #1979). Elevated tiles carry a thick 2px accent-blue border (#1565C0
   light / #2196F3 dark, the Marker blue) that turns brand red on the open
   Board's tile; clicking plays the card's ripple, with the same hover/focus
   highlight. Editable cards keep Set cover image top-right; the row hugs the
@@ -1697,7 +1697,7 @@ selection MouseTracker ignores their presses.
   Marker cards carry no access cue — the shared Collections access cue lives on
   Board tiles instead, leaving Marker tiles correspondingly shorter.
   Pin and title-row edit pencil follow Collection cards; the pin and the h6
-  title render in the Marker accent blue (#4A78A7 light / #2196F3 dark) and the
+  title render in the Marker accent blue (#1565C0 light / #2196F3 dark) and the
   category line's tooltip reads In category {name}.
   Top-right Star/StarBorder favourite takes Collections' cover-picker position, beside Move/Save.
   The star is a per-user toggle every role gets (#2066): silent `PUT/DELETE
@@ -1705,6 +1705,10 @@ selection MouseTracker ignores their presses.
   read-only starred Marker shows Add to Board… instead of Move/Save outside
   an editable Board; inside one it keeps Move/Save and the remove action.
   The pencil opens the existing editor; Delete and Remove from this Board remain there.
+  The destination picker's empty state offers a **Create a Board** link that
+  opens New Board above it; a Board created that way lands selected in the
+  list, and cancelling leaves the picker untouched (operator ruling,
+  2026-12-08).
   The editor mimics Edit Image/Edit Collection chrome: a View Marker button sits
   at the top right of the dialog heading and Delete is a wide destructive button
   whose press opens the standard "Delete Marker?" confirmation dialog.
@@ -1734,7 +1738,10 @@ selection MouseTracker ignores their presses.
   have an interactive personal star. Active
   facets show deletable summary chips, and Clear filters resets all facets.
 - A virtual Favourites tile leads the Boards row while at least one Marker
-  is starred (#2066): it matches BoardCard's footprint but is client-only —
+  is starred (#2066): it matches BoardCard's footprint (same 300px tile
+  slot, a circular favourite-active grey disc holding a marker-blue star in
+  the cover — the favourite-star norm; operator ruling 2026-12-08) but is
+  client-only —
   not sortable, not a drop target, absent from pickers/recent/All Boards/
   `?board=` links and hidden at zero. It opens a Board-style dialog listing
   every starred Marker with per-row star (unstarring drops the row),
@@ -1755,9 +1762,10 @@ selection MouseTracker ignores their presses.
   or You can't add Markers to {Board name}; no mutation is sent.
   The bottom-centre Snackbar contains the app's filled Alert, using success for
   saves, info for duplicates and warning for other refusals.
-  Filled favourite stars are white in Cards and Table, with contrasting
-  backgrounds — the same interactive star for every role since #2066 (the
-  static read-only badge is gone).
+  Filled favourite stars are marker blue on a grey disc in Cards and Table —
+  the shared favourite-star face (outline off, grey disc + blue star on;
+  operator ruling, 2026-12-08) — the same interactive star for every role
+  since #2066 (the static read-only badge is gone).
   Failures retain data and show the error. Browse collision logic is unchanged.
 - A Board opens in a large dialog, full-screen below the small breakpoint. Its
   fixed heading holds title, authorized edit pencil, count and Select. The exact
@@ -1800,24 +1808,41 @@ selection MouseTracker ignores their presses.
   per-user favourite toggle open to every role (#2066). Favourite in the create/edit form is a tooltip-labelled
   outlined/filled title-row star with aria-pressed, not a checkbox. Cancel removes the draft marker;
   the draft also appears in a leading Unsaved drawer group. One draft is edited at a time.
-- Marker clicks open a top-right information card showing title, optional description,
-  visible Board names and favourite state, without a close X. Outside pointer presses
-  deselect/close it; another marker selects instead. Escape also closes it. The authorized-only
-  pencil replaces its contents with the shared inline edit form, not a central dialog;
+- Each Marker carries a tethered callout card showing its title, optional
+  description and favourite state, anchored in a corner slot beside its pin —
+  top-right preferred, then top-left, bottom-right, bottom-left, with 20px
+  hysteresis against slot bouncing (#2068). A 1px white tether over a 3px
+  soft-grey halo (`rgba(117,117,117,0.6)`, operator ruling 2026-12-08)
+  joins the pin edge to the card corner. The card opens only on intent — a
+  pin click, a drawer/panel row press, a new Marker or a `?marker=` deep
+  link — while its labels are on; with labels off, clicks never reveal a
+  card and there is no zoom gating (operator ruling, 2026-12-08). Hover,
+  focus and selection never reveal a card. A repeat press on the pin whose
+  card is open toggles it closed without navigating or clearing the
+  selection; drawer row presses always open. Any press outside the card or
+  this viewer's chrome, any user pan/zoom gesture, or Escape closes it — a
+  press on another pin opens that pin's card instead. Any drawer
+  visibility control that hides the open card's marker — the group eye,
+  the row ⋮, a label toggle or the Starred only filter — suspends it, and
+  reversing that control restores the card, unless the user pressed,
+  panned, zoomed or opened another card in between (operator ruling,
+  2026-12-08). Its star is the
+  shared favourite-star face: an outline star when off, a marker-blue
+  filled star on the grey round fill when on — the same
+  `markerFavouriteButtonSx` face as tiles, tables and the Marker form
+  (operator ruling, 2026-12-08). An authorized-only pencil on the
+  card (hidden in full page) opens the shared inline edit form docked
+  top-right, not a central dialog;
   drawer Edit selects/focuses/pans to the same Marker and opens this editor.
-  Both modes keep the Marker icon left of the title, with the view-mode pencil
-  immediately beside the title. The card carries no per-Marker label toggle —
-  labels are a per-Board preference set from the drawer (#2067). Labels
-  default on; a selected, focused, hovered or keyboard-focused pin names
-  itself even when its own label is hidden.
+  The card carries no per-Marker label toggle —
+  labels are a per-Board preference set from the drawer (#2067).
   Every label control — the group icons, the Board label toggles — mirrors
-  the live canvas state. Label precedence (#2067): hidden Marker > attention
-  > per-Board label preference (a label hides when ANY Board it appears
+  the live canvas state. Label precedence (#2067): hidden Marker
+  > per-Board label preference (a card hides when ANY Board it appears
   > under has labels off) > source-group default for markers on no visible
   > Board. There is no per-Marker label choice.
-  > Authorized users
-  > can toggle the view-mode star
-  > through the versioned API; conflicts require Reload current before retrying.
+  > Every viewer can toggle their personal star through the dedicated
+  > favourite endpoints, without a version token or success snackbar.
   > The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
   > Description starts collapsed under More options even when filled. Delete opens
   > a secondary confirmation dialog whose Cancel/Escape preserves the editor draft.
@@ -1877,20 +1902,36 @@ selection MouseTracker ignores their presses.
   hides its label; a shown marker's label hides when ANY Board it appears
   under has labels off, falling back to its source-group default when it
   lists no visible Board. Public-source
-  markers default to canvas-hidden (labels enabled but inert while hidden).
-  Starred rows carry a filled-star badge left of the ⋮ button; a Starred only
-  header toggle (a compact header row in the embedded panel list) filters the
+  markers default to canvas-hidden (labels enabled but inert while hidden);
+  opting them in is per image for every role and never remembered — eye and
+  ⋮ writes on public rows land in a transient layer that resets on image
+  change and reload, and mixed Board header writes persist only their
+  non-public rows (operator ruling, 2026-12-08).
+  Starred rows carry a marker-blue filled-star badge left of the ⋮ button; a
+  Favourites filter chip — grey fill (#E0E0E0 light / #424242 dark) with a
+  marker-blue star and text.primary label while active, the Search
+  dialog's toggle-chip pattern (operator ruling,
+  2026-12-08) — right-aligned in the drawer's
+  header left of the pin/close cluster, or a compact right-aligned header
+  row in the embedded panel list — filters the
   canvas pins and the list to favourites whenever the unfiltered list holds
   one, is not persisted, and auto-resets when the starred count reaches zero
   or an external marker focus lands on a non-starred Marker (#2067).
+  A row's own ⋮ Show/Hide flags its override `individual` — Board/section
+  eye writes and programmatic reveals never flag — and while the flag is
+  set and the row differs from at least one sibling in its rendered group,
+  the ⋮ carries a red dot plus the ", visibility differs from its Board"
+  accessible suffix (operator ruling, 2026-12-08).
   A newly saved Marker carries no row override — labels default on and other
   Markers' preferences keep theirs. Draft-placement labels still
   update live as the title is typed.
   Other default/override/Mixed and localStorage
   semantics remain unchanged.
 - Selecting a marker via an edit/delete intent or an external `?marker=`
-  navigation from Boards & Markers or search writes a `markerVisible`
-  override when the marker is canvas-hidden, so those selections never land
+  navigation from Boards & Markers or search reveals it for that visit only
+  when the marker is canvas-hidden — a transient `markerVisible` write, for
+  any source, that is never persisted and resets on image change and reload
+  (operator ruling, 2026-12-08), so those selections never land
   on an invisible marker. A drawer row click only navigates and selects — a
   canvas-hidden row stays hidden and the viewer's visibility preferences are
   untouched; row clicks never write `?marker=`, so a refresh restores only
@@ -1914,9 +1955,7 @@ selection MouseTracker ignores their presses.
 - Markers are upright constant-size 27px white discs whose `Room` glyphs are
   coloured by provenance — "My markers" `#1565C0`, "Instructor markers"
   `#D97706`, "Public & Shared" `#546E7A` in both modes — with a subtle
-  contrast ring/shadow; the selected pin's label background takes the same
-  colour (#2067). Labels retain
-  their existing styling. The top-left pin has no badge and matches the adjacent
+  contrast ring/shadow (#2067). The top-left pin matches the adjacent
   white-on-dark OSD controls; the placement tool shares all normal toolbar states.
 
 - With `features.markers`, Search adds Boards (dashboard icon) and Markers
@@ -1961,9 +2000,17 @@ selection MouseTracker ignores their presses.
   amber attention dot ringed in the surface colour (the AppBar bell convention)
   until the list is seen; the legacy Markers trigger badges the same
   way. Marker presses alone never open the panel or drawer.
+  The same surfaces carry a red dot while something on the image is hidden
+  beyond its defaults — a pin hidden past its stock per-source default or a
+  visible pin whose labels are off — and a marker-blue dot while Starred
+  only is the only cue; Public &
+  Shared's default-hidden markers don't count, and one dot only shows:
+  amber wins, then red, then blue (operator ruling, 2026-12-08). The blue
+  Starred only dot appears only on the closed drawer/panel opener, never on
+  the Markers tab.
 - Existing grouped row/visibility menus, dimmed hidden titles and stable menu portal
   behavior are reused without per-item metadata; a row press selects, pans and
-  opens the Marker's information card. Placement floats beside the image
+  zooms to the Marker's saved view, where its callout card shows. Placement floats beside the image
   and switches an open Details panel to Markers. Closed-panel floating cards leave
   room for the toggle. Details retains its metadata and Viewer controls help text.
   The panel's Details lists every metadata field (copyright, programs, groups,
@@ -1988,16 +2035,17 @@ selection MouseTracker ignores their presses.
 ### Viewer Marker polish
 
 - Successful creation selects the returned Marker, re-orients the viewport onto
-  it (matching row Edit and marker-click navigation) and opens its info card —
-  labels default on, so it stays labelled after the card is dismissed. When
+  it (matching row Edit and marker-click navigation) and shows its callout
+  card — it stays open until the next press, pan, zoom or Escape. When
   the markers list is already visible, keyboard focus moves to its list row,
   expanding and scrolling the group as necessary; when it is not, the surface
   stays untouched and an amber dot badges the trigger until the list is seen —
   no auto-open on save.
   Drawer Delete opens the shared confirmation dialog alone — never the
-  information card or editor. Later reloads do
+  edit dock. Later reloads do
   not steal focus. Failed saves preserve the draft and previous selection.
-- The card's favourite star is a named, tooltip-equipped indicator immediately
-  right of the label Show/Hide toggle, without a visible status sentence.
+- The callout card's favourite star is a named, tooltip-equipped toggle at the
+  title row's right, open to every role in both modes, without a visible
+  status sentence.
 - Dense caption-sized list, metadata and help text follow the page footer scale;
   body2/subtitle2 titles and small form controls preserve the visual hierarchy.

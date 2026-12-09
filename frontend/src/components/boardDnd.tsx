@@ -7,6 +7,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
 import { CollisionPriority } from '@dnd-kit/abstract'
 import { farHalfReorderCollision } from './sortableTileGridUtils'
+import { boardCardFrameSx } from './boardDndUtils'
 
 export type SortableFrameProps = {
   id: string
@@ -84,7 +85,7 @@ function ActiveSortableFrame({
         outline: isDragSource ? '3px solid' : undefined,
         outlineColor: 'primary.main',
         minWidth: 0,
-        ...(type === 'board-card' && { flex: '0 0 auto', width: 300 }),
+        ...(type === 'board-card' && boardCardFrameSx),
       }}
     >
       {!hideHandle && (

@@ -103,7 +103,7 @@ import { DragDropProvider } from '@dnd-kit/react'
 import type { DragEndEvent } from '@dnd-kit/react'
 import { isSortable } from '@dnd-kit/react/sortable'
 import { DropArea, SortableFrame } from './boardDnd'
-import { undoItems, useBoardDndSensors } from './boardDndUtils'
+import { boardCardFrameSx, undoItems, useBoardDndSensors } from './boardDndUtils'
 import type { NoticeUndo } from './boardDndUtils'
 import {
   ApiError,
@@ -394,6 +394,10 @@ export default function BoardsPage({
   // never a Board, so it can't enter pickers, All Boards or `?board=` links.
   const starredItems = data.recent.filter((item) => item.favourite)
   const [edit, setEdit] = useState<'new' | 'edit' | null>(null)
+  // True while New Board was opened from a save picker's Create a Board
+  // link — saving must not navigate to the new Board, or the appliedBoardId
+  // reset unmounts the picker mid-flow (operator ruling, 2026-12-08).
+  const [createFromPicker, setCreateFromPicker] = useState(false)
   const [owners, setOwners] = useState(false)
   const [showBoardConfirm, setShowBoardConfirm] = useState(false)
   const [savingItem, setSavingItem] = useState<ApiMarker | null>(null)
@@ -776,10 +780,11 @@ export default function BoardsPage({
           size="small"
           aria-label={`Favourite ${item.title}`}
           aria-pressed={item.favourite}
-          // data-favourite-star exempts this button from the overlay
-          // cluster's uniform grey-disc rule — the star carries its own
-          // shared face (blue disc on / grey disc off).
-          data-favourite-star
+          // Only a favourited star carries data-favourite-star: the overlay
+          // cluster's disc rule then leaves it alone so the shared face
+          // (grey disc + marker-blue star) shows; an unfavourited star gets
+          // the cluster's standard white-outline disc (#2043, #2068).
+          data-favourite-star={item.favourite || undefined}
           sx={markerFavouriteButtonSx(item.favourite)}
           disabled={conflict}
           onClick={() =>
@@ -788,11 +793,7 @@ export default function BoardsPage({
             )
           }
         >
-          {item.favourite ? (
-            <Star sx={{ color: 'common.white' }} fontSize="small" />
-          ) : (
-            <StarBorder sx={{ color: 'common.white' }} fontSize="small" />
-          )}
+          {item.favourite ? <Star fontSize="small" /> : <StarBorder fontSize="small" />}
         </IconButton>
       </Tooltip>
     )
@@ -1759,11 +1760,13 @@ export default function BoardsPage({
             </Button>
           </Tooltip>
           {starredItems.length > 0 && (
-            <FavouritesBoardCard
-              count={starredItems.length}
-              titleHeadingLevel="h2"
-              onOpen={() => setFavouritesOpen(true)}
-            />
+            <Box sx={boardCardFrameSx}>
+              <FavouritesBoardCard
+                count={starredItems.length}
+                titleHeadingLevel="h2"
+                onOpen={() => setFavouritesOpen(true)}
+              />
+            </Box>
           )}
           {rows.map((row) => (
             <SortableFrame
@@ -2148,11 +2151,16 @@ export default function BoardsPage({
           programs={programs}
           groups={groups}
           adminAccess={boardAccess(board)}
-          onClose={() => setEdit(null)}
+          onClose={() => {
+            setEdit(null)
+            setCreateFromPicker(false)
+          }}
           onSaved={(saved) => {
             data.upsertBoard(saved)
-            if (edit === 'new') onSelectBoard(saved.id)
-            else void data.reload()
+            if (edit === 'new') {
+              if (createFromPicker) void data.reload()
+              else onSelectBoard(saved.id)
+            } else void data.reload()
           }}
           onDeleted={() => {
             onSelectBoard(null)
@@ -2354,6 +2362,10 @@ export default function BoardsPage({
           conflict={conflict}
           onReload={() => void reload()}
           error={error}
+          onCreateBoard={() => {
+            setCreateFromPicker(true)
+            setEdit('new')
+          }}
           onClose={() => setSavingItem(null)}
           onSave={(targetId, move) => {
             const destination = data.boards.find((row) => row.id === targetId)
@@ -2390,6 +2402,10 @@ export default function BoardsPage({
           conflict={conflict}
           onReload={() => void reload()}
           error={error}
+          onCreateBoard={() => {
+            setCreateFromPicker(true)
+            setEdit('new')
+          }}
           onClose={() => setBulkSave(null)}
           onSave={(targetId, move) => {
             const destination = data.boards.find((row) => row.id === targetId)

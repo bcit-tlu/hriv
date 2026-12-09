@@ -515,35 +515,43 @@ Saved and draft markers share the same glyph — MUI's `Room` pin icon on a
 white disc with a subtle ring and shadow — coloured by provenance (#2067):
 "My markers" blue `#1565C0`, "Instructor markers" amber `#D97706` and
 "Public & Shared" slate `#546E7A` (identical in both modes; a `null` source
-renders as public). The selected pin's label background uses the same colour;
-unselected labels stay dark. Title-label styling is otherwise unchanged.
+renders as public).
 The layer reprojects anchors on animation, animation-finish, open, resize,
 rotate and flip. Each marker accepts `markerVisible` and
 `labelVisible` props, both true by default. A hidden marker always hides its
 label: labels render only while `markerVisible` is on, so label visibility
 never outlives marker visibility, though an on-marker label may still be
 toggled off independently. The drawer's shared visibility preferences supply
-each row's saved state; above it, a selected, focused, hovered or
-keyboard-focused pin always names itself. Label precedence (#2067): hidden
-marker > attention > per-Board label preference — a label hides when ANY
+each row's saved state. Label precedence (#2067): hidden
+marker > per-Board label preference — a card hides when ANY
 Board it appears under has labels off (the every-Board rule favours
 Assessment mode: a student's pointer on their own Board cannot re-show
 labels an instructor hid) — > the source-group default for markers on no
 visible Board. There is no per-Marker label choice; legacy `labelVisible` /
 `labelUserSet` override rows in stored preferences are ignored on read.
 Clicking a marker smoothly restores its
-saved pan/zoom/rotation, highlights it and opens a non-modal information card;
+saved pan/zoom/rotation and highlights it;
 pressing a drawer/panel row does the same.
-The card shows title, optional description, visible Board names and favourite
-state, with the Marker icon left of the title and pencil immediately to its right.
+Each marker carries a tethered callout card beside its pin — title, optional
+description, a pencil and the favourite star — which opens only on intent: a
+pin click, a drawer/panel row press, a new Marker or a `?marker=` deep link
+(#2068, operator ruling 2026-12-08). With labels off, clicks never reveal a
+card; there is no zoom gating. A repeat press on the pin whose card is open
+toggles it closed without navigating. Any press outside the card or the
+viewer's
+chrome, any user pan or zoom gesture, or Escape closes it. The card anchors in a corner
+slot 56px past the pin's edge, top-right first then top-left, bottom-right,
+bottom-left, with a 20px hysteresis and a tether line back to the pin. Hover,
+focus and selection never reveal a card. The pencil appears only for
+authorized editors outside full page and opens the OCC-protected edit form
+(title, Boards, favourite star, Save/Cancel and permitted Delete) docked
+top-right.
 The card carries no per-Marker label toggle — labels are a per-Board
-preference set from the drawer (#2067). The view-mode star is a per-user
+preference set from the drawer (#2067). The star is a per-user
 toggle open to every role (#2066): it calls `PUT/DELETE
 /api/markers/{id}/favourite`, which needs no edit permission and no OCC, so
-there is no conflict/reload path for it. It has no close X: outside pointer presses deselect and dismiss it; Escape
-also closes it. Other marker presses select that marker instead. Only authorized
-editors see the pencil, which turns the card itself into the OCC-protected edit
-form (title, Boards, favourite star, Save/Cancel and permitted Delete). Description
+there is no conflict/reload path for it. Outside pointer presses deselect; Escape
+also clears the selection. Other marker presses select that marker instead. Description
 starts collapsed under More options, including existing text, without auto-expansion.
 Delete opens a secondary confirmation dialog; cancelling it retains the editor draft.
 Drawer row Edit selects/pans to the Marker, focuses its row and
@@ -653,8 +661,9 @@ loading note while Board summaries are pending. Row selection smoothly
 restores saved pan, zoom and rotation and selects the row without
 opening the form; a canvas-hidden row stays hidden — the click leaves the
 viewer's visibility preferences untouched. Edit/delete intents and external
-`?marker=` navigation still write a `markerVisible` override so those
-selections never land on an invisible marker. The separate edit action uses
+`?marker=` navigation still reveal a canvas-hidden marker so those
+selections never land on an invisible marker — but the reveal is transient,
+per-image and never persisted (#2068, operator ruling 2026-12-08). The separate edit action uses
 API `permissions.can_edit`
 and opens the existing OCC-protected form.
 
@@ -663,7 +672,14 @@ per-Marker row overrides and per-source group defaults, labels as a per-Board
 preference (#2067). `mine` and `instructor` source markers default to shown, while
 `public`-source markers start canvas-hidden (their labels stay enabled but
 cannot render while the marker is hidden) until the viewer opts in — matching
-the collapsed Public & Shared section they group under. Source-level defaults
+the collapsed Public & Shared section they group under. The opt-in is per
+image for every role and never remembered (#2068, operator ruling
+2026-12-08): `markerVisible` writes on `public` rows — from the section or
+Board header eye or a row's own ⋮ — land in a transient per-image layer
+that resets on image change and reload, so persisted item rows for public
+Markers are dropped on read and only `mine`/`instructor`/sourceless eye and
+⋮ choices persist. A mixed Board header write splits: public rows go
+transient, the rest persist. Source-level defaults
 still apply to rows
 without overrides, but the group eye icons write the choice as a row override on
 every member of that Board in one batched update, leaving other Boards and
@@ -678,8 +694,8 @@ Board id its rows carry plus the source-group label default for rows with no
 Board ids. A label hides when ANY Board the marker appears under has labels
 off. Labels default on: a newly saved
 Marker carries no override — it lands selected, focused and with its
-information card open, and stays labelled after dismissal like any other
-Marker (a Board label toggle can still hide it). Draft-placement labels still
+callout card showing, staying open until the next press, pan, zoom or
+Escape like any other opened card (a Board label toggle can still hide it). Draft-placement labels still
 follow the typed title live. Shared preferences are the
 viewer's single source
 of visibility state, so drawer controls always reflect the rendered markers and
@@ -687,20 +703,25 @@ labels. Collection embeds use the same preferences rather than external override
 Rows show titles only. Their **⋮** menus start with Show/Hide marker followed
 by permitted Edit/Delete actions — there is no per-row label item (#2067);
 Edit re-centres the Marker and opens the in-card editor,
-while Delete opens the shared confirmation dialog without the information card.
+while Delete opens the shared confirmation dialog without the edit dock.
 Group headings replace the ellipsis with inline eye and label icon buttons
 (mixed states via `aria-pressed="mixed"`); the label icon disables whenever
 every marker in the group is hidden. Each Board heading also carries a 16px
-`Room` provenance icon in its tier's surface colour — "My markers" `#4A78A7`
+`Room` provenance icon in its tier's surface colour — "My markers" `#1565C0`
 / `#2196F3`, "Instructor markers" `#B45309` / `#F59E0B`, "Public & Shared"
 `#6B6966` / `#90A4AE` (light / dark) — and the section carries a
-`data-provenance` attribute. Starred rows show a filled-star badge left of
-the ⋮ button, and a **Starred only** toggle — in the legacy drawer's header
+`data-provenance` attribute. Starred rows show a marker-blue filled-star
+badge left of
+the ⋮ button, and a **Favourites** filter chip — in the legacy drawer's header
 row, or a compact header atop the embedded panel list — appears whenever the
 unfiltered list holds a starred Marker; it filters canvas pins and list rows
 to favourites, keeps the draft and the Marker being edited visible, is not
 persisted, and auto-resets when the starred count reaches zero or an external
-marker focus lands on a non-starred Marker. Hidden-marker row titles use `text.disabled` (contrast-safe
+marker focus lands on a non-starred Marker. The active **Favourites** chip
+fills marker blue with a white label and icon; a group header's eye toggle reads primary red
+while its rows are not fully visible, and its label toggle reads red while
+labels are not fully on — the disabled "Labels follow marker visibility"
+state keeps its grey (operator ruling, 2026-12-08). Hidden-marker row titles use `text.disabled` (contrast-safe
 `text.secondary` in light mode, since the row is still navigable) and an accessible
 “marker hidden” suffix. The drawer stops above
 the bottom toolbar so tools remain usable. Unsaved placements also appear in a
@@ -728,8 +749,9 @@ recently written Boards. A source change invalidates an old source-specific
 row override. Legacy per-Marker `labelVisible`/`labelUserSet` rows are dropped
 on read — label state is per-Board now (#2067).
 `source: null` Markers (omitted from the drawer but still pinned on the
-canvas) keep working per-Marker marker overrides — select-intent
-`markerVisible` writes — persisted under a null source.
+canvas) keep working per-Marker marker overrides — persisted under a null
+source; their select-intent reveals are transient like every other
+reveal (#2068).
 Mounted synchronized panes share changes immediately, and browser tabs observe
 storage events. Storage failures fall back to memory; anonymous previews use
 memory only. Switching users selects a different preference key immediately.
@@ -955,9 +977,9 @@ editable Board. Removing a pointer link from a Board leaves the caller's
 star intact.
 The New Board form opens with a one-line description of what Boards are for.
 The Marker edit form lists Description before Boards. An active favourite star
-sits on a Marker-blue disc. Saving a favourite does not disable or restyle the
+is a marker-blue star on a grey disc (the shared favourite-star face). Saving a favourite does not disable or restyle the
 other tile actions; they ignore clicks until the save finishes. The viewer's
-Marker info card behaves the same: its Edit button keeps its look while the star
+Marker callout card behaves the same: its Edit button keeps its look while the star
 saves.
 The Board Owners dialog names the Board as "<name> Board" in its subtitle.
 While placement is armed, the viewer's Add Marker toolbar button shows a blue
@@ -967,8 +989,10 @@ New Board pane and dialog) focus Title or Name on open. Enter in a single-line
 field saves when Save is enabled; Ctrl/⌘+Enter saves from any field, including
 Description. The Move/Save to Board dialog saves on Ctrl/⌘+Enter, because plain
 Enter opens its Destination menu.
-Filled favourite stars are white on both cards and table rows. A contrasting
-background keeps the white star legible, including on read-only Markers.
+Filled favourite stars are marker blue on a grey disc on both cards and table
+rows (unfavourited stars on tile overlays keep the cluster's translucent
+black disc with a white outline, per the #2043 overlay-icon ruling). The same
+interactive star serves every role, including on read-only Markers.
 Dragging a member card reorders members within the Board, without a separate handle icon;
 Board reorder applies only to editable owned Boards. Read-only program-owned
 Boards remain discoverable through the All Boards dialog's Public & Shared
@@ -1010,7 +1034,8 @@ Opening a card fetches the authorized image record and reuses the existing
 parameter naming the target Marker, with an epoch guard
 against late navigation. While a marker-focused image is open the URL keeps
 `?marker=`; the viewer consumes it once loaded — recentring, selecting,
-focusing, revealing the Marker if it was canvas-hidden and opening its info
+focusing, revealing the Marker for that visit if it was canvas-hidden and
+opening its info
 card so the description is visible — so a marker link
 restores on refresh and Browser Back. Leaving that image consumes the focus:
 returning through Browse or Collections opens it with no Marker card. Browser Back returns to the Board entry.
@@ -1099,7 +1124,7 @@ The selected tab persists at `hrivpref:viewer-panel:user:<id>` — a fresh read
 wins on remount so another browser tab's newer choice is never overwritten,
 with a session map fallback when storage is unavailable.
 Anonymous viewers and unavailable storage use memory.
-Placement and information cards stay over the image, offset from the closed toggle.
+Placement and callout cards stay over the image, offset from the closed toggle.
 Starting placement with Details open selects Markers; Escape still cancels drafts,
 disarms placement and dismisses menus, but does not close this permanent panel.
 Entering canvas annotation editing also leaves an already-open panel in place.
@@ -1136,8 +1161,8 @@ the current session, including Sequence steps; it cannot survive a page reload.
 ## Viewer polish
 
 After a successful creation, the new Marker replaces the previous selection,
-lands selected and focused with its information card open — and stays
-labelled afterwards, since labels default on and no override is written. The
+lands selected and focused with its callout card showing — open until the
+next press, pan, zoom or Escape, like any opened card. The
 viewer no longer
 opens the markers surface automatically: when the Markers list is already
 visible it still expands the row's group, scrolls it into view and gives it
@@ -1146,8 +1171,7 @@ AppBar bell convention) badges the closed panel toggle (or the
 Markers tab button while the open panel sits on another tab, or the legacy
 drawer trigger) until the list is seen. Marker presses alone never open the
 panel or drawer. Selection does not revert to the previous row; failed saves keep the draft.
-The information card's star sits immediately right of the label Show/Hide
-toggle,
+The callout card's star sits at the title row's right, next to the pencil,
 without a visible Favourite/Not a favourite sentence. Edit still changes favourite.
 Viewer panel rows, group labels, details and help now use caption typography,
 matching the 12px page footer at the default scale. Titles and form inputs use

@@ -5,25 +5,29 @@ import * as MarkersLayerStories from './MarkersLayer.stories'
 <Title />
 
 Real OpenSeadragon viewer with a DOM-portal marker layer, independent of Fabric.
-Marker icons and title labels have fixed CSS-pixel dimensions. Only anchor
-positions change on animation, open, resize, rotation and flip events; labels
-and icons remain upright.
+Marker pins and callout cards use CSS-pixel sizing. Anchors reproject on
+animation, open, resize, rotation and flip events; pins and cards remain upright.
 
 **Rotate and zoom** demonstrates constant sizing. **Toggle independent
-visibility** leaves one label without its marker and another marker without its
-label. Both default to visible, and a hidden marker always hides its label. A
-selected, focused, hovered or keyboard-focused pin names itself regardless of
-its saved label preference; precedence is hidden marker > attention > per-Board
-label preference (a label hides when ANY Board it appears under has labels off)
+visibility** shows that a visible pin can have its card suppressed and a
+hidden pin cannot show a card. Both visibility preferences default to on.
+Callout cards open only on intent — a pin or drawer-row click, a new Marker,
+a `?marker=` deep link — while labels are on; with labels off, clicks never
+reveal a card. Any outside press, user pan/zoom gesture or Escape closes
+it. Hover, focus and selection never reveal a card (#2068). Precedence is
+hidden marker > per-Board label preference (a card hides when ANY Board it
+appears under has labels off)
 
 > source-group default for markers on no visible Board (#2067). Clicking a marker restores its saved position,
-> zoom and rotation, highlights it, and opens its details. The toolbar's pin
+> zoom and rotation, and highlights it. The toolbar's pin
 > button arms persistent quick-click placement while pan/zoom stay available.
 > Escape cancels the draft first, then disarms the tool. Markers are 27px white
 > circular discs whose Room glyphs carry the provenance colour — "My markers"
 > blue, "Instructor markers" amber, "Public & Shared" slate — with a subtle ring
-> and shadow; the selected pin's label background takes the same colour. Marker clicks
-> open the information card, with an explicit pencil for editing.
+> and shadow. Each shown card sits in a
+> corner slot tethered to its pin — a 1px white line over a 3px soft-grey
+> halo (top-right preferred, 20px hysteresis) and
+> carries an Edit pencil (editable, non-full-page) plus a Favourite star.
 
 Markers render the Material `Room` icon on a white disc. Both saved and draft
 markers share it, staying upright and constant-size under zoom, rotation and flip.
@@ -35,4 +39,4 @@ markers share it, staying upright and constant-size under zoom, rotation and fli
 
 Visibility and placement stories now use the right-side viewer panel. Canvas
 presses and Escape no longer dismiss it. A new placement selects its Markers
-content, and floating placement/info cards leave the closed toggle unobstructed.
+content, and floating placement/callout cards leave the closed toggle unobstructed.

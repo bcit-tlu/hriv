@@ -20,7 +20,7 @@ import ImageMarkersDrawer, { ImageMarkersTrigger, ImageMarkersList } from './Ima
 import { undoItems } from './boardDndUtils'
 import MarkerFormDialog, { MarkerDeleteDialog } from './MarkerFormDialog'
 import MarkersLayer from './MarkersLayer'
-import MarkerInfoCard from './MarkerInfoCard'
+import MarkerEditDock from './MarkerEditDock'
 import { useTheme } from '@mui/material/styles'
 import type { ResponsiveStyleValue } from '@mui/system'
 import {
@@ -34,6 +34,7 @@ import {
   deleteMarker,
   fetchMarker,
   reorderImageMarkers,
+  setMarkerFavourite,
   userMessage,
   type ApiImage,
 } from '../api'
@@ -270,7 +271,11 @@ export default function ImageViewer({
   const [shareCopied, setShareCopied] = useState(false)
   const shareOverlaysRef = useRef<OverlayRect[]>(initialOverlays ?? [])
   const markers = useImageMarkers(imageId, markersEnabled)
-  const visibilityPrefs = useMarkerVisibilityPrefs(auth?.currentUser?.id, markersEnabled)
+  const visibilityPrefs = useMarkerVisibilityPrefs(
+    auth?.currentUser?.id,
+    markersEnabled,
+    imageId ?? undefined,
+  )
   const drawerId = useId()
   const panelEnabled = viewerPanel && imageId != null && (markersEnabled || sidePanelEnabled)
   const panelState = useViewerPanelState(auth?.currentUser?.id, panelEnabled, panelDrawerName)
@@ -301,10 +306,23 @@ export default function ImageViewer({
   const [editingMarker, setEditingMarker] = useState<ApiMarker | null>(null)
   const [selectedMarkerId, setSelectedMarkerId] = useState<number | null>(null)
   const [focusMarkerId, setFocusMarkerId] = useState<number | null>(null)
-  // The pin under the pointer/keyboard focus — lifted out of MarkersLayer so
-  // the drawer and card label icons render the same live state (#2046).
-  const [activeMarkerId, setActiveMarkerId] = useState<number | null>(null)
-  const [infoMarkerId, setInfoMarkerId] = useState<number | null>(null)
+  // The callout card opens only on intent (#2068): a pin or drawer-row click,
+  // a new Marker, a deep link — never on hover, selection or zoom level.
+  const [openCardId, setOpenCardId] = useState<number | null>(null)
+  // A card closed only because its Marker lost pin/label visibility is
+  // suspended, not forgotten — showing it again restores the card unless a
+  // press, pan/zoom, Escape or another card happened in between (#2068,
+  // operator ruling 2026-12-08).
+  const [suspendedCardId, setSuspendedCardId] = useState<number | null>(null)
+  // The last card that survived to a committed render — only a card that was
+  // actually displayed may suspend, not one reaped on the render that opened
+  // it (e.g. a row press while its labels were already off).
+  const [cardShownId, setCardShownId] = useState<number | null>(null)
+  // OSD full-page is presenter mode (#2068): callout cards hide their Edit
+  // pencil. Synced from the viewer's 'full-page' handler.
+  const [fullPage, setFullPage] = useState(false)
+  const [favouriteBusyId, setFavouriteBusyId] = useState<number | null>(null)
+  const [favouriteError, setFavouriteError] = useState<string | null>(null)
   // Starred-only filter (#2067) — session state, not persisted. Applies to
   // both the canvas pins and the drawer/panel list.
   const [starredOnly, setStarredOnly] = useState(false)
@@ -315,6 +333,19 @@ export default function ImageViewer({
   // Render-phase reset: nothing left to filter by (unstarred the last one,
   // or switched to an image with none).
   if (starredOnly && starredCount === 0) setStarredOnly(false)
+  // "Something is hidden" cues on the Markers triggers (#2068): a pin
+  // hidden beyond its stock per-source default (Public & Shared
+  // default-hidden doesn't count) or a visible pin whose labels are off
+  // reads red; Starred only alone reads marker blue. This image's markers
+  // only; the draft is excluded. Amber wins while a new marker is unseen —
+  // the Badge resolves the precedence.
+  const markersHiddenActive = markers.items.some((item) => {
+    const vis = visibilityPrefs.visibilityFor(item)
+    return (
+      (vis.markerVisible === false && visibilityPrefs.defaultMarkerVisible(item.source)) ||
+      (vis.markerVisible !== false && vis.labelVisible === false)
+    )
+  })
   const [draftTitle, setDraftTitle] = useState('New Marker')
   const [deletingMarker, setDeletingMarker] = useState<ApiMarker | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -336,7 +367,6 @@ export default function ImageViewer({
     if (editingMarker) return false
     if (markerDraft?.imageId === imageId) return
     setEditingMarker(null)
-    setInfoMarkerId(null)
     setFocusMarkerId(null)
     setDraftTitle('New Marker')
     setMarkerDraft({ imageId, view })
@@ -376,7 +406,9 @@ export default function ImageViewer({
   const selectMarker = (item: ApiMarker, opts: { focus?: boolean; reveal?: boolean } = {}) => {
     const { focus = false, reveal = true } = opts
     if (reveal && visibilityPrefs.visibilityFor(item).markerVisible === false)
-      visibilityPrefs.setItem(item, 'markerVisible', true)
+      // A reveal shows the pin for this visit only — transient, never
+      // persisted, and not the row's own ⋮ choice so it never flags (#2068).
+      visibilityPrefs.setItem(item, 'markerVisible', true, { reveal: true })
     setSelectedMarkerId(item.id)
     setFocusMarkerId(focus ? item.id : null)
   }
@@ -386,7 +418,6 @@ export default function ImageViewer({
     navigateToMarker(viewerInstance, item)
     selectMarker(item, { focus: true })
     setMarkerDraft(null)
-    setInfoMarkerId(item.id)
     setEditingMarker(item)
   }
   const beginMarkerDelete = (item: ApiMarker) => {
@@ -437,7 +468,7 @@ export default function ImageViewer({
       },
       (error) => {
         // A 404 means the marker was deleted — drop the cached row so the
-        // canvas anchor and info card disappear instead of lingering.
+        // canvas pin and callout card disappear instead of lingering.
         if (!cancelled && error instanceof ApiError && error.status === 404)
           setExternalFocusMarker(null)
       },
@@ -466,13 +497,72 @@ export default function ImageViewer({
   const drawerItems = starredOnly
     ? markers.items.filter((item) => item.favourite || item.id === editingMarker?.id)
     : markers.items
+  const navigatedFocus = useRef<typeof appliedFocus>(null)
+  const [focusRevealPending, setFocusRevealPending] = useState(false)
+  // An open card closes when its Marker leaves the canvas list, loses its
+  // pin/label visibility or is filtered out — a hidden pin can never carry a
+  // card (#2068).
+  const openCardItem = visibleItems.find((item) => item.id === openCardId)
+  const openCardListed = openCardItem ?? displayItems.find((item) => item.id === openCardId)
+  if (openCardId != null) {
+    const openCardVisible = openCardListed
+      ? visibilityPrefs.visibilityFor(openCardListed)
+      : undefined
+    // An external focus opens the card before its reveal/navigation effect
+    // has run — don't reap it while that reveal is still pending. The flag
+    // clears once the focused Marker is visible, so hiding it again later
+    // (e.g. from the drawer) closes the card normally.
+    const awaitingFocusReveal =
+      focusRevealPending &&
+      appliedFocus?.id === openCardListed?.id &&
+      openCardVisible?.markerVisible === false
+    if (
+      !awaitingFocusReveal &&
+      (!openCardItem ||
+        openCardVisible?.markerVisible === false ||
+        openCardVisible?.labelVisible === false)
+    ) {
+      setOpenCardId(null)
+      // Suspend the card only while its Marker is merely hidden or filtered —
+      // one that left the list (deleted, or another image) is forgotten, as is
+      // a card reaped before it ever displayed (#2068).
+      setSuspendedCardId(openCardListed && cardShownId === openCardId ? openCardId : null)
+    }
+  }
+  // A different open card discards the suspension.
+  if (suspendedCardId != null && openCardId != null && openCardId !== suspendedCardId)
+    setSuspendedCardId(null)
+  // Showing the suspended Marker again with its labels on restores its card.
+  if (suspendedCardId != null && openCardId == null) {
+    const suspendedItem = visibleItems.find((item) => item.id === suspendedCardId)
+    if (!suspendedItem) {
+      // A filtered-out Marker stays suspended; one that left the list
+      // entirely (deleted, or another image) is forgotten.
+      if (!displayItems.some((item) => item.id === suspendedCardId)) setSuspendedCardId(null)
+    } else {
+      const suspendedVisible = visibilityPrefs.visibilityFor(suspendedItem)
+      if (suspendedVisible.markerVisible && suspendedVisible.labelVisible) {
+        setOpenCardId(suspendedCardId)
+        setSuspendedCardId(null)
+      }
+    }
+  }
+  // Track the card that survived this render — the reap above runs first, so
+  // a card reaped while hidden never lands here.
+  if (cardShownId !== openCardId) setCardShownId(openCardId)
+  if (
+    focusRevealPending &&
+    (focusItem == null || visibilityPrefs.visibilityFor(focusItem).markerVisible !== false)
+  )
+    setFocusRevealPending(false)
   if (markerFocus && markerFocus !== appliedFocus) {
     const item = focusItem
     if (item) {
       setAppliedFocus(markerFocus)
       setSelectedMarkerId(item.id)
       setFocusMarkerId(item.id)
-      if (!editingMarker) setInfoMarkerId(item.id)
+      setOpenCardId(item.id)
+      if (visibilityPrefs.visibilityFor(item).markerVisible === false) setFocusRevealPending(true)
       // An external focus on a non-starred marker must not land hidden by the
       // starred-only filter.
       if (starredOnly && item.favourite !== true) setStarredOnly(false)
@@ -480,7 +570,6 @@ export default function ImageViewer({
   } else if (!markerFocus && appliedFocus) {
     setAppliedFocus(null)
   }
-  const navigatedFocus = useRef<typeof appliedFocus>(null)
   useEffect(() => {
     if (!appliedFocus) {
       navigatedFocus.current = null
@@ -495,7 +584,7 @@ export default function ImageViewer({
     if (appliedFocus.navigate !== false) navigateToMarker(viewerInstance, item)
     else if (appliedFocus.viewport) navigateToView(viewerInstance, appliedFocus.viewport)
     if (visibilityPrefs.visibilityFor(item).markerVisible === false)
-      visibilityPrefs.setItem(item, 'markerVisible', true)
+      visibilityPrefs.setItem(item, 'markerVisible', true, { reveal: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- visibilityPrefs churns identity; only marker identity matters
   }, [appliedFocus, markers.items, externalFocusMarker, viewerInstance])
   // Marker/Board data can mutate elsewhere while the viewer stays mounted
@@ -553,6 +642,95 @@ export default function ImageViewer({
       },
     )
   }
+  // Per-user star from the callout card (#2066, #2068): the PUT/DELETE
+  // endpoints need no edit permission and no OCC, so failures just land in
+  // the shared marker error alert slot.
+  const toggleMarkerFavourite = (item: ApiMarker) => {
+    setFavouriteBusyId(item.id)
+    void setMarkerFavourite(item, !item.favourite)
+      .then(
+        () => {
+          setFavouriteError(null)
+          void markers.reload()
+        },
+        (err) => setFavouriteError(userMessage(err, 'Unable to change favourite.')),
+      )
+      .finally(() => setFavouriteBusyId(null))
+  }
+  // Canvas presses outside pins/cards and this viewer's own chrome clear the
+  // Marker selection — the dismissal the retired information card owned
+  // (#2068). Chrome inside a second Synchronized viewer's subtree does not
+  // count as "inside". An open editor keeps its draft either way.
+  useEffect(() => {
+    // The side panel shrinks the OSD container in panel mode; in legacy
+    // drawer mode fall back to the viewer container itself (matches the old
+    // chromeRoot ?? container behaviour).
+    const host = panelHost ?? viewerInstance?.container
+    if (!host) return
+    const doc = host.ownerDocument
+    const hasSelection = () =>
+      selectedMarkerId != null ||
+      focusMarkerId != null ||
+      openCardId != null ||
+      suspendedCardId != null
+    const outside = (event: PointerEvent) => {
+      if (editingMarker || !hasSelection() || !(event.target instanceof Element)) return
+      // Presses on this viewer's own chrome — the open card, its pins, the
+      // drawer, the toolbar — are exempt; a pin press opens its own card.
+      const chrome = event.target.closest('[data-hriv-canvas-ui]')
+      if (chrome && host.contains(chrome)) return
+      setSelectedMarkerId(null)
+      setFocusMarkerId(null)
+      setOpenCardId(null)
+      setSuspendedCardId(null)
+    }
+    const inMarkersSurface = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('[data-hriv-markers-surface]') != null
+    const dropSelection = (event: KeyboardEvent) => {
+      if (editingMarker || !hasSelection() || event.key !== 'Escape' || event.defaultPrevented)
+        return
+      const target = event.target
+      if (
+        target instanceof Element &&
+        target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
+      )
+        return
+      setSelectedMarkerId(null)
+      setFocusMarkerId(null)
+      setOpenCardId(null)
+      setSuspendedCardId(null)
+    }
+    // Capture phase, Markers surfaces only: an Escape the unpinned drawer
+    // stops on its own element handler still reaches us — one press closes
+    // both card and drawer (#2068). Other viewer chrome (Image Info etc.)
+    // stops its own Escape before the bubble phase, so the bubble listener
+    // leaves it untouched; it also skips surface targets capture handled.
+    // Neither listener stops propagation.
+    const escapeCapture = (event: KeyboardEvent) => {
+      if (!inMarkersSurface(event.target)) return
+      dropSelection(event)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (inMarkersSurface(event.target)) return
+      dropSelection(event)
+    }
+    doc.addEventListener('pointerdown', outside, true)
+    doc.addEventListener('keydown', escapeCapture, true)
+    doc.addEventListener('keydown', escape)
+    return () => {
+      doc.removeEventListener('pointerdown', outside, true)
+      doc.removeEventListener('keydown', escapeCapture, true)
+      doc.removeEventListener('keydown', escape)
+    }
+  }, [
+    panelHost,
+    viewerInstance,
+    editingMarker,
+    selectedMarkerId,
+    focusMarkerId,
+    openCardId,
+    suspendedCardId,
+  ])
   const undoMarkerReorder = () => {
     const saved = markerOrderSaved
     setMarkerOrderSaved(null)
@@ -574,7 +752,7 @@ export default function ImageViewer({
       await markers.reload()
       setSelectedMarkerId((id) => (id === deletingMarker.id ? null : id))
       setFocusMarkerId((id) => (id === deletingMarker.id ? null : id))
-      setInfoMarkerId((id) => (id === deletingMarker.id ? null : id))
+      setOpenCardId((id) => (id === deletingMarker.id ? null : id))
       clearDelete()
     } catch (err) {
       const conflict = err instanceof ApiError && err.status === 409
@@ -603,7 +781,7 @@ export default function ImageViewer({
     container.style.width = shrink ? 'calc(100% - 256px)' : '100%'
     // A band overlaying the frame's top edge (the sequence filmstrip in
     // OSD full-page) insets the viewport's top — the image area and every
-    // container child (corner docks, info card, nav) start below the band
+    // container child (corner docks, callout cards, nav) start below the band
     // instead of painting under it.
     container.style.top = viewportTopInset > 0 ? `${viewportTopInset}px` : '0px'
     container.style.height = viewportTopInset > 0 ? `calc(100% - ${viewportTopInset}px)` : '100%'
@@ -2133,12 +2311,14 @@ export default function ImageViewer({
       if (event.fullPage) emitToolbarAction('full_screen')
       syncFullPageIcon()
       setNavControlsHidden(event.fullPage)
+      setFullPage(event.fullPage)
       applyFullPagePresentation(event.fullPage)
     })
     // Run once now: a setFullPage(true) from the fullscreen handoff path can
     // fire 'full-page' before this handler is registered.
     syncFullPageIcon()
     setNavControlsHidden(viewer.isFullPage())
+    setFullPage(viewer.isFullPage())
     applyFullPagePresentation(viewer.isFullPage())
     viewer.addHandler('resize', () => {
       pendingHomeResize = homeViewportAtLastSettledStateRef.current
@@ -2152,6 +2332,18 @@ export default function ImageViewer({
       }
       homeViewportAtLastSettledStateRef.current = isViewportAtHome(viewer)
     })
+
+    // Any user-driven pan/zoom or canvas key closes the open callout card.
+    // These canvas-* events only fire from gesture/keyboard input — the
+    // programmatic navigateToMarker animation raises pan/zoom instead, so an
+    // opening click never closes its own card (#2068). The OSD zoom/home
+    // toolbar buttons close via the document outside-press handler.
+    const closeOpenCard = () => {
+      setOpenCardId(null)
+      setSuspendedCardId(null)
+    }
+    for (const eventName of ['canvas-drag', 'canvas-scroll', 'canvas-pinch', 'canvas-key'] as const)
+      viewer.addHandler(eventName, closeOpenCard)
 
     const pinchRotationTracker = createPinchRotationTracker()
 
@@ -2435,6 +2627,8 @@ export default function ImageViewer({
                       open={markersDrawerOpen}
                       count={markers.items.length}
                       badged={markersBadge}
+                      hiddenActive={markersHiddenActive}
+                      starredOnly={starredOnly}
                       disabled={canvasEditMode}
                       drawerId={drawerId}
                       triggerRef={markersTriggerRef}
@@ -2454,6 +2648,7 @@ export default function ImageViewer({
                     tab={panelState.tab}
                     markersTab={markersEnabled}
                     markersBadged={markersBadge}
+                    markersHiddenActive={markersHiddenActive}
                     disabled={canvasEditMode}
                     onTabChange={(tab) => {
                       if (tab === 'markers') setBadgeFor(null)
@@ -2523,7 +2718,7 @@ export default function ImageViewer({
                           if (editingMarker) return
                           navigateToMarker(viewerInstance, item)
                           selectMarker(item, { reveal: false })
-                          setInfoMarkerId(item.id)
+                          setOpenCardId(item.id)
                         }}
                         onEdit={(item) => {
                           beginMarkerEdit(item)
@@ -2567,7 +2762,7 @@ export default function ImageViewer({
                         if (editingMarker) return
                         navigateToMarker(viewerInstance, item)
                         selectMarker(item, { reveal: false })
-                        setInfoMarkerId(item.id)
+                        setOpenCardId(item.id)
                       }}
                       onEdit={(item) => {
                         beginMarkerEdit(item)
@@ -2593,44 +2788,52 @@ export default function ImageViewer({
                       : []),
                   ]}
                   selectedId={selectedMarkerId}
-                  focusId={focusMarkerId}
-                  activeId={activeMarkerId}
-                  onActiveChange={setActiveMarkerId}
                   onSelect={(marker) => {
                     if (editingMarker) return
                     const item = displayItems.find((value) => value.id === marker.id)
                     if (!item) return
+                    // A click on the pin whose card is open toggles it
+                    // closed — no navigation, selection untouched (#2068).
+                    if (openCardId === item.id) {
+                      setOpenCardId(null)
+                      return
+                    }
                     setSelectedMarkerId(item.id)
                     setFocusMarkerId(null)
+                    setOpenCardId(item.id)
                     setMarkerDraft(null)
                     setEditingMarker(null)
-                    setInfoMarkerId(item.id)
                   }}
+                  openCardId={openCardId}
+                  fullPage={fullPage}
+                  onEdit={(marker) => {
+                    const item = displayItems.find((value) => value.id === marker.id)
+                    if (item) beginMarkerEdit(item)
+                  }}
+                  onToggleFavourite={(marker) => {
+                    const item = displayItems.find((value) => value.id === marker.id)
+                    if (item) toggleMarkerFavourite(item)
+                  }}
+                  favouriteBusyId={favouriteBusyId}
+                  favouriteDisabledId={editingMarker?.id ?? null}
+                  cardsHidden={canvasEditMode}
                 />
-                {infoMarkerId != null &&
-                  displayItems
-                    .filter((item) => item.id === infoMarkerId)
-                    .map((item) => (
-                      <MarkerInfoCard
-                        key={item.id}
-                        item={item}
-                        container={viewerInstance.container}
-                        chromeRoot={panelHost}
-                        editing={editingMarker?.id === item.id}
-                        userId={auth?.currentUser?.id}
-                        onChanged={markers.reload}
-                        onCancelEdit={() => setEditingMarker(null)}
-                        onClose={() => {
-                          setInfoMarkerId(null)
-                          setSelectedMarkerId(null)
-                          setFocusMarkerId(null)
-                          setEditingMarker(null)
-                        }}
-                        onEdit={(current) => {
-                          beginMarkerEdit(current)
-                        }}
-                      />
-                    ))}
+                {editingMarker && (
+                  <MarkerEditDock
+                    key={editingMarker.id}
+                    item={editingMarker}
+                    container={viewerInstance.container}
+                    userId={auth?.currentUser?.id}
+                    onChanged={markers.reload}
+                    onCancelEdit={() => setEditingMarker(null)}
+                    onClose={() => {
+                      setSelectedMarkerId(null)
+                      setFocusMarkerId(null)
+                      setOpenCardId(null)
+                      setEditingMarker(null)
+                    }}
+                  />
+                )}
                 {markerDraft?.imageId === imageId && (
                   <MarkerFormDialog
                     key="new"
@@ -2648,8 +2851,8 @@ export default function ImageViewer({
                       // follows its group preference like any other Marker.
                       navigateToMarker(viewerInstance, created)
                       setSelectedMarkerId(created.id)
-                      setInfoMarkerId(created.id)
                       setFocusMarkerId(created.id)
+                      setOpenCardId(created.id)
                       // Never auto-open the markers surface; the badge marks the
                       // new row until the list is seen. A visible list needs no
                       // dot — its row focus effect already draws the eye.
@@ -2661,14 +2864,14 @@ export default function ImageViewer({
                     }}
                   />
                 )}
-                {(markers.error ?? markerOrderError) &&
+                {(markers.error ?? markerOrderError ?? favouriteError) &&
                   createPortal(
                     <Alert
                       severity="error"
                       data-hriv-canvas-ui
                       sx={{ position: 'absolute', bottom: 64, left: 8, zIndex: 25 }}
                     >
-                      {markers.error ?? markerOrderError}
+                      {markers.error ?? markerOrderError ?? favouriteError}
                     </Alert>,
                     viewerInstance.container,
                   )}
@@ -2745,6 +2948,8 @@ export default function ImageViewer({
             <ViewerPanelToggle
               open={false}
               badged={markersBadge}
+              hiddenActive={markersHiddenActive}
+              starredOnly={starredOnly}
               panelId={drawerId}
               triggerRef={markersTriggerRef}
               disabled={canvasEditMode}

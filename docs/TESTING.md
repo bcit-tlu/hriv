@@ -35,20 +35,21 @@ rather than accepting any blank dialog as success. Last, switch back to
 row with Enter/Space; this opens the Board and closes All Boards.
 
 For the viewer (#2072), open the Markers drawer and the embedded Markers tab.
-Check blue/amber/slate provenance on canvas pins and selected labels, and
+Check blue/amber/slate provenance on canvas pins and
 matching provenance icons by the Board headings. Star one of two visible
-Markers: check its row badge, turn on **Starred only**, and confirm the
+Markers: check its row badge, turn on the **Favourites** filter, and confirm the
 unstarred row and pin are filtered out. Verify the filter resets on reload,
 on unstar of the last favourite, and when a `?marker=` link focuses an unstarred
 Marker without remounting the viewer.
 
-Place one Marker on two visible Boards. Turn labels off on only one Board,
-deselect and move focus away: its pin remains but its resting label hides.
-Select the pin to check that attention still reveals its title. Reload to
-verify the Board preference persists; neither the row menu nor the info
-card should offer a label toggle.
+Place one Marker on two visible Boards. Open its tethered callout, then turn
+labels off on only one Board: the pin remains but the callout closes. Check
+that clicking, focusing or hovering over the pin does not reveal its card.
+Turn labels back on, open the card with a pin click, and use the pencil on an
+editable Marker to verify the docked editor. Reload to verify the Board
+preference persists; neither the row menu nor the callout offers a label toggle.
 
-For #2073, star a visible read-only Marker from its info card and confirm
+For #2073, star a visible read-only Marker from its callout card and confirm
 the same personal star appears in Boards & Markers without a success
 snackbar. Open **Favourites** beside **New Board**, choose **Add to Board…**,
 and confirm the picker has no Move switch and excludes program-only Boards
@@ -724,7 +725,7 @@ Use a non-Private level for the program-transfer steps below.
 19. **Student markers:** open the **Collections** tab where a student-created collection exists (e.g. one from step 11). **Assert:** its Cards tile carries the marble-disc badge at the bottom-right of the cover image, and in **Graph** view the node draws as the badge artwork — paper disc, `#5B7A8A` marbling, slate rim — with a matching "Student collection" row in the legend. Open the collection — **Assert:** the student owner's name in the "Managed by" line is prefixed by the same disc (staff owners stay bare); the Table view's **Owner** column and the Owners dialog caption/picker show the same inline prefix. Also **Assert:** the smaller tile in the **My Collections** drawer shows no badge. In the **Filter by** bar pick **Scope → Student-curated** — **Assert:** only student-owned rows remain and a `Scope: Student-curated` chip shows; switch to **Instructor/admin-curated** — **Assert:** only badge-free rows remain (both selections together match everything).
 20. **Manage images Collections column:** on the **Images** tab (Manage), open **Choose columns** — **Assert:** no `Collections` option while collections are disabled, and with the feature on tick it and **Done** — **Assert:** a **Collections** column lists each image's memberships as chips (empty `—` for unaffiliated rows) and a **Collection** facet appears in the **Filter by** bar. Tick a collection in the facet (or click a row's membership chip) — **Assert:** only that collection's member images remain and a `Collection: <name>` chip shows; hide the column — **Assert:** the facet and its selection clear with it.
 21. **Image details in the viewers (#1862):** open a sequence collection whose members are filed in a program/group-restricted category. **Assert:** the viewer's right panel opens via the sidebar toggle in its top-right corner; its **Image details** tab shows the member's Copyright, **Program(s)**/**Group(s)** (the names the browse breadcrumb shows), dates, dimensions and source-file rows plus the **Open** action (and an **Edit image details** pencil for curators, #2051). Step to the next member — **Assert:** the panel stays open and the tab shows the new member's metadata. Open an unfiled member — **Assert:** the Program/Group rows render as '—'. Open a synchronized collection and click a pane's "i" — **Assert:** only that pane's drawer opens; open a second pane's — **Assert:** both stay open independently, each showing its own member's metadata. Reload the page with a drawer or panel left open — **Assert:** it comes back open (open state persists per user until intentionally closed).
-22. **Annotation editing in the sequence viewer (#1863):** as the instructor, open a sequence collection and click the canvas-edit (annotate) action in the member's viewer. **Assert:** the annotation toolbar appears, the drawer toggles disable (the info card closes if open), and drawing/placing an annotation marks the draft dirty. Click **Save & Exit** — **Assert:** the save completes, the annotation persists after a reload, and the same image in the regular `?image={id}` view (and any other collection containing it) shows the annotation. With unsaved edits, click the next thumbnail or a chevron — **Assert:** the "Discard annotation changes?" dialog appears; **Keep Editing** stays on the member with the draft intact, and a retry → **Discard Changes** switches and drops the draft. While a save is in flight — **Assert:** member navigation instead shows the "Please wait for the annotation save to finish." snack, and reloading the tab prompts the browser's leave confirmation. Draw rectangles and use the lock/unlock/clear overlay controls — **Assert:** they persist via the same member refresh. As a student (even one who can edit the collection itself) — **Assert:** no annotate/lock controls appear anywhere in the viewer.
+22. **Annotation editing in the sequence viewer (#1863):** as the instructor, open a sequence collection and click the canvas-edit (annotate) action in the member's viewer. **Assert:** the annotation toolbar appears, the drawer toggles disable (the marker edit dock closes if open), and drawing/placing an annotation marks the draft dirty. Click **Save & Exit** — **Assert:** the save completes, the annotation persists after a reload, and the same image in the regular `?image={id}` view (and any other collection containing it) shows the annotation. With unsaved edits, click the next thumbnail or a chevron — **Assert:** the "Discard annotation changes?" dialog appears; **Keep Editing** stays on the member with the draft intact, and a retry → **Discard Changes** switches and drops the draft. While a save is in flight — **Assert:** member navigation instead shows the "Please wait for the annotation save to finish." snack, and reloading the tab prompts the browser's leave confirmation. Draw rectangles and use the lock/unlock/clear overlay controls — **Assert:** they persist via the same member refresh. As a student (even one who can edit the collection itself) — **Assert:** no annotate/lock controls appear anywhere in the viewer.
 
 ---
 
