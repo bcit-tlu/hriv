@@ -47,17 +47,18 @@ describe('MarkerCalloutCard', () => {
       'false',
     )
   })
-  it('tints the on-star in the marker accent colour with no disc face', () => {
+  it('gives the on-star the shared favourite face — grey disc, marker-blue star', () => {
     const { rerender } = render(
       <MarkerCalloutCard title="Rose window" onToggleFavourite={() => {}} />,
     )
     const star = screen.getByRole('button', { name: 'Favourite' })
     expect(star.querySelector('[data-testid="StarBorderIcon"]')).toBeInTheDocument()
-    expect(star).not.toHaveStyle('background-color: rgb(183, 28, 28)')
+    expect(star).not.toHaveStyle('background-color: rgb(224, 224, 224)')
     rerender(<MarkerCalloutCard title="Rose window" favourite onToggleFavourite={() => {}} />)
     expect(star.querySelector('[data-testid="StarIcon"]')).toHaveStyle({
       color: markerAccentColor(createTheme()),
     })
+    expect(star).toHaveStyle({ backgroundColor: '#E0E0E0' })
   })
   it('marks itself as canvas chrome', () => {
     const { container } = render(<MarkerCalloutCard title="Rose window" />)

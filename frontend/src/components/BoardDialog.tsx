@@ -319,10 +319,11 @@ export default function BoardDialog({
           size="small"
           aria-label={`Favourite ${item.title}`}
           aria-pressed={item.favourite}
-          // data-favourite-star exempts this button from the overlay
-          // cluster's uniform grey-disc rule — the star carries its own
-          // shared face (blue disc on / grey disc off).
-          data-favourite-star
+          // Only a favourited star carries data-favourite-star: the overlay
+          // cluster's disc rule then leaves it alone so the shared face
+          // (grey disc + marker-blue star) shows; an unfavourited star gets
+          // the cluster's standard white-outline disc (#2043, #2068).
+          data-favourite-star={item.favourite || undefined}
           sx={markerFavouriteButtonSx(item.favourite)}
           disabled={busy || conflict}
           onClick={(event) => {
@@ -330,11 +331,7 @@ export default function BoardDialog({
             void run(() => setMarkerFavourite(item, !item.favourite))
           }}
         >
-          {item.favourite ? (
-            <Star sx={{ color: 'common.white' }} fontSize="small" />
-          ) : (
-            <StarBorder sx={{ color: 'common.white' }} fontSize="small" />
-          )}
+          {item.favourite ? <Star fontSize="small" /> : <StarBorder fontSize="small" />}
         </IconButton>
       </Tooltip>
     )

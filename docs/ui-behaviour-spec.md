@@ -1749,9 +1749,10 @@ selection MouseTracker ignores their presses.
   or You can't add Markers to {Board name}; no mutation is sent.
   The bottom-centre Snackbar contains the app's filled Alert, using success for
   saves, info for duplicates and warning for other refusals.
-  Filled favourite stars are white in Cards and Table, with contrasting
-  backgrounds — the same interactive star for every role since #2066 (the
-  static read-only badge is gone).
+  Filled favourite stars are marker blue on a grey disc in Cards and Table —
+  the shared favourite-star face (outline off, grey disc + blue star on;
+  operator ruling, 2026-12-08) — the same interactive star for every role
+  since #2066 (the static read-only badge is gone).
   Failures retain data and show the error. Browse collision logic is unchanged.
 - A Board opens in a large dialog, full-screen below the small breakpoint. Its
   fixed heading holds title, authorized edit pencil, count and Select. The exact
@@ -1805,9 +1806,10 @@ selection MouseTracker ignores their presses.
   selection; drawer row presses always open. Any press outside the card or
   this viewer's chrome, any user pan/zoom gesture, or Escape closes it — a
   press on another pin opens that pin's card instead. Its star is the
-  shared marker-blue motif: an outline star when off, an accent-blue filled
-  star when on (no disc face — tiles, tables and the Marker form keep that;
-  operator ruling, 2026-12-08). An authorized-only pencil on the
+  shared favourite-star face: an outline star when off, a marker-blue
+  filled star on the grey round fill when on — the same
+  `markerFavouriteButtonSx` face as tiles, tables and the Marker form
+  (operator ruling, 2026-12-08). An authorized-only pencil on the
   card (hidden in full page) opens the shared inline edit form docked
   top-right, not a central dialog;
   drawer Edit selects/focuses/pans to the same Marker and opens this editor.

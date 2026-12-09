@@ -107,7 +107,7 @@ export const Basic: Story = {
     await expect(card.getBoundingClientRect().width).toBe(234)
     await expect(
       within(card).getByRole('button', { name: 'Favourite Rose window' }).querySelector('svg'),
-    ).toHaveStyle({ color: 'rgb(255, 255, 255)' })
+    ).toHaveStyle({ color: 'rgb(21, 101, 192)' })
     await expect(card.querySelector('img')!.getBoundingClientRect().height).toBe(96)
     await expect(
       canvas
@@ -134,7 +134,7 @@ export const Table: Story = {
     await expect(canvas.getByRole('table', { name: 'Markers' })).toBeVisible()
     await expect(
       canvas.getByRole('button', { name: 'Favourite Rose window' }).querySelector('svg'),
-    ).toHaveStyle({ color: 'rgb(255, 255, 255)' })
+    ).toHaveStyle({ color: 'rgb(21, 101, 192)' })
     await expect(canvas.getByRole('columnheader', { name: 'Boards' })).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Choose columns' })).toBeVisible()
   },

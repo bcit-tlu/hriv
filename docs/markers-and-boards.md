@@ -969,7 +969,7 @@ editable Board. Removing a pointer link from a Board leaves the caller's
 star intact.
 The New Board form opens with a one-line description of what Boards are for.
 The Marker edit form lists Description before Boards. An active favourite star
-sits on a Marker-blue disc. Saving a favourite does not disable or restyle the
+is a marker-blue star on a grey disc (the shared favourite-star face). Saving a favourite does not disable or restyle the
 other tile actions; they ignore clicks until the save finishes. The viewer's
 Marker callout card behaves the same: its Edit button keeps its look while the star
 saves.
@@ -981,8 +981,10 @@ New Board pane and dialog) focus Title or Name on open. Enter in a single-line
 field saves when Save is enabled; Ctrl/⌘+Enter saves from any field, including
 Description. The Move/Save to Board dialog saves on Ctrl/⌘+Enter, because plain
 Enter opens its Destination menu.
-Filled favourite stars are white on both cards and table rows. A contrasting
-background keeps the white star legible, including read-only favourite indicators.
+Filled favourite stars are marker blue on a grey disc on both cards and table
+rows (unfavourited stars on tile overlays keep the cluster's translucent
+black disc with a white outline, per the #2043 overlay-icon ruling). The same
+interactive star serves every role — read-only favourite indicators included.
 Dragging a member card reorders members within the Board, without a separate handle icon;
 Board reorder applies only to editable owned Boards. Read-only program-owned
 Boards remain discoverable through the All Boards dialog's Public & Shared

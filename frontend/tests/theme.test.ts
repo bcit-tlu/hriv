@@ -3,13 +3,18 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import type { Theme } from '@mui/material/styles'
 import {
   buildTheme,
+  favouriteActiveFill,
+  favouriteActiveStateFill,
   getGroupChipColors,
   getMarkerSourceColor,
   getPresentationColors,
   getSurfaceVariant,
   getVisibilityColors,
+  markerAccentColor,
+  markerFavouriteButtonSx,
   MARKER_SOURCE_LABELS,
 } from '../src/theme'
 
@@ -144,5 +149,28 @@ describe('MARKER_SOURCE_LABELS', () => {
       instructor: 'Instructor markers',
       public: 'Public & Shared',
     })
+  })
+})
+
+describe('favourite-star face (#2068)', () => {
+  it.each(['light', 'dark'] as const)('exposes the %s grey fills', (mode) => {
+    const theme = buildTheme(mode)
+    expect(favouriteActiveFill(theme)).toBe(mode === 'dark' ? '#424242' : '#E0E0E0')
+    expect(favouriteActiveStateFill(theme)).toBe(mode === 'dark' ? '#3D3D3D' : '#D6D6D6')
+  })
+  it.each(['light', 'dark'] as const)(
+    'renders the on face as a marker-blue star on the grey disc (%s)',
+    (mode) => {
+      const theme = buildTheme(mode)
+      const sx = markerFavouriteButtonSx(true) as (theme: Theme) => Record<string, unknown>
+      const resolved = sx(theme)
+      expect(resolved.bgcolor).toBe(favouriteActiveFill(theme))
+      expect(resolved['& .MuiSvgIcon-root']).toEqual({ color: markerAccentColor(theme) })
+      for (const key of ['&:hover', '&.Mui-focusVisible', '&:active'])
+        expect(resolved[key]).toEqual({ bgcolor: favouriteActiveStateFill(theme) })
+    },
+  )
+  it('leaves the off face empty — a plain outline in the default icon colour', () => {
+    expect(markerFavouriteButtonSx(false)).toEqual({})
   })
 })

@@ -143,8 +143,9 @@ to act on multiple Markers at once (**Favourite**/**Unfavourite**, **Move to Boa
 are enabled).
 Both overview views are alphabetical by title, ignoring case. Favouriting or moving
 a view does not move its position; renaming places it at the new alphabetical position.
-Favourite stars are filled white in Cards and Table, with a contrasting background
-so the selected state stays visible on light surfaces too. The star is a personal
+Favourite stars are filled marker blue on a grey disc in Cards and Table (the
+shared favourite-star face); unfavourited stars on card overlays keep a white
+outline on the translucent disc so they stay readable on thumbnails. The star is a personal
 bookmark every role can use — including on views you can only read — and a starred
 view you don't own can still be dragged or added onto a Board you own
 directly (program-owned Boards are excluded) as a saved-Board pointer.

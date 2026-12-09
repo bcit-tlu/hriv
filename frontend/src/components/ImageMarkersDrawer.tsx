@@ -44,7 +44,12 @@ import type { DragEndEvent } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
 import type { ApiBoardSummary, ApiMarker, MarkerSource, User } from '../types'
 import { markerBoardIds, markerOnBoard, ownsBoard } from '../boardUtils'
-import { getMarkerSourceColor, markerAccentColor } from '../theme'
+import {
+  favouriteActiveFill,
+  favouriteActiveStateFill,
+  getMarkerSourceColor,
+  markerAccentColor,
+} from '../theme'
 import { useBoardDndSensors } from './boardDndUtils'
 import { resolveReorderedKeys } from './columnVisibilityUtils'
 import { farHalfReorderCollision } from './sortableTileGridUtils'
@@ -707,10 +712,10 @@ export default function ImageMarkersDrawer({
   // Starred-only filter (#2067) — a Favourites chip in the Search-dialog
   // toggle pattern, visible only when the caller wires the filter up AND
   // the unfiltered list actually contains a starred Marker. The active
-  // state is a grey fill with a marker-blue star — text.primary stays AA
-  // in both modes (#2068).
-  const favouriteFill = theme.palette.mode === 'dark' ? '#424242' : '#E0E0E0'
-  const favouriteStateFill = theme.palette.mode === 'dark' ? '#3D3D3D' : '#D6D6D6'
+  // state is the shared favourite face: grey fill, marker-blue star,
+  // text.primary label (#2068).
+  const favouriteFill = favouriteActiveFill(theme)
+  const favouriteStateFill = favouriteActiveStateFill(theme)
   const starredToggle = onStarredOnlyChange != null && starredCount > 0 && (
     <Tooltip title={starredOnly ? 'Show all markers' : 'Show starred markers only'}>
       <Chip

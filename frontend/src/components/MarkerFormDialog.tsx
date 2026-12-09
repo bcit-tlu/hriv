@@ -745,11 +745,7 @@ export default function MarkerFormDialog({
                 onClick={() => setFavourite(!favourite)}
                 sx={markerFavouriteButtonSx(favourite)}
               >
-                {favourite ? (
-                  <Star sx={{ color: 'common.white' }} fontSize="small" />
-                ) : (
-                  <StarBorder sx={{ color: 'common.white' }} fontSize="small" />
-                )}
+                {favourite ? <Star fontSize="small" /> : <StarBorder fontSize="small" />}
               </IconButton>
             </Tooltip>
           )}

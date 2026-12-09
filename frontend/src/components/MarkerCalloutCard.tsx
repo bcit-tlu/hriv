@@ -1,7 +1,6 @@
 import { Box, IconButton, Paper, Tooltip, Typography } from '@mui/material'
-import type { Theme } from '@mui/material/styles'
 import { Edit, Star, StarBorder } from '@mui/icons-material'
-import { markerAccentColor } from '../theme'
+import { markerFavouriteButtonSx } from '../theme'
 
 /** Minimal pin-anchored callout card (#2068): title, optional description,
  *  an Edit pencil for editable Markers outside full-page, and the per-user
@@ -35,9 +34,10 @@ export default function MarkerCalloutCard({
         minWidth: 140,
         maxWidth: 220,
         px: '10px',
-        // Small IconButtons (20px glyphs) stand taller than the caption —
-        // trim the card's vertical padding so it doesn't grow (#2068).
-        py: '2px',
+        // 30px small IconButtons keep ≥5px vertical clearance inside the
+        // card (#2068).
+        py: '5px',
+        minHeight: 40,
         borderRadius: '6px',
         pointerEvents: 'auto',
       }}
@@ -70,13 +70,9 @@ export default function MarkerCalloutCard({
               aria-pressed={favourite}
               disabled={busy}
               onClick={onToggleFavourite}
-              sx={{ flexShrink: 0 }}
+              sx={[markerFavouriteButtonSx(favourite), { flexShrink: 0 }]}
             >
-              {favourite ? (
-                <Star sx={{ color: (theme: Theme) => markerAccentColor(theme) }} fontSize="small" />
-              ) : (
-                <StarBorder fontSize="small" />
-              )}
+              {favourite ? <Star fontSize="small" /> : <StarBorder fontSize="small" />}
             </IconButton>
           </Tooltip>
         )}

@@ -210,8 +210,15 @@ specified in detail.
   share links, or exports (#1876).
 - Tile overlay action icons (top-right of image/collection/category/board/marker
   tiles) sit on a 55% black disc, 75% on hover — translucent enough to read the
-  thumbnail, opaque enough to discern the glyph; the favourite star's off state
-  shares the same face via `markerFavouriteButtonSx` (#2043).
+  thumbnail, opaque enough to discern the glyph. The favourite star norm is
+  one face everywhere (operator ruling, 2026-12-08): off = a plain outline
+  star in the surrounding default icon colour; on = a marker-blue filled
+  star on a grey round fill (#E0E0E0 light / #424242 dark, state fills
+  #D6D6D6 / #3D3D3D) via `markerFavouriteButtonSx`. Image overlay clusters
+  are the one exception: an unfavourited star keeps the cluster's
+  translucent black disc with a white outline — a bare outline is
+  unreadable on tissue (#2043) — while the favourited state keeps the grey
+  disc + blue star norm.
 - Marker multi-select bulk actions mirror the row/card menus across every
   surface — Favourite/Unfavourite, Move to Board, Delete — acting on the
   permissioned subset of picks; Collection seeds stay extra where Collections
@@ -313,9 +320,11 @@ specified in detail.
   #2067, #2068). The chip right-aligns in the legacy drawer header — left
   of the pin/close cluster with a 1u gap — and in the embedded panel's
   compact header row (operator ruling, 2026-12-08). The favourite star is one marker-blue motif everywhere it
-  floats on the viewer: the callout card's plain star (outline off,
-  accent-blue fill on) and the row badge — only tiles, tables and the
-  Marker form keep the red disc face (operator ruling, 2026-12-08).
+  floats on the viewer: outline off, accent-blue filled star on the grey
+  round fill on — tiles, tables, the Marker form and the callout card all
+  share it via `markerFavouriteButtonSx`; only the drawer row badge (a
+  16px indicator, not a button) is a bare marker-blue star (operator
+  ruling, 2026-12-08).
   A row's own ⋮ Show/Hide writes an `individual` flag on its override —
   Board/section eye writes and programmatic reveals (select, `?marker=`
   focus) never flag and clear any existing one — and while the flag is

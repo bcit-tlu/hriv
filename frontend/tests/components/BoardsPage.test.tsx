@@ -13,6 +13,8 @@ import {
   BOARD_ITEMS,
   BOARD_USER,
 } from '../../src/components/boardsFixtures'
+import { createTheme } from '@mui/material/styles'
+import { markerAccentColor } from '../../src/theme'
 import type { ApiBoard } from '../../src/types'
 
 const drag = vi.hoisted(() => ({
@@ -227,7 +229,7 @@ describe('BoardsPage', () => {
       within(screen.getByRole('button', { name: 'Favourite Stone columns' })).getByTestId(
         'StarIcon',
       ),
-    ).toHaveStyle({ color: 'rgb(255, 255, 255)' })
+    ).toHaveStyle({ color: markerAccentColor(createTheme()) })
     dropOnBoard(3)
     await screen.findByText('Saved to Next studio project')
     expect(titles()).toEqual([...initial].reverse())
@@ -608,6 +610,10 @@ describe('BoardsPage', () => {
       fireEvent.click(screen.getByRole('button', { name: `${view} view` }))
       const star = screen.getByRole('button', { name: 'Favourite Rose window' })
       expect(star).toHaveAttribute('aria-pressed', String(favourite))
+      if (view === 'Cards')
+        // Overlay exception (#2068): only the favourited star is exempt from
+        // the cluster's white-outline-on-black disc.
+        expect(star.hasAttribute('data-favourite-star')).toBe(favourite)
       // The static badge is gone (#2066): read-only Markers star/unstar
       // through PUT/DELETE /markers/{id}/favourite, not a versioned PATCH.
       expect(screen.queryByRole('img', { name: 'Favourite Rose window' })).not.toBeInTheDocument()
@@ -624,12 +630,14 @@ describe('BoardsPage', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     },
   )
-  it.each(['Cards', 'Table'])('uses a white filled favourite star in %s', async (view) => {
+  it.each(['Cards', 'Table'])('uses a marker-blue filled favourite star in %s', async (view) => {
     await setup()
     fireEvent.click(screen.getByRole('button', { name: `${view} view` }))
     const toggle = screen.getByRole('button', { name: 'Favourite Rose window' })
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    expect(within(toggle).getByTestId('StarIcon')).toHaveStyle({ color: 'rgb(255, 255, 255)' })
+    expect(within(toggle).getByTestId('StarIcon')).toHaveStyle({
+      color: markerAccentColor(createTheme()),
+    })
   })
   it('retains table rows and exposes errors when a favourite mutation fails', async () => {
     vi.mocked(api.setMarkerFavourite).mockRejectedValue(
