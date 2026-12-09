@@ -12,6 +12,8 @@ import type { ApiMarker, MarkerView } from '../types'
 import { useImageMarkers } from '../useImageMarkers'
 import { adjustMarkerPixelForFlip, navigateToMarker, navigateToView } from '../markerViewport'
 import { useMarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
+import { buildDrawerGroups, buildPlaybackQueue } from '../markerDrawerGroups'
+import MarkerPlaybackBar from './MarkerPlaybackBar'
 import { usePinnedDrawerState } from '../usePinnedDrawerState'
 import ViewerSidePanel, { ViewerPanelToggle } from './ViewerSidePanel'
 import { useViewerPanelState } from '../useViewerPanelState'
@@ -497,6 +499,214 @@ export default function ImageViewer({
   const drawerItems = starredOnly
     ? markers.items.filter((item) => item.favourite || item.id === editingMarker?.id)
     : markers.items
+  // Marker Playback (#2069): the full-page bar walks the visible drawer
+  // order — own, instructor and shared Board groups, then Other — with the
+  // same Marker under several Boards as separate stops.
+  const [playback, setPlayback] = useState<{
+    open: boolean
+    index: number | null
+    playing: boolean
+    settled: boolean
+  }>({ open: false, index: null, playing: false, settled: false })
+  const playbackGroups = buildDrawerGroups(
+    drawerItems,
+    markers.boards ?? undefined,
+    auth?.currentUser ?? null,
+  )
+  const playbackQueue = buildPlaybackQueue(
+    playbackGroups,
+    (item) => visibilityPrefs.visibilityFor(item).markerVisible !== false,
+  )
+  const playbackStop = playback.index != null ? (playbackQueue[playback.index] ?? null) : null
+  // Queue churn (visibility toggles, starring, filters) re-indexes the
+  // current stop by key; a vanished stop returns to unstarted.
+  const playbackQueueKey = playbackQueue.map((stop) => stop.key).join(' ')
+  const [playbackSeenQueueKey, setPlaybackSeenQueueKey] = useState(playbackQueueKey)
+  if (playbackQueueKey !== playbackSeenQueueKey) {
+    const currentKey =
+      playback.open && playback.index != null
+        ? (playbackSeenQueueKey.split(' ')[playback.index] ?? null)
+        : null
+    setPlaybackSeenQueueKey(playbackQueueKey)
+    if (currentKey != null) {
+      const nextIndex = playbackQueue.findIndex((stop) => stop.key === currentKey)
+      if (nextIndex < 0) setPlayback((p) => ({ ...p, index: null, playing: false, settled: false }))
+      else if (nextIndex !== playback.index) setPlayback((p) => ({ ...p, index: nextIndex }))
+    }
+  }
+  // Per-step settle bookkeeping (#2069): the dwell must start only after the
+  // viewport actually arrives. A real navigation raises 'animation-start'
+  // then 'animation-finish'; when the stop is already in view OSD fires
+  // neither, so a 150ms no-movement fallback settles instead — shorter than
+  // any real spring, so it can never flip mid-animation. The generation
+  // counter makes a stale 'animation-finish' from a previous step
+  // un-settleable, and an 'animation-start' cancels its own step's fallback.
+  const playbackStepRef = useRef<{
+    generation: number
+    animStarted: boolean
+    fallbackId: number | null
+  } | null>(null)
+  const playbackGenerationRef = useRef(0)
+  const playbackSettle = useEffectEvent((force = false) => {
+    const step = playbackStepRef.current
+    // A finish for a step that never animated belongs to the previous
+    // step — only the forced no-movement fallback may settle those.
+    if (step && !step.animStarted && !force) return
+    if (step?.fallbackId != null) window.clearTimeout(step.fallbackId)
+    playbackStepRef.current = null
+    setPlayback((p) => (p.index != null && !p.settled ? { ...p, settled: true } : p))
+  })
+  const playbackClearStep = useEffectEvent(() => {
+    const step = playbackStepRef.current
+    if (step?.fallbackId != null) window.clearTimeout(step.fallbackId)
+    playbackStepRef.current = null
+  })
+  const playbackGoTo = useEffectEvent((index: number) => {
+    const stop = playbackQueue[index]
+    const viewer = viewerInstance
+    if (!stop || !viewer) return
+    playbackClearStep()
+    const generation = ++playbackGenerationRef.current
+    navigateToMarker(viewer, stop.marker)
+    setSelectedMarkerId(stop.marker.id)
+    setOpenCardId(visibilityPrefs.visibilityFor(stop.marker).labelVisible ? stop.marker.id : null)
+    setSuspendedCardId(null)
+    setPlayback((p) => ({ ...p, index, settled: false }))
+    const step: { generation: number; animStarted: boolean; fallbackId: number | null } = {
+      generation,
+      animStarted: false,
+      fallbackId: null,
+    }
+    playbackStepRef.current = step
+    // Real movement cancels the no-movement fallback and waits for
+    // 'animation-finish' via the listener below.
+    viewer.addOnceHandler('animation-start', () => {
+      if (step.generation !== playbackGenerationRef.current) return
+      step.animStarted = true
+      if (step.fallbackId != null) {
+        window.clearTimeout(step.fallbackId)
+        step.fallbackId = null
+      }
+    })
+    step.fallbackId = window.setTimeout(() => {
+      step.fallbackId = null
+      if (!step.animStarted && step.generation === playbackGenerationRef.current)
+        playbackSettle(true)
+    }, 150)
+  })
+  const playbackPause = useEffectEvent(() => {
+    setPlayback((p) => (p.playing ? { ...p, playing: false } : p))
+  })
+  const playbackPlayPause = useEffectEvent(() => {
+    if (!playback.open || playbackQueue.length === 0) return
+    if (playback.playing) {
+      playbackPause()
+      return
+    }
+    setPlayback((p) => ({ ...p, playing: true }))
+    // Unstarted or parked on the last stop restarts from the first.
+    if (playback.index == null || playback.index >= playbackQueue.length - 1) playbackGoTo(0)
+  })
+  const playbackFirst = useEffectEvent(() => {
+    if (playbackQueue.length > 0) playbackGoTo(0)
+  })
+  const playbackNext = useEffectEvent(() => {
+    if (playback.index == null) playbackFirst()
+    else if (playback.index < playbackQueue.length - 1) playbackGoTo(playback.index + 1)
+  })
+  const playbackPrev = useEffectEvent(() => {
+    if (playback.index != null && playback.index > 0) playbackGoTo(playback.index - 1)
+  })
+  const playbackToggle = useEffectEvent(() => {
+    playbackClearStep()
+    setPlayback(() => ({ open: !playback.open, index: null, playing: false, settled: false }))
+  })
+  const playbackClose = useEffectEvent(() => {
+    playbackClearStep()
+    setPlayback({ open: false, index: null, playing: false, settled: false })
+  })
+  // Settling on the last stop stops playing with no trailing countdown.
+  if (
+    playback.open &&
+    playback.playing &&
+    playback.settled &&
+    playback.index != null &&
+    playback.index >= playbackQueue.length - 1
+  )
+    setPlayback((p) => ({ ...p, playing: false }))
+  // The 5.5s dwell: only after the viewport settles at a non-last stop.
+  useEffect(() => {
+    if (!playback.settled || !playback.playing || playback.index == null) return
+    if (playback.index >= playbackQueue.length - 1) return
+    const next = playback.index + 1
+    const dwell = window.setTimeout(() => playbackGoTo(next), 5500)
+    return () => window.clearTimeout(dwell)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- playbackGoTo is a stable useEffectEvent
+  }, [playback.settled, playback.playing, playback.index])
+  useEffect(
+    () => () => {
+      const step = playbackStepRef.current
+      if (step?.fallbackId != null) window.clearTimeout(step.fallbackId)
+      playbackStepRef.current = null
+    },
+    [],
+  )
+  useEffect(() => {
+    const viewer = viewerInstance
+    if (!viewer) return
+    const onFinish = () => playbackSettle()
+    viewer.addHandler('animation-finish', onFinish)
+    return () => viewer.removeHandler('animation-finish', onFinish)
+  }, [viewerInstance])
+  // Bridge for the OSD init effect's imperative handlers (toolbar keys,
+  // canvas gestures, the marker button, the full-page swap) — refreshed
+  // each commit so they see the latest playback state.
+  const playbackCtl = useRef({
+    open: false,
+    count: 0,
+    totalMarkers: 0,
+    toggle: () => {},
+    pause: () => {},
+    playPause: () => {},
+    prev: () => {},
+    next: () => {},
+    first: () => {},
+    close: () => {},
+    cancelEdit: () => {},
+  })
+  const syncMarkerButtonRef = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    playbackCtl.current = {
+      open: playback.open,
+      count: playbackQueue.length,
+      totalMarkers: markers.items.length,
+      toggle: playbackToggle,
+      pause: playbackPause,
+      playPause: playbackPlayPause,
+      prev: playbackPrev,
+      next: playbackNext,
+      first: playbackFirst,
+      close: playbackClose,
+      cancelEdit: () => {
+        cancelMarkerDraft()
+        setEditingMarker(null)
+      },
+    }
+  })
+  // Playback state that reaches the toolbar button face (open/active,
+  // playable-count dimming) is React-side — re-sync after each change.
+  useEffect(() => {
+    syncMarkerButtonRef.current?.()
+  }, [playback.open, playbackQueue.length, fullPage])
+  // Stable props for the bar: delegate through the control bridge so the
+  // callbacks always act on the latest playback state (a useEffectEvent
+  // can't be handed to a child directly).
+  const [playbackBarActions] = useState(() => ({
+    first: () => playbackCtl.current.first(),
+    prev: () => playbackCtl.current.prev(),
+    playPause: () => playbackCtl.current.playPause(),
+    next: () => playbackCtl.current.next(),
+  }))
   const navigatedFocus = useRef<typeof appliedFocus>(null)
   const [focusRevealPending, setFocusRevealPending] = useState(false)
   // An open card closes when its Marker leaves the canvas list, loses its
@@ -1391,6 +1601,52 @@ export default function ImageViewer({
     let markerMode = false
     let pendingMarkerPlacement = false
     let markerButton: OpenSeadragon.Button | null = null
+    // The marker button's face follows the mode: Add Marker in normal view,
+    // Marker Playback in full-page — dimmed to a non-interactive hint when
+    // nothing can play so the toolbar slot never shifts (#2069).
+    const syncMarkerButton = () => {
+      if (!markerButton) return
+      // OpenSeadragon's Button type doesn't expose `options`, but the
+      // button keeps it — update it alongside the element title.
+      const options = (markerButton as unknown as { options?: { tooltip?: string } }).options
+      if (!viewer.isFullPage()) {
+        if (options) options.tooltip = 'Add Marker'
+        markerButton.element.title = 'Add Marker'
+        markerButton.element.setAttribute('aria-label', 'Add Marker')
+        markerButton.element.setAttribute('aria-pressed', String(markerMode))
+        markerButton.element.removeAttribute('aria-disabled')
+        markerButton.element.style.opacity = ''
+        markerButton.element.style.cursor = ''
+        setButtonIcons(markerButton, markerMode ? 'marker_active' : 'marker')
+        return
+      }
+      const ctl = playbackCtl.current
+      const disabled = ctl.count === 0 && !ctl.open
+      const tooltip = disabled
+        ? ctl.totalMarkers === 0
+          ? 'No markers for playback — add markers in normal view'
+          : 'No visible markers for playback — show markers in the panel'
+        : 'Marker Playback'
+      if (options) options.tooltip = tooltip
+      markerButton.element.title = tooltip
+      markerButton.element.setAttribute('aria-label', 'Marker Playback')
+      markerButton.element.setAttribute('aria-pressed', String(ctl.open))
+      if (disabled) markerButton.element.setAttribute('aria-disabled', 'true')
+      else markerButton.element.removeAttribute('aria-disabled')
+      markerButton.element.style.opacity = disabled ? '0.35' : ''
+      markerButton.element.style.cursor = disabled ? 'not-allowed' : ''
+      setButtonIcons(markerButton, ctl.open ? 'marker_play_active' : 'marker_play')
+    }
+    const markerButtonPress = () => {
+      if (viewer.isFullPage()) {
+        const ctl = playbackCtl.current
+        // Zero playable stops is a dead click — unless the bar is still open
+        // after its queue emptied, in which case the press closes it.
+        if (ctl.count > 0 || ctl.open) ctl.toggle()
+      } else {
+        setMarkerMode(!markerMode)
+      }
+    }
     const setMarkerMode = (active: boolean) => {
       if (active && canvasEditModeRef.current && canvasCancelRef.current) {
         pendingMarkerPlacement = true
@@ -1408,9 +1664,12 @@ export default function ImageViewer({
       }
       viewer.canvas.style.cursor = active ? 'crosshair' : ''
       if (markerButton) {
-        markerButton.element.setAttribute('aria-pressed', String(active))
-        if (active) setButtonIcons(markerButton, 'marker_active')
-        else setButtonIcons(markerButton, 'marker')
+        if (viewer.isFullPage()) syncMarkerButton()
+        else {
+          markerButton.element.setAttribute('aria-pressed', String(active))
+          if (active) setButtonIcons(markerButton, 'marker_active')
+          else setButtonIcons(markerButton, 'marker')
+        }
       }
       syncMouseNav()
     }
@@ -1421,7 +1680,7 @@ export default function ImageViewer({
         srcGroup: prefix + 'marker_grouphover.svg',
         srcHover: prefix + 'marker_hover.svg',
         srcDown: prefix + 'marker_pressed.svg',
-        onClick: () => setMarkerMode(!markerMode),
+        onClick: markerButtonPress,
       })
       markerButton.element.style.lineHeight = '0'
       markerButton.element.setAttribute('role', 'button')
@@ -1431,7 +1690,7 @@ export default function ImageViewer({
       markerButton.element.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
-          setMarkerMode(!markerMode)
+          markerButtonPress()
         }
       })
       viewer.addControl(markerButton.element, { anchor: OpenSeadragon.ControlAnchor.BOTTOM_LEFT })
@@ -1628,6 +1887,8 @@ export default function ImageViewer({
       }
       const leaving = presentationTool
       presentationTool = tool
+      // Arming Ink pauses Marker Playback; the bar stays open (#2069).
+      if (tool === 'ink') playbackCtl.current.pause()
       if (leaving === 'laser') {
         presentationUi.setLaserVisible(false)
         trailPoints.length = 0
@@ -1733,6 +1994,15 @@ export default function ImageViewer({
           break
         case 'i':
           if (viewer.isFullPage()) toggleInk()
+          break
+        case ' ':
+          if (viewer.isFullPage() && playbackCtl.current.open) playbackCtl.current.playPause()
+          break
+        case '[':
+          if (viewer.isFullPage() && playbackCtl.current.open) playbackCtl.current.prev()
+          break
+        case ']':
+          if (viewer.isFullPage() && playbackCtl.current.open) playbackCtl.current.next()
           break
         default:
           return
@@ -2313,6 +2583,11 @@ export default function ImageViewer({
       setNavControlsHidden(event.fullPage)
       setFullPage(event.fullPage)
       applyFullPagePresentation(event.fullPage)
+      // Full-page entry abandons an open marker draft/edit (the form isn't
+      // dirty-tracked, unlike canvas annotations); exit closes Playback.
+      if (event.fullPage) playbackCtl.current.cancelEdit()
+      else playbackCtl.current.close()
+      syncMarkerButton()
     })
     // Run once now: a setFullPage(true) from the fullscreen handoff path can
     // fire 'full-page' before this handler is registered.
@@ -2320,6 +2595,8 @@ export default function ImageViewer({
     setNavControlsHidden(viewer.isFullPage())
     setFullPage(viewer.isFullPage())
     applyFullPagePresentation(viewer.isFullPage())
+    syncMarkerButtonRef.current = syncMarkerButton
+    syncMarkerButton()
     viewer.addHandler('resize', () => {
       pendingHomeResize = homeViewportAtLastSettledStateRef.current
     })
@@ -2341,6 +2618,8 @@ export default function ImageViewer({
     const closeOpenCard = () => {
       setOpenCardId(null)
       setSuspendedCardId(null)
+      // A user pan/zoom gesture also pauses Marker Playback, bar kept (#2069).
+      playbackCtl.current.pause()
     }
     for (const eventName of ['canvas-drag', 'canvas-scroll', 'canvas-pinch', 'canvas-key'] as const)
       viewer.addHandler(eventName, closeOpenCard)
@@ -2931,6 +3210,25 @@ export default function ImageViewer({
               selections={countSelections}
               clearedToken={clearedToken}
               hidden={canvasEditMode || selectionDrawing}
+            />,
+            viewerInstance.container,
+          )
+        : null}
+      {/* Marker Playback bar (#2069): portaled into the OSD container so it
+          rides along through full-page mode; full-page only. */}
+      {viewerInstance && playback.open && fullPage
+        ? createPortal(
+            <MarkerPlaybackBar
+              count={playbackQueue.length}
+              index={playback.index}
+              title={playbackStop?.title ?? null}
+              source={playbackStop?.source}
+              playing={playback.playing}
+              settled={playback.settled}
+              onFirst={playbackBarActions.first}
+              onPrev={playbackBarActions.prev}
+              onPlayPause={playbackBarActions.playPause}
+              onNext={playbackBarActions.next}
             />,
             viewerInstance.container,
           )

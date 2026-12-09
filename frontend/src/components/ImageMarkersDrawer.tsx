@@ -42,8 +42,10 @@ import {
 import { DragDropProvider } from '@dnd-kit/react'
 import type { DragEndEvent } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
-import type { ApiBoardSummary, ApiMarker, MarkerSource, User } from '../types'
-import { markerBoardIds, markerOnBoard, ownsBoard } from '../boardUtils'
+import type { ApiBoardSummary, ApiMarker, User } from '../types'
+import { markerBoardIds, markerOnBoard } from '../boardUtils'
+import { buildDrawerGroups } from '../markerDrawerGroups'
+import type { DrawerGroup } from '../markerDrawerGroups'
 import {
   favouriteActiveFill,
   favouriteActiveStateFill,
@@ -183,16 +185,6 @@ interface Props extends ImageMarkersListProps {
   onPinnedChange: (pinned: boolean) => void
   onOpenChange: (open: boolean) => void
   triggerRef: RefObject<HTMLButtonElement | null>
-}
-
-interface DrawerGroup {
-  key: string
-  title: string
-  boardId: number | null
-  rows: ApiMarker[]
-  draft?: boolean
-  /** Provenance tier colouring the heading pin icon (#2067). */
-  source?: MarkerSource
 }
 
 /** Sortable-id/key helpers — the same Marker can appear under several Board
@@ -379,31 +371,12 @@ export default function ImageMarkersDrawer({
     anchor: HTMLElement
     item: ApiMarker
   } | null>(null)
-  const knownIds = new Set((boards ?? []).map((board) => board.id))
-  const instructorOwned = (board: ApiBoardSummary) =>
-    board.owner_program_id != null ||
-    board.owners.some((owner) => owner.role === 'admin' || owner.role === 'instructor')
-  const ownBoards = (boards ?? []).filter((board) => ownsBoard(board, currentUser))
-  const instructorBoards = (boards ?? []).filter(
-    (board) => !ownsBoard(board, currentUser) && instructorOwned(board),
-  )
-  const sharedBoards = (boards ?? []).filter(
-    (board) => !ownsBoard(board, currentUser) && !instructorOwned(board),
-  )
-  const boardGroup = (board: ApiBoardSummary, source: MarkerSource): DrawerGroup => ({
-    key: `board:${board.id}`,
-    title: board.name,
-    boardId: board.id,
-    rows: items.filter((item) => markerOnBoard(item, board.id)),
-    source,
-  })
-  const prominentGroups = [
-    ...ownBoards.map((board) => boardGroup(board, 'mine')),
-    ...instructorBoards.map((board) => boardGroup(board, 'instructor')),
-  ].filter((group) => group.rows.length > 0)
-  const sharedGroups = sharedBoards
-    .map((board) => boardGroup(board, 'public'))
-    .filter((group) => group.rows.length > 0)
+  const {
+    prominent: prominentGroups,
+    shared: sharedGroups,
+    other: otherGroup,
+    sharedBoards,
+  } = buildDrawerGroups(items, boards, currentUser)
   const sharedRows = [
     ...new Map(sharedGroups.flatMap((group) => group.rows).map((row) => [row.id, row])).values(),
   ]
@@ -420,16 +393,6 @@ export default function ImageMarkersDrawer({
       : []),
     ...prominentGroups,
   ]
-  const otherGroup: DrawerGroup | null =
-    boards !== undefined &&
-    items.some((item) => !markerBoardIds(item).some((id) => knownIds.has(id)))
-      ? {
-          key: 'other',
-          title: 'Other',
-          boardId: null,
-          rows: items.filter((item) => !markerBoardIds(item).some((id) => knownIds.has(id))),
-        }
-      : null
   const [sharedOpen, setSharedOpen] = useState(false)
   const focusIsShared =
     focusId != null && sharedGroups.some((group) => group.rows.some((row) => row.id === focusId))

@@ -2045,3 +2045,20 @@ selection MouseTracker ignores their presses.
   status sentence.
 - Dense caption-sized list, metadata and help text follow the page footer scale;
   body2/subtitle2 titles and small form controls preserve the visual hierarchy.
+- Marker Playback (#2069): entering full page swaps the marker toolbar button
+  to "Marker Playback" (play-overlay icons) and pressing it opens a
+  translucent bar over the bottom-left canvas — Skip to first / Previous /
+  Play–Pause / Next, a provenance-coloured Board-title readout with an
+  `i / N` counter, and a 2px spark-line that sweeps the 5.5s dwell once the
+  viewport has settled at the stop. The queue walks the visible drawer order
+  (own Boards, instructor Boards, shared Boards, then Other); the same
+  Marker under several Boards is a stop per Board, canvas-hidden pins are
+  skipped, and labels-off pins keep their stop but show no callout card. The
+  bar opens unstarted (`— / N`); Next, Skip to first or Play moves to stop
+  0, Play at the last stop restarts, and settling on the last stop pauses
+  without a trailing countdown. **Space** toggles Play/Pause and **[** /
+  **]** step (full-page + bar open only, ignored in fields/dialogs); a user
+  pan/zoom gesture or arming Ink pauses while keeping the bar — Laser does
+  not pause. Entering full page abandons an open marker draft or edit;
+  exiting closes the bar. With zero playable stops the button stays dimmed
+  at 35% opacity with a not-allowed cursor and a tooltip that says why.

@@ -1,0 +1,42 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as MarkerPlaybackBarStories from './MarkerPlaybackBar.stories'
+
+<Meta of={MarkerPlaybackBarStories} />
+
+<Title />
+
+<Subtitle>
+  The full-page Marker Playback strip — skip/previous/play/next, a provenance readout, and the 5.5s
+  dwell spark-line.
+</Subtitle>
+
+## When to use
+
+`MarkerPlaybackBar` is the OSD-overlay toolbar for Marker Playback (#2069). It is portaled
+into the OpenSeadragon container by `ImageViewer` and appears only in full-page mode while
+Playback is open. The bar walks the visible drawer order — own Boards, instructor Boards,
+shared Boards, then Other — with the same Marker under several Boards as separate stops.
+
+## Behaviour
+
+- Opens in the **unstarted** state (`— / N`): Next, Skip to first or Play moves to stop 0.
+- While playing, the 2px spark-line sweeps the 5500ms dwell once the viewport animation has
+  settled; settling on the last stop stops playback without a trailing countdown.
+- The readout pin takes the group's provenance colour (mine / instructor / public); the
+  unboarded Other group shows no pin.
+- `Space` toggles Play/Pause and `[` / `]` step between stops while full-page Playback is
+  open; a user pan/zoom gesture or arming Ink pauses but keeps the bar.
+
+<Primary />
+
+<Controls />
+
+<Stories />

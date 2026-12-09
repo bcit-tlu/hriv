@@ -349,6 +349,26 @@ specified in detail.
   source. Only deliberate eye/⋮ choices on `mine`/`instructor`/sourceless
   Markers persist; legacy persisted `public` item rows are dropped on
   read (operator ruling, 2026-12-08).
+- Marker Playback (#2069, epic-closing PR): in full-page the marker toolbar
+  button becomes "Marker Playback" (a play-overlay variant of the marker
+  icons, active face while open) and opens a translucent bar over the
+  bottom-left canvas — skip/previous/play/next controls, a
+  provenance-coloured Board readout with the `i / N` counter, and a 2px
+  spark-line sweeping the dwell. The queue follows the visible drawer
+  order — own Boards, instructor Boards, shared Boards, then Other — the
+  same Marker under several Boards is a separate stop per Board, and only
+  canvas-visible pins queue (labels-off pins stay and simply show no card at
+  their stop). The bar opens unstarted; Next, Skip to first or Play moves to
+  stop 0; the 5.5s dwell starts when the viewport animation settles and
+  settling on the last stop stops playing with no trailing countdown.
+  **Space** toggles Play/Pause and **[** / **]** step, active only in
+  full-page with the bar open. A user pan/zoom gesture or arming Ink pauses
+  while keeping the bar (Laser does not pause); entering full page abandons
+  an open marker draft or edit, and exiting closes the bar. With zero
+  playable stops the button stays in place at 35% opacity with a
+  not-allowed cursor and an explanatory tooltip — a deliberate carve-out
+  from the "disabled controls disappear" convention so the toolbar slot
+  never shifts (operator ruling, 2026-12-08).
 - The Boards & Markers FilterBar stays above the surfaces it filters — its
   facets narrow both the Boards row and the Markers list — but collapses to a
   Filter by toggle button in a shared controls row (active-filter chips and
