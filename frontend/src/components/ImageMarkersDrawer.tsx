@@ -47,6 +47,7 @@ import { markerBoardIds, markerOnBoard } from '../boardUtils'
 import { buildDrawerGroups } from '../markerDrawerGroups'
 import type { DrawerGroup } from '../markerDrawerGroups'
 import {
+  drawerHeadingColor,
   favouriteActiveFill,
   favouriteActiveStateFill,
   getMarkerSourceColor,
@@ -611,6 +612,7 @@ export default function ImageMarkersDrawer({
               onClick={() => onOpenBoard(group.boardId as number)}
               aria-label={`Open Board: ${group.title}`}
               sx={{
+                color: drawerHeadingColor(theme),
                 p: 0.5,
                 minWidth: 0,
                 flex: 1,
@@ -919,9 +921,9 @@ export default function ImageMarkersDrawer({
                   aria-expanded={sharedOpen}
                   aria-controls={`${drawerId}-shared`}
                   sx={{
-                    // At the 16px full-page scale primary.main on the grey
-                    // header is 4.39:1 — primary.dark keeps axe's 4.5 floor.
-                    color: fullPage ? 'primary.dark' : undefined,
+                    // AA on the grey header surface — one token in every
+                    // view (drawerHeadingColor).
+                    color: drawerHeadingColor(theme),
                     p: 0.5,
                     minWidth: 0,
                     flex: 1,

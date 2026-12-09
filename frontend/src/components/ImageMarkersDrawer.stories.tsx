@@ -316,6 +316,13 @@ export const TieredBoards: Story = {
   },
 }
 export const Sequence: Story = { args: { kind: 'sequence' }, play: TieredBoards.play }
+/** Dark mode: the primary-on-grey group headings fell under AA — this
+ *  variant runs the same play (and its axe check) under the dark theme
+ *  (#2064). */
+export const TieredBoardsDark: Story = {
+  globals: { theme: 'dark' },
+  play: TieredBoards.play,
+}
 export const Persistent: Story = {
   args: { kind: 'sequence' },
   play: async ({ canvasElement }) => {
@@ -358,6 +365,13 @@ export const FullPage: Story = {
       'MuiTypography-subtitle1',
     )
   },
+}
+/** Same presenter scale under the dark theme — exercises the dark
+ *  `drawerHeadingColor` token in axe (#2064). */
+export const FullPageDark: Story = {
+  args: { kind: 'fullpage' },
+  globals: { theme: 'dark' },
+  play: FullPage.play,
 }
 export const Closed: Story = {}
 export const OptionsMenu: Story = {

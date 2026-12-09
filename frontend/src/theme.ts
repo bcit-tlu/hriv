@@ -279,6 +279,17 @@ export function getMarkerSourceColor(
   return MARKER_SOURCE_COLORS[surface][mode][source ?? 'public']
 }
 
+/** Primary-coloured heading text on the drawer's `action.hover` header
+ *  surface (#2064 a11y, operator ruling 2026-12-09). Light mode needs
+ *  primary.dark: primary.main is 5.18 : 1 on the composited #F5F5F5
+ *  header but only ≈4.39 on the greyer embedded-panel surface — dark is
+ *  8.07 / ≈6.4. Dark mode needs primary.light (#E8AFA8, 5.94 : 1) since
+ *  primary.main is 4.09 and primary.dark 1.99 there. One token per mode
+ *  keeps normal and full-page views identical. */
+export function drawerHeadingColor(theme: Theme): string {
+  return theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.primary.dark
+}
+
 /** Marker tile/pin accent — blue in both modes, deliberately distinct from
  *  the red primary brand colour. Equals the 'mine' surface colour. */
 export function markerAccentColor(theme: Theme): string {

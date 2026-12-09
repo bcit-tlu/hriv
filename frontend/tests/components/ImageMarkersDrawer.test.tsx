@@ -7,7 +7,7 @@ import Drawer, {
   ImageMarkersTrigger,
 } from '../../src/components/ImageMarkersDrawer'
 import { useMarkerVisibilityPrefs } from '../../src/useMarkerVisibilityPrefs'
-import { markerAccentColor } from '../../src/theme'
+import { buildTheme, drawerHeadingColor, markerAccentColor } from '../../src/theme'
 import { MARKER_FIXTURE } from '../../src/components/markerFixtures'
 import { BOARD_USER, BOARDS_FIXTURES } from '../../src/components/boardsFixtures'
 import type { ApiBoard, ApiMarker, User } from '../../src/types'
@@ -193,6 +193,24 @@ describe('ImageMarkersDrawer', () => {
     expect(within(section).getByText('Rose window')).toHaveClass('MuiTypography-caption')
     expect(within(section).getByText('Architecture inspiration')).toHaveClass('MuiTypography-body2')
   })
+  it.each(['light', 'dark'] as const)(
+    'colours the Board and shared-section headings with drawerHeadingColor (%s)',
+    (mode) => {
+      const theme = buildTheme(mode)
+      render(
+        <ThemeProvider theme={theme}>
+          <Example items={[...rows, classmateView]} boards={[...boards, classmateBoard]} />
+        </ThemeProvider>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Markers (5)' }))
+      expect(
+        screen.getByRole('button', { name: 'Open Board: Architecture inspiration' }),
+      ).toHaveStyle({ color: drawerHeadingColor(theme) })
+      expect(screen.getByRole('button', { name: 'Public & Shared' })).toHaveStyle({
+        color: drawerHeadingColor(theme),
+      })
+    },
+  )
   it.each([undefined, MARKER_FIXTURE.id])(
     'preserves the requested row focus after opening an unpinned drawer, focusId=%s',
     async (focusId) => {
