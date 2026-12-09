@@ -179,6 +179,16 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true, imageI
       })
       return { imageId, items }
     })
+  /** A persisted write must win over a transient reveal for the same rows —
+   *  e.g. a ⋮ Hide after a `?marker=` reveal (#2068). */
+  const clearTransient = (match: (entry: TransientEntry) => boolean) =>
+    setTransient((prev) => {
+      if (prev.imageId !== imageId || !prev.items.size) return prev
+      const items = new Map(prev.items)
+      let changed = false
+      for (const [id, entry] of items) if (match(entry)) changed = items.delete(id)
+      return changed ? { imageId, items } : prev
+    })
   const raw = useSyncExternalStore(
     (notify) => {
       if (!enabled) return () => {}
@@ -249,12 +259,14 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true, imageI
       if (!enabled) return
       const next = parse(read(key, persist))
       next.groups[name][kind] = visible
-      if (kind === 'markerVisible')
+      if (kind === 'markerVisible') {
+        clearTransient((entry) => entry.source === name)
         for (const item of next.items)
           if (item.source === name) {
             delete item.markerVisible
             delete item.individual
           }
+      }
       next.items = next.items.filter((item) => item.markerVisible !== undefined)
       write(key, persist, next)
     },
@@ -275,6 +287,7 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true, imageI
         setTransientItem(item, visible, reveal ? undefined : individual || undefined)
         return
       }
+      clearTransient((entry) => entry.id === item.id)
       const next = parse(read(key, persist))
       const existing = next.items.find(
         (entry) => entry.id === item.id && entry.source === item.source,
@@ -299,8 +312,9 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true, imageI
       for (const item of rows)
         if (item.source === 'public') setTransientItem(item, visible, undefined)
       if (!persisted.length) return
-      const next = parse(read(key, persist))
       const ids = new Set(persisted.map((item) => item.id))
+      clearTransient((entry) => ids.has(entry.id))
+      const next = parse(read(key, persist))
       const previous = new Map(
         next.items.filter((entry) => ids.has(entry.id)).map((entry) => [entry.id, entry]),
       )

@@ -903,6 +903,40 @@ describe('Marker viewer tool', () => {
     )
     expect(stored().items?.find((row) => row.source === 'public')).toBeUndefined()
   })
+  it('lets a row ⋮ Hide win over a markerFocus reveal (#2068)', async () => {
+    // An instructor marker hidden by a persisted ⋮ choice is revealed
+    // transiently by the focus — a later ⋮ Hide must win immediately.
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({ items: [{ id: 8, source: 'instructor', markerVisible: false }] }),
+    )
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      MARKER_FIXTURE,
+      { ...MARKER_FIXTURE, id: 8, title: 'Instructor view', source: 'instructor' },
+    ])
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer
+          tileSources="/test.dzi"
+          imageId={42}
+          markersEnabled
+          markerFocus={{ id: 8, imageId: 42 }}
+        />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="8"] button')).not.toBeNull(),
+    )
+    fireEvent.click(
+      await within(viewer().container).findByRole('button', { name: 'Open viewer panel' }),
+    )
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'Instructor view options' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Instructor view marker' }))
+    expect(viewer().container.querySelector('[data-marker-id="8"] button')).toBeNull()
+  })
   it('resolves a focused marker missing from the drawer list via fetchMarker (#1981)', async () => {
     // A marker whose only Board is Hidden contributes no source, so the
     // image-markers endpoint drops it; the explicit focus must still work.

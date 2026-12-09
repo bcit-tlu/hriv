@@ -384,3 +384,27 @@ describe('transient per-image layer (#2068)', () => {
     expect(remount.current.visibilityFor(item).markerVisible).toBe(false)
   })
 })
+
+describe('persisted writes clear transient reveals (#2068)', () => {
+  it('lets a ⋮ hide win over a transient reveal, flagging the row', () => {
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9, true, 1))
+    act(() => result.current.setItem(item, 'markerVisible', false))
+    act(() => result.current.setItem(item, 'markerVisible', true, { reveal: true }))
+    expect(result.current.visibilityFor(item).markerVisible).toBe(true)
+    act(() => result.current.setItem(item, 'markerVisible', false))
+    // The transient entry is gone — the persisted hide resolves at once and
+    // the ⋮ write flags the row for the differs badge.
+    expect(result.current.visibilityFor(item).markerVisible).toBe(false)
+    expect(result.current.isIndividual(item)).toBe(true)
+  })
+  it('lets a header eye hide win over a transient reveal', () => {
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9, true, 1))
+    act(() => result.current.setItem(item, 'markerVisible', true, { reveal: true }))
+    act(() => result.current.setItems([item], 'markerVisible', false))
+    expect(result.current.visibilityFor(item).markerVisible).toBe(false)
+    // A group write clears the transient entries of that source too.
+    act(() => result.current.setItem(item, 'markerVisible', true, { reveal: true }))
+    act(() => result.current.setGroup('mine', 'markerVisible', false))
+    expect(result.current.visibilityFor(item).markerVisible).toBe(false)
+  })
+})
