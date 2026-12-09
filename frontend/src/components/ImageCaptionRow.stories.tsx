@@ -108,3 +108,16 @@ export const NoNote: Story = {
     description: null,
   },
 }
+
+/** A hidden image: the eye-off badge leads the title. */
+export const HiddenImage: Story = {
+  name: 'Hidden Image',
+  args: {
+    active: false,
+    description: 'Hairline fracture, week two.',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('img', { name: 'Hidden from students' })).toBeInTheDocument()
+  },
+}

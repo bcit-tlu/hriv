@@ -271,6 +271,21 @@ export const TooFewImages: Story = {
   },
 }
 
+/** A hidden member: the eye-off badge leads its pane caption. */
+export const HiddenMember: Story = {
+  name: 'Hidden Member',
+  args: {
+    collection: {
+      ...PAIR,
+      images: PAIR.images.map((img, i) => (i === 1 ? { ...img, active: false } : img)),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getAllByRole('img', { name: 'Hidden from students' })).toHaveLength(1)
+  },
+}
+
 export const SameImageSlots: Story = {
   decorators: [
     (Story) => (

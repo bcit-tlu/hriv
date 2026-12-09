@@ -41,11 +41,15 @@ describe('ImageCaptionRow', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Slice A' })).toBeInTheDocument()
   })
 
-  it('appends an inactive marker', () => {
+  it('leads a hidden image title with the hidden badge', () => {
     render(<ImageCaptionRow name="Slice A" active={false} onShowNote={vi.fn()} />)
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Slice A (inactive)' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Slice A' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Hidden from students' })).toBeInTheDocument()
+  })
+
+  it('shows no hidden badge for an active image', () => {
+    render(<ImageCaptionRow name="Slice A" onShowNote={vi.fn()} />)
+    expect(screen.queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
   })
 
   it('shows a visible "Description:" label and the flattened note', () => {

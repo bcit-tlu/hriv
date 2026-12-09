@@ -25,6 +25,7 @@ import { userMessage, type ApiImage } from '../api'
 import type { Collection, CollectionMember as ImageItem, SlotViewport } from '../types'
 import ImageViewer from './ImageViewer'
 import RenewingThumbnail from './RenewingThumbnail'
+import HiddenImageBadge from './HiddenImageBadge'
 import ImageCaptionRow from './ImageCaptionRow'
 import ViewportDialog from './ViewportDialog'
 import {
@@ -503,12 +504,21 @@ export default function SynchronizedCollectionViewer({
                   </Button>
                 }
               >
-                <ListItemAvatar>
+                <ListItemAvatar sx={{ position: 'relative' }}>
                   <RenewingThumbnail
                     image={img}
                     alt=""
-                    sx={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 1 }}
+                    sx={{
+                      width: 48,
+                      height: 48,
+                      objectFit: 'cover',
+                      borderRadius: 1,
+                      ...(img.active ? {} : { filter: 'grayscale(100%)' }),
+                    }}
                   />
+                  {!img.active && (
+                    <HiddenImageBadge size={18} sx={{ position: 'absolute', left: 2, top: 2 }} />
+                  )}
                 </ListItemAvatar>
                 <ListItemText primary={`${index + 1}. ${img.name}`} />
               </ListItem>

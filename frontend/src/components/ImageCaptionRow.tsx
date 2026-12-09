@@ -2,11 +2,12 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
 import ClampedContent from './ClampedContent'
+import HiddenImageBadge from './HiddenImageBadge'
 
 export interface ImageCaptionRowProps {
   /** Image name, rendered as an h2. */
   name: string
-  /** false appends an ' (inactive)' marker to the title. */
+  /** false leads the title with the hidden-image badge. */
   active?: boolean
   /** The image's description; whitespace-only text renders nothing. */
   description?: string | null
@@ -50,6 +51,7 @@ export default function ImageCaptionRow({
         flexWrap: { xs: 'wrap', md: 'nowrap' },
       }}
     >
+      {!active && <HiddenImageBadge sx={{ flexShrink: 0 }} />}
       <Typography
         variant="subtitle1"
         component="h2"
@@ -62,7 +64,6 @@ export default function ImageCaptionRow({
         }
       >
         {name}
-        {!active ? ' (inactive)' : ''}
       </Typography>
       {descriptionText !== '' && (
         <Box
