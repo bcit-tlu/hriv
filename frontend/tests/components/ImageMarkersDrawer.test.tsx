@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { act, fireEvent, render, renderHook, screen, within, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { alpha, createTheme, darken, lighten, ThemeProvider } from '@mui/material/styles'
+import { alpha, createTheme, ThemeProvider } from '@mui/material/styles'
 import Drawer, {
   ImageMarkersList,
   ImageMarkersTrigger,
@@ -498,28 +498,32 @@ describe('ImageMarkersDrawer', () => {
     expect(groupLabels).toBeDisabled()
     expect(primary(groupLabels)).toBe(false)
   })
-  it('paints the active Favourites chip in the marker accent colour', () => {
+  it('paints the active Favourites chip grey with a marker-blue star (#2068)', () => {
+    const theme = createTheme()
     render(<Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
     const chip = screen.getByRole('button', { name: 'Favourites' })
     expect(chip).toHaveAttribute('aria-pressed', 'true')
     expect(chip).toHaveStyle({
-      backgroundColor: markerAccentColor(createTheme()),
-      color: createTheme().palette.common.white,
+      backgroundColor: '#E0E0E0',
+      color: theme.palette.text.primary,
+    })
+    expect(within(chip).getByTestId('StarIcon')).toHaveStyle({
+      color: markerAccentColor(theme),
     })
   })
-  it('keeps the active Favourites chip dark under focus-visible (#2068)', () => {
+  it('keeps the active Favourites chip grey under focus-visible (#2068)', () => {
     render(<Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />)
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
     const chip = screen.getByRole('button', { name: 'Favourites' })
-    // MUI's default focus-visible background would wash the blue fill out
-    // under the white label.
+    // MUI's default focus-visible background would wash the grey fill out.
     chip.classList.add('Mui-focusVisible')
-    expect(chip).toHaveStyle({
-      backgroundColor: darken(markerAccentColor(createTheme()), 0.15),
+    expect(chip).toHaveStyle({ backgroundColor: '#D6D6D6' })
+    expect(within(chip).getByTestId('StarIcon')).toHaveStyle({
+      color: markerAccentColor(createTheme()),
     })
   })
-  it('uses dark ink and a lifted fill on the active Favourites chip in dark mode (#2068)', () => {
+  it('uses the dark grey fill on the active Favourites chip in dark mode (#2068)', () => {
     const theme = createTheme({ palette: { mode: 'dark' } })
     render(
       <ThemeProvider theme={theme}>
@@ -528,14 +532,15 @@ describe('ImageMarkersDrawer', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
     const chip = screen.getByRole('button', { name: 'Favourites' })
-    // White on #2196F3 misses AA; #1E1E1E clears it. State fills lighten —
-    // darkening #2196F3 stays under 4.5:1 against the dark ink.
-    expect(chip).toHaveStyle({ color: '#1E1E1E' })
-    expect(within(chip).getByTestId('StarIcon')).toHaveStyle({ color: '#1E1E1E' })
-    chip.classList.add('Mui-focusVisible')
     expect(chip).toHaveStyle({
-      backgroundColor: lighten(markerAccentColor(theme), 0.1),
+      backgroundColor: '#424242',
+      color: theme.palette.text.primary,
     })
+    expect(within(chip).getByTestId('StarIcon')).toHaveStyle({
+      color: markerAccentColor(theme),
+    })
+    chip.classList.add('Mui-focusVisible')
+    expect(chip).toHaveStyle({ backgroundColor: '#3D3D3D' })
   })
   it.each<[string, Parameters<typeof ImageMarkersTrigger>[0], string | RegExp]>([
     ['amber for an unseen new Marker', { badged: true }, /new marker/],

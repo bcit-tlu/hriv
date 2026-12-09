@@ -369,6 +369,11 @@ export const IndividualVisibility: Story = {
 /** Starred rows carry a filled-star badge; the Favourites chip filters the
  *  canvas pins and the list to starred Markers only (#2067). */
 export const StarredOnly: Story = {
+  parameters: {
+    // The play rests with the chip active so both modes snapshot the grey
+    // Favourites-active fill with its marker-blue star (#2068).
+    chromatic: { modes: { light: { theme: 'light' }, dark: { theme: 'dark' } } },
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
@@ -385,6 +390,10 @@ export const StarredOnly: Story = {
     await expect(drawer.getByRole('button', { name: 'View Marker: Rose window' })).toBeVisible()
     await userEvent.click(toggle)
     await expect(drawer.getByRole('button', { name: 'View Marker: Stone columns' })).toBeVisible()
+    // Rest in the active state — the Chromatic modes snapshot the
+    // Favourites-active chip in light and dark (#2068).
+    await userEvent.click(toggle)
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   },
 }
 export const Empty: Story = {

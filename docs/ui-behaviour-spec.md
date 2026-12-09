@@ -1882,9 +1882,9 @@ selection MouseTracker ignores their presses.
   lists no visible Board. Public-source
   markers default to canvas-hidden (labels enabled but inert while hidden).
   Starred rows carry a marker-blue filled-star badge left of the ⋮ button; a
-  Favourites filter chip — marker-blue filled with white label and icon
-  in light mode and dark `#1E1E1E` ink in dark mode for AA contrast
-  while active, the Search dialog's toggle-chip pattern (operator ruling,
+  Favourites filter chip — grey fill (#E0E0E0 light / #424242 dark) with a
+  marker-blue star and text.primary label while active, the Search
+  dialog's toggle-chip pattern (operator ruling,
   2026-12-08) — right-aligned in the drawer's
   header left of the pin/close cluster, or a compact right-aligned header
   row in the embedded panel list — filters the
