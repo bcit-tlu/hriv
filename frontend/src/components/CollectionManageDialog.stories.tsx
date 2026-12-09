@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { AuthContext, type AuthContextValue } from '../authContextValue'
 import type { Collection, ImageItem } from '../types'
 import CollectionManageDialog from './CollectionManageDialog'
 
@@ -166,6 +167,55 @@ export const HiddenSynchronizedMember: Story = {
     const body = within(canvasElement.ownerDocument.body)
     const slot = await body.findByTestId('manage-slot-2')
     await expect(within(slot).getByTestId('hidden-image-badge')).toBeInTheDocument()
+  },
+}
+
+/** Instructors get the hide/show eye on each tile (top-left, mirroring the
+    remove control) and beside the remove control on position slots. */
+const INSTRUCTOR = {
+  currentUser: { id: 7, name: 'Ada Lovelace', role: 'instructor' },
+  canEditContent: true,
+} as AuthContextValue
+
+const withInstructor: NonNullable<Story['decorators']> = [
+  (Story) => (
+    <AuthContext.Provider value={INSTRUCTOR}>
+      <Story />
+    </AuthContext.Provider>
+  ),
+]
+
+export const InstructorHideControls: Story = {
+  name: 'Instructor hide controls',
+  decorators: withInstructor,
+  args: {
+    collection: makeCollection(
+      MANY.images.map((img) => (img.id === 102 ? { ...img, active: false } : img)),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(
+      await body.findByRole('button', { name: 'Hide Skull — frontal' }),
+    ).toBeInTheDocument()
+    await expect(body.getByRole('button', { name: 'Show Skull — lateral' })).toBeInTheDocument()
+  },
+}
+
+export const InstructorHideControlsSynchronized: Story = {
+  name: 'Instructor hide controls (synchronized)',
+  decorators: withInstructor,
+  args: {
+    collection: makeCollection(
+      [makeImage(201, 'H&E'), { ...makeImage(202, 'Masson trichrome'), active: false }],
+      2,
+      'synchronized',
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const slot = await body.findByTestId('manage-slot-1')
+    await expect(within(slot).getByRole('button', { name: 'Hide H&E' })).toBeInTheDocument()
   },
 }
 
