@@ -1101,11 +1101,15 @@ export default function CollectionManageDialog({
               {selecting
                 ? 'Click thumbnails to select them, then use the button below to stage the ' +
                   'removal. Choose Multi-select again to go back to reordering.'
-                : positional
-                  ? 'Drag an image over another to swap positions. Remove images with the X. ' +
-                    'Changes apply when you choose Done.'
-                  : 'Drag thumbnails to reorder, or use a tile’s corner control to remove an image ' +
-                    'from the collection. Changes apply when you choose Done.'}
+                : (positional
+                    ? 'Drag an image over another to swap positions. Remove images with the X. ' +
+                      'Changes apply when you choose Done.'
+                    : 'Drag thumbnails to reorder, or use a tile’s corner control to remove an ' +
+                      'image from the collection. Changes apply when you choose Done.') +
+                  (canHide
+                    ? ' The eye hides or shows an image for students everywhere, and saves ' +
+                      'right away.'
+                    : '')}
             </Typography>
           )}
           {hiddenRestrictedCount > 0 && (

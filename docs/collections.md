@@ -1761,6 +1761,31 @@ confirmation. Staged additions dedupe by image id and enforce the
 four-image synchronized cap, reporting already/full outcomes through
 `onError`.
 
+**Hidden images (#2054).** A member whose image is hidden (`active=false`)
+renders a greyscale thumbnail plus `HiddenImageBadge` — an eye-off disc
+labelled "Hidden from students" — in the sequence filmstrip, the
+synchronized fallback list, both Manage dialog layouts, and (badge only)
+ahead of the synchronized pane caption. The badge, not the greyscale, is
+the cue: a hidden collection already desaturates its whole filmstrip.
+Students never receive inactive members, so only non-students see it. Where
+a parent `aria-label` masks the badge's name (filmstrip thumbnails, Manage
+tile faces), the label gains a "(hidden from students)" suffix.
+
+**Hide toggle (#2054).** Callers with hide authority (`canEditContent`:
+admin/instructor — the same rule `PATCH /api/images/{id}` enforces) get an
+eye `IconButton` on each Manage tile: top-left on the sequence grid,
+mirroring the ✕, and beside the ✕ on position-map slots, whose top-left
+holds the pane number. Unlike the rest of the dialog it is not staged:
+`active` is an image field, not membership, so a click PATCHes
+`{ active }` with the member's `version` immediately — optimistic in the
+draft, rolled back with an `onError` message on failure (including a 409
+version conflict) — and hands the response to `onImageRenewed`, which
+refreshes the open detail and the Browse tree. Hiding applies to the image
+everywhere, not just this collection. The toggle is disabled while its
+request is in flight, absent in Multi-select mode (like the ✕), and
+locked with a "Hidden by Category" tooltip when the image's category is
+hidden (`isCategoryHiddenInTree` over the `categories` prop).
+
 ### Synchronized collection viewer (#1417)
 
 **Where.** `components/SynchronizedCollectionViewer.tsx`, mounted by
@@ -1776,7 +1801,8 @@ render as panes — a side-by-side row for two, a 2×2 grid for three or four
 (#1561) — each a read-only `ImageViewer` with the same prop set as the
 sequence viewer (`canEditContent={false}`; stored annotations, locked
 overlays and measurement metadata pass through from `metadataExtra`). A
-caption under each pane shows the member name (plus an _inactive_ marker),
+caption under each pane shows the member name (led by the hidden-image badge
+when the member is hidden, #2054),
 then — when the image has a description — a **Description:** label plus the
 text clamped to one line, followed for staff by a lock-marked **Instructor
 note:** cell when set, either "…more" opening the description/instructor-note

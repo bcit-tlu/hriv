@@ -41,7 +41,8 @@ with annotations and measurement markings visible on each.
 - Each pane's caption shows the image name, its description when it has
   one (longer text clamps behind an **…more** link that opens it in full
   over that viewer), and an **Open image** link
-  to the normal image view.
+  to the normal image view. A hidden image's name is led by a grey
+  eye-off badge, so you can tell it's hidden from students.
 - The **link** icon at the top-right of each pane keeps it synced with the
   others — panes start linked. Click it to unlink a pane and adjust it on
   its own (the icon switches to link-off); click again to re-link, which
@@ -101,6 +102,8 @@ visible but can't be changed here.
   viewer either way.
 - Thumbnails above the viewer are image-only, without captions. Screen readers
   identify each thumbnail by its saved-view label or image name.
+- A hidden image's thumbnail turns grey and shows a small eye-off badge in
+  its top-left corner, so you can tell which images students can't see.
 - When there are more thumbnails than fit, round **‹ ›** arrows appear at the
   strip's left and right edges; click one to scroll the strip. Each arrow shows
   only while there are more thumbnails that way. You can also scroll or swipe
@@ -123,6 +126,13 @@ visible but can't be changed here.
   apply inside the dialog only — **Done** saves them all at once, and
   closing without Done asks before discarding. This works for synchronized
   collections too.
+- In the **Manage Collection Images** dialog, hidden images are grey with
+  an eye-off badge. Instructors and admins also get an **eye** button on
+  each thumbnail (top-left; beside the remove icon on a synchronized
+  collection) that hides or shows the image for students. It saves right
+  away, not on **Done**, and it hides the image everywhere — in Browse and
+  in every collection it belongs to. An image in a hidden category can't be
+  shown from here; its eye button is greyed out.
 
 The breadcrumb at the top of the page shows where the collection lives in
 Browse — for example _Home : Hematology : MLSC-3200 : Lab 3_ — and each

@@ -869,6 +869,14 @@ describe('CollectionManageDialog — hide toggle', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
+  it('explains the eye in the help text only to callers who can hide', () => {
+    const { unmount } = renderDialog({}, 'instructor')
+    expect(screen.getByText(/The eye hides or shows an image for students/)).toBeInTheDocument()
+    unmount()
+    renderDialog({}, 'student')
+    expect(screen.queryByText(/The eye hides or shows/)).not.toBeInTheDocument()
+  })
+
   it('steps aside in Select mode, like the remove control', () => {
     renderDialog({}, 'instructor')
     fireEvent.click(screen.getByTestId('collection-manage-select-toggle'))
