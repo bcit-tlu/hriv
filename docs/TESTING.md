@@ -1449,3 +1449,26 @@ Save-to-Board drop areas in the dialog. Automated coverage:
 `tests/test_board_writes.py` (`test_image_marker_order*`, disabled-flag row),
 `tests/components/BoardDialog.test.tsx`,
 `tests/components/ImageMarkersDrawer.test.tsx`, `tests/markerApi.test.ts`.
+
+### Marker Playback (#2069)
+
+Full-page walkthrough of an image's visible markers, closing epic #2064.
+Manual check (`MARKERS_ENABLED` on): enter the image viewer's full-page
+mode — the marker toolbar button swaps to **Marker Playback** and opens a
+translucent bar over the bottom-left canvas. The bar opens unstarted
+(`— / N`, no navigation); **Next**, **Skip to first** or **Play** moves to
+stop 0, selecting the pin, navigating to its saved view and opening its
+callout card (labels-off pins keep their stop but show no card). While
+playing, a 2px spark-line sweeps once the viewport animation settles and
+the next stop lands ~5.5s later; settling on the last stop pauses with no
+trailing countdown, and **Play** there restarts. **Space** toggles
+Play/Pause and **[** / **]** step — only in full-page with the bar open.
+A pan/zoom gesture or arming Ink pauses while keeping the bar; Laser does
+not. The queue follows the drawer order (own Boards, instructor Boards,
+shared Boards, then Other); the same Marker under two Boards is two stops,
+hidden pins are skipped, and the Favourites filter narrows it. With zero
+playable stops the button stays dimmed with an explanatory tooltip, and
+exiting full page closes the bar. Automated coverage:
+`tests/markerDrawerGroups.test.ts`,
+`tests/components/MarkerPlaybackBar.test.tsx`, and the
+`Marker Playback` describe in `tests/components/ImageViewer.test.tsx`.

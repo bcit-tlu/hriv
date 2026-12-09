@@ -6,10 +6,15 @@ import type { PointerUndo } from '../markerSave'
 
 /**
  * Fixed footprint of a Board tile in the Boards row (#2066). Shared so the
- * non-sortable FavouritesBoardCard wrapper can take the same width without
- * becoming a drop target.
+ * non-sortable FavouritesBoardCard wrapper could take the same width
+ * without becoming a drop target — it now deliberately runs narrower
+ * (operator ruling 2026-12-09).
  */
 export const boardCardFrameSx = { flex: '0 0 auto', width: 300 } as const
+
+/** The virtual Favourites tile's narrower footprint (operator ruling
+ *  2026-12-09) — same height as the 300px Board tiles, no drop target. */
+export const favouritesCardFrameSx = { flex: '0 0 auto', width: 235 } as const
 
 export type NoticeUndo =
   | {
@@ -27,6 +32,17 @@ export type NoticeUndo =
       boardId: number
       version: number
       ids: number[]
+      adminAccess?: boolean
+    }
+  | {
+      kind: 'favourite'
+      markerId: number
+      /** Owned-Board pointer links the server prunes on unstar — restored
+       *  (appended) by the Undo (2026-12-09 ruling). */
+      pointerBoardIds: number[]
+      /** Subset of `pointerBoardIds` that had this Marker pinned as cover —
+       *  the Undo re-pins it after re-adding. */
+      coverBoardIds: number[]
       adminAccess?: boolean
     }
 

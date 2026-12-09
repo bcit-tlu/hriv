@@ -7,6 +7,8 @@ import type { ApiBoard, ApiMarker, Collection, ImageItem } from '../types'
 import ImageViewer from './ImageViewer'
 import SequenceCollectionViewer from './SequenceCollectionViewer'
 import SynchronizedCollectionViewer from './SynchronizedCollectionViewer'
+import { ImageMarkersList } from './ImageMarkersDrawer'
+import { useMarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from './markerFixtures'
 import { BOARDS_FIXTURES } from './boardsFixtures'
 
@@ -107,17 +109,40 @@ const collection: Collection = {
   viewportState: {},
   memberCount: 2,
 }
+/** The legacy drawer's embedded list at the full-page presenter scale —
+ *  Storybook can't drive OSD fullscreen, so this mounts the shared list
+ *  with `fullPage` directly (operator ruling 2026-12-09). */
+function EmbeddedFullPageList() {
+  const prefs = useMarkerVisibilityPrefs(9)
+  return (
+    <Box sx={{ width: 320, height: 620, border: 1, borderColor: 'divider' }}>
+      <ImageMarkersList
+        fullPage
+        open
+        drawerId="fullpage-list"
+        items={items}
+        boards={[BOARD_FIXTURE, BOARDS_FIXTURES[2], classmateBoard]}
+        currentUser={auth.currentUser}
+        prefs={prefs}
+        onSelect={() => {}}
+        onEdit={() => {}}
+      />
+    </Box>
+  )
+}
 function DrawerViewer({
   kind = 'image',
 }: {
-  kind?: 'image' | 'sequence' | 'synchronized'
+  kind?: 'image' | 'sequence' | 'synchronized' | 'fullpage'
   state?: 'ready' | 'empty' | 'error'
 }) {
   const [itemId, setItemId] = useState<number | null>(42)
   return (
     <AuthContext.Provider value={auth}>
       <Box sx={{ p: 2, height: 700, maxWidth: 1200 }}>
-        {kind === 'image' ? (
+        {kind === 'fullpage' ? (
+          <EmbeddedFullPageList />
+        ) : kind === 'image' ? (
           <ImageViewer
             imageId={42}
             markersEnabled
@@ -322,6 +347,16 @@ export const Permanent: Story = {
     await expect(canvas.getByRole('button', { name: 'Close viewer panel' })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Close viewer panel' }))
     await waitFor(() => expect(canvas.queryByRole('complementary')).not.toBeInTheDocument())
+  },
+}
+export const FullPage: Story = {
+  args: { kind: 'fullpage' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Rose window')).toHaveClass('MuiTypography-body1')
+    await expect(canvas.getByRole('heading', { name: 'Architecture inspiration' })).toHaveClass(
+      'MuiTypography-subtitle1',
+    )
   },
 }
 export const Closed: Story = {}

@@ -60,6 +60,32 @@ describe('MarkerCalloutCard', () => {
     })
     expect(star).toHaveStyle({ backgroundColor: '#E0E0E0' })
   })
+  it('scales up to the body1 presenter baseline in full page', () => {
+    const { rerender } = render(
+      <MarkerCalloutCard
+        title="Rose window"
+        description="Look closely."
+        onToggleFavourite={() => {}}
+      />,
+    )
+    expect(screen.getByText('Rose window')).toHaveClass('MuiTypography-caption')
+    expect(screen.getByText('Look closely.')).toHaveClass('MuiTypography-caption')
+    rerender(
+      <MarkerCalloutCard
+        title="Rose window"
+        description="Look closely."
+        fullPage
+        onToggleFavourite={() => {}}
+      />,
+    )
+    expect(screen.getByText('Rose window')).toHaveClass('MuiTypography-body1')
+    expect(screen.getByText('Look closely.')).toHaveClass('MuiTypography-body1')
+    expect(
+      screen
+        .getByRole('button', { name: 'Favourite' })
+        .querySelector('[data-testid="StarBorderIcon"]'),
+    ).toHaveStyle({ fontSize: '24px' })
+  })
   it('marks itself as canvas chrome', () => {
     const { container } = render(<MarkerCalloutCard title="Rose window" />)
     expect(container.firstChild).toHaveAttribute('data-hriv-canvas-ui')

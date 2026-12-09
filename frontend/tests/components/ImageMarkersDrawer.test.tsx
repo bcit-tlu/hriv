@@ -80,6 +80,7 @@ function Example({
   starredOnly,
   onStarredOnlyChange,
   starredCount,
+  fullPage,
 }: {
   items?: ApiMarker[]
   allItems?: ApiMarker[]
@@ -97,6 +98,7 @@ function Example({
   starredOnly?: boolean
   onStarredOnlyChange?: (value: boolean) => void
   starredCount?: number
+  fullPage?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState(false)
@@ -135,6 +137,7 @@ function Example({
         starredOnly={starredOnly}
         onStarredOnlyChange={onStarredOnlyChange}
         starredCount={starredCount}
+        fullPage={fullPage}
       />
     </div>
   )
@@ -168,6 +171,28 @@ function toggleMarker(name: string, group = false) {
   fireEvent.click(screen.getByRole('menuitemcheckbox', { name: `${name} marker` }))
 }
 describe('ImageMarkersDrawer', () => {
+  it('scales rows, headings and controls to the presenter baseline in full page', () => {
+    render(<Example fullPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const section = screen
+      .getByRole('button', { name: 'Open Board: Architecture inspiration' })
+      .closest('section')!
+    expect(within(section).getByText('Rose window')).toHaveClass('MuiTypography-body1')
+    expect(within(section).getByText('Architecture inspiration')).toHaveClass(
+      'MuiTypography-subtitle1',
+    )
+    const pin = section.querySelector('[data-testid="RoomIcon"]')
+    expect(pin).toHaveStyle({ fontSize: '20px' })
+  })
+  it('keeps the compact variants in normal view', () => {
+    render(<Example />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const section = screen
+      .getByRole('button', { name: 'Open Board: Architecture inspiration' })
+      .closest('section')!
+    expect(within(section).getByText('Rose window')).toHaveClass('MuiTypography-caption')
+    expect(within(section).getByText('Architecture inspiration')).toHaveClass('MuiTypography-body2')
+  })
   it.each([undefined, MARKER_FIXTURE.id])(
     'preserves the requested row focus after opening an unpinned drawer, focusId=%s',
     async (focusId) => {

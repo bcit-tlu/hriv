@@ -52,6 +52,7 @@ vi.mock('../../src/api', async (importOriginal) => ({
   fetchMarkers: vi.fn(),
   fetchMarker: vi.fn(),
   addBoardMarker: vi.fn(),
+  favouriteMarker: vi.fn(),
   setMarkerFavourite: vi.fn(),
   updateBoard: vi.fn(),
   updateMarker: vi.fn(),
@@ -96,6 +97,7 @@ beforeEach(() => {
   vi.mocked(api.fetchMarkers).mockResolvedValue(BOARD_ITEMS)
   vi.mocked(api.fetchMarker).mockResolvedValue(BOARD_ITEMS[0])
   vi.mocked(api.addBoardMarker).mockResolvedValue(BOARDS_FIXTURES[0])
+  vi.mocked(api.favouriteMarker).mockResolvedValue(BOARD_ITEMS[0])
   vi.mocked(api.setMarkerFavourite).mockResolvedValue(BOARD_ITEMS[0])
   vi.mocked(api.updateMarker).mockResolvedValue(BOARD_ITEMS[0])
   vi.mocked(api.deleteBoard).mockResolvedValue()
@@ -1954,9 +1956,10 @@ describe('per-user favourites and pointer saves (#2066)', () => {
       name: /^Open Board:/,
     })
     expect(opens[0]).toHaveAccessibleName('Open Board: Favourites')
-    // The virtual tile takes the shared Board-card frame width (#2066).
+    // The virtual tile runs narrower than the Board-card frame
+    // (operator ruling 2026-12-09).
     expect(screen.getByTestId('favourites-board-card').parentElement).toHaveStyle({
-      width: '300px',
+      width: '235px',
     })
   })
 
@@ -2334,6 +2337,183 @@ describe('per-user favourites and pointer saves (#2066)', () => {
       false,
     )
     expect(api.updateMarker).not.toHaveBeenCalled()
+  })
+
+  it('offers an Undo that re-stars and re-links owned Boards on a non-owned unstar', async () => {
+    // Boards 1 and 3 are user-owned; Board 2 is Morgan's — only owned
+    // pointer links are captured for the Undo (2026-12-09 ruling).
+    const pointer = pointerItem({ favourite: true, pointer_board_ids: [1, 3, 2] })
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointer])
+    // Re-starring returns the fresh Marker — no surviving links here.
+    vi.mocked(api.favouriteMarker).mockResolvedValue({
+      ...pointer,
+      board_ids: [],
+      pointer_board_ids: [],
+      favourite: true,
+    })
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Morgan’s pick' }))
+    const notice = await screen.findByText('Favourite removed')
+    // No dialog open — the snackbar stays at page level.
+    expect(notice.closest('[role="dialog"]')).toBeNull()
+    fireEvent.click(
+      within(notice.closest('[role="alert"]') as HTMLElement).getByRole('button', {
+        name: 'Undo',
+      }),
+    )
+    await waitFor(() => expect(api.favouriteMarker).toHaveBeenCalledWith(55, false))
+    await waitFor(() => expect(api.addBoardMarker).toHaveBeenCalledTimes(2))
+    expect(api.addBoardMarker).toHaveBeenNthCalledWith(1, 1, 55, BOARDS_FIXTURES[0].version, false)
+    expect(api.addBoardMarker).toHaveBeenNthCalledWith(2, 3, 55, BOARDS_FIXTURES[1].version, false)
+    await waitFor(() => expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument())
+  })
+
+  it('skips links that survived the unstar and re-pins a pruned cover', async () => {
+    const pointer = pointerItem({ favourite: true, pointer_board_ids: [1, 3] })
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointer])
+    // The server kept the Board 1 link (a co-owner still stars it); Board 3
+    // had the Marker pinned as cover, so the Undo re-pins it.
+    vi.mocked(api.favouriteMarker).mockResolvedValue({
+      ...pointer,
+      board_ids: [],
+      pointer_board_ids: [1],
+      favourite: true,
+    })
+    vi.mocked(api.fetchBoards).mockResolvedValue([
+      BOARDS_FIXTURES[0],
+      { ...BOARDS_FIXTURES[1], cover_marker_id: 55 },
+      BOARDS_FIXTURES[2],
+    ])
+    vi.mocked(api.addBoardMarker).mockResolvedValue({ ...BOARDS_FIXTURES[1], version: 42 })
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Morgan’s pick' }))
+    const notice = await screen.findByText('Favourite removed')
+    fireEvent.click(
+      within(notice.closest('[role="alert"]') as HTMLElement).getByRole('button', {
+        name: 'Undo',
+      }),
+    )
+    await waitFor(() => expect(api.addBoardMarker).toHaveBeenCalledTimes(1))
+    expect(api.addBoardMarker).toHaveBeenCalledWith(3, 55, BOARDS_FIXTURES[1].version, false)
+    await waitFor(() =>
+      expect(api.updateBoard).toHaveBeenCalledWith(3, { cover_marker_id: 55, version: 42 }, false),
+    )
+  })
+
+  it('keeps restoring the remaining Boards after a duplicate-link 422', async () => {
+    const pointer = pointerItem({ favourite: true, pointer_board_ids: [1, 3] })
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointer])
+    vi.mocked(api.favouriteMarker).mockResolvedValue({
+      ...pointer,
+      board_ids: [],
+      pointer_board_ids: [],
+      favourite: true,
+    })
+    vi.mocked(api.addBoardMarker)
+      .mockRejectedValueOnce(new api.ApiError(422, 'Marker is already on this Board'))
+      .mockResolvedValue(BOARDS_FIXTURES[1])
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Morgan’s pick' }))
+    const notice = await screen.findByText('Favourite removed')
+    fireEvent.click(
+      within(notice.closest('[role="alert"]') as HTMLElement).getByRole('button', {
+        name: 'Undo',
+      }),
+    )
+    await waitFor(() => expect(api.addBoardMarker).toHaveBeenCalledTimes(2))
+    expect(api.addBoardMarker).toHaveBeenLastCalledWith(3, 55, BOARDS_FIXTURES[1].version, false)
+    // No error surfaces — the notice just clears after the Undo completes.
+    await waitFor(() => expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument())
+  })
+
+  it('renders the Undo inside the open Board dialog', async () => {
+    const pointer = pointerItem({ favourite: true, board_ids: [], pointer_board_ids: [1] })
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 1
+        ? { ...BOARDS_FIXTURES[0], markers: [BOARD_ITEMS[0], pointer] }
+        : (BOARDS_FIXTURES.find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    vi.mocked(api.favouriteMarker).mockResolvedValue({
+      ...pointer,
+      board_ids: [],
+      pointer_board_ids: [],
+      favourite: true,
+    })
+    await setup(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Favourite Morgan’s pick' }))
+    const dialog = screen.getByRole('dialog', { name: 'Architecture inspiration Board' })
+    const notice = await within(dialog).findByText('Favourite removed')
+    fireEvent.click(
+      within(notice.closest('[role="alert"]') as HTMLElement).getByRole('button', {
+        name: 'Undo',
+      }),
+    )
+    await waitFor(() => expect(api.favouriteMarker).toHaveBeenCalledWith(55, false))
+  })
+
+  it('renders the Undo inside the open Favourites dialog', async () => {
+    const pointer = pointerItem({ favourite: true, pointer_board_ids: [1] })
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointer, BOARD_ITEMS[0]])
+    vi.mocked(api.favouriteMarker).mockResolvedValue({
+      ...pointer,
+      board_ids: [],
+      pointer_board_ids: [],
+      favourite: true,
+    })
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Board: Favourites' }))
+    const dialog = await screen.findByRole('dialog', { name: /Favourites/ })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Favourite Morgan’s pick' }))
+    const notice = await within(dialog).findByText('Favourite removed')
+    fireEvent.click(
+      within(notice.closest('[role="alert"]') as HTMLElement).getByRole('button', {
+        name: 'Undo',
+      }),
+    )
+    await waitFor(() => expect(api.favouriteMarker).toHaveBeenCalledWith(55, false))
+  })
+
+  it('unstars an owned Marker without the snackbar', async () => {
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Rose window' }))
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalled())
+    expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument()
+  })
+
+  it('bulk Unfavourite does not raise the snackbar', async () => {
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointerItem({ favourite: true })])
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Morgan’s pick' }))
+    fireEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Selected Markers' })).getByRole('button', {
+        name: 'Unfavourite',
+      }),
+    )
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalled())
+    expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument()
+  })
+
+  it('stars without the snackbar', async () => {
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Stone columns' }))
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalled())
+    expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument()
+  })
+
+  it('unstars a non-owned Marker silently in admin view-all', async () => {
+    const ADMIN = { ...BOARD_USER, role: 'admin' as const }
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointerItem({ favourite: true })])
+    await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    fireEvent.click(screen.getByRole('button', { name: 'Admin view' }))
+    await waitFor(() =>
+      expect(api.fetchMarkers).toHaveBeenCalledWith(
+        expect.objectContaining({ admin_access: true }),
+      ),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Morgan’s pick' }))
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalled())
+    expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument()
   })
 })
 

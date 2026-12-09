@@ -231,6 +231,10 @@ specified in detail.
   snackbar — rather than a versioned PATCH, so read-only Markers are
   starrable and there is no favourite OCC path. The static read-only star
   badge is gone. The Marker form's favourite field stays owner-only PATCH.
+  The one exception narrows the silent rule (operator ruling 2026-12-09):
+  unstarring a Marker the caller doesn't own, outside elevated view-all,
+  prunes their saved-Board pointers, so Boards & Markers shows a
+  "Favourite removed" snackbar whose Undo re-stars and re-links.
 - Starred Markers appear in the My Markers overview regardless of ownership
   (#2066), and the Owner facet's "Mine" option and chip now read
   "My markers". A virtual **Favourites** card leads the Boards row while at
@@ -349,6 +353,44 @@ specified in detail.
   source. Only deliberate eye/⋮ choices on `mine`/`instructor`/sourceless
   Markers persist; legacy persisted `public` item rows are dropped on
   read (operator ruling, 2026-12-08).
+- Marker Playback (#2069, epic-closing PR): in full-page the marker toolbar
+  button becomes "Marker Playback" (a play-overlay variant of the marker
+  icons, active face while open) and opens a translucent bar over the
+  bottom-left canvas — skip/previous/play/next controls, a Board readout
+  led by the canvas pin's white provenance disc with the `i / N` counter,
+  and a 3px spark-line along the bar's top edge (in the stop's
+  dark-surface provenance colour over a 1px dark underlay) sweeping the
+  dwell. The bar matches the OSD toolbar (operator ruling 2026-12-09):
+  `rgba(0,0,0,0.333)` face, square corners, 48px square buttons with
+  ≈32px white glyphs, `#A74A4A` pressed fill, 8px readout gaps; it lifts
+  past the clear-selections button while they overlap (operator ruling
+  2026-12-09). While unstarted or paused the bar mirrors the OSD toolbar's
+  autoFade opacity (pointer-events off at 0; hovering or focusing the bar
+  re-shows the controls like OSD's own chrome), staying opaque only while
+  playing (operator ruling 2026-12-09). The toolbar icon is the white pin
+  glyph with a small bottom-right play badge; the pressed/active face is
+  the red square holding the canvas pin's white disc in pin blue with a
+  grey badge (operator ruling 2026-12-09). In full page the Playback
+  surfaces scale to the Image Info drawer's body1 baseline for
+  back-of-lab legibility — the bar readout and callout card at body1, a
+  28px provenance disc, drawer rows at body1 with subtitle1 Board
+  headings, 20px pins/star badges and medium toggles; normal view is
+  unchanged (operator ruling 2026-12-09).
+  The queue follows the visible drawer
+  order — own Boards, instructor Boards, shared Boards, then Other — the
+  same Marker under several Boards is a separate stop per Board, and only
+  canvas-visible pins queue (labels-off pins stay and simply show no card at
+  their stop). The bar opens unstarted; Next, Skip to first or Play moves to
+  stop 0; the 5.5s dwell starts when the viewport animation settles and
+  settling on the last stop stops playing with no trailing countdown.
+  **Space** toggles Play/Pause and **[** / **]** step, active only in
+  full-page with the bar open. A user pan/zoom gesture or arming Ink pauses
+  while keeping the bar (Laser does not pause); entering full page abandons
+  an open marker draft or edit, and exiting closes the bar. With zero
+  playable stops the button stays in place at 35% opacity with a
+  not-allowed cursor and an explanatory tooltip — a deliberate carve-out
+  from the "disabled controls disappear" convention so the toolbar slot
+  never shifts (operator ruling, 2026-12-08).
 - The Boards & Markers FilterBar stays above the surfaces it filters — its
   facets narrow both the Boards row and the Markers list — but collapses to a
   Filter by toggle button in a shared controls row (active-filter chips and

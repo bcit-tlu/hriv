@@ -280,8 +280,11 @@ images> / Empty` format used on category tiles.
   with the bottom edge of the frame: `ImageViewer` applies
   `vertical-align: bottom` to bottom-dock descendants to counter the
   inline-block baseline strut that otherwise lifts them a few px. The
-  strip's button order is select, lock, clear, laser, ink, then the canvas
-  pencil-edit toggle last (admin/instructor only).
+  strip's button order is select (with the clear button stacked directly
+  above it), lock, laser, ink, then the canvas pencil-edit toggle last
+  (admin/instructor only). The clear-selections button stacks directly
+  above the selection button when rectangles exist (operator ruling
+  2026-12-09).
 - Active and pressed toolbar buttons show a solid `primary.main` red icon
   instead of a pressed tint or outline: every `*_pressed` background is solid
   `primary.main` (#A74A4A), and the selection and canvas-edit toggles swap to
@@ -1697,7 +1700,10 @@ selection MouseTracker ignores their presses.
   category line's tooltip reads In category {name}.
   Top-right Star/StarBorder favourite takes Collections' cover-picker position, beside Move/Save.
   The star is a per-user toggle every role gets (#2066): silent `PUT/DELETE
-/markers/{id}/favourite`, no PATCH, no snackbar, no static badge. A
+/markers/{id}/favourite`, no PATCH, no static badge — except unstarring a
+  Marker the caller doesn't own outside elevated view-all, which prunes
+  their saved-Board pointers and shows a "Favourite removed" snackbar with
+  an Undo that re-stars and re-links them (operator ruling 2026-12-09). A
   read-only starred Marker shows Add to Board… instead of Move/Save outside
   an editable Board; inside one it keeps Move/Save and the remove action.
   The pencil opens the existing editor; Delete and Remove from this Board remain there.
@@ -1732,10 +1738,10 @@ selection MouseTracker ignores their presses.
   membership; Favourite Boards are those holding a favourite Marker. Active
   facets show deletable summary chips, and Clear filters resets all facets.
 - A virtual Favourites tile leads the Boards row while at least one Marker
-  is starred (#2066): it matches BoardCard's footprint (same 300px tile
-  slot, a circular favourite-active grey disc holding a marker-blue star in
-  the cover — the favourite-star norm; operator ruling 2026-12-08) but is
-  client-only —
+  is starred (#2066): it matches BoardCard's height in a narrower 235px
+  tile slot (operator ruling 2026-12-09), with a circular favourite-active
+  grey disc holding a marker-blue star in the cover — the favourite-star
+  norm (operator ruling 2026-12-08) — but is client-only —
   not sortable, not a drop target, absent from pickers/recent/All Boards/
   `?board=` links and hidden at zero. It opens a Board-style dialog listing
   every starred Marker with per-row star (unstarring drops the row),
@@ -2045,3 +2051,36 @@ selection MouseTracker ignores their presses.
   status sentence.
 - Dense caption-sized list, metadata and help text follow the page footer scale;
   body2/subtitle2 titles and small form controls preserve the visual hierarchy.
+- Marker Playback (#2069): entering full page swaps the marker toolbar button
+  to "Marker Playback" (play-overlay icons) and pressing it opens a
+  translucent bar over the bottom-left canvas — Skip to first / Previous /
+  Play–Pause / Next, a Board-title readout led by the canvas pin's white
+  disc in the stop's provenance pin colour with an `i / N` counter, and a
+  3px spark-line along the top edge over a 1px dark underlay line, sweeping
+  the 5.5s dwell in the stop's dark-surface provenance colour once the
+  viewport has settled. The bar matches the OSD toolbar beneath it
+  (operator ruling 2026-12-09): a `rgba(0,0,0,0.333)` face on square
+  corners, 48px square buttons with ≈32px white glyphs that keep rest on
+  hover and fill the primary red `#A74A4A` while pressed (focus-visible
+  adds a white outline; disabled dims to 35%), and a shadowed white
+  body1 readout beside a 28px white provenance disc (the Image Info
+  drawer's body1 baseline, with the callout card and Markers drawer/panel
+  scaled to match — operator ruling 2026-12-09); it lifts to 104px while
+  the clear-selections button overlaps its lane. While unstarted or
+  paused the bar mirrors the OSD toolbar's autoFade — pointer-events off
+  at opacity 0, and hovering or focusing the bar re-shows the controls —
+  and stays opaque only while playing (operator ruling 2026-12-09). The
+  toolbar icon itself is the white pin glyph with a small bottom-right
+  play badge; the pressed/active face is the red square holding the
+  canvas pin's white disc in pin blue with a grey badge. The queue walks the visible drawer order
+  (own Boards, instructor Boards, shared Boards, then Other); the same
+  Marker under several Boards is a stop per Board, canvas-hidden pins are
+  skipped, and labels-off pins keep their stop but show no callout card. The
+  bar opens unstarted (`— / N`); Next, Skip to first or Play moves to stop
+  0, Play at the last stop restarts, and settling on the last stop pauses
+  without a trailing countdown. **Space** toggles Play/Pause and **[** /
+  **]** step (full-page + bar open only, ignored in fields/dialogs); a user
+  pan/zoom gesture or arming Ink pauses while keeping the bar — Laser does
+  not pause. Entering full page abandons an open marker draft or edit;
+  exiting closes the bar. With zero playable stops the button stays dimmed
+  at 35% opacity with a not-allowed cursor and a tooltip that says why.
