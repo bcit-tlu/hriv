@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { act, fireEvent, render, renderHook, screen, within, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { alpha, createTheme, darken, ThemeProvider } from '@mui/material/styles'
+import { alpha, createTheme, darken, lighten, ThemeProvider } from '@mui/material/styles'
 import Drawer, {
   ImageMarkersList,
   ImageMarkersTrigger,
@@ -517,6 +517,24 @@ describe('ImageMarkersDrawer', () => {
     chip.classList.add('Mui-focusVisible')
     expect(chip).toHaveStyle({
       backgroundColor: darken(markerAccentColor(createTheme()), 0.15),
+    })
+  })
+  it('uses dark ink and a lifted fill on the active Favourites chip in dark mode (#2068)', () => {
+    const theme = createTheme({ palette: { mode: 'dark' } })
+    render(
+      <ThemeProvider theme={theme}>
+        <Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />
+      </ThemeProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const chip = screen.getByRole('button', { name: 'Favourites' })
+    // White on #2196F3 misses AA; #1E1E1E clears it. State fills lighten —
+    // darkening #2196F3 stays under 4.5:1 against the dark ink.
+    expect(chip).toHaveStyle({ color: '#1E1E1E' })
+    expect(within(chip).getByTestId('StarIcon')).toHaveStyle({ color: '#1E1E1E' })
+    chip.classList.add('Mui-focusVisible')
+    expect(chip).toHaveStyle({
+      backgroundColor: lighten(markerAccentColor(theme), 0.1),
     })
   })
   it.each<[string, Parameters<typeof ImageMarkersTrigger>[0], string | RegExp]>([

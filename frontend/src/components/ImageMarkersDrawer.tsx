@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
-import { alpha, darken, useTheme } from '@mui/material/styles'
+import { alpha, darken, lighten, useTheme } from '@mui/material/styles'
 import type { PopoverActions } from '@mui/material/Popover'
 import {
   Alert,
@@ -706,7 +706,13 @@ export default function ImageMarkersDrawer({
   }
   // Starred-only filter (#2067) — a Favourites chip in the Search-dialog
   // toggle pattern, visible only when the caller wires the filter up AND
-  // the unfiltered list actually contains a starred Marker.
+  // the unfiltered list actually contains a starred Marker. Dark mode uses
+  // dark ink on the accent for AA contrast (#2068); darkening the fill
+  // would not clear 4.5:1 against it, so the state fills lift instead.
+  const starredOnlyDark = theme.palette.mode === 'dark'
+  const favouriteStateFill = starredOnlyDark
+    ? lighten(markerAccentColor(theme), 0.1)
+    : darken(markerAccentColor(theme), 0.15)
   const starredToggle = onStarredOnlyChange != null && starredCount > 0 && (
     <Tooltip title={starredOnly ? 'Show all markers' : 'Show starred markers only'}>
       <Chip
@@ -727,13 +733,13 @@ export default function ImageMarkersDrawer({
           ml: 'auto',
           ...(starredOnly && {
             bgcolor: markerAccentColor(theme),
-            color: 'common.white',
-            '& .MuiChip-icon': { color: 'common.white' },
-            '&:hover': { bgcolor: darken(markerAccentColor(theme), 0.15) },
-            // MUI's focus-visible/active backgrounds would wash the blue
-            // fill out under the white label (#2068).
-            '&.Mui-focusVisible': { bgcolor: darken(markerAccentColor(theme), 0.15) },
-            '&:active': { bgcolor: darken(markerAccentColor(theme), 0.15) },
+            color: starredOnlyDark ? '#1E1E1E' : 'common.white',
+            '& .MuiChip-icon': { color: starredOnlyDark ? '#1E1E1E' : 'common.white' },
+            '&:hover': { bgcolor: favouriteStateFill },
+            // MUI's focus-visible/active backgrounds would wash the fill
+            // out under the label (#2068).
+            '&.Mui-focusVisible': { bgcolor: favouriteStateFill },
+            '&:active': { bgcolor: favouriteStateFill },
           }),
         }}
       />

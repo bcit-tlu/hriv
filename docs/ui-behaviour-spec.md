@@ -1883,6 +1883,7 @@ selection MouseTracker ignores their presses.
   markers default to canvas-hidden (labels enabled but inert while hidden).
   Starred rows carry a marker-blue filled-star badge left of the ⋮ button; a
   Favourites filter chip — marker-blue filled with white label and icon
+  in light mode and dark `#1E1E1E` ink in dark mode for AA contrast
   while active, the Search dialog's toggle-chip pattern (operator ruling,
   2026-12-08) — right-aligned in the drawer's
   header left of the pin/close cluster, or a compact right-aligned header

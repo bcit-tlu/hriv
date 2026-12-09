@@ -306,7 +306,9 @@ specified in detail.
   reads primary red while its rows are not fully visible, and a group
   label toggle reads red while labels are not fully on — the disabled
   "Labels follow marker visibility" state keeps its grey — while the
-  active Favourites chip fills marker blue with a white label and icon
+  active Favourites chip fills marker blue with a white label and icon in
+  light mode and a dark `#1E1E1E` label and icon in dark mode for AA
+  contrast (operator ruling, 2026-12-08)
   (the Search dialog's toggle-chip pattern, operator ruling 2026-12-08;
   #2067, #2068). The chip right-aligns in the legacy drawer header — left
   of the pin/close cluster with a 1u gap — and in the embedded panel's
