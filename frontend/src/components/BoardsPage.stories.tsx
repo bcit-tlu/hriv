@@ -98,6 +98,16 @@ export const Basic: Story = {
     await expect(
       await canvas.findByRole('button', { name: 'Open Board: Architecture inspiration' }),
     ).toBeVisible()
+    // The virtual Favourites tile matches the Board tiles' outer Card
+    // dimensions exactly (operator ruling 2026-12-08, #2066).
+    const favouritesCard = canvas.getByTestId('favourites-board-card')
+    const boardCardEl = canvas
+      .getByRole('group', { name: 'Architecture inspiration' })
+      .querySelector<HTMLElement>('.MuiCard-root')!
+    const favouritesRect = favouritesCard.getBoundingClientRect()
+    const boardRect = boardCardEl.getBoundingClientRect()
+    await expect(Math.abs(favouritesRect.width - boardRect.width)).toBeLessThanOrEqual(1)
+    await expect(Math.abs(favouritesRect.height - boardRect.height)).toBeLessThanOrEqual(1)
     await expect(
       await canvas.findByRole('button', { name: 'Open Marker: Rose window' }),
     ).toBeVisible()
