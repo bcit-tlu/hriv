@@ -1700,7 +1700,10 @@ selection MouseTracker ignores their presses.
   category line's tooltip reads In category {name}.
   Top-right Star/StarBorder favourite takes Collections' cover-picker position, beside Move/Save.
   The star is a per-user toggle every role gets (#2066): silent `PUT/DELETE
-/markers/{id}/favourite`, no PATCH, no snackbar, no static badge. A
+/markers/{id}/favourite`, no PATCH, no static badge — except unstarring a
+  Marker the caller doesn't own outside elevated view-all, which prunes
+  their saved-Board pointers and shows a "Favourite removed" snackbar with
+  an Undo that re-stars and re-links them (operator ruling 2026-12-09). A
   read-only starred Marker shows Add to Board… instead of Move/Save outside
   an editable Board; inside one it keeps Move/Save and the remove action.
   The pencil opens the existing editor; Delete and Remove from this Board remain there.

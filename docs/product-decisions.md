@@ -231,6 +231,10 @@ specified in detail.
   snackbar — rather than a versioned PATCH, so read-only Markers are
   starrable and there is no favourite OCC path. The static read-only star
   badge is gone. The Marker form's favourite field stays owner-only PATCH.
+  The one exception narrows the silent rule (operator ruling 2026-12-09):
+  unstarring a Marker the caller doesn't own, outside elevated view-all,
+  prunes their saved-Board pointers, so Boards & Markers shows a
+  "Favourite removed" snackbar whose Undo re-stars and re-links.
 - Starred Markers appear in the My Markers overview regardless of ownership
   (#2066), and the Owner facet's "Mine" option and chip now read
   "My markers". A virtual **Favourites** card leads the Boards row while at

@@ -52,6 +52,7 @@ vi.mock('../../src/api', async (importOriginal) => ({
   fetchMarkers: vi.fn(),
   fetchMarker: vi.fn(),
   addBoardMarker: vi.fn(),
+  favouriteMarker: vi.fn(),
   setMarkerFavourite: vi.fn(),
   updateBoard: vi.fn(),
   updateMarker: vi.fn(),
@@ -96,6 +97,7 @@ beforeEach(() => {
   vi.mocked(api.fetchMarkers).mockResolvedValue(BOARD_ITEMS)
   vi.mocked(api.fetchMarker).mockResolvedValue(BOARD_ITEMS[0])
   vi.mocked(api.addBoardMarker).mockResolvedValue(BOARDS_FIXTURES[0])
+  vi.mocked(api.favouriteMarker).mockResolvedValue(BOARD_ITEMS[0])
   vi.mocked(api.setMarkerFavourite).mockResolvedValue(BOARD_ITEMS[0])
   vi.mocked(api.updateMarker).mockResolvedValue(BOARD_ITEMS[0])
   vi.mocked(api.deleteBoard).mockResolvedValue()
@@ -2335,6 +2337,69 @@ describe('per-user favourites and pointer saves (#2066)', () => {
       false,
     )
     expect(api.updateMarker).not.toHaveBeenCalled()
+  })
+
+  it('offers an Undo that re-stars and re-links owned Boards on a non-owned unstar', async () => {
+    // Boards 1 and 3 are user-owned; Board 2 is Morgan's — only owned
+    // pointer links are captured for the Undo (2026-12-09 ruling).
+    const pointer = pointerItem({ favourite: true, pointer_board_ids: [1, 3, 2] })
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointer])
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Morgan’s pick' }))
+    const notice = await screen.findByText('Favourite removed')
+    fireEvent.click(
+      within(notice.closest('[role="alert"]') as HTMLElement).getByRole('button', {
+        name: 'Undo',
+      }),
+    )
+    await waitFor(() => expect(api.favouriteMarker).toHaveBeenCalledWith(55, false))
+    await waitFor(() => expect(api.addBoardMarker).toHaveBeenCalledTimes(2))
+    expect(api.addBoardMarker).toHaveBeenNthCalledWith(1, 1, 55, BOARDS_FIXTURES[0].version, false)
+    expect(api.addBoardMarker).toHaveBeenNthCalledWith(2, 3, 55, BOARDS_FIXTURES[1].version, false)
+    await waitFor(() => expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument())
+  })
+
+  it('unstars an owned Marker without the snackbar', async () => {
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Rose window' }))
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalled())
+    expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument()
+  })
+
+  it('bulk Unfavourite does not raise the snackbar', async () => {
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointerItem({ favourite: true })])
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Morgan’s pick' }))
+    fireEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Selected Markers' })).getByRole('button', {
+        name: 'Unfavourite',
+      }),
+    )
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalled())
+    expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument()
+  })
+
+  it('stars without the snackbar', async () => {
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Stone columns' }))
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalled())
+    expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument()
+  })
+
+  it('unstars a non-owned Marker silently in admin view-all', async () => {
+    const ADMIN = { ...BOARD_USER, role: 'admin' as const }
+    vi.mocked(api.fetchMarkers).mockResolvedValue([pointerItem({ favourite: true })])
+    await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    fireEvent.click(screen.getByRole('button', { name: 'Admin view' }))
+    await waitFor(() =>
+      expect(api.fetchMarkers).toHaveBeenCalledWith(
+        expect.objectContaining({ admin_access: true }),
+      ),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Morgan’s pick' }))
+    await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalled())
+    expect(screen.queryByText('Favourite removed')).not.toBeInTheDocument()
   })
 })
 

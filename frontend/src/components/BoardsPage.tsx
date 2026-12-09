@@ -106,8 +106,10 @@ import { DropArea, SortableFrame } from './boardDnd'
 import { favouritesCardFrameSx, undoItems, useBoardDndSensors } from './boardDndUtils'
 import type { NoticeUndo } from './boardDndUtils'
 import {
+  addBoardMarker,
   ApiError,
   deleteMarker,
+  favouriteMarker,
   fetchBoard,
   fetchImages,
   fetchMarker,
@@ -546,31 +548,41 @@ export default function BoardsPage({
   // the Undo into a 409 instead of being silently overwritten.
   const undoNotice = (undo: NoticeUndo) => {
     const job =
-      undo.kind === 'pointer'
-        ? () => undoPointerSave(undo)
-        : undo.kind === 'assignments'
-          ? () =>
-              updateMarker(
-                undo.markerId,
-                {
-                  version: undo.version,
-                  board_assignments: undo.assignments,
-                },
-                undo.adminAccess,
-              )
-          : undo.kind === 'boards'
-            ? () => reorderBoards(undo.items, undo.adminAccess)
-            : undo.kind === 'markers'
-              ? () => reorderMarkers(undo.items, undo.adminAccess)
-              : () =>
-                  reorderBoardMarkers(
-                    undo.boardId,
-                    {
-                      version: undo.version,
-                      items: undo.ids.map((marker_id) => ({ marker_id })),
-                    },
-                    undo.adminAccess,
-                  )
+      undo.kind === 'favourite'
+        ? async () => {
+            await favouriteMarker(undo.markerId, undo.adminAccess)
+            // Restored pointer links append at the end — the same
+            // accepted limitation as pointer-move Undo.
+            for (const boardId of undo.pointerBoardIds) {
+              const fresh = await fetchBoard(boardId, undefined, undo.adminAccess)
+              await addBoardMarker(boardId, undo.markerId, fresh.version, undo.adminAccess)
+            }
+          }
+        : undo.kind === 'pointer'
+          ? () => undoPointerSave(undo)
+          : undo.kind === 'assignments'
+            ? () =>
+                updateMarker(
+                  undo.markerId,
+                  {
+                    version: undo.version,
+                    board_assignments: undo.assignments,
+                  },
+                  undo.adminAccess,
+                )
+            : undo.kind === 'boards'
+              ? () => reorderBoards(undo.items, undo.adminAccess)
+              : undo.kind === 'markers'
+                ? () => reorderMarkers(undo.items, undo.adminAccess)
+                : () =>
+                    reorderBoardMarkers(
+                      undo.boardId,
+                      {
+                        version: undo.version,
+                        items: undo.ids.map((marker_id) => ({ marker_id })),
+                      },
+                      undo.adminAccess,
+                    )
     void run(job).then((ok) => {
       if (ok) setNotice(null)
     })
@@ -787,11 +799,33 @@ export default function BoardsPage({
           data-favourite-star={item.favourite || undefined}
           sx={markerFavouriteButtonSx(item.favourite)}
           disabled={conflict}
-          onClick={() =>
+          onClick={() => {
+            // Unstarring a non-owned Marker prunes the caller's saved-Board
+            // pointers and drops the row off their list — offer an Undo
+            // that re-stars and re-links (operator ruling 2026-12-09). Not
+            // in elevated view, where the row stays visible anyway.
+            const unstarring = item.favourite
+            const lost =
+              unstarring &&
+              !elevatedAccess &&
+              !item.owners.some((o) => o.user_id === currentUser?.id)
+            const pointerBoardIds = lost
+              ? (item.pointer_board_ids ?? []).filter((id) =>
+                  data.boards.some((row) => row.id === id && userOwnsBoard(row, currentUser)),
+                )
+              : []
             void run(() =>
               setMarkerFavourite(item, !item.favourite, elevatedAccess || boardAccess(board)),
-            )
-          }
+            ).then((ok) => {
+              if (ok && lost)
+                notify('Favourite removed', 'info', {
+                  kind: 'favourite',
+                  markerId: item.id,
+                  pointerBoardIds,
+                  adminAccess: elevatedAccess || boardAccess(board),
+                })
+            })
+          }}
         >
           {item.favourite ? <Star fontSize="small" /> : <StarBorder fontSize="small" />}
         </IconButton>

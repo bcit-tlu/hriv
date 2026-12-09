@@ -159,7 +159,9 @@ the scope pill lives on the Board tiles instead, so saved-view cards are shorter
 Table shows title, category, Boards, favourite and actions. Click a Board name
 in the table to open it.
 The top-right star toggles Favourite; the move icon opens **Move/Save to…**
-(or **Add to Board…** for a starred view you can't edit).
+(or **Add to Board…** for a starred view you can't edit). Unstarring a
+view you don't own also removes your saved links to it — a **Favourite
+removed** notice offers **Undo** to restore the star and links.
 The pencil beside the title opens Edit, with Delete and Remove from this Board
 when permitted. Clicking a view still opens its saved image location.
 

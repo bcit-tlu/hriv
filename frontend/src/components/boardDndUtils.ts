@@ -34,6 +34,14 @@ export type NoticeUndo =
       ids: number[]
       adminAccess?: boolean
     }
+  | {
+      kind: 'favourite'
+      markerId: number
+      /** Owned-Board pointer links the server prunes on unstar — restored
+       *  (appended) by the Undo (2026-12-09 ruling). */
+      pointerBoardIds: number[]
+      adminAccess?: boolean
+    }
 
 /** Pairs the pre-reorder ids with the versions the reorder returned; `null`
  *  (no Undo offered) when the response doesn't cover every id. */
