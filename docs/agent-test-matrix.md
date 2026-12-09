@@ -517,6 +517,10 @@ ImageViewer` (from `frontend/`).
   `npm test -- BoardDialog useShareableImageState ImageViewer App.test`.
 - OSD control portal, gating, navigation, single-fetch integration and embeds:
   `npm test -- ImageViewer SequenceCollectionViewer SynchronizedCollectionViewer`.
+- Marker Playback (#2069) — drawer-group/queue construction, bar controls,
+  the full-page button swap and dwell/shortcut/pause behaviour:
+  `npm test -- markerDrawerGroups MarkerPlaybackBar ImageViewer`; stories:
+  `npm run test:storybook -- --run src/components/MarkerPlaybackBar.stories.tsx`.
 - Browser stories: `npm run test:storybook -- --run src/components/ImageMarkersDrawer.stories.tsx`.
 - Visually check open groups, label-only and collapsed Public, plus collection
   pane placement and full-page behavior. Run the full frontend/build/lint/format

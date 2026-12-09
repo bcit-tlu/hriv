@@ -18,6 +18,11 @@ Bottom-left of the viewer, left to right:
 **Warning:** Fullscreen (4) is adjacent to the selection tool (7) and easy to hit
 accidentally. Press Escape to exit fullscreen.
 
+With Markers enabled, **Add Marker** becomes **Marker Playback** in full page;
+with no playable stops and the bar closed, it is dimmed with an explanatory
+tooltip. With the bar open, **Space** toggles playback and **[** / **]**
+step. Arming Ink pauses playback without closing it; Laser does not.
+
 When testing viewer stability after metadata edits, watch the URL — `zoom=`, `x=`,
 `y=` params should remain unchanged if the viewport was preserved.
 

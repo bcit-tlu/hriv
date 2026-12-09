@@ -4,7 +4,9 @@ import { markerFavouriteButtonSx } from '../theme'
 
 /** Minimal pin-anchored callout card (#2068): title, optional description,
  *  an Edit pencil for editable Markers outside full-page, and the per-user
- *  star for every role. Positioned and tethered by MarkersLayer. */
+ *  star for every role. Positioned and tethered by MarkersLayer. In OSD
+ *  full-page the card scales up to the Image Info drawer's body1 baseline
+ *  for back-of-lab legibility (operator ruling 2026-12-09). */
 export default function MarkerCalloutCard({
   title,
   description,
@@ -19,24 +21,27 @@ export default function MarkerCalloutCard({
   description?: string | null
   favourite?: boolean
   canEdit?: boolean
-  /** OSD full-page is presenter mode — the Edit pencil hides (#2068). */
+  /** OSD full-page: presenter mode — the Edit pencil hides (#2068) and the
+   *  card scales up (body1 text, medium buttons, ×1.25 padding). */
   fullPage?: boolean
   busy?: boolean
   onEdit?: () => void
   /** Absent on the draft card — the star button is hidden entirely. */
   onToggleFavourite?: () => void
 }) {
+  const buttonSize = fullPage ? 'medium' : 'small'
+  const glyphSize = fullPage ? 'medium' : 'small'
   return (
     <Paper
       data-hriv-canvas-ui
       elevation={4}
       sx={{
-        minWidth: 140,
-        maxWidth: 220,
-        px: '10px',
+        minWidth: fullPage ? 160 : 140,
+        maxWidth: fullPage ? 280 : 220,
+        px: fullPage ? '12px' : '10px',
         // 30px small IconButtons keep ≥5px vertical clearance inside the
-        // card (#2068).
-        py: '5px',
+        // card (#2068); the full-page scale is ~×1.25.
+        py: fullPage ? '6px' : '5px',
         minHeight: 40,
         borderRadius: '6px',
         pointerEvents: 'auto',
@@ -44,7 +49,7 @@ export default function MarkerCalloutCard({
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
         <Typography
-          variant="caption"
+          variant={fullPage ? 'body1' : 'caption'}
           sx={{ flex: 1, minWidth: 0, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}
         >
           {title}
@@ -65,21 +70,21 @@ export default function MarkerCalloutCard({
         {onToggleFavourite && (
           <Tooltip title={favourite ? 'Remove favourite' : 'Add favourite'}>
             <IconButton
-              size="small"
+              size={buttonSize}
               aria-label="Favourite"
               aria-pressed={favourite}
               disabled={busy}
               onClick={onToggleFavourite}
               sx={[markerFavouriteButtonSx(favourite), { flexShrink: 0 }]}
             >
-              {favourite ? <Star fontSize="small" /> : <StarBorder fontSize="small" />}
+              {favourite ? <Star fontSize={glyphSize} /> : <StarBorder fontSize={glyphSize} />}
             </IconButton>
           </Tooltip>
         )}
       </Box>
       {description && (
         <Typography
-          variant="caption"
+          variant={fullPage ? 'body1' : 'caption'}
           component="p"
           color="text.secondary"
           sx={{ mt: '4px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}

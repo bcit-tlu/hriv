@@ -54,8 +54,10 @@ the same personal star appears in Boards & Markers without a success
 snackbar. Open **Favourites** beside **New Board**, choose **Add to Board…**,
 and confirm the picker has no Move switch and excludes program-only Boards
 as destinations for the pointer. Drag the starred card onto a directly owned
-Board from the overview and use Undo; the star stays on. Unstar the final
-Marker and confirm both the Favourites dialog and its tile disappear.
+Board from the overview and use Undo; the star stays on. Unstar a Marker you
+don't own from Boards & Markers in normal access mode and use **Undo** in
+the **Favourite removed** notice to restore the star and saved links.
+Unstar the final Marker and confirm both the Favourites dialog and its tile disappear.
 
 `MARKERS_ENABLED` defaults to false (Helm `markers.enabled`); local
 Compose defaults it to true. `GET /api/features` must report `markers`
@@ -1472,3 +1474,28 @@ Save-to-Board drop areas in the dialog. Automated coverage:
 `tests/test_board_writes.py` (`test_image_marker_order*`, disabled-flag row),
 `tests/components/BoardDialog.test.tsx`,
 `tests/components/ImageMarkersDrawer.test.tsx`, `tests/markerApi.test.ts`.
+
+### Marker Playback (#2069)
+
+Full-page walkthrough of an image's visible markers, closing epic #2064.
+Manual check (`MARKERS_ENABLED` on): enter the image viewer's full-page
+mode — the marker toolbar button swaps to **Marker Playback** and opens a
+translucent bar over the bottom-left canvas. The bar opens unstarted
+(`— / N`, no navigation); **Next**, **Skip to first** or **Play** moves to
+stop 0, selecting the pin, navigating to its saved view and opening its
+callout card (labels-off pins keep their stop but show no card). While
+playing, a 3px spark-line over a 1px dark underlay sweeps along the top once
+the viewport animation settles and
+the next stop lands ~5.5s later; settling on the last stop pauses with no
+trailing countdown, and **Play** there restarts. **Space** toggles
+Play/Pause and **[** / **]** step — only in full-page with the bar open.
+A pan/zoom gesture or arming Ink pauses while keeping the bar; Laser does
+not. The queue follows the drawer order (own Boards, instructor Boards,
+shared Boards, then Other); the same Marker under two Boards is two stops,
+hidden pins are skipped, and the Favourites filter narrows it. With zero
+playable stops and the bar closed, the button stays dimmed with an
+explanatory tooltip. If the queue empties while the bar is open, the button
+can still close it. Exiting full page closes the bar. Automated coverage:
+`tests/markerDrawerGroups.test.ts`,
+`tests/components/MarkerPlaybackBar.test.tsx`, and the
+`Marker Playback` describe in `tests/components/ImageViewer.test.tsx`.

@@ -255,6 +255,10 @@ Link/Unlink under Image details in the top-right viewer control column.
   card positioning: `markerCalloutLayout.ts`; navigation: `markerViewport.ts`.
   `ImageViewer.tsx` manages card intent and mounts `MarkerEditDock.tsx`
   only while editing.
+- Marker Playback (#2069): `components/MarkerPlaybackBar.tsx` is the
+  presentational full-page bar; `markerDrawerGroups.ts` owns the drawer's
+  group construction (`buildDrawerGroups`) and the playback queue
+  (`buildPlaybackQueue`) — ImageViewer drives state, dwell and shortcuts.
 - Editable Board multi-picker, private Board creation, user-scoped last Board
   and OCC reload/delete: `components/MarkerFormDialog.tsx`.
 - Component stories/docs and corresponding Vitest tests cover these surfaces;

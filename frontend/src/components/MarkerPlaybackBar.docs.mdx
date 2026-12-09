@@ -1,0 +1,58 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as MarkerPlaybackBarStories from './MarkerPlaybackBar.stories'
+
+<Meta of={MarkerPlaybackBarStories} />
+
+<Title />
+
+<Subtitle>
+  The full-page Marker Playback strip — skip/previous/play/next, a provenance readout, and the 5.5s
+  dwell spark-line.
+</Subtitle>
+
+## When to use
+
+`MarkerPlaybackBar` is the OSD-overlay toolbar for Marker Playback (#2069). It is portaled
+into the OpenSeadragon container by `ImageViewer` and appears only in full-page mode while
+Playback is open. The bar walks the visible drawer order — own Boards, instructor Boards,
+shared Boards, then Other — with the same Marker under several Boards as separate stops.
+
+## Behaviour
+
+- Opens in the **unstarted** state (`— / N`): Next, Skip to first or Play moves to stop 0.
+- In full page, the **Add Marker** toolbar slot becomes **Marker Playback**.
+  It is dimmed with an explanatory tooltip when the bar is closed and no
+  stop is playable. If the queue empties while open, the button can still close it.
+- While playing, the 3px spark-line along the top edge sweeps the 5500ms dwell in the
+  stop's dark-surface provenance colour over a 1px dark underlay line, once the viewport
+  animation has settled; settling on the last stop stops playback without a trailing
+  countdown.
+- The readout pin is the canvas pin's white disc carrying the provenance pin colour
+  (mine / instructor / public); the unboarded Other group shows no disc. Title and
+  counter carry a dark text shadow over the translucent face.
+- The bar matches the OSD toolbar (operator ruling 2026-12-09): a `rgba(0,0,0,0.333)`
+  face on square corners and 48px square buttons with ≈32px white glyphs — rest and
+  hover look identical (as in OSD's own icons), pressed fills the primary red
+  `#A74A4A`, focus-visible adds a white outline, and disabled dims to 35%.
+- `Space` toggles Play/Pause and `[` / `]` step between stops while full-page Playback is
+  open; Space still activates focused controls normally. A user pan/zoom gesture
+  or arming Ink pauses but keeps the bar; Laser does not pause it.
+- While unstarted or paused the bar mirrors the OSD toolbar's `autoFade` opacity
+  (pointer-events off at 0; hovering or focusing it re-shows the controls), staying
+  opaque only while playing. The title/counter read out at `body1` and the provenance
+  disc is 28px — the Image Info drawer's body1 baseline for back-of-lab legibility
+  (operator ruling 2026-12-09).
+
+<Primary />
+
+<Controls />
+
+<Stories />

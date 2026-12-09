@@ -103,11 +103,13 @@ import { DragDropProvider } from '@dnd-kit/react'
 import type { DragEndEvent } from '@dnd-kit/react'
 import { isSortable } from '@dnd-kit/react/sortable'
 import { DropArea, SortableFrame } from './boardDnd'
-import { boardCardFrameSx, undoItems, useBoardDndSensors } from './boardDndUtils'
+import { favouritesCardFrameSx, undoItems, useBoardDndSensors } from './boardDndUtils'
 import type { NoticeUndo } from './boardDndUtils'
 import {
+  addBoardMarker,
   ApiError,
   deleteMarker,
+  favouriteMarker,
   fetchBoard,
   fetchImages,
   fetchMarker,
@@ -546,31 +548,58 @@ export default function BoardsPage({
   // the Undo into a 409 instead of being silently overwritten.
   const undoNotice = (undo: NoticeUndo) => {
     const job =
-      undo.kind === 'pointer'
-        ? () => undoPointerSave(undo)
-        : undo.kind === 'assignments'
-          ? () =>
-              updateMarker(
-                undo.markerId,
-                {
-                  version: undo.version,
-                  board_assignments: undo.assignments,
-                },
-                undo.adminAccess,
-              )
-          : undo.kind === 'boards'
-            ? () => reorderBoards(undo.items, undo.adminAccess)
-            : undo.kind === 'markers'
-              ? () => reorderMarkers(undo.items, undo.adminAccess)
-              : () =>
-                  reorderBoardMarkers(
-                    undo.boardId,
-                    {
-                      version: undo.version,
-                      items: undo.ids.map((marker_id) => ({ marker_id })),
-                    },
+      undo.kind === 'favourite'
+        ? async () => {
+            const marker = await favouriteMarker(undo.markerId, undo.adminAccess)
+            // A link survives on a Board a co-owner still owns/stars the
+            // Marker on — skip it. A raced duplicate still 422s; treat that
+            // as success and keep the remaining restores going.
+            for (const boardId of undo.pointerBoardIds) {
+              if (markerOnBoard(marker, boardId)) continue
+              try {
+                const fresh = await fetchBoard(boardId, undefined, undo.adminAccess)
+                const updated = await addBoardMarker(
+                  boardId,
+                  undo.markerId,
+                  fresh.version,
+                  undo.adminAccess,
+                )
+                if (undo.coverBoardIds.includes(boardId))
+                  await updateBoard(
+                    boardId,
+                    { cover_marker_id: undo.markerId, version: updated.version },
                     undo.adminAccess,
                   )
+              } catch (err) {
+                if (!(err instanceof ApiError && err.status === 422)) throw err
+              }
+            }
+          }
+        : undo.kind === 'pointer'
+          ? () => undoPointerSave(undo)
+          : undo.kind === 'assignments'
+            ? () =>
+                updateMarker(
+                  undo.markerId,
+                  {
+                    version: undo.version,
+                    board_assignments: undo.assignments,
+                  },
+                  undo.adminAccess,
+                )
+            : undo.kind === 'boards'
+              ? () => reorderBoards(undo.items, undo.adminAccess)
+              : undo.kind === 'markers'
+                ? () => reorderMarkers(undo.items, undo.adminAccess)
+                : () =>
+                    reorderBoardMarkers(
+                      undo.boardId,
+                      {
+                        version: undo.version,
+                        items: undo.ids.map((marker_id) => ({ marker_id })),
+                      },
+                      undo.adminAccess,
+                    )
     void run(job).then((ok) => {
       if (ok) setNotice(null)
     })
@@ -787,11 +816,40 @@ export default function BoardsPage({
           data-favourite-star={item.favourite || undefined}
           sx={markerFavouriteButtonSx(item.favourite)}
           disabled={conflict}
-          onClick={() =>
+          onClick={() => {
+            // Unstarring a non-owned Marker prunes the caller's saved-Board
+            // pointers and drops the row off their list — offer an Undo
+            // that re-stars and re-links (operator ruling 2026-12-09). Not
+            // in elevated view, where the row stays visible anyway.
+            const unstarring = item.favourite
+            const lost =
+              unstarring &&
+              !elevatedAccess &&
+              !item.owners.some((o) => o.user_id === currentUser?.id)
+            const ownedPointerBoards = lost
+              ? data.boards.filter(
+                  (row) =>
+                    (item.pointer_board_ids ?? []).includes(row.id) &&
+                    userOwnsBoard(row, currentUser),
+                )
+              : []
+            const pointerBoardIds = ownedPointerBoards.map((row) => row.id)
+            const coverBoardIds = ownedPointerBoards
+              .filter((row) => row.cover_marker_id === item.id)
+              .map((row) => row.id)
             void run(() =>
               setMarkerFavourite(item, !item.favourite, elevatedAccess || boardAccess(board)),
-            )
-          }
+            ).then((ok) => {
+              if (ok && lost)
+                notify('Favourite removed', 'info', {
+                  kind: 'favourite',
+                  markerId: item.id,
+                  pointerBoardIds,
+                  coverBoardIds,
+                  adminAccess: elevatedAccess || boardAccess(board),
+                })
+            })
+          }}
         >
           {item.favourite ? <Star fontSize="small" /> : <StarBorder fontSize="small" />}
         </IconButton>
@@ -1566,6 +1624,52 @@ export default function BoardsPage({
       </Stack>
     </Box>
   )
+  // Snackbar renders inline (no portal), so mounting it inside an open
+  // dialog's children keeps its Undo inside that dialog's focus trap —
+  // the same pattern BoardDialog uses for its notice.
+  const noticeSnackbar = (
+    <Snackbar
+      open={!!notice}
+      autoHideDuration={5000}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      sx={{ zIndex: 1500 }}
+      onClose={(_event, reason) => {
+        if (reason !== 'clickaway') setNotice(null)
+      }}
+    >
+      <Alert
+        variant="filled"
+        severity={notice?.severity ?? 'info'}
+        sx={(theme) => {
+          const colors = theme.palette[notice?.severity ?? 'info']
+          const background = theme.palette.mode === 'dark' ? colors.dark : colors.main
+          return {
+            color:
+              getContrastRatio(background, theme.palette.common.white) >= 4.5
+                ? theme.palette.common.white
+                : theme.palette.common.black,
+          }
+        }}
+        action={
+          notice?.undo ? (
+            <Button
+              variant="outlined"
+              color="inherit"
+              size="small"
+              onClick={() => {
+                if (notice.undo) undoNotice(notice.undo)
+              }}
+            >
+              Undo
+            </Button>
+          ) : undefined
+        }
+        onClose={() => setNotice(null)}
+      >
+        {notice?.message}
+      </Alert>
+    </Snackbar>
+  )
   if (!enabled) return null
   return (
     <Box>
@@ -1760,7 +1864,7 @@ export default function BoardsPage({
             </Button>
           </Tooltip>
           {starredItems.length > 0 && (
-            <Box sx={boardCardFrameSx}>
+            <Box sx={favouritesCardFrameSx}>
               <FavouritesBoardCard
                 count={starredItems.length}
                 titleHeadingLevel="h2"
@@ -1912,6 +2016,7 @@ export default function BoardsPage({
                 {starredItems.map((item, index) => memberCard(item, index, false, true))}
               </Box>
             </DialogContent>
+            {boardId == null && noticeSnackbar}
           </Dialog>
         )}
         <Dialog
@@ -2085,6 +2190,9 @@ export default function BoardsPage({
               </>
             )}
           </DialogContent>
+          {/* Gated on boardId so the page-level copy takes over the moment
+              the dialog starts its close transition — no duplicate. */}
+          {boardId != null && noticeSnackbar}
         </Dialog>
       </DragDropProvider>
       <ColumnVisibilityDialog
@@ -2104,47 +2212,7 @@ export default function BoardsPage({
         onClose={() => setCoverPicker(null)}
         onSave={(markerId, blank) => void saveCover(markerId, blank)}
       />
-      <Snackbar
-        open={!!notice}
-        autoHideDuration={5000}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        sx={{ zIndex: 1500 }}
-        onClose={(_event, reason) => {
-          if (reason !== 'clickaway') setNotice(null)
-        }}
-      >
-        <Alert
-          variant="filled"
-          severity={notice?.severity ?? 'info'}
-          sx={(theme) => {
-            const colors = theme.palette[notice?.severity ?? 'info']
-            const background = theme.palette.mode === 'dark' ? colors.dark : colors.main
-            return {
-              color:
-                getContrastRatio(background, theme.palette.common.white) >= 4.5
-                  ? theme.palette.common.white
-                  : theme.palette.common.black,
-            }
-          }}
-          action={
-            notice?.undo ? (
-              <Button
-                variant="outlined"
-                color="inherit"
-                size="small"
-                onClick={() => {
-                  if (notice.undo) undoNotice(notice.undo)
-                }}
-              >
-                Undo
-              </Button>
-            ) : undefined
-          }
-          onClose={() => setNotice(null)}
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
+      {boardId == null && !(favouritesOpen && starredItems.length > 0) && noticeSnackbar}
       {edit && (edit === 'new' || board) && (
         <BoardEditDialog
           board={edit === 'edit' ? board : null}

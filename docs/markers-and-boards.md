@@ -1177,3 +1177,42 @@ Viewer panel rows, group labels, details and help now use caption typography,
 matching the 12px page footer at the default scale. Titles and form inputs use
 14px theme variants; small inputs and reduced spacing compact both Marker forms.
 Legacy flag-off Details retains its original sizing.
+
+## Marker Playback (#2069)
+
+The last sub-issue of epic #2064: a full-page walkthrough of the image's
+visible markers, presented as a translucent OSD bar over the bottom-left
+canvas (`MarkerPlaybackBar.tsx`, portaled into `viewer.container` like the
+other canvas UI).
+
+- **Queue.** `markerDrawerGroups.ts` owns the drawer's group construction
+  (`buildDrawerGroups`) and `buildPlaybackQueue`: own Boards, then
+  instructor/program Boards, then shared Boards (included even while the
+  Public & Shared section stays collapsed), then the unboarded **Other**
+  group. Stops keep the drawer's per-Board listing — the same Marker under
+  two Boards is two stops (`key = groupKey:markerId`) — and only
+  canvas-visible markers queue (`markerVisible !== false`); labels-off
+  markers keep their stop but show no callout card. Public & Shared pins
+  join the queue only after the per-image opt-in (#2068), matching the
+  canvas.
+- **Bar.** Opens unstarted (`— / N`, no navigation): Next, Skip to first
+  or Play moves to stop 0; Previous at the start and Next at the end are
+  disabled. Each `goTo` runs `navigateToMarker`, selects the pin, and opens
+  its callout card only when its labels resolve on. After the viewport
+  `animation-finish` (a short fallback covers a no-movement target), a 5.5s
+  dwell spark-line sweeps and playing advances to the next stop; settling
+  on the last stop pauses with no trailing countdown, and Play there
+  restarts at 0. Queue churn (visibility toggles, starring, filters)
+  re-indexes the current stop by key; a vanished stop returns to unstarted.
+- **Pauses, not exits.** A user `canvas-*` pan/zoom gesture or arming Ink
+  pauses while keeping the bar (Laser does not pause). **Space** toggles
+  Play/Pause, **[** / **]** step — active only in full-page with the bar
+  open, scoped like the L/I presentation shortcuts. Entering full page
+  abandons an open marker draft or edit; exiting closes the bar.
+- **Toolbar.** In full page the marker button becomes Marker Playback
+  (`marker_play_*` / `marker_play_active_*` icons) with `aria-pressed`
+  tracking the bar; normal view restores Add Marker. With zero playable
+  stops and the bar closed, the button stays dimmed at 35% opacity with a
+  not-allowed cursor and a tooltip that distinguishes no markers from no
+  visible stops. If the queue empties while the bar is open, the button
+  remains enabled so it can close the bar.

@@ -3818,6 +3818,28 @@ describe('ImageViewer selection rectangles', () => {
     expect(clearWrapper.style.display).toBe('none')
   })
 
+  it('docks the clear button directly above the selection button', () => {
+    render(<ImageViewer tileSources="/tiles.dzi" />)
+    const clearWrapper = buttonByTooltip('Clear all selection rectangles').element
+      .parentElement as HTMLElement
+    const selectionButton = buttonByTooltip('Draw selection rectangle').element
+    const wrapper = selectionButton.parentElement as HTMLElement
+    // Same wrapper: clear hovers above, out of flow — tab order is
+    // selection then clear.
+    expect(clearWrapper.parentElement).toBe(wrapper)
+    expect(clearWrapper.style.position).toBe('absolute')
+    expect(clearWrapper.style.bottom).toBe('100%')
+    expect(wrapper.children[0]).toBe(selectionButton)
+    expect(wrapper.children[1]).toBe(clearWrapper)
+    expect(clearWrapper.style.display).toBe('none')
+    // Rectangles show it in place; clicking still clears.
+    drawRect()
+    expect(clearWrapper.style.display).toBe('inline-block')
+    act(() => buttonByTooltip('Clear all selection rectangles').options.onClick())
+    expect(viewer().removeOverlay).toHaveBeenCalled()
+    expect(clearWrapper.style.display).toBe('none')
+  })
+
   it('hides the lock button until it can be used', () => {
     const { rerender } = render(
       <ImageViewer tileSources="/tiles.dzi" canEditContent onLockOverlays={vi.fn()} />,
@@ -4181,9 +4203,10 @@ describe('ImageViewer presentation tools (#1876)', () => {
     const laser = dockIndex('Laser pointer')
     const ink = dockIndex('Freehand ink')
     expect(selection).toBeGreaterThanOrEqual(0)
+    // Clear is not its own control — it rides the selection wrapper.
+    expect(clear).toBe(selection)
     expect(lock).toBeGreaterThan(selection)
-    expect(clear).toBeGreaterThan(lock)
-    expect(laser).toBeGreaterThan(clear)
+    expect(laser).toBeGreaterThan(lock)
     expect(ink).toBeGreaterThan(laser)
     // The pencil is always the final icon in the toolbar.
     expect(canvasEdit).toBeGreaterThan(ink)
@@ -4510,5 +4533,734 @@ describe('ImageViewer presentation tools (#1876)', () => {
     expect(canvas.querySelector('[data-hriv-presentation-layer]')).toBeNull()
     expect(canvas.style.cursor).toBe('')
     vi.useRealTimers()
+  })
+})
+
+describe('Marker Playback (#2069)', () => {
+  const classmateBoard = {
+    ...BOARD_FIXTURE,
+    id: 4,
+    name: 'Classmate picks',
+    visibility: 'public' as const,
+    owners: [{ user_id: 42, program_id: null, name: 'Sam', role: 'student' as const }],
+    permissions: {
+      can_edit: false,
+      can_change_scope: false,
+      can_delete: false,
+      can_transfer: false,
+    },
+  }
+  const publicMarker = {
+    ...MARKER_FIXTURE,
+    id: 9,
+    title: 'Other student view',
+    source: 'public' as const,
+    board_ids: [4],
+    permissions: { can_edit: false, can_delete: false },
+  }
+  const secondOwn = { ...MARKER_FIXTURE, id: 8, title: 'Second view', image_sort_order: 1 }
+
+  const setup = async (
+    items = [MARKER_FIXTURE, secondOwn],
+    boards = [BOARD_FIXTURE],
+    viewerPanel = false,
+    pinId = '7',
+  ) => {
+    apiMocks.fetchBoards.mockResolvedValue(boards)
+    apiMocks.fetchImageMarkers.mockResolvedValue(items)
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer
+          tileSources="/test.dzi"
+          imageId={42}
+          markersEnabled
+          viewerPanel={viewerPanel}
+        />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    await waitFor(() =>
+      expect(viewer().container.querySelector(`[data-marker-id="${pinId}"]`)).not.toBeNull(),
+    )
+    return rendered
+  }
+  const enterFullPage = () => {
+    viewer().isFullPage.mockReturnValue(true)
+    act(() => viewer().fire('full-page', { fullPage: true }))
+  }
+  const exitFullPage = () => {
+    viewer().isFullPage.mockReturnValue(false)
+    act(() => viewer().fire('full-page', { fullPage: false }))
+  }
+  const bar = () => within(viewer().container).queryByRole('toolbar', { name: 'Marker Playback' })
+  const barButton = (name: string) => within(bar()!).getByRole('button', { name })
+  const pressMarkerButton = () => act(() => buttonByTooltip('Marker Playback').options.onClick())
+
+  it('swaps the marker button to Marker Playback in full page and back', async () => {
+    await setup()
+    const markerButton = buttonByTooltip('Add Marker')
+    const img = markerButton.element.querySelector('img') as HTMLImageElement
+    expect(img.src).toContain('marker_rest.svg')
+    enterFullPage()
+    expect(markerButton.element.title).toBe('Marker Playback')
+    expect(markerButton.element).toHaveAttribute('aria-label', 'Marker Playback')
+    expect(img.src).toContain('marker_play_rest.svg')
+    exitFullPage()
+    expect(markerButton.element.title).toBe('Add Marker')
+    expect(img.src).toContain('marker_rest.svg')
+  })
+
+  it('dims the button with a no-markers tooltip when the image has none', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    enterFullPage()
+    const button = buttonByTooltip('No markers for playback — add markers in normal view')
+    expect(button.element.style.opacity).toBe('0.35')
+    expect(button.element).toHaveAttribute('aria-disabled', 'true')
+    act(() => button.options.onClick())
+    expect(bar()).toBeNull()
+  })
+
+  it('dims the button with a show-markers tooltip when every marker is hidden', async () => {
+    await setup([publicMarker], [classmateBoard], false, '9')
+    enterFullPage()
+    const button = buttonByTooltip('No visible markers for playback — show markers in the panel')
+    expect(button.element.style.opacity).toBe('0.35')
+    act(() => button.options.onClick())
+    expect(bar()).toBeNull()
+  })
+
+  it('opens the bar unstarted without navigating', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    expect(bar()).not.toBeNull()
+    expect(within(bar()!).getByText('— / 2')).toBeInTheDocument()
+    expect(viewer().viewport.panTo).not.toHaveBeenCalled()
+    expect(viewer().container.querySelector('[data-callout-id]')).toBeNull()
+  })
+
+  it.each([['Next marker'], ['Skip to first'], ['Play']])(
+    'moves to stop 0 from %s',
+    async (name) => {
+      await setup()
+      enterFullPage()
+      pressMarkerButton()
+      fireEvent.click(barButton(name))
+      expect(within(bar()!).getByText('· 1 / 2')).toBeInTheDocument()
+      expect(viewer().viewport.panTo).toHaveBeenCalled()
+      expect(viewer().container.querySelector('[data-callout-id="7"]')).not.toBeNull()
+    },
+  )
+
+  it('walks the queue in drawer order with duplicates across Boards', async () => {
+    // Marker 7 sits on my Board AND the shared Board: two stops. A public
+    // stop is in the queue even while the section stays collapsed — once
+    // opted in for this image.
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE, classmateBoard])
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, board_ids: [1, 4] },
+      { ...MARKER_FIXTURE, id: 8, title: 'Second view', image_sort_order: 1 },
+      publicMarker,
+    ])
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="7"] button')).not.toBeNull(),
+    )
+    // Opt the public stop in for the visit via the drawer eye.
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (3)' }))
+    const list = within(await canvas.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'Public & Shared' }))
+    fireEvent.click(list.getByRole('button', { name: 'Public & Shared markers' }))
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="9"] button')).not.toBeNull(),
+    )
+    enterFullPage()
+    pressMarkerButton()
+    // Queue: my Board (7, 8), shared Board (7 again, 9). 7 is on both → 4 stops.
+    fireEvent.click(barButton('Next marker'))
+    expect(within(bar()!).getByText('Architecture inspiration')).toBeInTheDocument()
+    expect(within(bar()!).getByText('· 1 / 4')).toBeInTheDocument()
+    fireEvent.click(barButton('Next marker'))
+    fireEvent.click(barButton('Next marker'))
+    // Stop 3 is marker 7 again under the shared Board.
+    expect(within(bar()!).getByText('Classmate picks')).toBeInTheDocument()
+    expect(within(bar()!).getByText('· 3 / 4')).toBeInTheDocument()
+  })
+
+  const animateStep = () => {
+    act(() => viewer().fire('animation-start'))
+    act(() => viewer().fire('animation-finish'))
+  }
+
+  it('dwells 5500ms only after animation-finish, not the no-movement fallback', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(barButton('Play'))
+      expect(within(bar()!).getByText('· 1 / 2')).toBeInTheDocument()
+      // A real spring: start fires first, the fallback window passes, and
+      // nothing settles until finish lands.
+      act(() => viewer().fire('animation-start'))
+      act(() => vi.advanceTimersByTime(1200))
+      expect(viewer().container.querySelector('[data-testid="playback-dwell"]')).toBeNull()
+      act(() => viewer().fire('animation-finish'))
+      expect(viewer().container.querySelector('[data-testid="playback-dwell"]')).not.toBeNull()
+      act(() => vi.advanceTimersByTime(5499))
+      expect(within(bar()!).getByText('· 1 / 2')).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(1))
+      expect(within(bar()!).getByText('· 2 / 2')).toBeInTheDocument()
+      // Settling on the last stop stops playing — no trailing countdown.
+      animateStep()
+      act(() => vi.advanceTimersByTime(10000))
+      expect(within(bar()!).getByText('· 2 / 2')).toBeInTheDocument()
+      expect(barButton('Play')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('settles ~150ms after goTo when no animation runs', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(barButton('Play'))
+      // No animation-start: the no-movement fallback settles the step.
+      act(() => vi.advanceTimersByTime(149))
+      expect(viewer().container.querySelector('[data-testid="playback-dwell"]')).toBeNull()
+      act(() => vi.advanceTimersByTime(1))
+      expect(viewer().container.querySelector('[data-testid="playback-dwell"]')).not.toBeNull()
+      act(() => vi.advanceTimersByTime(5500))
+      expect(within(bar()!).getByText('· 2 / 2')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ignores a stale animation-finish from the previous step', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(barButton('Play'))
+      animateStep()
+      expect(viewer().container.querySelector('[data-testid="playback-dwell"]')).not.toBeNull()
+      // Advance to stop 2, then fire a finish with no new animation-start —
+      // it belongs to the previous step and must not settle this one.
+      fireEvent.click(barButton('Next marker'))
+      expect(within(bar()!).getByText('· 2 / 2')).toBeInTheDocument()
+      act(() => viewer().fire('animation-finish'))
+      // Still unsettled and playing — the stray finish was ignored.
+      expect(barButton('Pause')).toBeInTheDocument()
+      // The no-movement fallback still settles the step at ~150ms, which
+      // pauses on the last stop.
+      act(() => vi.advanceTimersByTime(150))
+      expect(barButton('Play')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a step unsettled past 150ms once animation-start fired', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(barButton('Play'))
+      act(() => viewer().fire('animation-start'))
+      act(() => vi.advanceTimersByTime(1500))
+      expect(viewer().container.querySelector('[data-testid="playback-dwell"]')).toBeNull()
+      act(() => viewer().fire('animation-finish'))
+      expect(viewer().container.querySelector('[data-testid="playback-dwell"]')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('restarts from the first stop when Play is pressed at the last', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(barButton('Play'))
+      animateStep()
+      act(() => vi.advanceTimersByTime(5500))
+      animateStep()
+      act(() => vi.advanceTimersByTime(10000))
+      expect(within(bar()!).getByText('· 2 / 2')).toBeInTheDocument()
+      fireEvent.click(barButton('Play'))
+      expect(within(bar()!).getByText('· 1 / 2')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('pauses on a canvas drag while keeping the bar open', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.click(barButton('Play'))
+    expect(barButton('Pause')).toBeInTheDocument()
+    act(() => viewer().fire('canvas-drag'))
+    expect(barButton('Play')).toBeInTheDocument()
+    expect(bar()).not.toBeNull()
+  })
+
+  it('pauses on Ink but not on Laser', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.click(barButton('Play'))
+    act(() => buttonByTooltip('Laser pointer').options.onClick())
+    expect(barButton('Pause')).toBeInTheDocument()
+    act(() => buttonByTooltip('Freehand ink').options.onClick())
+    expect(barButton('Play')).toBeInTheDocument()
+    expect(bar()).not.toBeNull()
+  })
+
+  it('opens the stop card with labels on but not with labels off', async () => {
+    await setup([{ ...MARKER_FIXTURE, board_ids: [1] }], [BOARD_FIXTURE])
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.click(barButton('Next marker'))
+    expect(viewer().container.querySelector('[data-callout-id="7"]')).not.toBeNull()
+    // Labels off on the marker's Board: same stop, no card.
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({ boards: [{ id: 1, labelVisible: false }] }),
+    )
+    window.dispatchEvent(new Event('hriv:marker-visibility'))
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-callout-id="7"]')).toBeNull(),
+    )
+    // Labels off does not remove the stop.
+    expect(within(bar()!).getByText('· 1 / 1')).toBeInTheDocument()
+  })
+
+  it('keeps hidden markers out of the queue and re-indexes when it changes', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE, publicMarker])
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE, classmateBoard])
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="7"] button')).not.toBeNull(),
+    )
+    enterFullPage()
+    pressMarkerButton()
+    // The public marker is hidden at default → only stop 1 of 1.
+    expect(within(bar()!).getByText('— / 1')).toBeInTheDocument()
+    fireEvent.click(barButton('Next marker'))
+    expect(within(bar()!).getByText('· 1 / 1')).toBeInTheDocument()
+    // Hiding the current marker drops its stop → the queue empties and the
+    // bar returns to the unstarted state.
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (2)' }))
+    const list = within(await canvas.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'Rose window options' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
+    await waitFor(() => expect(within(bar()!).getByText('— / 0')).toBeInTheDocument())
+    expect(bar()).not.toBeNull()
+  })
+
+  it('narrows the queue under Starred only', async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      { ...MARKER_FIXTURE, favourite: false },
+      { ...MARKER_FIXTURE, id: 8, title: 'Starred view', favourite: true, image_sort_order: 1 },
+    ])
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Open viewer panel' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'Favourites' }))
+    enterFullPage()
+    pressMarkerButton()
+    expect(within(bar()!).getByText('— / 1')).toBeInTheDocument()
+  })
+
+  it('drives playback with Space, [ and ] only in full page with the bar open', async () => {
+    await setup()
+    // Normal view: keys do nothing (no bar anyway).
+    fireEvent.keyDown(viewer().canvas, { key: ' ' })
+    expect(bar()).toBeNull()
+    enterFullPage()
+    fireEvent.keyDown(viewer().canvas, { key: ' ' })
+    expect(bar()).toBeNull()
+    pressMarkerButton()
+    fireEvent.keyDown(viewer().canvas, { key: ' ' })
+    expect(barButton('Pause')).toBeInTheDocument()
+    expect(within(bar()!).getByText('· 1 / 2')).toBeInTheDocument()
+    fireEvent.keyDown(viewer().canvas, { key: ']' })
+    expect(within(bar()!).getByText('· 2 / 2')).toBeInTheDocument()
+    fireEvent.keyDown(viewer().canvas, { key: '[' })
+    expect(within(bar()!).getByText('· 1 / 2')).toBeInTheDocument()
+    fireEvent.keyDown(viewer().canvas, { key: ' ' })
+    expect(barButton('Play')).toBeInTheDocument()
+  })
+
+  it('exiting full page closes the bar', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    expect(bar()).not.toBeNull()
+    exitFullPage()
+    expect(bar()).toBeNull()
+    // Re-entering keeps the button back at Marker Playback, bar closed.
+    enterFullPage()
+    expect(bar()).toBeNull()
+  })
+
+  it('entering full page cancels an open marker draft', async () => {
+    await setup()
+    act(() => buttonByTooltip('Add Marker').options.onClick())
+    const point = { x: 200, y: 150 }
+    act(() =>
+      viewer().fire('canvas-click', {
+        quick: true,
+        position: point,
+        originalEvent: { target: viewer().canvas },
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', { name: 'Add Marker' })).toBeInTheDocument(),
+    )
+    enterFullPage()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add Marker' })).toBeNull())
+  })
+
+  it('leaves Space to a focused control and only toggles play off it', async () => {
+    await setup()
+    enterFullPage()
+    // A plain focused viewer control — its native Space activation must
+    // never be swallowed by the playback shortcut.
+    const control = document.createElement('button')
+    viewer().canvas.appendChild(control)
+    const pressSpace = (el: Element) => {
+      const event = new KeyboardEvent('keydown', {
+        key: ' ',
+        bubbles: true,
+        cancelable: true,
+      })
+      act(() => el.dispatchEvent(event))
+      return event
+    }
+    // Bar closed: not prevented, and the bar stays closed.
+    expect(pressSpace(control).defaultPrevented).toBe(false)
+    expect(bar()).toBeNull()
+    // Bar open + focused control: not prevented, no Play/Pause toggle.
+    pressMarkerButton()
+    expect(pressSpace(control).defaultPrevented).toBe(false)
+    expect(barButton('Play')).toBeInTheDocument()
+    // On the canvas, Space is ours: toggles play and is prevented.
+    expect(pressSpace(viewer().canvas).defaultPrevented).toBe(true)
+    expect(barButton('Pause')).toBeInTheDocument()
+  })
+
+  it('steps via [ and ] without canvas-key pausing; an arrow key pauses', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.click(barButton('Play'))
+    expect(barButton('Pause')).toBeInTheDocument()
+    // OSD forwards the same keys as canvas-key — ours must not pause.
+    act(() => viewer().fire('canvas-key', { originalEvent: { key: ']' } }))
+    expect(barButton('Pause')).toBeInTheDocument()
+    act(() => viewer().fire('canvas-key', { originalEvent: { key: '[' } }))
+    expect(barButton('Pause')).toBeInTheDocument()
+    act(() => viewer().fire('canvas-key', { originalEvent: { key: 'l' } }))
+    expect(barButton('Pause')).toBeInTheDocument()
+    // A real navigation key pauses.
+    act(() => viewer().fire('canvas-key', { originalEvent: { key: 'ArrowRight' } }))
+    expect(barButton('Play')).toBeInTheDocument()
+    expect(bar()).not.toBeNull()
+  })
+
+  it.each(['navigator-click', 'navigator-drag', 'navigator-scroll', 'canvas-double-click'])(
+    'pauses and closes the card on %s',
+    async (eventName) => {
+      await setup()
+      enterFullPage()
+      pressMarkerButton()
+      fireEvent.click(barButton('Play'))
+      expect(barButton('Pause')).toBeInTheDocument()
+      expect(viewer().container.querySelector('[data-callout-id="7"]')).not.toBeNull()
+      act(() => viewer().fire(eventName))
+      expect(barButton('Play')).toBeInTheDocument()
+      expect(viewer().container.querySelector('[data-callout-id="7"]')).toBeNull()
+      expect(bar()).not.toBeNull()
+    },
+  )
+
+  it('offsets the bar past the open legacy Markers drawer', async () => {
+    await setup()
+    // Open the legacy drawer, then stub its rendered right edge.
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (2)' }))
+    const aside = await canvas.findByRole('complementary', { name: 'Markers' })
+    const rect = (over: Partial<DOMRect>): DOMRect =>
+      ({
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+        ...over,
+      }) as DOMRect
+    vi.spyOn(aside, 'getBoundingClientRect').mockReturnValue(rect({ right: 328, width: 320 }))
+    vi.spyOn(viewer().container, 'getBoundingClientRect').mockReturnValue(
+      rect({ right: 1000, width: 1000, height: 600, bottom: 600 }),
+    )
+    enterFullPage()
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toHaveStyle('left: 336px'))
+    // Drawer closed → back to 8.
+    fireEvent.keyDown(aside, { key: 'Escape' })
+    await waitFor(() => expect(bar()).toHaveStyle('left: 8px'))
+  })
+
+  it('lifts the bar above the drawer when a narrow pane cannot fit both', async () => {
+    await setup()
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (2)' }))
+    const aside = await canvas.findByRole('complementary', { name: 'Markers' })
+    const rect = (over: Partial<DOMRect>): DOMRect =>
+      ({
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+        ...over,
+      }) as DOMRect
+    vi.spyOn(aside, 'getBoundingClientRect').mockReturnValue(rect({ right: 328, width: 320 }))
+    vi.spyOn(viewer().container, 'getBoundingClientRect').mockReturnValue(
+      rect({ right: 340, width: 340, height: 600, bottom: 600 }),
+    )
+    enterFullPage()
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toHaveStyle('left: 8px'))
+    await waitFor(() => expect(bar()).toHaveStyle('z-index: 31'))
+    // The drawer scroll area is padded past the overlaid bar.
+    const scroll = aside.querySelector('[data-hriv-drawer-scroll]')
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 8px'))
+    // Stub the bar's measured height — the inset follows it. A ] keypress
+    // steps without a pointer press (a press would close the unpinned
+    // drawer), re-running the measure via the stop change.
+    Object.defineProperty(bar(), 'offsetHeight', { configurable: true, get: () => 40 })
+    fireEvent.keyDown(viewer().canvas, { key: ']' })
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 48px'))
+    // While the bar is lifted past the clear-selections button (bottom
+    // 104), the drawer padding covers the lift on top of the bar height.
+    vi.spyOn(bar(), 'getBoundingClientRect').mockReturnValue(
+      rect({ left: 8, right: 400, bottom: 600 }),
+    )
+    const clearEl = viewer().container.querySelector<HTMLElement>('[data-hriv-clear-overlays]')!
+    vi.spyOn(clearEl, 'getBoundingClientRect').mockReturnValue(
+      rect({ left: 8, right: 56, height: 48, bottom: 96 }),
+    )
+    drawRect()
+    await waitFor(() => expect(bar()).toHaveStyle('bottom: 104px'))
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 96px'))
+    act(() => buttonByTooltip('Clear all selection rectangles').options.onClick())
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 48px'))
+    // Closing Playback drops the padding too — the inset is reset and the
+    // prop is gated on the bar being open.
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toBeNull())
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 0px'))
+    // Reopening re-measures fresh; exiting full page drops it again.
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toHaveStyle('z-index: 31'))
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 8px'))
+    act(() => viewer().fire('full-page', { fullPage: false }))
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 0px'))
+  })
+
+  it('re-measures when the bar grows and falls back over the drawer', async () => {
+    await setup()
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (2)' }))
+    const aside = await canvas.findByRole('complementary', { name: 'Markers' })
+    const rect = (over: Partial<DOMRect>): DOMRect =>
+      ({
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+        ...over,
+      }) as DOMRect
+    vi.spyOn(aside, 'getBoundingClientRect').mockReturnValue(rect({ right: 328, width: 320 }))
+    vi.spyOn(viewer().container, 'getBoundingClientRect').mockReturnValue(
+      rect({ right: 1000, width: 1000, height: 600, bottom: 600 }),
+    )
+    enterFullPage()
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toHaveStyle('left: 336px'))
+    // No overlay → no scroll padding.
+    expect(aside.querySelector('[data-hriv-drawer-scroll]')).toHaveStyle('padding-bottom: 0px')
+    // A wider bar (long stop title) no longer fits beside the drawer. ]
+    // steps with a keypress — a pointer press on the bar would close the
+    // unpinned drawer before the re-measure mattered.
+    Object.defineProperty(bar(), 'offsetWidth', { configurable: true, get: () => 800 })
+    fireEvent.keyDown(viewer().canvas, { key: ']' })
+    await waitFor(() => expect(bar()).toHaveStyle('left: 8px'))
+    await waitFor(() => expect(bar()).toHaveStyle('z-index: 31'))
+  })
+
+  it('lifts the bar past the clear-selections button while they overlap', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    const rect = (over: Partial<DOMRect>): DOMRect =>
+      ({
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+        ...over,
+      }) as DOMRect
+    const clearEl = viewer().container.querySelector<HTMLElement>('[data-hriv-clear-overlays]')!
+    // The bar's lane crosses the selection button's column; the clear
+    // button hovering above it (48px) forces bottom 56 + 48.
+    vi.spyOn(bar(), 'getBoundingClientRect').mockReturnValue(
+      rect({ left: 8, right: 400, bottom: 600 }),
+    )
+    vi.spyOn(clearEl, 'getBoundingClientRect').mockReturnValue(
+      rect({ left: 8, right: 56, height: 48, bottom: 96 }),
+    )
+    drawRect()
+    await waitFor(() => expect(bar()).toHaveStyle('bottom: 104px'))
+    // Clearing the rectangles hides the button — back to 56.
+    act(() => buttonByTooltip('Clear all selection rectangles').options.onClick())
+    await waitFor(() => expect(bar()).toHaveStyle('bottom: 56px'))
+  })
+
+  const toolbarDock = () => {
+    let el: HTMLElement | null = buttonByTooltip('Marker Playback').element
+    while (el && el.parentElement !== viewer().container) el = el.parentElement
+    return el!
+  }
+  const fadeToolbar = (opacity: number) => {
+    const wrapper = toolbarDock().firstElementChild as HTMLElement
+    act(() => {
+      wrapper.style.opacity = String(opacity)
+    })
+  }
+
+  it('mirrors the OSD toolbar fade while unstarted or paused', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    expect(bar()).toHaveStyle('opacity: 1')
+    fadeToolbar(0.4)
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 0.4'))
+    fadeToolbar(0)
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 0'))
+    expect(bar()).toHaveStyle('pointer-events: none')
+    fadeToolbar(1)
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 1'))
+    // Same while paused mid-playback.
+    fireEvent.click(barButton('Play'))
+    fireEvent.click(barButton('Pause'))
+    fadeToolbar(0.4)
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 0.4'))
+    // Exiting full page closes the bar and resets the mirrored fade, so a
+    // reopened bar can't inherit a stale fade.
+    exitFullPage()
+    enterFullPage()
+    fadeToolbar(0.4)
+    pressMarkerButton()
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 0.4'))
+  })
+
+  it('stays at opacity 1 while playing', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.click(barButton('Play'))
+    fadeToolbar(0.2)
+    await act(async () => {})
+    expect(bar()).toHaveStyle('opacity: 1')
+    expect(bar()).not.toHaveStyle('pointer-events: none')
+  })
+
+  it('keeps the OSD controls (and so the bar) visible on bar hover and focus', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.mouseEnter(bar()!)
+    expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(true)
+    fireEvent.mouseLeave(bar()!)
+    // jsdom never matches :hover — the pointer is off the canvas, so the
+    // fade resumes.
+    expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(false)
+    fireEvent.focusIn(barButton('Next marker'))
+    expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(true)
+    // Blur to another bar control keeps the controls up.
+    const prev = barButton('Previous marker')
+    fireEvent.focusOut(barButton('Next marker'), { relatedTarget: prev })
+    expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(true)
+    // Blur out of the bar entirely resumes the fade.
+    fireEvent.focusOut(prev, { relatedTarget: document.body })
+    expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(false)
+  })
+
+  it('holds the bar at full opacity while a bar control has focus', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.focusIn(barButton('Next marker'))
+    // A keyboard step can move the image with the pointer off the viewer —
+    // OSD restarts auto-hide, but the focused bar must not fade out.
+    fadeToolbar(0)
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 1'))
+    expect(bar()).not.toHaveStyle('pointer-events: none')
+    // Leaving focus restores the mirrored fade.
+    fireEvent.focusOut(barButton('Next marker'), { relatedTarget: document.body })
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 0'))
+    expect(bar()).toHaveStyle('pointer-events: none')
   })
 })

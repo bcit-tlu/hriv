@@ -184,6 +184,11 @@ tethered card on click, hover/focus alone does not reveal it, and disabling
 labels on either Board keeps the card closed. Check that the permitted
 Edit pencil opens the docked editor, not a floating information card.
 
+For Marker Playback (#2077), follow the
+[full-page checks](../../../docs/TESTING.md#marker-playback-2069).
+Test an empty queue, keyboard stepping, the 5.5s dwell after settling,
+and Ink pausing while Laser leaves playback running.
+
 For reorder (#2056), use an editable Board with at least two visible Markers
 and an image with at least two editable Markers in the same group and source
 tier. In the standalone Board dialog (opened from the viewer or AppBar),

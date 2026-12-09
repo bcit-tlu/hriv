@@ -42,8 +42,10 @@ import {
 import { DragDropProvider } from '@dnd-kit/react'
 import type { DragEndEvent } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
-import type { ApiBoardSummary, ApiMarker, MarkerSource, User } from '../types'
-import { markerBoardIds, markerOnBoard, ownsBoard } from '../boardUtils'
+import type { ApiBoardSummary, ApiMarker, User } from '../types'
+import { markerBoardIds, markerOnBoard } from '../boardUtils'
+import { buildDrawerGroups } from '../markerDrawerGroups'
+import type { DrawerGroup } from '../markerDrawerGroups'
 import {
   favouriteActiveFill,
   favouriteActiveStateFill,
@@ -174,25 +176,22 @@ export interface ImageMarkersListProps {
    *  an invisible row and scroll the page toward it. Default true keeps
    *  non-panel embeds (stories) behaving as before. */
   open?: boolean
+  /** OSD full-page presenter mode — larger row text, headings, icons and
+   *  padding for back-of-lab legibility (operator ruling 2026-12-09). */
+  fullPage?: boolean
 }
 
 interface Props extends ImageMarkersListProps {
   embedded?: boolean
   open: boolean
+  /** Extra bottom padding (px) inside the scroll area — the full-page
+   *  playback bar passes its height while it overlays the drawer so the
+   *  last rows stay reachable. */
+  bottomInset?: number
   pinned: boolean
   onPinnedChange: (pinned: boolean) => void
   onOpenChange: (open: boolean) => void
   triggerRef: RefObject<HTMLButtonElement | null>
-}
-
-interface DrawerGroup {
-  key: string
-  title: string
-  boardId: number | null
-  rows: ApiMarker[]
-  draft?: boolean
-  /** Provenance tier colouring the heading pin icon (#2067). */
-  source?: MarkerSource
 }
 
 /** Sortable-id/key helpers — the same Marker can appear under several Board
@@ -209,6 +208,7 @@ interface MarkerRowProps {
   /** Red ⋮ dot — this row's ⋮-written visibility differs from at least
    *  one sibling in the rendered group (#2068). */
   differsBadge?: boolean
+  fullPage?: boolean
   onSelect: (item: ApiMarker) => void
   onOptions: (item: ApiMarker, anchor: HTMLElement) => void
 }
@@ -220,6 +220,7 @@ function MarkerRowBody({
   selected,
   hiddenLabel,
   differsBadge = false,
+  fullPage = false,
   sortable,
   rowRef,
   handleRef,
@@ -249,11 +250,11 @@ function MarkerRowBody({
         <Box sx={{ position: 'absolute', left: 4, display: 'flex', zIndex: 1 }}>
           <IconButton
             ref={handleRef}
-            size="small"
+            size={fullPage ? 'medium' : 'small'}
             aria-label={`Reorder ${item.title}`}
             sx={{ touchAction: 'none', cursor: 'grab' }}
           >
-            <DragIndicator fontSize="small" />
+            <DragIndicator fontSize={fullPage ? 'medium' : 'small'} />
           </IconButton>
         </Box>
       )}
@@ -267,7 +268,7 @@ function MarkerRowBody({
           width: '100%',
           pl: sortable ? 5 : 2,
           pr: item.favourite ? 9 : 5,
-          py: 0.5,
+          py: fullPage ? 1 : 0.5,
           '&:hover': { bgcolor: 'transparent' },
         }}
       >
@@ -276,7 +277,7 @@ function MarkerRowBody({
           slotProps={{
             primary: {
               noWrap: true,
-              variant: 'caption',
+              variant: fullPage ? 'body1' : 'caption',
               title: item.title,
               color: hiddenLabel ? 'text.disabled' : undefined,
               sx: hiddenLabel
@@ -295,11 +296,15 @@ function MarkerRowBody({
         {item.favourite === true && (
           <Star
             titleAccess="Starred"
-            sx={{ fontSize: 16, color: (theme) => markerAccentColor(theme), mr: 0.5 }}
+            sx={{
+              fontSize: fullPage ? 20 : 16,
+              color: (theme) => markerAccentColor(theme),
+              mr: 0.5,
+            }}
           />
         )}
         <IconButton
-          size="small"
+          size={fullPage ? 'medium' : 'small'}
           aria-label={`${item.title} options${differsBadge ? ', visibility differs from its Board' : ''}`}
           aria-haspopup="menu"
           onClick={(event) => onOptions(item, event.currentTarget)}
@@ -311,7 +316,7 @@ function MarkerRowBody({
             invisible={!differsBadge}
             sx={markerBadgeDotSx}
           >
-            <MoreVert fontSize="small" />
+            <MoreVert fontSize={fullPage ? 'medium' : 'small'} />
           </Badge>
         </IconButton>
       </Box>
@@ -350,6 +355,8 @@ function SortableMarkerRow({
 }
 export default function ImageMarkersDrawer({
   embedded = false,
+  bottomInset = 0,
+  fullPage = false,
   items,
   allItems = items,
   boards,
@@ -375,35 +382,24 @@ export default function ImageMarkersDrawer({
   draftTitle,
 }: Props) {
   const theme = useTheme()
+  // Full-page presenter scale: body1 rows (the Image Info drawer's
+  // description baseline), subtitle1 group headings, medium controls and
+  // 20px pins/stars (operator ruling 2026-12-09).
+  const rowTextVariant = fullPage ? 'body1' : 'caption'
+  const headingVariant = fullPage ? 'subtitle1' : 'body2'
+  const controlSize = fullPage ? 'medium' : 'small'
+  const glyphSize = fullPage ? 'medium' : 'small'
+  const pinSize = fullPage ? 20 : 16
   const [menu, setMenu] = useState<{
     anchor: HTMLElement
     item: ApiMarker
   } | null>(null)
-  const knownIds = new Set((boards ?? []).map((board) => board.id))
-  const instructorOwned = (board: ApiBoardSummary) =>
-    board.owner_program_id != null ||
-    board.owners.some((owner) => owner.role === 'admin' || owner.role === 'instructor')
-  const ownBoards = (boards ?? []).filter((board) => ownsBoard(board, currentUser))
-  const instructorBoards = (boards ?? []).filter(
-    (board) => !ownsBoard(board, currentUser) && instructorOwned(board),
-  )
-  const sharedBoards = (boards ?? []).filter(
-    (board) => !ownsBoard(board, currentUser) && !instructorOwned(board),
-  )
-  const boardGroup = (board: ApiBoardSummary, source: MarkerSource): DrawerGroup => ({
-    key: `board:${board.id}`,
-    title: board.name,
-    boardId: board.id,
-    rows: items.filter((item) => markerOnBoard(item, board.id)),
-    source,
-  })
-  const prominentGroups = [
-    ...ownBoards.map((board) => boardGroup(board, 'mine')),
-    ...instructorBoards.map((board) => boardGroup(board, 'instructor')),
-  ].filter((group) => group.rows.length > 0)
-  const sharedGroups = sharedBoards
-    .map((board) => boardGroup(board, 'public'))
-    .filter((group) => group.rows.length > 0)
+  const {
+    prominent: prominentGroups,
+    shared: sharedGroups,
+    other: otherGroup,
+    sharedBoards,
+  } = buildDrawerGroups(items, boards, currentUser)
   const sharedRows = [
     ...new Map(sharedGroups.flatMap((group) => group.rows).map((row) => [row.id, row])).values(),
   ]
@@ -420,16 +416,6 @@ export default function ImageMarkersDrawer({
       : []),
     ...prominentGroups,
   ]
-  const otherGroup: DrawerGroup | null =
-    boards !== undefined &&
-    items.some((item) => !markerBoardIds(item).some((id) => knownIds.has(id)))
-      ? {
-          key: 'other',
-          title: 'Other',
-          boardId: null,
-          rows: items.filter((item) => !markerBoardIds(item).some((id) => knownIds.has(id))),
-        }
-      : null
   const [sharedOpen, setSharedOpen] = useState(false)
   const focusIsShared =
     focusId != null && sharedGroups.some((group) => group.rows.some((row) => row.id === focusId))
@@ -509,14 +495,18 @@ export default function ImageMarkersDrawer({
       <Tooltip title={markerAll ? 'Hide markers' : 'Show markers'}>
         <span>
           <IconButton
-            size="small"
+            size={controlSize}
             aria-label={`${title} markers`}
             aria-pressed={!markerAll && markerSome ? 'mixed' : markerAll}
             // Off or mixed visibility reads as "something is hidden" (#2068).
             color={markerAll ? 'default' : 'primary'}
             onClick={() => prefs.setItems(rows, 'markerVisible', !markerAll)}
           >
-            {markerAll ? <Visibility fontSize="small" /> : <VisibilityOff fontSize="small" />}
+            {markerAll ? (
+              <Visibility fontSize={glyphSize} />
+            ) : (
+              <VisibilityOff fontSize={glyphSize} />
+            )}
           </IconButton>
         </span>
       </Tooltip>
@@ -543,7 +533,7 @@ export default function ImageMarkersDrawer({
       >
         <span>
           <IconButton
-            size="small"
+            size={controlSize}
             aria-label={`${title} labels`}
             aria-pressed={markerSome ? pressed : false}
             disabled={!markerSome}
@@ -553,9 +543,9 @@ export default function ImageMarkersDrawer({
             onClick={onClick}
           >
             {markerSome && pressed === true ? (
-              <Label fontSize="small" />
+              <Label fontSize={glyphSize} />
             ) : (
-              <LabelOff fontSize="small" />
+              <LabelOff fontSize={glyphSize} />
             )}
           </IconButton>
         </span>
@@ -609,7 +599,7 @@ export default function ImageMarkersDrawer({
             <Room
               aria-hidden
               sx={{
-                fontSize: 16,
+                fontSize: pinSize,
                 flexShrink: 0,
                 mr: 0.5,
                 color: getMarkerSourceColor(theme.palette.mode, group.source, 'surface'),
@@ -628,17 +618,23 @@ export default function ImageMarkersDrawer({
                 justifyContent: 'flex-start',
               }}
             >
-              <Typography component="h3" variant="body2" noWrap title={group.title}>
+              <Typography
+                component="h3"
+                variant={headingVariant}
+                noWrap
+                title={group.title}
+                sx={fullPage ? { fontWeight: 500 } : undefined}
+              >
                 {group.title}
               </Typography>
             </Button>
           ) : (
             <Typography
               component="h3"
-              variant="body2"
+              variant={headingVariant}
               noWrap
               title={group.title}
-              sx={{ flex: 1, minWidth: 0, px: 0.5 }}
+              sx={{ flex: 1, minWidth: 0, px: 0.5, ...(fullPage ? { fontWeight: 500 } : {}) }}
             >
               {group.title}
             </Typography>
@@ -659,7 +655,7 @@ export default function ImageMarkersDrawer({
             <ListItem>
               <ListItemText
                 primary={draftTitle || 'New Marker'}
-                slotProps={{ primary: { noWrap: true, variant: 'caption' } }}
+                slotProps={{ primary: { noWrap: true, variant: rowTextVariant } }}
               />
             </ListItem>
           )}
@@ -690,6 +686,7 @@ export default function ImageMarkersDrawer({
                       prefs.visibilityFor(other).markerVisible !== visible.markerVisible,
                   ),
                 onSelect,
+                fullPage,
                 onOptions: (marker: ApiMarker, anchor: HTMLElement) =>
                   setMenu({ anchor, item: marker }),
               }
@@ -719,7 +716,7 @@ export default function ImageMarkersDrawer({
   const starredToggle = onStarredOnlyChange != null && starredCount > 0 && (
     <Tooltip title={starredOnly ? 'Show all markers' : 'Show starred markers only'}>
       <Chip
-        size="small"
+        size={controlSize}
         icon={starredOnly ? <Star /> : <StarBorder />}
         label="Favourites"
         // The Tooltip would otherwise claim the accessible name.
@@ -851,7 +848,11 @@ export default function ImageMarkersDrawer({
           </Box>
         </Box>
       )}
-      <Box sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }} tabIndex={0}>
+      <Box
+        data-hriv-drawer-scroll
+        sx={{ overflowY: 'auto', minHeight: 0, flex: 1, paddingBottom: `${bottomInset}px` }}
+        tabIndex={0}
+      >
         {embedded && starredToggle && (
           <Box
             sx={{
@@ -907,7 +908,7 @@ export default function ImageMarkersDrawer({
                 <Room
                   aria-hidden
                   sx={{
-                    fontSize: 16,
+                    fontSize: pinSize,
                     flexShrink: 0,
                     mr: 0.5,
                     color: getMarkerSourceColor(theme.palette.mode, 'public', 'surface'),
@@ -918,6 +919,9 @@ export default function ImageMarkersDrawer({
                   aria-expanded={sharedOpen}
                   aria-controls={`${drawerId}-shared`}
                   sx={{
+                    // At the 16px full-page scale primary.main on the grey
+                    // header is 4.39:1 — primary.dark keeps axe's 4.5 floor.
+                    color: fullPage ? 'primary.dark' : undefined,
                     p: 0.5,
                     minWidth: 0,
                     flex: 1,
@@ -925,8 +929,18 @@ export default function ImageMarkersDrawer({
                     justifyContent: 'flex-start',
                   }}
                 >
-                  {sharedOpen ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
-                  <Typography component="h3" variant="body2" noWrap title="Public & Shared">
+                  {sharedOpen ? (
+                    <ExpandLess fontSize={glyphSize} />
+                  ) : (
+                    <ExpandMore fontSize={glyphSize} />
+                  )}
+                  <Typography
+                    component="h3"
+                    variant={headingVariant}
+                    noWrap
+                    title="Public & Shared"
+                    sx={fullPage ? { fontWeight: 500 } : undefined}
+                  >
                     Public &amp; Shared
                   </Typography>
                 </Button>

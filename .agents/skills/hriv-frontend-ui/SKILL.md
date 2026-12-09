@@ -126,6 +126,12 @@ hover, focus and selection never open it. Keep view-mode stars in
 editing. Do not add per-row label overrides. Use `getMarkerSourceColor`
 from `theme.ts` for canvas pins and drawer headings.
 
+For Marker Playback, reuse `markerDrawerGroups.ts` for drawer order and
+queue construction. Keep the full-page state, timer and shortcuts in
+`ImageViewer` and the controls and dwell spark-line in `MarkerPlaybackBar`.
+Keep the full-page toolbar slot dimmed when the bar is closed and no stops
+can play. Ink or viewport gestures pause playback; Laser does not.
+
 Clients must omit locked scope fields during hidden-item content edits;
 `permissions.can_change_scope` is false for callers without hide authority.
 See `docs/access-levels.md` and the flag/write tests in the test matrix.

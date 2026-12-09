@@ -171,7 +171,9 @@ Table shows title, category, Boards, favourite and actions. Click a Board name
 in the table to open it.
 The top-right star toggles your personal Favourite, even on read-only views;
 it does not change anyone else's favourites. The move icon opens **Move/Save to…**
-(or **Add to Board…** for a starred read-only view when available).
+(or **Add to Board…** for a starred read-only view when available). Unstarring a
+view you don't own also removes your saved links to it — a **Favourite
+removed** notice offers **Undo** to restore the star and links.
 The pencil beside the title opens Edit, with Delete and Remove from this Board
 when permitted. Clicking a view still opens its saved image location.
 
@@ -275,3 +277,27 @@ marker-blue dot while the **Favourites** filter alone is on, so you can spot lef
 filters at a glance; the amber new-marker
 dot wins while it's active, then red, then blue. The panel and forms use compact text and
 spacing like the page footer.
+
+## Play back saved views in full screen
+
+Marker Playback walks an image's visible saved views in the same order the
+panel lists them — your Boards, instructor Boards, shared Boards, then
+anything unboarded — so a full-screen audience can follow along.
+
+Enter the viewer's full-screen mode and the pin toolbar button becomes
+**Marker Playback**. Press it to open the playback bar at the bottom-left.
+It starts unstarted (`— / N`): choose **Next**, **Skip to first** or
+**Play** to move to the first stop. Each stop navigates to that saved view,
+selects its pin, and opens its callout card when its labels are on. While
+playing, a thin progress line sweeps the top of the bar and the next
+stop lands about 5.5 seconds after the view settles; playback stops on
+the last stop, where **Play** starts over. **Space** toggles Play/Pause
+and **[** / **]** step between stops.
+
+Moving the canvas yourself, or arming the Ink tool, pauses playback but
+keeps the bar; the Laser pointer does not pause. Markers hidden on the
+canvas are skipped (including Public & Shared pins you have not opted in
+for this image), and a Marker listed on two Boards is a stop under each.
+Leaving full-screen closes the bar. If nothing can play and the bar is
+closed, the button is dimmed — its tooltip explains whether the image
+has no markers or none are currently visible for playback.

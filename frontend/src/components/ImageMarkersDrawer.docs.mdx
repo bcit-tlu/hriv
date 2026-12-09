@@ -30,6 +30,10 @@ Boards & Markers dialog, with an “Open Boards & Markers” escape to the
 full management page. Markers with no visible Board fall under a trailing Other group,
 and an open draft sits in a leading Unsaved group.
 
+`markerDrawerGroups.ts` shares this grouping with full-page Marker Playback.
+Playback skips hidden pins and the unsaved draft, but retains a stop for
+each Board listing of a visible Marker.
+
 Both the legacy drawer and the shared viewer panel show a left grip
 (`Reorder {title}`) on editable rows when reorder is enabled. Drag within
 the same group and source tier. The saved order is per image, independent
