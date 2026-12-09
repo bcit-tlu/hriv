@@ -137,6 +137,38 @@ export const Synchronized: Story = {
   },
 }
 
+/** Hidden members: greyscale thumb plus the eye-off badge, in both the
+    member grid and the synchronized position map. */
+export const HiddenMembers: Story = {
+  name: 'Hidden members',
+  args: {
+    collection: makeCollection(
+      MANY.images.map((img) => (img.id === 102 ? { ...img, active: false } : img)),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const tile = await body.findByTestId('manage-tile-102')
+    await expect(within(tile).getByTestId('hidden-image-badge')).toBeInTheDocument()
+  },
+}
+
+export const HiddenSynchronizedMember: Story = {
+  name: 'Hidden synchronized member',
+  args: {
+    collection: makeCollection(
+      [makeImage(201, 'H&E'), { ...makeImage(202, 'Masson trichrome'), active: false }],
+      2,
+      'synchronized',
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const slot = await body.findByTestId('manage-slot-2')
+    await expect(within(slot).getByTestId('hidden-image-badge')).toBeInTheDocument()
+  },
+}
+
 export const SavedViewSlots: Story = {
   args: {
     markersEnabled: true,

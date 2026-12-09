@@ -134,6 +134,25 @@ describe('CollectionManageDialog', () => {
     expect(thumb).toHaveAttribute('alt', '')
   })
 
+  it('marks a hidden member with a greyscale thumb and the hidden badge', () => {
+    renderDialog({
+      collection: manageCollection({
+        images: [
+          makeImage({ id: 100, name: 'Slice 1', sortOrder: 0 }),
+          makeImage({ id: 101, name: 'Slice 2', sortOrder: 1, active: false }),
+        ],
+      }),
+    })
+    const hidden = screen.getByTestId('manage-tile-101')
+    expect(within(hidden).getByTestId('hidden-image-badge')).toBeInTheDocument()
+    expect(hidden.querySelector('img')).toHaveStyle({ filter: 'grayscale(1)' })
+    expect(
+      screen.getByRole('button', { name: 'Drag to reorder Slice 2 (hidden from students)' }),
+    ).toBeInTheDocument()
+    const visible = screen.getByTestId('manage-tile-100')
+    expect(within(visible).queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
+  })
+
   it('keeps the remove badge inside the sortable node but outside the activator (#1567)', () => {
     // The drag transform applies to the sortable element — the badge must be
     // its descendant so it rides along, and outside the activator (which the
@@ -592,6 +611,18 @@ const slotOrder = () =>
   })
 
 describe('CollectionManageDialog — synchronized position map (#1614)', () => {
+  it('marks a hidden member in its position slot', () => {
+    const collection = syncCollection(2)
+    collection.images[1] = { ...collection.images[1], active: false }
+    renderDialog({ collection })
+    expect(
+      within(screen.getByTestId('manage-slot-2')).getByTestId('hidden-image-badge'),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('manage-slot-1')).queryByTestId('hidden-image-badge'),
+    ).toBeNull()
+  })
+
   it('lays a pair out side by side, matching the viewer', () => {
     renderDialog({ collection: syncCollection(2) })
     expect(screen.getByTestId('manage-position-map')).toBeInTheDocument()

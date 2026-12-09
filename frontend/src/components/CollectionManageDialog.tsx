@@ -36,6 +36,7 @@ import { userMessage, type ApiImage } from '../api'
 import { AuthContext } from '../authContextValue'
 import { fitsCollectionCapacity } from '../useAddToCollection'
 import type { Collection, CollectionMember as ImageItem } from '../types'
+import HiddenImageBadge, { HIDDEN_IMAGE_BADGE_LABEL } from './HiddenImageBadge'
 import RenewingThumbnail from './RenewingThumbnail'
 
 /**
@@ -101,6 +102,11 @@ const POSITION_ITEM_TYPE = 'collection-manage-position'
 const SLOT_WIDTH = 200
 const SLOT_THUMB_HEIGHT = 130
 
+/** Screen-reader suffix for a hidden member — the tile face's aria-label
+    masks the badge's own name. */
+const hiddenSuffix = (image: ImageItem) =>
+  image.active ? '' : ` (${HIDDEN_IMAGE_BADGE_LABEL.toLowerCase()})`
+
 /** Shared chrome for the corner remove badge — the sortable tile renders it
     as a real IconButton, the drag overlay as a decorative copy. */
 const removeBadgeSx = {
@@ -128,7 +134,7 @@ function MemberTileFace({
 }) {
   return (
     <>
-      <Box sx={{ width: 72, mx: 'auto' }}>
+      <Box sx={{ position: 'relative', width: 72, mx: 'auto' }}>
         <RenewingThumbnail
           image={{ ...image, thumb: image.slot?.thumb || image.thumb }}
           renewThumb={
@@ -141,8 +147,16 @@ function MemberTileFace({
           alt=""
           onImageRenewed={onImageRenewed}
           draggable={false}
-          sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1, display: 'block' }}
+          sx={{
+            width: 72,
+            height: 72,
+            objectFit: 'cover',
+            borderRadius: 1,
+            display: 'block',
+            ...(image.active ? {} : { filter: 'grayscale(100%)' }),
+          }}
         />
+        {!image.active && <HiddenImageBadge sx={{ position: 'absolute', left: 3, bottom: 3 }} />}
       </Box>
       <Typography
         variant="caption"
@@ -222,9 +236,18 @@ function PositionTileFace({
           alt=""
           onImageRenewed={onImageRenewed}
           draggable={false}
-          sx={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+          sx={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            display: 'block',
+            ...(image.active ? {} : { filter: 'grayscale(100%)' }),
+          }}
         />
         <PositionBadge position={position} />
+        {!image.active && (
+          <HiddenImageBadge sx={{ position: 'absolute', left: 8, bottom: 8, zIndex: 1 }} />
+        )}
       </Box>
       <Typography
         variant="caption"
@@ -329,8 +352,8 @@ function PositionSlotTile({
           aria-checked={selecting ? selected : undefined}
           aria-label={
             selecting
-              ? `Select ${image.slot?.label || image.name}`
-              : `Drag to swap position ${position}, ${image.slot?.label || image.name}`
+              ? `Select ${image.slot?.label || image.name}${hiddenSuffix(image)}`
+              : `Drag to swap position ${position}, ${image.slot?.label || image.name}${hiddenSuffix(image)}`
           }
           onKeyDown={selecting ? handleSelectKeyDown : undefined}
           sx={{
@@ -514,8 +537,8 @@ function SortableMemberTile({
         aria-checked={selecting ? selected : undefined}
         aria-label={
           selecting
-            ? `Select ${image.slot?.label || image.name}`
-            : `Drag to reorder ${image.slot?.label || image.name}`
+            ? `Select ${image.slot?.label || image.name}${hiddenSuffix(image)}`
+            : `Drag to reorder ${image.slot?.label || image.name}${hiddenSuffix(image)}`
         }
         onKeyDown={selecting ? handleSelectKeyDown : undefined}
         sx={{
