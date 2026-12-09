@@ -5082,6 +5082,20 @@ describe('Marker Playback (#2069)', () => {
     Object.defineProperty(bar(), 'offsetHeight', { configurable: true, get: () => 40 })
     fireEvent.keyDown(viewer().canvas, { key: ']' })
     await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 48px'))
+    // While the bar is lifted past the clear-selections button (bottom
+    // 104), the drawer padding covers the lift on top of the bar height.
+    vi.spyOn(bar(), 'getBoundingClientRect').mockReturnValue(
+      rect({ left: 8, right: 400, bottom: 600 }),
+    )
+    const clearEl = viewer().container.querySelector<HTMLElement>('[data-hriv-clear-overlays]')!
+    vi.spyOn(clearEl, 'getBoundingClientRect').mockReturnValue(
+      rect({ left: 8, right: 56, height: 48, bottom: 96 }),
+    )
+    drawRect()
+    await waitFor(() => expect(bar()).toHaveStyle('bottom: 104px'))
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 96px'))
+    act(() => buttonByTooltip('Clear all selection rectangles').options.onClick())
+    await waitFor(() => expect(scroll).toHaveStyle('padding-bottom: 48px'))
     // Closing Playback drops the padding too — the inset is reset and the
     // prop is gated on the bar being open.
     pressMarkerButton()

@@ -3132,7 +3132,9 @@ export default function ImageViewer({
                       key={drawerIdentity}
                       bottomInset={
                         playback.open && fullPage && playbackBarInset.aboveDrawer
-                          ? playbackBarInset.height + 8
+                          ? // Bar lift (bottom > 56) stacks on top of its
+                            // height — the drawer scroll area ends at 56.
+                            playbackBarInset.bottom - 56 + playbackBarInset.height + 8
                           : 0
                       }
                       items={drawerItems}
