@@ -15,9 +15,12 @@ import Checkbox from '@mui/material/Checkbox'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
+import type { SxProps, Theme } from '@mui/material/styles'
 import Typography from '@mui/material/Typography'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
 import CloseIcon from '@mui/icons-material/Close'
+import VisibilityIcon from '@mui/icons-material/Visibility'
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import SelectAllIcon from '@mui/icons-material/SelectAll'
 import {
   DragDropProvider,
@@ -32,10 +35,12 @@ import { move } from '@dnd-kit/helpers'
 import { PointerActivationConstraints } from '@dnd-kit/dom'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
 
-import { userMessage, type ApiImage } from '../api'
+import { updateImage, userMessage, type ApiImage } from '../api'
 import { AuthContext } from '../authContextValue'
 import { fitsCollectionCapacity } from '../useAddToCollection'
-import type { Collection, CollectionMember as ImageItem } from '../types'
+import { apiImageToItem } from '../collectionUtils'
+import { isCategoryHiddenInTree } from '../treeUtils'
+import type { Category, Collection, CollectionMember as ImageItem } from '../types'
 import HiddenImageBadge, { HIDDEN_IMAGE_BADGE_LABEL } from './HiddenImageBadge'
 import RenewingThumbnail from './RenewingThumbnail'
 
@@ -89,6 +94,8 @@ export interface CollectionManageDialogProps {
   /** Admin "view all" opt-in (#1985) — rides member-thumbnail renews on
    *  elevated private collections. */
   adminAccess?: boolean
+  /** Category tree — an image in a hidden category can't be shown from here. */
+  categories?: Category[]
 }
 
 const ITEM_PREFIX = 'cmi-'
@@ -261,6 +268,76 @@ function PositionTileFace({
   )
 }
 
+/** Per-image hide/show control (admins and instructors). Unlike the rest of
+    the dialog it saves immediately: `active` is an image field, not part of
+    the staged member list. */
+interface HideToggleState {
+  /** Image sits in a hidden category — showing it here would change nothing. */
+  categoryHidden: boolean
+  /** A hide/show request for this image is in flight. */
+  pending: boolean
+  onToggle: (image: ImageItem) => void
+}
+
+const hideToggleSx = {
+  width: 22,
+  height: 22,
+  bgcolor: 'background.paper',
+  boxShadow: 1,
+  '& svg': { fontSize: 14 },
+  '&:hover': { bgcolor: 'background.paper' },
+} as const
+
+/** `position` places the control on the tile (corner chrome). */
+function HideToggle({
+  image,
+  state,
+  disabled,
+  position,
+}: {
+  image: ImageItem
+  state: HideToggleState
+  disabled: boolean
+  position: SxProps<Theme>
+}) {
+  const name = image.slot?.label || image.name
+  if (state.categoryHidden) {
+    return (
+      <Tooltip title="Hidden by Category">
+        {/* A disabled button fires no events, so the tooltip needs a host. */}
+        <Box
+          component="span"
+          sx={[{ display: 'inline-flex' }, ...(Array.isArray(position) ? position : [position])]}
+        >
+          <IconButton
+            size="small"
+            disabled
+            aria-label={`${name} is hidden by its category`}
+            sx={hideToggleSx}
+          >
+            <VisibilityOffIcon />
+          </IconButton>
+        </Box>
+      </Tooltip>
+    )
+  }
+  const hidden = !image.active
+  return (
+    <Tooltip title={hidden ? 'Show image' : 'Hide image'}>
+      <IconButton
+        size="small"
+        aria-label={`${hidden ? 'Show' : 'Hide'} ${name}`}
+        disabled={disabled || state.pending}
+        onClick={() => state.onToggle(image)}
+        data-testid={`hide-toggle-${memberKey(image)}`}
+        sx={[hideToggleSx, ...(Array.isArray(position) ? position : [position])]}
+      >
+        {hidden ? <VisibilityOffIcon /> : <VisibilityIcon />}
+      </IconButton>
+    </Tooltip>
+  )
+}
+
 /** Corner chrome on a position-map slot — inside the thumb's top-right. */
 const slotCornerSx = {
   position: 'absolute',
@@ -281,6 +358,8 @@ interface PositionSlotTileProps {
   onRemove: (image: ImageItem) => void
   onToggleSelect: (image: ImageItem) => void
   onImageRenewed: (image: ApiImage) => void
+  /** Present only for callers with hide authority. */
+  hideToggle?: HideToggleState
 }
 
 /** One synchronized-viewer position (#1614). The slot is both a draggable
@@ -297,6 +376,7 @@ function PositionSlotTile({
   onRemove,
   onToggleSelect,
   onImageRenewed,
+  hideToggle,
 }: PositionSlotTileProps) {
   const { ref, handleRef, isDragSource } = useDraggable({
     id: itemIdFor(memberKey(image)),
@@ -424,6 +504,15 @@ function PositionSlotTile({
             </IconButton>
           </Tooltip>
         )}
+        {!selecting && hideToggle && (
+          // The pane number owns the top-left, so this sits beside the remove control.
+          <HideToggle
+            image={image}
+            state={hideToggle}
+            disabled={disabled}
+            position={{ ...slotCornerSx, right: 34 }}
+          />
+        )}
       </Box>
     </Box>
   )
@@ -468,6 +557,8 @@ interface SortableMemberTileProps {
   onRemove: (image: ImageItem) => void
   onToggleSelect: (image: ImageItem) => void
   onImageRenewed: (image: ApiImage) => void
+  /** Present only for callers with hide authority. */
+  hideToggle?: HideToggleState
 }
 
 /** One member tile — a 72×72 thumb over a one-line caption, like a
@@ -487,6 +578,7 @@ function SortableMemberTile({
   onRemove,
   onToggleSelect,
   onImageRenewed,
+  hideToggle,
 }: SortableMemberTileProps) {
   // Selecting disables the sortable entirely (#1567): a click toggles the
   // tile into the removal set instead of arming a drag — pointer AND
@@ -606,6 +698,15 @@ function SortableMemberTile({
           </IconButton>
         </Tooltip>
       )}
+      {!selecting && hideToggle && (
+        // Mirrors the remove control on the opposite corner.
+        <HideToggle
+          image={image}
+          state={hideToggle}
+          disabled={disabled}
+          position={{ position: 'absolute', top: -8, left: 0 }}
+        />
+      )}
     </Box>
   )
 }
@@ -620,9 +721,12 @@ export default function CollectionManageDialog({
   onImageRenewed,
   onError,
   adminAccess = false,
+  categories = [],
 }: CollectionManageDialogProps) {
   const auth = useContext(AuthContext)
   const currentUser = auth?.currentUser ?? null
+  // Hide authority = admin/instructor, the same rule the image PATCH enforces.
+  const canHide = auth?.canEditContent ?? false
   // Draft member list — seeded from the collection per open session and
   // committed once by Done (#1567). `draftRef` is the synchronous mirror so
   // the stage-add channel (invoked by App while the modal is open) always
@@ -795,6 +899,49 @@ export default function CollectionManageDialog({
     },
     [updateDraft],
   )
+
+  // Image ids with a hide/show request in flight.
+  const [pendingHideIds, setPendingHideIds] = useState<ReadonlySet<number>>(new Set())
+  /** Apply `patch` to every draft member backed by `imageId` (Board views
+      of one image share its `active` flag). */
+  const patchImageInDraft = useCallback(
+    (imageId: number, patch: Partial<ImageItem>) => {
+      updateDraft(draftRef.current.map((img) => (img.id === imageId ? { ...img, ...patch } : img)))
+    },
+    [updateDraft],
+  )
+  const toggleHidden = useCallback(
+    async (image: ImageItem) => {
+      const nextActive = !image.active
+      setPendingHideIds((prev) => new Set(prev).add(image.id))
+      patchImageInDraft(image.id, { active: nextActive })
+      try {
+        const updated = await updateImage(image.id, { active: nextActive }, image.version)
+        const fresh = apiImageToItem(updated)
+        patchImageInDraft(image.id, { active: fresh.active, version: fresh.version })
+        // Refreshes the open collection's members behind the dialog.
+        onImageRenewed(updated)
+      } catch (err) {
+        patchImageInDraft(image.id, { active: image.active })
+        onError(userMessage(err, `Failed to ${nextActive ? 'show' : 'hide'} the image.`))
+      } finally {
+        setPendingHideIds((prev) => {
+          const next = new Set(prev)
+          next.delete(image.id)
+          return next
+        })
+      }
+    },
+    [patchImageInDraft, onImageRenewed, onError],
+  )
+  const hideToggleFor = (image: ImageItem): HideToggleState | undefined =>
+    canHide
+      ? {
+          categoryHidden: isCategoryHiddenInTree(categories, image.categoryId),
+          pending: pendingHideIds.has(image.id),
+          onToggle: (img) => void toggleHidden(img),
+        }
+      : undefined
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const sourceId = String(event.operation.source?.id)
@@ -1005,6 +1152,7 @@ export default function CollectionManageDialog({
                         onRemove={(image) => remove(memberKey(image))}
                         onToggleSelect={toggleSelectImage}
                         onImageRenewed={onImageRenewed}
+                        hideToggle={hideToggleFor(img)}
                       />
                     ) : (
                       <EmptyPositionSlot key={`empty-${index}`} position={index + 1} />
@@ -1026,6 +1174,7 @@ export default function CollectionManageDialog({
                       onRemove={(image) => remove(memberKey(image))}
                       onToggleSelect={toggleSelectImage}
                       onImageRenewed={onImageRenewed}
+                      hideToggle={hideToggleFor(img)}
                     />
                   ))}
                 </Box>

@@ -2161,6 +2161,7 @@ export default function CollectionsPage({
         onImageRenewed={(image) => detail && onCollectionImageRenewed(detail.id, image)}
         onError={onViewerError}
         adminAccess={detail != null && (filters.adminAccess || collectionAccess(detail))}
+        categories={categories}
       />
 
       {/* Graph View dialog (#1630) — local perspective graph; its stack is
