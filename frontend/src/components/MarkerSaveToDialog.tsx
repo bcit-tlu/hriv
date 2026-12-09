@@ -7,6 +7,7 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
+  Link,
   MenuItem,
   Stack,
   Switch,
@@ -35,6 +36,7 @@ export default function MarkerSaveToDialog({
   conflict,
   onReload,
   container,
+  onCreateBoard,
 }: {
   items: ApiMarker[]
   boards: ApiBoardSummary[]
@@ -57,6 +59,9 @@ export default function MarkerSaveToDialog({
   /** Portal host — forwarded so a Board dialog opened inside a fullscreen
    *  viewer keeps this picker inside it too. */
   container?: HTMLElement | null
+  /** Turns the empty-state "Create a Board" copy into a link that opens the
+   *  New Board dialog above this one (operator ruling, 2026-12-08). */
+  onCreateBoard?: () => void
 }) {
   // The direct-ownership gate applies per destination, and only to pointer
   // candidates not already on it — re-saving a pointer to a Board it sits on
@@ -76,6 +81,20 @@ export default function MarkerSaveToDialog({
   // the target derives: the explicit pick wins while still eligible, else the
   // first option — a one-shot useState initializer would stay stuck at 0.
   const [picked, setPicked] = useState<number | null>(null)
+  // A Board created from this dialog's empty state becomes the target —
+  // track the option ids so a newly eligible Board wins the pick.
+  const [seenOptionIds, setSeenOptionIds] = useState<number[]>(() =>
+    options.map((board) => board.id),
+  )
+  const optionIds = options.map((board) => board.id)
+  if (
+    optionIds.some((id) => !seenOptionIds.includes(id)) ||
+    seenOptionIds.some((id) => !optionIds.includes(id))
+  ) {
+    const added = optionIds.filter((id) => !seenOptionIds.includes(id))
+    setSeenOptionIds(optionIds)
+    if (picked == null && added.length === 1) setPicked(added[0])
+  }
   const targetId =
     picked != null && options.some((board) => board.id === picked) ? picked : (options[0]?.id ?? 0)
   const [target, setTarget] = useState<ApiBoard | null>(null)
@@ -151,8 +170,22 @@ export default function MarkerSaveToDialog({
           {!options.length ? (
             <Alert severity="info">
               {mode === 'add'
-                ? 'No Boards you own can take this Marker. Create a Board first.'
-                : 'No other editable Boards. Create a Board first.'}
+                ? 'No Boards you own can take this Marker. '
+                : 'No other editable Boards. '}
+              {onCreateBoard ? (
+                <Link
+                  component="button"
+                  type="button"
+                  color="inherit"
+                  sx={{ verticalAlign: 'baseline' }}
+                  onClick={onCreateBoard}
+                >
+                  Create a Board
+                </Link>
+              ) : (
+                'Create a Board'
+              )}
+              {' first.'}
             </Alert>
           ) : (
             <>

@@ -2336,3 +2336,42 @@ describe('per-user favourites and pointer saves (#2066)', () => {
     expect(api.updateMarker).not.toHaveBeenCalled()
   })
 })
+
+describe('Create a Board link in the save dialog (#2068)', () => {
+  it('opens New Board above the empty picker; the created Board becomes the target', async () => {
+    // Only the public read-only Board exists — no eligible destinations.
+    vi.mocked(api.fetchBoards).mockResolvedValue([BOARDS_FIXTURES[2]])
+    const created = { ...BOARDS_FIXTURES[0], id: 11, name: 'Fresh board' }
+    vi.mocked(api.createBoard).mockResolvedValue(created)
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
+      id === 11 ? created : (BOARDS_FIXTURES.find((b) => b.id === id) ?? BOARDS_FIXTURES[0]),
+    )
+    await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
+    const table = within(await screen.findByRole('table', { name: 'Markers' }))
+    const row = within(table.getByText('Rose window').closest('tr')!)
+    fireEvent.click(row.getByRole('button', { name: 'Actions for Rose window' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move/Save to Board' }))
+    const saveDialog = await screen.findByRole('dialog', { name: /Save .+ to/ })
+    expect(within(saveDialog).getByText(/No other editable Boards\./)).toBeVisible()
+    // Cancelling New Board leaves the picker exactly as it was.
+    fireEvent.click(within(saveDialog).getByRole('button', { name: 'Create a Board' }))
+    const editor = await screen.findByRole('dialog', { name: 'New Board' })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New Board' })).toBeNull())
+    expect(within(saveDialog).getByText(/No other editable Boards\./)).toBeVisible()
+    // Creating one stacks the editor above and targets the new Board.
+    fireEvent.click(within(saveDialog).getByRole('button', { name: 'Create a Board' }))
+    const editor2 = await screen.findByRole('dialog', { name: 'New Board' })
+    fireEvent.change(within(editor2).getByRole('textbox', { name: 'Name' }), {
+      target: { value: 'Fresh board' },
+    })
+    fireEvent.click(within(editor2).getByRole('button', { name: 'Save Board' }))
+    await waitFor(() => expect(api.createBoard).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(
+        within(saveDialog).getByRole('combobox', { name: 'Destination Board' }),
+      ).toHaveTextContent('Fresh board'),
+    )
+  })
+})

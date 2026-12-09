@@ -2353,6 +2353,7 @@ export default function BoardsPage({
           conflict={conflict}
           onReload={() => void reload()}
           error={error}
+          onCreateBoard={() => setEdit('new')}
           onClose={() => setSavingItem(null)}
           onSave={(targetId, move) => {
             const destination = data.boards.find((row) => row.id === targetId)
@@ -2389,6 +2390,7 @@ export default function BoardsPage({
           conflict={conflict}
           onReload={() => void reload()}
           error={error}
+          onCreateBoard={() => setEdit('new')}
           onClose={() => setBulkSave(null)}
           onSave={(targetId, move) => {
             const destination = data.boards.find((row) => row.id === targetId)

@@ -1,0 +1,18 @@
+import { Meta, Primary, Stories, Title } from '@storybook/addon-docs/blocks'
+import * as MarkerSaveToDialogStories from './MarkerSaveToDialog.stories'
+
+<Meta of={MarkerSaveToDialogStories} />
+
+<Title />
+
+"Save … to Board" destination picker for one or more Markers. The Destination
+Board select lists Boards the user can edit that still need the link; a Move
+switch (move mode only) also drops the source link. When nothing qualifies the
+dialog shows an info alert — hosts that can open the New Board dialog wire
+`onCreateBoard` so the "Create a Board" copy becomes a link, and a Board
+created that way becomes the selected target once it lands in the options
+(operator ruling, 2026-12-08).
+
+<Primary />
+
+<Stories includePrimary={false} />

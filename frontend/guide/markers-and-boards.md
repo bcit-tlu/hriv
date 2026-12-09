@@ -171,6 +171,8 @@ to {Board name}**. Ineligible targets do not highlight and no save is sent.
 Messages use the standard bottom-centre filled alert: green for a successful save,
 info for an existing link and warning for other refusals.
 **Move/Save to…** via the move icon is the explicit alternative, including moving between Boards.
+When no Board can take the Marker, the dialog's **Create a Board** link opens
+New Board over it — the new Board arrives already picked as the destination.
 
 Click a Board tab to open its large dialog (full-screen on a phone). The heading
 keeps its title, scope, count and controls visible while the saved views scroll.
