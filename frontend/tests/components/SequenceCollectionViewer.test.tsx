@@ -882,6 +882,26 @@ describe('SequenceCollectionViewer', () => {
     })
   })
 
+  it('marks a hidden image in the filmstrip', () => {
+    renderViewer({
+      collection: seqCollection({
+        images: [
+          makeImage({ id: 100, name: 'Slice 1' }),
+          makeImage({ id: 101, name: 'Slice 2', active: false }),
+        ],
+      }),
+    })
+    const hiddenThumb = screen.getByRole('button', {
+      name: 'Go to Slice 2 (hidden from students)',
+    })
+    expect(within(hiddenThumb).getByTestId('hidden-image-badge')).toBeInTheDocument()
+    expect(within(hiddenThumb).getByRole('img', { name: 'Slice 2' })).toHaveStyle({
+      filter: 'grayscale(1)',
+    })
+    const visibleThumb = screen.getByRole('button', { name: 'Go to Slice 1' })
+    expect(within(visibleThumb).queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
+  })
+
   describe('filmstrip edge arrows (#1995)', () => {
     // jsdom has no layout, so give the strip its scroll geometry by hand.
     const setStripGeometry = (scrollLeft: number, clientWidth = 200, scrollWidth = 600) => {

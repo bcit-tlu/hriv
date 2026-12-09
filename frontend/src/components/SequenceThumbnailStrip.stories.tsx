@@ -108,3 +108,18 @@ export const HiddenCollection: Story = {
   name: 'Hidden Collection',
   args: { hidden: true },
 }
+
+/** A hidden image: greyscale thumb plus the eye-off badge. */
+export const HiddenImage: Story = {
+  name: 'Hidden Image',
+  args: {
+    images: IMAGES.map((img) => (img.id === 102 ? { ...img, active: false } : img)),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const thumb = canvas.getByRole('button', {
+      name: 'Go to Skull — lateral (hidden from students)',
+    })
+    await expect(within(thumb).getByTestId('hidden-image-badge')).toBeInTheDocument()
+  },
+}

@@ -9,6 +9,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import type { Collection, ImageItem } from '../types'
 import type { ApiImage } from '../api'
 import { memberKey, renewSlotThumbnail } from '../collectionMembers'
+import HiddenImageBadge, { HIDDEN_IMAGE_BADGE_LABEL } from './HiddenImageBadge'
 import RenewingThumbnail from './RenewingThumbnail'
 
 /**
@@ -140,6 +141,8 @@ export default function SequenceThumbnailStrip({
           {images.map((img, index) => {
             const isCurrent = memberKey(img) === memberKey(current)
             const isFailed = failedIds.has(memberKey(img))
+            const isHiddenImage = !img.active
+            const label = markersEnabled ? img.slot?.label || img.name : img.name
             return (
               <Box
                 key={memberKey(img)}
@@ -147,7 +150,7 @@ export default function SequenceThumbnailStrip({
                 type="button"
                 onClick={() => onSelect(img)}
                 disabled={isFailed}
-                aria-label={`Go to ${markersEnabled ? img.slot?.label || img.name : img.name}`}
+                aria-label={`Go to ${label}${isHiddenImage ? ` (${HIDDEN_IMAGE_BADGE_LABEL.toLowerCase()})` : ''}`}
                 aria-current={isCurrent ? 'true' : undefined}
                 sx={{
                   ...stripThumbRing(isCurrent),
@@ -175,8 +178,17 @@ export default function SequenceThumbnailStrip({
                   alt={markersEnabled && img.slot?.label ? '' : img.name}
                   onImageRenewed={onImageRenewed}
                   draggable={false}
-                  sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1 }}
+                  sx={{
+                    width: 72,
+                    height: 72,
+                    objectFit: 'cover',
+                    borderRadius: 1,
+                    ...(isHiddenImage ? { filter: 'grayscale(100%)' } : {}),
+                  }}
                 />
+                {isHiddenImage && (
+                  <HiddenImageBadge sx={{ position: 'absolute', left: 3, top: 3 }} />
+                )}
                 {/* 1-based sequence position — an unobtrusive corner chip
                     the thumb's bottom edge keeps legible on any image. */}
                 <Box
