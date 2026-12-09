@@ -103,7 +103,7 @@ import { DragDropProvider } from '@dnd-kit/react'
 import type { DragEndEvent } from '@dnd-kit/react'
 import { isSortable } from '@dnd-kit/react/sortable'
 import { DropArea, SortableFrame } from './boardDnd'
-import { boardCardFrameSx, undoItems, useBoardDndSensors } from './boardDndUtils'
+import { favouritesCardFrameSx, undoItems, useBoardDndSensors } from './boardDndUtils'
 import type { NoticeUndo } from './boardDndUtils'
 import {
   ApiError,
@@ -1760,7 +1760,7 @@ export default function BoardsPage({
             </Button>
           </Tooltip>
           {starredItems.length > 0 && (
-            <Box sx={boardCardFrameSx}>
+            <Box sx={favouritesCardFrameSx}>
               <FavouritesBoardCard
                 count={starredItems.length}
                 titleHeadingLevel="h2"

@@ -1735,10 +1735,10 @@ selection MouseTracker ignores their presses.
   membership; Favourite Boards are those holding a favourite Marker. Active
   facets show deletable summary chips, and Clear filters resets all facets.
 - A virtual Favourites tile leads the Boards row while at least one Marker
-  is starred (#2066): it matches BoardCard's footprint (same 300px tile
-  slot, a circular favourite-active grey disc holding a marker-blue star in
-  the cover — the favourite-star norm; operator ruling 2026-12-08) but is
-  client-only —
+  is starred (#2066): it matches BoardCard's height in a narrower 235px
+  tile slot (operator ruling 2026-12-09), with a circular favourite-active
+  grey disc holding a marker-blue star in the cover — the favourite-star
+  norm (operator ruling 2026-12-08) — but is client-only —
   not sortable, not a drop target, absent from pickers/recent/All Boards/
   `?board=` links and hidden at zero. It opens a Board-style dialog listing
   every starred Marker with per-row star (unstarring drops the row),
