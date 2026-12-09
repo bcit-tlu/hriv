@@ -1062,6 +1062,36 @@ describe('Marker viewer tool', () => {
       )
     },
   )
+  it('clears the individual ⋮ badge when a hidden row is edited (#2068)', async () => {
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      MARKER_FIXTURE,
+      { ...MARKER_FIXTURE, id: 8, title: 'Instructor view', source: 'instructor' },
+    ])
+    render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={42} markersEnabled />
+      </AuthContext.Provider>,
+    )
+    fireEvent.click(
+      await within(viewer().container).findByRole('button', { name: 'Open viewer panel' }),
+    )
+    const list = within(await screen.findByRole('complementary'))
+    // Hide 'Rose window' by its own ⋮ while its Board sibling stays visible —
+    // the row carries the differs badge.
+    fireEvent.click(list.getByRole('button', { name: 'Rose window options' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Rose window marker' }))
+    expect(viewer().container.querySelector('[data-marker-id="7"] button')).toBeNull()
+    fireEvent.click(
+      list.getByRole('button', {
+        name: 'Rose window options, visibility differs from its Board',
+      }),
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }))
+    // The edit reveal un-hides the pin without flagging it — no stale badge.
+    expect(list.getByRole('button', { name: 'Rose window options' })).toBeInTheDocument()
+    expect(viewer().container.querySelector('[data-marker-id="7"] button')).not.toBeNull()
+  })
   it('copies the live image view and rectangles from the Share View tab', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })

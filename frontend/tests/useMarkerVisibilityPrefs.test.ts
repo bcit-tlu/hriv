@@ -279,6 +279,17 @@ describe('individual ⋮-write flag (#2068)', () => {
     act(() => result.current.setGroup('mine', 'markerVisible', true))
     expect(result.current.isIndividual(item)).toBe(false)
   })
+  it('clears a stale flag when a reveal write un-hides the row (#2068)', () => {
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
+    act(() => result.current.setItem(item, 'markerVisible', false))
+    expect(result.current.isIndividual(item)).toBe(true)
+    // The Edit/focus reveal writes without the flag — a leftover true must
+    // not spread back into the new entry.
+    act(() => result.current.setItem(item, 'markerVisible', true, { individual: false }))
+    expect(result.current.isIndividual(item)).toBe(false)
+    const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
+    expect(stored.items).toEqual([{ id: item.id, source: 'mine', markerVisible: true }])
+  })
   it('persists the flag across remounts and drops malformed values', () => {
     const first = renderHook(() => useMarkerVisibilityPrefs(9))
     act(() => first.result.current.setItem(item, 'markerVisible', false))

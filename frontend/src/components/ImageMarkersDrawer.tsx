@@ -730,6 +730,10 @@ export default function ImageMarkersDrawer({
             color: 'common.white',
             '& .MuiChip-icon': { color: 'common.white' },
             '&:hover': { bgcolor: darken(markerAccentColor(theme), 0.15) },
+            // MUI's focus-visible/active backgrounds would wash the blue
+            // fill out under the white label (#2068).
+            '&.Mui-focusVisible': { bgcolor: darken(markerAccentColor(theme), 0.15) },
+            '&:active': { bgcolor: darken(markerAccentColor(theme), 0.15) },
           }),
         }}
       />

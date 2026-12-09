@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
-import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, within, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { alpha, createTheme, ThemeProvider } from '@mui/material/styles'
+import { alpha, createTheme, darken, ThemeProvider } from '@mui/material/styles'
 import Drawer, {
   ImageMarkersList,
   ImageMarkersTrigger,
@@ -508,6 +508,17 @@ describe('ImageMarkersDrawer', () => {
       color: createTheme().palette.common.white,
     })
   })
+  it('keeps the active Favourites chip dark under focus-visible (#2068)', () => {
+    render(<Example items={rows} onStarredOnlyChange={vi.fn()} starredOnly starredCount={4} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    const chip = screen.getByRole('button', { name: 'Favourites' })
+    // MUI's default focus-visible background would wash the blue fill out
+    // under the white label.
+    chip.classList.add('Mui-focusVisible')
+    expect(chip).toHaveStyle({
+      backgroundColor: darken(markerAccentColor(createTheme()), 0.15),
+    })
+  })
   it.each<[string, Parameters<typeof ImageMarkersTrigger>[0], string | RegExp]>([
     ['amber for an unseen new Marker', { badged: true }, /new marker/],
     ['red for hidden markers or labels', { hiddenActive: true }, /some markers or labels hidden/],
@@ -592,6 +603,29 @@ describe('ImageMarkersDrawer', () => {
     toggleMarker('Architecture inspiration', true)
     toggleMarker('Architecture inspiration', true)
     expect(screen.getByRole('button', { name: 'My second options' })).toBeInTheDocument()
+  })
+  it('drops the badge when a reveal write clears the individual flag (#2068)', () => {
+    const seed = renderHook(() => useMarkerVisibilityPrefs(9))
+    // 'My second' hidden by its own ⋮ (flagged); the Board eye then hides
+    // 'Rose window' too — a group write, so no flag.
+    act(() => seed.result.current.setItem({ id: 8, source: 'mine' }, 'markerVisible', false))
+    act(() => seed.result.current.setItems([{ id: 7, source: 'mine' }], 'markerVisible', false))
+    // The Edit/focus reveal un-hides it — a leftover flag must not spread
+    // back in, so the mixed group alone does not badge the row.
+    act(() =>
+      seed.result.current.setItem({ id: 8, source: 'mine' }, 'markerVisible', true, {
+        individual: false,
+      }),
+    )
+    seed.unmount()
+    render(<Example items={rows} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Markers (4)' }))
+    expect(
+      screen.getByRole('button', { name: 'My second options' }).querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-invisible')
+    expect(
+      screen.getByRole('button', { name: 'Rose window options' }).querySelector('.MuiBadge-dot'),
+    ).toHaveClass('MuiBadge-invisible')
   })
   it('badges an individually shown public row among still-hidden siblings (#2068)', () => {
     const publicA = {

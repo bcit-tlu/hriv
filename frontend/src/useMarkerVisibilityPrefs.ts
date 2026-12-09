@@ -233,7 +233,8 @@ export function useMarkerVisibilityPrefs(userId?: number, enabled = true) {
         id: item.id,
         source: item.source,
         [kind]: visible,
-        ...(individual ? { individual: true } : {}),
+        // A reveal write clears any flag a previous ⋮ write left (#2068).
+        individual: individual ? true : undefined,
       })
       next.items = next.items.slice(-MAX_MARKER_VISIBILITY_ENTRIES)
       write(key, persist, next)
