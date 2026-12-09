@@ -662,8 +662,9 @@ loading note while Board summaries are pending. Row selection smoothly
 restores saved pan, zoom and rotation and selects the row without
 opening the form; a canvas-hidden row stays hidden — the click leaves the
 viewer's visibility preferences untouched. Edit/delete intents and external
-`?marker=` navigation still write a `markerVisible` override so those
-selections never land on an invisible marker. The separate edit action uses
+`?marker=` navigation still reveal a canvas-hidden marker so those
+selections never land on an invisible marker — but the reveal is transient,
+per-image and never persisted (#2068, operator ruling 2026-12-08). The separate edit action uses
 API `permissions.can_edit`
 and opens the existing OCC-protected form.
 
@@ -672,7 +673,14 @@ per-Marker row overrides and per-source group defaults, labels as a per-Board
 preference (#2067). `mine` and `instructor` source markers default to shown, while
 `public`-source markers start canvas-hidden (their labels stay enabled but
 cannot render while the marker is hidden) until the viewer opts in — matching
-the collapsed Public & Shared section they group under. Source-level defaults
+the collapsed Public & Shared section they group under. The opt-in is per
+image for every role and never remembered (#2068, operator ruling
+2026-12-08): `markerVisible` writes on `public` rows — from the section or
+Board header eye or a row's own ⋮ — land in a transient per-image layer
+that resets on image change and reload, so persisted item rows for public
+Markers are dropped on read and only `mine`/`instructor`/sourceless eye and
+⋮ choices persist. A mixed Board header write splits: public rows go
+transient, the rest persist. Source-level defaults
 still apply to rows
 without overrides, but the group eye icons write the choice as a row override on
 every member of that Board in one batched update, leaving other Boards and
@@ -742,8 +750,9 @@ recently written Boards. A source change invalidates an old source-specific
 row override. Legacy per-Marker `labelVisible`/`labelUserSet` rows are dropped
 on read — label state is per-Board now (#2067).
 `source: null` Markers (omitted from the drawer but still pinned on the
-canvas) keep working per-Marker marker overrides — select-intent
-`markerVisible` writes — persisted under a null source.
+canvas) keep working per-Marker marker overrides — persisted under a null
+source; their select-intent reveals are transient like every other
+reveal (#2068).
 Mounted synchronized panes share changes immediately, and browser tabs observe
 storage events. Storage failures fall back to memory; anonymous previews use
 memory only. Switching users selects a different preference key immediately.
@@ -1023,7 +1032,8 @@ Opening a card fetches the authorized image record and reuses the existing
 parameter naming the target Marker, with an epoch guard
 against late navigation. While a marker-focused image is open the URL keeps
 `?marker=`; the viewer consumes it once loaded — recentring, selecting,
-focusing, revealing the Marker if it was canvas-hidden and opening its info
+focusing, revealing the Marker for that visit if it was canvas-hidden and
+opening its info
 card so the description is visible — so a marker link
 restores on refresh and Browser Back. Leaving that image consumes the focus:
 returning through Browse or Collections opens it with no Marker card. Browser Back returns to the Board entry.

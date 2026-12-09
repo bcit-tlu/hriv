@@ -60,7 +60,8 @@ Boards list first, then
 instructor-owned or program Boards; Boards shared by classmates sit under a
 collapsed **Public & Shared** section — open it to browse them, and their
 markers stay off the canvas until you show them (the section's eye icon shows
-them all). Headings are not collapsible and
+them all). That opt-in is per image and never remembered — change images or
+reload and they rest hidden again. Headings are not collapsible and
 show no counts; saved views with no visible Board sit under **Other**, and an
 open draft sits under **Unsaved**.
 Your own marker rows carry a grip handle at the left edge — drag it to reorder
@@ -70,7 +71,9 @@ member order or the My Markers list order, and it cannot move your rows past
 instructor or shared markers.
 Choosing a marker from Boards & Markers or from search always shows it on the
 canvas, even if you had hidden it, and recentres on its saved view; drawer
-**⋮ → Edit** and **Delete** also show a hidden marker on the canvas. Clicking
+**⋮ → Edit** and **Delete** also show a hidden marker on the canvas. Those
+reveals last for that visit only — your saved preferences are untouched, so
+the marker rests hidden again on your next visit. Clicking
 a row in the Markers drawer or panel recentres on its saved view and selects
 the row — a hidden marker stays off the canvas and
 your visibility preferences remain untouched.
@@ -82,7 +85,8 @@ Use **⋮** for Show/Hide marker, then Show/Hide label and, when allowed,
 Edit or Delete. Label actions use LabelOff (Hide) / Label (Show) icons, including
 the eye and label icons beside each group heading. A group action applies to all
 views in that Board; a Mixed group action shows all.
-These display preferences are remembered for your account.
+These display preferences are remembered for your account — except Public &
+Shared pins, which are an opt-in per image and never saved.
 Hidden-marker titles are dimmed and identified as hidden to screen readers.
 **Pin Markers** keeps the drawer open between images, through sequence navigation
 and when opening another image page. The pin and the drawer's open state are

@@ -329,12 +329,21 @@ specified in detail.
   ruling, 2026-12-08).
   A row's own ⋮ Show/Hide writes an `individual` flag on its override —
   Board/section eye writes and programmatic reveals (select, `?marker=`
-  focus) never flag and clear any existing one — and while the flag is
+  focus) never flag — and while the flag is
   set and the row's resolved visibility differs from at least one sibling
   in the same rendered group, the ⋮ carries a red `primary` dot and the
   accessible suffix ", visibility differs from its Board" (operator
   ruling, 2026-12-08). Callout card titles centre vertically against the
   header buttons (operator ruling, 2026-12-08).
+  Public & Shared pins are opt-in per image for every role and never
+  remembered: every `markerVisible` write on a `public`-source Marker —
+  the Public & Shared or a shared Board header eye and a row's own ⋮ —
+  lands in a transient per-image layer that resets on image change and
+  reload, and every programmatic reveal (row Edit/Delete, `?marker=`
+  focus, marker selection) reveals the pin for that visit only, for any
+  source. Only deliberate eye/⋮ choices on `mine`/`instructor`/sourceless
+  Markers persist; legacy persisted `public` item rows are dropped on
+  read (operator ruling, 2026-12-08).
 - The Boards & Markers FilterBar stays above the surfaces it filters — its
   facets narrow both the Boards row and the Markers list — but collapses to a
   Filter by toggle button in a shared controls row (active-filter chips and

@@ -170,14 +170,14 @@ describe('useMarkerVisibilityPrefs', () => {
       JSON.stringify({
         items: Array.from({ length: 600 }, (_, index) => ({
           id: index + 1,
-          source: 'public',
+          source: 'instructor',
           markerVisible: false,
         })),
       }),
     )
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
     expect(
-      result.current.visibilityFor({ id: 600, source: 'public', ...noBoards }).markerVisible,
+      result.current.visibilityFor({ id: 600, source: 'instructor', ...noBoards }).markerVisible,
     ).toBe(false)
     expect(
       result.current.visibilityFor({ id: 600, source: 'mine', ...noBoards }).markerVisible,
@@ -272,23 +272,26 @@ describe('individual ⋮-write flag (#2068)', () => {
     act(() => result.current.setItems([item], 'markerVisible', true))
     expect(result.current.isIndividual(item)).toBe(false)
     // A reveal-style write never flags.
-    act(() => result.current.setItem(item, 'markerVisible', false, { individual: false }))
+    act(() => result.current.setItem(item, 'markerVisible', false, { reveal: true }))
     expect(result.current.isIndividual(item)).toBe(false)
     // A group write clears a flagged row too.
     act(() => result.current.setItem(item, 'markerVisible', false))
     act(() => result.current.setGroup('mine', 'markerVisible', true))
     expect(result.current.isIndividual(item)).toBe(false)
   })
-  it('clears a stale flag when a reveal write un-hides the row (#2068)', () => {
+  it('keeps a reveal write transient — no flag, no persisted row (#2068)', () => {
     const { result } = renderHook(() => useMarkerVisibilityPrefs(9))
     act(() => result.current.setItem(item, 'markerVisible', false))
     expect(result.current.isIndividual(item)).toBe(true)
-    // The Edit/focus reveal writes without the flag — a leftover true must
-    // not spread back into the new entry.
-    act(() => result.current.setItem(item, 'markerVisible', true, { individual: false }))
+    // The Edit/focus reveal writes the transient layer only — the persisted
+    // ⋮ row is untouched and the resolved state clears the flag.
+    act(() => result.current.setItem(item, 'markerVisible', true, { reveal: true }))
     expect(result.current.isIndividual(item)).toBe(false)
+    expect(result.current.visibilityFor(item).markerVisible).toBe(true)
     const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
-    expect(stored.items).toEqual([{ id: item.id, source: 'mine', markerVisible: true }])
+    expect(stored.items).toEqual([
+      { id: item.id, source: 'mine', markerVisible: false, individual: true },
+    ])
   })
   it('persists the flag across remounts and drops malformed values', () => {
     const first = renderHook(() => useMarkerVisibilityPrefs(9))
@@ -308,5 +311,76 @@ describe('individual ⋮-write flag (#2068)', () => {
     const other = renderHook(() => useMarkerVisibilityPrefs(10))
     expect(other.result.current.isIndividual(item)).toBe(false)
     expect(other.result.current.visibilityFor(item).markerVisible).toBe(false)
+  })
+})
+
+describe('transient per-image layer (#2068)', () => {
+  const publicItem = { id: 30, source: 'public' as const }
+  it('keeps public ⋮ writes transient — resolved, flagged, never stored', () => {
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9, true, 1))
+    act(() => result.current.setItem(publicItem, 'markerVisible', true))
+    expect(result.current.visibilityFor({ ...publicItem, ...noBoards }).markerVisible).toBe(true)
+    expect(result.current.isIndividual(publicItem)).toBe(true)
+    expect(localStorage.getItem('hriv.markerVisibility.9')).toBeNull()
+    // Hiding it again stays transient too.
+    act(() => result.current.setItem(publicItem, 'markerVisible', false))
+    expect(result.current.visibilityFor({ ...publicItem, ...noBoards }).markerVisible).toBe(false)
+    expect(localStorage.getItem('hriv.markerVisibility.9')).toBeNull()
+  })
+  it('resets the transient layer when the image changes', () => {
+    const { result, rerender } = renderHook(
+      ({ imageId }) => useMarkerVisibilityPrefs(9, true, imageId),
+      { initialProps: { imageId: 1 } },
+    )
+    act(() => result.current.setItem(publicItem, 'markerVisible', true))
+    expect(result.current.visibilityFor({ ...publicItem, ...noBoards }).markerVisible).toBe(true)
+    rerender({ imageId: 2 })
+    expect(result.current.visibilityFor({ ...publicItem, ...noBoards }).markerVisible).toBe(false)
+    // Returning to the first image starts fresh too.
+    rerender({ imageId: 1 })
+    expect(result.current.visibilityFor({ ...publicItem, ...noBoards }).markerVisible).toBe(false)
+  })
+  it('drops the transient layer on remount while persisted rows survive', () => {
+    const first = renderHook(() => useMarkerVisibilityPrefs(9, true, 1))
+    act(() => first.result.current.setItem(publicItem, 'markerVisible', true))
+    act(() => first.result.current.setItem(item, 'markerVisible', false))
+    first.unmount()
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9, true, 1))
+    expect(result.current.visibilityFor({ ...publicItem, ...noBoards }).markerVisible).toBe(false)
+    expect(result.current.visibilityFor(item).markerVisible).toBe(false)
+  })
+  it('splits a mixed Board header write — public rows transient, the rest persist', () => {
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9, true, 1))
+    act(() => result.current.setItems([publicItem, item], 'markerVisible', true))
+    expect(result.current.visibilityFor({ ...publicItem, ...noBoards }).markerVisible).toBe(true)
+    const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
+    expect(stored.items).toEqual([{ id: item.id, source: 'mine', markerVisible: true }])
+  })
+  it('ignores persisted public rows on parse', () => {
+    localStorage.setItem(
+      'hriv.markerVisibility.9',
+      JSON.stringify({
+        items: [
+          { id: 30, source: 'public', markerVisible: true, individual: true },
+          { id: item.id, source: 'mine', markerVisible: false },
+        ],
+      }),
+    )
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9, true, 1))
+    // The legacy public row carries no meaning — the group default applies.
+    expect(result.current.visibilityFor({ ...publicItem, ...noBoards }).markerVisible).toBe(false)
+    expect(result.current.isIndividual(publicItem)).toBe(false)
+    // The next write cleans storage naturally.
+    act(() => result.current.setItem({ id: 2, source: 'mine' }, 'markerVisible', true))
+    const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9')!)
+    expect(stored.items.find((row: { source: string }) => row.source === 'public')).toBeUndefined()
+  })
+  it('resolves transient > persisted > group for non-public rows', () => {
+    const { result } = renderHook(() => useMarkerVisibilityPrefs(9, true, 1))
+    act(() => result.current.setItem(item, 'markerVisible', false))
+    act(() => result.current.setItem(item, 'markerVisible', true, { reveal: true }))
+    expect(result.current.visibilityFor(item).markerVisible).toBe(true)
+    const { result: remount } = renderHook(() => useMarkerVisibilityPrefs(9, true, 1))
+    expect(remount.current.visibilityFor(item).markerVisible).toBe(false)
   })
 })

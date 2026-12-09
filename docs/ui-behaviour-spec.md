@@ -1887,7 +1887,11 @@ selection MouseTracker ignores their presses.
   hides its label; a shown marker's label hides when ANY Board it appears
   under has labels off, falling back to its source-group default when it
   lists no visible Board. Public-source
-  markers default to canvas-hidden (labels enabled but inert while hidden).
+  markers default to canvas-hidden (labels enabled but inert while hidden);
+  opting them in is per image for every role and never remembered — eye and
+  ⋮ writes on public rows land in a transient layer that resets on image
+  change and reload, and mixed Board header writes persist only their
+  non-public rows (operator ruling, 2026-12-08).
   Starred rows carry a marker-blue filled-star badge left of the ⋮ button; a
   Favourites filter chip — grey fill (#E0E0E0 light / #424242 dark) with a
   marker-blue star and text.primary label while active, the Search
@@ -1909,8 +1913,10 @@ selection MouseTracker ignores their presses.
   Other default/override/Mixed and localStorage
   semantics remain unchanged.
 - Selecting a marker via an edit/delete intent or an external `?marker=`
-  navigation from Boards & Markers or search writes a `markerVisible`
-  override when the marker is canvas-hidden, so those selections never land
+  navigation from Boards & Markers or search reveals it for that visit only
+  when the marker is canvas-hidden — a transient `markerVisible` write, for
+  any source, that is never persisted and resets on image change and reload
+  (operator ruling, 2026-12-08), so those selections never land
   on an invisible marker. A drawer row click only navigates and selects — a
   canvas-hidden row stays hidden and the viewer's visibility preferences are
   untouched; row clicks never write `?marker=`, so a refresh restores only

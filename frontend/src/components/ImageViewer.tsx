@@ -271,7 +271,11 @@ export default function ImageViewer({
   const [shareCopied, setShareCopied] = useState(false)
   const shareOverlaysRef = useRef<OverlayRect[]>(initialOverlays ?? [])
   const markers = useImageMarkers(imageId, markersEnabled)
-  const visibilityPrefs = useMarkerVisibilityPrefs(auth?.currentUser?.id, markersEnabled)
+  const visibilityPrefs = useMarkerVisibilityPrefs(
+    auth?.currentUser?.id,
+    markersEnabled,
+    imageId ?? undefined,
+  )
   const drawerId = useId()
   const panelEnabled = viewerPanel && imageId != null && (markersEnabled || sidePanelEnabled)
   const panelState = useViewerPanelState(auth?.currentUser?.id, panelEnabled, panelDrawerName)
@@ -393,8 +397,9 @@ export default function ImageViewer({
   const selectMarker = (item: ApiMarker, opts: { focus?: boolean; reveal?: boolean } = {}) => {
     const { focus = false, reveal = true } = opts
     if (reveal && visibilityPrefs.visibilityFor(item).markerVisible === false)
-      // A reveal is not the row's own ⋮ choice — it must not flag (#2068).
-      visibilityPrefs.setItem(item, 'markerVisible', true, { individual: false })
+      // A reveal shows the pin for this visit only — transient, never
+      // persisted, and not the row's own ⋮ choice so it never flags (#2068).
+      visibilityPrefs.setItem(item, 'markerVisible', true, { reveal: true })
     setSelectedMarkerId(item.id)
     setFocusMarkerId(focus ? item.id : null)
   }
@@ -540,7 +545,7 @@ export default function ImageViewer({
     if (appliedFocus.navigate !== false) navigateToMarker(viewerInstance, item)
     else if (appliedFocus.viewport) navigateToView(viewerInstance, appliedFocus.viewport)
     if (visibilityPrefs.visibilityFor(item).markerVisible === false)
-      visibilityPrefs.setItem(item, 'markerVisible', true, { individual: false })
+      visibilityPrefs.setItem(item, 'markerVisible', true, { reveal: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- visibilityPrefs churns identity; only marker identity matters
   }, [appliedFocus, markers.items, externalFocusMarker, viewerInstance])
   // Marker/Board data can mutate elsewhere while the viewer stays mounted

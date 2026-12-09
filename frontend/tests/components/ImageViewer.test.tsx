@@ -819,11 +819,12 @@ describe('Marker viewer tool', () => {
       expect(viewer().container.querySelector('[data-callout-id="9"]')).toHaveTextContent(
         'Other student view',
       )
-      // Only the target marker gets a visibility override — nothing else leaks.
+      // The reveal is transient (#2068): the pin shows for this visit but no
+      // visibility override is persisted — nothing leaks into preferences.
       const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9') ?? '{}') as {
         items?: { id: number; markerVisible?: boolean }[]
       }
-      expect(stored.items).toContainEqual(expect.objectContaining({ id: 9, markerVisible: true }))
+      expect(stored.items?.find((row) => row.id === 9)).toBeUndefined()
       expect(stored.items?.find((row) => row.id === 7)).toBeUndefined()
       // The drawer reports the focused marker and auto-expands the shared tier.
       fireEvent.click(
@@ -842,6 +843,66 @@ describe('Marker viewer tool', () => {
       )
     },
   )
+  it('opts Public & Shared pins in per image — the eye write never persists (#2068)', async () => {
+    const classmateBoard = {
+      ...BOARD_FIXTURE,
+      id: 4,
+      name: 'Classmate picks',
+      visibility: 'public' as const,
+      owners: [{ user_id: 42, program_id: null, name: 'Sam', role: 'student' as const }],
+      permissions: {
+        can_edit: false,
+        can_change_scope: false,
+        can_delete: false,
+        can_transfer: false,
+      },
+    }
+    apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE, classmateBoard])
+    apiMocks.fetchImageMarkers.mockResolvedValue([
+      MARKER_FIXTURE,
+      {
+        ...MARKER_FIXTURE,
+        id: 9,
+        title: 'Other student view',
+        source: 'public',
+        board_ids: [4],
+        permissions: { can_edit: false, can_delete: false },
+      },
+    ])
+    const viewerJsx = (imageId: number) => (
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer tileSources="/test.dzi" imageId={imageId} markersEnabled viewerPanel={false} />
+      </AuthContext.Provider>
+    )
+    const rendered = render(viewerJsx(42))
+    rendered.container.appendChild(viewer().element)
+    const canvas = within(viewer().container)
+    fireEvent.click(await canvas.findByRole('button', { name: 'Markers (2)' }))
+    const list = within(await screen.findByRole('complementary'))
+    fireEvent.click(list.getByRole('button', { name: 'Public & Shared' }))
+    // The public pin rests hidden; the section eye reveals it for this image.
+    expect(viewer().container.querySelector('[data-marker-id="9"] button')).toBeNull()
+    fireEvent.click(list.getByRole('button', { name: 'Public & Shared markers' }))
+    expect(viewer().container.querySelector('[data-marker-id="9"] button')).not.toBeNull()
+    // The opt-in is transient — no public row is ever written to preferences.
+    const stored = () =>
+      JSON.parse(localStorage.getItem('hriv.markerVisibility.9') ?? '{}') as {
+        items?: { source?: string }[]
+      }
+    expect(stored().items?.find((row) => row.source === 'public')).toBeUndefined()
+    // Changing the image resets the opt-in.
+    rendered.rerender(viewerJsx(43))
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="9"] button')).toBeNull(),
+    )
+    // And a remount (reload) rests hidden too — still nothing persisted.
+    rendered.unmount()
+    render(viewerJsx(42))
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="9"] button')).toBeNull(),
+    )
+    expect(stored().items?.find((row) => row.source === 'public')).toBeUndefined()
+  })
   it('resolves a focused marker missing from the drawer list via fetchMarker (#1981)', async () => {
     // A marker whose only Board is Hidden contributes no source, so the
     // image-markers endpoint drops it; the explicit focus must still work.
@@ -1091,6 +1152,16 @@ describe('Marker viewer tool', () => {
     // The edit reveal un-hides the pin without flagging it — no stale badge.
     expect(list.getByRole('button', { name: 'Rose window options' })).toBeInTheDocument()
     expect(viewer().container.querySelector('[data-marker-id="7"] button')).not.toBeNull()
+    // And the reveal is transient (#2068): the persisted ⋮ hide is untouched.
+    const stored = JSON.parse(localStorage.getItem('hriv.markerVisibility.9') ?? '{}') as {
+      items?: { id: number; markerVisible?: boolean; individual?: boolean }[]
+    }
+    expect(stored.items).toContainEqual({
+      id: 7,
+      source: 'mine',
+      markerVisible: false,
+      individual: true,
+    })
   })
   it('copies the live image view and rectangles from the Share View tab', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
