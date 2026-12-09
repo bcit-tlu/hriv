@@ -5247,4 +5247,20 @@ describe('Marker Playback (#2069)', () => {
     fireEvent.focusOut(prev, { relatedTarget: document.body })
     expect(viewer().setControlsEnabled).toHaveBeenLastCalledWith(false)
   })
+
+  it('holds the bar at full opacity while a bar control has focus', async () => {
+    await setup()
+    enterFullPage()
+    pressMarkerButton()
+    fireEvent.focusIn(barButton('Next marker'))
+    // A keyboard step can move the image with the pointer off the viewer —
+    // OSD restarts auto-hide, but the focused bar must not fade out.
+    fadeToolbar(0)
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 1'))
+    expect(bar()).not.toHaveStyle('pointer-events: none')
+    // Leaving focus restores the mirrored fade.
+    fireEvent.focusOut(barButton('Next marker'), { relatedTarget: document.body })
+    await waitFor(() => expect(bar()).toHaveStyle('opacity: 0'))
+    expect(bar()).toHaveStyle('pointer-events: none')
+  })
 })

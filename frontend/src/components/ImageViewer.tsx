@@ -812,6 +812,12 @@ export default function ImageViewer({
     }
   }, [toolbarDock, playback.open, fullPage])
   if ((!playback.open || !fullPage) && toolbarOpacity !== 1) setToolbarOpacity(1)
+  // A focused bar can't ride the fade: a keyboard step can move the image
+  // while focus sits on a bar button and the pointer is off the viewer, so
+  // OSD restarts auto-hide mid-interaction. While focus is inside, hold
+  // the bar at full opacity (and re-show OSD's toolbar on each focusin).
+  const [barHasFocus, setBarHasFocus] = useState(false)
+  if ((!playback.open || !fullPage) && barHasFocus) setBarHasFocus(false)
   const navigatedFocus = useRef<typeof appliedFocus>(null)
   const [focusRevealPending, setFocusRevealPending] = useState(false)
   // An open card closes when its Marker leaves the canvas list, loses its
@@ -3385,9 +3391,12 @@ export default function ImageViewer({
               left={playbackBarInset.left}
               bottom={playbackBarInset.bottom}
               zIndex={playbackBarInset.aboveDrawer ? 31 : 26}
-              opacity={playback.playing ? 1 : toolbarOpacity}
+              opacity={playback.playing || barHasFocus ? 1 : toolbarOpacity}
               onMouseEnter={() => viewerInstance.setControlsEnabled(true)}
-              onFocus={() => viewerInstance.setControlsEnabled(true)}
+              onFocus={() => {
+                setBarHasFocus(true)
+                viewerInstance.setControlsEnabled(true)
+              }}
               onMouseLeave={() => {
                 if (!viewerInstance.container.matches(':hover'))
                   viewerInstance.setControlsEnabled(false)
@@ -3395,6 +3404,7 @@ export default function ImageViewer({
               onBlur={(event) => {
                 const next = event.relatedTarget
                 if (next instanceof Node && event.currentTarget.contains(next)) return
+                setBarHasFocus(false)
                 if (viewerInstance.container.matches(':hover')) return
                 viewerInstance.setControlsEnabled(false)
               }}
