@@ -1878,9 +1878,12 @@ selection MouseTracker ignores their presses.
   icons. Markers with no visible Board fall under a trailing Other group and a
   draft sits in a leading Unsaved
   group. Group headings are weight-500 titles (body2, or subtitle1 at the
-  full-page scale) in brand `primary.main`, never
+  full-page scale), never
   collapsible and carry no
-  counts; their band is the shared panel heading band —
+  counts — Board-name headings are brand `primary.main` links while the
+  Public & Shared disclosure header is neutral `text.primary` with a
+  right-pointing chevron collapsed and a down chevron expanded. Their
+  band is the shared panel heading band —
   `background.default` on the paper surface with a bottom divider — so
   the red keeps 4.5:1 in both themes and a selected row under a heading
   stays distinct. The panel's active tab takes the band colour and drops

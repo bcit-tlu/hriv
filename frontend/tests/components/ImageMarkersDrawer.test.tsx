@@ -194,7 +194,7 @@ describe('ImageMarkersDrawer', () => {
     expect(within(section).getByText('Architecture inspiration')).toHaveClass('MuiTypography-body2')
   })
   it.each(['light', 'dark'] as const)(
-    'renders Board and shared-section headings in brand primary.main on background.default (%s)',
+    'renders Board headings in brand primary.main and section labels neutral on background.default (%s)',
     (mode) => {
       const theme = buildTheme(mode)
       render(
@@ -216,12 +216,21 @@ describe('ImageMarkersDrawer', () => {
         backgroundColor: theme.palette.background.default,
       })
       const sharedHeading = screen.getByRole('button', { name: 'Public & Shared' })
+      // A disclosure label, not a link — neutral text.primary like the
+      // Links / Image details headings (operator ruling 2026-12-09).
       expect(sharedHeading).toHaveStyle({
-        color: theme.palette.primary.main,
+        color: theme.palette.text.primary,
       })
       expect(sharedHeading.parentElement).toHaveStyle({
         backgroundColor: theme.palette.background.default,
       })
+      // Right-pointing chevron collapsed, down chevron expanded.
+      expect(within(sharedHeading).getByTestId('ChevronRightIcon')).toBeInTheDocument()
+      expect(within(sharedHeading).queryByTestId('ExpandMoreIcon')).toBeNull()
+      fireEvent.click(sharedHeading)
+      expect(within(sharedHeading).getByTestId('ExpandMoreIcon')).toBeInTheDocument()
+      expect(within(sharedHeading).queryByTestId('ChevronRightIcon')).toBeNull()
+      fireEvent.click(sharedHeading)
       // No focus ripple (it would tint the band under the red text);
       // focus-visible shows a primary outline instead.
       for (const heading of [boardHeading, sharedHeading]) {

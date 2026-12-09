@@ -27,7 +27,7 @@ import {
   Edit,
   Delete,
   DragIndicator,
-  ExpandLess,
+  ChevronRight,
   ExpandMore,
   MoreVert,
   Star,
@@ -907,6 +907,10 @@ export default function ImageMarkersDrawer({
                   onClick={() => setSharedOpen((value) => !value)}
                   aria-expanded={sharedOpen}
                   aria-controls={`${drawerId}-shared`}
+                  // A disclosure label, not a link — neutral text.primary
+                  // like the Links / Image details headings (ruling
+                  // 2026-12-09); only Board-name headings stay red links.
+                  color="inherit"
                   disableFocusRipple
                   sx={{
                     p: 0.5,
@@ -922,9 +926,9 @@ export default function ImageMarkersDrawer({
                   }}
                 >
                   {sharedOpen ? (
-                    <ExpandLess fontSize={glyphSize} />
-                  ) : (
                     <ExpandMore fontSize={glyphSize} />
+                  ) : (
+                    <ChevronRight fontSize={glyphSize} />
                   )}
                   <Typography
                     component="h3"
