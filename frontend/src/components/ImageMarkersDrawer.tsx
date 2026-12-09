@@ -56,7 +56,7 @@ import { useBoardDndSensors } from './boardDndUtils'
 import { resolveReorderedKeys } from './columnVisibilityUtils'
 import { farHalfReorderCollision } from './sortableTileGridUtils'
 import type { MarkerVisibilityPrefs } from '../useMarkerVisibilityPrefs'
-import { markerBadgeDotSx } from './markerPanelStyles'
+import { markerBadgeDotSx, panelHeadingBandSx } from './markerPanelStyles'
 
 interface TriggerProps {
   open: boolean
@@ -587,16 +587,10 @@ export default function ImageMarkersDrawer({
         sx={{ borderBottom: 1, borderColor: 'divider' }}
       >
         <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            px: 1,
-            py: 0.5,
-            // Header band sits on a paper surface (legacy aside Paper and the
-            // embedded ViewerSidePanel Paper alike) — the opposite background
-            // token keeps the primary.main heading ≥4.5:1 (ruling 2026-12-09).
-            bgcolor: 'background.default',
-          }}
+          // Header band sits on a paper surface (legacy aside Paper and the
+          // embedded ViewerSidePanel Paper alike) — the opposite background
+          // token keeps the primary.main heading ≥4.5:1 (ruling 2026-12-09).
+          sx={panelHeadingBandSx(fullPage)}
         >
           {group.source != null && (
             <Room
@@ -636,7 +630,7 @@ export default function ImageMarkersDrawer({
                 variant={headingVariant}
                 noWrap
                 title={group.title}
-                sx={fullPage ? { fontWeight: 500 } : undefined}
+                sx={{ fontWeight: 500 }}
               >
                 {group.title}
               </Typography>
@@ -647,7 +641,7 @@ export default function ImageMarkersDrawer({
               variant={headingVariant}
               noWrap
               title={group.title}
-              sx={{ flex: 1, minWidth: 0, px: 0.5, ...(fullPage ? { fontWeight: 500 } : {}) }}
+              sx={{ flex: 1, minWidth: 0, px: 0.5, fontWeight: 500 }}
             >
               {group.title}
             </Typography>
@@ -867,17 +861,7 @@ export default function ImageMarkersDrawer({
         tabIndex={0}
       >
         {embedded && starredToggle && (
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              px: 1.5,
-              py: 0.75,
-              borderBottom: 1,
-              borderColor: 'divider',
-            }}
-          >
+          <Box sx={{ ...panelHeadingBandSx(fullPage), justifyContent: 'flex-end' }}>
             {starredToggle}
           </Box>
         )}
@@ -909,15 +893,7 @@ export default function ImageMarkersDrawer({
               data-provenance="public"
               sx={{ borderBottom: 1, borderColor: 'divider' }}
             >
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  px: 1,
-                  py: 0.5,
-                  bgcolor: 'background.default',
-                }}
-              >
+              <Box sx={panelHeadingBandSx(fullPage)}>
                 <Room
                   aria-hidden
                   sx={{
@@ -955,7 +931,7 @@ export default function ImageMarkersDrawer({
                     variant={headingVariant}
                     noWrap
                     title="Public & Shared"
-                    sx={fullPage ? { fontWeight: 500 } : undefined}
+                    sx={{ fontWeight: 500 }}
                   >
                     Public &amp; Shared
                   </Typography>

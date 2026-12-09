@@ -327,10 +327,13 @@ specified in detail.
   active Favourites chip: grey fill (#E0E0E0 light / #424242 dark) with a
   marker-blue star; text stays text.primary (AA) (operator ruling,
   2026-12-08). Drawer Board and section headings use the brand
-  `primary.main` red in both themes; header rows use the opposite
-  existing background token (`background.default` on paper surfaces,
-  `background.paper` on default surfaces) so the red clears 4.5:1
-  without introducing a new shade (operator ruling 2026-12-09)
+  `primary.main` red in both themes; header rows across the viewer side
+  panel share one band style — `background.default` on the paper
+  surface plus a bottom divider — so the red clears 4.5:1 without
+  introducing a new shade. The active panel tab takes the band colour
+  and connects to the first band below like a folder tab; non-link
+  section labels (Links, Image details) use `text.primary` (operator
+  ruling 2026-12-09)
   (the Search dialog's toggle-chip pattern, operator ruling 2026-12-08;
   #2067, #2068). The chip right-aligns in the legacy drawer header — left
   of the pin/close cluster with a 1u gap — and in the embedded panel's

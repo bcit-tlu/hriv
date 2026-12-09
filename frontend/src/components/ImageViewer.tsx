@@ -3098,6 +3098,7 @@ export default function ImageViewer({
                       )
                     }}
                     panelId={drawerId}
+                    fullPage={fullPage}
                     details={sidePanelDetails}
                     detailsActions={sidePanelDetailsActions}
                     onEditDetails={onSidePanelEditDetails}

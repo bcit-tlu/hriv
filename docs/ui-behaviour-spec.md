@@ -1877,11 +1877,16 @@ selection MouseTracker ignores their presses.
   or when a shared row is focused, its header carrying the same batch eye/label
   icons. Markers with no visible Board fall under a trailing Other group and a
   draft sits in a leading Unsaved
-  group. Group headings are body2 titles in brand `primary.main`, never
+  group. Group headings are weight-500 titles (body2, or subtitle1 at the
+  full-page scale) in brand `primary.main`, never
   collapsible and carry no
-  counts; their band uses the opposite background token to the drawer
-  surface (`background.default` over the paper drawer and panel) so the
-  red keeps 4.5:1 in both themes. Board headings render as a link that
+  counts; their band is the shared panel heading band —
+  `background.default` on the paper surface with a bottom divider — so
+  the red keeps 4.5:1 in both themes and a selected row under a heading
+  stays distinct. The panel's active tab takes the band colour and drops
+  over the tab row's divider like a folder tab; the Links and Image
+  details headings share the same band with `text.primary` titles.
+  Board headings render as a link that
   opens the Board dialog in place
   over the viewer — the viewer and its URL stay on the image — with an
   “Open Boards & Markers” action opening the page (no Board deep-link).
