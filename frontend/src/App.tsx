@@ -1237,7 +1237,8 @@ export default function App() {
       }
       const popped = parseShareableUrlParams()
       setViewportState(popped.viewport)
-      setOverlays(popped.overlays ?? [])
+      // Same-image pops do not reinitialize the viewer's rectangles.
+      setOverlays(imageId !== selectedImageRef.current?.id ? (popped.overlays ?? []) : [])
       setMarkerFocus(
         popped.markerId != null && imageId != null
           ? {

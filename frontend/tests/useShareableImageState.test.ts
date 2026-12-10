@@ -233,6 +233,29 @@ describe('useShareableImageState', () => {
       const { result } = renderHook(() => useShareableImageState(makeDeps({ selectedImage: img })))
       expect(result.current.lockEngaged).toBe(false)
     })
+
+    it('re-engages for another image without overriding a same-image unlock on metadata refresh', () => {
+      const rect = { x: 0, y: 0, w: 1, h: 1 }
+      const first = makeImage({ id: 1, metadataExtra: { locked_overlays: [rect] } })
+      const second = makeImage({ id: 2, metadataExtra: { locked_overlays: [rect] } })
+      const { result, rerender } = renderHook(
+        (props: UseShareableImageStateDeps) => useShareableImageState(props),
+        { initialProps: makeDeps({ selectedImage: first }) },
+      )
+      expect(result.current.lockEngaged).toBe(true)
+      act(() => result.current.setLockEngaged(false))
+      rerender(
+        makeDeps({ selectedImage: { ...first, metadataExtra: { locked_overlays: [rect] } } }),
+      )
+      expect(result.current.lockEngaged).toBe(false)
+
+      rerender(makeDeps({ selectedImage: second }))
+      expect(result.current.lockEngaged).toBe(true)
+      rerender(makeDeps({ selectedImage: { ...second, metadataExtra: {} } }))
+      expect(result.current.lockEngaged).toBe(false)
+      rerender(makeDeps({ selectedImage: second }))
+      expect(result.current.lockEngaged).toBe(true)
+    })
   })
 
   describe('URL parsing on mount', () => {

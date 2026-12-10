@@ -158,10 +158,12 @@ const mockDeepPath: MockCategory[] = [
 
 let mockInitialPath: MockCategory[] = []
 const realBoardNavigation = vi.hoisted(() => ({ enabled: false }))
+const realOverlayPersistence = vi.hoisted(() => ({ enabled: false }))
 
 /** Restore every shared mutable fixture; call from each suite's beforeEach. */
 function resetFixtures() {
   realBoardNavigation.enabled = false
+  realOverlayPersistence.enabled = false
   mockCategories[0].images = []
   // resetAllMocks drops implementations and unconsumed *Once queue entries
   // left by earlier suites, so defaults must be re-established below.
@@ -1114,9 +1116,13 @@ vi.mock('../src/useCanvasAnnotations', () => ({
   useCanvasAnnotations: () => canvasAnnotationsMock,
 }))
 
-vi.mock('../src/useOverlayPersistence', () => ({
-  useOverlayPersistence: () => overlayPersistenceMock,
-}))
+vi.mock('../src/useOverlayPersistence', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/useOverlayPersistence')>()
+  return {
+    useOverlayPersistence: (deps: Parameters<typeof actual.useOverlayPersistence>[0]) =>
+      realOverlayPersistence.enabled ? actual.useOverlayPersistence(deps) : overlayPersistenceMock,
+  }
+})
 
 vi.mock('../src/useCategoryActions', () => ({
   useCategoryActions: () => categoryActionsMock,
@@ -1323,6 +1329,29 @@ describe('Browse image edge navigation', () => {
     expect(window.location.search).toBe(previousUrl)
     expect(imageViewerProps.current?.initialViewport).toEqual(viewport)
     expect(imageViewerProps.current?.initialOverlays).toEqual([selectedRectangle])
+  })
+
+  it('locks the next image’s saved rectangles after unlocking the previous image', () => {
+    realBoardNavigation.enabled = true
+    realOverlayPersistence.enabled = true
+    const firstRect = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 }
+    const secondRect = { x: 0.5, y: 0.6, w: 0.1, h: 0.2 }
+    currentImagesMock = [
+      { ...mockImage, metadataExtra: { locked_overlays: [firstRect] } },
+      { ...mockSecondImage, metadataExtra: { locked_overlays: [secondRect] } },
+    ]
+    mockCategories[0].images = currentImagesMock
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    expect(imageViewerProps.current?.overlaysLocked).toBe(true)
+    act(() => (imageViewerProps.current?.onUnlockOverlays as () => void)())
+    expect(imageViewerProps.current?.overlaysLocked).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    expect(imageViewerProps.current?.imageId).toBe(102)
+    expect(imageViewerProps.current?.initialOverlays).toEqual([secondRect])
+    expect(imageViewerProps.current?.overlaysLocked).toBe(true)
   })
 
   it('keeps the active view and edits when a step is cancelled, then resets only after discard', async () => {
