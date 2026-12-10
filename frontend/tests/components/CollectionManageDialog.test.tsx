@@ -883,11 +883,21 @@ describe('CollectionManageDialog — hide toggle', () => {
     expect(screen.queryByRole('button', { name: 'Hide Slice 1' })).not.toBeInTheDocument()
   })
 
-  it('leaves synchronized position slots to the hidden badge alone', () => {
-    renderDialog({ collection: syncCollection(2) }, 'instructor')
+  it('offers the hover-overlay toggle on synchronized position slots', async () => {
+    const collection = syncCollection(2)
+    const spy = vi
+      .spyOn(api, 'updateImage')
+      .mockResolvedValue(patchedImage(collection.images[0].id, false, 2))
+    renderDialog({ collection }, 'instructor')
+    expect(screen.getByText(/Hover an image and choose the eye/)).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByTestId('manage-slot-1')).getByRole('button', { name: 'Hide Pane 1' }),
+      )
+    })
+    expect(spy).toHaveBeenCalledWith(collection.images[0].id, { active: false }, expect.anything())
     expect(
-      within(screen.getByTestId('manage-slot-1')).queryByRole('button', { name: 'Hide Pane 1' }),
-    ).toBeNull()
-    expect(screen.queryByText(/The eye hides or shows/)).not.toBeInTheDocument()
+      within(screen.getByTestId('manage-slot-1')).getByRole('button', { name: 'Show Pane 1' }),
+    ).toBeInTheDocument()
   })
 })

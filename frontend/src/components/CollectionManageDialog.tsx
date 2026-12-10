@@ -15,7 +15,7 @@ import Checkbox from '@mui/material/Checkbox'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
-import type { SxProps, Theme } from '@mui/material/styles'
+import { alpha, type SxProps, type Theme } from '@mui/material/styles'
 import Typography from '@mui/material/Typography'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
 import CloseIcon from '@mui/icons-material/Close'
@@ -339,6 +339,67 @@ function HideToggle({
   )
 }
 
+const HIDE_OVERLAY_CLASS = 'hide-overlay'
+
+/** Hover overlay on a position-map slot's thumb: a dark scrim with a big
+    centred eye that hides or shows the image. The scrim lets pointer events
+    through so the slot still drags; only the eye takes clicks. */
+function HideOverlay({
+  image,
+  state,
+  disabled,
+}: {
+  image: ImageItem
+  state: HideToggleState
+  disabled: boolean
+}) {
+  const name = image.slot?.label || image.name
+  const hidden = !image.active
+  const locked = state.categoryHidden
+  return (
+    <Box
+      className={HIDE_OVERLAY_CLASS}
+      sx={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: '100%',
+        aspectRatio: `${SLOT_WIDTH} / ${SLOT_THUMB_HEIGHT}`,
+        borderRadius: 1,
+        zIndex: 1,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.5),
+        opacity: 0,
+        transition: 'opacity 0.15s',
+        pointerEvents: 'none',
+      }}
+    >
+      <Tooltip title={locked ? 'Hidden by Category' : hidden ? 'Show image' : 'Hide image'}>
+        {/* A disabled button fires no events, so the tooltip needs a host. */}
+        <Box component="span" sx={{ display: 'inline-flex', pointerEvents: 'auto' }}>
+          <IconButton
+            aria-label={
+              locked ? `${name} is hidden by its category` : `${hidden ? 'Show' : 'Hide'} ${name}`
+            }
+            disabled={locked || disabled || state.pending}
+            onClick={() => state.onToggle(image)}
+            data-testid={`hide-toggle-${memberKey(image)}`}
+            sx={{
+              color: 'common.white',
+              '& svg': { fontSize: 48 },
+              '&.Mui-disabled': { color: (theme: Theme) => alpha(theme.palette.common.white, 0.5) },
+            }}
+          >
+            {hidden || locked ? <VisibilityOffIcon /> : <VisibilityIcon />}
+          </IconButton>
+        </Box>
+      </Tooltip>
+    </Box>
+  )
+}
+
 /** Corner chrome on a position-map slot — inside the thumb's top-right. */
 const slotCornerSx = {
   position: 'absolute',
@@ -359,6 +420,8 @@ interface PositionSlotTileProps {
   onRemove: (image: ImageItem) => void
   onToggleSelect: (image: ImageItem) => void
   onImageRenewed: (image: ApiImage) => void
+  /** Present only for callers with hide authority. */
+  hideToggle?: HideToggleState
 }
 
 /** One synchronized-viewer position (#1614). The slot is both a draggable
@@ -375,6 +438,7 @@ function PositionSlotTile({
   onRemove,
   onToggleSelect,
   onImageRenewed,
+  hideToggle,
 }: PositionSlotTileProps) {
   const { ref, handleRef, isDragSource } = useDraggable({
     id: itemIdFor(memberKey(image)),
@@ -421,6 +485,9 @@ function PositionSlotTile({
           outline: selecting && selected ? '2px solid' : 'none',
           outlineColor: 'primary.main',
           outlineOffset: 2,
+          [`&:hover .${HIDE_OVERLAY_CLASS}, & .${HIDE_OVERLAY_CLASS}:focus-within`]: {
+            opacity: 1,
+          },
         }}
       >
         <Box
@@ -453,6 +520,10 @@ function PositionSlotTile({
             onImageRenewed={onImageRenewed}
           />
         </Box>
+        {/* Out of the way mid-drag, so a drop target isn't dimmed. */}
+        {hideToggle && !selecting && !isDragSource && !isDropTarget && (
+          <HideOverlay image={image} state={hideToggle} disabled={disabled} />
+        )}
         {selecting ? (
           <Checkbox
             checked={selected}
@@ -490,11 +561,12 @@ function PositionSlotTile({
               onClick={() => onRemove(image)}
               sx={{
                 ...slotCornerSx,
-                width: 22,
-                height: 22,
+                // Matches the 28px hidden badge in the opposite corner.
+                width: 28,
+                height: 28,
                 bgcolor: 'background.paper',
                 boxShadow: 1,
-                '& svg': { fontSize: 14 },
+                '& svg': { fontSize: 18 },
                 '&:hover': { bgcolor: 'error.light', color: 'error.contrastText' },
               }}
             >
@@ -1095,9 +1167,12 @@ export default function CollectionManageDialog({
                       'Changes apply when you choose Done.'
                     : 'Drag thumbnails to reorder, or use a tile’s corner control to remove an ' +
                       'image from the collection. Changes apply when you choose Done.') +
-                  (canHide && !positional
-                    ? ' The eye hides or shows an image for students everywhere, and saves ' +
-                      'right away.'
+                  (canHide
+                    ? positional
+                      ? ' Hover an image and choose the eye to hide or show it for students ' +
+                        'everywhere; it saves right away.'
+                      : ' The eye hides or shows an image for students everywhere, and saves ' +
+                        'right away.'
                     : '')}
             </Typography>
           )}
@@ -1145,6 +1220,7 @@ export default function CollectionManageDialog({
                         onRemove={(image) => remove(memberKey(image))}
                         onToggleSelect={toggleSelectImage}
                         onImageRenewed={onImageRenewed}
+                        hideToggle={hideToggleFor(img)}
                       />
                     ) : (
                       <EmptyPositionSlot key={`empty-${index}`} position={index + 1} />

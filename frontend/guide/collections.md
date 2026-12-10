@@ -127,9 +127,11 @@ visible but can't be changed here.
   closing without Done asks before discarding. This works for synchronized
   collections too.
 - In the **Manage Collection Images** dialog, hidden images are grey with
-  an eye-off badge (top-left on a synchronized collection). On other
-  collections, instructors and admins also get an **eye** button in each
-  thumbnail's top-left corner that hides or shows the image for students. It saves right
+  an eye-off badge (top-left on a synchronized collection). Instructors and
+  admins can also hide or show an image for students: on a synchronized
+  collection, hover over the image and click the big **eye** in the middle;
+  on other collections, click the **eye** button in the thumbnail's
+  top-left corner. It saves right
   away, not on **Done**, and it hides the image everywhere — in Browse and
   in every collection it belongs to. An image in a hidden category can't be
   shown from here; its eye button is greyed out.
