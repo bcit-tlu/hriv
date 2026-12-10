@@ -1,11 +1,11 @@
 """Recycle-bin behavior: soft delete, restore, and purge (epic #2084).
 
-With ``RECYCLE_BIN_ENABLED`` on, image delete endpoints bin rows instead of
-hard-deleting them; the admin-only bin API lists, restores and purges them.
-While binned, a row is invisible everywhere (sub-issue 2); restore clears the
-three bin columns and returns everything that was kept — annotations,
-measurements, Markers and collection memberships. Purge is today's hard
-delete plus removal of the image's files (see the file audit in the PR).
+Image delete endpoints bin rows instead of hard-deleting them; the
+admin-only bin API lists, restores and purges them. While binned, a row is
+invisible everywhere (sub-issue 2); restore clears the three bin columns
+and returns everything that was kept — annotations, measurements, Markers
+and collection memberships. Purge is the pre-bin hard delete plus removal
+of the image's files (see the file audit in the PR).
 """
 
 import asyncio

@@ -2832,8 +2832,6 @@ export interface ApiFeatures {
   collections_home_shelf: boolean
   /** Epic #1975 — unified access levels; gates the access *changes* (#1981). */
   access_levels?: boolean
-  /** Epic #2084 — recycle bin for images (docs/recycle-bin.md). */
-  recycle_bin?: boolean
   /** Epic #1832 — announcements stream, page and bell for all roles. */
 }
 

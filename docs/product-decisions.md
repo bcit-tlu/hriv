@@ -459,9 +459,10 @@ specified in detail.
     automatic purge or retention period.
   - **Deleting a category** moves the images in its subtree to the bin
     instead of reparenting them to the Browse root.
-  - **Rollout** is behind the chart-level `RECYCLE_BIN_ENABLED` flag
-    (default off, enabled on `latest` first), removed by the epic's
-    closing issue (#2090).
+  - **Rollout** shipped behind the chart-level `RECYCLE_BIN_ENABLED` flag
+    (default off, enabled on `latest` first); the closing issue (#2090)
+    validated on `latest`, enabled it everywhere, and removed the flag.
+    Hard delete now exists only as purge.
 
 ## Delivery
 

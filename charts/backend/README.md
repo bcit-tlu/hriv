@@ -278,19 +278,6 @@ and the shelf. Students may still be pre-staged as co-owners by authorized
 curators while access is disabled. See the
 [student-access contract](../../docs/collections.md#student-access-collections_student_access-1748).
 
-## Recycle bin feature flag (`recycleBin.enabled`)
-
-`recycleBin.enabled` defaults to `false` and renders `RECYCLE_BIN_ENABLED`
-on the API and worker pods. While disabled, deleting an image is immediate
-as before and the recycle-bin endpoints answer 404; while enabled, delete
-moves the image to Recently deleted (a `deleted_at` state on the row),
-where an admin can restore it or delete it permanently (epic #2084).
-`GET /api/features` exposes `recycle_bin`. Local Docker Compose enables the
-flag by default; the `latest` deployment overlay turns it on while the
-chart default keeps `stable` off. The schema is additive and remains
-present when disabled. The flag is removed by the epic's closing issue
-(#2090).
-
 ## API configuration
 
 The API (backend) Deployment carries its own component profile via the

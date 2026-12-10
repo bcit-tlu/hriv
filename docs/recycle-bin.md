@@ -1,15 +1,10 @@
 # Recycle bin for images
 
-The recycle bin (epic #2084) makes image deletion reversible. With the
-`RECYCLE_BIN_ENABLED` runtime flag on, deleting an image **bins** it instead
-of destroying it: the row is kept, invisible everywhere, until an
-administrator restores it or purges it permanently.
-
-The feature ships trunk-based behind the flag (env var default off, enabled
-in the `latest` overlay; see `charts/backend/values.yaml` and
-`docker-compose.yml`). The SPA reads the flag from `GET /api/features`. While
-the flag is off the bin does not exist: deletes are hard deletes and every
-`/api/admin/recycle-bin/*` endpoint answers **404**.
+The recycle bin (epic #2084) makes image deletion reversible. Deleting an
+image **bins** it instead of destroying it: the row is kept, invisible
+everywhere, until an administrator restores it or purges it permanently.
+There is no hard delete outside the bin — purge is the only permanent
+removal.
 
 ## Model
 
@@ -32,8 +27,8 @@ without them import as live images.
 
 ## Authorization rules
 
-- **Admins and instructors** delete images; with the flag on, that is a bin
-  operation. The audit event notes `image.soft_delete: true`.
+- **Admins and instructors** delete images; that is a bin operation. The
+  audit event notes `image.soft_delete: true`.
 - **Only admins** can see, restore, or purge binned images — the bin API is
   admin-only (epic decision 3). Instructors bin images but never see the
   bin.
@@ -52,8 +47,7 @@ survives intact and returns on restore.
 
 ## Backend API
 
-All three endpoints require `admin` and answer 404 while
-`RECYCLE_BIN_ENABLED` is off.
+All three endpoints require `admin`.
 
 ### List — `GET /api/admin/recycle-bin/images`
 
@@ -141,11 +135,9 @@ the data volume).
 
 ## Recently deleted admin view (#2089)
 
-With the flag on, the Admin page grows a **Recently deleted** tab (the SPA
-reads the flag from `GET /api/features`; the tab is hidden while off). The
-tab is a paged table of binned images: thumbnail, name, original location
-(live category path, label snapshot, or "Browse root"), who deleted it, when,
-and size.
+The Admin page carries a **Recently deleted** tab — a paged table of binned
+images: thumbnail, name, original location (live category path, label
+snapshot, or "Browse root"), who deleted it, when, and size.
 
 - **Restore** is available per row and as a bulk action on selected rows.
   With no destination given the images return to their original categories;
@@ -159,22 +151,22 @@ and size.
   confirmation dialog naming the count — these cannot be undone. Empty
   re-reads the whole bin at click time and purges exactly those ids, so
   images binned after the list loaded are never silently included.
-- Delete confirmations elsewhere adopt bin wording while the flag is on:
-  single-image delete (Manage page row action and Edit image), bulk delete
-  (Bulk edit), and category delete all state that images move to Recently
-  deleted and can be restored by an admin, replacing the "cannot be undone"
-  warning. The category-delete confirmation additionally reports the
-  affected image count from the delete-impact preflight (falling back to
-  count-free wording if the preflight fails).
+- Delete confirmations elsewhere use bin wording: single-image delete
+  (Manage page row action and Edit image), bulk delete (Bulk edit), and
+  category delete all state that images move to Recently deleted and can be
+  restored by an admin, replacing the "cannot be undone" warning. The
+  category-delete confirmation additionally reports the affected image
+  count from the delete-impact preflight (falling back to count-free
+  wording if the preflight fails).
 
 ## Deleting a category
 
-With the flag on (#2088), `DELETE /api/categories/{id}` first soft-deletes
-every live image in the category's subtree — in the same transaction, using
-the same code as a single-image delete — then deletes the category subtree
-as before. `deleted_from_label` records each image's full category path,
-because the category no longer exists afterwards. No image ever appears at
-the Browse root as a result of a category delete.
+`DELETE /api/categories/{id}` first soft-deletes every live image in the
+category's subtree — in the same transaction, using the same code as a
+single-image delete — then deletes the category subtree as before.
+`deleted_from_label` records each image's full category path, because the
+category no longer exists afterwards. No image ever appears at the Browse
+root as a result of a category delete.
 
 - Collections filed in the subtree keep today's behavior: they become
   unfiled (`category_id` NULL). Epic #2091 later replaces that with a block.
@@ -185,17 +177,16 @@ the Browse root as a result of a category delete.
 - Scope/revision invalidation is unchanged; the root scope no longer gains
   tiles.
 
-**Preflight:** `GET /api/categories/{id}/delete-impact` (admin/instructor,
-unflagged) returns `{ subcategory_count, image_count, collection_count }`
-so the confirmation can state what the delete affects: live images in the
-subtree (which bin with the flag on, or reparent to the Browse root with it
-off), sub-categories, and collections that become unfiled.
+**Preflight:** `GET /api/categories/{id}/delete-impact` (admin/instructor)
+returns `{ subcategory_count, image_count, collection_count }` so the
+confirmation can state what the delete affects: live images in the subtree
+(which bin), sub-categories, and collections that become unfiled.
 
-With the flag off, category delete is unchanged: images reparent to the
-Browse root.
+## Rollout history
 
-## Feature flag rollout
-
-- `RECYCLE_BIN_ENABLED` — env var, default `false`, enabled in the `latest`
-  deployment overlay; removed by the epic's closing issue (#2090) once the
-  feature is stable.
+The feature shipped trunk-based behind the `RECYCLE_BIN_ENABLED` env var
+(default off, enabled in the `latest` deployment overlay, surfaced to the
+SPA as `recycle_bin` on `GET /api/features`). After validation on `latest`,
+the closing issue (#2090) enabled it everywhere and removed the flag: the
+setting, the chart value (`recycleBin.enabled`), the `recycle_bin` feature
+key, and every flag-off code path. Hard delete now exists only as purge.

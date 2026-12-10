@@ -38,6 +38,14 @@ const mockFetchDeleteImpact = vi.mocked(api.fetchCategoryDeleteImpact)
 beforeEach(() => {
   localStorage.clear()
   resetCategoryTreeExpansionPreferencesForTests()
+  // The delete confirmation always preflights the impact count (#2089);
+  // default to a zero count so tests that do not care about it still settle.
+  mockFetchDeleteImpact.mockReset()
+  mockFetchDeleteImpact.mockResolvedValue({
+    subcategory_count: 0,
+    image_count: 0,
+    collection_count: 0,
+  })
 })
 
 // The dialog reads per-scope display orders from the module-singleton
@@ -94,7 +102,6 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
         onDragActiveChange={onDragActiveChange}
         programs={overrides.programs ?? programs}
         groups={overrides.groups ?? []}
-        recycleBinEnabled={overrides.recycleBinEnabled}
       />,
     ),
   }
@@ -406,25 +413,7 @@ describe('ManageCategoriesDialog — delete category', () => {
     ).toBeInTheDocument()
   })
 
-  it('keeps the uncategorized fallback wording when the recycle bin is off', async () => {
-    const user = userEvent.setup()
-    const categories = [makeCategory({ id: 1, label: 'Tissues' })]
-    renderDialog({ categories })
-
-    const deleteButtons = screen
-      .getAllByRole('button')
-      .filter((btn) => btn.querySelector('svg[data-testid="DeleteIcon"]'))
-    await user.click(deleteButtons[0])
-
-    expect(
-      screen.getByText(
-        'All images in this category will become uncategorized (they will not be deleted).',
-      ),
-    ).toBeInTheDocument()
-    expect(mockFetchDeleteImpact).not.toHaveBeenCalled()
-  })
-
-  it('reports the binned-image count from the delete-impact preflight when the bin is on (#2089)', async () => {
+  it('reports the binned-image count from the delete-impact preflight (#2089)', async () => {
     mockFetchDeleteImpact.mockResolvedValue({
       subcategory_count: 0,
       image_count: 7,
@@ -432,7 +421,7 @@ describe('ManageCategoriesDialog — delete category', () => {
     })
     const user = userEvent.setup()
     const categories = [makeCategory({ id: 1, label: 'Tissues' })]
-    renderDialog({ categories, recycleBinEnabled: true })
+    renderDialog({ categories })
 
     const deleteButtons = screen
       .getAllByRole('button')
@@ -452,7 +441,7 @@ describe('ManageCategoriesDialog — delete category', () => {
     mockFetchDeleteImpact.mockRejectedValue(new Error('nope'))
     const user = userEvent.setup()
     const categories = [makeCategory({ id: 1, label: 'Tissues' })]
-    renderDialog({ categories, recycleBinEnabled: true })
+    renderDialog({ categories })
 
     const deleteButtons = screen
       .getAllByRole('button')

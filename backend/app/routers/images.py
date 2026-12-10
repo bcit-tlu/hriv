@@ -30,7 +30,7 @@ from ..image_source_info import (
     uploader_names_by_image,
 )
 from ..markers import require_markers_enabled
-from ..recycle_bin import hard_delete_images, soft_delete_images
+from ..recycle_bin import soft_delete_images
 from .markers import image_markers, reorder_image_markers
 from ..upload_staging import (
     UploadTooLargeError,
@@ -868,8 +868,8 @@ async def bulk_delete_images(
     x_client_synthetic: Annotated[bool, Header(alias="X-Client-Synthetic")] = False,
     db: AsyncSession = Depends(get_db),
 ):
-    """Bulk-delete multiple images. With the recycle bin enabled the rows are
-    binned (soft-deleted) instead of hard-deleted."""
+    """Bulk-delete multiple images. The rows are binned (soft-deleted); an
+    admin can restore them or purge them permanently from Recently deleted."""
     with tracer.start_as_current_span("image.bulk_delete") as span:
         try:
             span.set_attribute("image.count", len(body.image_ids))
@@ -878,14 +878,9 @@ async def bulk_delete_images(
             images = result.scalars().all()
             if len(images) != len(set(body.image_ids)):
                 raise HTTPException(status_code=404, detail="One or more images not found")
-            if settings.recycle_bin_enabled:
-                await soft_delete_images(
-                    db, images, user=user, client_synthetic=x_client_synthetic
-                )
-            else:
-                await hard_delete_images(
-                    db, images, user=user, client_synthetic=x_client_synthetic
-                )
+            await soft_delete_images(
+                db, images, user=user, client_synthetic=x_client_synthetic
+            )
         except Exception as exc:
             record_exception_if_server_error(span, exc)
             raise
@@ -904,14 +899,9 @@ async def delete_image(
             img = await db.get(Image, image_id, with_for_update=True)
             if not image_is_live(img):
                 raise HTTPException(status_code=404, detail="Image not found")
-            if settings.recycle_bin_enabled:
-                await soft_delete_images(
-                    db, [img], user=user, client_synthetic=x_client_synthetic
-                )
-            else:
-                await hard_delete_images(
-                    db, [img], user=user, client_synthetic=x_client_synthetic
-                )
+            await soft_delete_images(
+                db, [img], user=user, client_synthetic=x_client_synthetic
+            )
         except Exception as exc:
             record_exception_if_server_error(span, exc)
             raise

@@ -305,17 +305,9 @@ describe('AdminPage', () => {
     )
   })
 
-  it('hides the Recently deleted tab when the recycle-bin flag is off (#2089)', async () => {
-    render(<AdminPage recycleBinEnabled={false} />)
-
-    await waitFor(() => expect(mockFetchAdminTasks).toHaveBeenCalledTimes(1))
-    expect(screen.queryByRole('tab', { name: 'Recently deleted' })).not.toBeInTheDocument()
-    expect(mockFetchRecycleBinImages).not.toHaveBeenCalled()
-  })
-
-  it('shows the Recently deleted tab when the recycle-bin flag is on (#2089)', async () => {
+  it('shows the Recently deleted tab for admins (#2089)', async () => {
     const user = userEvent.setup()
-    render(<AdminPage recycleBinEnabled />)
+    render(<AdminPage />)
 
     await waitFor(() => expect(mockFetchAdminTasks).toHaveBeenCalledTimes(1))
     const tab = screen.getByRole('tab', { name: 'Recently deleted' })

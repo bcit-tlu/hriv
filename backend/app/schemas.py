@@ -553,9 +553,8 @@ class CategoryDeleteImpactOut(BaseModel):
     """Preflight counts for the delete-category confirmation (#2088).
 
     ``image_count`` covers live images in the subtree — the ones that move
-    to the recycle bin (flag on) or reparent to the Browse root (flag off).
-    ``collection_count`` covers collections filed in the subtree, which
-    become unfiled either way.
+    to the recycle bin. ``collection_count`` covers collections filed in
+    the subtree, which become unfiled.
     """
 
     subcategory_count: int
@@ -1973,9 +1972,6 @@ class FeaturesOut(BaseModel):
     # legacy meaning (staff can see it) and curators cannot set a
     # collection to Private.
     access_levels: bool
-    # Recycle bin for images (epic #2084): while off, image delete is
-    # immediate and the Recently deleted surface is hidden.
-    recycle_bin: bool
     # Always true; kept for one release so SPAs built before the gate's
     # removal (which hide the counting UI unless this is true) keep rendering
     # it. Object counting is now always on (#1859).

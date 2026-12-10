@@ -190,10 +190,10 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   student `metadata_extra` (see
   [category-visibility-and-programs](category-visibility-and-programs.md)).
 - **Deletion:** `CASCADE` to children, `category_programs`, and `category_groups`;
-  images get `category_id = NULL` (`SET NULL`). With `RECYCLE_BIN_ENABLED`
-  the API first soft-deletes every live subtree image in the same
-  transaction (#2088) — the `SET NULL` then only severs the bin row's link
-  to the gone category, and `deleted_from_label` carries the path. See
+  images get `category_id = NULL` (`SET NULL`). The API first soft-deletes
+  every live subtree image in the same transaction (#2088) — the `SET NULL`
+  then only severs the bin row's link to the gone category, and
+  `deleted_from_label` carries the path. See
   [recycle-bin](recycle-bin.md).
 
 ### Image

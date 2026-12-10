@@ -71,8 +71,6 @@ spec:
                   optional: true
             - name: REDIS_URL
               value: {{ .Values.redis.url | quote }}
-            - name: RECYCLE_BIN_ENABLED
-              value: {{ .Values.recycleBin.enabled | quote }}
             - name: TASK_EXECUTION_MODE
               value: {{ .Values.tasks.executionMode | quote }}
             - name: REBUILD_PARALLEL_ENABLED

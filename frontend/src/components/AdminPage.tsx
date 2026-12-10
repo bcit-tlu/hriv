@@ -170,11 +170,6 @@ interface AdminTabPanelProps {
   currentValue: AdminTabValue
 }
 
-interface AdminPageProps {
-  /** RECYCLE_BIN_ENABLED — gates the Recently deleted tab (epic #2084). */
-  recycleBinEnabled?: boolean
-}
-
 function AdminTabPanel({ children, value, currentValue }: AdminTabPanelProps) {
   const hidden = value !== currentValue
   return (
@@ -190,7 +185,7 @@ function AdminTabPanel({ children, value, currentValue }: AdminTabPanelProps) {
   )
 }
 
-export default function AdminPage({ recycleBinEnabled = false }: AdminPageProps) {
+export default function AdminPage() {
   const { logout } = useAuth()
   const fileRef = useRef<HTMLInputElement>(null)
   const filesRef = useRef<HTMLInputElement>(null)
@@ -1063,23 +1058,19 @@ export default function AdminPage({ recycleBinEnabled = false }: AdminPageProps)
           id="admin-tab-backups"
           aria-controls="admin-tabpanel-backups"
         />
-        {recycleBinEnabled && (
-          <Tab
-            label="Recently deleted"
-            value="recently-deleted"
-            id="admin-tab-recently-deleted"
-            aria-controls="admin-tabpanel-recently-deleted"
-          />
-        )}
+        <Tab
+          label="Recently deleted"
+          value="recently-deleted"
+          id="admin-tab-recently-deleted"
+          aria-controls="admin-tabpanel-recently-deleted"
+        />
       </Tabs>
 
-      {recycleBinEnabled && (
-        <AdminTabPanel value="recently-deleted" currentValue={activeTab}>
-          {/* Mount on activation so the list (and any destructive-action
-              counts) are never staler than the moment the tab opens. */}
-          {activeTab === 'recently-deleted' && <RecentlyDeletedSection />}
-        </AdminTabPanel>
-      )}
+      <AdminTabPanel value="recently-deleted" currentValue={activeTab}>
+        {/* Mount on activation so the list (and any destructive-action
+            counts) are never staler than the moment the tab opens. */}
+        {activeTab === 'recently-deleted' && <RecentlyDeletedSection />}
+      </AdminTabPanel>
 
       <AdminTabPanel value="backups" currentValue={activeTab}>
         <Stack spacing={3}>

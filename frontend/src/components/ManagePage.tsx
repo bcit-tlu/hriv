@@ -221,9 +221,6 @@ interface ManagePageProps {
   groups?: Group[]
   /** COLLECTIONS_ENABLED — gates the opt-in Collections column (#1586). */
   collectionsEnabled?: boolean
-  /** RECYCLE_BIN_ENABLED — rewords delete confirmations to mention Recently
-   *  deleted (epic #2084). */
-  recycleBinEnabled?: boolean
   imagesVersion?: number
   /** Drop the matching failure notification when a failed upload is dismissed. */
   onDismissFailedUpload?: (sourceImageId: number) => void
@@ -272,7 +269,6 @@ export default function ManagePage({
   programs,
   groups = [],
   collectionsEnabled = false,
-  recycleBinEnabled = false,
   imagesVersion,
   onDismissFailedUpload,
   onViewImage,
@@ -2148,7 +2144,6 @@ export default function ManagePage({
         categories={categories}
         programs={programs}
         groups={groups}
-        recycleBinEnabled={recycleBinEnabled}
         onAddCategory={onAddCategory}
         onEditCategory={onEditCategory}
         onToggleVisibility={onToggleVisibility}
@@ -2193,7 +2188,6 @@ export default function ManagePage({
         onDelete={handleBulkDelete}
         categories={categories}
         selectedCount={selected.size}
-        recycleBinEnabled={recycleBinEnabled}
         programs={programs}
         groups={groups}
         onAddCategory={onAddCategory}
@@ -2240,12 +2234,10 @@ export default function ManagePage({
             </Button>
             <Typography
               variant="caption"
-              color={recycleBinEnabled ? 'text.secondary' : 'error'}
+              color="text.secondary"
               sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
             >
-              {recycleBinEnabled
-                ? 'This moves the image to Recently deleted. An admin can restore it.'
-                : 'This action cannot be undone.'}
+              This moves the image to Recently deleted. An admin can restore it.
             </Typography>
           </Box>
         </DialogContent>
