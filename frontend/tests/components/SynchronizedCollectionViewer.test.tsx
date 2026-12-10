@@ -800,6 +800,27 @@ describe('SynchronizedCollectionViewer', () => {
     expect(props.onOpenImage).toHaveBeenCalledWith(collection.images[0])
   })
 
+  it('marks a hidden member in its pane, not the visible one', () => {
+    renderViewer({
+      collection: syncCollection({
+        images: [
+          makeImage({ id: 100, name: 'Slice 1' }),
+          makeImage({ id: 101, name: 'Slice 2', active: false }),
+        ],
+      }),
+    })
+    expect(
+      within(screen.getByTestId('synchronized-viewer-frame-101')).getByTestId(
+        'hidden-image-overlay',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('synchronized-viewer-frame-100')).queryByTestId(
+        'hidden-image-overlay',
+      ),
+    ).toBeNull()
+  })
+
   it('marks a hidden image in the fallback member list', () => {
     renderViewer({
       collection: syncCollection({

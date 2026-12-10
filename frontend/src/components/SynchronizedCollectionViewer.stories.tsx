@@ -271,7 +271,7 @@ export const TooFewImages: Story = {
   },
 }
 
-/** A hidden member: the eye-off badge leads its pane caption. */
+/** A hidden member: a dim overlay with a centred eye-off covers its pane. */
 export const HiddenMember: Story = {
   name: 'Hidden Member',
   args: {

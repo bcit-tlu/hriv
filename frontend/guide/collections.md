@@ -41,8 +41,9 @@ with annotations and measurement markings visible on each.
 - Each pane's caption shows the image name, its description when it has
   one (longer text clamps behind an **…more** link that opens it in full
   over that viewer), and an **Open image** link
-  to the normal image view. A hidden image's name is led by a grey
-  eye-off badge, so you can tell it's hidden from students.
+  to the normal image view. A hidden image is dimmed with a crossed-eye
+  icon in the middle of its pane, so you can tell it's hidden from
+  students; you can still pan and zoom it.
 - The **link** icon at the top-right of each pane keeps it synced with the
   others — panes start linked. Click it to unlink a pane and adjust it on
   its own (the icon switches to link-off); click again to re-link, which

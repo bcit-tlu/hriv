@@ -1769,8 +1769,10 @@ four-image synchronized cap, reporting already/full outcomes through
 **Hidden images (#2054).** A member whose image is hidden (`active=false`)
 renders a greyscale thumbnail plus `HiddenImageBadge` — an eye-off disc
 labelled "Hidden from students" — in the sequence filmstrip, the
-synchronized fallback list, both Manage dialog layouts, and (badge only)
-ahead of the synchronized pane caption. The badge, not the greyscale, is
+synchronized fallback list and both Manage dialog layouts. A hidden
+synchronized pane instead gets a dim scrim with a centred 64px eye-off
+(`viewportOverlay`, ahead of the details drawer so an open drawer covers
+it; `pointer-events: none` keeps the canvas interactive). The badge, not the greyscale, is
 the cue: a hidden collection already desaturates its whole filmstrip.
 Students never receive inactive members, so only non-students see it. Where
 a parent `aria-label` masks the badge's name (filmstrip thumbnails, Manage
@@ -1809,8 +1811,7 @@ render as panes — a side-by-side row for two, a 2×2 grid for three or four
 (#1561) — each a read-only `ImageViewer` with the same prop set as the
 sequence viewer (`canEditContent={false}`; stored annotations, locked
 overlays and measurement metadata pass through from `metadataExtra`). A
-caption under each pane shows the member name (led by the hidden-image badge
-when the member is hidden, #2054),
+caption under each pane shows the member name,
 then — when the image has a description — a **Description:** label plus the
 text clamped to one line, followed for staff by a lock-marked **Instructor
 note:** cell when set, either "…more" opening the description/instructor-note

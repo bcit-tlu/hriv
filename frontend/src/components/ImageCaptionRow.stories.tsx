@@ -11,7 +11,6 @@ const meta = {
   component: ImageCaptionRow,
   args: {
     name: 'Skull — lateral',
-    active: true,
     onShowNote: fn(),
     end: (
       <>
@@ -106,18 +105,5 @@ export const LongTitle: Story = {
 export const NoNote: Story = {
   args: {
     description: null,
-  },
-}
-
-/** A hidden image: the eye-off badge leads the title. */
-export const HiddenImage: Story = {
-  name: 'Hidden Image',
-  args: {
-    active: false,
-    description: 'Hairline fracture, week two.',
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByRole('img', { name: 'Hidden from students' })).toBeInTheDocument()
   },
 }
