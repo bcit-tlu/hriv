@@ -58,7 +58,7 @@ import {
   undoFavouriteRemoval,
 } from '../markerSave'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
-import { boardOwners, markerOnBoard, moveBoardMember } from '../boardUtils'
+import { boardNeedsAdminAccess, boardOwners, markerOnBoard, moveBoardMember } from '../boardUtils'
 import AccessCue from './AccessCue'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
@@ -83,8 +83,8 @@ export interface BoardDialogProps {
   onClose: () => void
   /** Navigates to the marker's saved view — the parent closes this dialog. */
   onOpenMarker: (item: ApiMarker) => void
-  /** Opens the Boards & Markers page. */
-  onManage?: () => void
+  /** Opens the Boards & Markers page on this Board. */
+  onManage?: (boardId: number) => void
   /** Board or Marker data changed — lets the mounted viewer refresh its rows. */
   onChanged?: () => void
 }
@@ -207,7 +207,13 @@ export default function BoardDialog({
     if (bulkSave != null)
       void fetchBoards({ admin_access: adminAccess || undefined }).then(
         (rows) => {
-          if (active) setDestBoards(rows)
+          // Elevated Boards can't be drop targets — their rows would
+          // 404 unelevated reads inside the picker (same rule as
+          // Boards & Markers, #1985).
+          if (active)
+            setDestBoards(
+              rows.filter((row) => !(adminAccess && boardNeedsAdminAccess(row, currentUser))),
+            )
         },
         () => {
           if (active) setDestBoards([])
@@ -216,7 +222,7 @@ export default function BoardDialog({
     return () => {
       active = false
     }
-  }, [bulkSave, adminAccess])
+  }, [bulkSave, adminAccess, currentUser])
 
   const toggleSelected = (id: number) =>
     setSelection((ids) => (ids.includes(id) ? ids.filter((key) => key !== id) : [...ids, id]))
@@ -249,6 +255,12 @@ export default function BoardDialog({
   }
 
   const canEdit = !!board?.permissions.can_edit
+  // Elevated Boards stay out of destination pickers (unelevated rows
+  // 404), but an existing membership still shows under Saved to.
+  const boardIsElevated = useCallback(
+    (row: ApiBoardSummary) => adminAccess && boardNeedsAdminAccess(row, currentUser),
+    [adminAccess, currentUser],
+  )
   // Undo replays the prior member order pinned to the Board version the
   // reorder itself returned — the Boards & Markers contract (#2040).
   const undoNotice = (undo: NoticeUndo) => {
@@ -595,7 +607,7 @@ export default function BoardDialog({
               </Button>
             )}
             {onManage && (
-              <Button variant="outlined" size="small" onClick={onManage}>
+              <Button variant="outlined" size="small" onClick={() => onManage(boardId!)}>
                 Open Boards &amp; Markers
               </Button>
             )}
@@ -880,6 +892,7 @@ export default function BoardDialog({
           container={container}
           userId={currentUser?.id}
           adminAccess={adminAccess}
+          boardIsElevated={boardIsElevated}
           onClose={() => setEditingItem(null)}
           onChanged={() => {
             void load()
@@ -914,9 +927,9 @@ export default function BoardDialog({
           }}
           onManage={
             onManage &&
-            (() => {
+            ((id) => {
               setNestedBoardId(null)
-              onManage()
+              onManage(id)
             })
           }
         />
@@ -940,14 +953,14 @@ export default function BoardDialog({
           }}
           onSave={(targetId, move) => {
             const items = bulkSave.filter((item) => !markerOnBoard(item, targetId))
-            void run(() => saveMarkersToBoard(items, targetId, move ? board.id : null)).then(
-              (ok) => {
-                if (!ok) return
-                setBulkSave(null)
-                setDestBoards(null)
-                setSelection((ids) => ids.filter((id) => !items.some((m) => m.id === id)))
-              },
-            )
+            void run(() =>
+              saveMarkersToBoard(items, targetId, move ? board.id : null, adminAccess),
+            ).then((ok) => {
+              if (!ok) return
+              setBulkSave(null)
+              setDestBoards(null)
+              setSelection((ids) => ids.filter((id) => !items.some((m) => m.id === id)))
+            })
           }}
         />
       )}

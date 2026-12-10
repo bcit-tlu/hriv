@@ -106,7 +106,7 @@ describe('BoardDialog', () => {
     const { onManage } = setup(2)
     await screen.findByRole('heading', { name: 'Shared discoveries Board' })
     fireEvent.click(screen.getByRole('button', { name: 'Open Boards & Markers' }))
-    expect(onManage).toHaveBeenCalled()
+    expect(onManage).toHaveBeenCalledWith(2)
   })
 
   it('closes via the header button and hides management controls for read-only Boards', async () => {
@@ -204,7 +204,7 @@ describe('BoardDialog', () => {
     const nested = await screen.findByRole('dialog', { name: 'Next studio project Board' })
     // Empty Board — Manage navigates away, closing the nested dialog.
     fireEvent.click(within(nested).getByRole('button', { name: 'Open Boards & Markers' }))
-    expect(onManage).toHaveBeenCalled()
+    expect(onManage).toHaveBeenCalledWith(3)
     await waitFor(() =>
       expect(
         screen.queryByRole('dialog', { name: 'Next studio project Board' }),
@@ -232,6 +232,78 @@ describe('BoardDialog', () => {
     setup(1, { adminAccess: true })
     await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
     expect(api.fetchBoard).toHaveBeenCalledWith(1, undefined, true)
+  })
+
+  it('keeps elevated Boards out of the bulk-move picker and saves with admin access', async () => {
+    // An opted-in admin sees a co-owned Private Board in fetchBoards, but
+    // it must not be offered as a destination (#1985); the save itself
+    // still carries admin_access for the source reads.
+    const privateBoard = {
+      ...BOARDS_FIXTURES[0],
+      id: 8,
+      name: 'Dean private studies',
+      owners: [{ user_id: 77, program_id: null, name: 'Morgan', role: 'instructor' as const }],
+    }
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, privateBoard])
+    setup(1, { adminAccess: true })
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select / })[0])
+    const toolbar = screen.getByRole('toolbar', { name: 'Selected Markers' })
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Move to Board' }))
+    const picker = await screen.findByRole('dialog', { name: 'Save “Rose window” to…' })
+    const destination = await within(picker).findByRole('combobox', {
+      name: 'Destination Board',
+    })
+    fireEvent.mouseDown(destination)
+    const listbox = await screen.findByRole('listbox')
+    expect(within(listbox).queryByText('Dean private studies')).not.toBeInTheDocument()
+    fireEvent.keyDown(listbox, { key: 'Escape' })
+    fireEvent.click(within(picker).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateMarker).toHaveBeenCalledWith(7, expect.anything(), true))
+  })
+
+  it('shows an existing Private membership but hides unrelated Private destinations for an admin', async () => {
+    // boardIsElevated keeps an existing elevated membership visible under
+    // Saved to while the destination picker skips other Private Boards.
+    const privateMember = {
+      ...BOARDS_FIXTURES[0],
+      id: 8,
+      name: 'Dean private studies',
+      owners: [{ user_id: 77, program_id: null, name: 'Morgan', role: 'instructor' as const }],
+    }
+    const privateOther = {
+      ...privateMember,
+      id: 9,
+      name: 'Provost private notes',
+    }
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, privateMember, privateOther])
+    const baseBoard = BOARDS_FIXTURES.find((b) => b.id === 1)!
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) => {
+      if (id === 1)
+        return {
+          ...baseBoard,
+          markers: baseBoard.markers.map((m, i) => (i === 0 ? { ...m, board_ids: [1, 8] } : m)),
+        }
+      if (id === 8) return privateMember
+      return BOARDS_FIXTURES.find((board) => board.id === id) ?? BOARDS_FIXTURES[0]
+    })
+    vi.mocked(api.fetchMarker).mockResolvedValue({
+      ...BOARDS_FIXTURES[0].markers[0],
+      board_ids: [1, 8],
+    })
+    setup(1, { adminAccess: true })
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Marker: Rose window' }))
+    const editor = await screen.findByRole('dialog', { name: 'Edit Marker' })
+    const savedTo = within(editor).getByRole('region', { name: 'Saved to' })
+    // The existing Private membership still renders under Saved to.
+    expect(await within(savedTo).findByText('Dean private studies')).toBeInTheDocument()
+    fireEvent.click(within(savedTo).getByRole('button', { name: 'Save to another Board' }))
+    const picker = await screen.findByRole('dialog', { name: 'Save to' })
+    // The unrelated Private Board is not offered; an owned one is.
+    expect(within(picker).queryByText('Provost private notes')).not.toBeInTheDocument()
+    expect(within(picker).getByText('Next studio project')).toBeInTheDocument()
   })
 
   it('offers Favourite removed Undo that re-stars, re-links and re-covers', async () => {

@@ -243,7 +243,9 @@ export async function undoFavouriteRemoval(undo: FavouriteRemovalUndo): Promise<
     try {
       const fresh = await fetchBoard(boardId, undefined, undo.adminAccess)
       const updated = await addBoardMarker(boardId, undo.markerId, fresh.version, undo.adminAccess)
-      if (undo.coverBoardIds.includes(boardId))
+      // Re-pin only if the server's prune left the cover empty — a
+      // co-owner may have pinned a different cover since the unstar.
+      if (undo.coverBoardIds.includes(boardId) && fresh.cover_marker_id == null)
         await updateBoard(
           boardId,
           { cover_marker_id: undo.markerId, version: updated.version },

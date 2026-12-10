@@ -333,6 +333,78 @@ describe('BoardsPage', () => {
     expect(api.fetchBoard).toHaveBeenCalledWith(8, undefined, true)
   })
 
+  it('closes the marker editor when Manage opens the same Board', async () => {
+    // The stacked Board is the page's own boardId — the appliedBoardId
+    // reset never fires, so the editor must be closed explicitly instead
+    // of lingering over the navigated Board.
+    const view = await setup(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Marker: Rose window' }))
+    const editor = await screen.findByRole('dialog', { name: 'Edit Marker' })
+    fireEvent.change(within(editor).getByRole('textbox', { name: 'Title' }), {
+      target: { value: 'Renamed view' },
+    })
+    fireEvent.click(
+      await within(within(editor).getByRole('region', { name: 'Saved to' })).findByRole('button', {
+        name: 'Open Board: Architecture inspiration',
+      }),
+    )
+    const stacked = await screen.findByRole('dialog', {
+      name: 'Architecture inspiration Board',
+    })
+    fireEvent.click(within(stacked).getByRole('button', { name: 'Open Boards & Markers' }))
+    expect(view.onSelectBoard).toHaveBeenCalledWith(1)
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Architecture inspiration Board' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByRole('dialog', { name: 'Edit Marker' })).not.toBeInTheDocument()
+  })
+
+  it('routes Manage from a nested stacked Board to that Board', async () => {
+    // Stacked Board A's own editor links to Board B; Manage inside the
+    // nested dialog selects B, not the host Board.
+    const baseBoard = BOARDS_FIXTURES.find((b) => b.id === 1)!
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) => {
+      if (id === 1)
+        return {
+          ...baseBoard,
+          markers: baseBoard.markers.map((m, i) => (i === 0 ? { ...m, board_ids: [1, 3] } : m)),
+        }
+      return BOARDS_FIXTURES.find((board) => board.id === id) ?? BOARDS_FIXTURES[0]
+    })
+    vi.mocked(api.fetchMarker).mockResolvedValue({
+      ...BOARD_ITEMS[0],
+      board_ids: [1, 3],
+    })
+    const view = await setup(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Marker: Rose window' }))
+    const editor = await screen.findByRole('dialog', { name: 'Edit Marker' })
+    fireEvent.click(
+      await within(within(editor).getByRole('region', { name: 'Saved to' })).findByRole('button', {
+        name: 'Open Board: Architecture inspiration',
+      }),
+    )
+    const stacked = await screen.findByRole('dialog', { name: 'Architecture inspiration Board' })
+    // The stacked Board's own marker editor links to the other Board.
+    fireEvent.click(within(stacked).getByRole('button', { name: 'Edit Marker: Rose window' }))
+    const nestedEditor = (await screen.findAllByRole('dialog', { name: 'Edit Marker' })).at(-1)!
+    fireEvent.click(
+      await within(within(nestedEditor).getByRole('region', { name: 'Saved to' })).findByRole(
+        'button',
+        { name: 'Open Board: Next studio project' },
+      ),
+    )
+    const nested = await screen.findByRole('dialog', { name: 'Next studio project Board' })
+    fireEvent.click(within(nested).getByRole('button', { name: 'Open Boards & Markers' }))
+    expect(view.onSelectBoard).toHaveBeenCalledWith(3)
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Next studio project Board' }),
+      ).not.toBeInTheDocument(),
+    )
+  })
+
   it('keeps the overview layout unchanged while an opened Board loads', async () => {
     vi.mocked(api.fetchBoard).mockReturnValue(new Promise(() => {}))
     render(
@@ -523,10 +595,16 @@ describe('BoardsPage', () => {
     // the spies stand in for navigation, so close the editor between
     // rounds the way the real parent unmounting would.
     const closeEditor = async () => {
+      // The underlying dialog can keep aria-hidden in jsdom after the
+      // stacked modal unmounts — include hidden elements.
       fireEvent.click(
-        within(await screen.findByRole('dialog', { name: 'Edit Marker' })).getByRole('button', {
-          name: 'Cancel',
-        }),
+        within(await screen.findByRole('dialog', { name: 'Edit Marker', hidden: true })).getByRole(
+          'button',
+          {
+            name: 'Cancel',
+            hidden: true,
+          },
+        ),
       )
       await waitFor(() =>
         expect(screen.queryByRole('dialog', { name: 'Edit Marker' })).not.toBeInTheDocument(),
@@ -546,7 +624,7 @@ describe('BoardsPage', () => {
       return screen.findByRole('dialog', { name: 'Architecture inspiration Board' })
     }
     // Picking a marker inside the stacked Board.
-    let stackedAgain = await openStackedFromEditor()
+    const stackedAgain = await openStackedFromEditor()
     fireEvent.click(within(stackedAgain).getByRole('button', { name: 'Open Marker: Rose window' }))
     expect(view.onOpenMarker).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Rose window' }),
@@ -558,19 +636,8 @@ describe('BoardsPage', () => {
     )
     await closeEditor()
     view.onOpenMarker.mockClear()
-    view.onSelectBoard.mockClear()
-    // Manage inside the stacked Board.
-    stackedAgain = await openStackedFromEditor()
-    fireEvent.click(within(stackedAgain).getByRole('button', { name: 'Open Boards & Markers' }))
-    expect(view.onSelectBoard).toHaveBeenCalledWith(1)
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('dialog', { name: 'Architecture inspiration Board' }),
-      ).not.toBeInTheDocument(),
-    )
-    await closeEditor()
     fireEvent.click(
-      within(screen.getByText('Rose window').closest('tr')!).getByRole('button', {
+      await within(screen.getByText('Rose window').closest('tr')!).findByRole('button', {
         name: 'Favourite Rose window',
       }),
     )

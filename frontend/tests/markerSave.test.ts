@@ -300,6 +300,31 @@ describe('undoFavouriteRemoval', () => {
       undefined,
     )
   })
+  it('leaves a cover a co-owner pinned after the unstar', async () => {
+    vi.mocked(api.favouriteMarker).mockResolvedValue({ ...readOnlyStarred, pointer_board_ids: [] })
+    vi.mocked(api.fetchBoard).mockResolvedValue({ ...BOARD_FIXTURE, cover_marker_id: 42 })
+    await undoFavouriteRemoval({
+      kind: 'favourite',
+      markerId: 7,
+      pointerBoardIds: [1],
+      coverBoardIds: [1],
+    })
+    // The link is restored but the newer cover is left alone.
+    expect(api.addBoardMarker).toHaveBeenCalledWith(1, 7, BOARD_FIXTURE.version, undefined)
+    expect(api.updateBoard).not.toHaveBeenCalled()
+  })
+  it('re-pins the cover when the prune left it empty', async () => {
+    vi.mocked(api.favouriteMarker).mockResolvedValue({ ...readOnlyStarred, pointer_board_ids: [] })
+    vi.mocked(api.fetchBoard).mockResolvedValue({ ...BOARD_FIXTURE, cover_marker_id: null })
+    vi.mocked(api.addBoardMarker).mockResolvedValue({ ...BOARD_FIXTURE, version: 9 })
+    await undoFavouriteRemoval({
+      kind: 'favourite',
+      markerId: 7,
+      pointerBoardIds: [1],
+      coverBoardIds: [1],
+    })
+    expect(api.updateBoard).toHaveBeenCalledWith(1, { cover_marker_id: 7, version: 9 }, undefined)
+  })
   it('skips links a co-owner still holds and tolerates raced 422s', async () => {
     vi.mocked(api.favouriteMarker).mockResolvedValue(readOnlyStarred) // pointer_board_ids [2]
     vi.mocked(api.addBoardMarker)

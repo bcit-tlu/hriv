@@ -2278,9 +2278,13 @@ export default function BoardsPage({
           setStackedBoardId(null)
           onOpenMarker(item)
         }}
-        onManage={() => {
+        onManage={(id) => {
+          // Explicit clear: when id is the page's own Board, appliedBoardId
+          // doesn't change and the reset can't fire — the editor would
+          // linger over the navigated Board.
           setStackedBoardId(null)
-          onSelectBoard(stackedBoardId)
+          setEditingItem(null)
+          onSelectBoard(id)
         }}
       />
       {/* Row action menu — one kebab per table row; items are gated on the
