@@ -79,6 +79,7 @@ def _image(id: int, category_id: int | None = None, active: bool = True) -> Simp
         active=active,
         sort_order=0,
         metadata_=None,
+        deleted_at=None,
         version=1,
         width=None,
         height=None,

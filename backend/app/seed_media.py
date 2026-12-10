@@ -20,6 +20,7 @@ from .database import get_async_session, get_engine, settings
 from .models import Category, Image, Program, SourceImage
 from .processing import generate_tiles
 from .tile_provenance import compute_source_checksum, current_tile_settings_hash
+from .visibility import live_images_clause
 
 SEED_ASSET_PATH = Path("/seed-assets/synthetic-monitoring-image.jpeg")
 SOURCE_FILENAME = "synthetic-monitoring-image.jpeg"
@@ -155,7 +156,12 @@ async def seed_media() -> None:
             raise RuntimeError(f"Seed SourceImage disappeared before final update: {source_id}")
 
         result = await session.execute(
-            select(Image).where(Image.name == IMAGE_NAME, Image.category_id == category_id)
+            select(Image).where(
+                Image.name == IMAGE_NAME,
+                Image.category_id == category_id,
+                # A binned seed image is invisible; reseeding recreates it.
+                live_images_clause(),
+            )
         )
         image = result.scalar_one_or_none()
 

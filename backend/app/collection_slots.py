@@ -32,6 +32,7 @@ from .models import (
     User,
 )
 from .schemas import CollectionSlotInput, CollectionSlotSources
+from .visibility import image_is_live
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +154,8 @@ async def write_slot_thumbs(
             select(CollectionImage).where(CollectionImage.id == slot_id)
             .with_for_update().execution_options(populate_existing=True)
         )).scalars().one_or_none()
-        if image is not None and slot is not None and slot.viewport_state == viewport:
+        # A binned image renders nowhere — no fresh slot thumbnail for it.
+        if image_is_live(image) and slot is not None and slot.viewport_state == viewport:
             match = re.fullmatch(
                 r"/api/tiles/[0-9]+/markers/([1-9][0-9]*)\.jpg", source or ""
             )
@@ -304,17 +306,20 @@ def validate_slot_caps(
     *,
     seeded_create: bool = False,
 ) -> None:
-    if collection_type == "synchronized" and seeded_create and len(plans) < 2:
+    # Caps count live members only: retained binned members are invisible
+    # and do not count, though their rows are kept so a restore returns them.
+    live_count = sum(1 for plan in plans if image_is_live(plan.link.image))
+    if collection_type == "synchronized" and seeded_create and live_count < 2:
         raise HTTPException(422, "synchronized collections require at least 2 slots")
     if (
         collection_type == "synchronized"
-        and len(plans) > SYNCHRONIZED_COLLECTION_MAX_IMAGES
+        and live_count > SYNCHRONIZED_COLLECTION_MAX_IMAGES
     ):
         raise HTTPException(422, "synchronized collections hold at most 4 slots")
     existing_ids = {link.id for link in existing}
     if (
         user.role == "student" and collection_type == "sequence"
-        and len(plans) > STUDENT_SEQUENCE_MAX_IMAGES
+        and live_count > STUDENT_SEQUENCE_MAX_IMAGES
     ):
         if any(plan.link.id is None or plan.link.id not in existing_ids for plan in plans):
             raise HTTPException(

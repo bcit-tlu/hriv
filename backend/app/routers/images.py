@@ -61,7 +61,12 @@ from ..schemas import (
 )
 from ..tile_order import bump_scopes, scope_key_for
 from ..tracing import record_exception_if_server_error
-from ..visibility import get_student_excluded_category_ids, is_category_visible_to_student
+from ..visibility import (
+    get_student_excluded_category_ids,
+    image_is_live,
+    is_category_visible_to_student,
+    live_images_clause,
+)
 from ..worker import TaskQueueUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -87,7 +92,7 @@ async def list_images(
     uncategorized: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(Image)
+    stmt = select(Image).where(live_images_clause())
     if uncategorized:
         stmt = stmt.where(Image.category_id.is_(None))
     elif category_id is not None:
@@ -169,7 +174,8 @@ async def get_image(
 
 async def _get_visible_image(db: AsyncSession, user: User, image_id: int) -> Image:
     img = await db.get(Image, image_id)
-    if not img:
+    # A binned image is indistinguishable from a missing one, for every role.
+    if not image_is_live(img):
         raise HTTPException(status_code=404, detail="Image not found")
     if user.role == "student":
         if not img.active:
@@ -274,7 +280,7 @@ async def bulk_update_images(
     with tracer.start_as_current_span("image.bulk_update") as span:
         try:
             span.set_attribute("image.count", len(body.image_ids))
-            stmt = select(Image).where(Image.id.in_(body.image_ids))
+            stmt = select(Image).where(Image.id.in_(body.image_ids), live_images_clause())
             result = await db.execute(stmt)
             images = result.scalars().all()
             if len(images) != len(set(body.image_ids)):
@@ -329,7 +335,7 @@ async def bulk_update_images(
                 await bump_browse_revision(db)
             await db.commit()
             # Reload updated images
-            stmt = select(Image).where(Image.id.in_(body.image_ids)).order_by(Image.sort_order, Image.name)
+            stmt = select(Image).where(Image.id.in_(body.image_ids), live_images_clause()).order_by(Image.sort_order, Image.name)
             result = await db.execute(stmt)
             return result.scalars().all()
         except Exception as exc:
@@ -349,7 +355,7 @@ async def update_image(
         try:
             span.set_attribute("image.id", image_id)
             img = await db.get(Image, image_id)
-            if not img:
+            if not image_is_live(img):
                 raise HTTPException(status_code=404, detail="Image not found")
 
             # An ordering write (sort_order or a category move) must
@@ -514,7 +520,7 @@ async def replace_image(
         try:
             span.set_attribute("image.id", image_id)
             img = await db.get(Image, image_id)
-            if not img:
+            if not image_is_live(img):
                 raise HTTPException(status_code=404, detail="Image not found")
 
             if not file.filename:
@@ -870,7 +876,7 @@ async def bulk_delete_images(
     with tracer.start_as_current_span("image.bulk_delete") as span:
         try:
             span.set_attribute("image.count", len(body.image_ids))
-            stmt = select(Image).where(Image.id.in_(body.image_ids)).order_by(Image.id).with_for_update()
+            stmt = select(Image).where(Image.id.in_(body.image_ids), live_images_clause()).order_by(Image.id).with_for_update()
             result = await db.execute(stmt)
             images = result.scalars().all()
             if len(images) != len(set(body.image_ids)):
@@ -921,7 +927,7 @@ async def delete_image(
         try:
             span.set_attribute("image.id", image_id)
             img = await db.get(Image, image_id, with_for_update=True)
-            if not img:
+            if not image_is_live(img):
                 raise HTTPException(status_code=404, detail="Image not found")
             image_name = img.name
             category_id = img.category_id

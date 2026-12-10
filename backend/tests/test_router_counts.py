@@ -83,6 +83,7 @@ def _image(
         tile_sources=tile_sources,
         category_id=3,
         metadata_=metadata_,
+        deleted_at=None,
     )
 
 def _db(img: SimpleNamespace | None) -> AsyncMock:

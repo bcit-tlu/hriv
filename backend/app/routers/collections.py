@@ -124,6 +124,7 @@ from ..schemas import (
     CollectionsGraphOut,
 )
 from ..tile_order import bump_scopes, collection_scope_keys, lock_scope_revision
+from ..visibility import image_is_live, live_images_clause
 
 _meter = metrics.get_meter(__name__)
 
@@ -294,7 +295,8 @@ async def _caller_visible_image_counts(
     """Grouped count of caller-visible members per collection — the
     SQL twin of ``len(ctx.visible_images(c))`` without loading image rows.
     Students get the ``active`` + non-excluded-category clauses of
-    ``_ViewerContext.can_view_image``; everyone else counts every member."""
+    ``_ViewerContext.can_view_image``; everyone else counts every member.
+    Binned members count for nobody."""
     if not collection_ids:
         return {}
     stmt = (
@@ -304,7 +306,7 @@ async def _caller_visible_image_counts(
             else func.count(func.distinct(CollectionImage.image_id)),
         )
         .join(Image, Image.id == CollectionImage.image_id)
-        .where(CollectionImage.collection_id.in_(collection_ids))
+        .where(CollectionImage.collection_id.in_(collection_ids), live_images_clause())
         .group_by(CollectionImage.collection_id)
     )
     if ctx.excluded_category_ids is not None:
@@ -647,7 +649,7 @@ async def _graph_categories(
     by_id = {c.id: c for c in categories}
     count_stmt = (
         select(Image.category_id, func.count())
-        .where(Image.category_id.isnot(None))
+        .where(Image.category_id.isnot(None), live_images_clause())
         .group_by(Image.category_id)
     )
     if ctx.excluded_category_ids is not None:
@@ -1782,12 +1784,16 @@ async def replace_collection_images(
     """
     ctx, collection = await get_editable_collection_or_error(db, user, collection_id, admin_access)
     unseen = _unseen_links(ctx, collection)
+    # Retained binned members keep their rows (restore returns them) but do
+    # not count toward the synchronized/sequence caps — deleted members are
+    # invisible and do not count.
+    retained_live = sum(1 for link in unseen if image_is_live(link.image))
     existing_ids = {link.image_id for link in collection.image_links}
     _enforce_student_sequence_cap(
         user,
         collection.type,
         body.image_ids,
-        retained=len(unseen),
+        retained=retained_live,
         existing_ids=existing_ids,
     )
     if settings.markers_enabled and collection.category_id is not None:
@@ -1802,7 +1808,7 @@ async def replace_collection_images(
         )
     images = (
         await _resolve_images(
-            db, ctx, collection.type, body.image_ids, retained=len(unseen)
+            db, ctx, collection.type, body.image_ids, retained=retained_live
         ) if plans is None else []
     )
     await _bump_version_or_409(db, ctx, collection, body.version)

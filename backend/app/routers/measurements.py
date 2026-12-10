@@ -49,6 +49,7 @@ from ..schemas import (
     MeasurementScanRemainingOut,
     MeasurementScanRequest,
 )
+from ..visibility import image_is_live, live_images_clause
 from ..worker import TaskQueueUnavailableError, enqueue_measurement_scan
 
 logger = logging.getLogger(__name__)
@@ -277,7 +278,13 @@ async def scan_progress(
             )
         ).scalars()
     )
-    present = set((await db.execute(select(Image.id).where(Image.id.in_(ids)))).scalars())
+    present = set(
+        (
+            await db.execute(
+                select(Image.id).where(Image.id.in_(ids), live_images_clause())
+            )
+        ).scalars()
+    )
     return MeasurementScanProgressOut(total=len(ids), done=len(scanned | (ids - present)))
 
 
@@ -292,7 +299,8 @@ async def list_findings(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> MeasurementFindingsPageOut:
-    filters = [MeasurementFinding.status == status]
+    # Measurement review never surfaces findings on binned images.
+    filters = [MeasurementFinding.status == status, live_images_clause()]
     if status == "pending":
         # Approval is refused once an image has a scale, so hide those rows.
         filters.append(~has_scale_sql())
@@ -327,7 +335,11 @@ async def list_finding_categories(
     status: Literal["pending", "approved", "rejected", "superseded"] = "pending",
 ) -> list[MeasurementFindingCategoryOut]:
     """Categories holding findings in ``status``, for the review page's filter."""
-    filters = [MeasurementFinding.status == status, Image.category_id.is_not(None)]
+    filters = [
+        MeasurementFinding.status == status,
+        Image.category_id.is_not(None),
+        live_images_clause(),
+    ]
     if status == "pending":
         filters.append(~has_scale_sql())
     paths = _category_paths()
@@ -369,6 +381,9 @@ async def _lock_finding_and_image(
     if finding is None:
         return None, None
     image = await db.get(Image, finding.image_id, with_for_update=True)
+    if not image_is_live(image):
+        # Binned images are missing as far as review is concerned.
+        image = None
     finding = await db.get(
         MeasurementFinding, finding_id, with_for_update=True, populate_existing=True
     )
@@ -580,7 +595,7 @@ async def preview(
     if finding.status == "superseded":
         raise HTTPException(status_code=409, detail="Finding is superseded")
     image = await db.get(Image, finding.image_id)
-    if image is None:
+    if not image_is_live(image):
         raise HTTPException(status_code=404, detail="Image not found")
     body = body or MeasurementPreviewRequest()
     want_outline = body.include is not None and "outline" in body.include
