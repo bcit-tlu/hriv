@@ -30,7 +30,7 @@ from .schemas import (
     BoardSummaryOut, CollectionOwnerOut, MarkerOut, MarkerPermissionsOut,
 )
 from .tile_tokens import append_marker_thumb_token, append_thumb_token
-from .visibility import get_student_excluded_category_ids
+from .visibility import get_student_excluded_category_ids, image_is_live
 
 
 class BoardViewerContext:
@@ -85,6 +85,10 @@ class BoardViewerContext:
         )
 
     def can_view_image(self, image: Image) -> bool:
+        # Binned images (``deleted_at`` set) are invisible to every role —
+        # Markers on them drop out of Boards, counts and covers.
+        if not image_is_live(image):
+            return False
         if self.excluded_category_ids is None:
             return True
         return bool(image.active) and (

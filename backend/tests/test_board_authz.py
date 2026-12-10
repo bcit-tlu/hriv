@@ -100,7 +100,10 @@ def test_marker_write_authority(role, owners):
 def test_image_gate_cannot_be_bypassed(role, active, category_id, owner, board_visible):
     caller = user(role)
     ctx = BoardViewerContext(caller, {99} if role == "student" else None)
-    item = NS(owners=[caller] if owner else [], image=NS(active=active, category_id=category_id))
+    item = NS(
+        owners=[caller] if owner else [],
+        image=NS(active=active, category_id=category_id, deleted_at=None),
+    )
     expected = (
         (role != "student" or (active and category_id != 99))
         and (role != "student" or owner or board_visible)
@@ -168,7 +171,7 @@ def test_marker_gate_flag_on_is_owner_or_visible_board(
     ctx = BoardViewerContext(caller, set() if role == "student" else None)
     item = NS(
         owners=[caller] if owner else [],
-        image=NS(active=True, category_id=None),
+        image=NS(active=True, category_id=None, deleted_at=None),
     )
     assert ctx.can_view_marker(
         item, [NS()] if board_visible else []
@@ -187,7 +190,7 @@ def test_flag_on_private_board_contributes_no_marker_access(monkeypatch):
         owners=[NS(id=99, role="admin")], programs=[], groups=[],
     )
     assert ctx.can_view_board(private_admin) is False
-    item = NS(owners=[], image=NS(active=True, category_id=None))
+    item = NS(owners=[], image=NS(active=True, category_id=None, deleted_at=None))
     boards = ctx.visible_boards([NS(board=private_admin)])
     assert boards == []
     assert ctx.can_view_marker(item, boards) is False

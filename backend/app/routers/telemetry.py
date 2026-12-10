@@ -52,6 +52,7 @@ from ..synthetic_result import (
     SyntheticResultStorageUnavailableError,
     store_synthetic_result,
 )
+from ..visibility import live_images_clause
 
 logger = logging.getLogger(__name__)
 
@@ -309,7 +310,7 @@ async def _lookup_display_names(
     category_labels: dict[int, str] = {}
     if image_ids:
         rows = await db.execute(
-            select(Image.id, Image.name).where(Image.id.in_(image_ids))
+            select(Image.id, Image.name).where(Image.id.in_(image_ids), live_images_clause())
         )
         image_names = {row.id: row.name for row in rows}
     if category_ids:

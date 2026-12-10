@@ -48,6 +48,9 @@ interface BulkEditImagesModalProps {
   onToggleVisibility?: (categoryId: number) => Promise<void>
   /** True when ALL selected images are in hidden categories (disables visibility switch). */
   allCategoryHidden?: boolean
+  /** RECYCLE_BIN_ENABLED — rewords the delete confirm to mention Recently
+   *  deleted (epic #2084). */
+  recycleBinEnabled?: boolean
 }
 
 export default function BulkEditImagesModal({
@@ -63,6 +66,7 @@ export default function BulkEditImagesModal({
   onEditCategory,
   onToggleVisibility,
   allCategoryHidden = false,
+  recycleBinEnabled = false,
 }: BulkEditImagesModalProps) {
   const [categoryId, setCategoryId] = useState<number | null>(null)
   const [categoryChanged, setCategoryChanged] = useState(false)
@@ -233,10 +237,12 @@ export default function BulkEditImagesModal({
           {confirmDelete && (
             <Typography
               variant="caption"
-              color="error"
+              color={recycleBinEnabled ? 'text.secondary' : 'error'}
               sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
             >
-              This action cannot be undone. Click again to confirm.
+              {recycleBinEnabled
+                ? 'This moves the images to Recently deleted. An admin can restore them. Click again to confirm.'
+                : 'This action cannot be undone. Click again to confirm.'}
             </Typography>
           )}
         </Box>

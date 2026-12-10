@@ -34,6 +34,7 @@ def _make_image(version: int = 1) -> SimpleNamespace:
         active=True,
         sort_order=0,
         metadata_=None,
+        deleted_at=None,
         version=version,
         width=None,
         height=None,

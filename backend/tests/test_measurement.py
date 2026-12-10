@@ -437,6 +437,7 @@ def _image(**kw) -> SimpleNamespace:
         height=2048,
         metadata_={"canvas_annotations": [{"id": "x"}]},
         version=4,
+        deleted_at=None,
     )
     return SimpleNamespace(**(base | kw))
 

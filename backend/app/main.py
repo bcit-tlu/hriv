@@ -46,6 +46,7 @@ from .routers import (
     oidc,
     probe,
     programs,
+    recycle_bin,
     telemetry,
     tile_order,
     tiles,
@@ -392,6 +393,7 @@ app.include_router(issues.router, prefix="/api")
 app.include_router(measurements.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(programs.router, prefix="/api")
+app.include_router(recycle_bin.router, prefix="/api")
 app.include_router(telemetry.router, prefix="/api")
 app.include_router(tile_order.router, prefix="/api")
 app.include_router(tiles.router, prefix="/api")
@@ -429,6 +431,7 @@ async def features() -> FeaturesOut:
         collections=settings.collections_enabled,
         markers=settings.markers_enabled,
         access_levels=settings.access_levels_enabled,
+        recycle_bin=settings.recycle_bin_enabled,
         collections_student_access=settings.collections_student_access,
         collections_home_shelf=(
             settings.collections_enabled and settings.collections_home_shelf

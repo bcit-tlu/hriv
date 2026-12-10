@@ -13,6 +13,8 @@ from fastapi import FastAPI, HTTPException, UploadFile
 from pydantic import ValidationError
 
 import app.auth as auth
+import app.recycle_bin as recycle_bin_module
+from app.database import settings
 from app.models import Category
 from app.routers import images as images_router
 from app.routers.images import (
@@ -35,9 +37,14 @@ from app.worker import EnqueueResult, TaskQueueUnavailableError
 def _patch_browse_bump(monkeypatch: pytest.MonkeyPatch) -> None:
     """ browse_state.bump_browse_revision is a real DB helper; unit tests mock
     the DB layer, so stub the bump to avoid over-consumption of AsyncMock
-    execute side effects and missing scalar_one() on return values.  """
+    execute side effects and missing scalar_one() on return values. Delete
+    behavior lives in app.recycle_bin (#2087), so the same collaborators are
+    stubbed in both module namespaces.  """
     monkeypatch.setattr(
         images_router, "bump_browse_revision", AsyncMock(return_value=1)
+    )
+    monkeypatch.setattr(
+        recycle_bin_module, "bump_browse_revision", AsyncMock(return_value=1)
     )
     # image_ids_in_collections queries collection membership (#1527);
     # default to "not a member" — tests override with their own return set.
@@ -46,7 +53,12 @@ def _patch_browse_bump(monkeypatch: pytest.MonkeyPatch) -> None:
         "image_ids_in_collections",
         AsyncMock(return_value=set()),
     )
-    monkeypatch.setattr(images_router, "image_slot_thumbs", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        recycle_bin_module,
+        "image_ids_in_collections",
+        AsyncMock(return_value=set()),
+    )
+    monkeypatch.setattr(recycle_bin_module, "image_slot_thumbs", AsyncMock(return_value=[]))
 
 
 def _make_image(
@@ -69,6 +81,7 @@ def _make_image(
         active=active,
         sort_order=sort_order,
         metadata_=None,
+        deleted_at=None,
         version=1,
         width=None,
         height=None,
@@ -441,6 +454,19 @@ async def test_get_image_not_found() -> None:
 
     with pytest.raises(HTTPException) as exc:
         await get_image(999, _make_user(), db)
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_get_image_deleted_is_404_for_every_role(role: str) -> None:
+    """A binned image answers 404 exactly like a missing one (#2086)."""
+    img = _make_image()
+    img.deleted_at = datetime.now(timezone.utc)
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+
+    with pytest.raises(HTTPException) as exc:
+        await get_image(1, _make_user(role), db)
     assert exc.value.status_code == 404
 
 
@@ -930,6 +956,19 @@ async def test_update_image_not_found() -> None:
     assert exc.value.status_code == 404
 
 
+async def test_update_image_deleted_is_404() -> None:
+    """Metadata edits refuse a binned image (#2086)."""
+    img = _make_image()
+    img.deleted_at = datetime.now(timezone.utc)
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+
+    body = ImageUpdate(name="nope")
+    with pytest.raises(HTTPException) as exc:
+        await update_image(1, body, _mock_request(), _make_user(), db)
+    assert exc.value.status_code == 404
+
+
 async def test_update_image_with_metadata() -> None:
     img = _make_image()
     db = AsyncMock()
@@ -1317,7 +1356,7 @@ async def test_bulk_update_images_not_found() -> None:
 
 
 async def test_bulk_delete_images_success(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level("INFO", logger="app.routers.images")
+    caplog.set_level("INFO", logger="app.recycle_bin")
     imgs = [_make_image(id=1, name="first"), _make_image(id=2, name="second")]
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = imgs
@@ -1413,7 +1452,7 @@ async def test_update_image_metadata_extra_merge_from_empty() -> None:
 
 
 async def test_delete_image_success(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level("INFO", logger="app.routers.images")
+    caplog.set_level("INFO", logger="app.recycle_bin")
     img = _make_image(name="deleted-image")
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
@@ -1434,7 +1473,7 @@ async def test_delete_image_success(caplog: pytest.LogCaptureFixture) -> None:
 
 
 async def test_delete_image_success_synthetic_user(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level("INFO", logger="app.routers.images")
+    caplog.set_level("INFO", logger="app.recycle_bin")
     img = _make_image(name="deleted-image")
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
@@ -1448,7 +1487,7 @@ async def test_delete_image_success_synthetic_user(caplog: pytest.LogCaptureFixt
 
 
 async def test_delete_image_success_client_synthetic(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level("INFO", logger="app.routers.images")
+    caplog.set_level("INFO", logger="app.recycle_bin")
     img = _make_image(name="deleted-image")
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
@@ -1468,6 +1507,88 @@ async def test_delete_image_not_found() -> None:
     with pytest.raises(HTTPException) as exc:
         await delete_image(999, _make_user(), db=db)
     assert exc.value.status_code == 404
+
+
+async def test_delete_image_deleted_is_404() -> None:
+    """Re-deleting a binned image answers 404 — it is already gone (#2086)."""
+    img = _make_image()
+    img.deleted_at = datetime.now(timezone.utc)
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+
+    with pytest.raises(HTTPException) as exc:
+        await delete_image(1, _make_user(), db=db)
+    assert exc.value.status_code == 404
+
+
+# ── soft delete (RECYCLE_BIN_ENABLED on, #2087) ──────────────
+
+
+async def test_delete_image_soft_delete_bins_row(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Flag on: delete bins the row — no db.delete, no thumbnail cleanup."""
+    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
+    caplog.set_level("INFO", logger="app.recycle_bin")
+    img = _make_image(name="binned-image")  # uncategorized: no label
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+    db.delete = AsyncMock()
+    db.commit = AsyncMock()
+
+    await delete_image(1, _make_user(), db=db)
+
+    db.delete.assert_not_called()
+    assert img.deleted_at is not None
+    assert img.deleted_by_user_id == 1
+    assert img.deleted_from_label is None
+    db.commit.assert_awaited_once()
+    [deleted_log] = [
+        record for record in caplog.records if record.message == "Image deleted"
+    ]
+    assert getattr(deleted_log, "image.soft_delete") is True
+
+
+async def test_delete_image_soft_delete_snapshots_category_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
+    img = _make_image(category_id=5)
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+    db.delete = AsyncMock()
+    db.commit = AsyncMock()
+    path_result = MagicMock()
+    path_result.__iter__.return_value = iter(
+        [SimpleNamespace(id=5, path="Hematology › Blood films")]
+    )
+    db.execute = AsyncMock(return_value=path_result)
+
+    await delete_image(1, _make_user(), db=db)
+
+    assert img.deleted_from_label == "Hematology › Blood films"
+    assert img.category_id == 5  # kept so Restore knows the original home
+
+
+async def test_bulk_delete_images_soft_delete_bins_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
+    imgs = [_make_image(id=1, name="first"), _make_image(id=2, name="second")]
+    mock_result = MagicMock()
+    mock_result.scalars.return_value.all.return_value = imgs
+
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=mock_result)
+    db.delete = AsyncMock()
+    db.commit = AsyncMock()
+
+    body = ImageBulkDelete(image_ids=[1, 2])
+    await bulk_delete_images(body, _make_user(), db=db)
+
+    db.delete.assert_not_called()
+    assert all(img.deleted_at is not None for img in imgs)
+    assert all(img.deleted_by_user_id == 1 for img in imgs)
 
 
 async def test_delete_image_endpoint_allows_instructor() -> None:
@@ -2158,6 +2279,28 @@ async def test_replace_image_not_found() -> None:
     assert exc.value.status_code == 404
 
 
+async def test_replace_image_deleted_is_404() -> None:
+    """Replacement refuses a binned image (#2086)."""
+    img = _make_image()
+    img.deleted_at = datetime.now(timezone.utc)
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+
+    file = _make_upload_file()
+    background_tasks = MagicMock()
+
+    with pytest.raises(HTTPException) as exc:
+        await replace_image(
+            image_id=1,
+            file=file,
+            background_tasks=background_tasks,
+            request=_form_request(),
+            _user=_make_user(),
+            db=db,
+        )
+    assert exc.value.status_code == 404
+
+
 async def test_replace_image_invalid_file() -> None:
     img = _make_image()
     db = AsyncMock()
@@ -2446,7 +2589,7 @@ async def test_delete_image_member_of_collection_bumps() -> None:
     """Deleting a member image shrinks a collection's image_count /
     cover — the tree ETag must advance even though the image is
     uncategorized."""
-    images_router.image_ids_in_collections.return_value = {1}
+    recycle_bin_module.image_ids_in_collections.return_value = {1}
     img = _make_image(id=1, category_id=None)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
@@ -2454,14 +2597,14 @@ async def test_delete_image_member_of_collection_bumps() -> None:
     db.commit = AsyncMock()
 
     await delete_image(1, _make_user(), db=db)
-    images_router.bump_browse_revision.assert_awaited_once()
+    recycle_bin_module.bump_browse_revision.assert_awaited_once()
 
 
 async def test_delete_image_member_check_runs_before_delete() -> None:
     """Ordering regression: the membership SELECT cannot run after the
     delete autoflushes collection_images rows away."""
     calls: list[str] = []
-    images_router.image_ids_in_collections.side_effect = (
+    recycle_bin_module.image_ids_in_collections.side_effect = (
         lambda *a, **k: calls.append("member_check") or {1}
     )
     img = _make_image(id=1, category_id=None)
@@ -2475,7 +2618,7 @@ async def test_delete_image_member_check_runs_before_delete() -> None:
 
 
 async def test_bulk_delete_images_member_of_collection_bumps() -> None:
-    images_router.image_ids_in_collections.return_value = {2}
+    recycle_bin_module.image_ids_in_collections.return_value = {2}
     imgs = [
         _make_image(id=1, category_id=None),
         _make_image(id=2, category_id=None),
@@ -2493,7 +2636,7 @@ async def test_bulk_delete_images_member_of_collection_bumps() -> None:
 
     body = ImageBulkDelete(image_ids=[1, 2])
     await bulk_delete_images(body, _make_user(), db=db)
-    images_router.bump_browse_revision.assert_awaited_once()
+    recycle_bin_module.bump_browse_revision.assert_awaited_once()
 
 
 # ── instructor_note scrubbing (#1779) ─────────────────────

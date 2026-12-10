@@ -41,6 +41,7 @@ function renderModal(overrides: Partial<Parameters<typeof EditImageModal>[0]> = 
       categories={overrides.categories ?? []}
       programs={overrides.programs ?? []}
       groups={overrides.groups}
+      recycleBinEnabled={overrides.recycleBinEnabled}
       onAddCategory={overrides.onAddCategory}
       onEditCategory={overrides.onEditCategory}
       onToggleVisibility={overrides.onToggleVisibility}
@@ -86,6 +87,31 @@ describe('EditImageModal – delete error toast', () => {
       expect(onDelete).toHaveBeenCalledTimes(1)
     })
     expect(screen.queryByText('Failed to delete image. Please try again.')).not.toBeInTheDocument()
+  })
+
+  it('warns the delete is permanent when the recycle bin is off', async () => {
+    const user = userEvent.setup()
+    renderModal()
+
+    await user.click(screen.getByRole('button', { name: /^delete image$/i }))
+
+    expect(
+      screen.getByText('This action cannot be undone. Click again to confirm.'),
+    ).toBeInTheDocument()
+  })
+
+  it('points at Recently deleted when the recycle bin is on (#2089)', async () => {
+    const user = userEvent.setup()
+    renderModal({ recycleBinEnabled: true })
+
+    await user.click(screen.getByRole('button', { name: /^delete image$/i }))
+
+    expect(
+      screen.getByText(
+        'This moves the image to Recently deleted. An admin can restore it. Click again to confirm.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/cannot be undone/)).not.toBeInTheDocument()
   })
 })
 

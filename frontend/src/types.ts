@@ -103,6 +103,8 @@ export interface Features {
   collectionsHomeShelf: boolean
   /** Unified access levels (epic #1975); gates the access *changes* (#1981). */
   accessLevels: boolean
+  /** Recycle bin for images (epic #2084): soft delete + admin Recently deleted. */
+  recycleBin: boolean
 }
 
 export const DEFAULT_FEATURES: Features = {
@@ -111,6 +113,7 @@ export const DEFAULT_FEATURES: Features = {
   collectionsStudentAccess: true,
   collectionsHomeShelf: false,
   accessLevels: false,
+  recycleBin: false,
 }
 
 // ── Collections (docs/collections.md) ─────────────────────

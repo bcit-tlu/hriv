@@ -190,7 +190,11 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   student `metadata_extra` (see
   [category-visibility-and-programs](category-visibility-and-programs.md)).
 - **Deletion:** `CASCADE` to children, `category_programs`, and `category_groups`;
-  images get `category_id = NULL` (`SET NULL`).
+  images get `category_id = NULL` (`SET NULL`). With `RECYCLE_BIN_ENABLED`
+  the API first soft-deletes every live subtree image in the same
+  transaction (#2088) — the `SET NULL` then only severs the bin row's link
+  to the gone category, and `deleted_from_label` carries the path. See
+  [recycle-bin](recycle-bin.md).
 
 ### Image
 
@@ -203,11 +207,19 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   stores `canvas_annotations`, `locked_overlays`, `measurement_scale`,
   `measurement_unit`, `detection_params` — approved DetectionTuning);
   `sort_order`; `version` (integer, starts at 1, used for
-  optimistic concurrency); `width`; `height`; `file_size`.
+  optimistic concurrency); `width`; `height`; `file_size`;
+  `deleted_at` (nullable timestamptz, indexed — set means the image is in
+  the recycle bin, epic #2084); `deleted_by_user_id` (nullable FK users,
+  `SET NULL` — who moved it to the bin); `deleted_from_label` (nullable
+  text — the category path snapshot at deletion time, shown in the bin
+  when the category no longer exists).
 - **Common mistakes:**
   - `metadata_` is the Python attribute but the DB column is `metadata`.
   - `Image.active` controls _image_ visibility; `Category.status` controls
     _category_ visibility — they are **independent**.
+  - `deleted_at` is independent of `active`: a deleted image is hidden
+    from every role on every path, while `active=false` only hides it
+    from students.
 
 ### MeasurementFinding
 

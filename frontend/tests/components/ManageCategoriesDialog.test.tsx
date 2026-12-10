@@ -27,6 +27,13 @@ import type { Program } from '../../src/types'
 import { resetCategoryTreeExpansionPreferencesForTests } from '../../src/useCategoryTreeExpansionPreferences'
 import { tileOrderingCoordinator } from '../../src/tileOrdering'
 import { makeCategory, makeImage } from '../helpers/fixtures'
+import * as api from '../../src/api'
+
+vi.mock('../../src/api', async () => {
+  const actual = await vi.importActual<typeof api>('../../src/api')
+  return { ...actual, fetchCategoryDeleteImpact: vi.fn() }
+})
+const mockFetchDeleteImpact = vi.mocked(api.fetchCategoryDeleteImpact)
 
 beforeEach(() => {
   localStorage.clear()
@@ -87,6 +94,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
         onDragActiveChange={onDragActiveChange}
         programs={overrides.programs ?? programs}
         groups={overrides.groups ?? []}
+        recycleBinEnabled={overrides.recycleBinEnabled}
       />,
     ),
   }
@@ -395,6 +403,66 @@ describe('ManageCategoriesDialog — delete category', () => {
 
     expect(
       screen.getByText(/sub-categories that will also be permanently deleted/),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps the uncategorized fallback wording when the recycle bin is off', async () => {
+    const user = userEvent.setup()
+    const categories = [makeCategory({ id: 1, label: 'Tissues' })]
+    renderDialog({ categories })
+
+    const deleteButtons = screen
+      .getAllByRole('button')
+      .filter((btn) => btn.querySelector('svg[data-testid="DeleteIcon"]'))
+    await user.click(deleteButtons[0])
+
+    expect(
+      screen.getByText(
+        'All images in this category will become uncategorized (they will not be deleted).',
+      ),
+    ).toBeInTheDocument()
+    expect(mockFetchDeleteImpact).not.toHaveBeenCalled()
+  })
+
+  it('reports the binned-image count from the delete-impact preflight when the bin is on (#2089)', async () => {
+    mockFetchDeleteImpact.mockResolvedValue({
+      subcategory_count: 0,
+      image_count: 7,
+      collection_count: 1,
+    })
+    const user = userEvent.setup()
+    const categories = [makeCategory({ id: 1, label: 'Tissues' })]
+    renderDialog({ categories, recycleBinEnabled: true })
+
+    const deleteButtons = screen
+      .getAllByRole('button')
+      .filter((btn) => btn.querySelector('svg[data-testid="DeleteIcon"]'))
+    await user.click(deleteButtons[0])
+
+    expect(mockFetchDeleteImpact).toHaveBeenCalledWith(1)
+    expect(
+      await screen.findByText(
+        /The images in this category and its sub-categories \(7 images\) will be moved to Recently deleted\./,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/become uncategorized/)).not.toBeInTheDocument()
+  })
+
+  it('degrades to count-free wording when the delete-impact preflight fails', async () => {
+    mockFetchDeleteImpact.mockRejectedValue(new Error('nope'))
+    const user = userEvent.setup()
+    const categories = [makeCategory({ id: 1, label: 'Tissues' })]
+    renderDialog({ categories, recycleBinEnabled: true })
+
+    const deleteButtons = screen
+      .getAllByRole('button')
+      .filter((btn) => btn.querySelector('svg[data-testid="DeleteIcon"]'))
+    await user.click(deleteButtons[0])
+
+    expect(
+      await screen.findByText(
+        /The images in this category and its sub-categories will be moved to Recently deleted\./,
+      ),
     ).toBeInTheDocument()
   })
 })

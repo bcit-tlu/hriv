@@ -1,4 +1,3 @@
-import asyncio
 import contextlib
 from copy import deepcopy
 import errno
@@ -14,7 +13,6 @@ from sqlalchemy import select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import admin_access_opt_in, get_current_user, require_role
-from ..auth_events import actor_log_fields
 from ..browse_state import bump_browse_revision
 from ..collection_views import (
     _ViewerContext,
@@ -23,7 +21,6 @@ from ..collection_views import (
     image_ids_in_collections,
     image_out,
 )
-from ..collection_slots import cleanup_slot_thumbs, image_slot_thumbs
 from ..database import async_session, get_db, settings
 from ..filenames import sanitize_upload_filename, storage_extension
 from ..image_validation import is_valid_image
@@ -32,9 +29,8 @@ from ..image_source_info import (
     build_image_source_info,
     uploader_names_by_image,
 )
-from ..marker_thumbs import remove_image_marker_thumbnails
-from ..board_memberships import bump_board_membership_versions
 from ..markers import require_markers_enabled
+from ..recycle_bin import hard_delete_images, soft_delete_images
 from .markers import image_markers, reorder_image_markers
 from ..upload_staging import (
     UploadTooLargeError,
@@ -61,7 +57,12 @@ from ..schemas import (
 )
 from ..tile_order import bump_scopes, scope_key_for
 from ..tracing import record_exception_if_server_error
-from ..visibility import get_student_excluded_category_ids, is_category_visible_to_student
+from ..visibility import (
+    get_student_excluded_category_ids,
+    image_is_live,
+    is_category_visible_to_student,
+    live_images_clause,
+)
 from ..worker import TaskQueueUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -87,7 +88,7 @@ async def list_images(
     uncategorized: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(Image)
+    stmt = select(Image).where(live_images_clause())
     if uncategorized:
         stmt = stmt.where(Image.category_id.is_(None))
     elif category_id is not None:
@@ -169,7 +170,8 @@ async def get_image(
 
 async def _get_visible_image(db: AsyncSession, user: User, image_id: int) -> Image:
     img = await db.get(Image, image_id)
-    if not img:
+    # A binned image is indistinguishable from a missing one, for every role.
+    if not image_is_live(img):
         raise HTTPException(status_code=404, detail="Image not found")
     if user.role == "student":
         if not img.active:
@@ -274,7 +276,7 @@ async def bulk_update_images(
     with tracer.start_as_current_span("image.bulk_update") as span:
         try:
             span.set_attribute("image.count", len(body.image_ids))
-            stmt = select(Image).where(Image.id.in_(body.image_ids))
+            stmt = select(Image).where(Image.id.in_(body.image_ids), live_images_clause())
             result = await db.execute(stmt)
             images = result.scalars().all()
             if len(images) != len(set(body.image_ids)):
@@ -329,7 +331,7 @@ async def bulk_update_images(
                 await bump_browse_revision(db)
             await db.commit()
             # Reload updated images
-            stmt = select(Image).where(Image.id.in_(body.image_ids)).order_by(Image.sort_order, Image.name)
+            stmt = select(Image).where(Image.id.in_(body.image_ids), live_images_clause()).order_by(Image.sort_order, Image.name)
             result = await db.execute(stmt)
             return result.scalars().all()
         except Exception as exc:
@@ -349,7 +351,7 @@ async def update_image(
         try:
             span.set_attribute("image.id", image_id)
             img = await db.get(Image, image_id)
-            if not img:
+            if not image_is_live(img):
                 raise HTTPException(status_code=404, detail="Image not found")
 
             # An ordering write (sort_order or a category move) must
@@ -514,7 +516,7 @@ async def replace_image(
         try:
             span.set_attribute("image.id", image_id)
             img = await db.get(Image, image_id)
-            if not img:
+            if not image_is_live(img):
                 raise HTTPException(status_code=404, detail="Image not found")
 
             if not file.filename:
@@ -866,45 +868,24 @@ async def bulk_delete_images(
     x_client_synthetic: Annotated[bool, Header(alias="X-Client-Synthetic")] = False,
     db: AsyncSession = Depends(get_db),
 ):
-    """Bulk-delete multiple images."""
+    """Bulk-delete multiple images. With the recycle bin enabled the rows are
+    binned (soft-deleted) instead of hard-deleted."""
     with tracer.start_as_current_span("image.bulk_delete") as span:
         try:
             span.set_attribute("image.count", len(body.image_ids))
-            stmt = select(Image).where(Image.id.in_(body.image_ids)).order_by(Image.id).with_for_update()
+            stmt = select(Image).where(Image.id.in_(body.image_ids), live_images_clause()).order_by(Image.id).with_for_update()
             result = await db.execute(stmt)
             images = result.scalars().all()
             if len(images) != len(set(body.image_ids)):
                 raise HTTPException(status_code=404, detail="One or more images not found")
-            deleted_images = [(img.id, img.name, img.category_id) for img in images]
-            browse_dirty = any(
-                category_id is not None for _, _, category_id in deleted_images
-            ) or bool(
-                await image_ids_in_collections(
-                    db, {image_id for image_id, _, _ in deleted_images}
+            if settings.recycle_bin_enabled:
+                await soft_delete_images(
+                    db, images, user=user, client_synthetic=x_client_synthetic
                 )
-            )
-            await bump_board_membership_versions(db, image_ids=body.image_ids)
-            slot_paths = await image_slot_thumbs(db, body.image_ids)
-            for img in images:
-                await db.delete(img)
-            if browse_dirty:
-                await bump_browse_revision(db)
-            await db.commit()
-            await cleanup_slot_thumbs(slot_paths)
-            for image_id, image_name, category_id in deleted_images:
-                logger.info(
-                    "Image deleted",
-                    extra={
-                        "event.name": "image.deleted",
-                        "event.outcome": "success",
-                        "image.id": image_id,
-                        "image.name": image_name,
-                        "category.id": category_id,
-                        **actor_log_fields(user, client_synthetic=x_client_synthetic),
-                    },
+            else:
+                await hard_delete_images(
+                    db, images, user=user, client_synthetic=x_client_synthetic
                 )
-            for img in images:
-                await asyncio.to_thread(remove_image_marker_thumbnails, img)
         except Exception as exc:
             record_exception_if_server_error(span, exc)
             raise
@@ -921,35 +902,16 @@ async def delete_image(
         try:
             span.set_attribute("image.id", image_id)
             img = await db.get(Image, image_id, with_for_update=True)
-            if not img:
+            if not image_is_live(img):
                 raise HTTPException(status_code=404, detail="Image not found")
-            image_name = img.name
-            category_id = img.category_id
-            # Read collection membership before the delete: the delete
-            # cascades collection_images rows away (and the check's own
-            # SELECT would autoflush it), so this must run first.
-            member_of_collection = bool(
-                await image_ids_in_collections(db, {image_id})
-            )
-            await bump_board_membership_versions(db, image_ids=[image_id])
-            slot_paths = await image_slot_thumbs(db, [image_id])
-            await db.delete(img)
-            if category_id is not None or member_of_collection:
-                await bump_browse_revision(db)
-            await db.commit()
-            await cleanup_slot_thumbs(slot_paths)
-            await asyncio.to_thread(remove_image_marker_thumbnails, img)
-            logger.info(
-                "Image deleted",
-                extra={
-                    "event.name": "image.deleted",
-                    "event.outcome": "success",
-                    "image.id": image_id,
-                    "image.name": image_name,
-                    "category.id": category_id,
-                    **actor_log_fields(user, client_synthetic=x_client_synthetic),
-                },
-            )
+            if settings.recycle_bin_enabled:
+                await soft_delete_images(
+                    db, [img], user=user, client_synthetic=x_client_synthetic
+                )
+            else:
+                await hard_delete_images(
+                    db, [img], user=user, client_synthetic=x_client_synthetic
+                )
         except Exception as exc:
             record_exception_if_server_error(span, exc)
             raise

@@ -549,6 +549,20 @@ class CategoryOut(CategoryBase):
         return data
 
 
+class CategoryDeleteImpactOut(BaseModel):
+    """Preflight counts for the delete-category confirmation (#2088).
+
+    ``image_count`` covers live images in the subtree — the ones that move
+    to the recycle bin (flag on) or reparent to the Browse root (flag off).
+    ``collection_count`` covers collections filed in the subtree, which
+    become unfiled either way.
+    """
+
+    subcategory_count: int
+    image_count: int
+    collection_count: int
+
+
 class CategoryTree(CategoryOut):
     children: list["CategoryTree"] = []
     images: list["ImageOut"] = []
@@ -889,6 +903,91 @@ class ImageBulkUpdate(BaseModel):
 
 class ImageBulkDelete(BaseModel):
     image_ids: list[int]
+
+
+# ── Recycle bin ──────────────────────────────────────────────
+
+
+class RecycleBinImageOut(BaseModel):
+    """One row of the admin Recently deleted list.
+
+    ``thumb`` carries a thumbnail-only token (never a full tile token), like
+    category card covers. ``original_location`` is the live category path,
+    or the label snapshotted at deletion time when the category is gone;
+    null means the Browse root.
+    """
+
+    id: int
+    name: str
+    thumb: str | None = None
+    original_location: str | None = None
+    deleted_by: str | None = None
+    deleted_at: datetime
+    file_size: int | None = None
+
+    @field_serializer("thumb")
+    def _tokenize_thumb(self, value: str | None) -> str | None:
+        if value is None:
+            return None
+        from .tile_tokens import append_thumb_token
+
+        return append_thumb_token(value)
+
+
+class RecycleBinImagesPageOut(BaseModel):
+    items: list[RecycleBinImageOut]
+    total: int
+
+
+class RecycleBinRestoreRequest(BaseModel):
+    """``category_id`` omitted restores each image to its original category
+    (422 ``original_category_missing`` when it is gone); explicit null files
+    at the Browse root; an id files into that category.
+    ``fallback_category_id`` instead keeps per-image original categories and
+    files only the ones whose original is gone — explicit null for the
+    Browse root. The two destination modes are mutually exclusive."""
+
+    image_ids: list[int] = Field(min_length=1)
+    category_id: int | None = None
+    fallback_category_id: int | None = None
+
+    @model_validator(mode="after")
+    def _single_destination_mode(self) -> "RecycleBinRestoreRequest":
+        if "category_id" in self.model_fields_set and "fallback_category_id" in self.model_fields_set:
+            raise ValueError("category_id and fallback_category_id are mutually exclusive")
+        return self
+
+
+class RecycleBinDroppedMembership(BaseModel):
+    """One collection membership dropped on restore (epic rule 4).
+
+    ``collection_id``/``collection_name`` are null when the caller may not
+    view the collection — owners-only Private (epic #1975 §5) applies to
+    admins without the explicit opt-in.
+    """
+
+    image_id: int
+    collection_id: int | None
+    collection_name: str | None
+    reason: str
+
+
+class RecycleBinRestoreOut(BaseModel):
+    restored: list[int]
+    dropped_memberships: list[RecycleBinDroppedMembership] = []
+
+
+class RecycleBinPurgeRequest(BaseModel):
+    image_ids: list[int] | None = None
+    all: bool = False
+
+    @model_validator(mode="after")
+    def exactly_one_selection(self) -> "RecycleBinPurgeRequest":
+        if self.all and self.image_ids is not None:
+            raise ValueError("image_ids and all are mutually exclusive")
+        if not self.all and not self.image_ids:
+            raise ValueError("image_ids or all=true is required")
+        return self
 
 
 class UserMiniOut(UserBase):
@@ -1874,6 +1973,9 @@ class FeaturesOut(BaseModel):
     # legacy meaning (staff can see it) and curators cannot set a
     # collection to Private.
     access_levels: bool
+    # Recycle bin for images (epic #2084): while off, image delete is
+    # immediate and the Recently deleted surface is hidden.
+    recycle_bin: bool
     # Always true; kept for one release so SPAs built before the gate's
     # removal (which hide the counting UI unless this is true) keep rendering
     # it. Object counting is now always on (#1859).

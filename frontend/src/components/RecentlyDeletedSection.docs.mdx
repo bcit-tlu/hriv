@@ -1,0 +1,15 @@
+import { Meta, Primary, Stories, Title } from '@storybook/addon-docs/blocks'
+import * as RecentlyDeletedStories from './RecentlyDeletedSection.stories'
+
+<Meta of={RecentlyDeletedStories} />
+<Title />
+
+The admin recycle bin (Recently deleted tab on the Admin page), gated by the
+RECYCLE_BIN_ENABLED runtime flag. Rows support single and bulk Restore plus
+confirmed permanent deletion; Empty clears the whole bin behind its own
+confirmation. When a binned image's original category no longer exists,
+Restore opens a destination picker instead of failing. A null original
+location means the image was unfiled at the Browse root when deleted.
+
+<Primary />
+<Stories includePrimary={false} />

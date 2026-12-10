@@ -51,6 +51,7 @@ from .tile_provenance import (
     compute_source_checksum,
     current_tile_settings_hash,
 )
+from .visibility import image_is_live
 
 logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
@@ -947,7 +948,8 @@ async def process_replace_image(
             return
 
         img = await db.get(Image, target_image_id)
-        if img is None:
+        if not image_is_live(img):
+            # Missing or binned — the replacement has nowhere to land.
             logger.error(
                 "Target Image not found for replacement, skipping",
                 extra={
@@ -1068,6 +1070,25 @@ async def process_replace_image(
 
                 # Re-fetch to pick up any concurrent metadata changes
                 await db.refresh(img, with_for_update=True)
+
+                if not image_is_live(img):
+                    # Binned while the replacement was tiling — restoring
+                    # must bring annotations and Markers back, so the
+                    # replacement cannot land on a binned row. The freshly
+                    # generated tile tree is left for reconciliation to
+                    # report (it never deletes files).
+                    logger.error(
+                        "Target Image was deleted during replacement, skipping",
+                        extra={
+                            "event": "replace.target_not_found",
+                            "target_image_id": target_image_id,
+                        },
+                    )
+                    src.status = "failed"
+                    src.error_message = "Target image no longer exists."
+                    src.status_message = "Failed"
+                    await db.commit()
+                    return
 
                 img.tile_sources = tile_sources_url
                 img.thumb = thumb_url
@@ -1440,7 +1461,8 @@ async def select_rebuild_targets(
 
     for src in sources:
         img = await session.get(Image, src.image_id)
-        if img is None:
+        if not image_is_live(img):
+            # Missing or binned — never rebuild tiles for the bin.
             continue
         # Only rebuild the source that the image actually points at, so a
         # superseded source from a prior replacement is never resurrected.

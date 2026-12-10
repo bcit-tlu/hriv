@@ -1375,6 +1375,12 @@ async def run_db_export(task_id: int) -> None:
                         "active": i.active,
                         "sort_order": i.sort_order,
                         "metadata": i.metadata_,
+                        # Recycle bin (epic #2084): deleted images round-trip
+                        # as deleted. Archives written before these keys
+                        # existed import with all three null (not deleted).
+                        "deleted_at": dt(i.deleted_at),
+                        "deleted_by_user_id": i.deleted_by_user_id,
+                        "deleted_from_label": i.deleted_from_label,
                         "created_at": dt(i.created_at),
                         "updated_at": dt(i.updated_at),
                     }
@@ -1865,6 +1871,11 @@ async def run_db_import(task_id: int) -> None:
                         active=i.get("active", True),
                         sort_order=i.get("sort_order", 0),
                         metadata_=i.get("metadata", {}),
+                        # Pre-recycle-bin archives lack these keys; those
+                        # images import as not deleted (all three null).
+                        deleted_at=_parse_dt(i.get("deleted_at")),
+                        deleted_by_user_id=i.get("deleted_by_user_id"),
+                        deleted_from_label=i.get("deleted_from_label"),
                         created_at=_parse_dt(i.get("created_at")),
                         updated_at=_parse_dt(i.get("updated_at")),
                     )
