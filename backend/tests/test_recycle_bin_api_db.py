@@ -366,6 +366,25 @@ async def test_bin_list_entry_fields_and_thumb_token(
         assert "mid" not in payload and "path" not in payload
 
 
+async def test_bin_list_shows_label_after_category_deleted(
+    session_factory, bin_enabled
+) -> None:
+    """A category deleted after binning SET NULLs ``category_id``; the list
+    must fall back to the snapshot label rather than showing no location."""
+    async with session_factory() as session:
+        world = await _seed_world(session, bin_enabled)
+        admin = await _get_user(session, world.admin_id)
+        await delete_image(world.image_id, admin, db=session)
+        await session.execute(
+            delete(Category).where(Category.id == world.cat_id)
+        )
+        await session.commit()
+
+        page = await list_recycle_bin_images(admin, session, limit=50, offset=0)
+        [item] = page.items
+        assert item.original_location == f"{TEST_PREFIX}cat-{world.suffix}"
+
+
 # ── restore ──────────────────────────────────────────────────
 
 

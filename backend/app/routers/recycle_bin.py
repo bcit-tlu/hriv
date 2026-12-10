@@ -88,12 +88,15 @@ async def list_recycle_bin_images(
     )
     items = []
     for img, deleter_name in rows:
-        if img.category_id is None:
-            location = None
-        else:
+        if img.category_id is not None:
             # A category the image was filed in but that no longer exists
             # leaves only the label snapshotted at deletion time.
             location = paths.get(img.category_id) or img.deleted_from_label
+        else:
+            # SET NULL after binning (the category was deleted since) — the
+            # label snapshot still says where the image came from; no label
+            # at all means it was binned at the Browse root.
+            location = img.deleted_from_label or None
         items.append(
             RecycleBinImageOut(
                 id=img.id,
