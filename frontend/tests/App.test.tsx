@@ -72,6 +72,7 @@ const mockSecondImage = {
 }
 
 let currentImagesMock = [mockImage]
+let uncategorizedImagesMock: ImageItem[] = []
 
 const mockPrograms = [
   { id: 1, name: 'Pathology', oidc_group: null, created_at: '', updated_at: '' },
@@ -203,6 +204,7 @@ function resetFixtures() {
   mockSecondImage.categoryId = 1
   mockSecondImage.description = null
   currentImagesMock = [mockImage]
+  uncategorizedImagesMock = []
   authState = {
     currentUser: mockCurrentUser,
     loading: false,
@@ -479,6 +481,7 @@ vi.mock('../src/components/AppShell', () => ({
 vi.mock('../src/components/SortableTileGrid', () => ({
   default: ({
     currentImages,
+    uncategorizedImages,
     currentCategories,
     onImageClick,
     onCategoryClick,
@@ -487,9 +490,10 @@ vi.mock('../src/components/SortableTileGrid', () => ({
     fileDragActive,
     onDragActiveChange,
   }: {
-    currentImages: (typeof mockImage)[]
+    currentImages: ImageItem[]
+    uncategorizedImages: ImageItem[]
     currentCategories: typeof mockCategories
-    onImageClick: (img: typeof mockImage) => void
+    onImageClick: (img: ImageItem) => void
     onCategoryClick: (category: (typeof mockCategories)[number]) => void
     onCollectionClick?: (collection: { id: number }) => void
     onFilesDrop: (files: File[]) => void
@@ -520,7 +524,7 @@ vi.mock('../src/components/SortableTileGrid', () => ({
           Open collection tile
         </button>
       )}
-      {currentImages.map((image, index) => (
+      {[...currentImages, ...uncategorizedImages].map((image, index) => (
         <button key={image.id} type="button" onClick={() => onImageClick(image)}>
           {index === 0 ? 'Open image' : `Open image ${image.id}`}
         </button>
@@ -1027,7 +1031,7 @@ vi.mock('../src/useBrowseData', async () => {
         categories: stableMockCategories(),
         categoriesLoading: false,
         setCategories: vi.fn(),
-        uncategorizedImages: [],
+        uncategorizedImages: uncategorizedImagesMock,
         uncategorizedLoaded: true,
         setUncategorizedImages: vi.fn(),
         currentCollections: [],
@@ -1117,6 +1121,170 @@ vi.mock('../src/useOverlayPersistence', () => ({
 vi.mock('../src/useCategoryActions', () => ({
   useCategoryActions: () => categoryActionsMock,
 }))
+
+describe('Browse image edge navigation', () => {
+  const thirdImage = { ...mockImage, id: 103, name: 'Third Specimen Image', sortOrder: 3 }
+
+  beforeEach(() => {
+    resetFixtures()
+    canvasAnnotationsMock.canvasDraftDirty = false
+    canvasAnnotationsMock.canvasSaving = false
+    canvasAnnotationsMock.discardCanvasAnnotations.mockReset()
+    mockInitialPath = mockCategories
+  })
+
+  afterEach(() => {
+    window.history.replaceState({}, '', '/')
+  })
+
+  function setCategoryImages() {
+    currentImagesMock = [thirdImage, { ...mockSecondImage, sortOrder: 1 }, mockImage]
+    mockCategories[0].images = currentImagesMock
+  }
+
+  it('steps only through category images in tile order, with disabled ends and no wrap', () => {
+    setCategoryImages()
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image 101' }))
+
+    expect(screen.getByRole('button', { name: 'Previous image' })).toBeDisabled()
+    const handoffKey = imageViewerProps.current?.fullScreenHandoffKey
+    expect(handoffKey).toBe('browse:1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    expect(imageViewerProps.current?.imageId).toBe(102)
+    expect(imageViewerProps.current?.fullScreenHandoffKey).toBe(handoffKey)
+    expect(pushNavStateMock).toHaveBeenLastCalledWith('browse', [1], 102)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    expect(imageViewerProps.current?.imageId).toBe(103)
+    expect(screen.getByRole('button', { name: 'Next image' })).toBeDisabled()
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    expect(imageViewerProps.current?.imageId).toBe(103)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous image' }))
+    expect(imageViewerProps.current?.imageId).toBe(102)
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    expect(imageViewerProps.current?.imageId).toBe(101)
+  })
+
+  it('steps with arrow keys independently of collections and markers flags', () => {
+    apiMocks.fetchFeatures.mockResolvedValue({ collections: false, markers: false })
+    setCategoryImages()
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image 101' }))
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    expect(imageViewerProps.current?.imageId).toBe(102)
+    expect(pushNavStateMock).toHaveBeenLastCalledWith('browse', [1], 102)
+  })
+
+  it('leaves arrow keys to the viewer for a category containing only one image', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    expect(screen.queryByRole('button', { name: 'Previous image' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Next image' })).not.toBeInTheDocument()
+    expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(true)
+    expect(imageViewerProps.current?.imageId).toBe(101)
+  })
+
+  it('steps through uncategorized images at root, not images in categories', () => {
+    mockInitialPath = []
+    currentImagesMock = []
+    uncategorizedImagesMock = [
+      { ...mockImage, categoryId: null },
+      { ...mockSecondImage, categoryId: null, sortOrder: 1 },
+    ]
+    mockCategories[0].images = [thirdImage]
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    expect(imageViewerProps.current?.fullScreenHandoffKey).toBe('browse:root')
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    expect(imageViewerProps.current?.imageId).toBe(102)
+    expect(screen.getByRole('button', { name: 'Next image' })).toBeDisabled()
+    expect(pushNavStateMock).toHaveBeenLastCalledWith('browse', [], 102)
+  })
+
+  it('removes navigation if a refresh removes the open image from its siblings', () => {
+    setCategoryImages()
+    const { rerender } = render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image 101' }))
+    currentImagesMock = currentImagesMock.filter((image) => image.id !== 101)
+    rerender(<App />)
+    expect(screen.queryByRole('button', { name: 'Next image' })).not.toBeInTheDocument()
+    expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(true)
+  })
+
+  it('uses the existing discard guard before stepping away from an annotation draft', async () => {
+    setCategoryImages()
+    const { rerender } = render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image 101' }))
+    canvasAnnotationsMock.canvasDraftDirty = true
+    rerender(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    expect(screen.getByRole('dialog', { name: 'Discard annotation changes?' })).toBeInTheDocument()
+    expect(imageViewerProps.current?.imageId).toBe(101)
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }))
+    expect(imageViewerProps.current?.imageId).toBe(101)
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Discard annotation changes?' }),
+      ).not.toBeInTheDocument(),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }))
+    expect(canvasAnnotationsMock.discardCanvasAnnotations).toHaveBeenCalledOnce()
+    expect(imageViewerProps.current?.imageId).toBe(102)
+  })
+
+  it('keeps hidden siblings returned to curators in the navigation order', () => {
+    currentImagesMock = [mockImage, { ...mockSecondImage, active: false }]
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    expect(imageViewerProps.current?.imageId).toBe(102)
+  })
+
+  it('steps only through the student grid list without fetching other images', () => {
+    authState.currentUser = { ...mockCurrentUser, role: 'student' }
+    authState.canEditContent = false
+    currentImagesMock = [mockImage, thirdImage]
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    apiMocks.fetchImage.mockClear()
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    expect(imageViewerProps.current?.imageId).toBe(103)
+    expect(screen.getByRole('button', { name: 'Next image' })).toBeDisabled()
+    expect(apiMocks.fetchImage).not.toHaveBeenCalled()
+  })
+
+  it('does not navigate on another page', () => {
+    setCategoryImages()
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image 101' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab manage' }))
+    expect(screen.queryByRole('button', { name: 'Next image' })).not.toBeInTheDocument()
+    pushNavStateMock.mockClear()
+    expect(fireEvent.keyDown(document.body, { key: 'ArrowRight' })).toBe(true)
+    expect(pushNavStateMock).not.toHaveBeenCalled()
+  })
+
+  it('pushes the image URL per step so browser Back restores the previous image', async () => {
+    realBoardNavigation.enabled = true
+    setCategoryImages()
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open image 101' }))
+    expect(new URLSearchParams(window.location.search).get('image')).toBe('101')
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    expect(new URLSearchParams(window.location.search).get('image')).toBe('102')
+
+    act(() => window.history.back())
+    await waitFor(() => expect(imageViewerProps.current?.imageId).toBe(101))
+    expect(new URLSearchParams(window.location.search).get('image')).toBe('101')
+  })
+})
 
 describe('App breadcrumbs', () => {
   beforeEach(() => {

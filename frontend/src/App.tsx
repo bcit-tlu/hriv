@@ -29,6 +29,8 @@ import HomeIcon from '@mui/icons-material/Home'
 import LinkIcon from '@mui/icons-material/Link'
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd'
 import ImageViewer from './components/ImageViewer'
+import { useViewerEdgeNav } from './components/ViewerEdgeNav'
+import { getBrowseImageNavigation } from './browseImageNavigation'
 import ChangePasswordDialog from './components/ChangePasswordDialog'
 import ViewerImageDetails from './components/ViewerImageDetails'
 import ImageDetailsDrawer, { ImageDetailsTrigger } from './components/ImageDetailsDrawer'
@@ -1814,6 +1816,26 @@ export default function App() {
     [pushNavState, runCanvasNavigation],
   )
 
+  const { siblings: browseImageSiblings, index: browseImageIndex } = useMemo(
+    () =>
+      getBrowseImageNavigation(
+        path.length === 0 ? uncategorizedImages : currentImages,
+        selectedImage?.id ?? null,
+      ),
+    [path.length, uncategorizedImages, currentImages, selectedImage?.id],
+  )
+  const browseImageNav = useViewerEdgeNav({
+    canPrev: browseImageIndex > 0,
+    canNext: browseImageIndex >= 0 && browseImageIndex < browseImageSiblings.length - 1,
+    onPrev: () => handleImageClick(browseImageSiblings[browseImageIndex - 1]),
+    onNext: () => handleImageClick(browseImageSiblings[browseImageIndex + 1]),
+    enabled:
+      page === 'browse' &&
+      selectedImage != null &&
+      browseImageSiblings.length > 1 &&
+      browseImageIndex >= 0,
+  })
+
   const handleImageRenewed = useCallback(
     (img: ApiImage) => {
       setCategories((prev) =>
@@ -3288,6 +3310,7 @@ export default function App() {
 
               <Paper
                 data-testid="image-viewer-frame"
+                {...browseImageNav.frameHandlers}
                 elevation={3}
                 sx={{
                   borderRadius: 2,
@@ -3299,6 +3322,8 @@ export default function App() {
                 }}
               >
                 <ImageViewer
+                  onViewerReady={browseImageNav.onViewerReady}
+                  fullScreenHandoffKey={`browse:${path[path.length - 1]?.id ?? 'root'}`}
                   markersEnabled={features?.markers === true}
                   onShareView={copyShareLink}
                   onOpenBoard={handleOpenBoardDialog}
@@ -3376,6 +3401,7 @@ export default function App() {
                   }
                   viewportOverlay={
                     <>
+                      {browseImageNav.overlay}
                       {features?.markers !== true && (
                         <ImageDetailsDrawer
                           image={selectedImage}

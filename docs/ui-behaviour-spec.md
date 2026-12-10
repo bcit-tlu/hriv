@@ -146,6 +146,27 @@ images> / Empty` format used on category tiles.
 
 ### Image viewer: image details drawer and info drawer (`ImageDetailsDrawer.test.tsx`, `App.test.tsx`)
 
+- **Given** an image opened from Browse in a category, **When** the viewer
+  offers Previous / Next, **Then** the sequence contains only that category's
+  own images, ordered as in the grid by `sortOrder` and then id; it excludes
+  child-category images and collection tiles. At Browse root it instead uses
+  `uncategorizedImages` in the same grid order. The sequence is client state,
+  not a persisted collection.
+- **Given** fewer than two images in that scope, or the selected image is not
+  present in it, **Then** no Previous / Next navigation is offered. Otherwise
+  the edge buttons and Left / Right keys step without wrapping; there is no
+  filmstrip. Endpoints cannot step beyond the first or last image.
+- **Given** the shared `ViewerEdgeNav` overlay, **Then** it fades with viewer
+  activity and is revealed on keyboard focus, including in OSD fullscreen.
+  Fullscreen persists across steps. The document capture listener yields to
+  editable controls, focused roving-focus widgets, and open dialogs, menus or
+  listboxes; otherwise it handles Left / Right before OSD panning.
+- **Given** unsaved canvas edits, **When** a step is requested, **Then** the
+  existing unsaved-changes guard applies before navigation. Each completed step
+  updates the image URL and browser history, so Back returns to the preceding
+  image. Student navigation uses only images already visible to that student;
+  backend visibility remains authoritative.
+
 - **Given** the regular image viewer page, **Then** an "i" button sits in the
   top-right corner of the OSD viewport. The "i" matches the bottom-left toolbar icons
   (48px svg with rest/hover/pressed states and a native `title` tooltip) and

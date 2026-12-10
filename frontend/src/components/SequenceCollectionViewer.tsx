@@ -7,20 +7,15 @@ import {
   useMemo,
   useRef,
   useState,
-  type FocusEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Collapse from '@mui/material/Collapse'
-import IconButton from '@mui/material/IconButton'
 import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
-import { alpha, type Theme } from '@mui/material/styles'
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
-import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import HubIcon from '@mui/icons-material/Hub'
 import LaunchIcon from '@mui/icons-material/Launch'
 import type OpenSeadragon from 'openseadragon'
@@ -34,6 +29,7 @@ import { useOverlayPersistence } from '../useOverlayPersistence'
 import { usePinnedDrawerState } from '../usePinnedDrawerState'
 import { copyViewLink } from '../useShareableImageState'
 import ImageViewer from './ImageViewer'
+import { useViewerEdgeNav } from './ViewerEdgeNav'
 import SequenceInfoDrawer from './SequenceInfoDrawer'
 import SequenceThumbnailStrip from './SequenceThumbnailStrip'
 import {
@@ -110,31 +106,6 @@ export interface SequenceCollectionViewerProps {
   adminAccess?: boolean
 }
 
-// How long edge nav stays after the last pointer event — mirrors OSD's
-// autoHideControls fade delay so the buttons behave like the viewer toolbar.
-const NAV_HIDE_DELAY_MS = 2000
-
-const navEdgeButton = {
-  position: 'absolute',
-  top: '50%',
-  transform: 'translateY(-50%)',
-  zIndex: 30,
-  color: 'common.white',
-  bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.55),
-  '&:hover': { bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.75) },
-  '&.Mui-disabled': {
-    color: (theme: Theme) => alpha(theme.palette.common.white, 0.4),
-    bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.35),
-  },
-} as const
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  return Boolean(
-    target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]'),
-  )
-}
-
 export default function SequenceCollectionViewer({
   markersEnabled = false,
   collection,
@@ -161,60 +132,10 @@ export default function SequenceCollectionViewer({
   // Images whose tiles failed mid-session (deleted / access lost / expired
   // renewal) are skipped by navigation and dimmed in the strip.
   const [failedIds, setFailedIds] = useState<ReadonlySet<number>>(() => new Set())
-  // Lightbox-style edge nav (#1561): Previous/Next overlay the viewport's
-  // left/right edges and fade in on pointer activity like the OSD toolbar,
-  // fading back out after a short idle. The buttons stay mounted (opacity +
-  // pointer-events only) so keyboard focus can reveal them.
-  const [navVisible, setNavVisible] = useState(false)
   const [markersDrawerOpen, setMarkersDrawerOpen] = useState(false)
-  const navShown = navVisible && !markersDrawerOpen
-  const navHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // Focus inside the nav holds it open regardless of pointer idle/leave.
-  const navFocusedRef = useRef(false)
-  const cancelNavHide = useCallback(() => {
-    if (navHideTimer.current) clearTimeout(navHideTimer.current)
-    navHideTimer.current = null
-  }, [])
-  const scheduleNavHide = useCallback(() => {
-    cancelNavHide()
-    navHideTimer.current = setTimeout(() => setNavVisible(false), NAV_HIDE_DELAY_MS)
-  }, [cancelNavHide])
-  const showNav = useCallback(() => {
-    setNavVisible(true)
-    // Pointer idle only fades the nav when no button holds keyboard focus.
-    if (!navFocusedRef.current) scheduleNavHide()
-  }, [scheduleNavHide])
-  const hideNav = useCallback(() => {
-    if (navFocusedRef.current) return
-    cancelNavHide()
-    setNavVisible(false)
-  }, [cancelNavHide])
-  // Keyboard focus holds the nav open without a hide clock; focus moving
-  // between the two edge buttons must not start one either.
-  const holdNavForFocus = useCallback(() => {
-    navFocusedRef.current = true
-    cancelNavHide()
-    setNavVisible(true)
-  }, [cancelNavHide])
-  const releaseNavForBlur = useCallback(
-    (event: FocusEvent<HTMLElement>) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-        navFocusedRef.current = false
-        scheduleNavHide()
-      }
-    },
-    [scheduleNavHide],
-  )
-  useEffect(
-    () => () => {
-      if (navHideTimer.current) clearTimeout(navHideTimer.current)
-    },
-    [],
-  )
   // OSD full-page mode reparents the viewer out of the frame (#1841), leaving
-  // the edge nav and the frame's pointer handlers behind. Track it so the nav
-  // can be portaled into the viewer while full-page, and reveal it on pointer
-  // activity over the viewer itself.
+  // the filmstrip behind. Track it so the strip can be portaled into the
+  // fullscreen ancestor and remains above the viewport.
   const [fullPage, setFullPage] = useState(false)
   // The full-page filmstrip bands the frame's top edge — it portals into
   // viewer.element (the fullscreen ancestor, not the image container) so it
@@ -240,27 +161,6 @@ export default function SequenceCollectionViewer({
     stripObserverRef.current = new ResizeObserver(measure)
     stripObserverRef.current.observe(el)
   }, [])
-  const handleViewerReady = useCallback(
-    (viewer: OpenSeadragon.Viewer | null) => {
-      if (!viewer) {
-        setFullPage(false)
-        setViewerElement(null)
-        return
-      }
-      setViewerElement(viewer.element)
-      // The previous image's chevrons unmounted with its viewer, so a focused
-      // one never sent a blur — release its hold and let the nav fade. This
-      // happens on every remount (member step or full-page swap alike).
-      navFocusedRef.current = false
-      scheduleNavHide()
-      // The full-screen handoff enters full-page before this callback runs.
-      setFullPage(viewer.isFullPage())
-      viewer.addHandler('full-page', (event) => setFullPage(event.fullPage))
-      viewer.container.addEventListener('pointermove', showNav)
-      viewer.container.addEventListener('pointerdown', showNav)
-    },
-    [showNav, scheduleNavHide],
-  )
   // The title/description card mirrors the right drawer — same per-user
   // persistence (open until intentionally closed), opposite anchor and icon.
   const infoDrawerId = useId()
@@ -499,6 +399,31 @@ export default function SequenceCollectionViewer({
     [available, current, selectMember],
   )
 
+  const edgeNav = useViewerEdgeNav({
+    canPrev: currentIndex > 0,
+    canNext: currentIndex < available.length - 1,
+    onPrev: () => goTo(currentIndex - 1),
+    onNext: () => goTo(currentIndex + 1),
+    suppressed: markersDrawerOpen,
+    testId: 'sequence-nav-overlay',
+  })
+
+  const handleViewerReady = useCallback(
+    (viewer: OpenSeadragon.Viewer | null) => {
+      edgeNav.onViewerReady(viewer)
+      if (!viewer) {
+        setFullPage(false)
+        setViewerElement(null)
+        return
+      }
+      setViewerElement(viewer.element)
+      // The full-screen handoff enters full-page before this callback runs.
+      setFullPage(viewer.isFullPage())
+      viewer.addHandler('full-page', (event) => setFullPage(event.fullPage))
+    },
+    [edgeNav.onViewerReady],
+  )
+
   const handleViewerError = useCallback(
     (message: string) => {
       onError(message)
@@ -517,77 +442,6 @@ export default function SequenceCollectionViewer({
       if (next) selectMember(next)
     },
     [current, failedIds, images, onError, selectMember],
-  )
-
-  // Arrow keys step the sequence from anywhere on the page (#1567): a
-  // document-level capture listener means focus placement is irrelevant —
-  // a dialog returning focus to a header trigger, or a chevron/thumbnail
-  // click, can no longer strand ←/→. Editable targets and open dialogs or
-  // menus keep their own arrow semantics, and capture still outruns
-  // OpenSeadragon's keyboard panning (docs/collections.md).
-  useEffect(() => {
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-      if (isEditableTarget(event.target)) return
-      const target = event.target
-      if (
-        // Roving-focus widgets (tablists, trees, radio groups, sliders)
-        // own ←/→ while focused — e.g. the AppShell nav tabs (#1567).
-        (target instanceof Element &&
-          target.closest(
-            '.MuiModal-root, [role="dialog"], [role="menu"], [role="listbox"], [role="tablist"], [role="tree"], [role="radiogroup"], [role="slider"], [role="spinbutton"]',
-          )) ||
-        // Any open overlay owns the page's keys wherever focus sits.
-        document.querySelector('.MuiModal-root, [role="dialog"], [role="menu"], [role="listbox"]')
-      ) {
-        return
-      }
-      event.preventDefault()
-      event.stopPropagation()
-      goTo(currentIndex + (event.key === 'ArrowRight' ? 1 : -1))
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => document.removeEventListener('keydown', onKeyDown, true)
-  }, [currentIndex, goTo])
-
-  // Edge nav: always portaled into the viewer container (#1841) — the
-  // container already shrinks for the side panel, so `right: 0` rides the
-  // drawer's edge in lockstep as it opens and closes (no snapping).
-  const navOverlay = (
-    <Box
-      data-testid="sequence-nav-overlay"
-      data-hriv-canvas-ui
-      style={{ opacity: navShown ? 1 : 0 }}
-      onFocusCapture={holdNavForFocus}
-      onBlurCapture={releaseNavForBlur}
-      sx={{
-        position: 'absolute',
-        inset: 0,
-        pointerEvents: 'none',
-        transition: 'opacity 0.25s ease',
-      }}
-    >
-      <IconButton
-        onClick={() => goTo(currentIndex - 1)}
-        disabled={currentIndex <= 0}
-        aria-label="Previous image"
-        tabIndex={markersDrawerOpen ? -1 : 0}
-        style={{ pointerEvents: navShown ? 'auto' : 'none' }}
-        sx={{ ...navEdgeButton, left: 8 }}
-      >
-        <ChevronLeftIcon sx={{ fontSize: 52.5 }} />
-      </IconButton>
-      <IconButton
-        onClick={() => goTo(currentIndex + 1)}
-        disabled={currentIndex >= available.length - 1}
-        aria-label="Next image"
-        tabIndex={markersDrawerOpen ? -1 : 0}
-        style={{ pointerEvents: navShown ? 'auto' : 'none' }}
-        sx={{ ...navEdgeButton, right: 8 }}
-      >
-        <ChevronRightIcon sx={{ fontSize: 52.5 }} />
-      </IconButton>
-    </Box>
   )
 
   // Graph View normally lives in the viewer panel's Links tab — these
@@ -671,7 +525,7 @@ export default function SequenceCollectionViewer({
       data-testid="sequence-collection-viewer"
       // Focusing the region (incl. the open-time autofocus) briefly reveals
       // the edge chevrons — the cue that ←/→ control the viewer (#1564).
-      onFocus={showNav}
+      onFocus={edgeNav.onFocus}
       ref={regionRef}
       tabIndex={-1}
       role="region"
@@ -702,10 +556,7 @@ export default function SequenceCollectionViewer({
           flex: { md: '1 1 0' },
           minHeight: { md: 260 },
         }}
-        onPointerEnter={showNav}
-        onPointerMove={showNav}
-        onPointerDown={showNav}
-        onPointerLeave={hideNav}
+        {...edgeNav.frameHandlers}
       >
         {/* Details provider keyed like the viewer — the panel's details tab
             reads the member's names/measurement from it. */}
@@ -842,7 +693,7 @@ export default function SequenceCollectionViewer({
             onViewerReady={handleViewerReady}
             viewportOverlay={
               <>
-                {navOverlay}
+                {edgeNav.overlay}
                 {/* Inline (non-portal) toast keeps the feedback inside
                     viewer.container so it stays visible in OSD full-page
                     mode — same pattern as the markers error alert. */}

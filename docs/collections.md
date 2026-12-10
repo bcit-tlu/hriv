@@ -1670,6 +1670,11 @@ back, but opening a different collection focuses it again.
 Full screen persists across ←/→ changes; pressing Esc or leaving the
 collection restores the normal page.
 
+The extracted `components/ViewerEdgeNav.tsx` and its `useViewerEdgeNav` hook
+share the edge controls and keyboard handling with Browse image navigation
+(#2082). This extraction does not change sequence collection ordering,
+filmstrip, item selection, or navigation behavior.
+
 **Thumbnail strip.** `SequenceThumbnailStrip` renders `RenewingThumbnail`
 buttons _above_ the viewer
 (#1564), each carrying its 1-based sequence position as a small
