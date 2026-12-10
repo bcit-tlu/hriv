@@ -440,12 +440,18 @@ import type { MarkerFormDialogProps } from '../../src/components/MarkerFormDialo
 const CREATED_MARKER = { ...MARKER_FIXTURE, id: 99, title: 'New saved view' }
 vi.mock('../../src/components/MarkerFormDialog', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/components/MarkerFormDialog')>()),
-  default: ({ view, item, onChanged, onClose, inline }: MarkerFormDialogProps) => (
+  default: ({ view, item, onChanged, onClose, onOpenBoard, inline }: MarkerFormDialogProps) => (
     <div role={inline ? 'form' : 'dialog'} aria-label={inline ? 'Edit Marker' : 'Add Marker'}>
       <span>
         {JSON.stringify({ x: view.x, y: view.y, zoom: view.zoom, rotation: view.rotation })}
       </span>
       {item && <span>Editing Marker {item.id}</span>}
+      {item && <input aria-label="Title" defaultValue={item.title} />}
+      {item && onOpenBoard && (item.board_ids?.length ?? 0) > 0 && (
+        <button type="button" onClick={() => onOpenBoard(item.board_ids[0])}>
+          Open Board
+        </button>
+      )}
       {['Create', 'Edit', 'Delete'].map((action) => (
         <button
           key={action}
@@ -663,6 +669,38 @@ describe('Marker viewer tool', () => {
       expect(onOpenBoard).toHaveBeenCalledWith(1, viewer().container)
     },
   )
+  it("routes the editor's saved Board link through onOpenBoard without losing edits", async () => {
+    apiMocks.fetchImageMarkers.mockResolvedValue([MARKER_FIXTURE])
+    const onOpenBoard = vi.fn()
+    const rendered = render(
+      <AuthContext.Provider value={BOARD_AUTH}>
+        <ImageViewer
+          tileSources="/test.dzi"
+          imageId={42}
+          markersEnabled
+          viewerPanel={false}
+          onOpenBoard={onOpenBoard}
+        />
+      </AuthContext.Provider>,
+    )
+    rendered.container.appendChild(viewer().element)
+    await waitFor(() =>
+      expect(viewer().container.querySelector('[data-marker-id="7"]')).not.toBeNull(),
+    )
+    fireEvent.click(await within(viewer().container).findByRole('button', { name: 'Markers (1)' }))
+    const drawer = await screen.findByRole('complementary')
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Rose window options' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }))
+    // Type an unsaved title, then open the saved Board — the dock must
+    // stay mounted with the edit intact.
+    const dock = await within(viewer().container).findByRole('region', { name: 'Edit Marker' })
+    const title = within(dock).getByLabelText('Title')
+    fireEvent.change(title, { target: { value: 'Renamed view' } })
+    fireEvent.click(within(dock).getByRole('button', { name: 'Open Board' }))
+    expect(onOpenBoard).toHaveBeenCalledWith(1, viewer().container)
+    expect(within(viewer().container).getByRole('region', { name: 'Edit Marker' })).toBe(dock)
+    expect(within(dock).getByLabelText('Title')).toHaveValue('Renamed view')
+  })
   it('writes the drawer reorder, shows Order saved, and undoes it', async () => {
     apiMocks.fetchBoards.mockResolvedValue([BOARD_FIXTURE])
     apiMocks.fetchImageMarkers.mockResolvedValue([

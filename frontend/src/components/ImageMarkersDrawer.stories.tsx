@@ -316,6 +316,12 @@ export const TieredBoards: Story = {
   },
 }
 export const Sequence: Story = { args: { kind: 'sequence' }, play: TieredBoards.play }
+/** Dark mode: exercises the header bands on the dark background.default
+ *  token — the primary.main headings clear 4.5:1 there. */
+export const TieredBoardsDark: Story = {
+  globals: { theme: 'dark' },
+  play: TieredBoards.play,
+}
 export const Persistent: Story = {
   args: { kind: 'sequence' },
   play: async ({ canvasElement }) => {
@@ -358,6 +364,13 @@ export const FullPage: Story = {
       'MuiTypography-subtitle1',
     )
   },
+}
+/** Same presenter scale under the dark theme — axe covers the dark
+ *  header bands too. */
+export const FullPageDark: Story = {
+  args: { kind: 'fullpage' },
+  globals: { theme: 'dark' },
+  play: FullPage.play,
 }
 export const Closed: Story = {}
 export const OptionsMenu: Story = {

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { KeyboardSensor, PointerSensor } from '@dnd-kit/react'
 import { PointerActivationConstraints } from '@dnd-kit/dom'
 import type { BoardAssignment } from '../types'
-import type { PointerUndo } from '../markerSave'
+import type { FavouriteRemovalUndo, PointerUndo } from '../markerSave'
 
 /**
  * Fixed footprint of a Board tile in the Boards row (#2066). Shared so the
@@ -34,17 +34,7 @@ export type NoticeUndo =
       ids: number[]
       adminAccess?: boolean
     }
-  | {
-      kind: 'favourite'
-      markerId: number
-      /** Owned-Board pointer links the server prunes on unstar — restored
-       *  (appended) by the Undo (2026-12-09 ruling). */
-      pointerBoardIds: number[]
-      /** Subset of `pointerBoardIds` that had this Marker pinned as cover —
-       *  the Undo re-pins it after re-adding. */
-      coverBoardIds: number[]
-      adminAccess?: boolean
-    }
+  | FavouriteRemovalUndo
 
 /** Pairs the pre-reorder ids with the versions the reorder returned; `null`
  *  (no Undo offered) when the response doesn't cover every id. */

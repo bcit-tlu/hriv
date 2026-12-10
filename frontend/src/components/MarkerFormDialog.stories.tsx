@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within, waitFor } from 'storybook/test'
+import { expect, fn, userEvent, within, waitFor } from 'storybook/test'
 import MarkerFormDialog from './MarkerFormDialog'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from './markerFixtures'
 import { ApiError } from '../api'
@@ -61,6 +61,19 @@ export const Edit: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body)
     await waitFor(() => expect(page.getByText(BOARD_FIXTURE.name)).toBeVisible())
+  },
+}
+/** Saved Board names link out to the Board when the host passes
+ *  `onOpenBoard` (the viewer's edit dock — unsaved edits stay put). */
+export const EditWithBoardLinks: Story = {
+  args: { item: MARKER_FIXTURE, onOpenBoard: fn() },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    await waitFor(() =>
+      expect(
+        page.getByRole('button', { name: 'Open Board: Architecture inspiration' }),
+      ).toBeVisible(),
+    )
   },
 }
 export const SaveToPicker: Story = {

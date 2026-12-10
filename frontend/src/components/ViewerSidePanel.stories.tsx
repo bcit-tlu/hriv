@@ -91,6 +91,7 @@ function Example({
             prefs={prefs}
             onSelect={() => {}}
             onEdit={() => {}}
+            onOpenBoard={fn()}
           />
         }
         details={
@@ -150,6 +151,26 @@ export const Details: Story = {
       'aria-pressed',
       'true',
     )
+  },
+}
+/** The Links heading band and a Markers Board-heading band render at the
+ *  same height (the shared band style pins minHeight), and the selected
+ *  tab takes the band colour. */
+export const FolderTabs: Story = {
+  args: { initialOpen: true, initialTab: 'links' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const linksBand = canvas.getByRole('heading', { name: 'Links' }).parentElement!
+    const linksHeight = linksBand.getBoundingClientRect().height
+    await userEvent.click(canvas.getByRole('button', { name: 'Show Markers' }))
+    const boardHeading = await canvas.findByRole('button', { name: /^Open Board: / })
+    const boardBand = boardHeading.parentElement!
+    const boardHeight = boardBand.getBoundingClientRect().height
+    await expect(Math.abs(boardHeight - linksHeight)).toBeLessThanOrEqual(1)
+    // The selected Markers tab merges into the band below it.
+    const tab = canvas.getByRole('button', { name: 'Show Markers' })
+    await expect(tab).toHaveAttribute('aria-pressed', 'true')
+    await expect(tab).toHaveStyle({ backgroundColor: '#ECECEC' })
   },
 }
 export const Links: Story = {

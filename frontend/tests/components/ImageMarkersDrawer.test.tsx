@@ -7,7 +7,7 @@ import Drawer, {
   ImageMarkersTrigger,
 } from '../../src/components/ImageMarkersDrawer'
 import { useMarkerVisibilityPrefs } from '../../src/useMarkerVisibilityPrefs'
-import { markerAccentColor } from '../../src/theme'
+import { buildTheme, markerAccentColor } from '../../src/theme'
 import { MARKER_FIXTURE } from '../../src/components/markerFixtures'
 import { BOARD_USER, BOARDS_FIXTURES } from '../../src/components/boardsFixtures'
 import type { ApiBoard, ApiMarker, User } from '../../src/types'
@@ -193,6 +193,92 @@ describe('ImageMarkersDrawer', () => {
     expect(within(section).getByText('Rose window')).toHaveClass('MuiTypography-caption')
     expect(within(section).getByText('Architecture inspiration')).toHaveClass('MuiTypography-body2')
   })
+  it.each(['light', 'dark'] as const)(
+    'renders Board headings in brand primary.main and section labels neutral on background.default (%s)',
+    (mode) => {
+      const theme = buildTheme(mode)
+      render(
+        <ThemeProvider theme={theme}>
+          <Example items={[...rows, classmateView]} boards={[...boards, classmateBoard]} />
+        </ThemeProvider>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Markers (5)' }))
+      const boardHeading = screen.getByRole('button', {
+        name: 'Open Board: Architecture inspiration',
+      })
+      expect(boardHeading).toHaveStyle({ color: theme.palette.primary.main })
+      expect(within(boardHeading).getByText('Architecture inspiration')).not.toHaveStyle({
+        textDecorationLine: 'underline',
+      })
+      // The header band sits on the opposite background token (paper
+      // surfaces → background.default) so the red keeps 4.5:1.
+      expect(boardHeading.parentElement).toHaveStyle({
+        backgroundColor: theme.palette.background.default,
+      })
+      const sharedHeading = screen.getByRole('button', { name: 'Public & Shared' })
+      // A disclosure label, not a link — neutral text.primary like the
+      // Links / Image details headings (operator ruling 2026-12-09).
+      expect(sharedHeading).toHaveStyle({
+        color: theme.palette.text.primary,
+      })
+      expect(sharedHeading.parentElement).toHaveStyle({
+        backgroundColor: theme.palette.background.default,
+      })
+      // Right-pointing chevron collapsed, down chevron expanded.
+      expect(within(sharedHeading).getByTestId('ChevronRightIcon')).toBeInTheDocument()
+      expect(within(sharedHeading).queryByTestId('ExpandMoreIcon')).toBeNull()
+      fireEvent.click(sharedHeading)
+      expect(within(sharedHeading).getByTestId('ExpandMoreIcon')).toBeInTheDocument()
+      expect(within(sharedHeading).queryByTestId('ChevronRightIcon')).toBeNull()
+      fireEvent.click(sharedHeading)
+      // No focus ripple (it would tint the band under the red text);
+      // focus-visible shows a primary outline instead.
+      for (const heading of [boardHeading, sharedHeading]) {
+        expect(heading.querySelector('.MuiTouchRipple-root')).toBeNull()
+        heading.classList.add('Mui-focusVisible')
+        expect(heading).toHaveStyle({
+          outlineStyle: 'solid',
+          outlineWidth: '2px',
+          outlineColor: theme.palette.primary.main,
+        })
+        heading.classList.remove('Mui-focusVisible')
+      }
+    },
+  )
+  it.each(['light', 'dark'] as const)(
+    'uses the background.default header band in the embedded list (%s)',
+    (mode) => {
+      function Embedded() {
+        const prefs = useMarkerVisibilityPrefs(9)
+        return (
+          <ImageMarkersList
+            drawerId="list"
+            open
+            items={[...rows, classmateView]}
+            boards={[...boards, classmateBoard]}
+            currentUser={BOARD_USER}
+            prefs={prefs}
+            onSelect={vi.fn()}
+            onEdit={vi.fn()}
+            onOpenBoard={vi.fn()}
+          />
+        )
+      }
+      const theme = buildTheme(mode)
+      render(
+        <ThemeProvider theme={theme}>
+          <Embedded />
+        </ThemeProvider>,
+      )
+      const boardHeading = screen.getByRole('button', {
+        name: 'Open Board: Architecture inspiration',
+      })
+      expect(boardHeading).toHaveStyle({ color: theme.palette.primary.main })
+      expect(boardHeading.parentElement).toHaveStyle({
+        backgroundColor: theme.palette.background.default,
+      })
+    },
+  )
   it.each([undefined, MARKER_FIXTURE.id])(
     'preserves the requested row focus after opening an unpinned drawer, focusId=%s',
     async (focusId) => {
