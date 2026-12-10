@@ -942,10 +942,20 @@ class RecycleBinImagesPageOut(BaseModel):
 class RecycleBinRestoreRequest(BaseModel):
     """``category_id`` omitted restores each image to its original category
     (422 ``original_category_missing`` when it is gone); explicit null files
-    at the Browse root; an id files into that category."""
+    at the Browse root; an id files into that category.
+    ``fallback_category_id`` instead keeps per-image original categories and
+    files only the ones whose original is gone — explicit null for the
+    Browse root. The two destination modes are mutually exclusive."""
 
     image_ids: list[int] = Field(min_length=1)
     category_id: int | None = None
+    fallback_category_id: int | None = None
+
+    @model_validator(mode="after")
+    def _single_destination_mode(self) -> "RecycleBinRestoreRequest":
+        if "category_id" in self.model_fields_set and "fallback_category_id" in self.model_fields_set:
+            raise ValueError("category_id and fallback_category_id are mutually exclusive")
+        return self
 
 
 class RecycleBinDroppedMembership(BaseModel):

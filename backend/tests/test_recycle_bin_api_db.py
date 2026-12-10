@@ -514,6 +514,101 @@ async def test_restore_original_category_missing_422(
         assert out.restored == [world.image_id]
 
 
+async def test_restore_fallback_only_refiles_orphaned_images(
+    session_factory, bin_enabled
+) -> None:
+    """Mixed selection: the fallback destination applies only to images
+    whose original category is gone — the rest keep their original home."""
+    async with session_factory() as session:
+        world = await _seed_world(session, bin_enabled)
+        admin = await _get_user(session, world.admin_id)
+
+        # A second image in a second (doomed) category.
+        doomed_cat = Category(
+            label=f"{TEST_PREFIX}doomed-{world.suffix}",
+            status="active",
+            sort_order=0,
+            metadata_={},
+        )
+        session.add(doomed_cat)
+        await session.flush()
+        orphan = Image(
+            name=f"{TEST_PREFIX}orphan-{world.suffix}",
+            thumb="",
+            tile_sources="",
+            category_id=doomed_cat.id,
+            active=True,
+            metadata_={},
+        )
+        session.add(orphan)
+        await session.flush()
+
+        await delete_image(world.image_id, admin, db=session)
+        await delete_image(orphan.id, admin, db=session)
+        await session.delete(await session.get(Category, doomed_cat.id))
+        await session.commit()
+
+        fallback_cat = Category(
+            label=f"{TEST_PREFIX}fallback-{world.suffix}",
+            status="active",
+            sort_order=0,
+            metadata_={},
+        )
+        session.add(fallback_cat)
+        await session.flush()
+
+        out = await restore_recycle_bin_images(
+            RecycleBinRestoreRequest(
+                image_ids=[world.image_id, orphan.id],
+                fallback_category_id=fallback_cat.id,
+            ),
+            admin,
+            session,
+        )
+        assert sorted(out.restored) == sorted([world.image_id, orphan.id])
+        kept = await session.get(Image, world.image_id)
+        refiled = await session.get(Image, orphan.id)
+        assert kept is not None and kept.category_id == world.cat_id
+        assert refiled is not None and refiled.category_id == fallback_cat.id
+
+        # Fallback to the Browse root files the orphan at root. Re-binning
+        # makes the fallback its original category, so that must go too for
+        # the fallback to apply.
+        await delete_image(orphan.id, admin, db=session)
+        await session.delete(await session.get(Category, fallback_cat.id))
+        await session.commit()
+        out = await restore_recycle_bin_images(
+            RecycleBinRestoreRequest(
+                image_ids=[orphan.id], fallback_category_id=None
+            ),
+            admin,
+            session,
+        )
+        assert out.restored == [orphan.id]
+        await session.refresh(refiled)
+        assert refiled.category_id is None
+
+
+async def test_restore_fallback_unknown_category_422(
+    session_factory, bin_enabled
+) -> None:
+    async with session_factory() as session:
+        world = await _seed_world(session, bin_enabled)
+        admin = await _get_user(session, world.admin_id)
+        await delete_image(world.image_id, admin, db=session)
+
+        with pytest.raises(HTTPException) as exc:
+            await restore_recycle_bin_images(
+                RecycleBinRestoreRequest(
+                    image_ids=[world.image_id], fallback_category_id=999999
+                ),
+                admin,
+                session,
+            )
+        assert exc.value.status_code == 422
+        assert exc.value.detail == "category_not_found"
+
+
 async def test_restore_full_sync_collection_drops_membership(
     session_factory, bin_enabled
 ) -> None:

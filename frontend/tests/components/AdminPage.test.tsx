@@ -39,6 +39,11 @@ vi.mock('../../src/api', async () => {
     cancelJob: vi.fn(),
     retryJobItem: vi.fn(),
     retryFailedJobItems: vi.fn(),
+    fetchRecycleBinImages: vi.fn(),
+    restoreRecycleBinImages: vi.fn(),
+    purgeRecycleBinImages: vi.fn(),
+    emptyRecycleBin: vi.fn(),
+    fetchCategoryTree: vi.fn(),
   }
 })
 
@@ -79,6 +84,7 @@ const mockFetchJobItems = vi.mocked(api.fetchJobItems)
 const mockCancelJob = vi.mocked(api.cancelJob)
 const mockRetryJobItem = vi.mocked(api.retryJobItem)
 const mockRetryFailedJobItems = vi.mocked(api.retryFailedJobItems)
+const mockFetchRecycleBinImages = vi.mocked(api.fetchRecycleBinImages)
 
 const rebuildJob = (overrides: Partial<api.ApiJob> = {}): api.ApiJob => ({
   id: 7,
@@ -250,6 +256,7 @@ describe('AdminPage', () => {
       parallelism: 2,
     })
     mockFetchJobItems.mockResolvedValue({ items: [], next_after_id: null })
+    mockFetchRecycleBinImages.mockResolvedValue({ items: [], total: 0 })
     mockRerunFilesImportArchive.mockReset()
     mockDeleteFilesImportArchive.mockReset()
     mockFetchAdminTask.mockReset()
@@ -295,6 +302,30 @@ describe('AdminPage', () => {
     await user.click(screen.getByRole('tab', { name: 'Backups' }))
     expect(emitEvent).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'navigate_admin_tab', admin_tab: 'backups' }),
+    )
+  })
+
+  it('hides the Recently deleted tab when the recycle-bin flag is off (#2089)', async () => {
+    render(<AdminPage recycleBinEnabled={false} />)
+
+    await waitFor(() => expect(mockFetchAdminTasks).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('tab', { name: 'Recently deleted' })).not.toBeInTheDocument()
+    expect(mockFetchRecycleBinImages).not.toHaveBeenCalled()
+  })
+
+  it('shows the Recently deleted tab when the recycle-bin flag is on (#2089)', async () => {
+    const user = userEvent.setup()
+    render(<AdminPage recycleBinEnabled />)
+
+    await waitFor(() => expect(mockFetchAdminTasks).toHaveBeenCalledTimes(1))
+    const tab = screen.getByRole('tab', { name: 'Recently deleted' })
+    expect(tab).toHaveAttribute('aria-controls', 'admin-tabpanel-recently-deleted')
+
+    await user.click(tab)
+    expect(tab).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(mockFetchRecycleBinImages).toHaveBeenCalled())
+    expect(emitEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'navigate_admin_tab', admin_tab: 'recently-deleted' }),
     )
   })
 

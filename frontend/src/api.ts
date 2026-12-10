@@ -721,6 +721,86 @@ export function bulkDeleteImages(body: { image_ids: number[] }): Promise<void> {
   })
 }
 
+// ── Recycle bin (docs/recycle-bin.md; epic #2084) ─────────
+
+/** One row of the admin Recently deleted list. */
+export interface RecycleBinImage {
+  id: number
+  name: string
+  /** Thumbnail URL with a thumbnail-only tile token already appended. */
+  thumb: string | null
+  /** Live category path, or the label snapshot when the category is gone;
+   *  null means the Browse root. */
+  original_location: string | null
+  deleted_by: string | null
+  deleted_at: string
+  file_size: number | null
+}
+
+export interface RecycleBinPage {
+  items: RecycleBinImage[]
+  total: number
+}
+
+/** One membership dropped on restore (epic rule 4). Identity is null when
+ *  the caller may not view the collection (owners-only Private, #1975 §5). */
+export interface RecycleBinDroppedMembership {
+  image_id: number
+  collection_id: number | null
+  collection_name: string | null
+  reason: string
+}
+
+export interface RecycleBinRestoreResult {
+  restored: number[]
+  dropped_memberships: RecycleBinDroppedMembership[]
+}
+
+export function fetchRecycleBinImages(limit: number, offset: number): Promise<RecycleBinPage> {
+  return request(`/admin/recycle-bin/images?limit=${limit}&offset=${offset}`)
+}
+
+/** Restore binned images. ``categoryId`` undefined returns each image to its
+ *  original category (422 ``original_category_missing`` when it is gone);
+ *  null files at the Browse root; an id files into that category.
+ *  ``fallbackCategoryId`` instead keeps surviving original categories and
+ *  files only orphaned images — null for the Browse root. */
+export async function restoreRecycleBinImages(
+  imageIds: number[],
+  categoryId?: number | null,
+  fallbackCategoryId?: number | null,
+): Promise<RecycleBinRestoreResult> {
+  const body: {
+    image_ids: number[]
+    category_id?: number | null
+    fallback_category_id?: number | null
+  } = { image_ids: imageIds }
+  if (categoryId !== undefined) body.category_id = categoryId
+  if (fallbackCategoryId !== undefined) body.fallback_category_id = fallbackCategoryId
+  return request('/admin/recycle-bin/images/restore', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function purgeRecycleBinImages(imageIds: number[]): Promise<void> {
+  return request('/admin/recycle-bin/images', {
+    method: 'DELETE',
+    body: JSON.stringify({ image_ids: imageIds }),
+  })
+}
+
+/** Preflight counts for the delete-category confirmation (#2088). */
+export interface CategoryDeleteImpact {
+  subcategory_count: number
+  image_count: number
+  collection_count: number
+}
+
+export function fetchCategoryDeleteImpact(categoryId: number): Promise<CategoryDeleteImpact> {
+  return request(`/categories/${categoryId}/delete-impact`)
+}
+
 // ── Collections (docs/collections.md) ────────────────────
 
 export type ApiCollectionType = 'synchronized' | 'sequence'
@@ -2752,6 +2832,8 @@ export interface ApiFeatures {
   collections_home_shelf: boolean
   /** Epic #1975 — unified access levels; gates the access *changes* (#1981). */
   access_levels?: boolean
+  /** Epic #2084 — recycle bin for images (docs/recycle-bin.md). */
+  recycle_bin?: boolean
   /** Epic #1832 — announcements stream, page and bell for all roles. */
 }
 
