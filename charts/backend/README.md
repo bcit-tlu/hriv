@@ -285,12 +285,10 @@ on the API and worker pods. `GET /api/features` exposes `recycle_bin`; the
 local Docker Compose API enables the flag by default. Schema and archive
 support (#2105) and the ordinary image read/write gate (#2106) apply
 regardless of the flag. The gate treats binned images as missing.
-Image deletion still does not set `deleted_at`, and no bin routes exist yet.
-
-The planned rollout (epic #2084) enables Recently deleted on `latest` first.
-Once the behavior lands, enabled deployments will move deleted images to
-Recently deleted, where an admin can restore or permanently delete them;
-disabled deployments will retain immediate deletion. The epic's closing
+Since #2107, enabled deployments soft-delete images and expose the
+[admin-only list, restore, and purge API](../../docs/recycle-bin.md).
+Disabled deployments retain immediate deletion and do not expose the bin
+API to admins. The rollout targets `latest` first; the epic's closing
 issue (#2090) removes the flag.
 
 ## API configuration

@@ -217,7 +217,9 @@ the schema** — change the model _and_ generate a migration in the same PR (see
     and writes treat binned images as missing for every role, regardless of
     the rollout flag. `active=false` only hides the image from students.
     Collection memberships, Markers and slots are retained and filtered
-    on read, not deleted.
+    on read, not deleted while binned. Flag-on deletes set the three bin
+    fields; restore clears them and increments the image version. See
+    [Recycle bin](recycle-bin.md) for restore and purge semantics.
 
 ### MeasurementFinding
 

@@ -90,8 +90,9 @@ client ──GET /api/tiles/<id>/…?tile_token=…──▶ frontend nginx ─�
   the slice table below tracks each slice's PR.
 - Recycle-bin images (#2106): ordinary API reads never mint new tile or
   thumbnail tokens for images with `deleted_at` set, even with
-  `RECYCLE_BIN_ENABLED` off. Delivery is still DB-free: already-issued tokens
-  can serve existing files until they expire.
+  `RECYCLE_BIN_ENABLED` off. The flag-gated admin bin list (#2107) can issue
+  thumbnail-only tokens, never full tile tokens. Delivery is still DB-free:
+  already-issued tokens can serve existing files until they expire.
 - Validation: signature + expiry + that the token's image id matches the
   requested `/api/tiles/<id>/…` path. **No DB access** — revocation within the
   TTL window is explicitly out of scope (acceptable: visibility changes take

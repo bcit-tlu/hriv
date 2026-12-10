@@ -376,6 +376,16 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - backend: `poetry run pytest tests/test_router_images.py tests/test_processing.py`
 - frontend: `npm test -- useImageActions`
 
+### Changed recycle bin / image deletion (epic #2084)
+
+- backend: `poetry run pytest -o addopts='' tests/test_router_images.py tests/test_router_recycle_bin.py tests/test_recycle_bin_api_db.py tests/test_processing.py`
+- Set `TEST_DATABASE_URL` to a migrated PostgreSQL database: the
+  lifecycle suite otherwise skips. It exercises the thumbnail-only bin
+  list, restore and purge, synchronized cap drop reporting (including
+  Private collection redaction), and flag-off hard delete. For the
+  unflagged visibility and archive suites, see the #2106 and #2105 entries.
+- See [recycle-bin.md](recycle-bin.md).
+
 ### Changed bulk import
 
 - For worker registration changes (#1998), `tests/test_worker.py` checks the

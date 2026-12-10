@@ -444,9 +444,9 @@ specified in detail.
 
 #2105 added schema, archive support and flag reporting. #2106 makes
 ordinary reads and writes treat binned images as missing for every role,
-even when `RECYCLE_BIN_ENABLED` is off. It does not add a soft-delete write
-or any bin routes. The decisions below describe the full behavior planned
-for epic #2084.
+even when `RECYCLE_BIN_ENABLED` is off. #2107 adds flag-gated soft deletion
+and the [admin bin API](recycle-bin.md); the Admin UI and category-subtree
+binning are still planned. The decisions below cover the full epic #2084.
 
 - Deleting an image moves it to Recently deleted — a `deleted_at` state on
   the image row, not a special category — where an admin can restore it or

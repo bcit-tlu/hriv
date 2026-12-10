@@ -1071,6 +1071,25 @@ async def process_replace_image(
                 # Re-fetch to pick up any concurrent metadata changes
                 await db.refresh(img, with_for_update=True)
 
+                if not image_is_live(img):
+                    # Binned while the replacement was tiling — restoring
+                    # must bring annotations and Markers back, so the
+                    # replacement cannot land on a binned row. The freshly
+                    # generated tile tree is left for reconciliation to
+                    # report (it never deletes files).
+                    logger.error(
+                        "Target Image was deleted during replacement, skipping",
+                        extra={
+                            "event": "replace.target_not_found",
+                            "target_image_id": target_image_id,
+                        },
+                    )
+                    src.status = "failed"
+                    src.error_message = "Target image no longer exists."
+                    src.status_message = "Failed"
+                    await db.commit()
+                    return
+
                 img.tile_sources = tile_sources_url
                 img.thumb = thumb_url
                 img.width = img_width

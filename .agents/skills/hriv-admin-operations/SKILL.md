@@ -141,6 +141,11 @@ rows with missing fields as null; cover both populated and legacy rows in
 `tests/test_admin_ops.py`. Keep archive round-tripping separate from the
 unflagged live-image gate on ordinary API reads and writes (#2106).
 
+The flag-gated admin bin API (#2107) restores images or purges them
+permanently. Purge removes associated source rows and cleans up files after
+the DB commit; it is not the legacy flag-off delete, which leaves source
+storage behind. See [Recycle bin](../../../docs/recycle-bin.md).
+
 ## Saved-view archive additions
 
 New database dumps carry top-level `access_model: "access_levels"`.

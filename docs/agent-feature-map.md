@@ -237,14 +237,19 @@ the `build-synthetic-monitoring` / `alias-synthetic-monitoring` jobs in
 `models.py` and Alembic revision `0055_image_recycle_bin` define the three
 nullable image fields; `admin_ops.py` exports and restores them.
 `database.py` defines `Settings.recycle_bin_enabled`; `main.py` and
-`schemas.py` expose `recycle_bin` in `GET /api/features`. No SPA consumer,
-bin endpoints or soft-delete write exist yet.
+`schemas.py` expose `recycle_bin` in `GET /api/features`.
 
 `visibility.py` provides unflagged `live_images_clause()` (SQL) and
 `image_is_live()` (loaded rows). Image routers, the collection and Board
 viewer contexts, and Marker writes use them directly or through shared
 lookups. `collection_slots.py` and `routers/collections.py` count live members
 for caps without dropping retained binned rows.
+
+#2107: `routers/images.py` dispatches flag-on deletes to `recycle_bin.py`.
+`routers/recycle_bin.py` owns admin list/restore/purge and locks binned
+rows for restore and purge. No SPA consumer is wired yet. See
+[recycle-bin.md](recycle-bin.md), `test_router_recycle_bin.py` and
+`test_recycle_bin_api_db.py`.
 
 Tests: `test_database.py`, `test_main.py`, `test_admin_ops.py`,
 `test_visibility.py`, `test_recycle_bin_visibility_db.py` and

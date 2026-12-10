@@ -180,8 +180,8 @@ missed deliveries — it is not the rollout path.
   `RECYCLE_BIN_ENABLED` on the API and worker (backend/Helm default false;
   the local Compose API defaults to true). It reports `recycle_bin` via
   `/api/features`. Since #2106, ordinary reads and writes treat binned
-  images as missing even with the flag off. The flag does not yet enable
-  soft deletion or bin routes.
+  images as missing even with the flag off. Since #2107 the flag enables
+  image soft deletion and the [admin bin API](recycle-bin.md).
   Work that spans more than one release (e.g. the collections epic,
   `collections.enabled` → `COLLECTIONS_ENABLED`, see
   [collections.md](collections.md)) merges to `main` in small PRs behind a

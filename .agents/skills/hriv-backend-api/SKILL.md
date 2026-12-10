@@ -26,8 +26,9 @@ models, schemas, auth dependencies, migrations, or backend tests.
   `GET /api/features` reports it as `recycle_bin`. On ordinary image reads
   and writes use `live_images_clause()` for SQL and `image_is_live(row)`
   for loaded rows, not inline timestamp checks. The gate is unflagged
-  (#2106); it does not provide a soft-delete write or bin routes. See the
-  [domain model](../../../docs/domain-model.md#image).
+  (#2106). Share flag-on soft delete, restore, and hard-delete/purge logic
+  in `recycle_bin.py` (#2107); restore increments the image version.
+  See [Recycle bin](../../../docs/recycle-bin.md).
 
 - Image text uses `description` and `instructor_note` (#1925). For older clients,
   deprecated `note` aliases `description` only, never `instructor_note` (#2032):
