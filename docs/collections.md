@@ -1778,9 +1778,10 @@ tile faces), the label gains a "(hidden from students)" suffix.
 
 **Hide toggle (#2054).** Callers with hide authority (`canEditContent`:
 admin/instructor — the same rule `PATCH /api/images/{id}` enforces) get an
-eye `IconButton` on each Manage tile: top-left on the sequence grid,
-mirroring the ✕, and beside the ✕ on position-map slots. Unlike the rest
-of the dialog it is not staged: `active` is an image field, not membership, so a click PATCHes
+eye `IconButton` on each sequence-grid Manage tile, top-left, mirroring
+the ✕. Position-map slots have no toggle: there the larger hidden badge
+holds the top-left corner and the pane number the bottom-right. Unlike the
+rest of the dialog it is not staged: `active` is an image field, not membership, so a click PATCHes
 `{ active }` with the member's `version` immediately — optimistic in the
 draft, rolled back with an `onError` message on failure (including a 409
 version conflict) — and hands the response to `onImageRenewed`, which

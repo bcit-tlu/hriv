@@ -883,10 +883,11 @@ describe('CollectionManageDialog — hide toggle', () => {
     expect(screen.queryByRole('button', { name: 'Hide Slice 1' })).not.toBeInTheDocument()
   })
 
-  it('offers the toggle on synchronized position slots', () => {
+  it('leaves synchronized position slots to the hidden badge alone', () => {
     renderDialog({ collection: syncCollection(2) }, 'instructor')
     expect(
-      within(screen.getByTestId('manage-slot-1')).getByRole('button', { name: 'Hide Pane 1' }),
-    ).toBeInTheDocument()
+      within(screen.getByTestId('manage-slot-1')).queryByRole('button', { name: 'Hide Pane 1' }),
+    ).toBeNull()
+    expect(screen.queryByText(/The eye hides or shows/)).not.toBeInTheDocument()
   })
 })

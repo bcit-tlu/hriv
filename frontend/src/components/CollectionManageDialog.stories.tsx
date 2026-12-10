@@ -170,8 +170,8 @@ export const HiddenSynchronizedMember: Story = {
   },
 }
 
-/** Instructors get the hide/show eye on each tile (top-left, mirroring the
-    remove control) and beside the remove control on position slots. */
+/** Instructors get the hide/show eye on each sequence tile (top-left,
+    mirroring the remove control); position slots have none. */
 const INSTRUCTOR = {
   currentUser: { id: 7, name: 'Ada Lovelace', role: 'instructor' },
   canEditContent: true,
@@ -215,7 +215,10 @@ export const InstructorHideControlsSynchronized: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     const slot = await body.findByTestId('manage-slot-1')
-    await expect(within(slot).getByRole('button', { name: 'Hide H&E' })).toBeInTheDocument()
+    await expect(within(slot).queryByRole('button', { name: 'Hide H&E' })).toBeNull()
+    await expect(
+      within(body.getByTestId('manage-slot-2')).getByTestId('hidden-image-badge'),
+    ).toBeInTheDocument()
   },
 }
 

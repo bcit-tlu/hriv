@@ -254,7 +254,7 @@ function PositionTileFace({
         />
         <PositionBadge position={position} />
         {!image.active && (
-          <HiddenImageBadge sx={{ position: 'absolute', left: 8, bottom: 8, zIndex: 1 }} />
+          <HiddenImageBadge size={28} sx={{ position: 'absolute', left: 8, top: 8, zIndex: 1 }} />
         )}
       </Box>
       <Typography
@@ -359,8 +359,6 @@ interface PositionSlotTileProps {
   onRemove: (image: ImageItem) => void
   onToggleSelect: (image: ImageItem) => void
   onImageRenewed: (image: ApiImage) => void
-  /** Present only for callers with hide authority. */
-  hideToggle?: HideToggleState
 }
 
 /** One synchronized-viewer position (#1614). The slot is both a draggable
@@ -377,7 +375,6 @@ function PositionSlotTile({
   onRemove,
   onToggleSelect,
   onImageRenewed,
-  hideToggle,
 }: PositionSlotTileProps) {
   const { ref, handleRef, isDragSource } = useDraggable({
     id: itemIdFor(memberKey(image)),
@@ -504,15 +501,6 @@ function PositionSlotTile({
               <CloseIcon />
             </IconButton>
           </Tooltip>
-        )}
-        {!selecting && hideToggle && (
-          // Sits beside the remove control.
-          <HideToggle
-            image={image}
-            state={hideToggle}
-            disabled={disabled}
-            position={{ ...slotCornerSx, right: 34 }}
-          />
         )}
       </Box>
     </Box>
@@ -1107,7 +1095,7 @@ export default function CollectionManageDialog({
                       'Changes apply when you choose Done.'
                     : 'Drag thumbnails to reorder, or use a tile’s corner control to remove an ' +
                       'image from the collection. Changes apply when you choose Done.') +
-                  (canHide
+                  (canHide && !positional
                     ? ' The eye hides or shows an image for students everywhere, and saves ' +
                       'right away.'
                     : '')}
@@ -1157,7 +1145,6 @@ export default function CollectionManageDialog({
                         onRemove={(image) => remove(memberKey(image))}
                         onToggleSelect={toggleSelectImage}
                         onImageRenewed={onImageRenewed}
-                        hideToggle={hideToggleFor(img)}
                       />
                     ) : (
                       <EmptyPositionSlot key={`empty-${index}`} position={index + 1} />
