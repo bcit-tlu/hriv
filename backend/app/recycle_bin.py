@@ -223,6 +223,7 @@ def remove_image_files(tile_source_ids: set[int], sources: Sequence[SourceImage]
         try:
             os.remove(real)
         except FileNotFoundError:
+            # Already gone — purge is tolerant of partially removed trees.
             pass
 
 
@@ -241,6 +242,7 @@ async def restore_images(
     destination_given: bool,
     category_id: int | None,
     user: User,
+    admin_access: bool = False,
 ) -> RestoreOutcome:
     """Clear the bin columns and re-file each image (epic rule 4).
 
@@ -250,6 +252,8 @@ async def restore_images(
     on. Each image is appended to the end of the destination's tile order.
     Kept memberships that no longer fit — a synchronized collection that
     filled up while the image was binned — are dropped and reported.
+    ``admin_access`` is the per-request admin opt-in (#1984): without it a
+    non-owner admin's drop report redacts Private-collection identity.
     """
     if destination_given:
         if category_id is not None and await db.get(Category, category_id) is None:
@@ -292,9 +296,10 @@ async def restore_images(
     outcome = RestoreOutcome(restored=list(ids), dropped_memberships=[])
     # Owners-only Private (epic #1975 §5): a non-owner admin without the
     # admin_access opt-in must not learn a private collection's identity —
-    # redact it from the drop report.
+    # redact it from the drop report. The opt-in lifts the redaction on this
+    # request only, matching the read endpoints.
     redacted: set[int] = set()
-    if settings.access_levels_enabled:
+    if settings.access_levels_enabled and not admin_access:
         private_ids = {
             collection.id for _, collection in link_rows
             if collection.visibility == "private"

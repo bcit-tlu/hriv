@@ -629,6 +629,44 @@ async def test_restore_drops_redact_private_collection_identity(
         ] == [(world.sync_id, f"{TEST_PREFIX}sync-{world.suffix}")]
 
 
+async def test_restore_drops_unredact_with_admin_access_opt_in(
+    session_factory, bin_enabled, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The admin_access opt-in (#1984) lifts the Private-identity redaction
+    on the drop report for that request, like the read endpoints."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    async with session_factory() as session:
+        world = await _seed_world(session, bin_enabled)
+        admin = await _get_user(session, world.admin_id)
+        other_admin_id = await _new_user(session, "admin", f"{world.suffix}b")
+
+        sync = await session.get(Collection, world.sync_id)
+        assert sync is not None
+        sync.visibility = "private"
+        await session.execute(
+            delete(collection_owners).where(
+                collection_owners.c.collection_id == world.sync_id
+            )
+        )
+        await session.execute(
+            collection_owners.insert(),
+            [{"collection_id": world.sync_id, "user_id": other_admin_id}],
+        )
+        await session.commit()
+
+        await delete_image(world.image_id, admin, db=session)
+        await _fill_sync_cap(session, world, bin_enabled)
+        out = await restore_recycle_bin_images(
+            RecycleBinRestoreRequest(image_ids=[world.image_id]),
+            admin,
+            session,
+            admin_access=True,
+        )
+        assert [
+            (m.collection_id, m.collection_name) for m in out.dropped_memberships
+        ] == [(world.sync_id, f"{TEST_PREFIX}sync-{world.suffix}")]
+
+
 # ── purge ────────────────────────────────────────────────────
 
 

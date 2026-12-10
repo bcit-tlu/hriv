@@ -9,21 +9,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from pydantic import ValidationError
 
 import app.auth as auth
 from app.database import settings
 from app.routers import recycle_bin as recycle_bin_router
-from app.routers.recycle_bin import (
-    list_recycle_bin_images,
-    purge_recycle_bin_images,
-    restore_recycle_bin_images,
-)
-from app.schemas import (
-    RecycleBinPurgeRequest,
-    RecycleBinRestoreRequest,
-)
+from app.schemas import RecycleBinPurgeRequest
 
 
 def _make_user(role: str = "admin") -> SimpleNamespace:

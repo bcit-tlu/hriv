@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..auth import require_role
+from ..auth import admin_access_opt_in, require_role
 from ..database import get_db, settings
 from ..models import Image, User
 from ..recycle_bin import (
@@ -116,6 +116,7 @@ async def restore_recycle_bin_images(
     body: RecycleBinRestoreRequest,
     user: _admin,
     db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> RecycleBinRestoreOut:
     _require_recycle_bin()
     images = await _lock_binned_images(db, body.image_ids)
@@ -125,6 +126,7 @@ async def restore_recycle_bin_images(
         destination_given="category_id" in body.model_fields_set,
         category_id=body.category_id,
         user=user,
+        admin_access=admin_access,
     )
     return RecycleBinRestoreOut(
         restored=outcome.restored,
