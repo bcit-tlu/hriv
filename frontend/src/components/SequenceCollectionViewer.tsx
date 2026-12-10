@@ -24,6 +24,7 @@ import ImageViewer from './ImageViewer'
 import { useViewerEdgeNav } from './ViewerEdgeNav'
 import SequenceInfoDrawer from './SequenceInfoDrawer'
 import SequenceThumbnailStrip from './SequenceThumbnailStrip'
+import { HiddenImageOverlay } from './HiddenImageBadge'
 import {
   CollectionImageDetails,
   CollectionImageDetailsPanel,
@@ -686,6 +687,8 @@ export default function SequenceCollectionViewer({
             onViewerReady={handleViewerReady}
             viewportOverlay={
               <>
+                {/* First, so the edge arrows and drawers paint above it. */}
+                {!current.active && <HiddenImageOverlay />}
                 {edgeNav.overlay}
                 {/* Inline (non-portal) toast keeps the feedback inside
                     viewer.container so it stays visible in OSD full-page

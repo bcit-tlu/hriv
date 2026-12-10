@@ -2,6 +2,7 @@ import Box from '@mui/material/Box'
 import Tooltip from '@mui/material/Tooltip'
 import type { SxProps, Theme } from '@mui/material/styles'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
+import { alpha } from '@mui/material/styles'
 import { useColorMode } from '../useColorMode'
 import { getVisibilityColors } from '../theme'
 
@@ -47,5 +48,32 @@ export default function HiddenImageBadge({
         <VisibilityOffIcon sx={{ fontSize: Math.round(size * 0.7) }} />
       </Box>
     </Tooltip>
+  )
+}
+
+/**
+ * Dim scrim with a centred eye-off over a hidden image's viewer. Mount it in
+ * `ImageViewer`'s `viewportOverlay` ahead of any drawer so an open drawer
+ * covers it; `pointer-events: none` keeps the canvas interactive.
+ */
+export function HiddenImageOverlay() {
+  return (
+    <Box
+      role="img"
+      aria-label={HIDDEN_IMAGE_BADGE_LABEL}
+      data-testid="hidden-image-overlay"
+      sx={(theme) => ({
+        position: 'absolute',
+        inset: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        bgcolor: alpha(theme.palette.common.black, 0.4),
+        color: 'common.white',
+        pointerEvents: 'none',
+      })}
+    >
+      <VisibilityOffIcon sx={{ fontSize: 64 }} />
+    </Box>
   )
 }

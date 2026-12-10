@@ -1692,11 +1692,11 @@ the image container below the band (`viewportTopInset`, measured live) and
 `SequenceInfoDrawer`, and open side panel all sit below the strip rather
 than overlapping it (#2051).
 The
-current item is marked `aria-current` and framed by a 3 px primary ring —
-an `outline` pulled inside the thumbnail box with a negative
-`outline-offset` (an outward outline was clipped asymmetrically by the
-strip's `overflow-x` scroll port, which cropped the highlight before
-#1561). `onTileSourceRenewed` and the
+current item is marked `aria-current` and framed by a 2 px primary ring —
+an inset `::after` border layer inside the thumbnail box (an outward
+outline was clipped asymmetrically by the strip's `overflow-x` scroll port,
+which cropped the highlight before #1561; an inset outline vanished under a
+hidden image's greyscale `filter`, #2054). `onTileSourceRenewed` and the
 thumbnails' renewal callback flow through `onImageRenewed` →
 `useCollectionsData.renewCollectionImage`, which swaps the refreshed
 `ApiImage` into `detail` so short-lived tile/thumb tokens keep working.
@@ -1771,8 +1771,9 @@ four-image synchronized cap, reporting already/full outcomes through
 renders a greyscale thumbnail plus `HiddenImageBadge` — an eye-off disc
 labelled "Hidden from students" — in the sequence filmstrip, the
 synchronized fallback list and both Manage dialog layouts. A hidden
-synchronized pane instead gets a dim scrim with a centred 64px eye-off
-(`viewportOverlay`, ahead of the details drawer so an open drawer covers
+synchronized pane, and the sequence viewer while its current image is
+hidden, instead get `HiddenImageOverlay` — a dim scrim with a centred 64px
+eye-off (first in `viewportOverlay`, so drawers and edge arrows paint above
 it; `pointer-events: none` keeps the canvas interactive). The badge, not the greyscale, is
 the cue: a hidden collection already desaturates its whole filmstrip.
 Students never receive inactive members, so only non-students see it. Where

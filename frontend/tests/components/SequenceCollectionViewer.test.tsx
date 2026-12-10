@@ -902,6 +902,19 @@ describe('SequenceCollectionViewer', () => {
     expect(within(visibleThumb).queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
   })
 
+  it('overlays the viewer only while the current image is hidden', () => {
+    const collection = seqCollection({
+      images: [
+        makeImage({ id: 100, name: 'Slice 1' }),
+        makeImage({ id: 101, name: 'Slice 2', active: false }),
+      ],
+    })
+    const { props, rerender } = renderViewer({ collection, itemId: 100 })
+    expect(screen.queryByTestId('hidden-image-overlay')).not.toBeInTheDocument()
+    rerender(<SequenceCollectionViewer {...props} itemId={101} />)
+    expect(screen.getByTestId('hidden-image-overlay')).toBeInTheDocument()
+  })
+
   describe('filmstrip edge arrows (#1995)', () => {
     // jsdom has no layout, so give the strip its scroll geometry by hand.
     const setStripGeometry = (scrollLeft: number, clientWidth = 200, scrollWidth = 600) => {

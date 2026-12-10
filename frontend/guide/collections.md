@@ -105,6 +105,8 @@ visible but can't be changed here.
   identify each thumbnail by its saved-view label or image name.
 - A hidden image's thumbnail turns grey and shows a small eye-off badge in
   its top-left corner, so you can tell which images students can't see.
+  While you view a hidden image, the viewer is dimmed with a crossed-eye
+  icon in the middle; you can still pan and zoom it.
 - When there are more thumbnails than fit, round **‹ ›** arrows appear at the
   strip's left and right edges; click one to scroll the strip. Each arrow shows
   only while there are more thumbnails that way. You can also scroll or swipe

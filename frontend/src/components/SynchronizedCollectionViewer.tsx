@@ -19,14 +19,13 @@ import LinkOffIcon from '@mui/icons-material/LinkOff'
 import ImageIcon from '@mui/icons-material/Image'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SaveIcon from '@mui/icons-material/Save'
-import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import ScreenRotationIcon from '@mui/icons-material/ScreenRotation'
 
 import { userMessage, type ApiImage } from '../api'
 import type { Collection, CollectionMember as ImageItem, SlotViewport } from '../types'
 import ImageViewer from './ImageViewer'
 import RenewingThumbnail from './RenewingThumbnail'
-import HiddenImageBadge, { HIDDEN_IMAGE_BADGE_LABEL } from './HiddenImageBadge'
+import HiddenImageBadge, { HiddenImageOverlay } from './HiddenImageBadge'
 import ImageCaptionRow from './ImageCaptionRow'
 import ViewportDialog from './ViewportDialog'
 import {
@@ -747,25 +746,7 @@ export default function SynchronizedCollectionViewer({
                         <>
                           {/* Before the drawer so an open drawer covers it;
                               clicks pass through to the canvas. */}
-                          {!image.active && (
-                            <Box
-                              role="img"
-                              aria-label={HIDDEN_IMAGE_BADGE_LABEL}
-                              data-testid="hidden-image-overlay"
-                              sx={(theme) => ({
-                                position: 'absolute',
-                                inset: 0,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                bgcolor: alpha(theme.palette.common.black, 0.4),
-                                color: 'common.white',
-                                pointerEvents: 'none',
-                              })}
-                            >
-                              <VisibilityOffIcon sx={{ fontSize: 64 }} />
-                            </Box>
-                          )}
+                          {!image.active && <HiddenImageOverlay />}
                           <CollectionImageDetailsDrawer />
                           <ViewportDialog
                             open={noteDialogImageId === memberKey(image)}

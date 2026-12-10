@@ -19,18 +19,26 @@ import RenewingThumbnail from './RenewingThumbnail'
  * (top/left/right edges have no padding), which cropped the active-image
  * highlight (#1561).
  */
+// The ring is an inset ::after layer, not an outline: a hidden image's
+// greyscale `filter` paints the thumb above its parent's outline.
 const stripThumbRing = (isCurrent: boolean) =>
   ({
-    outline: isCurrent ? '4px solid' : '1px solid',
-    outlineColor: isCurrent ? 'primary.main' : 'divider',
-    outlineOffset: isCurrent ? -4 : -1,
-    // Keyboard focus needs its own cue — the selection outline overrides the
-    // UA focus ring, so focus-visible swaps to a distinct info ring (the
-    // selection cue returns on blur).
-    '&:focus-visible': {
-      outline: '4px solid',
-      outlineColor: 'info.main',
-      outlineOffset: -4,
+    outline: 'none',
+    '&::after': {
+      content: '""',
+      position: 'absolute',
+      inset: 0,
+      zIndex: 1,
+      borderRadius: 1,
+      pointerEvents: 'none',
+      border: isCurrent ? '2px solid' : '1px solid',
+      borderColor: isCurrent ? 'primary.main' : 'divider',
+    },
+    // Keyboard focus needs its own cue — focus-visible swaps the selection
+    // ring for a distinct info ring (the selection cue returns on blur).
+    '&:focus-visible::after': {
+      border: '4px solid',
+      borderColor: 'info.main',
     },
   }) as const
 
