@@ -1677,8 +1677,9 @@ filmstrip, item selection, or navigation behavior.
 
 **Thumbnail strip.** `SequenceThumbnailStrip` renders `RenewingThumbnail`
 buttons _above_ the viewer
-(#1564), each carrying its 1-based sequence position as a small
-translucent chip at the thumbnail's bottom-right corner, with the `n of N`
+(#1564), each carrying its 1-based sequence position at the thumbnail's
+bottom-right corner — an 18px primary-colour pill, a smaller copy of the
+Manage dialog's position badge — with the `n of N`
 live-region position readout right-aligned on
 the strip's edge. The detail header's text-only **Show/Hide thumbnails**
 toggle (far right of the owner-line row) removes
@@ -1721,9 +1722,9 @@ Manage dialog swaps the filmstrip grid for a **position map** that mirrors
 `SynchronizedCollectionViewer`'s pane layout: two members sit side by side,
 three or four fill a 2×2 grid (three leave a dashed **Empty** fourth cell).
 Each 200×130 slot carries a numbered position badge (1–4, the viewer's
-pane order; bottom-right, like the sequence filmstrip's chip) and the member's caption. Slots are local `useDraggable` +
-`useDroppable` pairs (`cmi-` sources, `cms-` targets) in the dialog's own
-`DragDropProvider`; dropping a member on another **swaps** the two
+pane order; bottom-right, like the sequence filmstrip's chip) and the
+member's caption. Slots are local `useDraggable` + `useDroppable` pairs
+(`cmi-` sources, `cms-` targets) in the dialog's own `DragDropProvider`; dropping a member on another **swaps** the two
 positions, so the rest of the map never shifts. Removal, Multi-select and
 Choose images work as below (a removal closes the gap; an addition takes
 the next empty position), and Done commits the slot order as the same

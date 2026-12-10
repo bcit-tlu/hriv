@@ -189,8 +189,8 @@ export default function SequenceThumbnailStrip({
                 {isHiddenImage && (
                   <HiddenImageBadge sx={{ position: 'absolute', left: 3, top: 3 }} />
                 )}
-                {/* 1-based sequence position — an unobtrusive corner chip
-                    the thumb's bottom edge keeps legible on any image. */}
+                {/* 1-based sequence position — a smaller copy of the Manage
+                    dialog's position badge; a pill so two digits still fit. */}
                 <Box
                   component="span"
                   aria-hidden
@@ -198,15 +198,19 @@ export default function SequenceThumbnailStrip({
                     position: 'absolute',
                     right: 3,
                     bottom: 3,
-                    minWidth: 14,
-                    px: 0.25,
-                    borderRadius: 0.5,
+                    minWidth: 18,
+                    height: 18,
+                    px: 0.5,
+                    boxSizing: 'border-box',
+                    borderRadius: 9,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    bgcolor: 'primary.main',
+                    color: 'primary.contrastText',
                     fontSize: 10,
-                    fontWeight: 'medium',
-                    lineHeight: '14px',
-                    textAlign: 'center',
-                    color: 'common.white',
-                    bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.55),
+                    fontWeight: 600,
+                    boxShadow: 1,
                   }}
                 >
                   {index + 1}
