@@ -1,7 +1,7 @@
 """Mocked router tests for the admin recycle-bin API (#2087).
 
-Gate and validation surface: 404 while the flag is off, admins only, purge
-selection shape. Behavior coverage lives in test_recycle_bin_api_db.py.
+Gate and validation surface: admins only, purge selection shape. Behavior
+coverage lives in test_recycle_bin_api_db.py.
 """
 
 from types import SimpleNamespace
@@ -13,7 +13,6 @@ from fastapi import FastAPI
 from pydantic import ValidationError
 
 import app.auth as auth
-from app.database import settings
 from app.routers import recycle_bin as recycle_bin_router
 from app.schemas import RecycleBinPurgeRequest, RecycleBinRestoreRequest
 
@@ -42,24 +41,6 @@ async def _request(app: FastAPI, method: str, url: str, **kwargs) -> httpx.Respo
         return await client.request(method, url, **kwargs)
 
 
-# ── flag gate: 404 for everyone while the flag is off ────────
-
-
-@pytest.mark.parametrize(
-    "method,url,body",
-    [
-        ("GET", "/api/admin/recycle-bin/images", None),
-        ("POST", "/api/admin/recycle-bin/images/restore", {"image_ids": [1]}),
-        ("DELETE", "/api/admin/recycle-bin/images", {"image_ids": [1]}),
-    ],
-)
-async def test_bin_endpoints_404_while_flag_off(method: str, url: str, body: dict) -> None:
-    db = AsyncMock()
-    response = await _request(_bin_test_app("admin", db), method, url, json=body)
-    assert response.status_code == 404
-    db.execute.assert_not_called()
-
-
 # ── role gate: admins only ───────────────────────────────────
 
 
@@ -73,9 +54,8 @@ async def test_bin_endpoints_404_while_flag_off(method: str, url: str, body: dic
     ],
 )
 async def test_bin_endpoints_reject_non_admins(
-    monkeypatch: pytest.MonkeyPatch, role: str, method: str, url: str, body: dict
+    role: str, method: str, url: str, body: dict
 ) -> None:
-    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
     db = AsyncMock()
     response = await _request(_bin_test_app(role, db), method, url, json=body)
     assert response.status_code == 403
@@ -117,8 +97,7 @@ def test_purge_request_shapes_accepted() -> None:
 # ── mocked happy paths ───────────────────────────────────────
 
 
-async def test_list_bin_images_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
+async def test_list_bin_images_empty() -> None:
     db = AsyncMock()
     db.scalar = AsyncMock(return_value=0)
     result = MagicMock()
@@ -130,8 +109,7 @@ async def test_list_bin_images_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     assert response.json() == {"items": [], "total": 0}
 
 
-async def test_restore_unknown_or_unbinned_ids_404(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
+async def test_restore_unknown_or_unbinned_ids_404() -> None:
     db = AsyncMock()
     result = MagicMock()
     result.scalars.return_value.all.return_value = []  # nothing binned
@@ -146,8 +124,7 @@ async def test_restore_unknown_or_unbinned_ids_404(monkeypatch: pytest.MonkeyPat
     assert response.status_code == 404
 
 
-async def test_restore_empty_selection_422(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
+async def test_restore_empty_selection_422() -> None:
     db = AsyncMock()
     response = await _request(
         _bin_test_app("admin", db),
@@ -158,8 +135,7 @@ async def test_restore_empty_selection_422(monkeypatch: pytest.MonkeyPatch) -> N
     assert response.status_code == 422
 
 
-async def test_purge_empty_bin_all_is_noop(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
+async def test_purge_empty_bin_all_is_noop() -> None:
     db = AsyncMock()
     result = MagicMock()
     result.scalars.return_value.all.return_value = []

@@ -59,7 +59,7 @@ API for the [password-management validation flow](docs/password-management.md).
 | Delete categories                                        | Yes   | Yes        | No    | No      |
 | Manage page (image table)                                | Yes   | Yes        | No    | No      |
 | Bulk import images                                       | Yes   | Yes        | No    | No      |
-| Delete images (binned when the recycle bin is enabled)   | Yes   | Yes        | No    | No      |
+| Delete images (moved to the recycle bin)                 | Yes   | Yes        | No    | No      |
 | Recycle bin: list / restore / purge deleted images       | Yes   | No         | No    | No      |
 | Manage programs                                          | Yes   | No         | No    | No      |
 | Manage groups                                            | Yes   | Yes\*      | No    | No      |

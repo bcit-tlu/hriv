@@ -22,7 +22,6 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from app.database import settings
 from app.models import (
     Category,
     Collection,
@@ -44,11 +43,6 @@ pytestmark = pytest.mark.skipif(
     not DB_URL,
     reason="TEST_DATABASE_URL not set (needs a migrated PostgreSQL database)",
 )
-
-
-@pytest.fixture
-def bin_enabled(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
 
 
 @pytest.fixture
@@ -191,7 +185,7 @@ async def test_delete_impact_missing_category_404(session_factory) -> None:
         assert exc.value.status_code == 404
 
 
-async def test_delete_category_bins_subtree_images(session_factory, bin_enabled) -> None:
+async def test_delete_category_bins_subtree_images(session_factory) -> None:
     async with session_factory() as session:
         admin, world = await _seed_tree(session)
         root_id = world["root"].id
@@ -260,7 +254,7 @@ async def test_delete_category_bins_subtree_images(session_factory, bin_enabled)
 
 
 async def test_restore_after_category_delete_needs_destination(
-    session_factory, bin_enabled
+    session_factory
 ) -> None:
     async with session_factory() as session:
         admin, world = await _seed_tree(session)
@@ -289,22 +283,8 @@ async def test_restore_after_category_delete_needs_destination(
         assert image.category_id is None
 
 
-async def test_delete_category_flag_off_reparents_to_root(session_factory) -> None:
-    async with session_factory() as session:
-        admin, world = await _seed_tree(session)
-        image_ids = {key: img.id for key, img in world["images"].items()}
-
-        await delete_category(world["root"].id, admin, x_client_synthetic=False, db=session)
-
-        for image_id in image_ids.values():
-            image = await session.get(Image, image_id)
-            assert image is not None
-            assert image.deleted_at is None
-            assert image.category_id is None
-
-
 async def test_delete_category_skips_image_moved_out_mid_delete(
-    session_factory, bin_enabled
+    session_factory
 ) -> None:
     """Devin Review race: a move out of the subtree that commits before the
     binning locks the image row must win — the image stays live in its new
