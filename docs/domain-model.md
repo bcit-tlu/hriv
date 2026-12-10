@@ -158,7 +158,7 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   remaining user owners; hard-deleting an image removes it from every
   collection and nulls any `cover_image_id` pin pointing at it; deleting a
   category unfiles its collections (`category_id` →
-  `NULL`) regardless of the recycle-bin flag.
+  `NULL`); live subtree images are binned rather than shown at Browse root.
 - See [Collections](collections.md).
 
 ### CollectionImage _(added in `0030_collections`)_
@@ -190,10 +190,10 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   student `metadata_extra` (see
   [category-visibility-and-programs](category-visibility-and-programs.md)).
 - **Deletion:** `CASCADE` to children, `category_programs`, and `category_groups`;
-  images get `category_id = NULL` (`SET NULL`). With `RECYCLE_BIN_ENABLED`
-  the API first soft-deletes every live subtree image in the same
-  transaction (#2088) — the `SET NULL` then only severs the bin row's link
-  to the gone category, and `deleted_from_label` carries the path. See
+  images get `category_id = NULL` (`SET NULL`). The API first soft-deletes
+  every live subtree image in the same transaction (#2088) — the `SET NULL`
+  then only severs the bin row's link to the gone category, and
+  `deleted_from_label` carries the path. See
   [recycle-bin](recycle-bin.md).
 
 ### Image
@@ -218,10 +218,10 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   - `Image.active` controls _image_ visibility; `Category.status` controls
     _category_ visibility — they are **independent**.
   - `deleted_at` is independent of `active`. Since #2106, ordinary reads
-    and writes treat binned images as missing for every role, regardless of
-    the rollout flag. `active=false` only hides the image from students.
+    and writes treat binned images as missing for every role.
+    `active=false` only hides the image from students.
     Collection memberships, Markers and slots are retained and filtered
-    on read, not deleted while binned. Flag-on deletes set the three bin
+    on read, not deleted while binned. Image deletes set the three bin
     fields; restore clears them and increments the image version. See
     [Recycle bin](recycle-bin.md) for restore and purge semantics.
 

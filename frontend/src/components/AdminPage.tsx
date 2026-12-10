@@ -171,7 +171,7 @@ interface AdminTabPanelProps {
 }
 
 interface AdminPageProps {
-  /** RECYCLE_BIN_ENABLED — gates the Recently deleted tab (epic #2084). */
+  /** Recycle bin capability from the API; retained for mixed-version deployments. */
   recycleBinEnabled?: boolean
 }
 

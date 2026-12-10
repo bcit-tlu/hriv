@@ -58,8 +58,10 @@ frontend-facing behavior described in docs.
 
 ## Validation
 
-For recycle-bin surfaces, thread the `recycleBin` feature through
-`App.tsx` to the admin tab and delete wording. The restore picker sends
+For recycle-bin surfaces, keep the `recycleBin` capability check through
+`App.tsx` for mixed-version compatibility only: #2111 makes
+`GET /api/features` return `recycle_bin: true` and deletes always bin.
+The restore picker sends
 `fallback_category_id` for missing originals, and **Empty** confirms
 explicit IDs rather than sending `all: true`. See
 [Recycle bin](../../../docs/recycle-bin.md).

@@ -442,20 +442,18 @@ specified in detail.
 
 ## Recycle bin
 
-#2105 added schema, archive support and flag reporting. #2106 makes
-ordinary reads and writes treat binned images as missing for every role,
-even when `RECYCLE_BIN_ENABLED` is off. #2107 adds flag-gated soft deletion
-and the [admin bin API](recycle-bin.md). #2108 adds flag-gated subtree
-binning on category deletion; #2109 adds the flag-gated Admin tab and
-delete confirmations. The decisions
-below cover the full epic #2084.
+#2105 added schema and archive support; #2106 made binned images missing on
+ordinary reads and writes. #2107 added soft deletion and the
+[admin bin API](recycle-bin.md); #2108 added subtree binning on category
+deletion and #2109 added the Admin tab and delete confirmations. #2111
+removed the rollout flag, making binning unconditional.
 
 - Deleting an image moves it to Recently deleted — a `deleted_at` state on
   the image row, not a special category — where an admin can restore it or
   delete it permanently (epic #2084 decisions, recorded at implementation
   start; the detailed feature doc lands with the bin API sub-issue):
-  - **Images only.** Categories and collections are still deleted
-    outright.
+  - **Images only.** Categories and collections do not go into the bin.
+    Deleting a category unfiles its collections rather than deleting them.
   - **Admins only.** The bin lives on the Admin page; instructors can
     delete images as before but cannot see, restore or purge them.
   - **Nobody can open a deleted image**, by any path — it answers 404
@@ -467,11 +465,16 @@ below cover the full epic #2084.
     exists; otherwise the admin chooses a category or the Browse root.
   - **Purge is on demand only** — per image, a selection, or Empty. No
     automatic purge or retention period.
-  - **Deleting a category** moves its live subtree images to the bin
-    with the flag on. With the flag off they reparent to the Browse root.
-  - **Rollout** is behind the chart-level `RECYCLE_BIN_ENABLED` flag
-    (default off, enabled on `latest` first), removed by the epic's
-    closing issue (#2090).
+  - **Deleting a category** moves the images in its subtree to the bin
+    instead of reparenting them to the Browse root.
+  - **Rollout** shipped behind the chart-level `RECYCLE_BIN_ENABLED` flag
+    (default off, enabled on `latest` first); the closing issue (#2090)
+    validated on `latest`, enabled it everywhere, and removed the flag.
+    Hard delete now exists only as purge. The `recycle_bin` key on
+    `GET /api/features` stays as a constant `true` for one release (like
+    `counting`/`announcements`) so mixed-version frontend/backend windows
+    never promise recovery the deployed API cannot perform; the key and the
+    SPA capability check are removed in a follow-up.
 
 ## Delivery
 

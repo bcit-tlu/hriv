@@ -178,21 +178,21 @@ fail, in stories marked `a11y.test: 'todo'`).
   `npm test -- CategoryTile CardImagePickerModal` (frontend).
 - See [category-visibility-and-programs.md](category-visibility-and-programs.md).
 
-### Changed image recycle-bin scaffold (#2105)
+### Changed image recycle-bin fields or capability reporting (#2105, #2111)
 
-- Backend: `poetry run pytest -o addopts='' tests/test_database.py tests/test_main.py tests/test_admin_ops.py`
-  checks flag defaults and reporting, archive field round-trip, and legacy
-  image rows without the fields.
-- Chart: `bash scripts/test-helm-chart-regressions.sh` checks the default and
-  override on the API and worker deployments.
+- Backend: `poetry run pytest -o addopts='' tests/test_main.py tests/test_admin_ops.py`
+  checks constant capability reporting, archive field round-trip, and
+  legacy image rows without the fields.
+- Frontend: `npx vitest run --config vite.config.ts tests/useFeatures.test.ts`
+  checks feature response mapping and fallback.
 
 ### Changed the live-image gate (#2106)
 
 - Backend: `poetry run pytest -o addopts='' tests/test_visibility.py tests/test_router_images.py tests/test_router_collections.py tests/test_board_authz.py tests/test_tiles.py`.
 - With `TEST_DATABASE_URL` set to a migrated PostgreSQL test database, run
   `poetry run pytest -o addopts='' tests/test_recycle_bin_visibility_db.py`.
-  Check direct 404s and nested omissions for binned images across roles with
-  the flag off, retained links and live-member caps, and category/Board covers.
+  Check direct 404s and nested omissions for binned images across roles,
+  retained links and live-member caps, and category/Board covers.
 
 ### Changed groups (membership, ownership, category attach, dual-gate visibility)
 
@@ -382,22 +382,23 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - Set `TEST_DATABASE_URL` to a migrated PostgreSQL database: the
   lifecycle suite otherwise skips. It exercises the thumbnail-only bin
   list, restore and purge, synchronized cap drop reporting (including
-  Private collection redaction), and flag-off hard delete. For the
+  Private collection redaction), and permanent source/tile cleanup. For the
   unflagged visibility and archive suites, see the #2106 and #2105 entries.
 - See [recycle-bin.md](recycle-bin.md).
 
 ### Changed category deletion or its impact counts (#2108)
 
 - backend: `poetry run pytest -o addopts='' tests/test_categories.py tests/test_category_delete_bin_db.py`
-- With a migrated PostgreSQL `TEST_DATABASE_URL`, check flag-on subtree
-  binning, original-path restore fallback, flag-off reparenting, and
-  unflagged preflight counts that exclude already-binned images.
+- With a migrated PostgreSQL `TEST_DATABASE_URL`, check subtree binning,
+  original-path restore fallback, and preflight counts that exclude
+  already-binned images.
 
 ### Changed Recently deleted or delete confirmations (#2109)
 
 - frontend: `npx vitest run --config vite.config.ts tests/{api,useFeatures}.test.ts tests/components/{AdminPage,RecentlyDeletedSection,ManagePage,ManageCategoriesDialog,EditImageModal,BulkEditImagesModal}.test.tsx`
 - Cover tab visibility, paging and selection, restore fallback, exact-ID
-  Empty confirmation, and flag-dependent delete copy and count fallback.
+  Empty confirmation, delete-impact count fallback, and mixed-version
+  capability handling for the tab and confirmation copy.
   The backend lifecycle suite above covers mixed restores with
   `fallback_category_id`.
 

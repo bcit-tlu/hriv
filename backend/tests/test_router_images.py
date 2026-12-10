@@ -1356,6 +1356,7 @@ async def test_bulk_update_images_not_found() -> None:
 
 
 async def test_bulk_delete_images_success(caplog: pytest.LogCaptureFixture) -> None:
+    """Bulk delete bins the rows — no db.delete, soft-delete log entries."""
     caplog.set_level("INFO", logger="app.recycle_bin")
     imgs = [_make_image(id=1, name="first"), _make_image(id=2, name="second")]
     mock_result = MagicMock()
@@ -1368,12 +1369,15 @@ async def test_bulk_delete_images_success(caplog: pytest.LogCaptureFixture) -> N
 
     body = ImageBulkDelete(image_ids=[1, 2])
     await bulk_delete_images(body, _make_user(), db=db)
-    assert db.delete.await_count == 2
+    db.delete.assert_not_called()
+    assert all(img.deleted_at is not None for img in imgs)
+    assert all(img.deleted_by_user_id == 1 for img in imgs)
     deleted_logs = [record for record in caplog.records if record.message == "Image deleted"]
     assert [(getattr(record, "image.id"), getattr(record, "image.name")) for record in deleted_logs] == [
         (1, "first"),
         (2, "second"),
     ]
+    assert all(getattr(record, "image.soft_delete") is True for record in deleted_logs)
     assert all(getattr(record, "user.id") == 1 for record in deleted_logs)
     assert all(getattr(record, "event.synthetic") is False for record in deleted_logs)
     assert all(getattr(record, "event.client_synthetic") is False for record in deleted_logs)
@@ -1452,6 +1456,7 @@ async def test_update_image_metadata_extra_merge_from_empty() -> None:
 
 
 async def test_delete_image_success(caplog: pytest.LogCaptureFixture) -> None:
+    """Delete bins the row — no db.delete, no thumbnail cleanup."""
     caplog.set_level("INFO", logger="app.recycle_bin")
     img = _make_image(name="deleted-image")
     db = AsyncMock()
@@ -1460,8 +1465,13 @@ async def test_delete_image_success(caplog: pytest.LogCaptureFixture) -> None:
     db.commit = AsyncMock()
 
     await delete_image(1, _make_user(), db=db)
-    db.delete.assert_awaited_once_with(img)
+    db.delete.assert_not_called()
+    assert img.deleted_at is not None
+    assert img.deleted_by_user_id == 1
+    assert img.deleted_from_label is None  # uncategorized: no label
+    db.commit.assert_awaited_once()
     [deleted_log] = [record for record in caplog.records if record.message == "Image deleted"]
+    assert getattr(deleted_log, "image.soft_delete") is True
     assert getattr(deleted_log, "event.name") == "image.deleted"
     assert getattr(deleted_log, "event.outcome") == "success"
     assert getattr(deleted_log, "image.id") == 1
@@ -1521,38 +1531,7 @@ async def test_delete_image_deleted_is_404() -> None:
     assert exc.value.status_code == 404
 
 
-# ── soft delete (RECYCLE_BIN_ENABLED on, #2087) ──────────────
-
-
-async def test_delete_image_soft_delete_bins_row(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Flag on: delete bins the row — no db.delete, no thumbnail cleanup."""
-    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
-    caplog.set_level("INFO", logger="app.recycle_bin")
-    img = _make_image(name="binned-image")  # uncategorized: no label
-    db = AsyncMock()
-    db.get = AsyncMock(return_value=img)
-    db.delete = AsyncMock()
-    db.commit = AsyncMock()
-
-    await delete_image(1, _make_user(), db=db)
-
-    db.delete.assert_not_called()
-    assert img.deleted_at is not None
-    assert img.deleted_by_user_id == 1
-    assert img.deleted_from_label is None
-    db.commit.assert_awaited_once()
-    [deleted_log] = [
-        record for record in caplog.records if record.message == "Image deleted"
-    ]
-    assert getattr(deleted_log, "image.soft_delete") is True
-
-
-async def test_delete_image_soft_delete_snapshots_category_path(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
+async def test_delete_image_soft_delete_snapshots_category_path() -> None:
     img = _make_image(category_id=5)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
@@ -1570,27 +1549,6 @@ async def test_delete_image_soft_delete_snapshots_category_path(
     assert img.category_id == 5  # kept so Restore knows the original home
 
 
-async def test_bulk_delete_images_soft_delete_bins_rows(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
-    imgs = [_make_image(id=1, name="first"), _make_image(id=2, name="second")]
-    mock_result = MagicMock()
-    mock_result.scalars.return_value.all.return_value = imgs
-
-    db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
-    db.delete = AsyncMock()
-    db.commit = AsyncMock()
-
-    body = ImageBulkDelete(image_ids=[1, 2])
-    await bulk_delete_images(body, _make_user(), db=db)
-
-    db.delete.assert_not_called()
-    assert all(img.deleted_at is not None for img in imgs)
-    assert all(img.deleted_by_user_id == 1 for img in imgs)
-
-
 async def test_delete_image_endpoint_allows_instructor() -> None:
     img = _make_image()
     db = AsyncMock()
@@ -1604,7 +1562,8 @@ async def test_delete_image_endpoint_allows_instructor() -> None:
 
     assert response.status_code == 204
     db.get.assert_awaited_once()
-    db.delete.assert_awaited_once_with(img)
+    db.delete.assert_not_called()
+    assert img.deleted_at is not None
     db.commit.assert_awaited_once()
 
 
@@ -1638,7 +1597,8 @@ async def test_bulk_delete_images_endpoint_allows_instructor() -> None:
         )
 
     assert response.status_code == 204
-    assert db.delete.await_count == 2
+    db.delete.assert_not_called()
+    assert all(img.deleted_at is not None for img in imgs)
     db.commit.assert_awaited_once()
 
 
@@ -2598,23 +2558,6 @@ async def test_delete_image_member_of_collection_bumps() -> None:
 
     await delete_image(1, _make_user(), db=db)
     recycle_bin_module.bump_browse_revision.assert_awaited_once()
-
-
-async def test_delete_image_member_check_runs_before_delete() -> None:
-    """Ordering regression: the membership SELECT cannot run after the
-    delete autoflushes collection_images rows away."""
-    calls: list[str] = []
-    recycle_bin_module.image_ids_in_collections.side_effect = (
-        lambda *a, **k: calls.append("member_check") or {1}
-    )
-    img = _make_image(id=1, category_id=None)
-    db = AsyncMock()
-    db.get = AsyncMock(return_value=img)
-    db.delete = AsyncMock(side_effect=lambda *a: calls.append("delete"))
-    db.commit = AsyncMock()
-
-    await delete_image(1, _make_user(), db=db)
-    assert calls == ["member_check", "delete"]
 
 
 async def test_bulk_delete_images_member_of_collection_bumps() -> None:

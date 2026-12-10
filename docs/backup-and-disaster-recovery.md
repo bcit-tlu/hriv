@@ -30,6 +30,13 @@ system.
 | Generated tiles | Derived       | No             | Longhorn snapshot/backup (optional) | `rebuild-tiles` admin task   |
 | Backup archives | Recovery data | Yes            | Azure Blob Storage replication      | Versioning and soft deletion |
 
+Binned images (recycle bin, #2084) need no special handling: soft delete
+keeps the database row, the source file, and the tile tree in place, so they
+are captured by the same protections as live images and return from a restore
+intact. Purge is the only path that frees their storage — until an image is
+purged its files still consume space on the source-images and tiles PVCs. See
+[recycle-bin](recycle-bin.md).
+
 ## Volume layout (Kubernetes / Longhorn)
 
 The backend chart mounts two independent PersistentVolumeClaims so that

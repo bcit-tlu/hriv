@@ -1,8 +1,7 @@
 """Admin-only recycle-bin API: list, restore, purge (epic #2084 sub-issue 3).
 
-Every endpoint answers 404 while ``RECYCLE_BIN_ENABLED`` is off — the bin
-does not exist without the flag. Instructors can delete (binning) images but
-never see, restore or purge them (epic decision 3).
+Instructors can delete (binning) images but never see, restore or purge
+them (epic decision 3).
 """
 
 from typing import Annotated
@@ -12,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import admin_access_opt_in, require_role
-from ..database import get_db, settings
+from ..database import get_db
 from ..models import Image, User
 from ..recycle_bin import (
     category_path_map,
@@ -30,12 +29,6 @@ from ..schemas import (
 router = APIRouter(prefix="/admin/recycle-bin", tags=["admin"])
 
 _admin = Annotated[User, Depends(require_role("admin"))]
-
-
-def _require_recycle_bin() -> None:
-    """The bin is not part of the API surface while the flag is off."""
-    if not settings.recycle_bin_enabled:
-        raise HTTPException(status_code=404, detail="Not found")
 
 
 async def _lock_binned_images(db: AsyncSession, image_ids: list[int]) -> list[Image]:
@@ -69,7 +62,6 @@ async def list_recycle_bin_images(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> RecycleBinImagesPageOut:
-    _require_recycle_bin()
     total = await db.scalar(
         select(func.count()).select_from(Image).where(Image.deleted_at.is_not(None))
     )
@@ -118,7 +110,6 @@ async def restore_recycle_bin_images(
     db: AsyncSession = Depends(get_db),
     admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ) -> RecycleBinRestoreOut:
-    _require_recycle_bin()
     images = await _lock_binned_images(db, body.image_ids)
     outcome = await restore_images(
         db,
@@ -145,7 +136,6 @@ async def purge_recycle_bin_images(
 ) -> None:
     """Permanent deletion through the existing hard-delete path, plus the
     image's files — the audit difference documented in the PR."""
-    _require_recycle_bin()
     if body.all:
         image_ids = list(
             (

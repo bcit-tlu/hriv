@@ -48,8 +48,7 @@ interface BulkEditImagesModalProps {
   onToggleVisibility?: (categoryId: number) => Promise<void>
   /** True when ALL selected images are in hidden categories (disables visibility switch). */
   allCategoryHidden?: boolean
-  /** RECYCLE_BIN_ENABLED — rewords the delete confirm to mention Recently
-   *  deleted (epic #2084). */
+  /** API capability for showing Recently deleted in the delete confirmation. */
   recycleBinEnabled?: boolean
 }
 

@@ -21,15 +21,15 @@ models, schemas, auth dependencies, migrations, or backend tests.
 
 ## Backend Rules
 
-- Image recycle-bin scaffold (#2105): migration `0055_image_recycle_bin`
-  adds nullable deletion fields. `RECYCLE_BIN_ENABLED` defaults off and
-  `GET /api/features` reports it as `recycle_bin`. On ordinary image reads
+- Image recycle bin: migration `0055_image_recycle_bin` adds nullable
+  deletion fields. `GET /api/features` reports `recycle_bin: true` for
+  mixed-version compatibility after #2111. On ordinary image reads
   and writes use `live_images_clause()` for SQL and `image_is_live(row)`
   for loaded rows, not inline timestamp checks. The gate is unflagged
-  (#2106). Share flag-on soft delete, restore, and hard-delete/purge logic
+  (#2106). Share soft delete, restore, and purge logic
   in `recycle_bin.py` (#2107); restore increments the image version.
   Category deletion (#2108) bins live subtree images in the same
-  transaction when enabled; keep delete-impact preflight unflagged.
+  transaction; permanent image removal is available only via admin purge.
   See [Recycle bin](../../../docs/recycle-bin.md).
 
 - Image text uses `description` and `instructor_note` (#1925). For older clients,

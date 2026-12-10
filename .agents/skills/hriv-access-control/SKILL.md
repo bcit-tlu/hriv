@@ -23,10 +23,10 @@ changes.
 
 ## Critical Invariants
 
-- Binned images are missing for every role on ordinary reads and writes,
-  even with `RECYCLE_BIN_ENABLED` off. Use the shared live-image predicates
+- Binned images are missing for every role on ordinary reads and writes.
+  Use the shared live-image predicates
   in `visibility.py` before role or scope checks, including for nested
-  image serialization and thumbnail token issuance. The flag-gated admin
+  image serialization and thumbnail token issuance. The admin
   bin list is the thumbnail-only exception. Keep Private collection
   identity redacted in restore overflow reports for non-owner admins
   without per-request `admin_access=true` when access levels are enabled.

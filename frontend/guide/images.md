@@ -114,9 +114,9 @@ turn grey for you and disappear for students. Click again to show it.
 
 ![Deleting an image](images/image-delete.png)
 
-If the recycle bin is enabled, deleted images move to **Recently deleted**
-and an administrator can restore them. If the bin is off, deletion
-removes the image from the app and cannot be undone.
+Deleted images move to **Recently deleted**, where an administrator can
+restore them. Only permanent deletion from **Recently deleted** cannot
+be undone.
 
 Administrators can open **Admin → Recently deleted** to restore images or
 delete them permanently, one at a time or as a selection. If an original

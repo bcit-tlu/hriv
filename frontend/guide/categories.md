@@ -59,10 +59,10 @@ directly.
 
 Click the **trash** icon and confirm.
 
-- If the recycle bin is enabled, images inside the category and its
-  sub-categories go to the recycle bin. The confirmation shows the image
-  count when available. If the recycle bin is off, images move to
-  _Uncategorized_ instead.
+- Images inside the category and its sub-categories go to **Recently
+  deleted** instead of moving to _Uncategorized_. An administrator can
+  restore them to a different location. The confirmation shows the image
+  count when available.
 - Sub-categories **are** deleted with it. The confirmation tells you how
   many.
 

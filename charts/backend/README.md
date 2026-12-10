@@ -278,19 +278,6 @@ and the shelf. Students may still be pre-staged as co-owners by authorized
 curators while access is disabled. See the
 [student-access contract](../../docs/collections.md#student-access-collections_student_access-1748).
 
-## Recycle bin feature flag (`recycleBin.enabled`)
-
-`recycleBin.enabled` defaults to `false` and renders `RECYCLE_BIN_ENABLED`
-on the API and worker pods. `GET /api/features` exposes `recycle_bin`; the
-local Docker Compose API enables the flag by default. Schema and archive
-support (#2105) and the ordinary image read/write gate (#2106) apply
-regardless of the flag. The gate treats binned images as missing.
-Since #2107, enabled deployments soft-delete images and expose the
-[admin-only list, restore, and purge API](../../docs/recycle-bin.md).
-Disabled deployments retain immediate deletion and do not expose the bin
-API to admins. The rollout targets `latest` first; the epic's closing
-issue (#2090) removes the flag.
-
 ## API configuration
 
 The API (backend) Deployment carries its own component profile via the

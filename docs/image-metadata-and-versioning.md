@@ -182,11 +182,11 @@ and old thumbnails.
 
 ## Deletion and restore
 
-With `RECYCLE_BIN_ENABLED` on, image deletion retains metadata, source files,
-and tiles. Restore clears the deletion fields, appends the image at its
+Image deletion always retains metadata, source files and tiles in the
+recycle bin. Restore clears the deletion fields, appends the image at its
 destination, and increments its version so stale writes cannot overwrite
-the restored placement. With the flag off deletion hard-deletes as before;
-permanent bin purge also removes source rows and files. See
+the restored placement. Permanent bin purge removes the image row and
+associated source rows and files. See
 [Recycle bin](recycle-bin.md).
 
 ## Source image information

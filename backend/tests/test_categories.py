@@ -889,6 +889,9 @@ async def test_delete_category_endpoint_allows_instructor() -> None:
     db.get = AsyncMock(return_value=cat)
     db.delete = AsyncMock()
     db.commit = AsyncMock()
+    images_result = MagicMock()
+    images_result.scalars.return_value = []  # no live images in the subtree
+    db.execute = AsyncMock(return_value=images_result)
 
     transport = httpx.ASGITransport(app=_categories_test_app("instructor", db))
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -948,6 +951,9 @@ async def test_delete_category_success(caplog: pytest.LogCaptureFixture) -> None
     db.get = AsyncMock(return_value=cat)
     db.delete = AsyncMock()
     db.commit = AsyncMock()
+    images_result = MagicMock()
+    images_result.scalars.return_value = []
+    db.execute = AsyncMock(return_value=images_result)
 
     await delete_category(1, _make_user(), db=db)
     db.delete.assert_awaited_once()
@@ -1658,10 +1664,14 @@ async def test_delete_category_bumps_parent_and_root_scopes(
     db.get = AsyncMock(return_value=cat)
     db.delete = AsyncMock()
     db.commit = AsyncMock()
+    images_result = MagicMock()
+    images_result.scalars.return_value = []
+    db.execute = AsyncMock(return_value=images_result)
     await delete_category(5, _make_user(), db=db)
     categories_router.bump_scopes.assert_awaited_once()
-    # Parent scope loses the tile; root gains images reparented by ON DELETE
-    # SET NULL. Collections become unfiled, not root-scope members.
+    # Parent scope loses the tile; the root scope is bumped as well because
+    # the subtree's images were binned (their tiles disappear from every
+    # scope). Collections become unfiled, not root-scope members.
     assert categories_router.bump_scopes.call_args.args[1] == {2, 0}
 
 

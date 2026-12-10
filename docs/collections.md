@@ -163,8 +163,8 @@ longer participates in authorization.
   a group attached to a collection does not block group deletion.
 - Deleting a **category** does _not_ delete its collections:
   `category_id` becomes `NULL` (`SET NULL`) and the collection becomes
-  unfiled, outside Browse. Live subtree images reparent to the Browse root
-  only with the recycle bin off; otherwise they are [binned](recycle-bin.md#deleting-a-category).
+  unfiled, outside Browse. Live subtree images are
+  [binned](recycle-bin.md#deleting-a-category), not moved to Browse root.
 
 ### Browse placement (#1527, #1583)
 

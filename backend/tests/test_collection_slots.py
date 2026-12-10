@@ -536,7 +536,9 @@ async def test_legacy_matching_explicit_slot_override_and_cleanup(world):
 
 
 @pytest.mark.parametrize("bulk", [False, True])
-async def test_missing_source_regenerates_and_image_delete_cleans(world, bulk):
+async def test_missing_source_regenerates_and_image_delete_keeps_thumbs(world, bulk):
+    """Binning keeps slot thumbnails — restore needs them (#2084). Purge is
+    the path that removes files (covered in test_recycle_bin_api_db.py)."""
     (world.root / "markers" / f"{world.items[0].id}.jpg").unlink()
     result = await create(world, marker_ids=[world.items[0].id])
     slot = result["images"][0]["slot"]
@@ -544,7 +546,7 @@ async def test_missing_source_regenerates_and_image_delete_cleans(world, bulk):
     assert pyvips.Image.new_from_file(str(path)).width == 320
     deleted = await world.client.request("DELETE", "/api/images/bulk", json={"image_ids": [world.image.id]}) if bulk else await world.client.delete(f"/api/images/{world.image.id}")
     assert deleted.status_code == 204, deleted.text
-    assert not path.exists()
+    assert path.exists()
 
 
 async def test_replacement_clear_preserves_slots_and_labels(world):

@@ -117,9 +117,9 @@ Boundaries, in order of importance:
 - Login rate limiting (Redis, fails open) with right-anchored XFF parsing (hop count configured per deployment via `TRUSTED_PROXY_HOPS`).
 - CORS: explicit origin list with credentials; wildcard rejected in `required` mode.
 - Tile HMAC tokens scoped to one `source_image_id`, ~15 min TTL, `Cache-Control: private`.
-- Ordinary image reads and writes treat binned images as missing for every role, even with the recycle-bin flag off. The flag-gated admin bin list alone can issue thumbnail-only tokens for those images; it never issues full tile tokens.
+- Ordinary image reads and writes treat binned images as missing for every role. The admin bin list alone can issue thumbnail-only tokens for those images; it never issues full tile tokens.
 - Only admins can list, restore, or purge binned images. Restore reports redact Private collection identity for non-owner admins without per-request `admin_access=true` when access levels are enabled.
-- Category deletion and its unflagged delete-impact count endpoint require admin or instructor; the recycle-bin flag changes the fate of live subtree images, not who can delete categories.
+- Category deletion and its delete-impact count endpoint require admin or instructor. Deleting a category bins live subtree images; only admins can restore or purge them.
 - Archive extraction with `tarfile` `filter="data"` and manifest validation; upload size caps enforced by backend streaming middleware (`_upload_body_limits` in `middleware.py`) for source-image upload/replace and bulk import; frontend nginx sets `client_max_body_size 0` on upload routes. Admin import uploads (`/api/admin/tasks/db-import`, `files-import`, `PUT tasks/<id>/upload`; chunked `PATCH` uploads are capped at 512 MiB per request) have no body cap and rely on admins being trusted.
 - Trivy image scanning + Dependabot (`docs/security-scanning.md`).
 

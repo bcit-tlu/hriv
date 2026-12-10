@@ -1,11 +1,11 @@
 """Recycle-bin behavior: soft delete, restore, and purge (epic #2084).
 
-With ``RECYCLE_BIN_ENABLED`` on, image delete endpoints bin rows instead of
-hard-deleting them; the admin-only bin API lists, restores and purges them.
-While binned, a row is invisible everywhere (sub-issue 2); restore clears the
-three bin columns and returns everything that was kept — annotations,
-measurements, Markers and collection memberships. Purge is today's hard
-delete plus removal of the image's files (see the file audit in the PR).
+Image delete endpoints bin rows instead of hard-deleting them; the
+admin-only bin API lists, restores and purges them. While binned, a row is
+invisible everywhere (sub-issue 2); restore clears the three bin columns
+and returns everything that was kept — annotations, measurements, Markers
+and collection memberships. Purge is the pre-bin hard delete plus removal
+of the image's files (see the file audit in the PR).
 """
 
 import asyncio
@@ -143,17 +143,16 @@ async def hard_delete_images(
     client_synthetic: bool = False,
     purge_files: bool = False,
 ) -> None:
-    """The complete hard-delete sequence, shared by the flag-off delete
-    endpoints and bin purge: rows, side effects, thumbnail cleanup, logs.
+    """The hard-delete sequence used by bin purge: rows, side effects,
+    thumbnail cleanup, and logs.
 
-    File audit (#2087): today's delete removes the image row (cascading
+    File audit (#2087): the pre-bin delete removed the image row (cascading
     Marker, ``collection_images`` and measurement-finding rows) plus the
     Marker and slot thumbnails under the tile root — and nothing else. The
     source file (``source_images.stored_path``) and the DZI pyramid
     (``<tiles_dir>/<source_image_id>/`` — ``image.dzi``, ``image_files/``,
-    ``thumbnail.jpeg``) survive, because ``source_images.image_id`` is
-    ``ON DELETE SET NULL`` and no code removes tile storage. With
-    ``purge_files=True`` (purge only) the authoritative ``SourceImage`` rows
+    ``thumbnail.jpeg``) survived, because ``source_images.image_id`` is
+    ``ON DELETE SET NULL``. With ``purge_files=True`` the authoritative ``SourceImage`` rows
     go with the image and both file trees are removed afterwards.
     """
     ids = [img.id for img in images]
