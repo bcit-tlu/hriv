@@ -59,6 +59,8 @@ API for the [password-management validation flow](docs/password-management.md).
 | Delete categories                                        | Yes   | Yes        | No    | No      |
 | Manage page (image table)                                | Yes   | Yes        | No    | No      |
 | Bulk import images                                       | Yes   | Yes        | No    | No      |
+| Delete images (binned when the recycle bin is enabled)   | Yes   | Yes        | No    | No      |
+| Recycle bin: list / restore / purge deleted images       | Yes   | No         | No    | No      |
 | Manage programs                                          | Yes   | No         | No    | No      |
 | Manage groups                                            | Yes   | Yes\*      | No    | No      |
 | Restrict categories to groups                            | Yes   | Yes\*      | No    | No      |
@@ -232,6 +234,7 @@ reconciliation model for both environments.
 | [docs/object-counting.md](docs/object-counting.md)                                         | Object counting: selection stitching, ephemeral Redis jobs, count-job API        |
 | [docs/presentation-tools.md](docs/presentation-tools.md)                                   | Full-screen laser pointer and ephemeral ink tools for presenting images          |
 | [docs/user-deactivation.md](docs/user-deactivation.md)                                     | Admin user deactivation flow, API, auth enforcement, and People page behavior    |
+| [docs/recycle-bin.md](docs/recycle-bin.md)                                                 | Image recycle bin: soft delete, admin restore/purge API, visibility rules        |
 | [docs/feedback-subsystem.md](docs/feedback-subsystem.md)                                   | In-app feedback routing, provider contract, and environment policy               |
 | [docs/category-visibility-and-programs.md](docs/category-visibility-and-programs.md)       | Dual-gate student visibility (programs AND groups), cascade rules, tree loading  |
 | [docs/domain-model.md](docs/domain-model.md)                                               | Data model reference (entities, junctions, conventions)                          |
