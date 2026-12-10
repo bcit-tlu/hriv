@@ -1065,6 +1065,9 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
             active=True,
             sort_order=0,
             metadata_={"rebuild_fixture": True},
+            deleted_at=None,
+            deleted_by_user_id=None,
+            deleted_from_label=None,
             created_at=now,
             updated_at=now,
         ),
@@ -1080,6 +1083,9 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
             active=True,
             sort_order=1,
             metadata_={},
+            deleted_at=None,
+            deleted_by_user_id=None,
+            deleted_from_label=None,
             created_at=now,
             updated_at=now,
         ),
@@ -1161,6 +1167,11 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
     next(s for s in source_images if s.id == 812).instructor_note = "src staff only"
     next(i for i in images if i.id == 9_400_005).description = "public text"
     next(s for s in source_images if s.id == 812).description = "src public text"
+    # Recycle bin (epic #2084): a deleted image round-trips as deleted.
+    deleted_image = next(i for i in images if i.id == 9_400_005)
+    deleted_image.deleted_at = now
+    deleted_image.deleted_by_user_id = 1
+    deleted_image.deleted_from_label = "root / child"
     announcements = [
         SimpleNamespace(
             id=1,
@@ -1323,6 +1334,9 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
     assert [image["id"] for image in dump["images"]] == [9_400_005]
     assert [source["id"] for source in dump["source_images"]] == [1, 812]
     assert dump["images"][0]["instructor_note"] == "staff only"
+    assert dump["images"][0]["deleted_at"] == now.isoformat()
+    assert dump["images"][0]["deleted_by_user_id"] == 1
+    assert dump["images"][0]["deleted_from_label"] == "root / child"
     assert [s["instructor_note"] for s in dump["source_images"]] == [None, "src staff only"]
     assert dump["images"][0]["description"] == "public text"
     assert [s["description"] for s in dump["source_images"]] == [None, "src public text"]
@@ -1742,6 +1756,14 @@ async def test_run_db_import_happy_path(tmp_path, monkeypatch, slots_enabled, sl
     imported_sources = [obj for obj in add_calls if type(obj).__name__ == "SourceImage"]
     assert len(imported_sources) == 1
     assert imported_sources[0].uploaded_by == 1
+    # _full_dump predates the recycle bin (epic #2084): its images carry none
+    # of the deleted_* keys and must import as not deleted.
+    imported_images = [obj for obj in add_calls if type(obj).__name__ == "Image"]
+    assert len(imported_images) == 2
+    for imported_image in imported_images:
+        assert imported_image.deleted_at is None
+        assert imported_image.deleted_by_user_id is None
+        assert imported_image.deleted_from_label is None
     imported_collections = {
         obj.id: obj for obj in add_calls if type(obj).__name__ == "Collection"
     }
@@ -1985,6 +2007,42 @@ async def test_run_db_import_reads_description_then_legacy_keys(tmp_path) -> Non
     sources = {o.id: o.description for o in added if type(o).__name__ == "SourceImage"}
     assert images == {1: "current", 2: "from note", 3: "from origin"}
     assert sources == {1: "src current", 2: "src from note"}
+
+
+async def test_run_db_import_restores_recycle_bin_fields(tmp_path) -> None:
+    """Recycle-bin columns round-trip; dumps without them import as NULL
+    (not deleted) — epic #2084."""
+    dump = {
+        "users": [{"id": 1, "name": "U", "email": "u@e.com"}],
+        "categories": [{"id": 1, "label": "root", "parent_id": None}],
+        "images": [
+            {"id": 1, "name": "a", "thumb": "/t", "tile_sources": "/ts",
+             "deleted_at": "2026-12-01T10:00:00+00:00",
+             "deleted_by_user_id": 1,
+             "deleted_from_label": "root / child"},
+            # Pre-recycle-bin archive row: none of the keys present.
+            {"id": 2, "name": "b", "thumb": "/t2", "tile_sources": "/ts2"},
+        ],
+    }
+    input_file = tmp_path / "dump.json"
+    input_file.write_text(json.dumps(dump))
+    task = _make_import_task(str(input_file))
+    mock_session, factory = _make_import_session(task)
+
+    with patch("app.admin_ops.get_async_session", return_value=factory):
+        await run_db_import(1)
+
+    assert task.status == "completed"
+    added = [c.args[0] for c in mock_session.add.call_args_list]
+    images = {o.id: o for o in added if type(o).__name__ == "Image"}
+    assert images[1].deleted_at == datetime(
+        2026, 12, 1, 10, 0, tzinfo=timezone.utc
+    )
+    assert images[1].deleted_by_user_id == 1
+    assert images[1].deleted_from_label == "root / child"
+    assert images[2].deleted_at is None
+    assert images[2].deleted_by_user_id is None
+    assert images[2].deleted_from_label is None
 
 
 async def test_run_db_import_circular_categories(tmp_path) -> None:
