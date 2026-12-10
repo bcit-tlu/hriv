@@ -249,6 +249,15 @@ markers:
 accessLevels:
   enabled: false
 
+# Recycle bin for images (epic #2084): runtime flag behind which soft
+# delete, the Recently deleted bin API and the admin UI ship. While false,
+# image delete is immediate as before and the bin endpoints answer 404.
+# Rendered as RECYCLE_BIN_ENABLED on the API and worker pods; the chart
+# default stays false (stable inherits it) and the `latest` overlay turns
+# it on. Removed by the epic's closing issue (#2090).
+recycleBin:
+  enabled: false
+
 api:
   # SQLAlchemy pool sizing for the API process (DB_POOL_SIZE /
   # DB_MAX_OVERFLOW).  The defaults match the backend code defaults in

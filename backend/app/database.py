@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     # ``GET /api/features`` as ``access_levels``.
     access_levels_enabled: bool = False
 
+    # Recycle bin for images (epic #2084): while off, deleting an image is
+    # immediate as before and the bin endpoints answer 404; while on, delete
+    # moves the image to Recently deleted (``deleted_at`` set) where an
+    # admin can restore it or purge it. Helm value ``recycleBin.enabled``;
+    # surfaced on ``GET /api/features`` as ``recycle_bin``. Removed by the
+    # epic's closing issue (#2090).
+    recycle_bin_enabled: bool = False
+
     # Announcements stream (epic #1832): dark-launch flag for the new
     # /api/announcements surface and the Announcements UI. The legacy
 

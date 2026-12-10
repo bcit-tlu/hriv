@@ -674,6 +674,24 @@ async def test_features_reports_access_levels(monkeypatch, enabled) -> None:
     assert result.json()["access_levels"] is enabled
 
 
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_features_reports_recycle_bin(monkeypatch, enabled) -> None:
+    """``GET /api/features`` surfaces RECYCLE_BIN_ENABLED (epic #2084)."""
+    from app.database import Settings, settings
+    from app.main import app
+
+    # The flag defaults to off — deployment overlays enable it.
+    assert Settings().recycle_bin_enabled is False
+    monkeypatch.setattr(settings, "recycle_bin_enabled", enabled)
+    with patch("app.middleware.is_maintenance_mode", return_value=False):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            result = await client.get("/api/features")
+    assert result.status_code == 200
+    assert result.json()["recycle_bin"] is enabled
+
+
 def test_maintenance_wins_over_disabled_markers(monkeypatch) -> None:
     from app.database import settings
     from app.main import app

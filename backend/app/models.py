@@ -216,6 +216,9 @@ class Image(Base):
         # ``alembic revision --autogenerate`` does not propose renaming the
         # default-generated ``ix_images_category_id`` to/from this index.
         Index("idx_images_category", "category_id"),
+        # Recycle bin lookup (epic #2084): the bin list scans rows where
+        # ``deleted_at IS NOT NULL``.
+        Index("idx_images_deleted_at", "deleted_at"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -247,6 +250,19 @@ class Image(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    # Recycle bin (epic #2084): while ``deleted_at`` is set the image is
+    # hidden from every read and write path for every role and is listed for
+    # admins under Recently deleted. ``deleted_by_user_id`` survives the
+    # deleting user's own deletion (SET NULL); ``deleted_from_label``
+    # snapshots the category path at deletion time so the bin can display
+    # the original location after the category itself is gone.
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    deleted_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    deleted_from_label: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     category: Mapped["Category | None"] = relationship("Category", back_populates="images")
 
