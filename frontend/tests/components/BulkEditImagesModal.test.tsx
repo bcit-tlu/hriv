@@ -17,6 +17,7 @@ function renderModal(overrides: Partial<Parameters<typeof BulkEditImagesModal>[0
       categories={overrides.categories ?? []}
       programs={overrides.programs ?? []}
       selectedCount={overrides.selectedCount ?? 3}
+      recycleBinEnabled={overrides.recycleBinEnabled}
     />,
   )
   return { ...result, onClose, onSave, onDelete }
@@ -41,6 +42,31 @@ describe('BulkEditImagesModal – delete error toast', () => {
     await waitFor(() => {
       expect(screen.getByText('Failed to delete images. Please try again.')).toBeInTheDocument()
     })
+  })
+
+  it('warns the delete is permanent when the recycle bin is off', async () => {
+    const user = userEvent.setup()
+    renderModal()
+
+    await user.click(screen.getByRole('button', { name: /delete 3 selected/i }))
+
+    expect(
+      screen.getByText('This action cannot be undone. Click again to confirm.'),
+    ).toBeInTheDocument()
+  })
+
+  it('points at Recently deleted when the recycle bin is on (#2089)', async () => {
+    const user = userEvent.setup()
+    renderModal({ recycleBinEnabled: true })
+
+    await user.click(screen.getByRole('button', { name: /delete 3 selected/i }))
+
+    expect(
+      screen.getByText(
+        'This moves the images to Recently deleted. An admin can restore them. Click again to confirm.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/cannot be undone/)).not.toBeInTheDocument()
   })
 
   it('shows an error toast when bulk save fails', async () => {

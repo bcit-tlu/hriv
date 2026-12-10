@@ -393,6 +393,14 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   binning, original-path restore fallback, flag-off reparenting, and
   unflagged preflight counts that exclude already-binned images.
 
+### Changed Recently deleted or delete confirmations (#2109)
+
+- frontend: `npx vitest run --config vite.config.ts tests/{api,useFeatures}.test.ts tests/components/{AdminPage,RecentlyDeletedSection,ManagePage,ManageCategoriesDialog,EditImageModal,BulkEditImagesModal}.test.tsx`
+- Cover tab visibility, paging and selection, restore fallback, exact-ID
+  Empty confirmation, and flag-dependent delete copy and count fallback.
+  The backend lifecycle suite above covers mixed restores with
+  `fallback_category_id`.
+
 ### Changed bulk import
 
 - For worker registration changes (#1998), `tests/test_worker.py` checks the

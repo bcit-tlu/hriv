@@ -114,4 +114,12 @@ turn grey for you and disappear for students. Click again to show it.
 
 ![Deleting an image](images/image-delete.png)
 
-Deleting removes the image and its tiles permanently — it can't be undone.
+If the recycle bin is enabled, deleted images move to **Recently deleted**
+and an administrator can restore them. If the bin is off, deletion
+removes the image from the app and cannot be undone.
+
+Administrators can open **Admin → Recently deleted** to restore images or
+delete them permanently, one at a time or as a selection. If an original
+category is gone, choose a category or **Browse root** for the images that
+need a new home. **Empty** permanently deletes all images included in its
+confirmation.

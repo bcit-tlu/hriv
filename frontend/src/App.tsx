@@ -2892,7 +2892,7 @@ export default function App() {
           ) : page === 'guide' && canEditContent ? (
             <GuidePage docRequest={guideDocRequest} />
           ) : page === 'admin' && canManageUsers ? (
-            <AdminPage />
+            <AdminPage recycleBinEnabled={features?.recycleBin === true} />
           ) : page === 'measurement' && canEditContent ? (
             <MeasurementReviewPage
               onOpenImage={handleOpenGraphImage}
@@ -3004,6 +3004,7 @@ export default function App() {
               programs={programs}
               groups={groups}
               collectionsEnabled={collectionsEnabled}
+              recycleBinEnabled={features?.recycleBin === true}
               imagesVersion={imagesVersion}
               onDismissFailedUpload={dismissJob}
               onEditCategory={editCategoryInline}
@@ -3797,6 +3798,7 @@ export default function App() {
         onDragActiveChange={handleManageDragActiveChange}
         programs={programs}
         groups={groups}
+        recycleBinEnabled={features?.recycleBin === true}
       />
 
       {/* Move category dialog */}
@@ -3947,6 +3949,7 @@ export default function App() {
         categories={categories}
         programs={programs}
         groups={groups}
+        recycleBinEnabled={features?.recycleBin === true}
         onAddCategory={addCategoryInline}
         onEditCategory={editCategoryInline}
         onToggleVisibility={toggleCategoryVisibility}
@@ -3985,6 +3988,7 @@ export default function App() {
         categories={categories}
         programs={programs}
         groups={groups}
+        recycleBinEnabled={features?.recycleBin === true}
         onAddCategory={addCategoryInline}
         onEditCategory={editCategoryInline}
         onToggleVisibility={toggleCategoryVisibility}

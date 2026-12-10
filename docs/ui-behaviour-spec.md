@@ -1188,7 +1188,9 @@ re-checks).
 - **Delete:** confirmation required; deleting a category cascades to children.
   With `RECYCLE_BIN_ENABLED` on, the API bins live subtree images before
   detaching them; otherwise they move to the Browse root. Filed collections
-  become unfiled either way. See [Recycle bin](recycle-bin.md#deleting-a-category).
+  become unfiled either way. With the flag on the dialog fetches delete
+  impact and shows the live image count when available; a failed fetch
+  does not block deletion. See [Recycle bin](recycle-bin.md#deleting-a-category).
 
 ### Program / group chip selection & narrowing (`categoryUtils.test.ts`)
 
@@ -1489,8 +1491,15 @@ and API.
 ### Admin tab layout (`AdminPage.tsx`)
 
 - **Given** an admin opens the `Admin` tab, **When** the page renders,
-  **Then** the `Backups` sub-tab is the only section and is selected by
-  default (release notes are authored from the Announcements page).
+  **Then** the `Backups` sub-tab is selected by default (release notes
+  are authored from the Announcements page). **Recently deleted** is
+  available only with `recycle_bin` enabled.
+- **Recently deleted** pages binned images and supports row and current-page
+  bulk restore or confirmed permanent deletion. **Empty** confirms the
+  exact IDs fetched when clicked. If an original category is gone, the
+  destination picker applies only to images whose original is missing.
+  With the bin enabled, Manage, Edit image and Bulk edit delete confirmations
+  say an admin can restore the images. See [Recycle bin](recycle-bin.md).
 - **Given** the admin is on the `Backups` sub-tab, **Then** the page
   groups backup tools in this order: a data-transfer card grid first (export
   cards, then the destructive import cards, then Rebuild Tiles), a

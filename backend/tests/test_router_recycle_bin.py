@@ -15,7 +15,7 @@ from pydantic import ValidationError
 import app.auth as auth
 from app.database import settings
 from app.routers import recycle_bin as recycle_bin_router
-from app.schemas import RecycleBinPurgeRequest
+from app.schemas import RecycleBinPurgeRequest, RecycleBinRestoreRequest
 
 
 def _make_user(role: str = "admin") -> SimpleNamespace:
@@ -96,6 +96,17 @@ def test_purge_request_rejects_image_ids_plus_all() -> None:
     # An empty list is still a conflicting selection, not an absent one.
     with pytest.raises(ValidationError):
         RecycleBinPurgeRequest(image_ids=[], all=True)
+
+
+def test_restore_request_rejects_category_id_plus_fallback() -> None:
+    with pytest.raises(ValidationError):
+        RecycleBinRestoreRequest(image_ids=[1], category_id=2, fallback_category_id=3)
+    # Explicit null counts as given on both sides.
+    with pytest.raises(ValidationError):
+        RecycleBinRestoreRequest(image_ids=[1], category_id=None, fallback_category_id=None)
+    # Each mode alone is fine.
+    RecycleBinRestoreRequest(image_ids=[1], category_id=None)
+    RecycleBinRestoreRequest(image_ids=[1], fallback_category_id=None)
 
 
 def test_purge_request_shapes_accepted() -> None:

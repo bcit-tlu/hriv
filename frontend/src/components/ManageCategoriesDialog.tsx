@@ -22,6 +22,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import Visibility from '@mui/icons-material/Visibility'
 import type { Category, Group, ImageItem, Program } from '../types'
+import { fetchCategoryDeleteImpact, type CategoryDeleteImpact } from '../api'
 import { narrowGroupIds, narrowProgramIds } from '../categoryUtils'
 import { findCategoryPath } from '../treeUtils'
 import { getVisibilityColors } from '../theme'
@@ -180,6 +181,10 @@ interface ManageCategoriesDialogProps {
   onReorderComplete?: () => Promise<void> | void
   /** Called when a category drag starts or ends so the app can pause refreshes. */
   onDragActiveChange?: (active: boolean) => void
+  /** RECYCLE_BIN_ENABLED — delete confirmation reports the binned-image
+   *  count from the delete-impact preflight instead of the uncategorized
+   *  fallback (epic #2084, issue #2089). */
+  recycleBinEnabled?: boolean
 }
 
 export default function ManageCategoriesDialog({
@@ -197,6 +202,7 @@ export default function ManageCategoriesDialog({
   onDragActiveChange,
   programs = [],
   groups = [],
+  recycleBinEnabled = false,
 }: ManageCategoriesDialogProps) {
   const { mode } = useColorMode()
   const visColors = getVisibilityColors(mode)
@@ -207,6 +213,7 @@ export default function ManageCategoriesDialog({
 
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<FlatOption | null>(null)
+  const [deleteImpact, setDeleteImpact] = useState<CategoryDeleteImpact | null>(null)
 
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null)
@@ -382,10 +389,21 @@ export default function ManageCategoriesDialog({
     await onAddCategory(label, addParentId, programIds, groupIds, status)
   }
 
-  const handleDeleteClick = useCallback((opt: FlatOption) => {
-    setPendingDelete(opt)
-    setConfirmDeleteOpen(true)
-  }, [])
+  const handleDeleteClick = useCallback(
+    (opt: FlatOption) => {
+      setPendingDelete(opt)
+      setDeleteImpact(null)
+      setConfirmDeleteOpen(true)
+      if (recycleBinEnabled) {
+        // Preflight count for the confirmation copy; a failed fetch degrades
+        // to count-free wording rather than blocking the delete.
+        fetchCategoryDeleteImpact(opt.id)
+          .then(setDeleteImpact)
+          .catch(() => setDeleteImpact(null))
+      }
+    },
+    [recycleBinEnabled],
+  )
 
   const handleConfirmDelete = useCallback(async () => {
     if (pendingDelete) {
@@ -393,11 +411,13 @@ export default function ManageCategoriesDialog({
     }
     setConfirmDeleteOpen(false)
     setPendingDelete(null)
+    setDeleteImpact(null)
   }, [pendingDelete, onDeleteCategory])
 
   const handleCancelDelete = useCallback(() => {
     setConfirmDeleteOpen(false)
     setPendingDelete(null)
+    setDeleteImpact(null)
   }, [])
 
   const handleEditClick = useCallback((opt: FlatOption) => {
@@ -936,9 +956,18 @@ export default function ManageCategoriesDialog({
           <DialogContentText>
             Are you sure you want to delete <strong>{pendingDelete?.label}</strong>?
           </DialogContentText>
-          <DialogContentText sx={{ mt: 1 }}>
-            All images in this category will become uncategorized (they will not be deleted).
-          </DialogContentText>
+          {recycleBinEnabled ? (
+            <DialogContentText sx={{ mt: 1 }}>
+              The images in this category and its sub-categories
+              {deleteImpact != null &&
+                ` (${deleteImpact.image_count} image${deleteImpact.image_count === 1 ? '' : 's'})`}{' '}
+              will be moved to Recently deleted. An admin can restore them.
+            </DialogContentText>
+          ) : (
+            <DialogContentText sx={{ mt: 1 }}>
+              All images in this category will become uncategorized (they will not be deleted).
+            </DialogContentText>
+          )}
           {(pendingDelete?.childCount ?? 0) > 0 && (
             <DialogContentText sx={{ mt: 1 }} color="error">
               This category has {pendingDelete?.childCount} sub-categor

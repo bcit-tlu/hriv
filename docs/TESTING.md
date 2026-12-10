@@ -1116,7 +1116,7 @@ flag is off). With the flag off the table reads as written.
 | GET    | /api/admin/tasks/backup-archives                                                                          | Yes           | admin                                                                                                                                                                                                                                                                                                                  |
 | DELETE | /api/admin/tasks/backup-archives/{task_id}/{artifact_role}                                                | Yes           | admin                                                                                                                                                                                                                                                                                                                  |
 | GET    | /api/admin/recycle-bin/images                                                                             | Yes           | admin (404 while `RECYCLE_BIN_ENABLED=false`; paged, newest first; `thumb` carries a thumbnail-only token)                                                                                                                                                                                                             |
-| POST   | /api/admin/recycle-bin/images/restore                                                                     | Yes           | admin (404 while flag off or an id is not binned; 422 `original_category_missing` when no destination is given and the original category is gone; overflowing synchronized memberships dropped + reported)                                                                                                             |
+| POST   | /api/admin/recycle-bin/images/restore                                                                     | Yes           | admin (404 while flag off or an id is not binned; 422 `original_category_missing` when no destination is given and the original category is gone; `fallback_category_id` refiles only orphaned images; overflowing synchronized memberships dropped + reported)                                                        |
 | DELETE | /api/admin/recycle-bin/images                                                                             | Yes           | admin (404 while flag off; `image_ids` or `all=true` required; permanent — removes rows and files)                                                                                                                                                                                                                     |
 | POST   | /api/measurement-findings/scan                                                                            | Yes           | instructor (admin/instructor; queue next 1–50 unscanned images, or `all`/`rescan` for whole-library and stale-detector passes; stored scales recorded as authoritative)                                                                                                                                                |
 | GET    | /api/measurement-findings                                                                                 | Yes           | instructor (admin/instructor; list findings by status and category; sortable by image, category path, objective, proposed scale or confidence)                                                                                                                                                                         |
@@ -1364,6 +1364,23 @@ named users. Restore all temporary configuration changes after testing.
 These cases are a validation checklist, not a claim that local E2E or the
 instructor feel-test on `latest` has passed. See
 [object counting](object-counting.md) for troubleshooting and rollout gates.
+
+### Recently deleted and delete confirmations (#2109)
+
+- With the recycle-bin flag off, verify **Admin → Recently deleted** is
+  absent and image delete confirmations warn that deletion cannot be undone.
+  With it on, verify the tab is admin-only and Manage, Edit image and Bulk
+  edit say that deleted images can be restored by an admin.
+- Delete a category with the flag on and check the live subtree image
+  count in the confirmation. If impact fails to load, the dialog still
+  allows deletion without an image count.
+- Restore a mixed selection containing images with and without their
+  original category. Choose a fallback and verify only the images with a
+  missing original go there. Confirm a full synchronized collection
+  produces a dropped-membership notice.
+- Check row and bulk permanent deletion and **Empty** on disposable test
+  images. An image binned after the Empty confirmation opens must not
+  be included in that purge.
 
 ### People password-management UI (#1761)
 

@@ -446,7 +446,8 @@ specified in detail.
 ordinary reads and writes treat binned images as missing for every role,
 even when `RECYCLE_BIN_ENABLED` is off. #2107 adds flag-gated soft deletion
 and the [admin bin API](recycle-bin.md). #2108 adds flag-gated subtree
-binning on category deletion; the Admin UI is still planned. The decisions
+binning on category deletion; #2109 adds the flag-gated Admin tab and
+delete confirmations. The decisions
 below cover the full epic #2084.
 
 - Deleting an image moves it to Recently deleted — a `deleted_at` state on

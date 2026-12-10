@@ -127,6 +127,8 @@ async def restore_recycle_bin_images(
         category_id=body.category_id,
         user=user,
         admin_access=admin_access,
+        fallback_given="fallback_category_id" in body.model_fields_set,
+        fallback_category_id=body.fallback_category_id,
     )
     return RecycleBinRestoreOut(
         restored=outcome.restored,

@@ -147,6 +147,9 @@ the DB commit; it is not the legacy flag-off delete, which leaves source
 storage behind. See [Recycle bin](../../../docs/recycle-bin.md).
 Images binned by category deletion require an explicit restore destination
 because the original category is gone (#2108).
+With the flag enabled, admins use **Admin → Recently deleted** (#2109).
+The destination picker only redirects images whose original category is
+gone, and **Empty** purges only the IDs included in its confirmation.
 
 ## Saved-view archive additions
 

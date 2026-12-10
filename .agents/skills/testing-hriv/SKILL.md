@@ -13,6 +13,10 @@ and bulk import. For domain-specific flows see the sibling skills
 
 ## Quick Start
 
+For Recently deleted UI and confirmation changes, use the
+[manual recycle-bin checks](../../../docs/TESTING.md#recently-deleted-and-delete-confirmations-2109)
+and [focused frontend suite](../../../docs/agent-test-matrix.md#changed-recently-deleted-or-delete-confirmations-2109).
+
 Fast on-ramp; the `references/` files hold the detailed per-feature flows.
 
 ```bash

@@ -250,13 +250,18 @@ async def restore_images(
     category_id: int | None,
     user: User,
     admin_access: bool = False,
+    fallback_given: bool = False,
+    fallback_category_id: int | None = None,
 ) -> RestoreOutcome:
     """Clear the bin columns and re-file each image (epic rule 4).
 
     Destination resolution per image: an explicit ``category_id`` (or null
     for the Browse root) wins for every image; otherwise the image returns
-    to its original category, and a missing original is a 422 the UI keys
-    on. Each image is appended to the end of the destination's tile order.
+    to its original category. A missing original is a 422 the UI keys on —
+    unless a ``fallback_category_id`` (or null for the Browse root) was
+    supplied, in which case only the orphaned images file there and the
+    rest keep their original categories. Each image is appended to the end
+    of the destination's tile order.
     Kept memberships that no longer fit — a synchronized collection that
     filled up while the image was binned — are dropped and reported.
     ``admin_access`` is the per-request admin opt-in (#1984): without it a
@@ -267,6 +272,8 @@ async def restore_images(
             raise HTTPException(status_code=422, detail="category_not_found")
         targets = {img.id: category_id for img in images}
     else:
+        if fallback_given and fallback_category_id is not None and await db.get(Category, fallback_category_id) is None:
+            raise HTTPException(status_code=422, detail="category_not_found")
         originals = {img.category_id for img in images if img.category_id is not None}
         existing = set(
             (
@@ -276,14 +283,17 @@ async def restore_images(
         # The original category is gone when the kept category_id no longer
         # resolves — or when it was nulled by the category's own delete
         # (ON DELETE SET NULL), which only the snapshotted label reveals.
-        missing = any(
-            (img.category_id is not None and img.category_id not in existing)
-            or (img.category_id is None and img.deleted_from_label)
-            for img in images
-        )
-        if missing:
+        def orphaned(img: Image) -> bool:
+            return (img.category_id is not None and img.category_id not in existing) or (
+                img.category_id is None and bool(img.deleted_from_label)
+            )
+
+        if not fallback_given and any(orphaned(img) for img in images):
             raise HTTPException(status_code=422, detail=ORIGINAL_CATEGORY_MISSING)
-        targets = {img.id: img.category_id for img in images}
+        targets = {
+            img.id: fallback_category_id if orphaned(img) else img.category_id
+            for img in images
+        }
 
     # Epic rule 4: synchronized collections may have filled the vacated slot
     # while the image was binned. Count other live members per collection —

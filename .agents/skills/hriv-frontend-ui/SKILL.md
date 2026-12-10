@@ -58,6 +58,12 @@ frontend-facing behavior described in docs.
 
 ## Validation
 
+For recycle-bin surfaces, thread the `recycleBin` feature through
+`App.tsx` to the admin tab and delete wording. The restore picker sends
+`fallback_category_id` for missing originals, and **Empty** confirms
+explicit IDs rather than sending `all: true`. See
+[Recycle bin](../../../docs/recycle-bin.md).
+
 Collection/Board access presentation is shared: `accessLevel.ts` derives the
 level (server `accessLevel` wins; fallback is Private before Hidden before
 stored visibility), gates student cues to user-owned items, and exposes

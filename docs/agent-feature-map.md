@@ -247,13 +247,20 @@ for caps without dropping retained binned rows.
 
 #2107: `routers/images.py` dispatches flag-on deletes to `recycle_bin.py`.
 `routers/recycle_bin.py` owns admin list/restore/purge and locks binned
-rows for restore and purge. No SPA consumer is wired yet. See
+rows for restore and purge. See
 [recycle-bin.md](recycle-bin.md), `test_router_recycle_bin.py` and
 `test_recycle_bin_api_db.py`.
 
 #2108: `routers/categories.py` uses a recursive subtree query for the
 unflagged `category_delete_impact` counts and calls `soft_delete_images`
 inside the category-delete transaction when the flag is on.
+
+#2109: `useFeatures.ts` maps `recycle_bin` to `recycleBin`; `App.tsx`
+passes it to `AdminPage` and the Manage, image edit, bulk edit, and category
+delete surfaces. `RecentlyDeletedSection.tsx` owns pagination, selection,
+purge confirmation, and missing-category recovery via
+`fallback_category_id` in `api.ts`. `ManageCategoriesDialog.tsx` uses the
+unflagged impact endpoint only for flag-on confirmation wording.
 
 Tests: `test_database.py`, `test_main.py`, `test_admin_ops.py`,
 `test_visibility.py`, `test_recycle_bin_visibility_db.py` and
