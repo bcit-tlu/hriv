@@ -71,6 +71,8 @@ spec:
                   optional: true
             - name: REDIS_URL
               value: {{ .Values.redis.url | quote }}
+            - name: COLLECTION_HOMES_ENABLED
+              value: {{ .Values.collectionHomes.enabled | quote }}
             - name: TASK_EXECUTION_MODE
               value: {{ .Values.tasks.executionMode | quote }}
             - name: REBUILD_PARALLEL_ENABLED

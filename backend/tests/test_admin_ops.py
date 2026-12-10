@@ -37,6 +37,7 @@ from app.admin_ops import (
     _run_with_cancel_poll,
     _swap_imported_entries,
     _update_task,
+    _validate_image_home_rows,
     _validate_retained_files_import_archive_path,
     _write_file,
     build_files_export_manifest,
@@ -1059,6 +1060,7 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
             thumb="/api/tiles/9300000/thumbnail.jpeg",
             tile_sources="/api/tiles/9300000/image.dzi",
             category_id=None,
+            home_collection_id=None,
             copyright=None,
             description=None,
             instructor_note=None,
@@ -1077,6 +1079,7 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
             thumb="/api/tiles/812/thumbnail.jpeg",
             tile_sources="/api/tiles/812/image.dzi",
             category_id=None,
+            home_collection_id=None,
             copyright=None,
             description=None,
             instructor_note=None,
@@ -1172,6 +1175,8 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
     deleted_image.deleted_at = now
     deleted_image.deleted_by_user_id = 1
     deleted_image.deleted_from_label = "root / child"
+    # Collection homes (epic #2091): a homed image round-trips with its home.
+    deleted_image.home_collection_id = 42
     announcements = [
         SimpleNamespace(
             id=1,
@@ -1337,6 +1342,7 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
     assert dump["images"][0]["deleted_at"] == now.isoformat()
     assert dump["images"][0]["deleted_by_user_id"] == 1
     assert dump["images"][0]["deleted_from_label"] == "root / child"
+    assert dump["images"][0]["home_collection_id"] == 42
     assert [s["instructor_note"] for s in dump["source_images"]] == [None, "src staff only"]
     assert dump["images"][0]["description"] == "public text"
     assert [s["description"] for s in dump["source_images"]] == [None, "src public text"]
@@ -2043,6 +2049,143 @@ async def test_run_db_import_restores_recycle_bin_fields(tmp_path) -> None:
     assert images[2].deleted_at is None
     assert images[2].deleted_by_user_id is None
     assert images[2].deleted_from_label is None
+
+
+def _home_update_calls(mock_session: AsyncMock) -> list[dict]:
+    """``UPDATE images SET home_collection_id`` params issued by the importer."""
+    return [
+        c.args[1]
+        for c in mock_session.execute.call_args_list
+        if len(c.args) >= 2
+        and isinstance(c.args[1], dict)
+        and "UPDATE images SET home_collection_id" in str(c.args[0])
+    ]
+
+
+async def test_run_db_import_restores_collection_home(tmp_path) -> None:
+    """Collection homes round-trip (epic #2091). Images flush before
+    collections exist, so the home is written in a second pass after the
+    collections import; dumps without the key need no second pass."""
+    dump = {
+        "users": [{"id": 1, "name": "U", "email": "u@e.com"}],
+        "categories": [{"id": 1, "label": "root", "parent_id": None}],
+        "images": [
+            {"id": 1, "name": "a", "thumb": "/t", "tile_sources": "/ts",
+             "home_collection_id": 7},
+            # Pre-collection-homes archive row: the key is absent.
+            {"id": 2, "name": "b", "thumb": "/t2", "tile_sources": "/ts2"},
+        ],
+        "collections": [
+            {"id": 7, "name": "Epithelium", "type": "sequence",
+             "visibility": "public",
+             "slots": [{"image_id": 1}, {"image_id": 2}]},
+        ],
+    }
+    input_file = tmp_path / "dump.json"
+    input_file.write_text(json.dumps(dump))
+    task = _make_import_task(str(input_file))
+    mock_session, factory = _make_import_session(task)
+
+    with patch("app.admin_ops.get_async_session", return_value=factory):
+        await run_db_import(1)
+
+    assert task.status == "completed"
+    # Exactly one second-pass UPDATE, for the homed image only.
+    assert _home_update_calls(mock_session) == [{"home": 7, "image_id": 1}]
+
+
+async def test_run_db_import_rejects_image_with_two_homes(tmp_path) -> None:
+    """An image row setting both ``category_id`` and ``home_collection_id``
+    violates the single-home CHECK and fails the import before any delete
+    runs (epic #2091)."""
+    dump = {
+        "users": [{"id": 1, "name": "U", "email": "u@e.com"}],
+        "categories": [{"id": 1, "label": "root", "parent_id": None}],
+        "images": [
+            {"id": 1, "name": "a", "thumb": "/t", "tile_sources": "/ts",
+             "category_id": 1, "home_collection_id": 7},
+        ],
+        "collections": [
+            {"id": 7, "name": "Epithelium", "type": "sequence",
+             "visibility": "public", "slots": [{"image_id": 1}]},
+        ],
+    }
+    input_file = tmp_path / "dump.json"
+    input_file.write_text(json.dumps(dump))
+    task = _make_import_task(str(input_file))
+    mock_session, factory = _make_import_session(task)
+
+    with patch("app.admin_ops.get_async_session", return_value=factory):
+        await run_db_import(1)
+
+    assert task.status == "failed"
+    assert "exactly one home" in (task.error_message or "")
+
+
+async def test_run_db_import_rejects_missing_home_collection(tmp_path) -> None:
+    """A home naming a collection absent from the archive fails the import."""
+    dump = {
+        "users": [{"id": 1, "name": "U", "email": "u@e.com"}],
+        "categories": [{"id": 1, "label": "root", "parent_id": None}],
+        "images": [
+            {"id": 1, "name": "a", "thumb": "/t", "tile_sources": "/ts",
+             "home_collection_id": 7},
+        ],
+    }
+    input_file = tmp_path / "dump.json"
+    input_file.write_text(json.dumps(dump))
+    task = _make_import_task(str(input_file))
+    mock_session, factory = _make_import_session(task)
+
+    with patch("app.admin_ops.get_async_session", return_value=factory):
+        await run_db_import(1)
+
+    assert task.status == "failed"
+    assert "not in the archive" in (task.error_message or "")
+
+
+async def test_run_db_import_rejects_non_member_home(tmp_path) -> None:
+    """Rule 6: a homed image must be a member of its home collection."""
+    dump = {
+        "users": [{"id": 1, "name": "U", "email": "u@e.com"}],
+        "categories": [{"id": 1, "label": "root", "parent_id": None}],
+        "images": [
+            {"id": 1, "name": "a", "thumb": "/t", "tile_sources": "/ts",
+             "home_collection_id": 7},
+        ],
+        "collections": [
+            {"id": 7, "name": "Epithelium", "type": "sequence",
+             "visibility": "public", "slots": [{"image_id": 2}]},
+        ],
+    }
+    input_file = tmp_path / "dump.json"
+    input_file.write_text(json.dumps(dump))
+    task = _make_import_task(str(input_file))
+    mock_session, factory = _make_import_session(task)
+
+    with patch("app.admin_ops.get_async_session", return_value=factory):
+        await run_db_import(1)
+
+    assert task.status == "failed"
+    assert "not a member" in (task.error_message or "")
+
+
+def test_validate_image_home_rows_accepts_legacy_image_ids() -> None:
+    """Legacy archives list members as ``image_ids`` rather than ``slots``;
+    membership validation accepts either shape."""
+    dump = {
+        "images": [{"id": 1, "home_collection_id": 7}],
+        "collections": [{"id": 7, "image_ids": [1, 2]}],
+    }
+    _validate_image_home_rows(dump)  # must not raise
+
+    with pytest.raises(ValueError, match="not a member"):
+        _validate_image_home_rows(
+            {
+                "images": [{"id": 3, "home_collection_id": 7}],
+                "collections": [{"id": 7, "image_ids": [1, 2]}],
+            }
+        )
 
 
 async def test_run_db_import_circular_categories(tmp_path) -> None:

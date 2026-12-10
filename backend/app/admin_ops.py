@@ -1369,6 +1369,11 @@ async def run_db_export(task_id: int) -> None:
                         "thumb": i.thumb,
                         "tile_sources": i.tile_sources,
                         "category_id": i.category_id,
+                        # Collection homes (epic #2091): homed images
+                        # round-trip with their home. Archives written
+                        # before this key existed import as null (homed in
+                        # a category or at the Browse root).
+                        "home_collection_id": i.home_collection_id,
                         "copyright": i.copyright,
                         "description": i.description,
                         "instructor_note": i.instructor_note,
@@ -1618,6 +1623,50 @@ def _write_file(path: str, content: str) -> None:
 # ── Database Import ────────────────────────────────────────
 
 
+def _validate_image_home_rows(dump: dict) -> None:
+    """Validate collection-home rows in an import archive (epic #2091).
+
+    Archives written before ``images.home_collection_id`` existed carry no
+    such keys and validate trivially. For archives that carry them:
+
+    - the images CHECK (``ck_images_single_home``) forbids both
+      ``category_id`` and ``home_collection_id`` on one row;
+    - the home must name a collection present in the archive;
+    - structure rule 6: a homed image is always a member of its home
+      collection, so the collection's slots must list the image.
+
+    Raises ``ValueError`` so the atomic data import rolls back with a clear
+    message instead of surfacing a bare constraint violation at flush time.
+    """
+    collections_by_id = {
+        c.get("id"): c for c in dump.get("collections", []) if isinstance(c, dict)
+    }
+    for row in dump.get("images", []):
+        home = row.get("home_collection_id")
+        if home is None:
+            continue
+        if row.get("category_id") is not None:
+            raise ValueError(
+                f"Image {row.get('id')} sets both category_id and "
+                "home_collection_id; an image has exactly one home"
+            )
+        collection = collections_by_id.get(home)
+        if collection is None:
+            raise ValueError(
+                f"Image {row.get('id')} is homed in collection {home}, "
+                "which is not in the archive"
+            )
+        if "slots" in collection:
+            member_ids = {s.get("image_id") for s in collection["slots"]}
+        else:
+            member_ids = set(collection.get("image_ids", []))
+        if row.get("id") not in member_ids:
+            raise ValueError(
+                f"Image {row.get('id')} is homed in collection {home} "
+                "but is not a member of it"
+            )
+
+
 async def run_db_import(task_id: int) -> None:
     """Import a previously exported JSON dump in the background.
 
@@ -1658,6 +1707,10 @@ async def run_db_import(task_id: int) -> None:
                 for key in ("categories", "images", "users"):
                     if key not in dump:
                         raise ValueError(f"Missing required key: {key}")
+
+                # Fail fast on invalid collection-home rows before the
+                # destructive deletes below (epic #2091).
+                _validate_image_home_rows(dump)
 
                 # Archives written before the unified access model (epic
                 # #1975) lack this marker; their rows get the section-12
@@ -1858,6 +1911,13 @@ async def run_db_import(task_id: int) -> None:
 
                 # Import images
                 await _update_task(status_session, task, log_line="Importing images…", progress=50, check_cancelled=True)
+                # Collection homes (epic #2091): the home FK is checked at
+                # insert time, but images flush before collections exist, so
+                # homes are written in a second pass after the collections
+                # import below. ``_validate_image_home_rows`` has already
+                # checked consistency, so the UPDATEs cannot violate the FK
+                # or the single-home CHECK.
+                pending_home_links: list[tuple[int, int]] = []
                 for i in dump["images"]:
                     img = Image(
                         id=i["id"],
@@ -1880,6 +1940,11 @@ async def run_db_import(task_id: int) -> None:
                         updated_at=_parse_dt(i.get("updated_at")),
                     )
                     data_session.add(img)
+                    # Pre-collection-homes archives lack the key; those
+                    # images keep their home (a category or the Browse
+                    # root) and need no second pass.
+                    if i.get("home_collection_id") is not None:
+                        pending_home_links.append((i["id"], i["home_collection_id"]))
                 await data_session.flush()
 
                 # Drop revision rows for scopes that no longer exist after the
@@ -2033,6 +2098,19 @@ async def run_db_import(task_id: int) -> None:
                         collection.owners = list(owners)
                     data_session.add(collection)
                 await data_session.flush()
+
+                # Second pass for collection homes (epic #2091): attach the
+                # homed images now that their home collections exist.
+                for image_id, home_id in pending_home_links:
+                    await data_session.execute(
+                        text(
+                            "UPDATE images SET home_collection_id = :home "
+                            "WHERE id = :image_id"
+                        ),
+                        {"home": home_id, "image_id": image_id},
+                    )
+                if pending_home_links:
+                    await data_session.flush()
 
                 # Import measurement findings (after images and users:
                 # image_id and reviewed_by reference those rows)
