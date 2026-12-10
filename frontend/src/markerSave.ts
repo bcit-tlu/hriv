@@ -1,12 +1,16 @@
 import {
   addBoardMarker,
+  ApiError,
+  favouriteMarker,
   fetchBoard,
   fetchMarker,
   removeBoardMarker,
   updateBoard,
   updateMarker,
 } from './api'
-import type { ApiMarker, BoardAssignment } from './types'
+import { userOwnsBoard } from './boardUtils'
+import { markerOnBoard } from './markerBoardIds'
+import type { ApiBoardSummary, ApiMarker, BoardAssignment, User } from './types'
 
 export interface MarkerAssignmentUndo {
   markerId: number
@@ -188,4 +192,65 @@ export async function saveMarkersToBoard(
     undos.push(await saveMarkerOrPointer(item, targetId, sourceId, adminAccess))
   }
   return undos
+}
+export interface FavouriteRemovalUndo {
+  kind: 'favourite'
+  markerId: number
+  /** Owned-Board pointer links the server prunes on unstar — restored
+   *  (appended) by the Undo (2026-12-09 ruling). */
+  pointerBoardIds: number[]
+  /** Subset of `pointerBoardIds` that had this Marker pinned as cover —
+   *  the Undo re-pins it after re-adding. */
+  coverBoardIds: number[]
+  adminAccess?: boolean
+}
+
+/** Captures what an unstar is about to lose, so the caller can offer the
+ *  "Favourite removed" Undo (#2066). Null when nothing is lost: the Marker
+ *  is still starred, the caller owns it (the links stay with their own
+ *  copy), or the write is admin-elevated. */
+export function captureFavouriteUndo(
+  item: ApiMarker,
+  boards: ApiBoardSummary[],
+  currentUser: User | null,
+  adminAccess?: boolean,
+): FavouriteRemovalUndo | null {
+  if (!item.favourite || adminAccess) return null
+  if (item.owners.some((o) => o.user_id === currentUser?.id)) return null
+  const ownedPointerBoards = boards.filter(
+    (row) => (item.pointer_board_ids ?? []).includes(row.id) && userOwnsBoard(row, currentUser),
+  )
+  return {
+    kind: 'favourite',
+    markerId: item.id,
+    pointerBoardIds: ownedPointerBoards.map((row) => row.id),
+    coverBoardIds: ownedPointerBoards
+      .filter((row) => row.cover_marker_id === item.id)
+      .map((row) => row.id),
+    adminAccess,
+  }
+}
+
+/** Re-stars the Marker, restores the pointer links the server pruned (in
+ *  order, tolerating 422 raced duplicates), then re-pins the covers. */
+export async function undoFavouriteRemoval(undo: FavouriteRemovalUndo): Promise<void> {
+  const marker = await favouriteMarker(undo.markerId, undo.adminAccess)
+  // A link survives on a Board a co-owner still owns/stars the Marker on —
+  // skip it. A raced duplicate still 422s; treat that as success and keep
+  // the remaining restores going.
+  for (const boardId of undo.pointerBoardIds) {
+    if (markerOnBoard(marker, boardId)) continue
+    try {
+      const fresh = await fetchBoard(boardId, undefined, undo.adminAccess)
+      const updated = await addBoardMarker(boardId, undo.markerId, fresh.version, undo.adminAccess)
+      if (undo.coverBoardIds.includes(boardId))
+        await updateBoard(
+          boardId,
+          { cover_marker_id: undo.markerId, version: updated.version },
+          undo.adminAccess,
+        )
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 422)) throw err
+    }
+  }
 }

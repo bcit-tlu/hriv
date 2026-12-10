@@ -294,6 +294,45 @@ describe('BoardsPage', () => {
       sort_order: 4,
     })
   })
+  it('fetches a stacked Private Board with admin_access for an opted-in admin', async () => {
+    // A private, non-owned Board the admin can still edit — its Saved to
+    // link stacks a BoardDialog that must carry admin_access=true (#1985).
+    const privateBoard = {
+      ...BOARDS_FIXTURES[0],
+      id: 8,
+      name: 'Dean private studies',
+      visibility: 'private' as const,
+      owners: [{ user_id: 77, program_id: null, name: 'Morgan', role: 'instructor' as const }],
+      markers: [],
+      marker_count: 0,
+    }
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, privateBoard])
+    vi.mocked(api.fetchMarker).mockResolvedValue({ ...BOARD_ITEMS[0], board_ids: [1, 8] })
+    const baseBoard = BOARDS_FIXTURES.find((b) => b.id === 1)!
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) => {
+      if (id === 8) return privateBoard
+      if (id === 1)
+        return {
+          ...baseBoard,
+          markers: baseBoard.markers.map((m, i) => (i === 0 ? { ...m, board_ids: [1, 8] } : m)),
+        }
+      return BOARDS_FIXTURES.find((board) => board.id === id) ?? BOARDS_FIXTURES[0]
+    })
+    await setup(1, {
+      currentUser: { ...BOARD_USER, role: 'admin' },
+      accessLevelsEnabled: true,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Marker: Rose window' }))
+    const editor = await screen.findByRole('dialog', { name: 'Edit Marker' })
+    fireEvent.click(
+      await within(within(editor).getByRole('region', { name: 'Saved to' })).findByRole('button', {
+        name: 'Open Board: Dean private studies',
+      }),
+    )
+    await screen.findByRole('dialog', { name: 'Dean private studies Board' })
+    expect(api.fetchBoard).toHaveBeenCalledWith(8, undefined, true)
+  })
+
   it('keeps the overview layout unchanged while an opened Board loads', async () => {
     vi.mocked(api.fetchBoard).mockReturnValue(new Promise(() => {}))
     render(
@@ -479,6 +518,57 @@ describe('BoardsPage', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Edit Marker' })).not.toBeInTheDocument(),
     )
+
+    // Navigating away from the stacked Board unwinds the whole stack —
+    // the spies stand in for navigation, so close the editor between
+    // rounds the way the real parent unmounting would.
+    const closeEditor = async () => {
+      fireEvent.click(
+        within(await screen.findByRole('dialog', { name: 'Edit Marker' })).getByRole('button', {
+          name: 'Cancel',
+        }),
+      )
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Edit Marker' })).not.toBeInTheDocument(),
+      )
+    }
+    const openStackedFromEditor = async () => {
+      fireEvent.click(
+        within(screen.getByText('Rose window').closest('tr')!).getByText('Rose window'),
+      )
+      const openEditor = await screen.findByRole('dialog', { name: 'Edit Marker' })
+      fireEvent.click(
+        await within(within(openEditor).getByRole('region', { name: 'Saved to' })).findByRole(
+          'button',
+          { name: 'Open Board: Architecture inspiration' },
+        ),
+      )
+      return screen.findByRole('dialog', { name: 'Architecture inspiration Board' })
+    }
+    // Picking a marker inside the stacked Board.
+    let stackedAgain = await openStackedFromEditor()
+    fireEvent.click(within(stackedAgain).getByRole('button', { name: 'Open Marker: Rose window' }))
+    expect(view.onOpenMarker).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Rose window' }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Architecture inspiration Board' }),
+      ).not.toBeInTheDocument(),
+    )
+    await closeEditor()
+    view.onOpenMarker.mockClear()
+    view.onSelectBoard.mockClear()
+    // Manage inside the stacked Board.
+    stackedAgain = await openStackedFromEditor()
+    fireEvent.click(within(stackedAgain).getByRole('button', { name: 'Open Boards & Markers' }))
+    expect(view.onSelectBoard).toHaveBeenCalledWith(1)
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Architecture inspiration Board' }),
+      ).not.toBeInTheDocument(),
+    )
+    await closeEditor()
     fireEvent.click(
       within(screen.getByText('Rose window').closest('tr')!).getByRole('button', {
         name: 'Favourite Rose window',
