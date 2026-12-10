@@ -15,7 +15,7 @@ import {
 import { alpha, type SxProps, type Theme } from '@mui/material/styles'
 import { Edit, InfoOutlined, Link, Room } from '@mui/icons-material'
 import { ViewerControlHints } from './ImageDetailsDrawer'
-import { markerBadgeDotSx } from './markerPanelStyles'
+import { markerBadgeDotSx, panelHeadingBandSx } from './markerPanelStyles'
 import { markerAccentColor } from '../theme'
 import type { ViewerPanelTab } from '../useViewerPanelState'
 
@@ -181,6 +181,9 @@ export interface ViewerSidePanelProps {
    *  sequence filmstrip's height in OSD full-page, matching the corner
    *  toggle's translated dock. */
   topInset?: number
+  /** Presenter scale (#2077): the Links / Image details heading and tab
+   *  labels step up with the markers list. */
+  fullPage?: boolean
 }
 
 export default function ViewerSidePanel({
@@ -202,6 +205,7 @@ export default function ViewerSidePanel({
   linksHint,
   linksMembership,
   topInset = 0,
+  fullPage = false,
 }: ViewerSidePanelProps) {
   const ref = useRef<HTMLElement>(null)
   // A persisted 'markers' selection outlives the markers flag — without the
@@ -303,8 +307,17 @@ export default function ViewerSidePanel({
                 border: 0,
                 borderRadius: 1,
                 color: 'text.secondary',
-                '&.Mui-selected': { bgcolor: 'action.selected', color: 'text.primary' },
+                // The selected tab takes the band colour and drops 1px over
+                // the row's bottom divider, so it reads as a folder tab
+                // merged into the heading band below (ruling 2026-12-09).
+                '&.Mui-selected': {
+                  bgcolor: 'background.default',
+                  color: 'text.primary',
+                  borderRadius: '4px 4px 0 0',
+                  mb: '-1px',
+                },
                 '&:hover': { bgcolor: 'action.hover' },
+                '&.Mui-selected:hover': { bgcolor: 'background.default' },
                 '&:focus-visible': {
                   outline: '2px solid',
                   outlineColor: 'primary.main',
@@ -361,19 +374,12 @@ export default function ViewerSidePanel({
           />
         </Box>
         {activeTab !== 'markers' && (
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 0.5,
-              px: 1.5,
-              py: 0.75,
-              borderBottom: 1,
-              borderColor: 'divider',
-              flexShrink: 0,
-            }}
-          >
-            <Typography component="h2" variant="body2">
+          <Box sx={{ ...panelHeadingBandSx(fullPage), gap: 0.5, flexShrink: 0 }}>
+            <Typography
+              component="h2"
+              variant={fullPage ? 'subtitle1' : 'body2'}
+              sx={{ fontWeight: 500 }}
+            >
               {activeTab === 'links' ? 'Links' : 'Image details'}
             </Typography>
             {activeTab === 'details' && onEditDetails && (

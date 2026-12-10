@@ -146,6 +146,32 @@ images> / Empty` format used on category tiles.
 
 ### Image viewer: image details drawer and info drawer (`ImageDetailsDrawer.test.tsx`, `App.test.tsx`)
 
+- **Given** an image opened from Browse in a category, **When** the viewer
+  offers Previous / Next, **Then** the sequence contains only that category's
+  own images, ordered as in the grid by `sortOrder` and then id; it excludes
+  child-category images and collection tiles. At Browse root it instead uses
+  `uncategorizedImages` in the same grid order. The sequence is client state,
+  not a persisted collection.
+- **Given** fewer than two images in that scope, or the selected image is not
+  present in it, **Then** no Previous / Next navigation is offered. Otherwise
+  the edge buttons and Left / Right keys step without wrapping; there is no
+  filmstrip. Endpoints cannot step beyond the first or last image.
+- **Given** the shared `ViewerEdgeNav` overlay, **Then** it fades with viewer
+  activity and is revealed on keyboard focus, including in OSD fullscreen.
+  Fullscreen persists across steps. The document capture listener yields to
+  editable controls, focused roving-focus widgets, and open dialogs, menus or
+  listboxes; otherwise it handles Left / Right before OSD panning.
+- **Given** unsaved canvas edits, **When** a step is requested, **Then** the
+  existing unsaved-changes guard applies before navigation. Each completed step
+  updates the image URL and browser history, so Back returns to the preceding
+  image. Student navigation uses only images already visible to that student;
+  backend visibility remains authoritative.
+- **Given** a zoomed image with selection rectangles, **When** a step is
+  accepted, **Then** the destination opens fitted with its own saved rectangles,
+  not the previous image's view. Back restores the preceding image's URL,
+  viewport and URL rectangles; cancelling the discard guard keeps the current
+  view and edits.
+
 - **Given** the regular image viewer page, **Then** an "i" button sits in the
   top-right corner of the OSD viewport. The "i" matches the bottom-left toolbar icons
   (48px svg with rest/hover/pressed states and a native `title` tooltip) and
@@ -1859,7 +1885,12 @@ selection MouseTracker ignores their presses.
   first-run prompt: "You have no Boards yet." with a "Markers are organized into
   Boards." supporting line, a centered Create Board and
   Cancel. Editing shows a Saved to list with remove × and Save to another Board (a dashed
-  Choose a Board row when empty). The
+  Choose a Board row when empty). In the viewer's docked editor, each
+  already-saved Board name is a brand-red link (aria-label "Open Board:
+  {name}") that stacks the Board dialog on top of the editor — viewer,
+  Boards & Markers, and a Board dialog's own editor alike — while the
+  edit stays mounted with its unsaved changes; the Board the editor
+  already lives inside renders plain (no duplicate stack). The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
   set (name, description, and the `AccessLevelField` "Visible to" audience radio —
@@ -1877,8 +1908,20 @@ selection MouseTracker ignores their presses.
   or when a shared row is focused, its header carrying the same batch eye/label
   icons. Markers with no visible Board fall under a trailing Other group and a
   draft sits in a leading Unsaved
-  group. Group headings are body2 titles, never collapsible and carry no
-  counts; Board headings render as a link that opens the Board dialog in place
+  group. Group headings are weight-500 titles (body2, or subtitle1 at the
+  full-page scale), never
+  collapsible and carry no
+  counts — Board-name headings are brand `primary.main` links while the
+  Public & Shared disclosure header is neutral `text.primary` with a
+  right-pointing chevron collapsed and a down chevron expanded. Their
+  band is the shared panel heading band —
+  `background.default` on the paper surface with a bottom divider — so
+  the red keeps 4.5:1 in both themes and a selected row under a heading
+  stays distinct. The panel's active tab takes the band colour and drops
+  over the tab row's divider like a folder tab; the Links and Image
+  details headings share the same band with `text.primary` titles.
+  Board headings render as a link that
+  opens the Board dialog in place
   over the viewer — the viewer and its URL stay on the image — with an
   “Open Boards & Markers” action opening the page (no Board deep-link).
   Editable rows carry a left grip handle (`Reorder {title}`) that drags the

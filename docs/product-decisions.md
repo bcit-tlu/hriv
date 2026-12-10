@@ -94,6 +94,14 @@ specified in detail.
     See [`access-levels.md`](access-levels.md) and
     [`markers-and-boards.md`](markers-and-boards.md).
 
+## Browse image navigation
+
+- Previous / Next follows only the current category's own images, or root
+  uncategorized images, in grid order; it is not a collection, does not wrap
+  and has no filmstrip. Offer it only when the selected image is in a scope
+  with at least two images. See
+  [UI behaviour](ui-behaviour-spec.md#image-viewer-image-details-drawer-and-info-drawer-imagedetailsdrawertesttsx-apptesttsx).
+
 ## Collections
 
 - Student caps: at most 10 owned collections per type and at most 20 images
@@ -326,7 +334,16 @@ specified in detail.
   "Labels follow marker visibility" state keeps its grey — while the
   active Favourites chip: grey fill (#E0E0E0 light / #424242 dark) with a
   marker-blue star; text stays text.primary (AA) (operator ruling,
-  2026-12-08)
+  2026-12-08). Drawer Board-name headings are brand-red
+  `primary.main` links in both themes; section labels that are not
+  links — "Public & Shared", "Other", "Links", "Image details" — use
+  neutral `text.primary` (superseding the earlier same-day all-red
+  line). Header rows across the viewer side
+  panel share one band style — `background.default` on the paper
+  surface plus a bottom divider — so the red clears 4.5:1 without
+  introducing a new shade. The active panel tab takes the band colour
+  and connects to the first band below like a folder tab (operator
+  ruling 2026-12-09)
   (the Search dialog's toggle-chip pattern, operator ruling 2026-12-08;
   #2067, #2068). The chip right-aligns in the legacy drawer header — left
   of the pin/close cluster with a 1u gap — and in the embedded panel's

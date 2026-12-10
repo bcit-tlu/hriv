@@ -29,6 +29,8 @@ import HomeIcon from '@mui/icons-material/Home'
 import LinkIcon from '@mui/icons-material/Link'
 import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd'
 import ImageViewer from './components/ImageViewer'
+import { useViewerEdgeNav } from './components/ViewerEdgeNav'
+import { getBrowseImageNavigation } from './browseImageNavigation'
 import ChangePasswordDialog from './components/ChangePasswordDialog'
 import ViewerImageDetails from './components/ViewerImageDetails'
 import ImageDetailsDrawer, { ImageDetailsTrigger } from './components/ImageDetailsDrawer'
@@ -164,6 +166,7 @@ import BoardDialog from './components/BoardDialog'
 import BoardsPopover from './components/BoardsPopover'
 import BoardsPage from './components/BoardsPage'
 import { markerViewParams, parseBoardLocation } from './boardUtils'
+import { readViewAllSession } from './viewAllSession'
 import type { ApiMarker } from './types'
 import type { ViewportState } from './components/imageViewerUtils'
 import { useCanvasAnnotations } from './useCanvasAnnotations'
@@ -1235,6 +1238,8 @@ export default function App() {
       }
       const popped = parseShareableUrlParams()
       setViewportState(popped.viewport)
+      // Same-image pops do not reinitialize the viewer's rectangles.
+      setOverlays(imageId !== selectedImageRef.current?.id ? (popped.overlays ?? []) : [])
       setMarkerFocus(
         popped.markerId != null && imageId != null
           ? {
@@ -1245,7 +1250,6 @@ export default function App() {
             }
           : null,
       )
-      setOverlays([])
       return true
     },
     [setViewportState, setOverlays, refreshCategories],
@@ -1803,6 +1807,8 @@ export default function App() {
   const handleImageClick = useCallback(
     (img: ImageItem) => {
       runCanvasNavigation(() => {
+        setViewportState(undefined)
+        setOverlays([])
         setSelectedImage(img)
         pushNavState(
           'browse',
@@ -1811,8 +1817,28 @@ export default function App() {
         )
       })
     },
-    [pushNavState, runCanvasNavigation],
+    [pushNavState, runCanvasNavigation, setOverlays, setViewportState],
   )
+
+  const { siblings: browseImageSiblings, index: browseImageIndex } = useMemo(
+    () =>
+      getBrowseImageNavigation(
+        path.length === 0 ? uncategorizedImages : currentImages,
+        selectedImage?.id ?? null,
+      ),
+    [path.length, uncategorizedImages, currentImages, selectedImage?.id],
+  )
+  const browseImageNav = useViewerEdgeNav({
+    canPrev: browseImageIndex > 0,
+    canNext: browseImageIndex >= 0 && browseImageIndex < browseImageSiblings.length - 1,
+    onPrev: () => handleImageClick(browseImageSiblings[browseImageIndex - 1]),
+    onNext: () => handleImageClick(browseImageSiblings[browseImageIndex + 1]),
+    enabled:
+      page === 'browse' &&
+      selectedImage != null &&
+      browseImageSiblings.length > 1 &&
+      browseImageIndex >= 0,
+  })
 
   const handleImageRenewed = useCallback(
     (img: ApiImage) => {
@@ -3288,6 +3314,7 @@ export default function App() {
 
               <Paper
                 data-testid="image-viewer-frame"
+                {...browseImageNav.frameHandlers}
                 elevation={3}
                 sx={{
                   borderRadius: 2,
@@ -3299,6 +3326,8 @@ export default function App() {
                 }}
               >
                 <ImageViewer
+                  onViewerReady={browseImageNav.onViewerReady}
+                  fullScreenHandoffKey={`browse:${path[path.length - 1]?.id ?? 'root'}`}
                   markersEnabled={features?.markers === true}
                   onShareView={copyShareLink}
                   onOpenBoard={handleOpenBoardDialog}
@@ -3376,6 +3405,7 @@ export default function App() {
                   }
                   viewportOverlay={
                     <>
+                      {browseImageNav.overlay}
                       {features?.markers !== true && (
                         <ImageDetailsDrawer
                           image={selectedImage}
@@ -4273,6 +4303,11 @@ export default function App() {
         programs={programs}
         groups={groups}
         container={boardDialogContainer}
+        adminAccess={
+          features?.accessLevels === true &&
+          currentUser?.role === 'admin' &&
+          readViewAllSession(currentUser?.id)
+        }
         onClose={() => setBoardDialogId(null)}
         onChanged={() => setMarkersReloadTick((tick) => tick + 1)}
         onOpenMarker={(item) => {

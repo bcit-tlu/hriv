@@ -1673,6 +1673,7 @@ export default function CanvasOverlay({
           <Tooltip title="Drag to move toolbar — arrow keys nudge, double-click resets">
             <IconButton
               aria-label="Move annotation toolbar"
+              data-viewer-arrow-keys="local"
               {...toolbarHandleProps}
               sx={{
                 color: 'white',

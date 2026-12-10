@@ -174,3 +174,33 @@ describe('favourite-star face (#2068)', () => {
     expect(markerFavouriteButtonSx(false)).toEqual({})
   })
 })
+
+describe('drawer heading contrast (#2064)', () => {
+  // Minimal WCAG math: sRGB channel → relative luminance → ratio.
+  const chan = (v: number) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  const luminance = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16)
+    return (
+      0.2126 * chan((n >> 16) & 0xff) + 0.7152 * chan((n >> 8) & 0xff) + 0.0722 * chan(n & 0xff)
+    )
+  }
+  const contrast = (fg: string, bg: string) => {
+    const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+  it.each(['light', 'dark'] as const)(
+    'primary.main passes WCAG AA (≥4.5:1) on the background.default header band in %s mode',
+    (mode) => {
+      const theme = buildTheme(mode)
+      expect(
+        contrast(theme.palette.primary.main, theme.palette.background.default),
+      ).toBeGreaterThanOrEqual(4.5)
+      expect(
+        contrast(theme.palette.primary.main, theme.palette.background.paper),
+      ).toBeGreaterThanOrEqual(4.5)
+    },
+  )
+})

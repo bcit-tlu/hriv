@@ -42,6 +42,15 @@ The **Home** tab is the image library — the same view your students get
 Click an image tile to open the full-screen viewer. The image is a "deep
 zoom" — you can zoom in to see fine detail without losing quality.
 
+When the current category has at least two images, use the **Previous** and
+**Next** chevrons at the viewer edges or the Left and Right arrow keys to step
+through its images in tile order. At Home, these controls step through
+uncategorized images instead. They do not include images inside subcategories
+or collections, and they stop at either end. The controls fade when idle and
+return when you move the pointer or focus them. Fullscreen stays on as you
+step; browser Back returns to the previous image. If you have unsaved canvas
+edits, the usual confirmation appears before leaving the image.
+
 Copyright, programs, groups, dates, dimensions, original file name and type,
 and other image details open from the **i** button in the top-right corner of
 the viewer — it matches the toolbar icons and fades away with them when the
