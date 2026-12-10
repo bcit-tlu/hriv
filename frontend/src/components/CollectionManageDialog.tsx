@@ -15,7 +15,7 @@ import Checkbox from '@mui/material/Checkbox'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
-import { alpha, type SxProps, type Theme } from '@mui/material/styles'
+import { alpha, type Theme } from '@mui/material/styles'
 import Typography from '@mui/material/Typography'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
 import CloseIcon from '@mui/icons-material/Close'
@@ -46,7 +46,7 @@ import RenewingThumbnail from './RenewingThumbnail'
 
 /**
  * Member-management surface for a collection (#1566) — a miniature Browse:
- * the full member list as filmstrip-size tiles (72×72 thumbs) that reorder
+ * the full member list as square-thumb tiles (120×120) that reorder
  * by drag-and-drop, a per-tile remove control, and a Multi-select mode that
  * picks members for a staged bulk remove (#1567). "Choose images" opens the
  * global search modal so picked images join through the standard add flow.
@@ -116,16 +116,27 @@ const hiddenSuffix = (image: ImageItem) =>
 
 /** Shared chrome for the corner remove badge — the sortable tile renders it
     as a real IconButton, the drag overlay as a decorative copy. */
-const removeBadgeSx = {
+/** Corner chrome on a tile's thumb — inside its top-right. */
+const slotCornerSx = {
   position: 'absolute',
-  top: -8,
-  right: 0,
+  top: 6,
+  right: 6,
+  zIndex: 1,
+} as const
+
+/** 28px to match the hidden badge in the opposite corner. */
+const removeBadgeSx = {
+  ...slotCornerSx,
   bgcolor: 'background.paper',
   boxShadow: 1,
-  width: 22,
-  height: 22,
-  '& svg': { fontSize: 14 },
+  width: 28,
+  height: 28,
+  '& svg': { fontSize: 18 },
 } as const
+
+/** Sequence-grid thumb edge; the tile is exactly this wide so corner chrome
+    sits on the thumb. */
+const MEMBER_THUMB_SIZE = 120
 
 /** Thumb + caption shared by the sortable tile and the drag overlay replica. */
 function MemberTileFace({
@@ -141,7 +152,7 @@ function MemberTileFace({
 }) {
   return (
     <>
-      <Box sx={{ position: 'relative', width: 72, mx: 'auto' }}>
+      <Box sx={{ position: 'relative', width: MEMBER_THUMB_SIZE }}>
         <RenewingThumbnail
           image={{ ...image, thumb: image.slot?.thumb || image.thumb }}
           renewThumb={
@@ -155,15 +166,17 @@ function MemberTileFace({
           onImageRenewed={onImageRenewed}
           draggable={false}
           sx={{
-            width: 72,
-            height: 72,
+            width: MEMBER_THUMB_SIZE,
+            height: MEMBER_THUMB_SIZE,
             objectFit: 'cover',
             borderRadius: 1,
             display: 'block',
             ...(image.active ? {} : { filter: 'grayscale(100%)' }),
           }}
         />
-        {!image.active && <HiddenImageBadge sx={{ position: 'absolute', left: 3, bottom: 3 }} />}
+        {!image.active && (
+          <HiddenImageBadge size={28} sx={{ position: 'absolute', left: 8, top: 8, zIndex: 1 }} />
+        )}
       </Box>
       <Typography
         variant="caption"
@@ -280,78 +293,26 @@ interface HideToggleState {
   onToggle: (image: ImageItem) => void
 }
 
-const hideToggleSx = {
-  width: 22,
-  height: 22,
-  bgcolor: 'background.paper',
-  boxShadow: 1,
-  '& svg': { fontSize: 14 },
-  '&:hover': { bgcolor: 'background.paper' },
+const HIDE_OVERLAY_CLASS = 'hide-overlay'
+/** On the tile wrapper: reveal its hide overlay on hover or keyboard focus. */
+const revealHideOverlaySx = {
+  [`&:hover .${HIDE_OVERLAY_CLASS}, & .${HIDE_OVERLAY_CLASS}:focus-within`]: { opacity: 1 },
 } as const
 
-/** `position` places the control on the tile (corner chrome). */
-function HideToggle({
-  image,
-  state,
-  disabled,
-  position,
-}: {
-  image: ImageItem
-  state: HideToggleState
-  disabled: boolean
-  position: SxProps<Theme>
-}) {
-  const name = image.slot?.label || image.name
-  if (state.categoryHidden) {
-    return (
-      <Tooltip title="Hidden by Category">
-        {/* A disabled button fires no events, so the tooltip needs a host. */}
-        <Box
-          component="span"
-          sx={[{ display: 'inline-flex' }, ...(Array.isArray(position) ? position : [position])]}
-        >
-          <IconButton
-            size="small"
-            disabled
-            aria-label={`${name} is hidden by its category`}
-            sx={hideToggleSx}
-          >
-            <VisibilityOffIcon />
-          </IconButton>
-        </Box>
-      </Tooltip>
-    )
-  }
-  const hidden = !image.active
-  return (
-    <Tooltip title={hidden ? 'Show image' : 'Hide image'}>
-      <IconButton
-        size="small"
-        aria-label={`${hidden ? 'Show' : 'Hide'} ${name}`}
-        disabled={disabled || state.pending}
-        onClick={() => state.onToggle(image)}
-        data-testid={`hide-toggle-${memberKey(image)}`}
-        sx={[hideToggleSx, ...(Array.isArray(position) ? position : [position])]}
-      >
-        {hidden ? <VisibilityOffIcon /> : <VisibilityIcon />}
-      </IconButton>
-    </Tooltip>
-  )
-}
-
-const HIDE_OVERLAY_CLASS = 'hide-overlay'
-
-/** Hover overlay on a position-map slot's thumb: a dark scrim with a big
+/** Hover overlay on a tile's thumb: a dark scrim with a big
     centred eye that hides or shows the image. The scrim lets pointer events
     through so the slot still drags; only the eye takes clicks. */
 function HideOverlay({
   image,
   state,
   disabled,
+  aspectRatio,
 }: {
   image: ImageItem
   state: HideToggleState
   disabled: boolean
+  /** The thumb's aspect ratio — the scrim covers the thumb, not the caption. */
+  aspectRatio: string
 }) {
   const name = image.slot?.label || image.name
   const hidden = !image.active
@@ -364,7 +325,7 @@ function HideOverlay({
         top: 0,
         left: 0,
         width: '100%',
-        aspectRatio: `${SLOT_WIDTH} / ${SLOT_THUMB_HEIGHT}`,
+        aspectRatio,
         borderRadius: 1,
         zIndex: 1,
         display: 'flex',
@@ -399,14 +360,6 @@ function HideOverlay({
     </Box>
   )
 }
-
-/** Corner chrome on a position-map slot — inside the thumb's top-right. */
-const slotCornerSx = {
-  position: 'absolute',
-  top: 6,
-  right: 6,
-  zIndex: 1,
-} as const
 
 interface PositionSlotTileProps {
   image: ImageItem
@@ -485,9 +438,7 @@ function PositionSlotTile({
           outline: selecting && selected ? '2px solid' : 'none',
           outlineColor: 'primary.main',
           outlineOffset: 2,
-          [`&:hover .${HIDE_OVERLAY_CLASS}, & .${HIDE_OVERLAY_CLASS}:focus-within`]: {
-            opacity: 1,
-          },
+          ...revealHideOverlaySx,
         }}
       >
         <Box
@@ -522,7 +473,12 @@ function PositionSlotTile({
         </Box>
         {/* Out of the way mid-drag, so a drop target isn't dimmed. */}
         {hideToggle && !selecting && !isDragSource && !isDropTarget && (
-          <HideOverlay image={image} state={hideToggle} disabled={disabled} />
+          <HideOverlay
+            image={image}
+            state={hideToggle}
+            disabled={disabled}
+            aspectRatio={`${SLOT_WIDTH} / ${SLOT_THUMB_HEIGHT}`}
+          />
         )}
         {selecting ? (
           <Checkbox
@@ -560,13 +516,7 @@ function PositionSlotTile({
               disabled={disabled}
               onClick={() => onRemove(image)}
               sx={{
-                ...slotCornerSx,
-                // Matches the 28px hidden badge in the opposite corner.
-                width: 28,
-                height: 28,
-                bgcolor: 'background.paper',
-                boxShadow: 1,
-                '& svg': { fontSize: 18 },
+                ...removeBadgeSx,
                 '&:hover': { bgcolor: 'error.light', color: 'error.contrastText' },
               }}
             >
@@ -622,7 +572,7 @@ interface SortableMemberTileProps {
   hideToggle?: HideToggleState
 }
 
-/** One member tile — a 72×72 thumb over a one-line caption, like a
+/** One member tile — a square thumb over a one-line caption, like a
     miniature Browse tile. The sortable `ref` rides the outer wrapper so the
     drag transform moves the corner remove badge with the tile; `handleRef`
     scopes the activator (role/tabindex/listeners) to the tile face only, so
@@ -644,7 +594,7 @@ function SortableMemberTile({
   // Selecting disables the sortable entirely (#1567): a click toggles the
   // tile into the removal set instead of arming a drag — pointer AND
   // keyboard (the sensor returns early on `source.disabled`).
-  const { ref, handleRef, isDragSource } = useSortable({
+  const { ref, handleRef, isDragSource, isDropTarget } = useSortable({
     id: itemIdFor(memberKey(image)),
     index,
     type: 'collection-manage-item',
@@ -669,7 +619,7 @@ function SortableMemberTile({
       onClick={selecting ? toggleSelect : undefined}
       sx={{
         position: 'relative',
-        width: 96,
+        width: MEMBER_THUMB_SIZE,
         // The whole source dims mid-drag — face and corner badge together.
         opacity: isDragSource ? 0.4 : disabled ? 0.6 : 1,
         borderRadius: 1,
@@ -677,6 +627,8 @@ function SortableMemberTile({
         outlineColor: 'primary.main',
         // Air between the selection outline and the caption (#1567).
         p: selecting ? 0.5 : 0,
+        boxSizing: 'content-box',
+        ...revealHideOverlaySx,
       }}
     >
       <Box
@@ -709,9 +661,10 @@ function SortableMemberTile({
       {selecting ? (
         // A stock MUI checkbox as the visual state cue (#1567) — decorative:
         // the face carries the checkbox role, so this never needs to be
-        // focusable or clickable itself. It sits ON the thumb's top-left
-        // corner (inside the tile's click bounds — an overhanging checkbox
-        // drops the clicks that land on its protruding half) and stays
+        // focusable or clickable itself. It takes the remove control's spot
+        // ON the thumb's top-right corner (inside the tile's click bounds —
+        // an overhanging checkbox drops the clicks that land on its
+        // protruding half), clear of the hidden badge top-left, and stays
         // medium-sized so the hit target reads as generous, not fiddly.
         <Checkbox
           checked={selected}
@@ -719,10 +672,10 @@ function SortableMemberTile({
           inputProps={{ 'aria-hidden': true }}
           data-testid={`select-indicator-${memberKey(image)}`}
           sx={{
-            position: 'absolute',
-            top: 4,
-            left: 14,
-            zIndex: 1,
+            ...slotCornerSx,
+            // Selecting pads the tile 4px, so offset to stay on the thumb.
+            top: 10,
+            right: 10,
             p: 0,
             pointerEvents: 'none',
             // Native-checkbox look: opaque white inside the outline.
@@ -759,14 +712,9 @@ function SortableMemberTile({
           </IconButton>
         </Tooltip>
       )}
-      {!selecting && hideToggle && (
-        // Mirrors the remove control on the opposite corner.
-        <HideToggle
-          image={image}
-          state={hideToggle}
-          disabled={disabled}
-          position={{ position: 'absolute', top: -8, left: 0 }}
-        />
+      {/* Out of the way mid-drag, so a drop target isn't dimmed. */}
+      {hideToggle && !selecting && !isDragSource && !isDropTarget && (
+        <HideOverlay image={image} state={hideToggle} disabled={disabled} aspectRatio="1" />
       )}
     </Box>
   )
@@ -1168,11 +1116,8 @@ export default function CollectionManageDialog({
                     : 'Drag thumbnails to reorder, or use a tile’s corner control to remove an ' +
                       'image from the collection. Changes apply when you choose Done.') +
                   (canHide
-                    ? positional
-                      ? ' Hover an image and choose the eye to hide or show it for students ' +
-                        'everywhere; it saves right away.'
-                      : ' The eye hides or shows an image for students everywhere, and saves ' +
-                        'right away.'
+                    ? ' Hover an image and choose the eye to hide or show it for students ' +
+                      'everywhere; it saves right away.'
                     : '')}
             </Typography>
           )}
@@ -1281,7 +1226,7 @@ export default function CollectionManageDialog({
                   <Box
                     aria-hidden
                     sx={{
-                      width: 96,
+                      width: MEMBER_THUMB_SIZE,
                       opacity: 0.9,
                       pointerEvents: 'none',
                       cursor: 'grabbing',

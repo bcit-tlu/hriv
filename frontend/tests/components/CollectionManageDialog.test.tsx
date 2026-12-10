@@ -124,17 +124,17 @@ beforeEach(() => {
 })
 
 describe('CollectionManageDialog', () => {
-  it('renders every member as a filmstrip-size tile with its caption', () => {
+  it('renders every member as a square-thumb tile with its caption', () => {
     renderDialog()
     for (const id of [100, 101, 102]) {
       expect(screen.getByTestId(`manage-tile-${id}`)).toBeInTheDocument()
     }
     expect(screen.getByText('Slice 2')).toBeInTheDocument()
-    // Thumbs match the filmstrip's 72×72 box. alt="" keeps the tile's
+    // 120×120 square thumbs. alt="" keeps the tile's
     // aria-label + caption from double-announcing the name (redundant-alt).
     const tile = screen.getByTestId('manage-tile-100')
     const thumb = tile.querySelector('img')
-    expect(thumb).toHaveStyle({ width: '72px', height: '72px' })
+    expect(thumb).toHaveStyle({ width: '120px', height: '120px' })
     expect(thumb).toHaveAttribute('alt', '')
   })
 
@@ -871,10 +871,10 @@ describe('CollectionManageDialog — hide toggle', () => {
 
   it('explains the eye in the help text only to callers who can hide', () => {
     const { unmount } = renderDialog({}, 'instructor')
-    expect(screen.getByText(/The eye hides or shows an image for students/)).toBeInTheDocument()
+    expect(screen.getByText(/Hover an image and choose the eye/)).toBeInTheDocument()
     unmount()
     renderDialog({}, 'student')
-    expect(screen.queryByText(/The eye hides or shows/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/choose the eye/)).not.toBeInTheDocument()
   })
 
   it('steps aside in Select mode, like the remove control', () => {

@@ -1779,12 +1779,12 @@ a parent `aria-label` masks the badge's name (filmstrip thumbnails, Manage
 tile faces), the label gains a "(hidden from students)" suffix.
 
 **Hide toggle (#2054).** Callers with hide authority (`canEditContent`:
-admin/instructor — the same rule `PATCH /api/images/{id}` enforces) get an
-eye `IconButton` on each sequence-grid Manage tile, top-left, mirroring
-the ✕. Position-map slots keep their corners for the larger hidden badge
-(top-left), the ✕ and the pane number (bottom-right); their toggle is a big
-eye centred in a dark scrim over the thumb that appears on hover or keyboard
-focus. The scrim is `pointer-events: none` so the slot still drags, and it
+admin/instructor — the same rule `PATCH /api/images/{id}` enforces) get a
+big eye centred in a dark scrim over each Manage tile's thumb that appears
+on hover or keyboard focus. Both layouts share the corners: the 28px hidden
+badge top-left, the 28px ✕ (or the Multi-select checkbox) top-right, and on
+position-map slots the pane number bottom-right. Sequence tiles are 120×120
+squares. The scrim is `pointer-events: none` so the slot still drags, and it
 unmounts on the drag source and drop target mid-drag. Unlike the rest of
 the dialog it is not staged: `active` is an image field, not membership, so a click PATCHes
 `{ active }` with the member's `version` immediately — optimistic in the

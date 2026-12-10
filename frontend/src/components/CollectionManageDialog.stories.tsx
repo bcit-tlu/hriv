@@ -170,9 +170,8 @@ export const HiddenSynchronizedMember: Story = {
   },
 }
 
-/** Instructors get the hide/show eye on each sequence tile (top-left,
-    mirroring the remove control); on position slots it is a big eye centred
-    in a dark overlay that appears on hover. */
+/** Instructors get a big hide/show eye centred in a dark overlay that
+    appears when a tile is hovered — sequence tiles and position slots alike. */
 const INSTRUCTOR = {
   currentUser: { id: 7, name: 'Ada Lovelace', role: 'instructor' },
   canEditContent: true,
