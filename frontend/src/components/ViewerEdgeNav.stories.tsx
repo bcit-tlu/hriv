@@ -19,10 +19,11 @@ function ViewerEdgeNavExample({ canPrev = true, canNext = true }: ExampleProps) 
     onPrev: () => setPosition((previous) => Math.max(1, previous - 1)),
     onNext: () => setPosition((previous) => previous + 1),
   })
+  const onFocus = edgeNav.onFocus
 
   useEffect(() => {
-    edgeNav.onFocus()
-  }, [edgeNav.onFocus])
+    onFocus()
+  }, [onFocus])
 
   return (
     <Paper
@@ -81,6 +82,7 @@ export const Basic: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Image 2')).toBeInTheDocument()
+    await userEvent.hover(canvas.getByTestId('viewer-edge-nav-frame'))
     await userEvent.click(canvas.getByRole('button', { name: 'Next image' }))
     await expect(canvas.getByText('Image 3')).toBeInTheDocument()
   },
@@ -95,5 +97,7 @@ export const DisabledAtStart: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'Previous image' })).toBeDisabled()
     await expect(canvas.getByRole('button', { name: 'Next image' })).toBeEnabled()
+    await userEvent.tab()
+    await expect(canvas.getByRole('button', { name: 'Next image' })).toHaveFocus()
   },
 }

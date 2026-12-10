@@ -1,13 +1,5 @@
 import { memberKey } from '../collectionMembers'
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -407,10 +399,11 @@ export default function SequenceCollectionViewer({
     suppressed: markersDrawerOpen,
     testId: 'sequence-nav-overlay',
   })
+  const onEdgeNavViewerReady = edgeNav.onViewerReady
 
   const handleViewerReady = useCallback(
     (viewer: OpenSeadragon.Viewer | null) => {
-      edgeNav.onViewerReady(viewer)
+      onEdgeNavViewerReady(viewer)
       if (!viewer) {
         setFullPage(false)
         setViewerElement(null)
@@ -421,7 +414,7 @@ export default function SequenceCollectionViewer({
       setFullPage(viewer.isFullPage())
       viewer.addHandler('full-page', (event) => setFullPage(event.fullPage))
     },
-    [edgeNav.onViewerReady],
+    [onEdgeNavViewerReady],
   )
 
   const handleViewerError = useCallback(

@@ -14,8 +14,8 @@ import * as ViewerEdgeNavStories from './ViewerEdgeNav.stories'
 <Title />
 
 <Subtitle>
-  Reusable, accessible Previous and Next controls for navigating images inside
-  an OpenSeadragon viewer.
+  Reusable, accessible Previous and Next controls for navigating images inside an OpenSeadragon
+  viewer.
 </Subtitle>
 
 ## When to use
@@ -40,8 +40,8 @@ Next is clicked. Use its controls to explore the available navigation states.
 - Use `enabled={false}` when a viewer should render neither the overlay nor the
   document-level keyboard listener.
 - Use `suppressed` when another viewer surface owns interaction; the overlay
-  stays mounted but hidden, its buttons leave the tab order, and arrow keys are
-  not intercepted.
+  stays mounted but hidden and its buttons leave the tab order. Keyboard
+  handling remains active because it belongs to the viewer, not the overlay.
 - Place `frameHandlers` on the viewer frame, render `overlay` inside the viewer
   container, and call `onViewerReady` for each OpenSeadragon viewer instance.
 - The default overlay test id is `viewer-nav-overlay`; callers may supply a

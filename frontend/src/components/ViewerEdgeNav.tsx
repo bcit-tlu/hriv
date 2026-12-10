@@ -105,9 +105,12 @@ export function ViewerEdgeNav({
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
-  return Boolean(target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]'))
+  return Boolean(
+    target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]'),
+  )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- Keep the shared overlay and its hook together.
 export function useViewerEdgeNav({
   canPrev,
   canNext,
@@ -121,10 +124,7 @@ export function useViewerEdgeNav({
   const navHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const navFocusedRef = useRef(false)
   const viewerCleanupRef = useRef<(() => void) | null>(null)
-  const suppressedRef = useRef(suppressed)
   const enabledRef = useRef(enabled)
-  suppressedRef.current = suppressed
-  enabledRef.current = enabled
 
   const cancelNavHide = useCallback(() => {
     if (navHideTimer.current) clearTimeout(navHideTimer.current)
@@ -139,8 +139,18 @@ export function useViewerEdgeNav({
     }, NAV_HIDE_DELAY_MS)
   }, [cancelNavHide])
 
+  useEffect(() => {
+    enabledRef.current = enabled
+    if (!enabled) {
+      navFocusedRef.current = false
+      cancelNavHide()
+      return
+    }
+    if (navVisible && !navFocusedRef.current) scheduleNavHide()
+  }, [cancelNavHide, enabled, navVisible, scheduleNavHide])
+
   const showNav = useCallback(() => {
-    if (!enabledRef.current || suppressedRef.current) return
+    if (!enabledRef.current) return
     setNavVisible(true)
     if (!navFocusedRef.current) scheduleNavHide()
   }, [scheduleNavHide])
@@ -152,7 +162,7 @@ export function useViewerEdgeNav({
   }, [cancelNavHide])
 
   const holdNavForFocus = useCallback(() => {
-    if (!enabledRef.current || suppressedRef.current) return
+    if (!enabledRef.current) return
     navFocusedRef.current = true
     cancelNavHide()
     setNavVisible(true)
@@ -191,7 +201,7 @@ export function useViewerEdgeNav({
   useEffect(() => {
     if (!enabled) return
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (suppressed || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
       if (isEditableTarget(event.target)) return
       const target = event.target
       if (
@@ -213,7 +223,7 @@ export function useViewerEdgeNav({
     }
     document.addEventListener('keydown', onKeyDown, true)
     return () => document.removeEventListener('keydown', onKeyDown, true)
-  }, [canNext, canPrev, enabled, onNext, onPrev, suppressed])
+  }, [canNext, canPrev, enabled, onNext, onPrev])
 
   useEffect(
     () => () => {

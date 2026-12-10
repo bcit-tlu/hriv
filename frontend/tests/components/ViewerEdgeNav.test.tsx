@@ -1,10 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type OpenSeadragon from 'openseadragon'
-import {
-  useViewerEdgeNav,
-  type UseViewerEdgeNavOptions,
-} from '../../src/components/ViewerEdgeNav'
+import { useViewerEdgeNav, type UseViewerEdgeNavOptions } from '../../src/components/ViewerEdgeNav'
 
 interface HarnessProps {
   options: UseViewerEdgeNavOptions
@@ -58,10 +55,12 @@ describe('useViewerEdgeNav', () => {
 
     expect(screen.getByRole('button', { name: 'Previous image' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Next image' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous image' }))
+    expect(onPrev).toHaveBeenCalledOnce()
     fireEvent.keyDown(document.body, { key: 'ArrowRight' })
     expect(onNext).not.toHaveBeenCalled()
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
-    expect(onPrev).toHaveBeenCalledOnce()
+    expect(onPrev).toHaveBeenCalledTimes(2)
   })
 
   it('captures page arrow keys while respecting editable targets and active widgets', () => {
@@ -132,7 +131,7 @@ describe('useViewerEdgeNav', () => {
     expect(onNext).toHaveBeenCalledOnce()
   })
 
-  it('hides and removes the buttons from tab order while suppressed, and ignores keys', () => {
+  it('hides and removes the buttons from tab order while suppressed', () => {
     const onNext = vi.fn()
     const initialOptions = options({ onNext })
     const { rerender } = render(<Harness options={initialOptions} />)
@@ -145,7 +144,7 @@ describe('useViewerEdgeNav', () => {
     expect(screen.getByTestId('viewer-nav-overlay')).toHaveStyle({ opacity: '0' })
     expect(next).toHaveAttribute('tabindex', '-1')
     fireEvent.keyDown(document.body, { key: 'ArrowRight' })
-    expect(onNext).not.toHaveBeenCalled()
+    expect(onNext).toHaveBeenCalledOnce()
 
     rerender(<Harness options={initialOptions} />)
     expect(screen.getByTestId('viewer-nav-overlay')).toHaveStyle({ opacity: '1' })
