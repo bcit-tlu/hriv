@@ -133,6 +133,29 @@ the data volume).
    all annotations, Markers, and memberships that still fit.
 4. **Purge** → permanent; rows and files gone.
 
+## Recently deleted admin view (#2089)
+
+With the flag on, the Admin page grows a **Recently deleted** tab (the SPA
+reads the flag from `GET /api/features`; the tab is hidden while off). The
+tab is a paged table of binned images: thumbnail, name, original location
+(live category path, label snapshot, or "Browse root"), who deleted it, when,
+and size.
+
+- **Restore** is available per row and as a bulk action on selected rows.
+  With no destination given the images return to their original categories;
+  when an original category no longer exists the UI opens a destination
+  picker (category or Browse root) instead of failing. Restores report any
+  memberships dropped from full synchronized collections in a toast.
+- **Delete permanently** (row or bulk) and **Empty** (whole bin) each open a
+  confirmation dialog naming the count — these cannot be undone.
+- Delete confirmations elsewhere adopt bin wording while the flag is on:
+  single-image delete (Manage page row action and Edit image), bulk delete
+  (Bulk edit), and category delete all state that images move to Recently
+  deleted and can be restored by an admin, replacing the "cannot be undone"
+  warning. The category-delete confirmation additionally reports the
+  affected image count from the delete-impact preflight (falling back to
+  count-free wording if the preflight fails).
+
 ## Deleting a category
 
 With the flag on (#2088), `DELETE /api/categories/{id}` first soft-deletes
