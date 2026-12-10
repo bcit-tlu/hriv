@@ -94,6 +94,7 @@ async def test_required_mode_call_site_matrix_rejects_without_runners(tmp_path) 
         active=True,
         metadata_=None,
         version=1,
+        deleted_at=None,
     )
     replace_db = MagicMock()
     replace_db.get = AsyncMock(return_value=image)

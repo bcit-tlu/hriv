@@ -11,6 +11,15 @@ at least one entry with the student. The two gates are combined with AND.
 
 Restrictions cascade: if a parent category is hidden, program-restricted, or
 group-restricted away from the student, its entire subtree is also hidden.
+
+Recycle bin (epic #2084): an image row with ``deleted_at`` set is invisible
+to every role on every path — it answers 404 from single-image loaders, is
+excluded from every list, count, cover and validation query, and cannot be
+written. ``image_is_live`` / ``live_images_clause`` are the single shared
+enforcement point; routers must not test ``deleted_at`` inline. The rule is
+unconditional (not flag-gated): ``RECYCLE_BIN_ENABLED`` only decides whether
+delete endpoints bin rows or hard-delete them, so rows already binned stay
+invisible even if the flag is later turned off.
 """
 
 from __future__ import annotations
@@ -19,8 +28,29 @@ from collections.abc import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
-from .models import Category
+from .models import Category, Image
+
+
+def image_is_live(image: Image | None) -> bool:
+    """True when *image* exists and is not in the recycle bin.
+
+    ``None`` (a missing row) is not live, so nullable ``db.get`` results can
+    be tested directly: ``if not image_is_live(img): raise 404``. A live
+    image may still be invisible to a caller for other reasons (``active``,
+    category gates) — deletion is the role-independent first gate.
+    """
+    return image is not None and image.deleted_at is None
+
+
+def live_images_clause() -> ColumnElement[bool]:
+    """SQL WHERE clause excluding recycle-bin rows — twin of the predicate.
+
+    Queries add ``.where(live_images_clause())`` so binned rows never
+    surface in lists, counts, covers, scope membership or validation sets.
+    """
+    return Image.deleted_at.is_(None)
 
 
 def _passes_gates(

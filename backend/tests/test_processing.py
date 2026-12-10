@@ -1337,8 +1337,8 @@ async def test_select_rebuild_targets_missing_only() -> None:
     src_present = SimpleNamespace(id=1, image_id=10, tile_settings_hash=current)
     src_missing = SimpleNamespace(id=2, image_id=20, tile_settings_hash=current)
     images = {
-        10: SimpleNamespace(tile_sources="/api/tiles/1/image.dzi"),
-        20: SimpleNamespace(tile_sources="/api/tiles/2/image.dzi"),
+        10: SimpleNamespace(tile_sources="/api/tiles/1/image.dzi", deleted_at=None),
+        20: SimpleNamespace(tile_sources="/api/tiles/2/image.dzi", deleted_at=None),
     }
     session = _rebuild_session([src_present, src_missing], images)
 
@@ -1362,8 +1362,8 @@ async def test_select_rebuild_targets_stale_only() -> None:
     src_fresh = SimpleNamespace(id=1, image_id=10, tile_settings_hash=current)
     src_stale = SimpleNamespace(id=2, image_id=20, tile_settings_hash="old")
     images = {
-        10: SimpleNamespace(tile_sources="/api/tiles/1/image.dzi"),
-        20: SimpleNamespace(tile_sources="/api/tiles/2/image.dzi"),
+        10: SimpleNamespace(tile_sources="/api/tiles/1/image.dzi", deleted_at=None),
+        20: SimpleNamespace(tile_sources="/api/tiles/2/image.dzi", deleted_at=None),
     }
     session = _rebuild_session([src_fresh, src_stale], images)
 
@@ -1384,7 +1384,7 @@ async def test_select_rebuild_targets_skips_superseded_source() -> None:
     # Image points at source #2, so the stale, missing source #1 is superseded.
     old_src = SimpleNamespace(id=1, image_id=10, tile_settings_hash="old")
     new_src = SimpleNamespace(id=2, image_id=10, tile_settings_hash=current)
-    images = {10: SimpleNamespace(tile_sources="/api/tiles/2/image.dzi")}
+    images = {10: SimpleNamespace(tile_sources="/api/tiles/2/image.dzi", deleted_at=None)}
     session = _rebuild_session([old_src, new_src], images)
 
     with (
@@ -1405,7 +1405,7 @@ async def test_select_rebuild_targets_all_scope_includes_current() -> None:
     """Scope 'all' force-includes even present + fresh tile sets."""
     current = "current-hash"
     src = SimpleNamespace(id=1, image_id=10, tile_settings_hash=current)
-    images = {10: SimpleNamespace(tile_sources="/api/tiles/1/image.dzi")}
+    images = {10: SimpleNamespace(tile_sources="/api/tiles/1/image.dzi", deleted_at=None)}
     session = _rebuild_session([src], images)
 
     with (

@@ -69,6 +69,7 @@ def _make_image(
         active=active,
         sort_order=sort_order,
         metadata_=None,
+        deleted_at=None,
         version=1,
         width=None,
         height=None,
@@ -441,6 +442,19 @@ async def test_get_image_not_found() -> None:
 
     with pytest.raises(HTTPException) as exc:
         await get_image(999, _make_user(), db)
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
+async def test_get_image_deleted_is_404_for_every_role(role: str) -> None:
+    """A binned image answers 404 exactly like a missing one (#2086)."""
+    img = _make_image()
+    img.deleted_at = datetime.now(timezone.utc)
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+
+    with pytest.raises(HTTPException) as exc:
+        await get_image(1, _make_user(role), db)
     assert exc.value.status_code == 404
 
 
@@ -927,6 +941,19 @@ async def test_update_image_not_found() -> None:
     body = ImageUpdate(name="nope")
     with pytest.raises(HTTPException) as exc:
         await update_image(999, body, _mock_request(), _make_user(), db)
+    assert exc.value.status_code == 404
+
+
+async def test_update_image_deleted_is_404() -> None:
+    """Metadata edits refuse a binned image (#2086)."""
+    img = _make_image()
+    img.deleted_at = datetime.now(timezone.utc)
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+
+    body = ImageUpdate(name="nope")
+    with pytest.raises(HTTPException) as exc:
+        await update_image(1, body, _mock_request(), _make_user(), db)
     assert exc.value.status_code == 404
 
 
@@ -1467,6 +1494,18 @@ async def test_delete_image_not_found() -> None:
 
     with pytest.raises(HTTPException) as exc:
         await delete_image(999, _make_user(), db=db)
+    assert exc.value.status_code == 404
+
+
+async def test_delete_image_deleted_is_404() -> None:
+    """Re-deleting a binned image answers 404 — it is already gone (#2086)."""
+    img = _make_image()
+    img.deleted_at = datetime.now(timezone.utc)
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+
+    with pytest.raises(HTTPException) as exc:
+        await delete_image(1, _make_user(), db=db)
     assert exc.value.status_code == 404
 
 
@@ -2149,6 +2188,28 @@ async def test_replace_image_not_found() -> None:
     with pytest.raises(HTTPException) as exc:
         await replace_image(
             image_id=999,
+            file=file,
+            background_tasks=background_tasks,
+            request=_form_request(),
+            _user=_make_user(),
+            db=db,
+        )
+    assert exc.value.status_code == 404
+
+
+async def test_replace_image_deleted_is_404() -> None:
+    """Replacement refuses a binned image (#2086)."""
+    img = _make_image()
+    img.deleted_at = datetime.now(timezone.utc)
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=img)
+
+    file = _make_upload_file()
+    background_tasks = MagicMock()
+
+    with pytest.raises(HTTPException) as exc:
+        await replace_image(
+            image_id=1,
             file=file,
             background_tasks=background_tasks,
             request=_form_request(),

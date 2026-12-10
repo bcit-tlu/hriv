@@ -1,9 +1,17 @@
 """Tests for program-scoped visibility helpers."""
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from app.visibility import get_student_excluded_category_ids, is_category_visible_to_student
+from app.board_views import BoardViewerContext
+from app.collection_views import _ViewerContext
+from app.visibility import (
+    get_student_excluded_category_ids,
+    image_is_live,
+    is_category_visible_to_student,
+    live_images_clause,
+)
 
 
 def _prog(id: int) -> SimpleNamespace:
@@ -297,3 +305,72 @@ async def test_visible_group_restricted_ancestor() -> None:
         db, 5, set(), user_group_ids={20}
     )
     assert result is False
+
+
+# ── recycle bin: deleted images are invisible to every role ──
+
+
+def _img(
+    id: int = 1,
+    category_id: int | None = 1,
+    active: bool = True,
+    deleted_at: datetime | None = None,
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=id, category_id=category_id, active=active, deleted_at=deleted_at,
+    )
+
+
+def _user(role: str) -> SimpleNamespace:
+    return SimpleNamespace(id=1, role=role, programs=[], groups=[])
+
+
+_DELETED = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def test_image_is_live_missing_row() -> None:
+    assert image_is_live(None) is False
+
+
+def test_image_is_live_normal_row() -> None:
+    assert image_is_live(_img()) is True
+
+
+def test_image_is_live_binned_row() -> None:
+    assert image_is_live(_img(deleted_at=_DELETED)) is False
+
+
+def test_live_images_clause_sql() -> None:
+    assert str(live_images_clause()) == "images.deleted_at IS NULL"
+
+
+def test_viewer_context_deleted_invisible_to_admin() -> None:
+    ctx = _ViewerContext(_user("admin"), None)
+    assert ctx.can_view_image(_img()) is True
+    assert ctx.can_view_image(_img(deleted_at=_DELETED)) is False
+
+
+def test_viewer_context_deleted_invisible_to_student() -> None:
+    ctx = _ViewerContext(_user("student"), set())
+    assert ctx.can_view_image(_img()) is True
+    assert ctx.can_view_image(_img(deleted_at=_DELETED)) is False
+
+
+def test_board_viewer_context_deleted_invisible_to_admin() -> None:
+    ctx = BoardViewerContext(_user("admin"), None)
+    assert ctx.can_view_image(_img()) is True
+    assert ctx.can_view_image(_img(deleted_at=_DELETED)) is False
+
+
+def test_board_viewer_context_deleted_invisible_to_student() -> None:
+    ctx = BoardViewerContext(_user("student"), set())
+    assert ctx.can_view_image(_img()) is True
+    assert ctx.can_view_image(_img(deleted_at=_DELETED)) is False
+
+
+def test_visible_images_drops_binned_members() -> None:
+    live, binned = _img(id=1), _img(id=2, deleted_at=_DELETED)
+    links = [SimpleNamespace(image=live), SimpleNamespace(image=binned)]
+    ctx = _ViewerContext(_user("admin"), None)
+    collection = SimpleNamespace(image_links=links)
+    assert [img.id for img in ctx.visible_images(collection)] == [1]

@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Image, MeasurementFinding, SourceImage
+from ..visibility import image_is_live, live_images_clause
 from .calibration import DETECTOR_VERSION, ScaleEstimate, estimate_scale
 from .detector import (
     DetectorParams,
@@ -65,7 +66,8 @@ def scan_candidates_stmt(limit: int | None, category_id: int | None = None):
         MeasurementFinding.image_id == Image.id,
         MeasurementFinding.status != "superseded",
     )
-    stmt = select(Image.id).where(~reviewed).order_by(Image.id)
+    # Binned images are never scan candidates.
+    stmt = select(Image.id).where(~reviewed, live_images_clause()).order_by(Image.id)
     if limit is not None:
         stmt = stmt.limit(limit)
     if category_id is not None:
@@ -89,7 +91,7 @@ def rescan_candidates_stmt(limit: int | None, category_id: int | None = None):
     )
     stmt = (
         select(Image.id)
-        .where(~current, ~has_scale_sql())
+        .where(~current, ~has_scale_sql(), live_images_clause())
         .order_by(Image.id)
     )
     if limit is not None:
@@ -327,7 +329,8 @@ async def scan_images(
     for image_id in image_ids:
         async with session_factory() as db:
             image = await db.get(Image, image_id)
-            if image is None:
+            if not image_is_live(image):
+                # Missing or binned — nothing to scan.
                 continue
             if await scan_image(db, image, rescan) is None:
                 await db.rollback()
