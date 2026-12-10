@@ -3098,6 +3098,7 @@ export default function ImageViewer({
                       )
                     }}
                     panelId={drawerId}
+                    fullPage={fullPage}
                     details={sidePanelDetails}
                     detailsActions={sidePanelDetailsActions}
                     onEditDetails={onSidePanelEditDetails}
@@ -3266,6 +3267,7 @@ export default function ImageViewer({
                     item={editingMarker}
                     container={viewerInstance.container}
                     userId={auth?.currentUser?.id}
+                    onOpenBoard={handleOpenBoard}
                     onChanged={markers.reload}
                     onCancelEdit={() => setEditingMarker(null)}
                     onClose={() => {

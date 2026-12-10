@@ -20,10 +20,11 @@ hook pages through the visible-Board summaries and each Marker lists under
 every visible Board in its `board_ids` or `pointer_board_ids`. Saved pointers
 do not grant visibility or change the Marker source tier. Groups are tiered by ownership — the viewer's
 own Boards first, then instructor or program Boards, while remaining visible
-Boards sit inside a collapsed Public & Shared section (it expands on click or
-when a shared row is focused) whose markers start hidden on the canvas.
-Group headings are body2 titles, never
-collapsible and carry no counts; a Board heading is a link
+Boards sit inside a collapsed Public & Shared section (a neutral disclosure
+button, with a right chevron when collapsed and down when expanded).
+It also expands when a shared row is focused; its markers start hidden on
+the canvas. Group headings use the shared `panelHeadingBandSx` band
+(body2 or subtitle1 in full page), with no counts. A Board heading is a brand-red link button
 (`Open Board: {name}`) that opens `BoardDialog` in place over the viewer —
 the same title, scope/owner chrome, marker grid and edit affordances as the
 Boards & Markers dialog, with an “Open Boards & Markers” escape to the

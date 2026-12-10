@@ -164,6 +164,7 @@ import BoardDialog from './components/BoardDialog'
 import BoardsPopover from './components/BoardsPopover'
 import BoardsPage from './components/BoardsPage'
 import { markerViewParams, parseBoardLocation } from './boardUtils'
+import { readViewAllSession } from './viewAllSession'
 import type { ApiMarker } from './types'
 import type { ViewportState } from './components/imageViewerUtils'
 import { useCanvasAnnotations } from './useCanvasAnnotations'
@@ -4273,6 +4274,11 @@ export default function App() {
         programs={programs}
         groups={groups}
         container={boardDialogContainer}
+        adminAccess={
+          features?.accessLevels === true &&
+          currentUser?.role === 'admin' &&
+          readViewAllSession(currentUser?.id)
+        }
         onClose={() => setBoardDialogId(null)}
         onChanged={() => setMarkersReloadTick((tick) => tick + 1)}
         onOpenMarker={(item) => {

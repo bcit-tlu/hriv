@@ -592,7 +592,11 @@ organized into Boards." supporting line (first-time
 creators haven't met the Board concept), a centered **Create
 Board** action and **Cancel** — no heading, list or Done. Toggling does not reorder rows. Editing replaces Save with **Save**/**Save changes** and shows a **Saved to** list of Board rows with a
 remove × plus **Save to another Board**, which opens the same picker; with no
-Board left, a dashed **Choose a Board** row replaces both. Create Board
+Board left, a dashed **Choose a Board** row replaces both. A saved Board
+name opens its Board dialog above the editor in the viewer, on Boards &
+Markers, or in an existing Board dialog. Closing the stacked dialog
+returns to the same draft. The Board already hosting a dialog's editor
+and newly picked, unsaved Boards stay plain text. Create Board
 slides a **New Board** pane in from the right over the form — the same fields
 as the Boards & Markers page's Add Board dialog (name, description, visibility
 and restricted Program/Group chips, lazily loaded) — and a top-left back arrow
@@ -637,8 +641,9 @@ issue another image request.
 
 Rows are grouped by associated Board rather than source tag: the hook pages
 through the visible-Board summaries, and each Marker is listed under every
-Board named in its `board_ids`, so a Marker on multiple Boards appears in each
-group. Headings are `body2` titles rendered as a link button labelled
+Board named in its visible authoritative or pointer memberships, so a
+Marker on multiple Boards appears in each group. Board headings are
+brand-red link buttons (`body2`, or `subtitle1` in full page) labelled
 `Open Board: {name}`; activating one opens the shared `BoardDialog` in place
 over the viewer — the same title, scope and owner chrome, marker grid, Edit
 pencil, owners affordances and Multi-select as the Boards & Markers dialog —
@@ -646,16 +651,21 @@ without leaving
 the current image. Marker tiles inside it navigate to their saved views; its
 selection toolbar bulk-favourites (per-user, covering every pick — #2066),
 bulk-moves (shared `MarkerSaveToDialog` + `saveMarkerOrPointer`, destinations
-lazy-fetched and restricted to owned Boards for pointer saves) and bulk-deletes, while
-reorder, remove-from-board and Collection seeds stay on the page via the
+lazy-fetched and restricted to owned Boards for pointer saves) and bulk-deletes.
+Member reorder is available in the editable dialog. Remove-from-board
+and Collection seeds stay on the page via the
 “Open Boards & Markers” action
 without deep-linking the Board. Headings are not
 collapsible and carry no member count. Groups are tiered by Board ownership: the viewer's own Boards first,
 then instructor- or program-owned Boards; every other visible Board (a
 classmate's public or shared Board) sits inside a collapsed **Public & Shared**
-section that expands on click, or automatically when one of its rows is
-focused. Markers whose Boards are absent from the fetched summaries — or that
-belong to no Board — fall into a trailing **Other** group. Empty groups are
+section with a neutral disclosure label and a right/down chevron.
+It expands on click, or automatically when one of its rows is focused.
+The group headers and embedded **Favourites** row share a heading band
+with Links and Image details; the active panel tab joins the first band
+below. Non-link headings use neutral text. Markers whose Boards are absent
+from the fetched summaries — or that belong to no Board — fall into a
+trailing **Other** group. Empty groups are
 hidden rather than showing unusable controls, and the drawer shows a short
 loading note while Board summaries are pending. Row selection smoothly
 restores saved pan, zoom and rotation and selects the row without

@@ -521,7 +521,11 @@ ImageViewer` (from `frontend/`).
   the full-page button swap and dwell/shortcut/pause behaviour:
   `npm test -- markerDrawerGroups MarkerPlaybackBar ImageViewer`; stories:
   `npm run test:storybook -- --run src/components/MarkerPlaybackBar.stories.tsx`.
-- Browser stories: `npm run test:storybook -- --run src/components/ImageMarkersDrawer.stories.tsx`.
+- Heading bands and Saved-to stacks (#2079):
+  `npm test -- ViewerSidePanel ImageMarkersDrawer MarkerFormDialog ImageViewer BoardsPage BoardDialog theme.test`.
+  Cover active-tab continuity, heading contrast and disclosure, saved vs
+  plain-text destinations, and closing the stacked Board without losing edits.
+- Browser stories: `npm run test:storybook -- --run src/components/ImageMarkersDrawer.stories.tsx src/components/ViewerSidePanel.stories.tsx src/components/MarkerFormDialog.stories.tsx`.
 - Visually check open groups, label-only and collapsed Public, plus collection
   pane placement and full-page behavior. Run the full frontend/build/lint/format
   and Storybook checks listed above.

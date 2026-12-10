@@ -49,6 +49,17 @@ Turn labels back on, open the card with a pin click, and use the pencil on an
 editable Marker to verify the docked editor. Reload to verify the Board
 preference persists; neither the row menu nor the callout offers a label toggle.
 
+For #2079, switch the embedded panel among Markers, Links and Image details
+in light and dark modes. Check that the selected tab joins the first heading
+band (including the **Favourites** row when present). Board-name buttons are
+brand red; non-link headings are neutral. Check that **Public & Shared**
+expands and collapses with its chevron pointing down and right respectively.
+In the viewer, on Boards & Markers, and from inside a Board dialog, change
+a Marker's title without saving, then open an already-saved **Saved to**
+Board. Close just that dialog and confirm the edited title is still there.
+New, unsaved picks and the hosting Board in the Board dialog editor should
+be plain text.
+
 For #2073, star a visible read-only Marker from its callout card and confirm
 the same personal star appears in Boards & Markers without a success
 snackbar. Open **Favourites** beside **New Board**, choose **Add to Board…**,

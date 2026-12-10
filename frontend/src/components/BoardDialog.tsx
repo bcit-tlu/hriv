@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   Alert,
   Box,
@@ -50,9 +50,15 @@ import {
   updateBoard,
   userMessage,
 } from '../api'
-import { canMoveFromSource, isPointerSave, saveMarkersToBoard } from '../markerSave'
+import {
+  canMoveFromSource,
+  captureFavouriteUndo,
+  isPointerSave,
+  saveMarkersToBoard,
+  undoFavouriteRemoval,
+} from '../markerSave'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
-import { boardOwners, markerOnBoard, moveBoardMember } from '../boardUtils'
+import { boardNeedsAdminAccess, boardOwners, markerOnBoard, moveBoardMember } from '../boardUtils'
 import AccessCue from './AccessCue'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
@@ -71,11 +77,14 @@ export interface BoardDialogProps {
   /** Portal host — the opening viewer's container keeps the dialog
    * visible in full-page mode; defaults to the body portal. */
   container?: HTMLElement | null
+  /** Admin view-all opt-in for this Board (Private Boards need it even
+   *  when the caller's session flag is off). Inherited by nested stacks. */
+  adminAccess?: boolean
   onClose: () => void
   /** Navigates to the marker's saved view — the parent closes this dialog. */
   onOpenMarker: (item: ApiMarker) => void
-  /** Opens the Boards & Markers page. */
-  onManage?: () => void
+  /** Opens the Boards & Markers page on this Board. */
+  onManage?: (boardId: number) => void
   /** Board or Marker data changed — lets the mounted viewer refresh its rows. */
   onChanged?: () => void
 }
@@ -94,12 +103,14 @@ export default function BoardDialog({
   programs,
   groups,
   container,
+  adminAccess = false,
   onClose,
   onOpenMarker,
   onManage,
   onChanged,
 }: BoardDialogProps) {
   const theme = useTheme()
+  const titleId = useId()
   const mobile = useMediaQuery(theme.breakpoints.down('sm'))
   const generation = useRef(0)
   const [state, setState] = useState<{
@@ -114,6 +125,10 @@ export default function BoardDialog({
   const [owners, setOwners] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [editingItem, setEditingItem] = useState<ApiMarker | null>(null)
+  // Saved-to Board links stack a nested BoardDialog above the open
+  // editor — mounted after it, so MUI layers it on top. The current
+  // Board's own name stays plain (selfBoardId) rather than duplicating.
+  const [nestedBoardId, setNestedBoardId] = useState<number | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selection, setSelection] = useState<number[]>([])
   const [bulkSave, setBulkSave] = useState<ApiMarker[] | null>(null)
@@ -136,7 +151,7 @@ export default function BoardDialog({
     const token = ++generation.current
     if (boardId == null) return false
     try {
-      const board = await fetchBoard(boardId)
+      const board = await fetchBoard(boardId, undefined, adminAccess)
       if (token === generation.current) setState({ id: boardId, board, error: null })
       return true
     } catch (err) {
@@ -148,7 +163,7 @@ export default function BoardDialog({
         }))
       return false
     }
-  }, [boardId])
+  }, [boardId, adminAccess])
   useEffect(() => {
     const counter = generation
     void load()
@@ -190,9 +205,15 @@ export default function BoardDialog({
   useEffect(() => {
     let active = true
     if (bulkSave != null)
-      void fetchBoards().then(
+      void fetchBoards({ admin_access: adminAccess || undefined }).then(
         (rows) => {
-          if (active) setDestBoards(rows)
+          // Elevated Boards can't be drop targets — their rows would
+          // 404 unelevated reads inside the picker (same rule as
+          // Boards & Markers, #1985).
+          if (active)
+            setDestBoards(
+              rows.filter((row) => !(adminAccess && boardNeedsAdminAccess(row, currentUser))),
+            )
         },
         () => {
           if (active) setDestBoards([])
@@ -201,7 +222,7 @@ export default function BoardDialog({
     return () => {
       active = false
     }
-  }, [bulkSave])
+  }, [bulkSave, adminAccess, currentUser])
 
   const toggleSelected = (id: number) =>
     setSelection((ids) => (ids.includes(id) ? ids.filter((key) => key !== id) : [...ids, id]))
@@ -234,15 +255,31 @@ export default function BoardDialog({
   }
 
   const canEdit = !!board?.permissions.can_edit
+  // Elevated Boards stay out of destination pickers (unelevated rows
+  // 404), but an existing membership still shows under Saved to.
+  const boardIsElevated = useCallback(
+    (row: ApiBoardSummary) => adminAccess && boardNeedsAdminAccess(row, currentUser),
+    [adminAccess, currentUser],
+  )
   // Undo replays the prior member order pinned to the Board version the
   // reorder itself returned — the Boards & Markers contract (#2040).
   const undoNotice = (undo: NoticeUndo) => {
+    if (undo.kind === 'favourite') {
+      void run(() => undoFavouriteRemoval(undo)).then((ok) => {
+        if (ok) setNotice(null)
+      })
+      return
+    }
     if (undo.kind !== 'members') return
     void run(() =>
-      reorderBoardMarkers(undo.boardId, {
-        version: undo.version,
-        items: undo.ids.map((marker_id) => ({ marker_id })),
-      }),
+      reorderBoardMarkers(
+        undo.boardId,
+        {
+          version: undo.version,
+          items: undo.ids.map((marker_id) => ({ marker_id })),
+        },
+        adminAccess,
+      ),
     ).then((ok) => {
       if (ok) setNotice(null)
     })
@@ -287,10 +324,14 @@ export default function BoardDialog({
     const previous = board.markers.map((row) => row.id)
     let undo: NoticeUndo | undefined
     void run(async () => {
-      const saved = await reorderBoardMarkers(board.id, {
-        version: board.version,
-        items: moveBoardMember(board, item.id, index),
-      })
+      const saved = await reorderBoardMarkers(
+        board.id,
+        {
+          version: board.version,
+          items: moveBoardMember(board, item.id, index),
+        },
+        adminAccess,
+      )
       undo = { kind: 'members', boardId: saved.id, version: saved.version, ids: previous }
     }).then((ok) => {
       if (ok) notify('Order saved', 'success', undo)
@@ -303,12 +344,13 @@ export default function BoardDialog({
   const toggleHidden = () => {
     if (!board) return
     if (board.hidden) setShowConfirm(true)
-    else void run(() => updateBoard(board.id, { hidden: true, version: board.version }))
+    else
+      void run(() => updateBoard(board.id, { hidden: true, version: board.version }, adminAccess))
   }
   const confirmShow = () => {
     if (!board) return
     setShowConfirm(false)
-    void run(() => updateBoard(board.id, { hidden: false, version: board.version }))
+    void run(() => updateBoard(board.id, { hidden: false, version: board.version }, adminAccess))
   }
 
   // The star is a per-user toggle open to every role (#2066): the
@@ -329,7 +371,17 @@ export default function BoardDialog({
           disabled={busy || conflict}
           onClick={(event) => {
             event.stopPropagation()
-            void run(() => setMarkerFavourite(item, !item.favourite))
+            // Same "Favourite removed" + Undo contract as Boards &
+            // Markers: a non-owner unstar prunes the caller's saved-Board
+            // pointers and cover pins — capture them first.
+            void (async () => {
+              const boards =
+                destBoards ??
+                (await fetchBoards({ admin_access: adminAccess || undefined }).catch(() => []))
+              const undo = captureFavouriteUndo(item, boards, currentUser, adminAccess)
+              const ok = await run(() => setMarkerFavourite(item, !item.favourite, adminAccess))
+              if (ok && undo) notify('Favourite removed', 'info', undo)
+            })()
           }}
         >
           {item.favourite ? <Star fontSize="small" /> : <StarBorder fontSize="small" />}
@@ -487,7 +539,7 @@ export default function BoardDialog({
         fullScreen={mobile}
         fullWidth
         maxWidth="lg"
-        aria-labelledby="board-dialog-title"
+        aria-labelledby={titleId}
         slotProps={{ paper: { sx: { height: { xs: '100%', sm: '85vh' } } } }}
       >
         <DialogTitle
@@ -498,7 +550,7 @@ export default function BoardDialog({
           <Stack direction="row" alignItems="center" spacing={1}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
               <Typography
-                id="board-dialog-title"
+                id={titleId}
                 component="h2"
                 variant="h6"
                 sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
@@ -555,7 +607,7 @@ export default function BoardDialog({
               </Button>
             )}
             {onManage && (
-              <Button variant="outlined" size="small" onClick={onManage}>
+              <Button variant="outlined" size="small" onClick={() => onManage(boardId!)}>
                 Open Boards &amp; Markers
               </Button>
             )}
@@ -656,7 +708,9 @@ export default function BoardDialog({
                           const value = !allFavourited
                           void run(() =>
                             Promise.all(
-                              selectedItems.map((item) => setMarkerFavourite(item, value)),
+                              selectedItems.map((item) =>
+                                setMarkerFavourite(item, value, adminAccess),
+                              ),
                             ),
                           )
                         }}
@@ -771,6 +825,7 @@ export default function BoardDialog({
           board={board}
           programs={programs}
           groups={groups}
+          adminAccess={adminAccess}
           onClose={() => setEdit(false)}
           onSaved={() => {
             setEdit(false)
@@ -789,6 +844,7 @@ export default function BoardDialog({
           programs={programs}
           groups={groups}
           container={container}
+          adminAccess={adminAccess}
           onClose={() => setCreateBoard(false)}
           onSaved={(saved) => {
             setCreateBoard(false)
@@ -806,6 +862,7 @@ export default function BoardDialog({
         <BoardOwnersDialog
           board={board}
           programs={programs}
+          adminAccess={adminAccess}
           onClose={() => setOwners(false)}
           onSaved={() => {
             void load()
@@ -834,11 +891,47 @@ export default function BoardDialog({
           view={editingItem}
           container={container}
           userId={currentUser?.id}
+          adminAccess={adminAccess}
+          boardIsElevated={boardIsElevated}
           onClose={() => setEditingItem(null)}
           onChanged={() => {
             void load()
             onChanged?.()
           }}
+          onOpenBoard={setNestedBoardId}
+          selfBoardId={board?.id}
+        />
+      )}
+      {/* Nested stacked Board dialog for the editor's Saved to links —
+          opens another Board without leaving the in-flight edit. Mount
+          gated on nestedBoardId: an always-mounted child BoardDialog
+          would recurse infinitely. */}
+      {nestedBoardId !== null && (
+        <BoardDialog
+          boardId={nestedBoardId}
+          currentUser={currentUser}
+          programs={programs}
+          groups={groups}
+          container={container}
+          adminAccess={adminAccess}
+          onClose={() => setNestedBoardId(null)}
+          onChanged={() => {
+            void load()
+            onChanged?.()
+          }}
+          // Navigating away unwinds the whole stack: close the nested
+          // dialog first so it can't linger over the destination.
+          onOpenMarker={(item) => {
+            setNestedBoardId(null)
+            onOpenMarker(item)
+          }}
+          onManage={
+            onManage &&
+            ((id) => {
+              setNestedBoardId(null)
+              onManage(id)
+            })
+          }
         />
       )}
       {bulkSave && board && (
@@ -860,14 +953,14 @@ export default function BoardDialog({
           }}
           onSave={(targetId, move) => {
             const items = bulkSave.filter((item) => !markerOnBoard(item, targetId))
-            void run(() => saveMarkersToBoard(items, targetId, move ? board.id : null)).then(
-              (ok) => {
-                if (!ok) return
-                setBulkSave(null)
-                setDestBoards(null)
-                setSelection((ids) => ids.filter((id) => !items.some((m) => m.id === id)))
-              },
-            )
+            void run(() =>
+              saveMarkersToBoard(items, targetId, move ? board.id : null, adminAccess),
+            ).then((ok) => {
+              if (!ok) return
+              setBulkSave(null)
+              setDestBoards(null)
+              setSelection((ids) => ids.filter((id) => !items.some((m) => m.id === id)))
+            })
           }}
         />
       )}
@@ -899,7 +992,9 @@ export default function BoardDialog({
               onClick={() => {
                 const items = bulkDelete
                 void run(() =>
-                  Promise.all(items.map((item) => deleteMarker(item.id, item.version))),
+                  Promise.all(
+                    items.map((item) => deleteMarker(item.id, item.version, adminAccess)),
+                  ),
                 ).then((ok) => {
                   if (!ok) return
                   setBulkDelete(null)

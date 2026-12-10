@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { createTheme } from '@mui/material/styles'
+import { createTheme, ThemeProvider } from '@mui/material/styles'
 import { expect, it, vi } from 'vitest'
-import { markerAccentColor } from '../../src/theme'
+import { buildTheme, markerAccentColor } from '../../src/theme'
 import ViewerSidePanel, { ViewerPanelToggle } from '../../src/components/ViewerSidePanel'
 import type { ViewerPanelTab } from '../../src/useViewerPanelState'
 
@@ -255,3 +255,62 @@ it('hides the Markers tab and falls back to Links when the markers feature is of
   fireEvent.click(screen.getByRole('button', { name: 'Show image details' }))
   expect(screen.getByText('No details available.')).toBeVisible()
 })
+
+it.each(['light', 'dark'] as const)(
+  'styles the Links/Details heading as the shared heading band (%s)',
+  (mode) => {
+    const theme = buildTheme(mode)
+    render(
+      <ThemeProvider theme={theme}>
+        <ViewerSidePanel
+          panelId="panel"
+          open
+          tab="links"
+          onTabChange={() => {}}
+          onClose={() => {}}
+          markers={<p>No Markers on this image.</p>}
+        />
+      </ThemeProvider>,
+    )
+    const band = screen.getByRole('heading', { name: 'Links' }).parentElement!
+    expect(band).toHaveStyle({
+      backgroundColor: theme.palette.background.default,
+      borderBottomStyle: 'solid',
+      borderBottomWidth: '1px',
+      borderBottomColor: theme.palette.divider,
+    })
+  },
+)
+it.each(['light', 'dark'] as const)(
+  'merges the selected tab into the heading band below it (%s)',
+  (mode) => {
+    const theme = buildTheme(mode)
+    render(
+      <ThemeProvider theme={theme}>
+        <ViewerSidePanel
+          panelId="panel"
+          open
+          tab="links"
+          onTabChange={() => {}}
+          onClose={() => {}}
+          markers={<p>No Markers on this image.</p>}
+        />
+      </ThemeProvider>,
+    )
+    const selected = screen.getByRole('button', { name: 'Show Links' })
+    expect(selected).toHaveAttribute('aria-pressed', 'true')
+    // Folder tab: band colour, top corners only, dropped 1px over the
+    // row's bottom divider so no line runs under it.
+    expect(selected).toHaveStyle({
+      backgroundColor: theme.palette.background.default,
+      borderTopLeftRadius: '4px',
+      borderTopRightRadius: '4px',
+      borderBottomLeftRadius: '0px',
+      borderBottomRightRadius: '0px',
+      marginBottom: '-1px',
+    })
+    const unselected = screen.getByRole('button', { name: 'Show image details' })
+    expect(unselected).toHaveAttribute('aria-pressed', 'false')
+    expect(unselected).not.toHaveStyle({ backgroundColor: theme.palette.background.default })
+  },
+)

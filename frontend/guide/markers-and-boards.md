@@ -51,14 +51,18 @@ This works in image, Sequence and Synchronized viewers; BoardsPage keeps its mod
 Saving a Marker does not modify the source image.
 The drawer/panel omits the redundant Markers total heading. Rows are grouped by
 their associated Boards: each Board name is a heading-link that opens the Board
-dialog right over the image — marker tiles inside it jump to their saved views,
+dialog right over the image. In the marker editor's Saved to list —
+in the viewer, on Boards & Markers, or inside another Board dialog —
+saved Board names open that Board stacked on top of the editor, and
+your unsaved edits stay put when you close it. A Board you just picked and
+the Board you're already inside both show as plain text. Marker tiles inside the dialog jump to their saved views,
 and **Open Boards & Markers** reaches the full management page. The
 **Boards & Markers** button in the top bar lists your Boards too: choose one to
 open the same dialog wherever you are, or **Open Boards & Markers** for the full
 page. Your own
 Boards list first, then
 instructor-owned or program Boards; Boards shared by classmates sit under a
-collapsed **Public & Shared** section — open it to browse them, and their
+collapsed **Public & Shared** section — use its chevron to open it and browse them, and their
 markers stay off the canvas until you show them (the section's eye icon shows
 them all). That opt-in is per image and never remembered — change images or
 reload and they rest hidden again. Headings are not collapsible and

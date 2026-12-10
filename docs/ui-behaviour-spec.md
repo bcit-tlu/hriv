@@ -1865,7 +1865,12 @@ selection MouseTracker ignores their presses.
   first-run prompt: "You have no Boards yet." with a "Markers are organized into
   Boards." supporting line, a centered Create Board and
   Cancel. Editing shows a Saved to list with remove × and Save to another Board (a dashed
-  Choose a Board row when empty). The
+  Choose a Board row when empty). Already-saved Board names are brand-red
+  link buttons (aria-label "Open Board: {name}") that stack the Board dialog
+  above the editor in the viewer, on Boards & Markers, and inside a Board
+  dialog. Closing the stacked Board returns to the mounted draft.
+  The current Board inside a Board dialog and newly picked, unsaved Boards
+  render as plain text. The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
   set (name, description, and the `AccessLevelField` "Visible to" audience radio —
@@ -1883,8 +1888,20 @@ selection MouseTracker ignores their presses.
   or when a shared row is focused, its header carrying the same batch eye/label
   icons. Markers with no visible Board fall under a trailing Other group and a
   draft sits in a leading Unsaved
-  group. Group headings are body2 titles, never collapsible and carry no
-  counts; Board headings render as a link that opens the Board dialog in place
+  group. Group headings are weight-500 titles (body2, or subtitle1 at the
+  full-page scale), never
+  collapsible and carry no
+  counts — Board-name headings are brand `primary.main` links while the
+  Public & Shared disclosure header is neutral `text.primary` with a
+  right-pointing chevron collapsed and a down chevron expanded. Their
+  band, including the embedded Favourites row, is the shared panel heading band —
+  `background.default` on the paper surface with a bottom divider — so
+  the red keeps 4.5:1 in both themes and a selected row under a heading
+  stays distinct. The panel's active tab takes the band colour and drops
+  over the tab row's divider like a folder tab; the Links and Image
+  details headings share the same band with `text.primary` titles.
+  Board headings render as a link that
+  opens the Board dialog in place
   over the viewer — the viewer and its URL stay on the image — with an
   “Open Boards & Markers” action opening the page (no Board deep-link).
   Editable rows carry a left grip handle (`Reorder {title}`) that drags the

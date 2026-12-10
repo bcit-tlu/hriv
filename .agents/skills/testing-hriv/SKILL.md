@@ -189,6 +189,10 @@ For Marker Playback (#2077), follow the
 Test an empty queue, keyboard stepping, the 5.5s dwell after settling,
 and Ink pausing while Laser leaves playback running.
 
+For #2079, check the shared heading band and Public & Shared disclosure in
+both themes, then exercise Saved-to links from all three editors without
+losing a draft. Follow the [manual checks](../../../docs/TESTING.md#markers-and-boards-dark-launch).
+
 For reorder (#2056), use an editable Board with at least two visible Markers
 and an image with at least two editable Markers in the same group and source
 tier. In the standalone Board dialog (opened from the viewer or AppBar),

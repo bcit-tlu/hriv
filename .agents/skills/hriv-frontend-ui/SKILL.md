@@ -132,6 +132,12 @@ queue construction. Keep the full-page state, timer and shortcuts in
 Keep the full-page toolbar slot dimmed when the bar is closed and no stops
 can play. Ink or viewport gestures pause playback; Laser does not.
 
+Use `panelHeadingBandSx` for the viewer's section headers and embedded
+Favourites row. Only Board-name links are brand red; keep disclosure and
+section labels neutral. Host the Saved-to Board dialog above the mounted
+`MarkerFormDialog` via `onOpenBoard`; only persisted rows link, excluding
+the hosting Board (`selfBoardId`).
+
 Clients must omit locked scope fields during hidden-item content edits;
 `permissions.can_change_scope` is false for callers without hide authority.
 See `docs/access-levels.md` and the flag/write tests in the test matrix.

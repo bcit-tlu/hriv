@@ -13,6 +13,12 @@ toggles work even for read-only Markers,
 and editable Boards keep the Edit pencil plus owner management — all through the
 same BoardEditDialog, BoardOwnersDialog and MarkerFormDialog used elsewhere.
 
+An already-saved **Saved to** Board in the Marker editor opens as a nested
+Board dialog. Closing it leaves the underlying draft intact. The current
+Board and newly picked destinations stay plain text. Unstarring another
+owner's Marker outside elevated access offers **Favourite removed** with
+Undo to restore the star and any removed saved pointers.
+
 The header's Multi-select adds the same tile checkboxes and bulk toolbar as the
 Boards & Markers dialog — bulk Favourite/Unfavourite, Move to Board (shared
 MarkerSaveToDialog) and Delete. Favourite acts on every selected Marker;

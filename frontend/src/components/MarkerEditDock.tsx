@@ -17,6 +17,7 @@ export default function MarkerEditDock({
   onClose,
   onCancelEdit,
   onChanged,
+  onOpenBoard,
 }: {
   item: ApiMarker
   container: HTMLElement
@@ -26,6 +27,9 @@ export default function MarkerEditDock({
   /** Form Cancel: ends the edit, keeps the selection. */
   onCancelEdit?: () => void
   onChanged?: () => Promise<void> | void
+  /** Saved Board names open the Board dialog, like the drawer headings;
+   *  the dock stays mounted with its edits underneath. */
+  onOpenBoard?: (boardId: number) => void
 }) {
   return createPortal(
     <Paper
@@ -45,6 +49,7 @@ export default function MarkerEditDock({
           userId={userId}
           container={container}
           onChanged={() => onChanged?.()}
+          onOpenBoard={onOpenBoard}
           onClose={onCancelEdit ?? onClose}
           onEscape={onClose}
         />

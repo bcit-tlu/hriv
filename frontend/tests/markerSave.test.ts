@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BOARD_FIXTURE, MARKER_FIXTURE } from '../src/components/markerFixtures'
 
-vi.mock('../src/api', () => ({
+vi.mock('../src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/api')>()),
   addBoardMarker: vi.fn(async () => BOARD_FIXTURE),
+  favouriteMarker: vi.fn(async () => MARKER_FIXTURE),
   fetchBoard: vi.fn(async () => BOARD_FIXTURE),
   fetchMarker: vi.fn(async () => MARKER_FIXTURE),
   removeBoardMarker: vi.fn(async () => BOARD_FIXTURE),
@@ -13,10 +15,12 @@ vi.mock('../src/api', () => ({
 import * as api from '../src/api'
 import {
   canMoveFromSource,
+  captureFavouriteUndo,
   isPointerSave,
   saveMarkerOrPointer,
   saveMarkersToBoard,
   savePointerToBoard,
+  undoFavouriteRemoval,
   undoPointerSave,
 } from '../src/markerSave'
 import type { ApiMarker } from '../src/types'
@@ -247,5 +251,94 @@ describe('saveMarkersToBoard', () => {
     expect(api.addBoardMarker).toHaveBeenNthCalledWith(2, 1, 55, 6, undefined)
     expect(undos).toHaveLength(2)
     expect(undos.every((undo) => undo.kind === 'pointer')).toBe(true)
+  })
+})
+
+describe('captureFavouriteUndo', () => {
+  const alex = { id: 9 } as const
+  const ownedBoard = { ...BOARD_FIXTURE, id: 1, cover_marker_id: 7 }
+  const otherBoard = { ...BOARD_FIXTURE, id: 2, owners: [] }
+  it('captures owned pointer links and cover pins for a non-owned unstar', () => {
+    const item = {
+      ...readOnlyStarred,
+      owners: [{ user_id: 77, program_id: null, name: 'Morgan', role: 'instructor' as const }],
+      pointer_board_ids: [1, 2],
+    }
+    const undo = captureFavouriteUndo(item, [ownedBoard, otherBoard], alex as never)
+    expect(undo).toEqual({
+      kind: 'favourite',
+      markerId: 7,
+      pointerBoardIds: [1],
+      coverBoardIds: [1],
+      adminAccess: undefined,
+    })
+  })
+  it('returns null for owners, unstarred rows and elevated writes', () => {
+    expect(captureFavouriteUndo(editable, [ownedBoard], alex as never)).toBeNull()
+    expect(
+      captureFavouriteUndo({ ...readOnlyStarred, favourite: false }, [ownedBoard], alex as never),
+    ).toBeNull()
+    expect(captureFavouriteUndo(readOnlyStarred, [ownedBoard], alex as never, true)).toBeNull()
+  })
+})
+
+describe('undoFavouriteRemoval', () => {
+  it('re-stars, restores missing links in order and re-pins covers', async () => {
+    vi.mocked(api.favouriteMarker).mockResolvedValue({ ...readOnlyStarred, pointer_board_ids: [] })
+    await undoFavouriteRemoval({
+      kind: 'favourite',
+      markerId: 7,
+      pointerBoardIds: [1, 2],
+      coverBoardIds: [1],
+    })
+    expect(api.favouriteMarker).toHaveBeenCalledWith(7, undefined)
+    expect(api.addBoardMarker).toHaveBeenNthCalledWith(1, 1, 7, BOARD_FIXTURE.version, undefined)
+    expect(api.addBoardMarker).toHaveBeenNthCalledWith(2, 2, 7, BOARD_FIXTURE.version, undefined)
+    expect(api.updateBoard).toHaveBeenCalledWith(
+      1,
+      { cover_marker_id: 7, version: BOARD_FIXTURE.version },
+      undefined,
+    )
+  })
+  it('leaves a cover a co-owner pinned after the unstar', async () => {
+    vi.mocked(api.favouriteMarker).mockResolvedValue({ ...readOnlyStarred, pointer_board_ids: [] })
+    vi.mocked(api.fetchBoard).mockResolvedValue({ ...BOARD_FIXTURE, cover_marker_id: 42 })
+    await undoFavouriteRemoval({
+      kind: 'favourite',
+      markerId: 7,
+      pointerBoardIds: [1],
+      coverBoardIds: [1],
+    })
+    // The link is restored but the newer cover is left alone.
+    expect(api.addBoardMarker).toHaveBeenCalledWith(1, 7, BOARD_FIXTURE.version, undefined)
+    expect(api.updateBoard).not.toHaveBeenCalled()
+  })
+  it('re-pins the cover when the prune left it empty', async () => {
+    vi.mocked(api.favouriteMarker).mockResolvedValue({ ...readOnlyStarred, pointer_board_ids: [] })
+    vi.mocked(api.fetchBoard).mockResolvedValue({ ...BOARD_FIXTURE, cover_marker_id: null })
+    vi.mocked(api.addBoardMarker).mockResolvedValue({ ...BOARD_FIXTURE, version: 9 })
+    await undoFavouriteRemoval({
+      kind: 'favourite',
+      markerId: 7,
+      pointerBoardIds: [1],
+      coverBoardIds: [1],
+    })
+    expect(api.updateBoard).toHaveBeenCalledWith(1, { cover_marker_id: 7, version: 9 }, undefined)
+  })
+  it('skips links a co-owner still holds and tolerates raced 422s', async () => {
+    vi.mocked(api.favouriteMarker).mockResolvedValue(readOnlyStarred) // pointer_board_ids [2]
+    vi.mocked(api.addBoardMarker)
+      .mockReset()
+      .mockRejectedValueOnce(new api.ApiError(422, 'dup'))
+      .mockResolvedValue(BOARD_FIXTURE)
+    await undoFavouriteRemoval({
+      kind: 'favourite',
+      markerId: 7,
+      pointerBoardIds: [1, 2],
+      coverBoardIds: [],
+    })
+    // Board 2's link survived (markerOnBoard) — only Board 1 is re-added.
+    expect(api.addBoardMarker).toHaveBeenCalledTimes(1)
+    expect(api.addBoardMarker).toHaveBeenCalledWith(1, 7, BOARD_FIXTURE.version, undefined)
   })
 })

@@ -255,6 +255,13 @@ Link/Unlink under Image details in the top-right viewer control column.
   card positioning: `markerCalloutLayout.ts`; navigation: `markerViewport.ts`.
   `ImageViewer.tsx` manages card intent and mounts `MarkerEditDock.tsx`
   only while editing.
+- Viewer heading bands (#2079): `components/markerPanelStyles.ts`
+  (`panelHeadingBandSx`) is shared by `ImageMarkersDrawer.tsx` and
+  `ViewerSidePanel.tsx`, whose active tab joins the first band.
+- Saved-to Board links (#2079): `MarkerFormDialog.tsx` links saved rows except
+  `selfBoardId`. `MarkerEditDock.tsx` forwards the viewer's Board opener;
+  `BoardsPage.tsx` and `BoardDialog.tsx` stack a Board without replacing the
+  editor.
 - Marker Playback (#2069): `components/MarkerPlaybackBar.tsx` is the
   presentational full-page bar; `markerDrawerGroups.ts` owns the drawer's
   group construction (`buildDrawerGroups`) and the playback queue
