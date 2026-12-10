@@ -11,7 +11,6 @@ vi.mock('../../src/api', async () => {
     fetchRecycleBinImages: vi.fn(),
     restoreRecycleBinImages: vi.fn(),
     purgeRecycleBinImages: vi.fn(),
-    emptyRecycleBin: vi.fn(),
     fetchCategoryTree: vi.fn(),
   }
 })
@@ -19,7 +18,6 @@ vi.mock('../../src/api', async () => {
 const mockFetchBin = vi.mocked(api.fetchRecycleBinImages)
 const mockRestore = vi.mocked(api.restoreRecycleBinImages)
 const mockPurge = vi.mocked(api.purgeRecycleBinImages)
-const mockEmpty = vi.mocked(api.emptyRecycleBin)
 const mockFetchTree = vi.mocked(api.fetchCategoryTree)
 
 function binImage(id: number, overrides: Partial<api.RecycleBinImage> = {}): api.RecycleBinImage {
@@ -60,7 +58,6 @@ describe('RecentlyDeletedSection', () => {
     mockFetchBin.mockResolvedValue({ items: [], total: 0 })
     mockRestore.mockResolvedValue({ restored: [], dropped_memberships: [] })
     mockPurge.mockResolvedValue(undefined)
-    mockEmpty.mockResolvedValue(undefined)
     mockFetchTree.mockResolvedValue([treeNode(10, 'Anatomy')])
   })
 
@@ -107,7 +104,7 @@ describe('RecentlyDeletedSection', () => {
     const row = within(table).getByText('Slide 1').closest('tr')!
     await user.click(within(row).getByRole('button', { name: 'Restore' }))
 
-    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1], undefined))
+    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1], undefined, undefined))
     expect(await screen.findByText('Restored 1 image.')).toBeInTheDocument()
   })
 
@@ -153,7 +150,9 @@ describe('RecentlyDeletedSection', () => {
     await user.click(within(listbox).getByRole('option', { name: /^Anatomy/ }))
     await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
 
-    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1], 10))
+    // The picked destination is a fallback: images whose original category
+    // survives keep it; only orphaned images file there.
+    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1], undefined, 10))
     expect(await screen.findByText('Restored 1 image.')).toBeInTheDocument()
   })
 
@@ -236,7 +235,7 @@ describe('RecentlyDeletedSection', () => {
     await user.click(within(table).getByRole('checkbox', { name: 'Select all' }))
     await user.click(screen.getByRole('button', { name: 'Restore selected' }))
 
-    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1, 2], undefined))
+    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1, 2], undefined, undefined))
     expect(await screen.findByText('Restored 2 images.')).toBeInTheDocument()
   })
 
@@ -249,24 +248,51 @@ describe('RecentlyDeletedSection', () => {
     expect(screen.getByRole('button', { name: 'Delete selected permanently' })).toBeDisabled()
   })
 
-  it('empties the bin after confirmation, reporting the count', async () => {
-    mockFetchBin.mockResolvedValue({ items: [binImage(1), binImage(2)], total: 2 })
+  it('empties exactly the images confirmed at click time, never a stale count', async () => {
+    // Initial load shows 2; by the time Empty is clicked the bin holds 3 —
+    // the dialog and the purge bind to the fresh, exact id list.
+    mockFetchBin.mockImplementation((_limit: number, offset: number) =>
+      Promise.resolve(
+        offset === 0 ? { items: [binImage(1), binImage(2)], total: 2 } : { items: [], total: 3 },
+      ),
+    )
     const user = userEvent.setup()
     render(<RecentlyDeletedSection />)
 
     await screen.findByRole('table', { name: 'Recently deleted images' })
+    mockFetchBin.mockImplementation((_limit: number, offset: number) =>
+      Promise.resolve(
+        offset === 0
+          ? { items: [binImage(1), binImage(2), binImage(3)], total: 3 }
+          : { items: [], total: 3 },
+      ),
+    )
     await user.click(screen.getByRole('button', { name: 'Empty Recently deleted' }))
 
     const dialog = await screen.findByRole('dialog', {
       name: 'Empty Recently deleted',
     })
     expect(
-      within(dialog).getByText(/Permanently delete all 2 images in Recently deleted\?/),
+      within(dialog).getByText(/Permanently delete all 3 images in Recently deleted\?/),
     ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Empty' }))
 
-    await waitFor(() => expect(mockEmpty).toHaveBeenCalled())
+    await waitFor(() => expect(mockPurge).toHaveBeenCalledWith([1, 2, 3]))
     expect(await screen.findByText('Recently deleted emptied.')).toBeInTheDocument()
+  })
+
+  it('reports instead of opening the Empty dialog when the bin is already empty', async () => {
+    mockFetchBin.mockResolvedValue({ items: [binImage(1)], total: 1 })
+    const user = userEvent.setup()
+    render(<RecentlyDeletedSection />)
+
+    await screen.findByRole('table', { name: 'Recently deleted images' })
+    mockFetchBin.mockResolvedValue({ items: [], total: 0 })
+    await user.click(screen.getByRole('button', { name: 'Empty Recently deleted' }))
+
+    expect(await screen.findByText('Recently deleted is already empty.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mockPurge).not.toHaveBeenCalled()
   })
 
   it('refetches with the new offset when the page changes', async () => {

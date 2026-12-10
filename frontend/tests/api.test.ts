@@ -55,7 +55,6 @@ import {
   fetchRecycleBinImages,
   restoreRecycleBinImages,
   purgeRecycleBinImages,
-  emptyRecycleBin,
   fetchCategoryDeleteImpact,
   getTileOrder,
   putTileOrder,
@@ -931,6 +930,20 @@ describe('Recycle bin API', () => {
     expect(JSON.parse(init.body as string)).toEqual({ image_ids: [1], category_id: 7 })
   })
 
+  it('restoreRecycleBinImages sends a fallback destination for orphaned images', async () => {
+    mockFetch.mockReturnValueOnce(jsonResponse({ restored: [1], dropped_memberships: [] }))
+    mockFetch.mockReturnValueOnce(jsonResponse({ restored: [1], dropped_memberships: [] }))
+    await restoreRecycleBinImages([1, 2], undefined, 7)
+    const [, init] = mockFetch.mock.calls[0]
+    expect(JSON.parse(init.body as string)).toEqual({ image_ids: [1, 2], fallback_category_id: 7 })
+    await restoreRecycleBinImages([1, 2], undefined, null)
+    const [, init2] = mockFetch.mock.calls[1]
+    expect(JSON.parse(init2.body as string)).toEqual({
+      image_ids: [1, 2],
+      fallback_category_id: null,
+    })
+  })
+
   it('purgeRecycleBinImages sends DELETE with the id selection', async () => {
     mockFetch.mockReturnValueOnce(noContentResponse())
     await purgeRecycleBinImages([1, 2])
@@ -938,15 +951,6 @@ describe('Recycle bin API', () => {
     expect(url).toBe('/api/admin/recycle-bin/images')
     expect(init.method).toBe('DELETE')
     expect(JSON.parse(init.body as string)).toEqual({ image_ids: [1, 2] })
-  })
-
-  it('emptyRecycleBin sends DELETE with all: true', async () => {
-    mockFetch.mockReturnValueOnce(noContentResponse())
-    await emptyRecycleBin()
-    const [url, init] = mockFetch.mock.calls[0]
-    expect(url).toBe('/api/admin/recycle-bin/images')
-    expect(init.method).toBe('DELETE')
-    expect(JSON.parse(init.body as string)).toEqual({ all: true })
   })
 
   it('fetchCategoryDeleteImpact GETs the preflight endpoint', async () => {

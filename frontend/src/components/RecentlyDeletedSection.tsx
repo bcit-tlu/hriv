@@ -24,7 +24,6 @@ import DeleteForeverIcon from '@mui/icons-material/DeleteForever'
 import { visuallyHidden } from '@mui/utils'
 import {
   ApiError,
-  emptyRecycleBin,
   fetchCategoryTree,
   fetchRecycleBinImages,
   purgeRecycleBinImages,
@@ -66,7 +65,9 @@ export default function RecentlyDeletedSection() {
 
   // Pending confirmations
   const [pendingPurge, setPendingPurge] = useState<RecycleBinImage[] | null>(null)
-  const [confirmEmptyOpen, setConfirmEmptyOpen] = useState(false)
+  // Exact ids confirmed for Empty — bound at dialog-open time so images
+  // binned afterwards are never silently purged.
+  const [pendingEmptyIds, setPendingEmptyIds] = useState<number[] | null>(null)
   const [pickerFor, setPickerFor] = useState<number[] | null>(null)
   const [pickerDestination, setPickerDestination] = useState<number | null>(null)
   const [pickerCategories, setPickerCategories] = useState<Category[] | null>(null)
@@ -119,10 +120,10 @@ export default function RecentlyDeletedSection() {
   )
 
   const runRestore = useCallback(
-    async (imageIds: number[], categoryId?: number | null) => {
+    async (imageIds: number[], categoryId?: number | null, fallbackCategoryId?: number | null) => {
       setBusy(true)
       try {
-        const result = await restoreRecycleBinImages(imageIds, categoryId)
+        const result = await restoreRecycleBinImages(imageIds, categoryId, fallbackCategoryId)
         setSnack(
           `Restored ${imageIds.length === 1 ? '1 image' : `${imageIds.length} images`}.` +
             describeDrops(result),
@@ -130,7 +131,11 @@ export default function RecentlyDeletedSection() {
         setPickerFor(null)
         await reload()
       } catch (err) {
-        if (categoryId === undefined && isOriginalCategoryMissing(err)) {
+        if (
+          categoryId === undefined &&
+          fallbackCategoryId === undefined &&
+          isOriginalCategoryMissing(err)
+        ) {
           setPickerFor(imageIds)
           setPickerDestination(null)
         } else {
@@ -181,19 +186,44 @@ export default function RecentlyDeletedSection() {
     [reload],
   )
 
+  // Fetch the full bin at click time and confirm exactly those ids — a
+  // stale list count must never silently widen a permanent purge.
+  const startEmpty = useCallback(async () => {
+    setBusy(true)
+    try {
+      const ids: number[] = []
+      let expected = Number.POSITIVE_INFINITY
+      while (ids.length < expected) {
+        const data = await fetchRecycleBinImages(200, ids.length)
+        if (data.items.length === 0) break
+        expected = data.total
+        ids.push(...data.items.map((img) => img.id))
+      }
+      if (ids.length === 0) {
+        setSnack('Recently deleted is already empty.')
+      } else {
+        setPendingEmptyIds(ids)
+      }
+    } catch (err) {
+      setSnack(userMessage(err, 'Failed to load Recently deleted.'))
+    } finally {
+      setBusy(false)
+    }
+  }, [])
+
   const runEmpty = useCallback(async () => {
     setBusy(true)
     try {
-      await emptyRecycleBin()
+      await purgeRecycleBinImages(pendingEmptyIds ?? [])
       setSnack('Recently deleted emptied.')
-      setConfirmEmptyOpen(false)
+      setPendingEmptyIds(null)
       await reload()
     } catch (err) {
       setSnack(userMessage(err, 'Failed to empty Recently deleted.'))
     } finally {
       setBusy(false)
     }
-  }, [reload])
+  }, [pendingEmptyIds, reload])
 
   const selectedImages = useMemo(
     () => items.filter((img) => selected.has(img.id)),
@@ -246,7 +276,7 @@ export default function RecentlyDeletedSection() {
             color="error"
             aria-label="Empty Recently deleted"
             disabled={busy || total === 0}
-            onClick={() => setConfirmEmptyOpen(true)}
+            onClick={() => void startEmpty()}
           >
             Empty
           </Button>
@@ -396,7 +426,7 @@ export default function RecentlyDeletedSection() {
             size="small"
             variant="contained"
             disabled={busy || pickerCategories === null}
-            onClick={() => void runRestore(pickerFor ?? [], pickerDestination)}
+            onClick={() => void runRestore(pickerFor ?? [], undefined, pickerDestination)}
           >
             Restore
           </Button>
@@ -438,8 +468,8 @@ export default function RecentlyDeletedSection() {
 
       {/* Empty confirmation */}
       <Dialog
-        open={confirmEmptyOpen}
-        onClose={() => !busy && setConfirmEmptyOpen(false)}
+        open={pendingEmptyIds !== null}
+        onClose={() => !busy && setPendingEmptyIds(null)}
         maxWidth="xs"
         fullWidth
         aria-label="Confirm emptying Recently deleted"
@@ -447,12 +477,13 @@ export default function RecentlyDeletedSection() {
         <DialogTitle>Empty Recently deleted</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Permanently delete all {total} {total === 1 ? 'image' : 'images'} in Recently deleted?
-            This cannot be undone.
+            Permanently delete all {pendingEmptyIds?.length ?? 0}{' '}
+            {(pendingEmptyIds?.length ?? 0) === 1 ? 'image' : 'images'} in Recently deleted? This
+            cannot be undone.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button size="small" onClick={() => setConfirmEmptyOpen(false)} disabled={busy}>
+          <Button size="small" onClick={() => setPendingEmptyIds(null)} disabled={busy}>
             Cancel
           </Button>
           <Button

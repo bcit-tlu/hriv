@@ -1075,7 +1075,9 @@ export default function AdminPage({ recycleBinEnabled = false }: AdminPageProps)
 
       {recycleBinEnabled && (
         <AdminTabPanel value="recently-deleted" currentValue={activeTab}>
-          <RecentlyDeletedSection />
+          {/* Mount on activation so the list (and any destructive-action
+              counts) are never staler than the moment the tab opens. */}
+          {activeTab === 'recently-deleted' && <RecentlyDeletedSection />}
         </AdminTabPanel>
       )}
 

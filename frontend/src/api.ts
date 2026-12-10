@@ -762,13 +762,21 @@ export function fetchRecycleBinImages(limit: number, offset: number): Promise<Re
 
 /** Restore binned images. ``categoryId`` undefined returns each image to its
  *  original category (422 ``original_category_missing`` when it is gone);
- *  null files at the Browse root; an id files into that category. */
+ *  null files at the Browse root; an id files into that category.
+ *  ``fallbackCategoryId`` instead keeps surviving original categories and
+ *  files only orphaned images — null for the Browse root. */
 export async function restoreRecycleBinImages(
   imageIds: number[],
   categoryId?: number | null,
+  fallbackCategoryId?: number | null,
 ): Promise<RecycleBinRestoreResult> {
-  const body: { image_ids: number[]; category_id?: number | null } = { image_ids: imageIds }
+  const body: {
+    image_ids: number[]
+    category_id?: number | null
+    fallback_category_id?: number | null
+  } = { image_ids: imageIds }
   if (categoryId !== undefined) body.category_id = categoryId
+  if (fallbackCategoryId !== undefined) body.fallback_category_id = fallbackCategoryId
   return request('/admin/recycle-bin/images/restore', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -779,13 +787,6 @@ export function purgeRecycleBinImages(imageIds: number[]): Promise<void> {
   return request('/admin/recycle-bin/images', {
     method: 'DELETE',
     body: JSON.stringify({ image_ids: imageIds }),
-  })
-}
-
-export function emptyRecycleBin(): Promise<void> {
-  return request('/admin/recycle-bin/images', {
-    method: 'DELETE',
-    body: JSON.stringify({ all: true }),
   })
 }
 

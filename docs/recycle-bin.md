@@ -79,11 +79,17 @@ Destination resolution:
 
 - **`category_id` omitted** — each image returns to its original category.
   If any image's original category no longer exists the whole request fails
-  with **422 `original_category_missing`**; the UI then asks for an explicit
+  with **422 `original_category_missing`**; the UI then asks for a fallback
   destination.
 - **`category_id: null` (explicit)** — file at the Browse root.
 - **`category_id: <id>`** — file into that category (422
   `category_not_found` if it does not exist).
+- **`fallback_category_id` (mutually exclusive with `category_id`)** —
+  images whose original category survives still return to it; only orphaned
+  images file at the fallback (`null` for the Browse root, 422
+  `category_not_found` for an unknown id). This is what the UI's
+  destination picker sends, so a mixed selection never refiles images whose
+  home still exists.
 
 Semantics (epic rule 4):
 
@@ -144,10 +150,15 @@ and size.
 - **Restore** is available per row and as a bulk action on selected rows.
   With no destination given the images return to their original categories;
   when an original category no longer exists the UI opens a destination
-  picker (category or Browse root) instead of failing. Restores report any
-  memberships dropped from full synchronized collections in a toast.
+  picker (category or Browse root) instead of failing. The picked
+  destination is sent as `fallback_category_id`, so only images whose
+  original is gone file there — the rest keep their original category.
+  Restores report any memberships dropped from full synchronized
+  collections in a toast.
 - **Delete permanently** (row or bulk) and **Empty** (whole bin) each open a
-  confirmation dialog naming the count — these cannot be undone.
+  confirmation dialog naming the count — these cannot be undone. Empty
+  re-reads the whole bin at click time and purges exactly those ids, so
+  images binned after the list loaded are never silently included.
 - Delete confirmations elsewhere adopt bin wording while the flag is on:
   single-image delete (Manage page row action and Edit image), bulk delete
   (Bulk edit), and category delete all state that images move to Recently
