@@ -1721,7 +1721,7 @@ Manage dialog swaps the filmstrip grid for a **position map** that mirrors
 `SynchronizedCollectionViewer`'s pane layout: two members sit side by side,
 three or four fill a 2×2 grid (three leave a dashed **Empty** fourth cell).
 Each 200×130 slot carries a numbered position badge (1–4, the viewer's
-pane order) and the member's caption. Slots are local `useDraggable` +
+pane order; bottom-right, like the sequence filmstrip's chip) and the member's caption. Slots are local `useDraggable` +
 `useDroppable` pairs (`cmi-` sources, `cms-` targets) in the dialog's own
 `DragDropProvider`; dropping a member on another **swaps** the two
 positions, so the rest of the map never shifts. Removal, Multi-select and
@@ -1779,9 +1779,8 @@ tile faces), the label gains a "(hidden from students)" suffix.
 **Hide toggle (#2054).** Callers with hide authority (`canEditContent`:
 admin/instructor — the same rule `PATCH /api/images/{id}` enforces) get an
 eye `IconButton` on each Manage tile: top-left on the sequence grid,
-mirroring the ✕, and beside the ✕ on position-map slots, whose top-left
-holds the pane number. Unlike the rest of the dialog it is not staged:
-`active` is an image field, not membership, so a click PATCHes
+mirroring the ✕, and beside the ✕ on position-map slots. Unlike the rest
+of the dialog it is not staged: `active` is an image field, not membership, so a click PATCHes
 `{ active }` with the member's `version` immediately — optimistic in the
 draft, rolled back with an `onError` message on failure (including a 409
 version conflict) — and hands the response to `onImageRenewed`, which

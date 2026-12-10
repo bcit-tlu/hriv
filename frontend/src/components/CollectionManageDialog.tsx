@@ -178,7 +178,8 @@ function MemberTileFace({
   )
 }
 
-/** Numbered pane-position badge on a position-map slot (#1614). */
+/** Numbered pane-position badge on a position-map slot (#1614) — bottom-right,
+    like the sequence filmstrip's position chip. */
 function PositionBadge({ position }: { position: number }) {
   return (
     <Box
@@ -186,8 +187,8 @@ function PositionBadge({ position }: { position: number }) {
       aria-hidden
       sx={{
         position: 'absolute',
-        top: 8,
-        left: 8,
+        right: 8,
+        bottom: 8,
         zIndex: 1,
         width: 24,
         height: 24,
@@ -505,7 +506,7 @@ function PositionSlotTile({
           </Tooltip>
         )}
         {!selecting && hideToggle && (
-          // The pane number owns the top-left, so this sits beside the remove control.
+          // Sits beside the remove control.
           <HideToggle
             image={image}
             state={hideToggle}
