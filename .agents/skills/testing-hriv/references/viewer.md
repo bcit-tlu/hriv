@@ -26,6 +26,15 @@ step. Arming Ink pauses playback without closing it; Laser does not.
 When testing viewer stability after metadata edits, watch the URL — `zoom=`, `x=`,
 `y=` params should remain unchanged if the viewport was preserved.
 
+## Browse Image Previous / Next
+
+Follow [Test Case 6b](../../../../docs/TESTING.md#test-case-6b-browse-image-previous--next-2082)
+for category and root scope, no wrap, keyboard exclusions and fullscreen.
+With a zoomed image and selection rectangles, cancel a guarded step and
+check that edits and view remain. Accept the step and check that the next
+image opens fitted with its own saved rectangles; browser Back should restore
+the prior image's URL view.
+
 ## Magnification Badge (Navigator Mini-Map)
 
 The viewer displays a real-time magnification badge (`NX`) in the **bottom-left

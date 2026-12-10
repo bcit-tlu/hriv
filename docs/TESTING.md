@@ -359,6 +359,37 @@ curl -s http://localhost:8000/api/categories/ -H "Authorization: Bearer $TOKEN"
 
 ---
 
+## Test Case 6b: Browse Image Previous / Next (#2082)
+
+**Purpose:** Verify navigation in a category and among root uncategorized
+images, including history, editing and student visibility.
+
+1. As an admin or instructor, open a category with at least three own images,
+   a subcategory containing another image, and a filed collection. Compare
+   image tile order, including equal sort orders, with Previous / Next steps.
+   **Assert:** Only the category's own images occur, in grid order; neither the
+   child image nor the collection is included. No filmstrip appears.
+2. At the first and last image, try the unavailable direction by button and
+   arrow key. **Assert:** Navigation never wraps. Check a category with one
+   image and a viewer whose selected image is absent from the current scope:
+   neither offers edge navigation.
+3. Step with both chevrons and Left / Right. **Assert:** Each step updates
+   `?image=` and adds a history entry; browser Back returns through prior
+   images. Focus an editable field and a roving-focus widget, then open a
+   dialog, menu or listbox; **assert:** arrow keys do not step the image.
+4. Enter OSD fullscreen and step in both directions. **Assert:** Fullscreen
+   remains active; edge controls fade when idle and reappear on activity or
+   keyboard focus. Exit fullscreen normally.
+5. Make an unsaved canvas edit and request a step. **Assert:** The existing
+   unsaved-changes guard appears; cancel keeps the current image, and an
+   accepted navigation follows the existing guard behavior.
+6. Repeat at Browse root with at least two uncategorized images. **Assert:**
+   Only root uncategorized images appear in grid order. Repeat as a student
+   with restricted/hidden content in the fixture; **assert:** steps include
+   only images the student can see, with no visibility bypass.
+
+---
+
 ## Test Case 6a: Category Card Image — Student Cover Exemption (#1609)
 
 **Purpose:** Verify the category tile cover renders for students even when the

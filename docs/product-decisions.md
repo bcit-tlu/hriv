@@ -96,6 +96,14 @@ specified in detail.
     See [`access-levels.md`](access-levels.md) and
     [`markers-and-boards.md`](markers-and-boards.md).
 
+## Browse image navigation
+
+- Previous / Next follows only the current category's own images, or root
+  uncategorized images, in grid order; it is not a collection, does not wrap
+  and has no filmstrip. Offer it only when the selected image is in a scope
+  with at least two images. See
+  [UI behaviour](ui-behaviour-spec.md#image-viewer-image-details-drawer-and-info-drawer-imagedetailsdrawertesttsx-apptesttsx).
+
 ## Collections
 
 - Student caps: at most 10 owned collections per type and at most 20 images

@@ -65,6 +65,20 @@ thumbnail scopes and eager loading). See
   for presentation and duplicate checks; `MarkerFormDialog.tsx` keeps
   pointers out of editable assignments.
 
+### Browse image navigation (#2082)
+
+`frontend/src/browseImageNavigation.ts` derives the grid-ordered sequence from
+the current category's own images or root `uncategorizedImages`.
+`frontend/src/App.tsx` integrates it with image selection, history and the
+unsaved canvas guard. `frontend/src/components/ViewerEdgeNav.tsx` provides
+the shared controls and `useViewerEdgeNav` keyboard behavior for the regular
+and Sequence viewers. Tests: `frontend/tests/browseImageNavigation.test.ts`,
+`frontend/tests/components/ViewerEdgeNav.test.tsx`,
+`frontend/tests/components/SequenceCollectionViewer.test.tsx`, and
+`frontend/tests/App.test.tsx`. See
+[UI behaviour](ui-behaviour-spec.md#image-viewer-image-details-drawer-and-info-drawer-imagedetailsdrawertesttsx-apptesttsx)
+and [manual testing](TESTING.md#test-case-6b-browse-image-previous--next-2082).
+
 ### Regular image viewer information
 
 The regular viewer's image metadata lives in two components wired by
