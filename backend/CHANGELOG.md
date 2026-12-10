@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.0](https://github.com/bcit-tlu/hriv/compare/backend-v2.0.1...backend-v2.1.0) (2026-12-10)
+
+
+### Features
+
+* add an opt-in Uploaded by column to Manage Images ([#2044](https://github.com/bcit-tlu/hriv/issues/2044)) ([713cee4](https://github.com/bcit-tlu/hriv/commit/713cee4b9a171d13c1e7c05b5ea72270513ec4e7))
+* add per-user marker_favourites and saved Board pointers ([#2070](https://github.com/bcit-tlu/hriv/issues/2070)) ([5f53722](https://github.com/bcit-tlu/hriv/commit/5f53722156bba0086161c486228c8bef5a0361d8))
+* **backend:** collection-homes schema, COLLECTION_HOMES_ENABLED scaffold, export/import ([#2092](https://github.com/bcit-tlu/hriv/issues/2092)) ([#2114](https://github.com/bcit-tlu/hriv/issues/2114)) ([9b664ea](https://github.com/bcit-tlu/hriv/commit/9b664ea3fdb3ebf7b3d5c039314aedf88fb7e061))
+* **backend:** deleting a category bins its subtree images ([#2088](https://github.com/bcit-tlu/hriv/issues/2088)) ([#2108](https://github.com/bcit-tlu/hriv/issues/2108)) ([a8777e2](https://github.com/bcit-tlu/hriv/commit/a8777e2361360fdac88177f87d1a915253a35b99))
+* **backend:** recycle-bin schema, RECYCLE_BIN_ENABLED scaffold, export/import ([#2085](https://github.com/bcit-tlu/hriv/issues/2085)) ([#2105](https://github.com/bcit-tlu/hriv/issues/2105)) ([0d6afe4](https://github.com/bcit-tlu/hriv/commit/0d6afe43033a43ef09fd8089e6f36f065bcd1fbe))
+* **backend:** share one image-access helper across every image path ([#2115](https://github.com/bcit-tlu/hriv/issues/2115)) ([b635a5a](https://github.com/bcit-tlu/hriv/commit/b635a5a8b830eb34d3cf09156c2f1a05b300f4d4))
+* **backend:** soft delete + admin recycle-bin API (list, restore, purge) ([#2087](https://github.com/bcit-tlu/hriv/issues/2087)) ([#2107](https://github.com/bcit-tlu/hriv/issues/2107)) ([f21a54a](https://github.com/bcit-tlu/hriv/commit/f21a54a48ef2193a6a482d6c9fa712fe29698eec))
+* **backend:** treat recycle-bin images as missing on every read/write path ([#2086](https://github.com/bcit-tlu/hriv/issues/2086)) ([#2106](https://github.com/bcit-tlu/hriv/issues/2106)) ([121b22d](https://github.com/bcit-tlu/hriv/commit/121b22dea5e41c243595ea1a1340625cb1c300e9))
+* enable the recycle bin everywhere and remove the flag ([#2090](https://github.com/bcit-tlu/hriv/issues/2090)) ([#2111](https://github.com/bcit-tlu/hriv/issues/2111)) ([5f54355](https://github.com/bcit-tlu/hriv/commit/5f54355166e6a750abd7d161311f74c7d34ca6cf))
+* **frontend:** recently deleted admin view + soft-delete confirmations ([#2089](https://github.com/bcit-tlu/hriv/issues/2089)) ([#2109](https://github.com/bcit-tlu/hriv/issues/2109)) ([c3c499f](https://github.com/bcit-tlu/hriv/commit/c3c499f4aea140d1723260ece859553de0920b21))
+* **frontend:** rework sequence viewer furniture into persisted drawers ([#2048](https://github.com/bcit-tlu/hriv/issues/2048)) ([14e6b1c](https://github.com/bcit-tlu/hriv/commit/14e6b1c9894bd1b8f77118d9a7117688e776bb85))
+* per-image marker drawer order and Board dialog member reorder ([#2056](https://github.com/bcit-tlu/hriv/issues/2056)) ([dad9a7a](https://github.com/bcit-tlu/hriv/commit/dad9a7a2919e2db0e0ef92c9376a0746604d13e6))
+
 ## [2.0.1](https://github.com/bcit-tlu/hriv/compare/backend-v2.0.0...backend-v2.0.1) (2026-12-01)
 
 
