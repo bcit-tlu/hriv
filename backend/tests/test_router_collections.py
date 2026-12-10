@@ -2279,6 +2279,21 @@ async def test_replace_viewport_is_whole_replacement() -> None:
     assert col.viewport_state == {} and out.version == 5
 
 
+async def test_replace_viewport_keeps_binned_member_positions() -> None:
+    """A binned member never renders a pane, so its key cannot appear in the
+    save payload — the overwrite keeps it or restore loses the position."""
+    binned = _image(1)
+    binned.deleted_at = NOW
+    col = _collection(1, "private", user_id=2, images=[binned, _image(2)])
+    col.viewport_state = {"1": {"zoom": 1.0}, "2": {"pan": [0, 0]}}
+    db = _write_db(get=col)
+    body = CollectionViewportUpdate(viewport_state={"2": {"pan": [0, 1]}}, version=3)
+    out = await replace_collection_viewport(1, body, _user("student", id=2), db=db)
+    # Key "1" (binned member) is retained; key "2" is overwritten as usual.
+    assert col.viewport_state == {"1": {"zoom": 1.0}, "2": {"pan": [0, 1]}}
+    assert out.viewport_state == {"1": {"zoom": 1.0}, "2": {"pan": [0, 1]}}
+
+
 async def test_replace_viewport_stale_version_is_409() -> None:
     col = _collection(1, "private", user_id=2)
     body = CollectionViewportUpdate(viewport_state={"x": 1}, version=1)

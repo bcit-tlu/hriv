@@ -1854,7 +1854,20 @@ async def replace_collection_viewport(
             raise HTTPException(422, "Invalid collection slot")
     await _bump_version_or_409(db, ctx, collection, body.version)
     if "viewport_state" in body.model_fields_set:
-        collection.viewport_state = dict(body.viewport_state)
+        incoming = dict(body.viewport_state)
+        # A binned member never renders a pane, so its key cannot appear in
+        # the payload — keep its saved position for restore instead of
+        # letting the wholesale overwrite destroy it (#2086 review).
+        binned = {
+            str(link.image_id)
+            for link in collection.image_links
+            if not image_is_live(link.image)
+        }
+        if binned:
+            for key, value in (collection.viewport_state or {}).items():
+                if key in binned and key not in incoming:
+                    incoming[key] = value
+        collection.viewport_state = incoming
     removed = []
     renders = []
     for slot_id, viewport in (body.slot_viewports or {}).items():
