@@ -87,6 +87,8 @@ async def soft_delete_images(
     *,
     user: User,
     client_synthetic: bool = False,
+    bump_browse: bool = True,
+    commit: bool = True,
 ) -> None:
     """Bin rows instead of deleting them: set the three columns, keep files.
 
@@ -94,6 +96,10 @@ async def soft_delete_images(
     versions and the browse revision bump — but Marker and slot thumbnails
     are kept because restore needs them. ``category_id`` is left untouched so
     Restore knows the original home.
+
+    ``bump_browse=False`` / ``commit=False`` let a caller fold the binning
+    into a larger transaction with its own lock ordering (category delete
+    bumps the browse revision after the category row lock).
     """
     ids = [img.id for img in images]
     paths = await category_path_map(
@@ -110,9 +116,10 @@ async def soft_delete_images(
         img.deleted_from_label = (
             paths.get(img.category_id) if img.category_id is not None else None
         )
-    if browse_dirty:
+    if browse_dirty and bump_browse:
         await bump_browse_revision(db)
-    await db.commit()
+    if commit:
+        await db.commit()
     for img in images:
         logger.info(
             "Image deleted",
