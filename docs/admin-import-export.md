@@ -139,6 +139,12 @@ descriptions would import empty. Dumps written before migration
 staff-only content. See
 [Image metadata and versioning](image-metadata-and-versioning.md#description-and-instructor-note).
 
+Exported **images** also round-trip the recycle-bin columns `deleted_at`,
+`deleted_by_user_id`, and `deleted_from_label` (#2084), so a binned image
+imports back into the bin with its deletion audit intact. Dumps written
+before migration `0055_image_recycle_bin` lack the keys; their images import
+as live. See [recycle-bin](recycle-bin.md).
+
 **Import** (`run_db_import`) clears existing data and re-inserts it. Order
 matters because of foreign keys.
 

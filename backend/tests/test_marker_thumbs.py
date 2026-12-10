@@ -12,8 +12,6 @@ from app import marker_thumbs as thumbs
 from app import processing
 from app.counting.stitch import DziInfo, MissingTiles, Rect
 from app.models import Image, SourceImage
-from app.routers import images as images_router
-from app.schemas import ImageBulkDelete
 
 
 @pytest.fixture
@@ -162,36 +160,6 @@ def test_symlink_thumbnail_directory_does_not_escape(pyramid, tmp_path):
     thumbs.remove_image_marker_thumbnails(image, tiles_dir=base)
     assert sentinel.read_text() == "keep"
     assert not (root / "markers").exists()
-
-
-@pytest.mark.parametrize("bulk", [False, True])
-@pytest.mark.parametrize("commit_fails", [False, True])
-async def test_image_deletion_cleanup_after_commit(pyramid, monkeypatch, bulk, commit_fails):
-    image, base, root = pyramid
-    _render(pyramid)
-    db = AsyncMock()
-    db.get.return_value = image
-    result = db.execute.return_value
-    result.scalars = lambda: SimpleNamespace(all=lambda: [image])
-    monkeypatch.setattr(thumbs.settings, "tiles_dir", str(base))
-    monkeypatch.setattr(images_router, "image_ids_in_collections", AsyncMock(return_value=set()))
-    if commit_fails:
-        db.commit.side_effect = RuntimeError("commit failed")
-    user = SimpleNamespace(id=1, role="admin", metadata_={})
-
-    async def delete():
-        if bulk:
-            await images_router.bulk_delete_images(ImageBulkDelete(image_ids=[1]), user, db=db)
-        else:
-            await images_router.delete_image(1, user, db=db)
-
-    if commit_fails:
-        with pytest.raises(RuntimeError, match="commit failed"):
-            await delete()
-    else:
-        await delete()
-    assert (root / "markers").exists() == commit_fails
-    assert (root / "image.dzi").exists()
 
 
 @pytest.mark.parametrize("commit_fails", [False, True])

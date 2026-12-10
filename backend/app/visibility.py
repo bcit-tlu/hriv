@@ -16,10 +16,7 @@ Recycle bin (epic #2084): an image row with ``deleted_at`` set is invisible
 to every role on every path — it answers 404 from single-image loaders, is
 excluded from every list, count, cover and validation query, and cannot be
 written. ``image_is_live`` / ``live_images_clause`` are the single shared
-enforcement point; routers must not test ``deleted_at`` inline. The rule is
-unconditional (not flag-gated): ``RECYCLE_BIN_ENABLED`` only decides whether
-delete endpoints bin rows or hard-delete them, so rows already binned stay
-invisible even if the flag is later turned off.
+enforcement point; routers must not test ``deleted_at`` inline.
 """
 
 from __future__ import annotations

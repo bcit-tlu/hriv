@@ -265,8 +265,6 @@ spec:
               value: {{ .Values.markers.enabled | quote }}
             - name: ACCESS_LEVELS_ENABLED
               value: {{ .Values.accessLevels.enabled | quote }}
-            - name: RECYCLE_BIN_ENABLED
-              value: {{ .Values.recycleBin.enabled | quote }}
             - name: COLLECTIONS_ENABLED
               value: {{ .Values.collections.enabled | quote }}
             - name: COLLECTIONS_STUDENT_ACCESS

@@ -61,9 +61,8 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture
-def bin_enabled(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    """Flag on, and file storage redirected at a scratch volume."""
-    monkeypatch.setattr(settings, "recycle_bin_enabled", True)
+def scratch_storage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """File storage redirected at a scratch volume."""
     data_dir = tmp_path / "data"
     tiles_dir = data_dir / "tiles"
     sources_dir = data_dir / "source_images"
@@ -294,10 +293,10 @@ async def _fill_sync_cap(
 
 @pytest.mark.parametrize("role", ["admin", "instructor"])
 async def test_soft_delete_bins_row_and_hides_it(
-    session_factory, bin_enabled, role: str
+    session_factory, scratch_storage, role: str
 ) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         user = await _get_user(session, getattr(world, f"{role}_id"))
 
         await delete_image(world.image_id, user, db=session)
@@ -334,10 +333,10 @@ async def test_soft_delete_bins_row_and_hides_it(
 
 
 async def test_bin_list_entry_fields_and_thumb_token(
-    session_factory, bin_enabled
+    session_factory, scratch_storage
 ) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         await delete_image(world.image_id, admin, db=session)
 
@@ -367,12 +366,12 @@ async def test_bin_list_entry_fields_and_thumb_token(
 
 
 async def test_bin_list_shows_label_after_category_deleted(
-    session_factory, bin_enabled
+    session_factory, scratch_storage
 ) -> None:
     """A category deleted after binning SET NULLs ``category_id``; the list
     must fall back to the snapshot label rather than showing no location."""
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         await delete_image(world.image_id, admin, db=session)
         await session.execute(
@@ -389,10 +388,10 @@ async def test_bin_list_shows_label_after_category_deleted(
 
 
 async def test_restore_to_original_category_brings_everything_back(
-    session_factory, bin_enabled
+    session_factory, scratch_storage
 ) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         before = await session.get(Image, world.image_id)
         assert before is not None
@@ -440,10 +439,10 @@ async def test_restore_to_original_category_brings_everything_back(
 
 
 async def test_restore_to_chosen_category_and_to_root(
-    session_factory, bin_enabled
+    session_factory, scratch_storage
 ) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         other_cat = Category(
             label=f"{TEST_PREFIX}other-{world.suffix}",
@@ -480,10 +479,10 @@ async def test_restore_to_chosen_category_and_to_root(
 
 
 async def test_restore_original_category_missing_422(
-    session_factory, bin_enabled
+    session_factory, scratch_storage
 ) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         await delete_image(world.image_id, admin, db=session)
 
@@ -515,12 +514,12 @@ async def test_restore_original_category_missing_422(
 
 
 async def test_restore_fallback_only_refiles_orphaned_images(
-    session_factory, bin_enabled
+    session_factory, scratch_storage
 ) -> None:
     """Mixed selection: the fallback destination applies only to images
     whose original category is gone — the rest keep their original home."""
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
 
         # A second image in a second (doomed) category.
@@ -590,10 +589,10 @@ async def test_restore_fallback_only_refiles_orphaned_images(
 
 
 async def test_restore_fallback_unknown_category_422(
-    session_factory, bin_enabled
+    session_factory, scratch_storage
 ) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         await delete_image(world.image_id, admin, db=session)
 
@@ -610,13 +609,13 @@ async def test_restore_fallback_unknown_category_422(
 
 
 async def test_restore_full_sync_collection_drops_membership(
-    session_factory, bin_enabled
+    session_factory, scratch_storage
 ) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         await delete_image(world.image_id, admin, db=session)
-        fillers = await _fill_sync_cap(session, world, bin_enabled)
+        fillers = await _fill_sync_cap(session, world, scratch_storage)
 
         out = await restore_recycle_bin_images(
             RecycleBinRestoreRequest(image_ids=[world.image_id]), admin, session
@@ -659,14 +658,14 @@ async def test_restore_full_sync_collection_drops_membership(
 
 
 async def test_restore_drops_redact_private_collection_identity(
-    session_factory, bin_enabled, monkeypatch: pytest.MonkeyPatch
+    session_factory, scratch_storage, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Owners-only Private (epic #1975 §5): a non-owner admin without the
     admin_access opt-in must not learn a private collection's identity from
     the drop report — id and name are redacted, the reason is not."""
     monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         other_admin_id = await _new_user(session, "admin", f"{world.suffix}b")
 
@@ -686,7 +685,7 @@ async def test_restore_drops_redact_private_collection_identity(
         await session.commit()
 
         await delete_image(world.image_id, admin, db=session)
-        await _fill_sync_cap(session, world, bin_enabled)
+        await _fill_sync_cap(session, world, scratch_storage)
         out = await restore_recycle_bin_images(
             RecycleBinRestoreRequest(image_ids=[world.image_id]), admin, session
         )
@@ -725,13 +724,13 @@ async def test_restore_drops_redact_private_collection_identity(
 
 
 async def test_restore_drops_unredact_with_admin_access_opt_in(
-    session_factory, bin_enabled, monkeypatch: pytest.MonkeyPatch
+    session_factory, scratch_storage, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The admin_access opt-in (#1984) lifts the Private-identity redaction
     on the drop report for that request, like the read endpoints."""
     monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         other_admin_id = await _new_user(session, "admin", f"{world.suffix}b")
 
@@ -750,7 +749,7 @@ async def test_restore_drops_unredact_with_admin_access_opt_in(
         await session.commit()
 
         await delete_image(world.image_id, admin, db=session)
-        await _fill_sync_cap(session, world, bin_enabled)
+        await _fill_sync_cap(session, world, scratch_storage)
         out = await restore_recycle_bin_images(
             RecycleBinRestoreRequest(image_ids=[world.image_id]),
             admin,
@@ -765,9 +764,9 @@ async def test_restore_drops_unredact_with_admin_access_opt_in(
 # ── purge ────────────────────────────────────────────────────
 
 
-async def test_purge_removes_rows_and_files(session_factory, bin_enabled) -> None:
+async def test_purge_removes_rows_and_files(session_factory, scratch_storage) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         await delete_image(world.image_id, admin, db=session)
         assert Path(world.stored_path).is_file()
@@ -798,9 +797,9 @@ async def test_purge_removes_rows_and_files(session_factory, bin_enabled) -> Non
         assert page.total == 0
 
 
-async def test_purge_all_empties_bin(session_factory, bin_enabled) -> None:
+async def test_purge_all_empties_bin(session_factory, scratch_storage) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         extra = Image(
             name=f"{TEST_PREFIX}extra-{world.suffix}",
@@ -831,10 +830,10 @@ async def test_purge_all_empties_bin(session_factory, bin_enabled) -> None:
 
 
 async def test_purge_rejects_unbinned_or_unknown_ids(
-    session_factory, bin_enabled
+    session_factory, scratch_storage
 ) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
 
         # Live images are not purgeable through the bin.
@@ -849,10 +848,10 @@ async def test_purge_rejects_unbinned_or_unknown_ids(
 
 
 async def test_restore_after_purge_404_and_purge_after_restore_404(
-    session_factory, bin_enabled
+    session_factory, scratch_storage
 ) -> None:
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         await delete_image(world.image_id, admin, db=session)
 
@@ -867,7 +866,7 @@ async def test_restore_after_purge_404_and_purge_after_restore_404(
         assert exc.value.status_code == 404
 
     async with session_factory() as session:
-        world = await _seed_world(session, bin_enabled)
+        world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
         await delete_image(world.image_id, admin, db=session)
 
@@ -886,35 +885,3 @@ async def test_restore_after_purge_404_and_purge_after_restore_404(
 # ── flag off: unchanged hard delete ─────────────────────────
 
 
-async def test_flag_off_delete_is_unchanged_hard_delete(session_factory) -> None:
-    async with session_factory() as session:
-        # Nothing filesystem-dependent is asserted here, only row-level
-        # behavior, so storage stays at its (inert) defaults.
-        suffix = uuid4().hex[:8]
-        admin_id = await _new_user(session, "admin", suffix)
-        cat = Category(
-            label=f"{TEST_PREFIX}cat-{suffix}", status="active", sort_order=0,
-            metadata_={},
-        )
-        session.add(cat)
-        await session.flush()
-        image = Image(
-            name=f"{TEST_PREFIX}img-{suffix}",
-            thumb="",
-            tile_sources="",
-            category_id=cat.id,
-            active=True,
-            metadata_={},
-        )
-        session.add(image)
-        await session.flush()
-        await session.commit()
-        admin = await _get_user(session, admin_id)
-
-        await delete_image(image.id, admin, db=session)
-        assert await session.get(Image, image.id) is None  # row hard-deleted
-
-        # And the bin API does not exist with the flag off.
-        with pytest.raises(HTTPException) as exc:
-            await list_recycle_bin_images(admin, session, limit=50, offset=0)
-        assert exc.value.status_code == 404
