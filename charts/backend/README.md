@@ -282,9 +282,10 @@ curators while access is disabled. See the
 
 `recycleBin.enabled` defaults to `false` and renders `RECYCLE_BIN_ENABLED`
 on the API and worker pods. `GET /api/features` exposes `recycle_bin`; the
-local Docker Compose API enables the flag by default. The #2105 scaffold
-adds schema and archive support regardless of the flag but does not change
-image deletion or add recycle-bin routes.
+local Docker Compose API enables the flag by default. Schema and archive
+support (#2105) and the ordinary image read/write gate (#2106) apply
+regardless of the flag. The gate treats binned images as missing.
+Image deletion still does not set `deleted_at`, and no bin routes exist yet.
 
 The planned rollout (epic #2084) enables Recently deleted on `latest` first.
 Once the behavior lands, enabled deployments will move deleted images to

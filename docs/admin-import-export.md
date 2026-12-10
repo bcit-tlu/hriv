@@ -97,8 +97,10 @@ end that snapshot.
 Each exported **image** carries the recycle-bin fields `deleted_at`,
 `deleted_by_user_id` and `deleted_from_label`, regardless of
 `RECYCLE_BIN_ENABLED`. Import restores those values and defaults missing
-fields in legacy archives to `null`. This is archive support only in the
-initial #2105 scaffold; it does not change image deletion.
+fields in legacy archives to `null`. An imported image with a non-null
+`deleted_at` is treated as missing on ordinary read/write paths even if
+the rollout flag is off (#2106); the archive retains its metadata and
+related rows.
 
 Each exported **collection** carries `name`, `description`, `type`,
 `visibility`, `user_id` (creator audit — may be `null`),

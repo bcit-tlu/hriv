@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from .database import settings
 from .models import Category, Collection, Image, TileOrderRevision
+from .visibility import live_images_clause
 
 # ``scope_key`` for the root scope (``parent_category_id`` is NULL). Real
 # category IDs are serial and start at 1, so 0 can never collide.
@@ -153,11 +154,13 @@ async def load_scope_members(
         if parent_category_id is None
         else Category.parent_id == parent_category_id
     )
+    # Binned images are not tiles: they drop out of scope membership, so a
+    # reorder naming one is rejected exactly like an unknown id.
     img_where = (
         Image.category_id.is_(None)
         if parent_category_id is None
         else Image.category_id == parent_category_id
-    )
+    ) & live_images_clause()
     category_ids = set((await db.execute(sa.select(Category.id).where(cat_where))).scalars())
     collection_ids: set[int] = set()
     if _collections_enabled() and parent_category_id is not None:
@@ -185,7 +188,7 @@ async def load_scope_tiles(db: AsyncSession, parent_category_id: int | None) -> 
         Image.category_id.is_(None)
         if parent_category_id is None
         else Image.category_id == parent_category_id
-    )
+    ) & live_images_clause()
     refs = [
         TileRef(type="category", id=row.id, sort_order=row.sort_order)
         for row in (await db.execute(sa.select(Category.id, Category.sort_order).where(cat_where)))

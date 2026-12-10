@@ -442,8 +442,11 @@ specified in detail.
 
 ## Recycle bin
 
-The initial #2105 scaffold adds schema, archive support and flag reporting
-only; the decisions below describe the planned behavior of epic #2084.
+#2105 added schema, archive support and flag reporting. #2106 makes
+ordinary reads and writes treat binned images as missing for every role,
+even when `RECYCLE_BIN_ENABLED` is off. It does not add a soft-delete write
+or any bin routes. The decisions below describe the full behavior planned
+for epic #2084.
 
 - Deleting an image moves it to Recently deleted — a `deleted_at` state on
   the image row, not a special category — where an admin can restore it or

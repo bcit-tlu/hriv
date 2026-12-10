@@ -23,8 +23,10 @@ models, schemas, auth dependencies, migrations, or backend tests.
 
 - Image recycle-bin scaffold (#2105): migration `0055_image_recycle_bin`
   adds nullable deletion fields. `RECYCLE_BIN_ENABLED` defaults off and
-  `GET /api/features` reports it as `recycle_bin`. The scaffold adds no
-  deletion gate, read filter or bin routes; see the
+  `GET /api/features` reports it as `recycle_bin`. On ordinary image reads
+  and writes use `live_images_clause()` for SQL and `image_is_live(row)`
+  for loaded rows, not inline timestamp checks. The gate is unflagged
+  (#2106); it does not provide a soft-delete write or bin routes. See the
   [domain model](../../../docs/domain-model.md#image).
 
 - Image text uses `description` and `instructor_note` (#1925). For older clients,

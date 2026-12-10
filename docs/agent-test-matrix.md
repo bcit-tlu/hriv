@@ -186,6 +186,14 @@ fail, in stories marked `a11y.test: 'todo'`).
 - Chart: `bash scripts/test-helm-chart-regressions.sh` checks the default and
   override on the API and worker deployments.
 
+### Changed the live-image gate (#2106)
+
+- Backend: `poetry run pytest -o addopts='' tests/test_visibility.py tests/test_router_images.py tests/test_router_collections.py tests/test_board_authz.py tests/test_tiles.py`.
+- With `TEST_DATABASE_URL` set to a migrated PostgreSQL test database, run
+  `poetry run pytest -o addopts='' tests/test_recycle_bin_visibility_db.py`.
+  Check direct 404s and nested omissions for binned images across roles with
+  the flag off, retained links and live-member caps, and category/Board covers.
+
 ### Changed groups (membership, ownership, category attach, dual-gate visibility)
 
 - backend: `poetry run pytest tests/test_router_groups.py tests/test_authz.py tests/test_visibility.py tests/test_categories.py tests/test_router_images.py`

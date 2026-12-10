@@ -42,7 +42,7 @@ from .schemas import (
     CollectionSummaryOut,
     ImageOut,
 )
-from .visibility import get_student_excluded_category_ids
+from .visibility import get_student_excluded_category_ids, image_is_live
 
 
 _ImageOutT = TypeVar("_ImageOutT", bound=ImageOut)
@@ -135,8 +135,11 @@ class _ViewerContext:
 
     def can_view_image(self, img: Image) -> bool:
         """Same gate as ``GET /api/images/{id}``: non-students see every
-        image; students need it active and its category not excluded.
+        image; students need it active and its category not excluded. A
+        binned image (``deleted_at`` set) is invisible to every role.
         """
+        if not image_is_live(img):
+            return False
         if self.excluded_category_ids is None:
             return True
         return bool(img.active) and (
@@ -302,7 +305,10 @@ def collection_out(ctx: _ViewerContext, collection: Collection) -> CollectionOut
                 id=link.id, viewport_state=link.viewport_state,
                 thumb=link.thumb, label=link.label,
             )
-    legacy_member_count = len({link.image_id for link in collection.image_links})
+    # Binned members keep their rows but are invisible and do not count.
+    legacy_member_count = len(
+        {link.image_id for link in collection.image_links if image_is_live(link.image)}
+    )
     if ctx.excluded_category_ids is not None:
         legacy_member_count = min(legacy_member_count, len(images) + 1)
     return CollectionOut(

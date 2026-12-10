@@ -23,6 +23,10 @@ changes.
 
 ## Critical Invariants
 
+- Binned images are missing for every role on ordinary reads and writes,
+  even with `RECYCLE_BIN_ENABLED` off. Use the shared live-image predicates
+  in `visibility.py` before role or scope checks, including for nested
+  image serialization and thumbnail token issuance.
 - Student visibility is backend-enforced in `visibility.py`,
   `routers/categories.py`, and `routers/images.py`; frontend filtering is only
   presentation.

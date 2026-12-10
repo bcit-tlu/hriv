@@ -232,14 +232,22 @@ by `charts/frontend/files/default.conf.template` and sent by
 the `build-synthetic-monitoring` / `alias-synthetic-monitoring` jobs in
 `.github/workflows/ci.yaml`.
 
-### Image recycle-bin scaffold (#2105)
+### Image recycle-bin scaffold and live-image gate (#2105, #2106)
 
 `models.py` and Alembic revision `0055_image_recycle_bin` define the three
 nullable image fields; `admin_ops.py` exports and restores them.
 `database.py` defines `Settings.recycle_bin_enabled`; `main.py` and
 `schemas.py` expose `recycle_bin` in `GET /api/features`. No SPA consumer,
-bin endpoints or soft-delete behavior are added by this scaffold.
-Tests: `test_database.py`, `test_main.py`, `test_admin_ops.py` and
+bin endpoints or soft-delete write exist yet.
+
+`visibility.py` provides unflagged `live_images_clause()` (SQL) and
+`image_is_live()` (loaded rows). Image routers, the collection and Board
+viewer contexts, and Marker writes use them directly or through shared
+lookups. `collection_slots.py` and `routers/collections.py` count live members
+for caps without dropping retained binned rows.
+
+Tests: `test_database.py`, `test_main.py`, `test_admin_ops.py`,
+`test_visibility.py`, `test_recycle_bin_visibility_db.py` and
 `scripts/test-helm-chart-regressions.sh`. See
 [archive contents](admin-import-export.md#what-data-is-included) and the
 [backend Helm flag](../charts/backend/README.md#recycle-bin-feature-flag-recyclebinenabled).

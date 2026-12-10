@@ -5,9 +5,12 @@ reusable viewing resource without duplicating image or category records. Two
 types exist:
 
 - **`sequence`** — an ordered set of images stepped through one at a time.
-- **`synchronized`** — up to four stored images whose viewports are linked
+- **`synchronized`** — up to four live images whose viewports are linked
   (rendered side by side for two, in a 2×2 grid for three or four); the
   relative viewport positions can be saved with the collection.
+
+Binned image memberships and slots are retained but omitted on read. They
+do not count toward the synchronized or student sequence member caps (#2106).
 
 Epic: [#1409](https://github.com/bcit-tlu/hriv/issues/1409). This page is
 extended as each child issue lands; sections marked _planned_ are not yet

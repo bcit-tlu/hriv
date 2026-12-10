@@ -25,6 +25,7 @@ from .models import (
 )
 from .routers.collections import _resolve_owner_users
 from .schemas import BoardAssignment, BoardOut, MarkerOut
+from .visibility import live_images_clause
 
 logger = logging.getLogger(__name__)
 
@@ -47,8 +48,10 @@ def expected_version(request: Request, version: int | None = None) -> int:
 
 
 async def lock_image_geometry(db: AsyncSession, image_id: int) -> Image | None:
+    """Lock an image for geometry writes; binned images read as missing."""
     return (await db.execute(
-        select(Image).where(Image.id == image_id).with_for_update(read=True)
+        select(Image).where(Image.id == image_id, live_images_clause())
+        .with_for_update(read=True)
         .execution_options(populate_existing=True)
     )).scalars().unique().one_or_none()
 

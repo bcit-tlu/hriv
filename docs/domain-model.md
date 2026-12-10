@@ -213,10 +213,11 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   - `metadata_` is the Python attribute but the DB column is `metadata`.
   - `Image.active` controls _image_ visibility; `Category.status` controls
     _category_ visibility — they are **independent**.
-  - `deleted_at` is independent of `active`. The #2105 scaffold does not
-    filter image reads by `deleted_at`; once recycle-bin behavior lands,
-    that field will hide deleted images from ordinary reads for every
-    role. `active=false` only hides the image from students.
+  - `deleted_at` is independent of `active`. Since #2106, ordinary reads
+    and writes treat binned images as missing for every role, regardless of
+    the rollout flag. `active=false` only hides the image from students.
+    Collection memberships, Markers and slots are retained and filtered
+    on read, not deleted.
 
 ### MeasurementFinding
 

@@ -172,6 +172,7 @@ def _make_image(
         active=active,
         sort_order=sort_order,
         metadata_=None,
+        deleted_at=None,
         version=1,
         width=None,
         height=None,

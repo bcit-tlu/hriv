@@ -179,7 +179,9 @@ missed deliveries — it is not the rollout path.
   The image recycle-bin scaffold uses `recycleBin.enabled` →
   `RECYCLE_BIN_ENABLED` on the API and worker (backend/Helm default false;
   the local Compose API defaults to true). It reports `recycle_bin` via
-  `/api/features` but does not change deletion behavior in #2105.
+  `/api/features`. Since #2106, ordinary reads and writes treat binned
+  images as missing even with the flag off. The flag does not yet enable
+  soft deletion or bin routes.
   Work that spans more than one release (e.g. the collections epic,
   `collections.enabled` → `COLLECTIONS_ENABLED`, see
   [collections.md](collections.md)) merges to `main` in small PRs behind a

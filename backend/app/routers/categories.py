@@ -32,7 +32,13 @@ from ..schemas import (
 )
 from ..browse_state import bump_browse_revision, get_browse_revision
 from ..tile_order import bump_scopes, scope_key_for
-from ..visibility import compute_excluded_category_ids, get_student_excluded_category_ids, is_category_visible_to_student
+from ..visibility import (
+    compute_excluded_category_ids,
+    get_student_excluded_category_ids,
+    image_is_live,
+    is_category_visible_to_student,
+    live_images_clause,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -105,7 +111,8 @@ async def _resolve_card_image_db(
     if pin is None:
         return None
     image = await db.get(Image, pin)
-    if image is None:
+    if not image_is_live(image):
+        # A pinned cover that is deleted falls back exactly like a missing pin.
         return None
     seen: set[int] = set()
     current = image.category_id
@@ -359,7 +366,8 @@ async def _load_tree(
     all_categories = cat_result.scalars().unique().all()
 
     # ── Query 2: all images in one shot (with eager-loaded programs) ──
-    img_stmt = select(Image).order_by(Image.sort_order, Image.name)
+    # Binned images never join the tree — not as tiles, not as pin covers.
+    img_stmt = select(Image).where(live_images_clause()).order_by(Image.sort_order, Image.name)
     img_result = await db.execute(img_stmt)
     all_images = img_result.scalars().unique().all()
 
