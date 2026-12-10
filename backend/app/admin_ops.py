@@ -1629,6 +1629,9 @@ def _validate_image_home_rows(dump: dict) -> None:
     Archives written before ``images.home_collection_id`` existed carry no
     such keys and validate trivially. For archives that carry them:
 
+    - the deployment must have collection homes enabled — while the flag
+      is off nothing enforces their access semantics, so importing them
+      would expose homed images as unrestricted Browse-root content;
     - the images CHECK (``ck_images_single_home``) forbids both
       ``category_id`` and ``home_collection_id`` on one row;
     - the home must name a collection present in the archive;
@@ -1645,6 +1648,17 @@ def _validate_image_home_rows(dump: dict) -> None:
         home = row.get("home_collection_id")
         if home is None:
             continue
+        if not settings.collection_homes_enabled:
+            # While the feature is off nothing enforces collection-home
+            # access semantics: a homed image has a null category_id and
+            # would surface at the Browse root, unrestricted. Refuse the
+            # archive rather than silently mis-home restricted content.
+            raise ValueError(
+                f"Image {row.get('id')} is homed in collection {home}, but "
+                "collection homes are disabled on this deployment "
+                "(COLLECTION_HOMES_ENABLED); enable the flag before "
+                "importing this archive"
+            )
         if row.get("category_id") is not None:
             raise ValueError(
                 f"Image {row.get('id')} sets both category_id and "
@@ -1743,6 +1757,14 @@ async def run_db_import(task_id: int) -> None:
                 await data_session.execute(text("DELETE FROM collection_programs"))
                 await data_session.execute(text("DELETE FROM collection_groups"))
                 await data_session.execute(text("DELETE FROM collection_owners"))
+                # Collection homes (epic #2091): images carry a RESTRICT FK
+                # to their home collection, so the delete below would fail
+                # while any image is homed. Clearing is lossless — the
+                # archive's homes are restored in the second pass after the
+                # collections import.
+                await data_session.execute(
+                    text("UPDATE images SET home_collection_id = NULL")
+                )
                 await data_session.execute(text("DELETE FROM collections"))
                 await data_session.execute(text("DELETE FROM source_images"))
                 await data_session.execute(text("DELETE FROM measurement_findings"))
