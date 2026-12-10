@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type OpenSeadragon from 'openseadragon'
 import { useViewerEdgeNav, type UseViewerEdgeNavOptions } from '../../src/components/ViewerEdgeNav'
@@ -12,7 +13,14 @@ interface HarnessProps {
 
 function Harness({ options, readyRef }: HarnessProps) {
   const nav = useViewerEdgeNav(options)
-  if (readyRef) readyRef.current = nav.onViewerReady
+  const { onViewerReady } = nav
+  useEffect(() => {
+    if (!readyRef) return
+    readyRef.current = onViewerReady
+    return () => {
+      readyRef.current = null
+    }
+  }, [onViewerReady, readyRef])
   return (
     <div data-testid="viewer-frame" onFocus={nav.onFocus} {...nav.frameHandlers}>
       {nav.overlay}

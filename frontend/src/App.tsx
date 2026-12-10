@@ -1237,6 +1237,7 @@ export default function App() {
       }
       const popped = parseShareableUrlParams()
       setViewportState(popped.viewport)
+      setOverlays(popped.overlays ?? [])
       setMarkerFocus(
         popped.markerId != null && imageId != null
           ? {
@@ -1247,7 +1248,6 @@ export default function App() {
             }
           : null,
       )
-      setOverlays([])
       return true
     },
     [setViewportState, setOverlays, refreshCategories],
@@ -1805,6 +1805,8 @@ export default function App() {
   const handleImageClick = useCallback(
     (img: ImageItem) => {
       runCanvasNavigation(() => {
+        setViewportState(undefined)
+        setOverlays([])
         setSelectedImage(img)
         pushNavState(
           'browse',
@@ -1813,7 +1815,7 @@ export default function App() {
         )
       })
     },
-    [pushNavState, runCanvasNavigation],
+    [pushNavState, runCanvasNavigation, setOverlays, setViewportState],
   )
 
   const { siblings: browseImageSiblings, index: browseImageIndex } = useMemo(

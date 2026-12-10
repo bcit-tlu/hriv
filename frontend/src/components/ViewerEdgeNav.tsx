@@ -207,7 +207,7 @@ export function useViewerEdgeNav({
       if (
         (target instanceof Element &&
           target.closest(
-            '.MuiModal-root, [role="dialog"], [role="menu"], [role="listbox"], [role="tablist"], [role="tree"], [role="radiogroup"], [role="slider"], [role="spinbutton"]',
+            '[data-viewer-arrow-keys="local"], .MuiModal-root, [role="dialog"], [role="menu"], [role="listbox"], [role="tablist"], [role="tree"], [role="radiogroup"], [role="slider"], [role="spinbutton"]',
           )) ||
         document.querySelector('.MuiModal-root, [role="dialog"], [role="menu"], [role="listbox"]')
       ) {

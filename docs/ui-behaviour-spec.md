@@ -166,6 +166,11 @@ images> / Empty` format used on category tiles.
   updates the image URL and browser history, so Back returns to the preceding
   image. Student navigation uses only images already visible to that student;
   backend visibility remains authoritative.
+- **Given** a zoomed image with selection rectangles, **When** a step is
+  accepted, **Then** the destination opens fitted with its own saved rectangles,
+  not the previous image's view. Back restores the preceding image's URL,
+  viewport and URL rectangles; cancelling the discard guard keeps the current
+  view and edits.
 
 - **Given** the regular image viewer page, **Then** an "i" button sits in the
   top-right corner of the OSD viewport. The "i" matches the bottom-left toolbar icons

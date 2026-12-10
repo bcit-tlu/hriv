@@ -1284,6 +1284,83 @@ describe('Browse image edge navigation', () => {
     await waitFor(() => expect(imageViewerProps.current?.imageId).toBe(101))
     expect(new URLSearchParams(window.location.search).get('image')).toBe('101')
   })
+
+  it('starts the next image fitted with its own saved rectangles and restores the previous view on Back', async () => {
+    realBoardNavigation.enabled = true
+    const savedRectangle = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 }
+    const selectedRectangle = { x: 0.5, y: 0.6, w: 0.1, h: 0.2 }
+    const viewport = { x: 0.35, y: 0.45, zoom: 2.5, rotation: 90 }
+    currentImagesMock = [
+      mockImage,
+      { ...mockSecondImage, metadataExtra: { locked_overlays: [savedRectangle] } },
+    ]
+    mockCategories[0].images = currentImagesMock
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+
+    act(() => {
+      ;(imageViewerProps.current?.onViewportChange as (value: typeof viewport) => void)(viewport)
+      ;(
+        imageViewerProps.current?.onOverlaysChange as (value: (typeof selectedRectangle)[]) => void
+      )([selectedRectangle])
+    })
+    const previousUrl = window.location.search
+    expect(new URLSearchParams(previousUrl).get('zoom')).toBe('2.5000')
+    expect(new URLSearchParams(previousUrl).get('ov0')).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    expect(imageViewerProps.current?.imageId).toBe(102)
+    expect(imageViewerProps.current?.initialViewport).toBeUndefined()
+    expect(imageViewerProps.current?.initialOverlays).toEqual([savedRectangle])
+    const nextParams = new URLSearchParams(window.location.search)
+    expect(nextParams.get('image')).toBe('102')
+    expect(nextParams.has('zoom')).toBe(false)
+    expect(nextParams.has('ov0')).toBe(false)
+
+    act(() => window.history.back())
+    await waitFor(() => expect(imageViewerProps.current?.imageId).toBe(101))
+    expect(window.location.search).toBe(previousUrl)
+    expect(imageViewerProps.current?.initialViewport).toEqual(viewport)
+    expect(imageViewerProps.current?.initialOverlays).toEqual([selectedRectangle])
+  })
+
+  it('keeps the active view and edits when a step is cancelled, then resets only after discard', async () => {
+    realBoardNavigation.enabled = true
+    setCategoryImages()
+    const { rerender } = render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open image 101' }))
+    const viewport = { x: 0.35, y: 0.45, zoom: 2.5, rotation: 0 }
+    const rectangle = { x: 0.5, y: 0.6, w: 0.1, h: 0.2 }
+    act(() => {
+      ;(imageViewerProps.current?.onViewportChange as (value: typeof viewport) => void)(viewport)
+      ;(imageViewerProps.current?.onOverlaysChange as (value: (typeof rectangle)[]) => void)([
+        rectangle,
+      ])
+    })
+    const previousUrl = window.location.search
+    canvasAnnotationsMock.canvasDraftDirty = true
+    rerender(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }))
+    expect(imageViewerProps.current?.imageId).toBe(101)
+    expect(window.location.search).toBe(previousUrl)
+    expect(canvasAnnotationsMock.discardCanvasAnnotations).not.toHaveBeenCalled()
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Discard annotation changes?' }),
+      ).not.toBeInTheDocument(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }))
+    expect(canvasAnnotationsMock.discardCanvasAnnotations).toHaveBeenCalledOnce()
+    expect(imageViewerProps.current?.imageId).toBe(102)
+    expect(imageViewerProps.current?.initialViewport).toBeUndefined()
+    expect(imageViewerProps.current?.initialOverlays).toEqual([])
+  })
 })
 
 describe('App breadcrumbs', () => {
