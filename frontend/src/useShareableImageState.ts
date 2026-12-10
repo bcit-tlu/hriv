@@ -493,9 +493,12 @@ export function useShareableImageState(
 
   const hasLockedOverlays = lockedOverlays !== undefined && lockedOverlays.length > 0
 
-  // Auto-engage lock when image has persisted overlays (render-time adjustment)
+  // Auto-engage lock when the image or its persisted-overlay status changes.
+  const [prevLockImageId, setPrevLockImageId] = useState<number | null>(null)
   const [prevHasLockedOverlays, setPrevHasLockedOverlays] = useState<boolean | null>(null)
-  if (hasLockedOverlays !== prevHasLockedOverlays) {
+  const lockImageId = selectedImage?.id ?? null
+  if (lockImageId !== prevLockImageId || hasLockedOverlays !== prevHasLockedOverlays) {
+    setPrevLockImageId(lockImageId)
     setPrevHasLockedOverlays(hasLockedOverlays)
     setLockEngaged(hasLockedOverlays)
   }

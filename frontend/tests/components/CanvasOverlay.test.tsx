@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 import { render, screen, act, fireEvent, waitFor } from '@testing-library/react'
 import * as fabric from 'fabric'
 import type { CanvasAnnotation } from '../../src/components/CanvasOverlay'
+import { useViewerEdgeNav } from '../../src/components/ViewerEdgeNav'
 import { clearDraggablePositionCache } from '../../src/useDraggablePosition'
 
 // ---------------------------------------------------------------------------
@@ -1496,6 +1497,50 @@ describe('CanvasOverlay', () => {
       expect(toolbar).toHaveStyle({ left: '0px' })
       fireEvent.doubleClick(handle)
       expect(toolbar).toHaveStyle({ left: '50%' })
+    })
+
+    it('lets the move handle consume horizontal arrows while other targets navigate', () => {
+      const onPrev = vi.fn()
+      const onNext = vi.fn()
+      function ViewerWithNavigation() {
+        const nav = useViewerEdgeNav({ canPrev: true, canNext: true, onPrev, onNext })
+        return (
+          <>
+            {nav.overlay}
+            <button type="button">Other viewer control</button>
+            <CanvasOverlay
+              viewer={viewer}
+              annotations={[]}
+              onAnnotationsChange={noop}
+              canEdit={true}
+              editMode={true}
+              onEditModeChange={noop}
+            />
+          </>
+        )
+      }
+
+      render(<ViewerWithNavigation />)
+      const handle = screen.getByLabelText('Move annotation toolbar')
+      const toolbar = getToolbar()
+      handle.focus()
+      fireEvent.keyDown(handle, { key: 'ArrowRight' })
+      expect(toolbar).toHaveStyle({ left: '8px' })
+      fireEvent.keyDown(handle, { key: 'ArrowRight' })
+      expect(toolbar).toHaveStyle({ left: '16px' })
+      fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+      expect(toolbar).toHaveStyle({ left: '8px' })
+      fireEvent.keyDown(handle.querySelector('svg')!, { key: 'ArrowRight' })
+      expect(toolbar).toHaveStyle({ left: '16px' })
+      expect(onPrev).not.toHaveBeenCalled()
+      expect(onNext).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Other viewer control' }), {
+        key: 'ArrowLeft',
+      })
+      fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+      expect(onPrev).toHaveBeenCalledOnce()
+      expect(onNext).toHaveBeenCalledOnce()
     })
 
     it('restores the dragged position after leaving and re-entering edit mode', () => {

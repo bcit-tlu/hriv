@@ -24,6 +24,15 @@ fail, in stories marked `a11y.test: 'todo'`).
 
 ## Matrix
 
+### Changed Browse image Previous / Next (#2082)
+
+- Frontend: `npx vitest run --config vite.config.ts tests/browseImageNavigation.test.ts tests/components/ViewerEdgeNav.test.tsx tests/components/SequenceCollectionViewer.test.tsx tests/App.test.tsx`.
+- Check category-own versus root uncategorized ordering, missing selection and
+  boundary cases, no wrap/filmstrip, keyboard exclusions, fullscreen, focus
+  and fade behavior, history/URL, unsaved-canvas guard, and student-visible
+  images. Shared edge-control changes must preserve Sequence behavior.
+- Manual: [Test Case 6b](TESTING.md#test-case-6b-browse-image-previous--next-2082).
+
 ### Changed image Description / Instructor note (#1925)
 
 - Backend: `poetry run pytest tests/test_router_images.py tests/test_images.py tests/test_schemas.py tests/test_router_upload.py tests/test_router_bulk_import.py tests/test_bulk_import_jobs.py tests/test_processing.py tests/test_admin_ops.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_categories.py`.
