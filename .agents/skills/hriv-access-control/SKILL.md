@@ -30,6 +30,8 @@ changes.
   bin list is the thumbnail-only exception. Keep Private collection
   identity redacted in restore overflow reports for non-owner admins
   without per-request `admin_access=true` when access levels are enabled.
+  Category delete and delete-impact counts both require admin/instructor;
+  neither permits instructors to list or restore binned images.
 - Student visibility is backend-enforced in `visibility.py`,
   `routers/categories.py`, and `routers/images.py`; frontend filtering is only
   presentation.

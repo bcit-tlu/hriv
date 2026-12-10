@@ -445,8 +445,9 @@ specified in detail.
 #2105 added schema, archive support and flag reporting. #2106 makes
 ordinary reads and writes treat binned images as missing for every role,
 even when `RECYCLE_BIN_ENABLED` is off. #2107 adds flag-gated soft deletion
-and the [admin bin API](recycle-bin.md); the Admin UI and category-subtree
-binning are still planned. The decisions below cover the full epic #2084.
+and the [admin bin API](recycle-bin.md). #2108 adds flag-gated subtree
+binning on category deletion; the Admin UI is still planned. The decisions
+below cover the full epic #2084.
 
 - Deleting an image moves it to Recently deleted — a `deleted_at` state on
   the image row, not a special category — where an admin can restore it or
@@ -459,14 +460,14 @@ binning are still planned. The decisions below cover the full epic #2084.
   - **Nobody can open a deleted image**, by any path — it answers 404
     like a missing image, for admins outside the bin and direct links too.
   - **Everything is kept** — source file, tiles, metadata, annotations,
-    measurements, Markers, collection memberships — and all of it returns
-    on restore.
+    measurements, Markers, collection memberships — while binned. On
+    restore, synchronized memberships that no longer fit the cap are dropped.
   - **Restore destination** is the original category when it still
     exists; otherwise the admin chooses a category or the Browse root.
   - **Purge is on demand only** — per image, a selection, or Empty. No
     automatic purge or retention period.
-  - **Deleting a category** moves the images in its subtree to the bin
-    instead of reparenting them to the Browse root.
+  - **Deleting a category** moves its live subtree images to the bin
+    with the flag on. With the flag off they reparent to the Browse root.
   - **Rollout** is behind the chart-level `RECYCLE_BIN_ENABLED` flag
     (default off, enabled on `latest` first), removed by the epic's
     closing issue (#2090).

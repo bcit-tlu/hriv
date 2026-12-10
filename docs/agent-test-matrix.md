@@ -386,6 +386,13 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   unflagged visibility and archive suites, see the #2106 and #2105 entries.
 - See [recycle-bin.md](recycle-bin.md).
 
+### Changed category deletion or its impact counts (#2108)
+
+- backend: `poetry run pytest -o addopts='' tests/test_categories.py tests/test_category_delete_bin_db.py`
+- With a migrated PostgreSQL `TEST_DATABASE_URL`, check flag-on subtree
+  binning, original-path restore fallback, flag-off reparenting, and
+  unflagged preflight counts that exclude already-binned images.
+
 ### Changed bulk import
 
 - For worker registration changes (#1998), `tests/test_worker.py` checks the

@@ -144,10 +144,32 @@ than followed, and source paths must resolve inside the data volume).
 
 ## Deleting a category
 
-Sub-issue 4 (#2088) adds binning the images of a deleted category. In
-#2107, category deletion does not bin live images: images whose category
-is removed are reparented to Browse root. Already-binned images stay binned
-and keep the original path snapshot.
+With the flag on (#2088), `DELETE /api/categories/{id}` first soft-deletes
+every live image in the category's subtree — in the same transaction, using
+the same code as a single-image delete — then deletes the category subtree
+as before. `deleted_from_label` records each image's full category path,
+because the category no longer exists afterwards. No image ever appears at
+the Browse root as a result of a flag-on category delete. Already-binned
+images stay binned and keep their original path snapshots with either
+flag setting.
+
+- Collections filed in the subtree keep today's behavior: they become
+  unfiled (`category_id` NULL). Epic #2091 later replaces that with a block.
+- Since binning keeps `category_id` and the category delete then SET NULLs
+  it, restoring one of these images without an explicit destination fails
+  with 422 `original_category_missing` — pick a destination (or the Browse
+  root) instead.
+- Scope/revision invalidation is unchanged; the root scope no longer gains
+  tiles.
+
+**Preflight:** `GET /api/categories/{id}/delete-impact` (admin/instructor,
+unflagged) returns `{ subcategory_count, image_count, collection_count }`
+so the confirmation can state what the delete affects: live images in the
+subtree (which bin with the flag on, or reparent to the Browse root with it
+off), sub-categories, and collections that become unfiled.
+
+With the flag off, category delete is unchanged: live images reparent to the
+Browse root.
 
 ## Feature flag rollout
 

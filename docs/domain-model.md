@@ -155,10 +155,10 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   `collection_owners` rows, nulls the audit `user_id`, then deletes each
   collection for which they were the sole owner (co-owned and program-owned
   collections survive); deleting a program orphans collections that have no
-  remaining user owners; deleting an image removes it from every
+  remaining user owners; hard-deleting an image removes it from every
   collection and nulls any `cover_image_id` pin pointing at it; deleting a
   category unfiles its collections (`category_id` →
-  `NULL`), the same reparenting rule as images.
+  `NULL`) regardless of the recycle-bin flag.
 - See [Collections](collections.md).
 
 ### CollectionImage _(added in `0030_collections`)_
@@ -190,7 +190,11 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   student `metadata_extra` (see
   [category-visibility-and-programs](category-visibility-and-programs.md)).
 - **Deletion:** `CASCADE` to children, `category_programs`, and `category_groups`;
-  images get `category_id = NULL` (`SET NULL`).
+  images get `category_id = NULL` (`SET NULL`). With `RECYCLE_BIN_ENABLED`
+  the API first soft-deletes every live subtree image in the same
+  transaction (#2088) — the `SET NULL` then only severs the bin row's link
+  to the gone category, and `deleted_from_label` carries the path. See
+  [recycle-bin](recycle-bin.md).
 
 ### Image
 

@@ -145,6 +145,8 @@ The flag-gated admin bin API (#2107) restores images or purges them
 permanently. Purge removes associated source rows and cleans up files after
 the DB commit; it is not the legacy flag-off delete, which leaves source
 storage behind. See [Recycle bin](../../../docs/recycle-bin.md).
+Images binned by category deletion require an explicit restore destination
+because the original category is gone (#2108).
 
 ## Saved-view archive additions
 

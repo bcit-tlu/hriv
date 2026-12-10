@@ -1185,8 +1185,10 @@ re-checks).
   dialog uses the medium desktop width so longer category titles use the
   available horizontal space before wrapping, while the category rows retain
   enough right-side space for their action icons.
-- **Delete:** confirmation required; deleting a category cascades to children and
-  detaches images (`category_id → NULL`). See [domain-model.md](domain-model.md).
+- **Delete:** confirmation required; deleting a category cascades to children.
+  With `RECYCLE_BIN_ENABLED` on, the API bins live subtree images before
+  detaching them; otherwise they move to the Browse root. Filed collections
+  become unfiled either way. See [Recycle bin](recycle-bin.md#deleting-a-category).
 
 ### Program / group chip selection & narrowing (`categoryUtils.test.ts`)
 

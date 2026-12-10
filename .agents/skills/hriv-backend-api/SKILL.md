@@ -28,6 +28,8 @@ models, schemas, auth dependencies, migrations, or backend tests.
   for loaded rows, not inline timestamp checks. The gate is unflagged
   (#2106). Share flag-on soft delete, restore, and hard-delete/purge logic
   in `recycle_bin.py` (#2107); restore increments the image version.
+  Category deletion (#2108) bins live subtree images in the same
+  transaction when enabled; keep delete-impact preflight unflagged.
   See [Recycle bin](../../../docs/recycle-bin.md).
 
 - Image text uses `description` and `instructor_note` (#1925). For older clients,

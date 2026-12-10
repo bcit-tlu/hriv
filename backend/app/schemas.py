@@ -549,6 +549,20 @@ class CategoryOut(CategoryBase):
         return data
 
 
+class CategoryDeleteImpactOut(BaseModel):
+    """Preflight counts for the delete-category confirmation (#2088).
+
+    ``image_count`` covers live images in the subtree — the ones that move
+    to the recycle bin (flag on) or reparent to the Browse root (flag off).
+    ``collection_count`` covers collections filed in the subtree, which
+    become unfiled either way.
+    """
+
+    subcategory_count: int
+    image_count: int
+    collection_count: int
+
+
 class CategoryTree(CategoryOut):
     children: list["CategoryTree"] = []
     images: list["ImageOut"] = []
