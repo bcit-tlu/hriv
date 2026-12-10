@@ -641,14 +641,6 @@ async def test_features_reports_announcements_always_on() -> None:
     assert (await features()).announcements is True
 
 
-async def test_features_reports_recycle_bin_always_on() -> None:
-    """Compatibility constant (#2090): the bin is unconditional; the key
-    stays one release so older SPAs keep their capability check working."""
-    from app.main import features
-
-    assert (await features()).recycle_bin is True
-
-
 @pytest.mark.parametrize("enabled", [False, True])
 async def test_features_reports_markers(monkeypatch, enabled) -> None:
     from app.database import settings

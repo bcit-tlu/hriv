@@ -191,12 +191,9 @@ the closing issue (#2090) enabled it everywhere and removed the flag: the
 setting, the chart value (`recycleBin.enabled`), and every flag-off code
 path. Hard delete now exists only as purge.
 
-One compatibility remnant: `GET /api/features` still reports
-`recycle_bin: true` — a constant, like `counting` and `announcements`
-before it — and the SPA keeps its capability check for the tab and the
-delete-confirmation wording. Frontend and backend release as separate
-components, so during a mixed-version window an old backend answers `false`
-and the new SPA keeps the old "cannot be undone" wording rather than
-promising a recovery the API cannot perform; an old SPA against the new
-backend sees `true` and works unchanged. The key and the SPA check are
-removed in a follow-up once deployments have converged.
+For one release `GET /api/features` kept reporting `recycle_bin: true` as
+a constant (like `counting` and `announcements` before it) and the SPA kept
+its capability check, so the mixed-version window during separate
+frontend/backend releases could never promise a recovery the deployed API
+could not perform. Follow-up #2112 removed the key and the check: the bin
+is simply always on, in code and in UI copy.

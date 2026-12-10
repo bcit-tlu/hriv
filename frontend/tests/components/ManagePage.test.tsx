@@ -139,23 +139,9 @@ describe('ManagePage', () => {
     expect(onDismissFailedUpload).toHaveBeenCalledWith(77)
   })
 
-  it('warns the delete is permanent when the recycle bin is off', async () => {
+  it('points at Recently deleted in the delete dialog (#2089)', async () => {
     const user = userEvent.setup()
     render(<ManagePage categories={categories} programs={programs} groups={groups} />)
-    await screen.findByText('Blood Smear')
-
-    await user.click(screen.getByRole('button', { name: 'actions' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-
-    expect(await screen.findByRole('dialog', { name: 'Delete Image' })).toBeInTheDocument()
-    expect(screen.getByText('This action cannot be undone.')).toBeInTheDocument()
-  })
-
-  it('points at Recently deleted in the delete dialog when the bin is on (#2089)', async () => {
-    const user = userEvent.setup()
-    render(
-      <ManagePage categories={categories} programs={programs} groups={groups} recycleBinEnabled />,
-    )
     await screen.findByText('Blood Smear')
 
     await user.click(screen.getByRole('button', { name: 'actions' }))
