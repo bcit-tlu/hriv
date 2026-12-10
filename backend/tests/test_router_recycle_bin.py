@@ -101,6 +101,9 @@ def test_purge_request_requires_a_selection() -> None:
 def test_purge_request_rejects_image_ids_plus_all() -> None:
     with pytest.raises(ValidationError):
         RecycleBinPurgeRequest(image_ids=[1], all=True)
+    # An empty list is still a conflicting selection, not an absent one.
+    with pytest.raises(ValidationError):
+        RecycleBinPurgeRequest(image_ids=[], all=True)
 
 
 def test_purge_request_shapes_accepted() -> None:

@@ -36,6 +36,7 @@ from .models import (
     Image,
     SourceImage,
     User,
+    collection_owners,
 )
 from .tile_order import bump_scopes, scope_key_for
 from .visibility import live_images_clause
@@ -274,7 +275,8 @@ async def restore_images(
         targets = {img.id: img.category_id for img in images}
 
     # Epic rule 4: synchronized collections may have filled the vacated slot
-    # while the image was binned. Count other live members per collection,
+    # while the image was binned. Count other live members per collection —
+    # distinct images; membership writes reject duplicate ids with 422 —
     # keeping a running tally for multi-image restores into the same one.
     ids = [img.id for img in images]
     link_rows = (
@@ -288,6 +290,27 @@ async def restore_images(
         )
     ).all()
     outcome = RestoreOutcome(restored=list(ids), dropped_memberships=[])
+    # Owners-only Private (epic #1975 §5): a non-owner admin without the
+    # admin_access opt-in must not learn a private collection's identity —
+    # redact it from the drop report.
+    redacted: set[int] = set()
+    if settings.access_levels_enabled:
+        private_ids = {
+            collection.id for _, collection in link_rows
+            if collection.visibility == "private"
+        }
+        if private_ids:
+            owned = set(
+                (
+                    await db.execute(
+                        select(collection_owners.c.collection_id).where(
+                            collection_owners.c.collection_id.in_(private_ids),
+                            collection_owners.c.user_id == user.id,
+                        )
+                    )
+                ).scalars()
+            )
+            redacted = private_ids - owned
     live_counts: dict[int, int] = {}
     for link, collection in sorted(
         link_rows, key=lambda row: (row[0].collection_id, row[0].image_id)
@@ -312,8 +335,12 @@ async def restore_images(
             outcome.dropped_memberships.append(
                 {
                     "image_id": link.image_id,
-                    "collection_id": collection.id,
-                    "collection_name": collection.name,
+                    "collection_id": (
+                        None if collection.id in redacted else collection.id
+                    ),
+                    "collection_name": (
+                        None if collection.id in redacted else collection.name
+                    ),
                     "reason": "synchronized_cap",
                 }
             )
@@ -351,6 +378,10 @@ async def restore_images(
         img.deleted_from_label = None
         img.category_id = targets[img.id]
         img.sort_order = await _end_of_scope(targets[img.id])
+        # Placement changed — invalidate any pre-delete writer still holding
+        # the old version so a stale optimistic-concurrency write cannot
+        # overwrite the restored category.
+        img.version += 1
 
     await bump_scopes(db, {scope_key_for(dest) for dest in targets.values()})
     await bump_board_membership_versions(db, image_ids=ids)

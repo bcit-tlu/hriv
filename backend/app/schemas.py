@@ -935,9 +935,16 @@ class RecycleBinRestoreRequest(BaseModel):
 
 
 class RecycleBinDroppedMembership(BaseModel):
+    """One collection membership dropped on restore (epic rule 4).
+
+    ``collection_id``/``collection_name`` are null when the caller may not
+    view the collection — owners-only Private (epic #1975 §5) applies to
+    admins without the explicit opt-in.
+    """
+
     image_id: int
-    collection_id: int
-    collection_name: str
+    collection_id: int | None
+    collection_name: str | None
     reason: str
 
 
@@ -952,7 +959,7 @@ class RecycleBinPurgeRequest(BaseModel):
 
     @model_validator(mode="after")
     def exactly_one_selection(self) -> "RecycleBinPurgeRequest":
-        if self.all and self.image_ids:
+        if self.all and self.image_ids is not None:
             raise ValueError("image_ids and all are mutually exclusive")
         if not self.all and not self.image_ids:
             raise ValueError("image_ids or all=true is required")

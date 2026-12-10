@@ -5,6 +5,7 @@ import errno
 import os
 import sys
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -393,6 +394,66 @@ async def test_process_replace_image_skips_terminal_row() -> None:
         await process_replace_image(101, 202)
 
     mock_session.commit.assert_not_awaited()
+
+
+async def test_process_replace_image_aborts_when_target_binned_mid_job() -> None:
+    """A delete racing a replacement must not erase restorable data (#2087):
+    the re-locked row is re-checked, and a binned target fails the job
+    before annotations/Markers are cleared."""
+    src = SimpleNamespace(
+        id=101,
+        original_filename="repl.tiff",
+        stored_path="/data/source_images/repl.tiff",
+        status="pending",
+        progress=0,
+        status_message=None,
+        error_message=None,
+        uploaded_by=None,
+        file_size=None,
+    )
+    img = SimpleNamespace(
+        id=202,
+        name="Target",
+        deleted_at=None,
+        tile_sources="/api/tiles/55/image.dzi",
+        thumb="/api/tiles/55/thumbnail.jpeg",
+        metadata_={"canvas_annotations": [{"id": "a1"}]},
+        version=3,
+        width=10,
+        height=10,
+        file_size=100,
+        category_id=5,
+    )
+    mock_session = AsyncMock()
+
+    def _get_side_effect(model, key):
+        if model is SourceImage:
+            return src
+        if model is Image:
+            return img
+        return None
+
+    mock_session.get.side_effect = _get_side_effect
+    mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+    mock_session.__aexit__ = AsyncMock(return_value=False)
+
+    async def _bin_on_refresh(obj, with_for_update=False):
+        obj.deleted_at = datetime.now(timezone.utc)
+
+    mock_session.refresh = AsyncMock(side_effect=_bin_on_refresh)
+
+    with patch("app.processing.async_session", return_value=mock_session):
+        with patch("app.processing.generate_tiles", return_value=("image.dzi", "thumbnail.jpeg", 1024, 768)):
+            with patch("app.processing.asyncio.to_thread", side_effect=lambda fn, *a: fn(*a)):
+                with patch("app.processing.settings") as mock_settings:
+                    mock_settings.tiles_dir = "/data/tiles"
+                    await process_replace_image(101, 202)
+
+    assert src.status == "failed"
+    assert src.error_message == "Target image no longer exists."
+    # Nothing restorable was destroyed: metadata and version untouched.
+    assert img.metadata_["canvas_annotations"] == [{"id": "a1"}]
+    assert img.version == 3
 
 
 async def test_process_source_image_success(

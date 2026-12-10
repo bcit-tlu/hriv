@@ -394,6 +394,9 @@ async def test_restore_to_original_category_brings_everything_back(
     async with session_factory() as session:
         world = await _seed_world(session, bin_enabled)
         admin = await _get_user(session, world.admin_id)
+        before = await session.get(Image, world.image_id)
+        assert before is not None
+        version_before = before.version
         await delete_image(world.image_id, admin, db=session)
 
         out = await restore_recycle_bin_images(
@@ -410,6 +413,8 @@ async def test_restore_to_original_category_brings_everything_back(
         assert row.category_id == world.cat_id
         # Appended to the end of the destination's tile order.
         assert row.sort_order > 0
+        # Placement changed — the version bump invalidates pre-delete writers.
+        assert row.version == version_before + 1
         # Annotations and measurement metadata return untouched.
         assert row.metadata_["canvas_annotations"] == [
             {"id": "a1", "kind": "arrow", "x": 1, "y": 2}
@@ -556,6 +561,72 @@ async def test_restore_full_sync_collection_drops_membership(
             ).scalars()
         )
         assert sync_members == set(fillers)
+
+
+async def test_restore_drops_redact_private_collection_identity(
+    session_factory, bin_enabled, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Owners-only Private (epic #1975 §5): a non-owner admin without the
+    admin_access opt-in must not learn a private collection's identity from
+    the drop report — id and name are redacted, the reason is not."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    async with session_factory() as session:
+        world = await _seed_world(session, bin_enabled)
+        admin = await _get_user(session, world.admin_id)
+        other_admin_id = await _new_user(session, "admin", f"{world.suffix}b")
+
+        # Re-home the sync collection as someone else's Private collection.
+        sync = await session.get(Collection, world.sync_id)
+        assert sync is not None
+        sync.visibility = "private"
+        await session.execute(
+            delete(collection_owners).where(
+                collection_owners.c.collection_id == world.sync_id
+            )
+        )
+        await session.execute(
+            collection_owners.insert(),
+            [{"collection_id": world.sync_id, "user_id": other_admin_id}],
+        )
+        await session.commit()
+
+        await delete_image(world.image_id, admin, db=session)
+        await _fill_sync_cap(session, world, bin_enabled)
+        out = await restore_recycle_bin_images(
+            RecycleBinRestoreRequest(image_ids=[world.image_id]), admin, session
+        )
+        assert [
+            (m.image_id, m.collection_id, m.collection_name, m.reason)
+            for m in out.dropped_memberships
+        ] == [(world.image_id, None, None, "synchronized_cap")]
+
+        # An owner restore sees the identity: a second member image, binned
+        # and restored by the owning admin, reports the collection in full.
+        other = Image(
+            name=f"{TEST_PREFIX}other-{world.suffix}",
+            thumb="/api/tiles/0/thumbnail.jpeg",
+            tile_sources="/api/tiles/0/image.dzi",
+            category_id=world.cat_id,
+            active=True,
+            sort_order=0,
+            metadata_={},
+        )
+        session.add(other)
+        await session.flush()
+        session.add(
+            CollectionImage(
+                collection_id=world.sync_id, image_id=other.id, sort_order=99
+            )
+        )
+        await session.commit()
+        owner = await _get_user(session, other_admin_id)
+        await delete_image(other.id, owner, db=session)
+        out = await restore_recycle_bin_images(
+            RecycleBinRestoreRequest(image_ids=[other.id]), owner, session
+        )
+        assert [
+            (m.collection_id, m.collection_name) for m in out.dropped_memberships
+        ] == [(world.sync_id, f"{TEST_PREFIX}sync-{world.suffix}")]
 
 
 # ── purge ────────────────────────────────────────────────────
