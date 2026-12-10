@@ -636,6 +636,12 @@ class ImageOut(ImageBase):
     version: int = 1
     created_at: datetime
     updated_at: datetime
+    # Collection homes (epic #2091): the collection this image is homed in;
+    # mutually exclusive with ``category_id`` (both null = Browse root).
+    # Read-only on responses — writes arrive through the destination picker
+    # flows (#2094), never through ImageCreate/ImageUpdate. Always present,
+    # null until a collection homes the image.
+    home_collection_id: int | None = None
 
     model_config = {"from_attributes": True, "populate_by_name": True}
 
@@ -1972,6 +1978,10 @@ class FeaturesOut(BaseModel):
     # legacy meaning (staff can see it) and curators cannot set a
     # collection to Private.
     access_levels: bool
+    # Collection homes (epic #2091): while off, images live only in
+    # categories or at the Browse root and every collection member is a
+    # link; while on, a collection can be an image's home.
+    collection_homes: bool
     # Always true; kept for one release so SPAs built before the gate's
     # removal (which hide the Recently deleted tab unless this is true) keep
     # rendering it. The recycle bin is now always on (#2090).

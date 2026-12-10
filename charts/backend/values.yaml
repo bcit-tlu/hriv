@@ -249,6 +249,16 @@ markers:
 accessLevels:
   enabled: false
 
+# Collection homes (epic #2091): runtime flag behind which collections
+# holding their own images ship — collection upload/move destinations, the
+# shared image-access helper, Browse/count/search handling of homed images,
+# conversion actions, and the My Collections page. While false, behaviour is
+# identical to today. Rendered as COLLECTION_HOMES_ENABLED on the API and
+# worker pods; the chart default stays false (stable inherits it) and the
+# `latest` overlay turns it on. Removed by the epic's closing issue (#2104).
+collectionHomes:
+  enabled: false
+
 api:
   # SQLAlchemy pool sizing for the API process (DB_POOL_SIZE /
   # DB_MAX_OVERFLOW).  The defaults match the backend code defaults in

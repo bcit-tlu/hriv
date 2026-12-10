@@ -468,6 +468,78 @@ specified in detail.
     never promise recovery the deployed API cannot perform; the key and the
     SPA capability check are removed in a follow-up.
 
+## Collections that hold their own images
+
+- A collection can be the place its images live (epic #2091 decisions,
+  settled with the product owner 2026-12-09 and recorded at implementation
+  start; the detailed feature doc lands with the epic's later sub-issues).
+  For users: "A course collection now holds its own images, like a category
+  does. A personal collection is your own set of links to images."
+  - **One home.** An image's home is a category, a collection, or the
+    Browse root — exactly one (`images.home_collection_id`, CHECK against
+    also carrying `category_id`). A homed image is always a member of its
+    home collection; other collections link to it. There is no copying.
+  - **Categories are the tree.** Collections are leaves filed in a
+    category; a collection never contains a category. One Manage dialog
+    lists categories and their collections in the structure in which they
+    exist; one destination picker lists categories and collections and
+    serves Upload, Move Image, Bulk Edit Images and
+    upload-from-a-collection.
+  - **Kinds are not stored.** A collection filed in a category is a course
+    collection; unfiled is a personal collection reached from My
+    Collections. Type stays `sequence` / `synchronized`.
+  - **Levels follow where an item lives.** In the tree (categories, course
+    collections): Hidden, Restricted, Public. With its owner (personal
+    collections, Boards): Private, Public; Restricted for instructors;
+    staff can Hide. Boards are unchanged. Instructors may have personal
+    collections.
+  - **Containers only narrow (#1975 rule 2 stands).** Restrictions cascade
+    category → sub-category → course collection → image. A course
+    collection has its own level and the category chain it is filed in
+    must also pass, exactly as for a sub-category. A linked image is shown
+    only when the viewer passes both the image's own home restrictions and
+    the linking collection's restrictions — the two combine; neither
+    replaces the other. A student never opens an image they lack access
+    to: adding an image the caller cannot see stays rejected, and every
+    viewer is filtered per image.
+  - **Only sequence collections can be homes.** `synchronized` collections
+    are link-only and have no upload workflow. Student collections are
+    link-only, always; only collections owned by an admin or instructor
+    (or a program) can hold images. A collection that holds images can
+    never be Private.
+  - **Moving and converting.** A homed image leaves its home collection
+    only by Move, which asks for the new home. Course ↔ personal
+    conversion ("Convert to personal collection" / "Move to a course
+    category") keeps the homed images, and lands as Hidden rather than
+    Private. A sequence collection can convert to a category and back;
+    converting to a category drops linked members (listed in the
+    confirmation).
+  - **Warnings.** Converting or deleting a collection warns when its
+    images are linked from other collections.
+  - **Deletion.** Deleting a collection that holds images sends them to
+    the recycle bin. A category cannot be deleted while it or any of its
+    sub-categories contains a collection; otherwise the whole subtree is
+    deleted and its images go to the bin, with counts and a
+    linked-elsewhere warning in the confirmation.
+  - **Ownership continuity.** Deleting a user or program that is the only
+    owner of a collection holding images requires choosing a new owner in
+    the same step — including every bulk action that removes users,
+    programs or owners. Link-only collections a user solely owns are
+    deleted with the user, as today. Ownerless collections are flagged to
+    admins.
+  - **No automatic conversion.** Existing one-category collections are not
+    converted automatically; a report lists them with a one-step
+    conversion an instructor confirms.
+  - **Surfaces.** The Collections tab is removed; the My Collections
+    drawer becomes a My Collections page opened from an app-bar icon to
+    the right of Search. Homed images carry no mark; only linked images
+    are distinguished, with the treatment designed in its own sub-issue
+    (#2100) — the link icon already means "this pane is synchronized".
+  - **Rollout** ships behind the chart-level `COLLECTION_HOMES_ENABLED`
+    flag (default off, enabled on `latest` first), removed by the closing
+    issue (#2104). Production keeps collections on and student access to
+    collections off until the epic is validated.
+
 ## Delivery
 
 - Epics that span releases ship trunk-based behind a chart-level runtime flag
