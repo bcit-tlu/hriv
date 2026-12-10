@@ -36,7 +36,7 @@ from collections.abc import Iterable, Sequence
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import noload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
 from .authz import can_view_collection, is_collection_owner
@@ -241,6 +241,18 @@ def visible_home_collection_ids(
     }
 
 
+# Loading shape for the permission scan: only the relationships the gate
+# reads. ``noload(image_links)`` counters the model's ``lazy="selectin"``
+# default — otherwise scanning collections would cascade-load every member
+# link and image row just to evaluate access.
+_HOME_SCAN_OPTIONS = (
+    selectinload(Collection.programs),
+    selectinload(Collection.groups),
+    selectinload(Collection.owners),
+    noload(Collection.image_links),
+)
+
+
 async def get_student_visible_home_collection_ids(
     db: AsyncSession,
     user: User,
@@ -248,17 +260,24 @@ async def get_student_visible_home_collection_ids(
     user_group_ids: set[int],
     excluded_category_ids: set[int],
 ) -> set[int]:
-    """Load every collection once and evaluate the home gate for *user*.
+    """Evaluate the home gate for *user* over the collections images home to.
 
     One flat query per student-scoped request — the same shape as
-    :func:`get_student_excluded_category_ids`.
+    :func:`get_student_excluded_category_ids`. Restricted to collections
+    actually referenced by ``images.home_collection_id``: a collection that
+    homes no image can never pass or fail a row check, so today (no homes
+    written yet) this scans zero rows.
     """
     rows = (
         await db.execute(
-            select(Collection).options(
-                selectinload(Collection.programs),
-                selectinload(Collection.groups),
-                selectinload(Collection.owners),
+            select(Collection)
+            .options(*_HOME_SCAN_OPTIONS)
+            .where(
+                Collection.id.in_(
+                    select(Image.home_collection_id).where(
+                        Image.home_collection_id.isnot(None)
+                    )
+                )
             )
         )
     ).scalars().all()
@@ -338,11 +357,7 @@ async def can_student_open_image(
     home = (
         await db.execute(
             select(Collection)
-            .options(
-                selectinload(Collection.programs),
-                selectinload(Collection.groups),
-                selectinload(Collection.owners),
-            )
+            .options(*_HOME_SCAN_OPTIONS)
             .where(Collection.id == image.home_collection_id)
         )
     ).scalars().one_or_none()
