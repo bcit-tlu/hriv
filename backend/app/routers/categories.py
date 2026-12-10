@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 import logging
 from opentelemetry import metrics
-from sqlalchemy import and_, select, update as sql_update
+from sqlalchemy import and_, func, select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import get_current_user, require_role
@@ -23,8 +23,10 @@ from ..collection_views import (
 )
 from ..database import get_db, settings
 from ..models import Category, Collection, Group, Image, Program, User
+from ..recycle_bin import soft_delete_images
 from ..schemas import (
     CategoryCreate,
+    CategoryDeleteImpactOut,
     CategoryUpdate,
     CategoryOut,
     CategoryTree,
@@ -779,6 +781,53 @@ async def update_category(
     return response
 
 
+def _subtree_category_ids(root_id: int):
+    """Recursive CTE of a category's own id plus every descendant's."""
+    base = (
+        select(Category.id.label("id"))
+        .where(Category.id == root_id)
+        .cte("category_subtree", recursive=True)
+    )
+    child = Category.__table__.alias()
+    return base.union_all(
+        select(child.c.id).join(base, child.c.parent_id == base.c.id)
+    )
+
+
+@router.get("/{category_id}/delete-impact", response_model=CategoryDeleteImpactOut)
+async def category_delete_impact(
+    category_id: int,
+    _user: Annotated[User, Depends(require_role("admin", "instructor"))],
+    db: AsyncSession = Depends(get_db),
+) -> CategoryDeleteImpactOut:
+    """Preflight counts for the delete confirmation (#2088): sub-categories,
+    live images (which bin or reparent to root), and filed collections
+    (which become unfiled). Unflagged — the confirmation needs it either way.
+    """
+    cat = await db.get(Category, category_id)
+    if not cat:
+        raise HTTPException(status_code=404, detail="Category not found")
+    subtree = _subtree_category_ids(category_id)
+    subcategory_count = (
+        await db.scalar(select(func.count()).select_from(subtree))
+    ) - 1
+    image_count = await db.scalar(
+        select(func.count())
+        .select_from(Image)
+        .where(Image.category_id.in_(select(subtree.c.id)), live_images_clause())
+    )
+    collection_count = await db.scalar(
+        select(func.count())
+        .select_from(Collection)
+        .where(Collection.category_id.in_(select(subtree.c.id)))
+    )
+    return CategoryDeleteImpactOut(
+        subcategory_count=subcategory_count,
+        image_count=image_count or 0,
+        collection_count=collection_count or 0,
+    )
+
+
 @router.delete("/{category_id}", status_code=204)
 async def delete_category(
     category_id: int,
@@ -791,16 +840,41 @@ async def delete_category(
         raise HTTPException(status_code=404, detail="Category not found")
     category_id_value = cat.id
     category_label = cat.label
-    # Deleting a category removes its tile from the parent scope. Images in
-    # the subtree reparent to root via ON DELETE SET NULL, so the root still
-    # needs invalidation. Collections likewise become unfiled via SET NULL,
-    # but are not root-scope members. Bump both scopes first
-    # (revision-then-rows lock order), then delete the row, then bump the
-    # browse revision last so the row lock precedes browse_state as in PATCH
-    # /categories.
+    # Deleting a category removes its tile from the parent scope. With the
+    # recycle bin off, images in the subtree reparent to root via ON DELETE
+    # SET NULL, so the root still needs invalidation; with it on they are
+    # binned first (same transaction) and the root gains no tiles.
+    # Collections become unfiled via SET NULL either way, but are not
+    # root-scope members. Bump both scopes first (revision-then-rows lock
+    # order), then delete the row, then bump the browse revision last so
+    # the row lock precedes browse_state as in PATCH /categories — the
+    # binning must therefore not bump browse itself.
     await bump_scopes(
         db, {scope_key_for(cat.parent_id), scope_key_for(None)}
     )
+    images_binned = 0
+    if settings.recycle_bin_enabled:
+        subtree = _subtree_category_ids(cat.id)
+        images = list(
+            (
+                await db.execute(
+                    select(Image).where(
+                        Image.category_id.in_(select(subtree.c.id)),
+                        live_images_clause(),
+                    )
+                )
+            ).scalars()
+        )
+        if images:
+            await soft_delete_images(
+                db,
+                images,
+                user=user,
+                client_synthetic=x_client_synthetic,
+                bump_browse=False,
+                commit=False,
+            )
+            images_binned = len(images)
     await db.delete(cat)
     await bump_browse_revision(db)
     await db.commit()
@@ -811,6 +885,7 @@ async def delete_category(
             "event.outcome": "success",
             "category.id": category_id_value,
             "category.label": category_label,
+            "category.images_binned": images_binned,
             **actor_log_fields(user, client_synthetic=x_client_synthetic),
         },
     )

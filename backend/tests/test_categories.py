@@ -911,6 +911,36 @@ async def test_delete_category_endpoint_rejects_student() -> None:
     db.get.assert_not_called()
 
 
+async def test_delete_impact_endpoint_rejects_student() -> None:
+    db = AsyncMock()
+
+    transport = httpx.ASGITransport(app=_categories_test_app("student", db))
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/api/categories/1/delete-impact")
+
+    assert response.status_code == 403
+    db.get.assert_not_called()
+
+
+async def test_delete_impact_endpoint_allows_instructor() -> None:
+    cat = _make_category(1, "Cat")
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=cat)
+    # scalar call order: subtree size, image count, collection count.
+    db.scalar = AsyncMock(side_effect=[3, 5, 2])
+
+    transport = httpx.ASGITransport(app=_categories_test_app("instructor", db))
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/api/categories/1/delete-impact")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "subcategory_count": 2,
+        "image_count": 5,
+        "collection_count": 2,
+    }
+
+
 async def test_delete_category_success(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO", logger="app.routers.categories")
     cat = _make_category(1, "Cat")
