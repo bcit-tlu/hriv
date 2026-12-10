@@ -40,6 +40,7 @@ from ..visibility import (
     image_is_live,
     is_category_visible_to_student,
     live_images_clause,
+    visible_home_collection_ids,
 )
 
 
@@ -407,8 +408,23 @@ async def _load_tree(
             select(Collection).order_by(Collection.sort_order, Collection.id)
         )
         all_collections = coll_result.scalars().unique().all()
+        # Collection homes (epic #2091): for students, evaluate the home
+        # gate over the already-loaded rows — no extra query — so member
+        # counts/covers reflect the shared image-access rule.
+        visible_homes: set[int] | None = (
+            visible_home_collection_ids(
+                all_collections,
+                user,
+                set(user_program_ids or ()),
+                set(user_group_ids or ()),
+                excluded,
+            )
+            if user_role == "student"
+            else None
+        )
         coll_ctx = _ViewerContext(
-            user, excluded if user_role == "student" else None
+            user, excluded if user_role == "student" else None,
+            visible_home_collection_ids=visible_homes,
         )
         for coll in all_collections:
             if coll.category_id is not None and coll_ctx.can_view(coll):
