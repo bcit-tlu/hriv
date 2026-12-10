@@ -840,10 +840,9 @@ async def delete_category(
         raise HTTPException(status_code=404, detail="Category not found")
     category_id_value = cat.id
     category_label = cat.label
-    # Deleting a category removes its tile from the parent scope. With the
-    # recycle bin off, images in the subtree reparent to root via ON DELETE
-    # SET NULL, so the root still needs invalidation; with it on they are
-    # binned first (same transaction) and the root gains no tiles.
+    # Deleting a category removes its tile from the parent scope. Images in
+    # the subtree are binned first (same transaction), so the root gains no
+    # tiles from them and needs no extra invalidation beyond the scope bump.
     # Collections become unfiled via SET NULL either way, but are not
     # root-scope members. Bump both scopes first (revision-then-rows lock
     # order), then delete the row, then bump the browse revision last so
@@ -853,36 +852,35 @@ async def delete_category(
         db, {scope_key_for(cat.parent_id), scope_key_for(None)}
     )
     images_binned = 0
-    if settings.recycle_bin_enabled:
-        subtree = _subtree_category_ids(cat.id)
-        # Lock the rows in id order before binning them. A concurrent move
-        # out of the subtree (PATCH /images) updates the same row, so it
-        # either commits first — READ COMMITTED then revalidates the newest
-        # version against the subtree WHERE and the row drops out of the
-        # selection — or blocks on this lock and runs after the binning.
-        images = list(
-            (
-                await db.execute(
-                    select(Image)
-                    .where(
-                        Image.category_id.in_(select(subtree.c.id)),
-                        live_images_clause(),
-                    )
-                    .order_by(Image.id)
-                    .with_for_update()
+    subtree = _subtree_category_ids(cat.id)
+    # Lock the rows in id order before binning them. A concurrent move
+    # out of the subtree (PATCH /images) updates the same row, so it
+    # either commits first — READ COMMITTED then revalidates the newest
+    # version against the subtree WHERE and the row drops out of the
+    # selection — or blocks on this lock and runs after the binning.
+    images = list(
+        (
+            await db.execute(
+                select(Image)
+                .where(
+                    Image.category_id.in_(select(subtree.c.id)),
+                    live_images_clause(),
                 )
-            ).scalars()
-        )
-        if images:
-            await soft_delete_images(
-                db,
-                images,
-                user=user,
-                client_synthetic=x_client_synthetic,
-                bump_browse=False,
-                commit=False,
+                .order_by(Image.id)
+                .with_for_update()
             )
-            images_binned = len(images)
+        ).scalars()
+    )
+    if images:
+        await soft_delete_images(
+            db,
+            images,
+            user=user,
+            client_synthetic=x_client_synthetic,
+            bump_browse=False,
+            commit=False,
+        )
+        images_binned = len(images)
     await db.delete(cat)
     await bump_browse_revision(db)
     await db.commit()
