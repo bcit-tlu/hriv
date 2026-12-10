@@ -136,6 +136,8 @@ describe('CollectionManageDialog', () => {
     const thumb = tile.querySelector('img')
     expect(thumb).toHaveStyle({ width: '120px', height: '120px' })
     expect(thumb).toHaveAttribute('alt', '')
+    // Each tile carries its 1-based sequence number.
+    expect(within(screen.getByTestId('manage-tile-101')).getByText('2')).toBeInTheDocument()
   })
 
   it('marks a hidden member with a greyscale thumb and the hidden badge', () => {

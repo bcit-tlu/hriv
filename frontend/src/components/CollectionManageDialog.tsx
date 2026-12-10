@@ -142,11 +142,14 @@ const MEMBER_THUMB_SIZE = 120
 function MemberTileFace({
   image,
   collectionId,
+  position,
   adminAccess = false,
   onImageRenewed,
 }: {
   image: ImageItem
   collectionId?: number
+  /** 1-based place in the sequence. */
+  position: number
   adminAccess?: boolean
   onImageRenewed: (image: ApiImage) => void
 }) {
@@ -174,6 +177,7 @@ function MemberTileFace({
             ...(image.active ? {} : { filter: 'grayscale(100%)' }),
           }}
         />
+        <PositionBadge position={position} />
         {!image.active && (
           <HiddenImageBadge size={28} sx={{ position: 'absolute', left: 8, top: 8, zIndex: 1 }} />
         )}
@@ -191,8 +195,9 @@ function MemberTileFace({
   )
 }
 
-/** Numbered pane-position badge on a position-map slot (#1614) — bottom-right,
-    like the sequence filmstrip's position chip. */
+/** Numbered position badge on a Manage tile — the pane order on a
+    position-map slot (#1614), the sequence order on a sequence tile —
+    bottom-right, like the sequence filmstrip's position chip. */
 function PositionBadge({ position }: { position: number }) {
   return (
     <Box
@@ -654,6 +659,7 @@ function SortableMemberTile({
         <MemberTileFace
           collectionId={collectionId}
           image={image}
+          position={index + 1}
           adminAccess={adminAccess}
           onImageRenewed={onImageRenewed}
         />
@@ -1237,6 +1243,9 @@ export default function CollectionManageDialog({
                       collectionId={collection?.id}
                       adminAccess={adminAccess}
                       image={activeImage}
+                      position={
+                        draft.findIndex((img) => memberKey(img) === memberKey(activeImage)) + 1
+                      }
                       onImageRenewed={onImageRenewed}
                     />
                     <Box
