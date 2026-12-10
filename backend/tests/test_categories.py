@@ -167,6 +167,7 @@ def _make_image(
         thumb=thumb,
         tile_sources="/tiles/img",
         category_id=category_id,
+        home_collection_id=None,
         copyright=None,
         description=None,
         active=active,

@@ -8,9 +8,13 @@ from app.board_views import BoardViewerContext
 from app.collection_views import _ViewerContext
 from app.visibility import (
     get_student_excluded_category_ids,
+    home_collection_admits_student,
     image_is_live,
+    image_row_visible_to_student,
     is_category_visible_to_student,
     live_images_clause,
+    student_visible_images_clause,
+    visible_home_collection_ids,
 )
 
 
@@ -315,9 +319,11 @@ def _img(
     category_id: int | None = 1,
     active: bool = True,
     deleted_at: datetime | None = None,
+    home_collection_id: int | None = None,
 ) -> SimpleNamespace:
     return SimpleNamespace(
         id=id, category_id=category_id, active=active, deleted_at=deleted_at,
+        home_collection_id=home_collection_id,
     )
 
 
@@ -374,3 +380,232 @@ def test_visible_images_drops_binned_members() -> None:
     ctx = _ViewerContext(_user("admin"), None)
     collection = SimpleNamespace(image_links=links)
     assert [img.id for img in ctx.visible_images(collection)] == [1]
+
+
+# ── collection homes (epic #2091) ────────────────────────────
+
+
+def _coll(
+    id: int,
+    visibility: str = "public",
+    hidden: bool = False,
+    category_id: int | None = None,
+    programs: list | None = None,
+    groups: list | None = None,
+    owners: list | None = None,
+    owner_program_id: int | None = None,
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=id, visibility=visibility, hidden=hidden, category_id=category_id,
+        programs=programs or [], groups=groups or [], owners=owners or [],
+        owner_program_id=owner_program_id,
+    )
+
+
+def _owner(id: int) -> SimpleNamespace:
+    return SimpleNamespace(id=id)
+
+
+# ── image_row_visible_to_student ─────────────────────────────
+
+
+def test_row_inactive_never_visible() -> None:
+    assert image_row_visible_to_student(
+        _img(active=False, category_id=None), set(), set()
+    ) is False
+    assert image_row_visible_to_student(
+        _img(active=False, home_collection_id=7), set(), {7}
+    ) is False
+
+
+def test_row_browse_root_visible() -> None:
+    assert image_row_visible_to_student(
+        _img(category_id=None), {1, 2}, set()
+    ) is True
+
+
+def test_row_category_home_follows_excluded_set() -> None:
+    assert image_row_visible_to_student(_img(category_id=1), set(), set()) is True
+    assert image_row_visible_to_student(_img(category_id=1), {1}, set()) is False
+
+
+def test_row_collection_home_follows_visible_homes() -> None:
+    assert image_row_visible_to_student(
+        _img(category_id=None, home_collection_id=7), set(), {7}
+    ) is True
+    assert image_row_visible_to_student(
+        _img(category_id=None, home_collection_id=7), set(), {8}
+    ) is False
+    assert image_row_visible_to_student(
+        _img(category_id=None, home_collection_id=7), set(), set()
+    ) is False
+
+
+def test_row_collection_home_ignores_category_column() -> None:
+    # CHECK ck_images_single_home keeps this row impossible in production,
+    # but the home branch must win regardless: an image whose home is a
+    # visible collection is visible even if category_id somehow points
+    # into the excluded set.
+    assert image_row_visible_to_student(
+        _img(category_id=1, home_collection_id=7), {1}, {7}
+    ) is True
+
+
+# ── home_collection_admits_student ───────────────────────────
+
+
+def test_home_public_unfiled_admits() -> None:
+    coll = _coll(1, visibility="public")
+    assert home_collection_admits_student(
+        coll, _user("student"), set(), set(), set()
+    ) is True
+
+
+def test_home_public_filed_in_visible_category_admits() -> None:
+    coll = _coll(1, visibility="public", category_id=5)
+    assert home_collection_admits_student(
+        coll, _user("student"), set(), set(), {1, 2}
+    ) is True
+
+
+def test_home_public_filed_in_excluded_category_denies() -> None:
+    # Containers only narrow: a Public home filed in a category the
+    # student cannot see admits no one.
+    coll = _coll(1, visibility="public", category_id=5)
+    assert home_collection_admits_student(
+        coll, _user("student"), set(), set(), {5}
+    ) is False
+
+
+def test_home_restricted_dual_gate() -> None:
+    coll = _coll(
+        1, visibility="restricted", programs=[_prog(10)], groups=[_group(20)]
+    )
+    assert home_collection_admits_student(
+        coll, _user("student"), {10}, {20}, set()
+    ) is True
+    assert home_collection_admits_student(
+        coll, _user("student"), {10}, {99}, set()
+    ) is False
+    assert home_collection_admits_student(
+        coll, _user("student"), {99}, {20}, set()
+    ) is False
+
+
+def test_home_restricted_empty_scope_denies() -> None:
+    coll = _coll(1, visibility="restricted")
+    assert home_collection_admits_student(
+        coll, _user("student"), {10}, {20}, set()
+    ) is False
+
+
+def test_home_hidden_denies_non_owner_admits_owner() -> None:
+    coll = _coll(1, visibility="public", hidden=True, owners=[_owner(42)])
+    stranger = SimpleNamespace(id=1, role="student", programs=[], groups=[])
+    owner = SimpleNamespace(id=42, role="student", programs=[], groups=[])
+    assert home_collection_admits_student(coll, stranger, set(), set(), set()) is False
+    assert home_collection_admits_student(coll, owner, set(), set(), set()) is True
+
+
+def test_home_private_denies_student_non_owner() -> None:
+    # Private collections can never hold images (epic model), but the gate
+    # must still deny rather than leak if a row ever appears.
+    coll = _coll(1, visibility="private", owners=[_owner(42)])
+    assert home_collection_admits_student(
+        coll, _user("student"), set(), set(), set()
+    ) is False
+
+
+def test_visible_home_collection_ids_batch() -> None:
+    colls = [
+        _coll(1, visibility="public"),
+        _coll(2, visibility="restricted", programs=[_prog(10)]),
+        _coll(3, visibility="public", category_id=5),
+        _coll(4, visibility="public", hidden=True),
+    ]
+    # 1 admits (public unfiled); 2 denies (no program overlap); 3 denies
+    # (filed in excluded category 5); 4 denies (hidden, not owned).
+    assert visible_home_collection_ids(
+        colls, _user("student"), set(), set(), {5}
+    ) == {1}
+    # A student in program 10 also gains collection 2.
+    assert visible_home_collection_ids(
+        colls, _user("student"), {10}, set(), {5}
+    ) == {1, 2}
+
+
+# ── student_visible_images_clause (SQL twin) ─────────────────
+
+
+def test_sql_twin_includes_active_and_home_branches() -> None:
+    sql = str(
+        student_visible_images_clause({1, 2}, {7}).compile(
+            compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert "images.active IS true" in sql
+    assert "images.home_collection_id IS NULL" in sql
+    assert "images.category_id NOT IN (1, 2)" in sql
+    assert "images.home_collection_id IN (7)" in sql
+
+
+def test_sql_twin_empty_sets_degenerate_safely() -> None:
+    sql = str(
+        student_visible_images_clause(set(), set()).compile(
+            compile_kwargs={"literal_binds": True}
+        )
+    )
+    # No excluded categories → no NOT IN clause; no visible homes → no
+    # IN clause, so collection-home rows can never pass.
+    assert sql == (
+        "images.active IS true AND images.home_collection_id IS NULL"
+    )
+
+
+def test_sql_twin_no_excluded_categories() -> None:
+    sql = str(
+        student_visible_images_clause(set(), {7}).compile(
+            compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert "NOT IN" not in sql
+    assert "images.home_collection_id IN (7)" in sql
+
+
+# ── viewer contexts honour the home rule ─────────────────────
+
+
+def test_viewer_context_collection_home() -> None:
+    ctx = _ViewerContext(
+        _user("student"), set(), visible_home_collection_ids={7}
+    )
+    assert ctx.can_view_image(_img(category_id=None, home_collection_id=7)) is True
+    assert ctx.can_view_image(_img(category_id=None, home_collection_id=8)) is False
+    # Category-home behaviour unchanged.
+    assert ctx.can_view_image(_img(category_id=1)) is True
+
+
+def test_viewer_context_default_homes_deny() -> None:
+    # A context built without the homes set (legacy callers) denies
+    # collection-home rows — safe default until all callers are migrated.
+    ctx = _ViewerContext(_user("student"), set())
+    assert ctx.can_view_image(_img(category_id=None, home_collection_id=7)) is False
+
+
+def test_viewer_context_non_student_bypasses_home_rule() -> None:
+    ctx = _ViewerContext(_user("admin"), None)
+    assert ctx.can_view_image(_img(category_id=None, home_collection_id=7)) is True
+    assert ctx.can_view_image(_img(active=False, home_collection_id=7)) is True
+
+
+def test_board_viewer_context_collection_home() -> None:
+    ctx = BoardViewerContext(
+        _user("student"), set(), visible_home_collection_ids={7}
+    )
+    assert ctx.can_view_image(_img(category_id=None, home_collection_id=7)) is True
+    assert ctx.can_view_image(_img(category_id=None, home_collection_id=8)) is False
+
+
+def test_board_viewer_context_non_student_bypasses_home_rule() -> None:
+    ctx = BoardViewerContext(_user("instructor"), None)
+    assert ctx.can_view_image(_img(category_id=None, home_collection_id=7)) is True

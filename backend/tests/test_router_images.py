@@ -75,6 +75,7 @@ def _make_image(
         thumb="/thumb.jpg",
         tile_sources="/tiles/1",
         category_id=category_id,
+        home_collection_id=None,
         copyright=None,
         description=None,
         instructor_note=None,
@@ -233,9 +234,12 @@ async def test_list_images_student_filters() -> None:
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = imgs
 
-    # Visibility helper needs a categories query; return empty (no exclusions)
+    # Visibility helpers need a categories query then the collection-home
+    # scan (#2093); return empty for both (no exclusions, no homes)
     cat_result = MagicMock()
     cat_result.scalars.return_value.unique.return_value.all.return_value = []
+    coll_result = MagicMock()
+    coll_result.scalars.return_value.all.return_value = []
 
     call_count = 0
 
@@ -244,6 +248,8 @@ async def test_list_images_student_filters() -> None:
         call_count += 1
         if call_count == 1:
             return cat_result
+        if call_count == 2:
+            return coll_result
         return mock_result
 
     db = AsyncMock()
@@ -291,9 +297,16 @@ async def test_list_images_omits_uploader_name_for_others(role: str) -> None:
     images_result.scalars.return_value.all.return_value = [_make_image(id=1)]
     categories_result = MagicMock()
     categories_result.scalars.return_value.unique.return_value.all.return_value = []
+    # Students also pay the collection-home scan (#2093) before the list.
+    collections_result = MagicMock()
+    collections_result.scalars.return_value.all.return_value = []
     db = AsyncMock()
     db.execute = AsyncMock(
-        side_effect=[categories_result, images_result] if role == "student" else [images_result]
+        side_effect=(
+            [categories_result, collections_result, images_result]
+            if role == "student"
+            else [images_result]
+        )
     )
 
     with patch.object(images_router, "uploader_names_by_image") as names:
@@ -2596,7 +2609,7 @@ async def test_get_image_scrubs_instructor_note_for_students(role, expected) -> 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
     with patch(
-        "app.routers.images.is_category_visible_to_student",
+        "app.routers.images.can_student_open_image",
         new=AsyncMock(return_value=True),
     ):
         out = await get_image(1, _make_user(role), db=db)
@@ -2617,6 +2630,9 @@ async def test_list_images_scrubs_instructor_note_for_students(role, expected) -
     db.execute = AsyncMock(return_value=mock_result)
     with patch(
         "app.routers.images.get_student_excluded_category_ids",
+        new=AsyncMock(return_value=set()),
+    ), patch(
+        "app.routers.images.get_student_visible_home_collection_ids",
         new=AsyncMock(return_value=set()),
     ):
         result = await list_images(_make_user(role), db=db)
