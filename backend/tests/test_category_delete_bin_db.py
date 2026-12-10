@@ -9,12 +9,13 @@ the flag off the legacy reparent-to-root behavior is unchanged. Gated on
 ``TEST_DATABASE_URL`` like ``test_recycle_bin_api_db.py``.
 """
 
+import asyncio
 import os
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -300,3 +301,60 @@ async def test_delete_category_flag_off_reparents_to_root(session_factory) -> No
             assert image is not None
             assert image.deleted_at is None
             assert image.category_id is None
+
+
+async def test_delete_category_skips_image_moved_out_mid_delete(
+    session_factory, bin_enabled
+) -> None:
+    """Devin Review race: a move out of the subtree that commits before the
+    binning locks the image row must win — the image stays live in its new
+    category instead of being binned under a stale subtree membership.
+
+    Two sessions on one loop: the mover holds the row lock uncommitted, the
+    delete blocks on its SELECT ... FOR UPDATE, the move commits, and READ
+    COMMITTED revalidation drops the row from the delete's selection.
+    """
+    async with session_factory() as seed:
+        admin, world = await _seed_tree(seed)
+        suffix = world["suffix"]
+        archive = Category(
+            label=f"{TEST_PREFIX}archive-{suffix}",
+            status="active",
+            sort_order=1,
+            metadata_={},
+        )
+        seed.add(archive)
+        await seed.flush()
+        archive_id = archive.id
+        moved_id = world["images"]["child"].id
+        root_id = world["root"].id
+        await seed.commit()
+
+    mover = session_factory()
+    await mover.execute(
+        update(Image).where(Image.id == moved_id).values(category_id=archive_id)
+    )
+    # The mover now holds the image row lock, uncommitted.
+
+    async def run_delete() -> None:
+        async with session_factory() as session:
+            await delete_category(root_id, admin, x_client_synthetic=False, db=session)
+
+    task = asyncio.create_task(run_delete())
+    await asyncio.sleep(0.5)  # let the delete reach its row-lock wait
+    assert not task.done()  # blocked on the locked image row
+    await mover.commit()  # the move commits; the delete revalidates
+    await task
+    await mover.close()
+
+    async with session_factory() as check:
+        moved = await check.get(Image, moved_id)
+        assert moved is not None
+        assert moved.deleted_at is None
+        assert moved.category_id == archive_id
+        # The rest of the subtree was still binned and the tree is gone.
+        for key in ("root", "grand"):
+            image = await check.get(Image, world["images"][key].id)
+            assert image is not None
+            assert image.deleted_at is not None
+        assert await check.get(Category, root_id) is None

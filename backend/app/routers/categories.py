@@ -855,13 +855,21 @@ async def delete_category(
     images_binned = 0
     if settings.recycle_bin_enabled:
         subtree = _subtree_category_ids(cat.id)
+        # Lock the rows in id order before binning them. A concurrent move
+        # out of the subtree (PATCH /images) updates the same row, so it
+        # either commits first — READ COMMITTED then revalidates the newest
+        # version against the subtree WHERE and the row drops out of the
+        # selection — or blocks on this lock and runs after the binning.
         images = list(
             (
                 await db.execute(
-                    select(Image).where(
+                    select(Image)
+                    .where(
                         Image.category_id.in_(select(subtree.c.id)),
                         live_images_clause(),
                     )
+                    .order_by(Image.id)
+                    .with_for_update()
                 )
             ).scalars()
         )
