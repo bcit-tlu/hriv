@@ -73,17 +73,18 @@ export default function RecentlyDeletedSection() {
 
   const reload = useCallback(
     async (pageOverride?: number, perPageOverride?: number) => {
-      const effectivePage = pageOverride ?? page
+      let effectivePage = pageOverride ?? page
       const perPage = perPageOverride ?? rowsPerPage
       setLoading(true)
       setError(null)
       try {
-        const data = await fetchRecycleBinImages(perPage, effectivePage * perPage)
+        let data = await fetchRecycleBinImages(perPage, effectivePage * perPage)
         // Deleting the last rows of a page can leave it empty — step back.
-        if (data.items.length === 0 && data.total > 0 && effectivePage > 0) {
-          setPage(effectivePage - 1)
-          return reload(effectivePage - 1, perPage)
+        while (data.items.length === 0 && data.total > 0 && effectivePage > 0) {
+          effectivePage -= 1
+          data = await fetchRecycleBinImages(perPage, effectivePage * perPage)
         }
+        if (effectivePage !== page) setPage(effectivePage)
         setItems(data.items)
         setTotal(data.total)
         setSelected(new Set())
@@ -97,7 +98,7 @@ export default function RecentlyDeletedSection() {
   )
 
   useEffect(() => {
-    void reload()
+    void reload() // eslint-disable-line react-hooks/set-state-in-effect -- standard data-fetch trigger on dependency change
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload identity covers page/rowsPerPage
   }, [page, rowsPerPage])
 
