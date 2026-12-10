@@ -481,6 +481,48 @@ describe('MarkerFormDialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Save to' })).toBeNull())
     expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeInTheDocument()
   })
+  it('renders saved Board names as Open Board links when onOpenBoard is provided', async () => {
+    const onOpenBoard = vi.fn()
+    const { user } = await setup({ item: MARKER_FIXTURE, onOpenBoard })
+    const savedTo = screen.getByRole('region', { name: 'Saved to' })
+    const link = within(savedTo).getByRole('button', {
+      name: 'Open Board: Architecture inspiration',
+    })
+    await user.click(link)
+    expect(onOpenBoard).toHaveBeenCalledWith(1)
+    // The remove control and the row thumbnail are unchanged.
+    expect(
+      within(savedTo).getByRole('button', { name: 'Remove from Architecture inspiration' }),
+    ).toBeInTheDocument()
+  })
+  it('keeps Board names plain without onOpenBoard, and new picks plain even with it', async () => {
+    // No prop: the saved row stays plain text.
+    await setup({ item: MARKER_FIXTURE })
+    const savedTo = screen.getByRole('region', { name: 'Saved to' })
+    await waitFor(() => expect(within(savedTo).getAllByRole('listitem')).toHaveLength(1))
+    expect(within(savedTo).queryByRole('button', { name: /^Open Board: / })).toBeNull()
+    expect(within(savedTo).getByText('Architecture inspiration')).toBeInTheDocument()
+  })
+  it('links only already-saved rows — a Board picked in this session stays plain', async () => {
+    const api = services()
+    api.fetchBoards.mockResolvedValue([
+      BOARD_FIXTURE,
+      { ...BOARD_FIXTURE, id: 5, name: 'Studio notes' },
+    ])
+    const { user } = await setup({ item: MARKER_FIXTURE, services: api, onOpenBoard: vi.fn() })
+    const savedTo = screen.getByRole('region', { name: 'Saved to' })
+    await waitFor(() => expect(within(savedTo).getAllByRole('listitem')).toHaveLength(1))
+    await openPicker(user)
+    await user.click(row('Studio notes'))
+    await closePicker(user)
+    await waitFor(() => expect(within(savedTo).getAllByRole('listitem')).toHaveLength(2))
+    // The baseline link is a link; the just-added Board is not saved yet.
+    expect(
+      within(savedTo).getByRole('button', { name: 'Open Board: Architecture inspiration' }),
+    ).toBeInTheDocument()
+    expect(within(savedTo).queryByRole('button', { name: 'Open Board: Studio notes' })).toBeNull()
+    expect(within(savedTo).getByText('Studio notes')).toBeInTheDocument()
+  })
   it('sends an explicit empty assignment set when the last Board is removed on edit', async () => {
     const { api, user } = await setup({ item: MARKER_FIXTURE })
     const savedTo = screen.getByRole('region', { name: 'Saved to' })

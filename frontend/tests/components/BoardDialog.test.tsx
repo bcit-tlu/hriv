@@ -27,6 +27,8 @@ vi.mock('../../src/api', async (importOriginal) => ({
   fetchPrograms: vi.fn(),
   fetchGroups: vi.fn(),
   addBoardMarker: vi.fn(),
+  favouriteMarker: vi.fn(),
+  updateBoard: vi.fn(),
   removeBoardMarker: vi.fn(),
   setMarkerFavourite: vi.fn(),
   updateMarker: vi.fn(),
@@ -44,6 +46,9 @@ beforeEach(() => {
   vi.mocked(api.fetchPrograms).mockResolvedValue([])
   vi.mocked(api.fetchGroups).mockResolvedValue([])
   vi.mocked(api.setMarkerFavourite).mockResolvedValue(BOARDS_FIXTURES[0].markers[0])
+  vi.mocked(api.favouriteMarker).mockResolvedValue(BOARDS_FIXTURES[0].markers[0])
+  vi.mocked(api.addBoardMarker).mockResolvedValue(BOARDS_FIXTURES[0])
+  vi.mocked(api.updateBoard).mockResolvedValue(BOARDS_FIXTURES[0])
   vi.mocked(api.updateMarker).mockResolvedValue(BOARDS_FIXTURES[0].markers[0])
   vi.mocked(api.deleteMarker).mockResolvedValue(undefined)
   vi.mocked(api.reorderBoardMarkers).mockResolvedValue(BOARDS_FIXTURES[0])
@@ -101,7 +106,7 @@ describe('BoardDialog', () => {
     const { onManage } = setup(2)
     await screen.findByRole('heading', { name: 'Shared discoveries Board' })
     fireEvent.click(screen.getByRole('button', { name: 'Open Boards & Markers' }))
-    expect(onManage).toHaveBeenCalled()
+    expect(onManage).toHaveBeenCalledWith(2)
   })
 
   it('closes via the header button and hides management controls for read-only Boards', async () => {
@@ -129,13 +134,225 @@ describe('BoardDialog', () => {
     await waitFor(() => expect(api.fetchBoards).toHaveBeenCalled())
   })
 
+  it('stacks a nested Board dialog from a Saved to link, while the current Board stays plain', async () => {
+    // Rose window saved to Boards 1 and 3: its own Board (1) is the host
+    // and stays plain; Board 3 links to a nested stacked dialog.
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) => {
+      if (id === 1)
+        return {
+          ...BOARDS_FIXTURES[0],
+          markers: BOARDS_FIXTURES[0].markers.map((m, i) =>
+            i === 0 ? { ...m, board_ids: [1, 3] } : m,
+          ),
+        }
+      return BOARDS_FIXTURES.find((board) => board.id === id) ?? BOARDS_FIXTURES[0]
+    })
+    vi.mocked(api.fetchMarker).mockResolvedValue({
+      ...BOARDS_FIXTURES[0].markers[0],
+      board_ids: [1, 3],
+    })
+    setup()
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Marker: Rose window' }))
+    const editor = await screen.findByRole('dialog', { name: 'Edit Marker' })
+    const savedTo = within(editor).getByRole('region', { name: 'Saved to' })
+    // The current Board's own name never renders as a link.
+    expect(
+      within(savedTo).queryByRole('button', { name: 'Open Board: Architecture inspiration' }),
+    ).not.toBeInTheDocument()
+    expect(within(savedTo).getByText('Architecture inspiration')).toBeInTheDocument()
+    fireEvent.click(
+      await within(savedTo).findByRole('button', { name: 'Open Board: Next studio project' }),
+    )
+    await screen.findByRole('heading', { name: 'Next studio project Board' })
+    // The editor is still mounted underneath, and the stacked dialog
+    // announces its own Board — not the host's (unique title ids).
+    expect(editor).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Next studio project Board' })).toBeInTheDocument()
+  })
+
+  it('unwinds the nested stack when a marker or Manage navigates away', async () => {
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) => {
+      if (id === 1)
+        return {
+          ...BOARDS_FIXTURES[0],
+          markers: BOARDS_FIXTURES[0].markers.map((m, i) =>
+            i === 0 ? { ...m, board_ids: [1, 3] } : m,
+          ),
+        }
+      if (id === 3)
+        return {
+          ...BOARDS_FIXTURES.find((b) => b.id === 3)!,
+          markers: [BOARDS_FIXTURES[0].markers[1]],
+          marker_count: 1,
+        }
+      return BOARDS_FIXTURES.find((board) => board.id === id) ?? BOARDS_FIXTURES[0]
+    })
+    vi.mocked(api.fetchMarker).mockResolvedValue({
+      ...BOARDS_FIXTURES[0].markers[0],
+      board_ids: [1, 3],
+    })
+    const { onOpenMarker, onManage } = setup()
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Marker: Rose window' }))
+    const editor = await screen.findByRole('dialog', { name: 'Edit Marker' })
+    fireEvent.click(
+      await within(within(editor).getByRole('region', { name: 'Saved to' })).findByRole('button', {
+        name: 'Open Board: Next studio project',
+      }),
+    )
+    const nested = await screen.findByRole('dialog', { name: 'Next studio project Board' })
+    // Empty Board — Manage navigates away, closing the nested dialog.
+    fireEvent.click(within(nested).getByRole('button', { name: 'Open Boards & Markers' }))
+    expect(onManage).toHaveBeenCalledWith(3)
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Next studio project Board' }),
+      ).not.toBeInTheDocument(),
+    )
+    // Re-open and pick a marker tile inside the nested Board — same unwind.
+    fireEvent.click(
+      await within(
+        within(screen.getByRole('dialog', { name: 'Edit Marker' })).getByRole('region', {
+          name: 'Saved to',
+        }),
+      ).findByRole('button', { name: 'Open Board: Next studio project' }),
+    )
+    const reopened = await screen.findByRole('dialog', { name: 'Next studio project Board' })
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Open Marker: Stone columns' }))
+    expect(onOpenMarker).toHaveBeenCalledWith(expect.objectContaining({ title: 'Stone columns' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Next studio project Board' }),
+      ).not.toBeInTheDocument(),
+    )
+  })
+
+  it('fetches with admin_access when elevated', async () => {
+    setup(1, { adminAccess: true })
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    expect(api.fetchBoard).toHaveBeenCalledWith(1, undefined, true)
+  })
+
+  it('keeps elevated Boards out of the bulk-move picker and saves with admin access', async () => {
+    // An opted-in admin sees a co-owned Private Board in fetchBoards, but
+    // it must not be offered as a destination (#1985); the save itself
+    // still carries admin_access for the source reads.
+    const privateBoard = {
+      ...BOARDS_FIXTURES[0],
+      id: 8,
+      name: 'Dean private studies',
+      owners: [{ user_id: 77, program_id: null, name: 'Morgan', role: 'instructor' as const }],
+    }
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, privateBoard])
+    setup(1, { adminAccess: true })
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Multi-select' }))
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /^Select / })[0])
+    const toolbar = screen.getByRole('toolbar', { name: 'Selected Markers' })
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Move to Board' }))
+    const picker = await screen.findByRole('dialog', { name: 'Save “Rose window” to…' })
+    const destination = await within(picker).findByRole('combobox', {
+      name: 'Destination Board',
+    })
+    fireEvent.mouseDown(destination)
+    const listbox = await screen.findByRole('listbox')
+    expect(within(listbox).queryByText('Dean private studies')).not.toBeInTheDocument()
+    fireEvent.keyDown(listbox, { key: 'Escape' })
+    fireEvent.click(within(picker).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateMarker).toHaveBeenCalledWith(7, expect.anything(), true))
+  })
+
+  it('shows an existing Private membership but hides unrelated Private destinations for an admin', async () => {
+    // boardIsElevated keeps an existing elevated membership visible under
+    // Saved to while the destination picker skips other Private Boards.
+    const privateMember = {
+      ...BOARDS_FIXTURES[0],
+      id: 8,
+      name: 'Dean private studies',
+      owners: [{ user_id: 77, program_id: null, name: 'Morgan', role: 'instructor' as const }],
+    }
+    const privateOther = {
+      ...privateMember,
+      id: 9,
+      name: 'Provost private notes',
+    }
+    vi.mocked(api.fetchBoards).mockResolvedValue([...BOARDS_FIXTURES, privateMember, privateOther])
+    const baseBoard = BOARDS_FIXTURES.find((b) => b.id === 1)!
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) => {
+      if (id === 1)
+        return {
+          ...baseBoard,
+          markers: baseBoard.markers.map((m, i) => (i === 0 ? { ...m, board_ids: [1, 8] } : m)),
+        }
+      if (id === 8) return privateMember
+      return BOARDS_FIXTURES.find((board) => board.id === id) ?? BOARDS_FIXTURES[0]
+    })
+    vi.mocked(api.fetchMarker).mockResolvedValue({
+      ...BOARDS_FIXTURES[0].markers[0],
+      board_ids: [1, 8],
+    })
+    setup(1, { adminAccess: true })
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Marker: Rose window' }))
+    const editor = await screen.findByRole('dialog', { name: 'Edit Marker' })
+    const savedTo = within(editor).getByRole('region', { name: 'Saved to' })
+    // The existing Private membership still renders under Saved to.
+    expect(await within(savedTo).findByText('Dean private studies')).toBeInTheDocument()
+    fireEvent.click(within(savedTo).getByRole('button', { name: 'Save to another Board' }))
+    const picker = await screen.findByRole('dialog', { name: 'Save to' })
+    // The unrelated Private Board is not offered; an owned one is.
+    expect(within(picker).queryByText('Provost private notes')).not.toBeInTheDocument()
+    expect(within(picker).getByText('Next studio project')).toBeInTheDocument()
+  })
+
+  it('offers Favourite removed Undo that re-stars, re-links and re-covers', async () => {
+    // Board 2's read-only marker, starred by Alex, with a pointer link on
+    // Alex's own Board 1 that also pins it as cover.
+    const sharedFixture = BOARDS_FIXTURES.find((b) => b.id === 2)!
+    const item = {
+      ...sharedFixture.markers[0],
+      favourite: true,
+      pointer_board_ids: [1],
+    }
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) => {
+      if (id === 2) return { ...sharedFixture, markers: [item] }
+      return BOARDS_FIXTURES.find((board) => board.id === id) ?? BOARDS_FIXTURES[0]
+    })
+    vi.mocked(api.fetchBoards).mockResolvedValue([
+      { ...BOARDS_FIXTURES[0], cover_marker_id: 90 },
+      ...BOARDS_FIXTURES.slice(1),
+    ])
+    vi.mocked(api.setMarkerFavourite).mockResolvedValue({ ...item, favourite: false })
+    // The re-starred Marker comes back with its pointer links pruned.
+    vi.mocked(api.favouriteMarker).mockResolvedValue({ ...item, pointer_board_ids: [] })
+    setup(2)
+    await screen.findByRole('heading', { name: 'Shared discoveries Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Favourite Morgan’s shared view' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Favourite removed')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(api.favouriteMarker).toHaveBeenCalledWith(90, false))
+    expect(api.addBoardMarker).toHaveBeenCalledWith(1, 90, expect.any(Number), false)
+    expect(api.updateBoard).toHaveBeenCalledWith(
+      1,
+      { cover_marker_id: 90, version: expect.any(Number) },
+      false,
+    )
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+
   it('toggles a marker favourite, reloads the Board and reports the change', async () => {
     const onChanged = vi.fn()
     setup(1, { onChanged })
     await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
     fireEvent.click(screen.getByRole('button', { name: 'Favourite Stone columns' }))
     await waitFor(() =>
-      expect(api.setMarkerFavourite).toHaveBeenCalledWith(expect.objectContaining({ id: 8 }), true),
+      expect(api.setMarkerFavourite).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 8 }),
+        true,
+        false,
+      ),
     )
     await waitFor(() => expect(api.fetchBoard).toHaveBeenCalledTimes(2))
     expect(onChanged).toHaveBeenCalledTimes(1)
@@ -148,6 +365,7 @@ describe('BoardDialog', () => {
     await waitFor(() =>
       expect(api.setMarkerFavourite).toHaveBeenCalledWith(
         expect.objectContaining({ id: 90 }),
+        false,
         false,
       ),
     )
@@ -195,7 +413,11 @@ describe('BoardDialog', () => {
     expect(toolbar).toHaveTextContent('2 selected')
     fireEvent.click(within(toolbar).getByRole('button', { name: 'Favourite' }))
     await waitFor(() => expect(api.setMarkerFavourite).toHaveBeenCalledTimes(2))
-    expect(api.setMarkerFavourite).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), true)
+    expect(api.setMarkerFavourite).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 7 }),
+      true,
+      false,
+    )
     // The bulk Move picker lazy-loads destination Boards.
     fireEvent.click(within(toolbar).getByRole('button', { name: 'Move to Board' }))
     const picker = await screen.findByRole('dialog', { name: 'Save 2 Markers to…' })
@@ -252,20 +474,28 @@ describe('BoardDialog', () => {
       },
     } as unknown as DragEndEvent)
     await waitFor(() =>
-      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(1, {
-        version: BOARDS_FIXTURES[0].version,
-        items: [8, 9, 7, 10, 11, 12].map((marker_id) => ({ marker_id })),
-      }),
+      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(
+        1,
+        {
+          version: BOARDS_FIXTURES[0].version,
+          items: [8, 9, 7, 10, 11, 12].map((marker_id) => ({ marker_id })),
+        },
+        false,
+      ),
     )
     expect(await screen.findByText('Order saved')).toBeVisible()
     expect(onChanged).toHaveBeenCalled()
     // The snackbar portals outside the aria-modal dialog — match by text.
     fireEvent.click(screen.getByText('Undo'))
     await waitFor(() =>
-      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(1, {
-        version: BOARDS_FIXTURES[0].version + 1,
-        items: [7, 8, 9, 10, 11, 12].map((marker_id) => ({ marker_id })),
-      }),
+      expect(api.reorderBoardMarkers).toHaveBeenCalledWith(
+        1,
+        {
+          version: BOARDS_FIXTURES[0].version + 1,
+          items: [7, 8, 9, 10, 11, 12].map((marker_id) => ({ marker_id })),
+        },
+        false,
+      ),
     )
     await waitFor(() => expect(screen.queryByText('Order saved')).not.toBeInTheDocument())
   })

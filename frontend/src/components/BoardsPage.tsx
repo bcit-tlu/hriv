@@ -87,9 +87,11 @@ import { alpha, getContrastRatio, useTheme } from '@mui/material/styles'
 import { markerAccentColor, markerFavouriteButtonSx } from '../theme'
 import {
   canMoveFromSource,
+  captureFavouriteUndo,
   isPointerSave,
   saveMarkerOrPointer,
   saveMarkersToBoard,
+  undoFavouriteRemoval,
   undoPointerSave,
 } from '../markerSave'
 import MarkerSaveToDialog from './MarkerSaveToDialog'
@@ -106,10 +108,8 @@ import { DropArea, SortableFrame } from './boardDnd'
 import { favouritesCardFrameSx, undoItems, useBoardDndSensors } from './boardDndUtils'
 import type { NoticeUndo } from './boardDndUtils'
 import {
-  addBoardMarker,
   ApiError,
   deleteMarker,
-  favouriteMarker,
   fetchBoard,
   fetchImages,
   fetchMarker,
@@ -135,6 +135,7 @@ import type { ApiImage } from '../api'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
 import { useBoardsData } from '../useBoardsData'
 import CategoryBreadcrumb, { buildCategoryPaths } from './CategoryBreadcrumb'
+import BoardDialog from './BoardDialog'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
 import FavouritesBoardCard from './FavouritesBoardCard'
@@ -355,6 +356,10 @@ export default function BoardsPage({
   const [adminAccess, setAdminAccessState] = useState(() => readViewAllSession(currentUser?.id))
   const [filtersOpen, setFiltersOpen] = useState(false)
   const filtersId = useId()
+  // Stacked dialogs need per-instance title ids — a BoardDialog can open
+  // on top of the in-page Board and Favourites dialogs.
+  const boardDialogTitleId = useId()
+  const favouritesDialogTitleId = useId()
   const setAdminAccess = (on: boolean) => {
     writeViewAllSession(currentUser?.id ?? -1, on)
     setAdminAccessState(on)
@@ -416,6 +421,10 @@ export default function BoardsPage({
   const [bulkDelete, setBulkDelete] = useState<ApiMarker[] | null>(null)
   const [removingItem, setRemovingItem] = useState<ApiMarker | null>(null)
   const [editingItem, setEditingItem] = useState<ApiMarker | null>(null)
+  // A Board opened from the marker editor's Saved to links stacks above
+  // the editor instead of navigating — touching `boardId` would fire the
+  // appliedBoardId reset and drop the unsaved edit.
+  const [stackedBoardId, setStackedBoardId] = useState<number | null>(null)
   const [coverPicker, setCoverPicker] = useState<ApiBoardSummary | null>(null)
   const [coverPickerMarkers, setCoverPickerMarkers] = useState<ApiMarker[]>([])
   const [activeItem, setActiveItem] = useState<ApiMarker | null>(null)
@@ -549,32 +558,7 @@ export default function BoardsPage({
   const undoNotice = (undo: NoticeUndo) => {
     const job =
       undo.kind === 'favourite'
-        ? async () => {
-            const marker = await favouriteMarker(undo.markerId, undo.adminAccess)
-            // A link survives on a Board a co-owner still owns/stars the
-            // Marker on — skip it. A raced duplicate still 422s; treat that
-            // as success and keep the remaining restores going.
-            for (const boardId of undo.pointerBoardIds) {
-              if (markerOnBoard(marker, boardId)) continue
-              try {
-                const fresh = await fetchBoard(boardId, undefined, undo.adminAccess)
-                const updated = await addBoardMarker(
-                  boardId,
-                  undo.markerId,
-                  fresh.version,
-                  undo.adminAccess,
-                )
-                if (undo.coverBoardIds.includes(boardId))
-                  await updateBoard(
-                    boardId,
-                    { cover_marker_id: undo.markerId, version: updated.version },
-                    undo.adminAccess,
-                  )
-              } catch (err) {
-                if (!(err instanceof ApiError && err.status === 422)) throw err
-              }
-            }
-          }
+        ? () => undoFavouriteRemoval(undo)
         : undo.kind === 'pointer'
           ? () => undoPointerSave(undo)
           : undo.kind === 'assignments'
@@ -821,33 +805,16 @@ export default function BoardsPage({
             // pointers and drops the row off their list — offer an Undo
             // that re-stars and re-links (operator ruling 2026-12-09). Not
             // in elevated view, where the row stays visible anyway.
-            const unstarring = item.favourite
-            const lost =
-              unstarring &&
-              !elevatedAccess &&
-              !item.owners.some((o) => o.user_id === currentUser?.id)
-            const ownedPointerBoards = lost
-              ? data.boards.filter(
-                  (row) =>
-                    (item.pointer_board_ids ?? []).includes(row.id) &&
-                    userOwnsBoard(row, currentUser),
-                )
-              : []
-            const pointerBoardIds = ownedPointerBoards.map((row) => row.id)
-            const coverBoardIds = ownedPointerBoards
-              .filter((row) => row.cover_marker_id === item.id)
-              .map((row) => row.id)
+            const undo = captureFavouriteUndo(
+              item,
+              data.boards,
+              currentUser,
+              elevatedAccess || boardAccess(board),
+            )
             void run(() =>
               setMarkerFavourite(item, !item.favourite, elevatedAccess || boardAccess(board)),
             ).then((ok) => {
-              if (ok && lost)
-                notify('Favourite removed', 'info', {
-                  kind: 'favourite',
-                  markerId: item.id,
-                  pointerBoardIds,
-                  coverBoardIds,
-                  adminAccess: elevatedAccess || boardAccess(board),
-                })
+              if (ok && undo) notify('Favourite removed', 'info', undo)
             })
           }}
         >
@@ -1991,10 +1958,10 @@ export default function BoardsPage({
             fullScreen={mobile}
             fullWidth
             maxWidth="lg"
-            aria-labelledby="favourites-dialog-title"
+            aria-labelledby={favouritesDialogTitleId}
             slotProps={{ paper: { sx: { height: { xs: '100%', sm: '85vh' } } } }}
           >
-            <DialogTitle id="favourites-dialog-title" component="div">
+            <DialogTitle id={favouritesDialogTitleId} component="div">
               <Stack direction="row" alignItems="center" spacing={1}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
                   <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>
@@ -2025,14 +1992,14 @@ export default function BoardsPage({
           fullScreen={mobile}
           fullWidth
           maxWidth="lg"
-          aria-labelledby="board-dialog-title"
+          aria-labelledby={boardDialogTitleId}
           slotProps={{ paper: { sx: { height: { xs: '100%', sm: '85vh' } } } }}
         >
           <DialogTitle id="board-heading" component="div">
             <Stack direction="row" alignItems="center" spacing={1}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
                 <Typography
-                  id="board-dialog-title"
+                  id={boardDialogTitleId}
                   component="h2"
                   variant="h6"
                   sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
@@ -2271,6 +2238,7 @@ export default function BoardsPage({
           boardIsElevated={boardIsElevated}
           onClose={() => setEditingItem(null)}
           onChanged={data.reload}
+          onOpenBoard={setStackedBoardId}
           onViewMarker={() => {
             const item = editingItem
             setEditingItem(null)
@@ -2286,6 +2254,39 @@ export default function BoardsPage({
           }
         />
       )}
+      {/* Saved-to Board links stack the Board dialog above the open
+          editor — mounted after it, so MUI layers it on top. Closing
+          returns to the editor with its edits intact; the page's boardId
+          and URL never move. */}
+      <BoardDialog
+        boardId={stackedBoardId}
+        currentUser={currentUser}
+        programs={programs}
+        groups={groups}
+        adminAccess={
+          elevatedAccess ||
+          (() => {
+            const summary = data.boards.find((row) => row.id === stackedBoardId)
+            return summary != null && adminViewAll && boardNeedsAdminAccess(summary, currentUser)
+          })()
+        }
+        onClose={() => setStackedBoardId(null)}
+        onChanged={data.reload}
+        // Navigating away unwinds the whole stack — clear the stacked
+        // Board before delegating so it can't linger over the destination.
+        onOpenMarker={(item) => {
+          setStackedBoardId(null)
+          onOpenMarker(item)
+        }}
+        onManage={(id) => {
+          // Explicit clear: when id is the page's own Board, appliedBoardId
+          // doesn't change and the reset can't fire — the editor would
+          // linger over the navigated Board.
+          setStackedBoardId(null)
+          setEditingItem(null)
+          onSelectBoard(id)
+        }}
+      />
       {/* Row action menu — one kebab per table row; items are gated on the
           target row's permissions, so the menu keeps a snapshot of its row
           (same convention as the Collections table). */}
