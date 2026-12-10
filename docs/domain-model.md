@@ -203,11 +203,20 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   stores `canvas_annotations`, `locked_overlays`, `measurement_scale`,
   `measurement_unit`, `detection_params` — approved DetectionTuning);
   `sort_order`; `version` (integer, starts at 1, used for
-  optimistic concurrency); `width`; `height`; `file_size`.
+  optimistic concurrency); `width`; `height`; `file_size`;
+  `deleted_at` (nullable timestamptz, indexed — set means the image is in
+  the recycle bin, epic #2084); `deleted_by_user_id` (nullable FK users,
+  `SET NULL` — who moved it to the bin); `deleted_from_label` (nullable
+  text — the category path snapshot at deletion time, shown in the bin
+  when the category no longer exists).
 - **Common mistakes:**
   - `metadata_` is the Python attribute but the DB column is `metadata`.
   - `Image.active` controls _image_ visibility; `Category.status` controls
     _category_ visibility — they are **independent**.
+  - `deleted_at` is independent of `active`. The #2105 scaffold does not
+    filter image reads by `deleted_at`; once recycle-bin behavior lands,
+    that field will hide deleted images from ordinary reads for every
+    role. `active=false` only hides the image from students.
 
 ### MeasurementFinding
 

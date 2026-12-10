@@ -278,6 +278,20 @@ and the shelf. Students may still be pre-staged as co-owners by authorized
 curators while access is disabled. See the
 [student-access contract](../../docs/collections.md#student-access-collections_student_access-1748).
 
+## Recycle bin feature flag (`recycleBin.enabled`)
+
+`recycleBin.enabled` defaults to `false` and renders `RECYCLE_BIN_ENABLED`
+on the API and worker pods. `GET /api/features` exposes `recycle_bin`; the
+local Docker Compose API enables the flag by default. The #2105 scaffold
+adds schema and archive support regardless of the flag but does not change
+image deletion or add recycle-bin routes.
+
+The planned rollout (epic #2084) enables Recently deleted on `latest` first.
+Once the behavior lands, enabled deployments will move deleted images to
+Recently deleted, where an admin can restore or permanently delete them;
+disabled deployments will retain immediate deletion. The epic's closing
+issue (#2090) removes the flag.
+
 ## API configuration
 
 The API (backend) Deployment carries its own component profile via the

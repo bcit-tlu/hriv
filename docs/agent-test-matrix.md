@@ -178,6 +178,14 @@ fail, in stories marked `a11y.test: 'todo'`).
   `npm test -- CategoryTile CardImagePickerModal` (frontend).
 - See [category-visibility-and-programs.md](category-visibility-and-programs.md).
 
+### Changed image recycle-bin scaffold (#2105)
+
+- Backend: `poetry run pytest -o addopts='' tests/test_database.py tests/test_main.py tests/test_admin_ops.py`
+  checks flag defaults and reporting, archive field round-trip, and legacy
+  image rows without the fields.
+- Chart: `bash scripts/test-helm-chart-regressions.sh` checks the default and
+  override on the API and worker deployments.
+
 ### Changed groups (membership, ownership, category attach, dual-gate visibility)
 
 - backend: `poetry run pytest tests/test_router_groups.py tests/test_authz.py tests/test_visibility.py tests/test_categories.py tests/test_router_images.py`

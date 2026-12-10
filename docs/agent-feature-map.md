@@ -232,6 +232,18 @@ by `charts/frontend/files/default.conf.template` and sent by
 the `build-synthetic-monitoring` / `alias-synthetic-monitoring` jobs in
 `.github/workflows/ci.yaml`.
 
+### Image recycle-bin scaffold (#2105)
+
+`models.py` and Alembic revision `0055_image_recycle_bin` define the three
+nullable image fields; `admin_ops.py` exports and restores them.
+`database.py` defines `Settings.recycle_bin_enabled`; `main.py` and
+`schemas.py` expose `recycle_bin` in `GET /api/features`. No SPA consumer,
+bin endpoints or soft-delete behavior are added by this scaffold.
+Tests: `test_database.py`, `test_main.py`, `test_admin_ops.py` and
+`scripts/test-helm-chart-regressions.sh`. See
+[archive contents](admin-import-export.md#what-data-is-included) and the
+[backend Helm flag](../charts/backend/README.md#recycle-bin-feature-flag-recyclebinenabled).
+
 ### Bulk-import coordination (#1998)
 
 Bulk-import execution (#1998): `routers/bulk_import.py` owns the API-hosted

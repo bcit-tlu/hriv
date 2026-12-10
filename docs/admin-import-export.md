@@ -94,6 +94,12 @@ metadata and its finding) is either fully in the dump or fully absent. Task
 progress and cancellation checks commit on a separate session so they don't
 end that snapshot.
 
+Each exported **image** carries the recycle-bin fields `deleted_at`,
+`deleted_by_user_id` and `deleted_from_label`, regardless of
+`RECYCLE_BIN_ENABLED`. Import restores those values and defaults missing
+fields in legacy archives to `null`. This is archive support only in the
+initial #2105 scaffold; it does not change image deletion.
+
 Each exported **collection** carries `name`, `description`, `type`,
 `visibility`, `user_id` (creator audit — may be `null`),
 `owner_program_id`, `owner_ids` (the user-owner id list; both empty for an

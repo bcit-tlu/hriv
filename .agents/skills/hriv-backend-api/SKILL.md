@@ -21,6 +21,12 @@ models, schemas, auth dependencies, migrations, or backend tests.
 
 ## Backend Rules
 
+- Image recycle-bin scaffold (#2105): migration `0055_image_recycle_bin`
+  adds nullable deletion fields. `RECYCLE_BIN_ENABLED` defaults off and
+  `GET /api/features` reports it as `recycle_bin`. The scaffold adds no
+  deletion gate, read filter or bin routes; see the
+  [domain model](../../../docs/domain-model.md#image).
+
 - Image text uses `description` and `instructor_note` (#1925). For older clients,
   deprecated `note` aliases `description` only, never `instructor_note` (#2032):
   JSON `ImageCreate`, `ImageUpdate` and `ImageBulkUpdate` accept it on

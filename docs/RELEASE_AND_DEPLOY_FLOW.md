@@ -176,6 +176,10 @@ missed deliveries — it is not the rollout path.
   `admin_access=true` for Private access (true: 403 non-admin, 404 flag-off;
   false/omitted: no elevation), not a global bypass or separate chart value.
   See [Access levels](access-levels.md) before changing rollout values.
+  The image recycle-bin scaffold uses `recycleBin.enabled` →
+  `RECYCLE_BIN_ENABLED` on the API and worker (backend/Helm default false;
+  the local Compose API defaults to true). It reports `recycle_bin` via
+  `/api/features` but does not change deletion behavior in #2105.
   Work that spans more than one release (e.g. the collections epic,
   `collections.enabled` → `COLLECTIONS_ENABLED`, see
   [collections.md](collections.md)) merges to `main` in small PRs behind a

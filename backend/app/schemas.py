@@ -1874,6 +1874,9 @@ class FeaturesOut(BaseModel):
     # legacy meaning (staff can see it) and curators cannot set a
     # collection to Private.
     access_levels: bool
+    # Recycle bin for images (epic #2084): while off, image delete is
+    # immediate and the Recently deleted surface is hidden.
+    recycle_bin: bool
     # Always true; kept for one release so SPAs built before the gate's
     # removal (which hide the counting UI unless this is true) keep rendering
     # it. Object counting is now always on (#1859).

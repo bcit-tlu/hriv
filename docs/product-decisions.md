@@ -440,6 +440,34 @@ specified in detail.
 - Brief, visual, friendly to non-technical readers; editable Markdown
   integrated into the app rather than a separate site.
 
+## Recycle bin
+
+The initial #2105 scaffold adds schema, archive support and flag reporting
+only; the decisions below describe the planned behavior of epic #2084.
+
+- Deleting an image moves it to Recently deleted — a `deleted_at` state on
+  the image row, not a special category — where an admin can restore it or
+  delete it permanently (epic #2084 decisions, recorded at implementation
+  start; the detailed feature doc lands with the bin API sub-issue):
+  - **Images only.** Categories and collections are still deleted
+    outright.
+  - **Admins only.** The bin lives on the Admin page; instructors can
+    delete images as before but cannot see, restore or purge them.
+  - **Nobody can open a deleted image**, by any path — it answers 404
+    like a missing image, for admins outside the bin and direct links too.
+  - **Everything is kept** — source file, tiles, metadata, annotations,
+    measurements, Markers, collection memberships — and all of it returns
+    on restore.
+  - **Restore destination** is the original category when it still
+    exists; otherwise the admin chooses a category or the Browse root.
+  - **Purge is on demand only** — per image, a selection, or Empty. No
+    automatic purge or retention period.
+  - **Deleting a category** moves the images in its subtree to the bin
+    instead of reparenting them to the Browse root.
+  - **Rollout** is behind the chart-level `RECYCLE_BIN_ENABLED` flag
+    (default off, enabled on `latest` first), removed by the epic's
+    closing issue (#2090).
+
 ## Delivery
 
 - Epics that span releases ship trunk-based behind a chart-level runtime flag

@@ -109,6 +109,7 @@ services:
       - COLLECTIONS_ENABLED=${COLLECTIONS_ENABLED:-true}
       - MARKERS_ENABLED=${MARKERS_ENABLED:-true}
       - ACCESS_LEVELS_ENABLED=${ACCESS_LEVELS_ENABLED:-true}
+      - RECYCLE_BIN_ENABLED=${RECYCLE_BIN_ENABLED:-true}
       - COLLECTIONS_HOME_SHELF=${COLLECTIONS_HOME_SHELF:-true}
       # Object counting is always on; the dedicated worker stays profiled
       # off (heavy CPU-torch image) — jobs 503 without it:

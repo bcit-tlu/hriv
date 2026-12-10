@@ -38,10 +38,10 @@ one child issue at a time on `main`.
   `collections` tables regardless of the flag (they exist in the schema
   either way).
 - **`GET /api/features`** (`main.py`, unauthenticated, `FeaturesOut`) returns
-  `{"collections": <bool>, "collections_home_shelf": <bool>, "collections_student_access": <bool>, "counting": <bool>}`. The drawer
-  value is effective only when both settings are enabled. It is a UX hint
-  only — flags are not secrets and each one is enforced independently by the
-  backend.
+  the Collections booleans `collections`, `collections_home_shelf` and
+  `collections_student_access`, among other deployment flags. The Home shelf
+  value is effective only when both the Collections and shelf settings are
+  enabled. These are UX hints, not secrets or authorization checks.
 - **Frontend.** `useFeatures()` fetches `/api/features` once per mount
   (`fetchFeatures` in `api.ts`; `Features` / `DEFAULT_FEATURES` in
   `types.ts`). Until the response arrives nothing collections-related

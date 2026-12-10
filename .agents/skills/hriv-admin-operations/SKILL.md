@@ -133,6 +133,13 @@ cd backend && poetry run pytest tests/test_admin_ops.py tests/test_router_admin.
 For admin UI changes, also run the relevant frontend component tests and use
 `$testing-hriv` for browser flows when behavior crosses the API/UI boundary.
 
+## Image recycle-bin archive fields
+
+`admin_ops.py` archives `images.deleted_at`, `deleted_by_user_id` and
+`deleted_from_label` regardless of the rollout flag. Restore older image
+rows with missing fields as null; cover both populated and legacy rows in
+`tests/test_admin_ops.py`.
+
 ## Saved-view archive additions
 
 New database dumps carry top-level `access_model: "access_levels"`.
