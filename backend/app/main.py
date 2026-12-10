@@ -46,6 +46,7 @@ from .routers import (
     oidc,
     probe,
     programs,
+    recycle_bin,
     telemetry,
     tile_order,
     tiles,
@@ -392,6 +393,7 @@ app.include_router(issues.router, prefix="/api")
 app.include_router(measurements.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(programs.router, prefix="/api")
+app.include_router(recycle_bin.router, prefix="/api")
 app.include_router(telemetry.router, prefix="/api")
 app.include_router(tile_order.router, prefix="/api")
 app.include_router(tiles.router, prefix="/api")

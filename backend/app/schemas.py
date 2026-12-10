@@ -891,6 +891,74 @@ class ImageBulkDelete(BaseModel):
     image_ids: list[int]
 
 
+# ── Recycle bin ──────────────────────────────────────────────
+
+
+class RecycleBinImageOut(BaseModel):
+    """One row of the admin Recently deleted list.
+
+    ``thumb`` carries a thumbnail-only token (never a full tile token), like
+    category card covers. ``original_location`` is the live category path,
+    or the label snapshotted at deletion time when the category is gone;
+    null means the Browse root.
+    """
+
+    id: int
+    name: str
+    thumb: str | None = None
+    original_location: str | None = None
+    deleted_by: str | None = None
+    deleted_at: datetime
+    file_size: int | None = None
+
+    @field_serializer("thumb")
+    def _tokenize_thumb(self, value: str | None) -> str | None:
+        if value is None:
+            return None
+        from .tile_tokens import append_thumb_token
+
+        return append_thumb_token(value)
+
+
+class RecycleBinImagesPageOut(BaseModel):
+    items: list[RecycleBinImageOut]
+    total: int
+
+
+class RecycleBinRestoreRequest(BaseModel):
+    """``category_id`` omitted restores each image to its original category
+    (422 ``original_category_missing`` when it is gone); explicit null files
+    at the Browse root; an id files into that category."""
+
+    image_ids: list[int] = Field(min_length=1)
+    category_id: int | None = None
+
+
+class RecycleBinDroppedMembership(BaseModel):
+    image_id: int
+    collection_id: int
+    collection_name: str
+    reason: str
+
+
+class RecycleBinRestoreOut(BaseModel):
+    restored: list[int]
+    dropped_memberships: list[RecycleBinDroppedMembership] = []
+
+
+class RecycleBinPurgeRequest(BaseModel):
+    image_ids: list[int] | None = None
+    all: bool = False
+
+    @model_validator(mode="after")
+    def exactly_one_selection(self) -> "RecycleBinPurgeRequest":
+        if self.all and self.image_ids:
+            raise ValueError("image_ids and all are mutually exclusive")
+        if not self.all and not self.image_ids:
+            raise ValueError("image_ids or all=true is required")
+        return self
+
+
 class UserMiniOut(UserBase):
     id: int
     last_access: datetime | None = None
