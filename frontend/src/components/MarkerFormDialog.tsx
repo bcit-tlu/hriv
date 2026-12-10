@@ -91,10 +91,12 @@ export interface MarkerFormDialogProps {
    */
   boardIsElevated?: (board: ApiBoardSummary) => boolean
   /** When provided, already-saved Board names in "Saved to" render as
-   *  brand-red links that open the Board (viewer hosts pass the drawer
-   *  heading's handler; omit where opening would lose unsaved edits —
-   *  Boards & Markers, a Board dialog's own editor). */
+   *  brand-red links that open the Board stacked above the editor. */
   onOpenBoard?: (boardId: number) => void
+  /** A Board id that stays plain text even when saved — the Board the
+   *  editor already lives inside (a Board dialog's own editor never
+   *  stacks a duplicate of itself). */
+  selfBoardId?: number
 }
 const RECENT_BOARDS_LIMIT = 50
 const SEARCH_THRESHOLD = 8
@@ -393,6 +395,7 @@ export default function MarkerFormDialog({
   adminAccess = false,
   boardIsElevated = neverElevated,
   onOpenBoard,
+  selfBoardId,
 }: MarkerFormDialogProps) {
   const [baseline, setBaseline] = useState<api.MarkerConflict | null>(item)
   const [title, setTitle] = useState(item?.title ?? (placement ? 'New Marker' : ''))
@@ -839,7 +842,7 @@ export default function MarkerFormDialog({
                       }}
                     >
                       <BoardCover board={board} size={32} radius={0.5} />
-                      {onOpenBoard && initialIds.has(board.id) ? (
+                      {onOpenBoard && initialIds.has(board.id) && board.id !== selfBoardId ? (
                         <Button
                           aria-label={`Open Board: ${board.name}`}
                           disableFocusRipple

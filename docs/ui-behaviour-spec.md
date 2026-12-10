@@ -1861,9 +1861,10 @@ selection MouseTracker ignores their presses.
   Cancel. Editing shows a Saved to list with remove × and Save to another Board (a dashed
   Choose a Board row when empty). In the viewer's docked editor, each
   already-saved Board name is a brand-red link (aria-label "Open Board:
-  {name}") that opens the Board dialog while the edit stays mounted;
-  Boards & Markers and a Board dialog's own editor keep plain names
-  because opening there would drop unsaved edits. The
+  {name}") that stacks the Board dialog on top of the editor — viewer,
+  Boards & Markers, and a Board dialog's own editor alike — while the
+  edit stays mounted with its unsaved changes; the Board the editor
+  already lives inside renders plain (no duplicate stack). The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
   set (name, description, and the `AccessLevelField` "Visible to" audience radio —

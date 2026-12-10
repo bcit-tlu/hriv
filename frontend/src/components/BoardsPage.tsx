@@ -135,6 +135,7 @@ import type { ApiImage } from '../api'
 import type { ApiBoard, ApiBoardSummary, ApiMarker, Group, Program, User } from '../types'
 import { useBoardsData } from '../useBoardsData'
 import CategoryBreadcrumb, { buildCategoryPaths } from './CategoryBreadcrumb'
+import BoardDialog from './BoardDialog'
 import BoardEditDialog from './BoardEditDialog'
 import BoardOwnersDialog from './BoardOwnersDialog'
 import FavouritesBoardCard from './FavouritesBoardCard'
@@ -416,6 +417,10 @@ export default function BoardsPage({
   const [bulkDelete, setBulkDelete] = useState<ApiMarker[] | null>(null)
   const [removingItem, setRemovingItem] = useState<ApiMarker | null>(null)
   const [editingItem, setEditingItem] = useState<ApiMarker | null>(null)
+  // A Board opened from the marker editor's Saved to links stacks above
+  // the editor instead of navigating — touching `boardId` would fire the
+  // appliedBoardId reset and drop the unsaved edit.
+  const [stackedBoardId, setStackedBoardId] = useState<number | null>(null)
   const [coverPicker, setCoverPicker] = useState<ApiBoardSummary | null>(null)
   const [coverPickerMarkers, setCoverPickerMarkers] = useState<ApiMarker[]>([])
   const [activeItem, setActiveItem] = useState<ApiMarker | null>(null)
@@ -2271,6 +2276,7 @@ export default function BoardsPage({
           boardIsElevated={boardIsElevated}
           onClose={() => setEditingItem(null)}
           onChanged={data.reload}
+          onOpenBoard={setStackedBoardId}
           onViewMarker={() => {
             const item = editingItem
             setEditingItem(null)
@@ -2286,6 +2292,22 @@ export default function BoardsPage({
           }
         />
       )}
+      {/* Saved-to Board links stack the Board dialog above the open
+          editor — mounted after it, so MUI layers it on top. Closing
+          returns to the editor with its edits intact; the page's boardId
+          and URL never move. */}
+      <BoardDialog
+        boardId={stackedBoardId}
+        currentUser={currentUser}
+        programs={programs}
+        groups={groups}
+        onClose={() => setStackedBoardId(null)}
+        onChanged={data.reload}
+        onOpenMarker={(item) => {
+          setStackedBoardId(null)
+          onOpenMarker(item)
+        }}
+      />
       {/* Row action menu — one kebab per table row; items are gated on the
           target row's permissions, so the menu keeps a snapshot of its row
           (same convention as the Collections table). */}

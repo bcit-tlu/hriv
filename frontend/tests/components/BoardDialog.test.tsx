@@ -129,6 +129,41 @@ describe('BoardDialog', () => {
     await waitFor(() => expect(api.fetchBoards).toHaveBeenCalled())
   })
 
+  it('stacks a nested Board dialog from a Saved to link, while the current Board stays plain', async () => {
+    // Rose window saved to Boards 1 and 3: its own Board (1) is the host
+    // and stays plain; Board 3 links to a nested stacked dialog.
+    vi.mocked(api.fetchBoard).mockImplementation(async (id) => {
+      if (id === 1)
+        return {
+          ...BOARDS_FIXTURES[0],
+          markers: BOARDS_FIXTURES[0].markers.map((m, i) =>
+            i === 0 ? { ...m, board_ids: [1, 3] } : m,
+          ),
+        }
+      return BOARDS_FIXTURES.find((board) => board.id === id) ?? BOARDS_FIXTURES[0]
+    })
+    vi.mocked(api.fetchMarker).mockResolvedValue({
+      ...BOARDS_FIXTURES[0].markers[0],
+      board_ids: [1, 3],
+    })
+    setup()
+    await screen.findByRole('heading', { name: 'Architecture inspiration Board' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Marker: Rose window' }))
+    const editor = await screen.findByRole('dialog', { name: 'Edit Marker' })
+    const savedTo = within(editor).getByRole('region', { name: 'Saved to' })
+    // The current Board's own name never renders as a link.
+    expect(
+      within(savedTo).queryByRole('button', { name: 'Open Board: Architecture inspiration' }),
+    ).not.toBeInTheDocument()
+    expect(within(savedTo).getByText('Architecture inspiration')).toBeInTheDocument()
+    fireEvent.click(
+      await within(savedTo).findByRole('button', { name: 'Open Board: Next studio project' }),
+    )
+    await screen.findByRole('heading', { name: 'Next studio project Board' })
+    // The editor is still mounted underneath.
+    expect(editor).toBeInTheDocument()
+  })
+
   it('toggles a marker favourite, reloads the Board and reports the change', async () => {
     const onChanged = vi.fn()
     setup(1, { onChanged })

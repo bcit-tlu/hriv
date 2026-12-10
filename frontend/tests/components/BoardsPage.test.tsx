@@ -435,7 +435,55 @@ describe('BoardsPage', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Edit Marker' })).not.toBeInTheDocument(),
     )
-    fireEvent.click(row.getByRole('button', { name: 'Favourite Rose window' }))
+    // The Saved to Board link stacks the Board dialog above the editor —
+    // edits stay mounted and the page's boardId never moves.
+    fireEvent.click(row.getByText('Rose window'))
+    const editor = await screen.findByRole('dialog', { name: 'Edit Marker' })
+    const savedTo = within(editor).getByRole('region', { name: 'Saved to' })
+    const boardLink = await within(savedTo).findByRole('button', {
+      name: 'Open Board: Architecture inspiration',
+    })
+    fireEvent.change(within(editor).getByRole('textbox', { name: 'Title' }), {
+      target: { value: 'Renamed view' },
+    })
+    view.onSelectBoard.mockClear()
+    fireEvent.click(boardLink)
+    const stacked = await screen.findByRole('dialog', {
+      name: 'Architecture inspiration Board',
+    })
+    expect(
+      within(stacked).getByRole('heading', { name: 'Architecture inspiration Board' }),
+    ).toBeInTheDocument()
+    // The editor is still mounted underneath with the typed title —
+    // aria-hidden while stacked, so query the element, not the role.
+    expect(editor).toBeInTheDocument()
+    expect(within(editor).getByDisplayValue('Renamed view')).toBeInTheDocument()
+    expect(view.onSelectBoard).not.toHaveBeenCalled()
+    fireEvent.click(within(stacked).getByRole('button', { name: 'Close Board' }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Architecture inspiration Board' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(
+      within(await screen.findByRole('dialog', { name: 'Edit Marker' })).getByRole('textbox', {
+        name: 'Title',
+      }),
+    ).toHaveValue('Renamed view')
+    expect(view.onSelectBoard).not.toHaveBeenCalled()
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Edit Marker' })).getByRole('button', {
+        name: 'Cancel',
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Edit Marker' })).not.toBeInTheDocument(),
+    )
+    fireEvent.click(
+      within(screen.getByText('Rose window').closest('tr')!).getByRole('button', {
+        name: 'Favourite Rose window',
+      }),
+    )
     await waitFor(() =>
       expect(api.setMarkerFavourite).toHaveBeenCalledWith(
         expect.objectContaining({ id: 7 }),

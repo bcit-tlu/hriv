@@ -114,6 +114,10 @@ export default function BoardDialog({
   const [owners, setOwners] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [editingItem, setEditingItem] = useState<ApiMarker | null>(null)
+  // Saved-to Board links stack a nested BoardDialog above the open
+  // editor — mounted after it, so MUI layers it on top. The current
+  // Board's own name stays plain (selfBoardId) rather than duplicating.
+  const [nestedBoardId, setNestedBoardId] = useState<number | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selection, setSelection] = useState<number[]>([])
   const [bulkSave, setBulkSave] = useState<ApiMarker[] | null>(null)
@@ -839,6 +843,28 @@ export default function BoardDialog({
             void load()
             onChanged?.()
           }}
+          onOpenBoard={setNestedBoardId}
+          selfBoardId={board?.id}
+        />
+      )}
+      {/* Nested stacked Board dialog for the editor's Saved to links —
+          opens another Board without leaving the in-flight edit. Mount
+          gated on nestedBoardId: an always-mounted child BoardDialog
+          would recurse infinitely. */}
+      {nestedBoardId !== null && (
+        <BoardDialog
+          boardId={nestedBoardId}
+          currentUser={currentUser}
+          programs={programs}
+          groups={groups}
+          container={container}
+          onClose={() => setNestedBoardId(null)}
+          onChanged={() => {
+            void load()
+            onChanged?.()
+          }}
+          onOpenMarker={onOpenMarker}
+          onManage={onManage}
         />
       )}
       {bulkSave && board && (
