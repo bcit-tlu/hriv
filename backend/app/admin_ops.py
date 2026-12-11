@@ -56,6 +56,8 @@ from .models import (
     ContentMedia,
     Group,
     Image,
+    Job,
+    JobItem,
     MeasurementFinding,
     Program,
     SourceImage,
@@ -1778,12 +1780,65 @@ async def run_db_import(task_id: int) -> None:
                 # destination detached, home its images at the Browse root —
                 # exposing restricted-destined content to students outside
                 # the original collection's audience.
-                await data_session.execute(
-                    text(
-                        "UPDATE bulk_import_jobs SET status = 'cancelled' "
-                        "WHERE status IN ('pending', 'processing')"
+                active_imports = (
+                    await data_session.execute(
+                        text(
+                            "SELECT id, job_id FROM bulk_import_jobs "
+                            "WHERE status IN ('pending', 'processing')"
+                        )
                     )
-                )
+                ).all()
+                cancelled_batch_ids = [row.id for row in active_imports]
+                supervisor_ids = [
+                    row.job_id for row in active_imports if row.job_id is not None
+                ]
+                if cancelled_batch_ids:
+                    restore_now = datetime.now(timezone.utc)
+                    # Terminalize batch, supervisor and queued items together
+                    # so the Jobs API never shows permanently-unfinished
+                    # work. Field clearing mirrors
+                    # finalize_bulk_import_abandoned (app/bulk_import_jobs.py).
+                    if supervisor_ids:
+                        await data_session.execute(
+                            update(JobItem)
+                            .where(
+                                JobItem.job_id.in_(supervisor_ids),
+                                JobItem.status.in_(("queued", "running")),
+                            )
+                            .values(
+                                status="cancelled",
+                                claim_token=None,
+                                heartbeat_at=None,
+                                lease_expires_at=None,
+                                retry_not_before=None,
+                                arq_job_id=None,
+                                started_at=None,
+                                completed_at=restore_now,
+                                updated_at=restore_now,
+                            )
+                        )
+                        await data_session.execute(
+                            update(Job)
+                            .where(Job.id.in_(supervisor_ids))
+                            .values(
+                                status="cancelled",
+                                progress=100,
+                                error_message="Cancelled by database restore",
+                                completed_at=restore_now,
+                                coordinator_token=None,
+                                coordinator_heartbeat_at=None,
+                                coordinator_lease_expires_at=None,
+                                updated_at=restore_now,
+                            )
+                        )
+                    await data_session.execute(
+                        text(
+                            "UPDATE bulk_import_jobs SET status = 'cancelled', "
+                            "updated_at = :now "
+                            "WHERE status IN ('pending', 'processing')"
+                        ),
+                        {"now": restore_now},
+                    )
                 # Detach every job's destination: it must neither block the
                 # collections delete nor point at replaced data.
                 await data_session.execute(
@@ -2297,6 +2352,22 @@ async def run_db_import(task_id: int) -> None:
                 # old low-revision ETags get a stale 304 after the restore.
                 await bump_browse_revision(data_session)
                 await data_session.commit()
+
+                # Cancelled imports' staged files would otherwise leak on
+                # the shared volume forever (startup reconciliation skips
+                # cancelled jobs). Cleanup runs strictly post-commit — a
+                # failed restore leaves the original batch and its files
+                # usable — and the helper keeps any path the restored
+                # archive re-created in source_images.
+                if cancelled_batch_ids:
+                    from .routers.bulk_import import (
+                        _cleanup_orphaned_bulk_import_files,
+                    )
+
+                    async with get_async_session()() as cleanup_session:
+                        await _cleanup_orphaned_bulk_import_files(
+                            cleanup_session, cancelled_batch_ids
+                        )
 
                 summary = (
                     f"Imported {len(dump.get('programs', []))} programs, "

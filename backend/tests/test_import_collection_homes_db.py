@@ -35,6 +35,8 @@ from app.models import (
     Collection,
     CollectionImage,
     Image,
+    Job,
+    JobItem,
     SourceImage,
     User,
     collection_owners,
@@ -95,12 +97,15 @@ async def session_factory():
             await session.execute(delete(User).where(User.name.like(f"{TEST_PREFIX}%")))
             if task_ids:
                 await session.execute(delete(AdminTask).where(AdminTask.id.in_(task_ids)))
-            # Bulk import jobs are not exported, so seeded rows survive the
-            # restore detached (home NULL, requester SET NULL) — nothing
-            # test-shaped identifies them afterward. These tests wipe the
-            # whole database on every restore, so removing them wholesale
-            # here cannot interfere with anything else.
+            # Bulk import jobs (and their durable supervisor rows) are not
+            # exported, so seeded rows survive the restore detached (home
+            # NULL, requester SET NULL) — nothing test-shaped identifies
+            # them afterward. These tests wipe the whole database on every
+            # restore, so removing them wholesale here cannot interfere
+            # with anything else.
             await session.execute(text("DELETE FROM bulk_import_jobs"))
+            await session.execute(text("DELETE FROM job_items"))
+            await session.execute(text("DELETE FROM jobs"))
             await session.commit()
         await engine.dispose()
 
@@ -293,16 +298,35 @@ async def test_restore_over_completed_collection_uploads_and_imports(
         # against replaced data: the restore cancels it (not just detaches
         # it), or the coordinator would home its images at the Browse root
         # — exposing restricted-destined content (round-2 review finding).
+        staged = tmp_path / f"{TEST_PREFIX}staged-{suffix}.tif"
+        staged.write_bytes(b"not-a-real-tiff")
+        supervisor = Job(
+            job_type="bulk_import",
+            status="running",
+            coordinator_token="tok",
+        )
+        session.add(supervisor)
+        await session.flush()
+        pending_job = BulkImportJob(
+            status="pending",
+            home_collection_id=collection.id,
+            total_count=2,
+            completed_count=0,
+            failed_count=0,
+            errors=[],
+            requested_by=admin.id,
+            file_manifest=[["staged.tif", str(staged)]],
+            job_id=supervisor.id,
+        )
+        session.add(pending_job)
+        await session.flush()
         session.add(
-            BulkImportJob(
-                status="pending",
-                home_collection_id=collection.id,
-                total_count=2,
-                completed_count=0,
-                failed_count=0,
-                errors=[],
-                requested_by=admin.id,
-                file_manifest=[],
+            JobItem(
+                job_id=supervisor.id,
+                resource_type="bulk_import",
+                resource_id=str(pending_job.id),
+                status="queued",
+                claim_token="claim",
             )
         )
         await session.commit()
@@ -318,3 +342,17 @@ async def test_restore_over_completed_collection_uploads_and_imports(
         assert all(job.home_collection_id is None for job in jobs)
         by_status = {job.status: job for job in jobs}
         assert "cancelled" in by_status
+        # Round-3 findings: the supervisor and its queued items are
+        # terminalized with the batch — never permanently-unfinished work
+        # in the Jobs API — and the staged files are unlinked post-commit.
+        supervisor = (
+            await session.execute(select(Job))
+        ).scalars().one()
+        assert supervisor.status == "cancelled"
+        assert supervisor.coordinator_token is None
+        assert supervisor.completed_at is not None
+        item = (await session.execute(select(JobItem))).scalars().one()
+        assert item.status == "cancelled"
+        assert item.claim_token is None
+        assert item.completed_at is not None
+    assert not staged.exists()
