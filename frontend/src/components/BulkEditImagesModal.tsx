@@ -14,6 +14,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { isCategoryHiddenInTree } from '../treeUtils'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import { type PickerDestination } from './categoryOptionUtils'
 import InstructorNoteField from './InstructorNoteField'
 import { MAX_NOTE_LENGTH } from '../constants'
 import type { Category, Group, Program } from '../types'
@@ -23,6 +24,7 @@ interface BulkEditImagesModalProps {
   onClose: () => void
   onSave: (data: {
     category_id?: number | null
+    home_collection_id?: number | null
     copyright?: string
     description?: string
     instructor_note?: string
@@ -31,6 +33,8 @@ interface BulkEditImagesModalProps {
   onDelete: () => Promise<void>
   categories: Category[]
   selectedCount: number
+  /** COLLECTION_HOMES_ENABLED (#2098) — collections appear as destinations. */
+  collectionHomesEnabled?: boolean
   programs?: Program[]
   groups?: Group[]
   onAddCategory?: (
@@ -59,6 +63,7 @@ export default function BulkEditImagesModal({
   onDelete,
   categories,
   selectedCount,
+  collectionHomesEnabled = false,
   programs,
   groups,
   onAddCategory,
@@ -67,8 +72,8 @@ export default function BulkEditImagesModal({
   allCategoryHidden = false,
   recycleBinEnabled = false,
 }: BulkEditImagesModalProps) {
-  const [categoryId, setCategoryId] = useState<number | null>(null)
-  const [categoryChanged, setCategoryChanged] = useState(false)
+  // null = "(no change)"; any picker selection (including root) is a move.
+  const [destination, setDestination] = useState<PickerDestination | null>(null)
   const [copyright, setCopyright] = useState('')
   const [description, setDescription] = useState('')
   const [instructorNote, setInstructorNote] = useState('')
@@ -79,15 +84,16 @@ export default function BulkEditImagesModal({
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const nextCategoryHidden =
-    categoryChanged && categoryId != null ? isCategoryHiddenInTree(categories, categoryId) : false
-  const visibilityDisabled = categoryChanged ? nextCategoryHidden : allCategoryHidden
+    destination != null && destination.kind === 'category'
+      ? isCategoryHiddenInTree(categories, destination.categoryId)
+      : false
+  const visibilityDisabled = destination != null ? nextCategoryHidden : allCategoryHidden
   const visibilityLabel = visibilityDisabled
     ? 'Visibility (hidden by category)'
     : 'Visibility (visible to students)'
 
   const resetForm = useCallback(() => {
-    setCategoryId(null)
-    setCategoryChanged(false)
+    setDestination(null)
     setCopyright('')
     setDescription('')
     setInstructorNote('')
@@ -112,12 +118,23 @@ export default function BulkEditImagesModal({
     setSaveError(null)
     const data: {
       category_id?: number | null
+      home_collection_id?: number | null
       copyright?: string
       description?: string
       instructor_note?: string
       active?: boolean
     } = {}
-    if (categoryChanged) data.category_id = categoryId
+    if (destination != null) {
+      if (destination.kind === 'category') {
+        data.category_id = destination.categoryId
+      } else if (destination.kind === 'collection') {
+        data.home_collection_id = destination.collectionId
+      } else {
+        // Browse root — the explicit home null unhomes homed images.
+        data.category_id = null
+        data.home_collection_id = null
+      }
+    }
     if (copyright.trim()) data.copyright = copyright.trim()
     // Blank means "no change": omitted fields keep each image's stored value.
     if (description.trim()) data.description = description.trim()
@@ -169,13 +186,11 @@ export default function BulkEditImagesModal({
         <Box>
           <CategoryPickerSelect
             categories={categories}
-            value={categoryId}
-            onChange={(id) => {
-              setCategoryId(id)
-              setCategoryChanged(true)
-            }}
-            label="Move to Category"
-            placeholder={!categoryChanged ? '(no change)' : undefined}
+            value={destination}
+            onChange={setDestination}
+            label={collectionHomesEnabled ? 'Move to' : 'Move to Category'}
+            placeholder={destination == null ? '(no change)' : undefined}
+            includeCollections={collectionHomesEnabled}
             onAddCategory={onAddCategory}
             onEditCategory={onEditCategory}
             onToggleVisibility={onToggleVisibility}

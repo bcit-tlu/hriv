@@ -116,6 +116,8 @@ interface TelemetryEventBase {
   image_id?: number
   category_id?: number
   from_category_id?: number
+  /** Collection home destination for uploads/moves (epic #2091). */
+  home_collection_id?: number
   /** Guide doc slug for 'navigate_guide_doc' page hits (bounded server-side). */
   guide_doc?: string
   /** Admin tab for 'navigate_admin_tab' page hits (bounded server-side). */

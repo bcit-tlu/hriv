@@ -906,6 +906,36 @@ describe('Image API', () => {
     expect(init.method).toBe('PATCH')
   })
 
+  it('updateImage passes home_collection_id and keep_link through (epic #2091)', async () => {
+    mockFetch.mockReturnValueOnce(jsonResponse(IMAGE_FIXTURE))
+    await updateImage(1, { home_collection_id: 12, keep_link: true })
+    const [, init] = mockFetch.mock.calls[0]
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      home_collection_id: 12,
+      keep_link: true,
+    })
+  })
+
+  it('updateImage sends explicit nulls for the Browse-root move', async () => {
+    mockFetch.mockReturnValueOnce(jsonResponse(IMAGE_FIXTURE))
+    await updateImage(1, { category_id: null, home_collection_id: null })
+    const [, init] = mockFetch.mock.calls[0]
+    const body = JSON.parse(init.body as string)
+    expect(body).toHaveProperty('category_id', null)
+    expect(body).toHaveProperty('home_collection_id', null)
+  })
+
+  it('bulkUpdateImages passes home_collection_id and keep_link through (epic #2091)', async () => {
+    mockFetch.mockReturnValueOnce(jsonResponse([IMAGE_FIXTURE]))
+    await bulkUpdateImages({ image_ids: [1, 2], home_collection_id: 7, keep_link: true })
+    const [, init] = mockFetch.mock.calls[0]
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      image_ids: [1, 2],
+      home_collection_id: 7,
+      keep_link: true,
+    })
+  })
+
   it('bulkDeleteImages sends DELETE to /api/images/bulk', async () => {
     mockFetch.mockReturnValueOnce(noContentResponse())
     await bulkDeleteImages({ image_ids: [1, 2] })
@@ -2057,6 +2087,46 @@ describe('XHR upload abort support', () => {
     expect(upload.get('instructor_note')).toBe('Upload staff')
     expect(bulk.get('instructor_note')).toBe('Bulk staff')
     expect(upload.has('note') || bulk.has('note')).toBe(false)
+  })
+
+  it('uploadSourceImage and bulkImportImages send home_collection_id only when set (#2098)', () => {
+    const file = new File(['test'], 'test.png', { type: 'image/png' })
+    void uploadSourceImage(
+      file,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      12,
+    )
+    void bulkImportImages(
+      [file],
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      34,
+    )
+    const [upload, bulk] = xhrInstances.map((xhr) => xhr.send.mock.calls[0][0] as FormData)
+    expect(upload.get('home_collection_id')).toBe('12')
+    expect(bulk.get('home_collection_id')).toBe('34')
+    expect(upload.has('category_id')).toBe(false)
+    expect(bulk.has('category_id')).toBe(false)
+  })
+
+  it('uploadSourceImage omits home_collection_id for a category destination', () => {
+    const file = new File(['test'], 'test.png', { type: 'image/png' })
+    void uploadSourceImage(file, undefined, 5)
+    const form = xhrInstances[0].send.mock.calls[0][0] as FormData
+    expect(form.get('category_id')).toBe('5')
+    expect(form.has('home_collection_id')).toBe(false)
   })
 
   it('replaceImage sends metadata.description as the description form field', () => {

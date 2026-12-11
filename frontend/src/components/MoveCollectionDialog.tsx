@@ -8,6 +8,7 @@ import DialogTitle from '@mui/material/DialogTitle'
 import Typography from '@mui/material/Typography'
 import { privateFilingWarning } from '../collectionUtils'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
 import type { Category, CollectionSummary, Group, Program } from '../types'
 
 interface MoveCollectionDialogProps {
@@ -85,8 +86,8 @@ export default function MoveCollectionDialog({
         )}
         <CategoryPickerSelect
           categories={categories}
-          value={newCategoryId}
-          onChange={setNewCategoryId}
+          value={categoryDestination(newCategoryId)}
+          onChange={(d) => setNewCategoryId(destinationToCategoryId(d))}
           label="Destination"
           rootLabel="None. Access in Collections."
           onAddCategory={onAddCategory}

@@ -69,7 +69,7 @@ describe('CategoryPickerSelect — add category dialog', () => {
     await waitFor(() =>
       expect(onAddCategory).toHaveBeenCalledWith('Child cat', 1, [], [], undefined),
     )
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith(99))
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ kind: 'category', categoryId: 99 }))
   })
 
   it('adds a root-level category via the root menu item add button', async () => {
@@ -130,7 +130,7 @@ describe('CategoryPickerSelect — add category dialog', () => {
     await waitFor(() =>
       expect(onAddCategory).toHaveBeenCalledWith('New category', null, [], [], undefined),
     )
-    expect(onChange).toHaveBeenCalledWith(99)
+    expect(onChange).toHaveBeenCalledWith({ kind: 'category', categoryId: 99 })
   })
 
   it('does not change the selection when the top-level category dialog is cancelled', async () => {

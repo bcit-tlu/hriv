@@ -4,6 +4,8 @@ export interface ImageItem {
   thumb: string
   tileSources: string
   categoryId?: number | null
+  /** Collection home (epic #2091); mutually exclusive with `categoryId`. */
+  homeCollectionId?: number | null
   copyright?: string | null
   description?: string | null
   /** Staff-only; the API sends null to students. */
@@ -105,6 +107,9 @@ export interface Features {
   accessLevels: boolean
   /** Recycle bin for images (epic #2084): soft delete + admin Recently deleted. */
   recycleBin: boolean
+  /** Collections hold their own images (epic #2091): the destination picker
+   *  offers home-capable collections as leaves (#2098). */
+  collectionHomes: boolean
 }
 
 export const DEFAULT_FEATURES: Features = {
@@ -114,6 +119,7 @@ export const DEFAULT_FEATURES: Features = {
   collectionsHomeShelf: false,
   accessLevels: false,
   recycleBin: false,
+  collectionHomes: false,
 }
 
 // ── Collections (docs/collections.md) ─────────────────────
@@ -235,6 +241,10 @@ export interface CollectionSummary {
    *  badge (tile, table Scope cell, detail header) and the graph legend. */
   studentCurated: boolean
   imageCount: number
+  /** Visible-member split by home (epic #2091): members homed here vs linked
+   *  from elsewhere. Optional — older cached payloads omit them. */
+  homedCount?: number
+  linkedCount?: number
   coverThumb: string | null
   /** Pinned cover member id; `null` = first-member fallback. */
   coverImageId: number | null

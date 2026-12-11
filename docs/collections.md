@@ -1656,6 +1656,70 @@ silently rebasing over the other change. Already-member drops surface an info sn
 synchronized collection surfaces the 4-image limit error. See
 `docs/drag-and-drop.md` for the collision contract.
 
+### Shared destination picker with collections (#2098)
+
+**Where.** `components/CategoryPickerSelect.tsx` (the picker),
+`components/categoryOptionUtils.ts` (`flattenDestinationOptions`),
+`collectionUtils.ts` (`canCollectionBeHome` — the UX mirror of the
+backend's home-eligibility rule), adopted by `UploadImageModal` (single
+upload and bulk import share it), `MoveImageDialog`, and
+`BulkEditImagesModal`. Everything here is gated on the
+`collection_homes` feature flag (`useFeatures`) — with the flag off the
+picker and all three dialogs behave exactly as before.
+
+**Discriminated destination.** The picker's value is no longer
+`number | null` but `PickerDestination` — `{kind: 'category'}`, `{kind:
+'collection'}`, or `{kind: 'root'}` (`null` only while a placeholder is
+shown). Select values are namespaced strings (`cat:<id>` / `col:<id>`)
+because category and collection ids share a numeric space. Category-only
+callers (the filing pickers — Move/Edit/Bulk-Edit Collection, Move
+Category, Edit Image, Recently Deleted restore) convert through the
+exported `categoryDestination` / `destinationToCategoryId` helpers and
+never pass `includeCollections`, so no filing surface can ever file a
+collection _into_ another collection.
+
+**Collection leaves.** With `includeCollections` set, home-capable
+collections (epic rule 8: sequence type, admin/instructor/program-owned,
+never Private — plus the caller-may-edit bar, since homing writes the
+member list) appear as selectable leaves under the category they are
+filed in, after that category's sub-category subtree, sorted
+case-insensitively by name. A leaf renders the sequence icon and the
+shared `AccessCue`, never has children, and carries the negative of its
+collection id internally so expansion bookkeeping never collides with
+category ids; collapsing a parent category hides its leaves with the rest
+of the subtree. The caller's own **unfiled** home-capable collections
+that already hold images appear in a separate **Personal** group at the
+bottom of the menu (fetched once per mount via `fetchCollections({mine:
+true, uncategorized: true})` — a conversion mid-session is rare and never
+worse than a stale pick). Leaves come from the always-fresh category tree
+payload, so a collection filed mid-session appears on the next render.
+Consistent with the product contract that pickers stay unelevated, the
+picker has no admin view-all opt-in: it lists exactly what the caller may
+edit.
+
+**Writes.** Upload and bulk import send `home_collection_id` as a
+multipart form field (never together with a non-null `category_id`);
+Move Image and Bulk Edit send it in the PATCH JSON. On move/bulk-edit the
+Browse root destination sends explicit `category_id: null,
+home_collection_id: null` — the explicit home null is what unhomes a
+homed image (an echoed `category_id: null` alone is inert server-side).
+Telemetry carries `home_collection_id` on upload events.
+
+**Keep a link (decision 8).** Move Image seeds the picker with the
+image's current home (its category, or its home collection). When the
+image is homed and the destination moves away from that collection, the
+dialog offers **Keep a link in ‹collection›** (default off) →
+`keep_link: true`; the checkbox never renders for unhomed images or while
+the destination is unchanged, and it is intentionally absent from Bulk
+Edit (per-image nuance doesn't survive a bulk action).
+
+**Share links.** A shared `?image=` link to a homed image misses both
+resolver sources (the tree and the Browse-root bucket), so
+`useShareableImageState` falls back to one direct `fetchImage` — the
+server gates it exactly like any other open, and a rejection clears the
+pending state and the param so URL sync can resume. Richer Location /
+Also-in surfaces are #2101's scope.
+
 ### "Add to Collection" from the image view (#1415)
 
 **Where.** `App.tsx` (button + snackbars), `components/AddToCollectionDialog.tsx`,

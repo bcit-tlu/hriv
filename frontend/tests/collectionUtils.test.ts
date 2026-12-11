@@ -5,6 +5,7 @@ import {
   apiCollectionSummaryToSummary,
   apiCollectionToCollection,
   apiImageToItem,
+  canCollectionBeHome,
   canUseRestrictedVisibility,
   collectionFullMessage,
   collectionImageCap,
@@ -233,6 +234,7 @@ describe('collectionUtils mapping', () => {
       thumb: '/thumb/11.jpg?token=t',
       tileSources: '/tiles/11.dzi?token=t',
       categoryId: 4,
+      homeCollectionId: null,
       copyright: '© BCIT',
       description: 'left side',
       instructorNote: 'staff side',
@@ -246,6 +248,70 @@ describe('collectionUtils mapping', () => {
       height: 600,
       fileSize: 2048,
     })
+  })
+
+  it('maps home_collection_id through to homeCollectionId (epic #2091)', () => {
+    const item = apiImageToItem({ ...API_IMAGE, category_id: null, home_collection_id: 12 })
+    expect(item.homeCollectionId).toBe(12)
+    expect(item.categoryId).toBeNull()
+  })
+
+  it('maps homed_count/linked_count through, defaulting for older payloads (#2095)', () => {
+    const summary = apiCollectionSummaryToSummary(
+      makeApiCollectionSummary({ homed_count: 3, linked_count: 5 }),
+    )
+    expect(summary.homedCount).toBe(3)
+    expect(summary.linkedCount).toBe(5)
+
+    const stale = makeApiCollectionSummary()
+    delete (stale as Partial<ApiCollectionSummary>).homed_count
+    delete (stale as Partial<ApiCollectionSummary>).linked_count
+    const mapped = apiCollectionSummaryToSummary(stale)
+    expect(mapped.homedCount).toBe(0)
+    expect(mapped.linkedCount).toBe(0)
+  })
+
+  it('canCollectionBeHome mirrors the backend eligibility rule (epic #2091 rule 8)', () => {
+    const instructorOwned = makeCollectionSummary({
+      type: 'sequence',
+      visibility: 'public',
+      owners: [{ kind: 'user', userId: 7, name: 'Ada', role: 'instructor' }],
+    })
+    expect(canCollectionBeHome(instructorOwned)).toBe(true)
+
+    expect(
+      canCollectionBeHome(
+        makeCollectionSummary({
+          type: 'sequence',
+          visibility: 'restricted',
+          owners: [{ kind: 'program', programId: 3, name: 'Med Lab' }],
+        }),
+      ),
+    ).toBe(true)
+
+    // Non-sequence types can never hold images.
+    expect(canCollectionBeHome({ ...instructorOwned, type: 'synchronized' })).toBe(false)
+    // Private collections are never homes.
+    expect(canCollectionBeHome({ ...instructorOwned, visibility: 'private' })).toBe(false)
+    // Student-owned only.
+    expect(
+      canCollectionBeHome({
+        ...instructorOwned,
+        owners: [{ kind: 'user', userId: 8, name: 'Sam', role: 'student' }],
+      }),
+    ).toBe(false)
+    // No owners at all.
+    expect(canCollectionBeHome({ ...instructorOwned, owners: [] })).toBe(false)
+    // A student co-owner alongside an instructor owner does not disqualify.
+    expect(
+      canCollectionBeHome({
+        ...instructorOwned,
+        owners: [
+          { kind: 'user', userId: 7, name: 'Ada', role: 'instructor' },
+          { kind: 'user', userId: 8, name: 'Sam', role: 'student' },
+        ],
+      }),
+    ).toBe(true)
   })
 
   it('maps a full collection, preserving member image order and scope ids', () => {
