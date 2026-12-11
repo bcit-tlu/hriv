@@ -1282,7 +1282,7 @@ export default function App() {
     [setViewportState, setOverlays, refreshCategories, clearPending, requestImageResolution],
   )
 
-  const { pushNavState, replayPopState } = useNavigationHistory(
+  const { pushNavState, replaceNavState, replayPopState } = useNavigationHistory(
     (page, catIds, imageId, traversal) =>
       handlePopState(
         page,
@@ -2287,7 +2287,9 @@ export default function App() {
           setCollectionFromBrowse(false)
           setPath(parentPath)
           setPage('browse')
-          pushNavState(
+          // Replace — not push — so browser Back can't reopen the dead
+          // `?collection=` entry left behind by a push (#2123 review).
+          replaceNavState(
             'browse',
             parentPath.map((c) => c.id),
           )
@@ -2301,7 +2303,7 @@ export default function App() {
       categories,
       refreshCategories,
       reloadMyCollectionsShelf,
-      pushNavState,
+      replaceNavState,
       runCanvasNavigation,
       setErrorSnack,
     ],
@@ -2330,12 +2332,12 @@ export default function App() {
           if (collectionFromBrowse) {
             setCollectionFromBrowse(false)
             setPage('browse')
-            pushNavState(
+            replaceNavState(
               'browse',
               path.map((c) => c.id),
             )
           } else {
-            pushNavState(
+            replaceNavState(
               'collections',
               [],
               null,
@@ -2356,7 +2358,7 @@ export default function App() {
       path,
       refreshCategories,
       reloadMyCollectionsShelf,
-      pushNavState,
+      replaceNavState,
       runCanvasNavigation,
       setErrorSnack,
     ],

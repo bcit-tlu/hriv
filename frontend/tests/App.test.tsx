@@ -1115,6 +1115,7 @@ vi.mock('../src/useBrowseData', async () => {
 })
 
 const pushNavStateMock = vi.fn()
+const replaceNavStateMock = vi.fn()
 let popStateHandler:
   | ((
       page: string,
@@ -1138,7 +1139,11 @@ vi.mock('../src/useNavigationHistory', async (importOriginal) => {
     ) => {
       if (realBoardNavigation.enabled) return actual.useNavigationHistory(onPopState)
       popStateHandler = onPopState
-      return { pushNavState: pushNavStateMock, replayPopState: vi.fn() }
+      return {
+        pushNavState: pushNavStateMock,
+        replaceNavState: replaceNavStateMock,
+        replayPopState: vi.fn(),
+      }
     },
     buildNavHistoryState: (...args: Parameters<typeof actual.buildNavHistoryState>) =>
       realBoardNavigation.enabled ? actual.buildNavHistoryState(...args) : undefined,
@@ -3675,11 +3680,15 @@ describe('App collection browse context (#1529)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
     fireEvent.click(screen.getByRole('button', { name: 'Open collection tile' }))
     expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '5')
+    pushNavStateMock.mockClear()
 
     fireEvent.click(screen.getByRole('button', { name: 'Convert collection to category' }))
     expect(apiMocks.convertCollectionToCategory).toHaveBeenCalledWith(5, {})
 
-    await waitFor(() => expect(pushNavStateMock).toHaveBeenLastCalledWith('browse', [1]))
+    // Replace — not push — so browser Back cannot reopen the dead
+    // `?collection=` entry (#2123 review round 2).
+    await waitFor(() => expect(replaceNavStateMock).toHaveBeenLastCalledWith('browse', [1]))
+    expect(pushNavStateMock).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
   })
 
@@ -3689,12 +3698,33 @@ describe('App collection browse context (#1529)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
     fireEvent.click(screen.getByRole('button', { name: 'Open collection tile' }))
     expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '5')
+    pushNavStateMock.mockClear()
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete collection in structure' }))
 
-    // Opened from Browse — closing restores the Browse scope, like Close.
-    await waitFor(() => expect(pushNavStateMock).toHaveBeenLastCalledWith('browse', [1]))
+    // Opened from Browse — closing restores the Browse scope, like Close,
+    // but the dead entry is replaced rather than pushed (#2123 review round 2).
+    await waitFor(() => expect(replaceNavStateMock).toHaveBeenLastCalledWith('browse', [1]))
+    expect(pushNavStateMock).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+  })
+
+  it('deleting a list-opened collection replaces the entry with the Collections list (#2123 review)', async () => {
+    structureActionMocks.convertTarget = { id: 12, categoryId: null, version: 1 }
+    window.history.replaceState(null, '', '/?collection=12')
+    await renderWithCollectionsEnabled()
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '12')
+    pushNavStateMock.mockClear()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete collection in structure' }))
+
+    await waitFor(() =>
+      expect(replaceNavStateMock).toHaveBeenLastCalledWith('collections', [], null, undefined),
+    )
+    expect(pushNavStateMock).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', 'null'),
+    )
   })
 
   it('restores the Browse-root origin from ?from=browse on popstate (#1592)', async () => {
