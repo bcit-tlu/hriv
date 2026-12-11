@@ -832,9 +832,13 @@ export default function CollectionsPage({
   // the sequence viewer's inline reorder mode is gone.
   const [manageOpen, setManageOpen] = useState(false)
   // Upload-into-collection (#2101): only a home-capable sequence collection
-  // the caller may edit offers it — never synchronized collections.
+  // the caller may edit offers it — never synchronized collections. The
+  // image write endpoints require admin/instructor, so student/staff
+  // co-owners (edit authority alone) never see the affordance.
+  const canWriteImages = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
   const detailCanHomeUpload =
     collectionHomesEnabled &&
+    canWriteImages &&
     detail != null &&
     detail.type === 'sequence' &&
     detail.permissions.canEdit &&
@@ -2296,8 +2300,10 @@ export default function CollectionsPage({
             ? () => onRequestCollectionUpload(detail)
             : undefined
         }
-        onMoveImage={collectionHomesEnabled ? handleDialogMoveImage : undefined}
-        onDeleteImage={collectionHomesEnabled ? handleDialogDeleteImage : undefined}
+        onMoveImage={collectionHomesEnabled && canWriteImages ? handleDialogMoveImage : undefined}
+        onDeleteImage={
+          collectionHomesEnabled && canWriteImages ? handleDialogDeleteImage : undefined
+        }
         fetchImageLinks={collectionHomesEnabled ? fetchDialogImageLinks : undefined}
         categories={categories}
         programs={programs}

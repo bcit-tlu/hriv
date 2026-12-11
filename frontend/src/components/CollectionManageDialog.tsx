@@ -822,6 +822,9 @@ export default function CollectionManageDialog({
       setSelectedIds(new Set())
     }
   }
+  // Synchronous mirror of `baselineIds` — the merge effect below reads it in
+  // the same commit the seed effect writes the state, before the re-render.
+  const baselineKeysRef = useRef<number[]>(baselineIds)
   useEffect(() => {
     if (!open) {
       seededFor.current = null
@@ -829,9 +832,38 @@ export default function CollectionManageDialog({
     }
     if (collection != null && seededFor.current !== collection.id) {
       seededFor.current = collection.id
-      setBaselineIds(collection.images.map((img) => memberKey(img)))
+      const keys = collection.images.map((img) => memberKey(img))
+      baselineKeysRef.current = keys
+      setBaselineIds(keys)
       updateDraft(collection.images)
     }
+  }, [open, collection, updateDraft])
+
+  // Merge a mid-edit reload of the member list into the draft (#2101): an
+  // upload homed here finishes processing while the dialog is open, or the
+  // detail reloads after a Move/Delete, and the prop's member list changes.
+  // Staged edits survive — keys absent from the old baseline are staged
+  // additions (kept), staged removals stay out even though the baseline
+  // still lists them — while genuinely new members append at the end and
+  // externally deleted members drop out.
+  useEffect(() => {
+    if (!open || collection == null || seededFor.current !== collection.id) return
+    const newKeys = collection.images.map((img) => memberKey(img))
+    const prevKeys = baselineKeysRef.current
+    if (newKeys.length === prevKeys.length && newKeys.every((k, i) => k === prevKeys[i])) return
+    const prevSet = new Set(prevKeys)
+    const newSet = new Set(newKeys)
+    baselineKeysRef.current = newKeys
+    setBaselineIds(newKeys)
+    const draftKeys = new Set(draftRef.current.map((img) => memberKey(img)))
+    updateDraft([
+      ...draftRef.current.filter(
+        (img) => !prevSet.has(memberKey(img)) || newSet.has(memberKey(img)),
+      ),
+      ...collection.images.filter(
+        (img) => !prevSet.has(memberKey(img)) && !draftKeys.has(memberKey(img)),
+      ),
+    ])
   }, [open, collection, updateDraft])
 
   const itemIds = useMemo(() => draft.map((img) => itemIdFor(memberKey(img))), [draft])
@@ -1062,7 +1094,13 @@ export default function CollectionManageDialog({
 
   const handleMoveConfirm = useCallback(
     async (destination: PickerDestination, keepLink: boolean) => {
-      if (movingImage == null || onMoveImage == null) return
+      if (movingImage == null || onMoveImage == null || collection == null) return
+      // Confirming the unchanged home is a server no-op — the draft must
+      // not drop the tile.
+      const unchangedHome =
+        destination.kind === 'collection' &&
+        destination.collectionId === collection.id &&
+        movingImage.homeCollectionId === collection.id
       try {
         await onMoveImage(movingImage, destination, keepLink)
       } catch (err) {
@@ -1070,19 +1108,24 @@ export default function CollectionManageDialog({
         onError(userMessage(err, 'Failed to move the image.'))
         return
       }
-      // Reflect the write in the draft: with keep-link the image stays as
-      // an ordinary linked member (the badge appears); otherwise it leaves.
-      const key = memberKey(movingImage)
+      if (unchangedHome) {
+        setMovingImage(null)
+        return
+      }
+      // Reflect the write in the draft, keyed on the IMAGE rather than the
+      // clicked slot — a move acts on every slot the image occupies. With
+      // keep-link the image stays as an ordinary linked member (the badge
+      // appears); otherwise it leaves.
       updateDraft(
         keepLink
           ? draftRef.current.map((img) =>
-              memberKey(img) === key ? { ...img, homeCollectionId: null } : img,
+              img.id === movingImage.id ? { ...img, homeCollectionId: null } : img,
             )
-          : draftRef.current.filter((img) => memberKey(img) !== key),
+          : draftRef.current.filter((img) => img.id !== movingImage.id),
       )
       setMovingImage(null)
     },
-    [movingImage, onMoveImage, onError, updateDraft],
+    [movingImage, onMoveImage, onError, updateDraft, collection],
   )
 
   const handleDeleteConfirm = useCallback(async () => {
@@ -1095,7 +1138,8 @@ export default function CollectionManageDialog({
       setDeleteBusy(false)
       return
     }
-    updateDraft(draftRef.current.filter((img) => memberKey(img) !== memberKey(deletingImage)))
+    // Deleting bins the image itself — every slot it occupied leaves.
+    updateDraft(draftRef.current.filter((img) => img.id !== deletingImage.id))
     setDeletingImage(null)
     setDeleteBusy(false)
   }, [deletingImage, onDeleteImage, onError, updateDraft])

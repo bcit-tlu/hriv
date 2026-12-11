@@ -9,6 +9,7 @@ vi.mock('../../src/api', async (importOriginal) => {
     fetchImages: vi.fn(),
     fetchImageCollections: vi.fn(),
     fetchImageCollectionsMap: vi.fn(),
+    fetchLinkedElsewhere: vi.fn(),
     updateImage: vi.fn(),
     deleteImage: vi.fn(),
     replaceImage: vi.fn(),
@@ -24,6 +25,7 @@ import {
   fetchImages,
   fetchImageCollections,
   fetchImageCollectionsMap,
+  fetchLinkedElsewhere,
   listSourceImages,
   updateImage,
 } from '../../src/api'
@@ -204,11 +206,21 @@ describe('ManagePage', () => {
         updated_at: '2026-01-02T00:00:00Z',
       },
     ])
-    vi.mocked(fetchImageCollections).mockResolvedValue([
-      { id: 30, name: 'Epithelium' },
-      { id: 41, name: 'Reference set' },
-      { id: 42, name: 'Exam prep' },
-    ])
+    // linked-elsewhere names caller-visible linking collections and counts
+    // the hidden rest — keyed on the home collection (30).
+    vi.mocked(fetchLinkedElsewhere).mockResolvedValue({
+      images: [
+        {
+          image_id: 101,
+          image_name: 'Blood Smear',
+          collections: [
+            { id: 41, name: 'Reference set' },
+            { id: 42, name: 'Exam prep' },
+          ],
+          hidden_count: 0,
+        },
+      ],
+    })
     const user = userEvent.setup()
     render(
       <ManagePage
@@ -232,7 +244,125 @@ describe('ManagePage', () => {
         ),
       ).toBeInTheDocument(),
     )
-    expect(fetchImageCollections).toHaveBeenCalledWith(101)
+    expect(fetchLinkedElsewhere).toHaveBeenCalledWith(30)
+  })
+
+  it('counts unviewable linking collections in the homed-delete warning (#2101)', async () => {
+    vi.mocked(fetchImages).mockResolvedValue([
+      {
+        id: 101,
+        name: 'Blood Smear',
+        thumb: '/t/101.jpg',
+        tile_sources: '/tiles/101.dzi',
+        category_id: null,
+        home_collection_id: 30,
+        location: {
+          category_path: 'Microscopy',
+          home_collection_id: 30,
+          home_collection_name: 'Epithelium',
+        },
+        copyright: null,
+        description: null,
+        active: true,
+        sort_order: 0,
+        metadata_extra: null,
+        version: 1,
+        width: null,
+        height: null,
+        file_size: null,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+      },
+    ])
+    vi.mocked(fetchLinkedElsewhere).mockResolvedValue({
+      images: [
+        {
+          image_id: 101,
+          image_name: 'Blood Smear',
+          collections: [{ id: 41, name: 'Reference set' }],
+          hidden_count: 2,
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    render(
+      <ManagePage
+        categories={categories}
+        programs={programs}
+        groups={groups}
+        collectionHomesEnabled
+      />,
+    )
+    await screen.findByText('Blood Smear')
+
+    await user.click(screen.getByRole('button', { name: 'actions' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Delete Image' })).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        screen.getByText(/also linked in Reference set, and 2 more — it disappears from all/),
+      ).toBeInTheDocument(),
+    )
+  })
+
+  it('warns about wholly hidden links without naming any collection (#2101)', async () => {
+    vi.mocked(fetchImages).mockResolvedValue([
+      {
+        id: 101,
+        name: 'Blood Smear',
+        thumb: '/t/101.jpg',
+        tile_sources: '/tiles/101.dzi',
+        category_id: null,
+        home_collection_id: 30,
+        location: {
+          category_path: 'Microscopy',
+          home_collection_id: 30,
+          home_collection_name: 'Epithelium',
+        },
+        copyright: null,
+        description: null,
+        active: true,
+        sort_order: 0,
+        metadata_extra: null,
+        version: 1,
+        width: null,
+        height: null,
+        file_size: null,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+      },
+    ])
+    vi.mocked(fetchLinkedElsewhere).mockResolvedValue({
+      images: [
+        {
+          image_id: 101,
+          image_name: 'Blood Smear',
+          collections: [],
+          hidden_count: 1,
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    render(
+      <ManagePage
+        categories={categories}
+        programs={programs}
+        groups={groups}
+        collectionHomesEnabled
+      />,
+    )
+    await screen.findByText('Blood Smear')
+
+    await user.click(screen.getByRole('button', { name: 'actions' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Delete Image' })).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        screen.getByText(/also linked in 1 other collection — it disappears from all/),
+      ).toBeInTheDocument(),
+    )
   })
 
   it('shows no homed-image warning for a category-filed image', async () => {
@@ -252,7 +382,7 @@ describe('ManagePage', () => {
 
     expect(await screen.findByRole('dialog', { name: 'Delete Image' })).toBeInTheDocument()
     expect(screen.queryByText(/This image lives in/)).not.toBeInTheDocument()
-    expect(fetchImageCollections).not.toHaveBeenCalled()
+    expect(fetchLinkedElsewhere).not.toHaveBeenCalled()
   })
 
   it('renders a Groups column with group chips for image category restrictions', async () => {
@@ -2167,5 +2297,127 @@ describe('ManagePage — Location and Also in columns (#2101)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
     expect(within(dialog).getByRole('checkbox', { name: 'Category' })).toBeInTheDocument()
     expect(within(dialog).getByRole('checkbox', { name: 'Collections' })).toBeInTheDocument()
+  }, 30_000)
+
+  it('clears the collection-home facet on Clear all and on hiding Location', async () => {
+    const user = userEvent.setup()
+    renderHomes()
+    await screen.findByText('Blood Smear')
+
+    const filterBar = screen.getByRole('region', { name: 'Filter by' })
+    await user.click(within(filterBar).getByRole('button', { name: 'Location' }))
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Epithelium atlas' }))
+    await user.keyboard('{Escape}')
+    expect(await screen.findByText('Collection home: Epithelium atlas')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Blood Smear')).not.toBeInTheDocument())
+
+    // Clear all drops the home selection too — every row returns.
+    await user.click(within(filterBar).getByRole('button', { name: 'Clear all' }))
+    expect(screen.queryByText('Collection home: Epithelium atlas')).not.toBeInTheDocument()
+    await screen.findByText('Blood Smear')
+    expect(screen.getByText('Loose slide')).toBeInTheDocument()
+
+    // Re-select, then hide the Location column — the selection clears with it.
+    await user.click(within(filterBar).getByRole('button', { name: 'Location' }))
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Epithelium atlas' }))
+    await user.keyboard('{Escape}')
+    expect(await screen.findByText('Collection home: Epithelium atlas')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Choose columns' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Location' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+
+    expect(screen.queryByText('Collection home: Epithelium atlas')).not.toBeInTheDocument()
+    expect(within(filterBar).queryByRole('button', { name: 'Location' })).not.toBeInTheDocument()
+    await screen.findByText('Blood Smear')
+    expect(screen.getByText('Loose slide')).toBeInTheDocument()
+  }, 30_000)
+
+  it('matches the Also in facet on non-home memberships only', async () => {
+    const user = userEvent.setup()
+    // The atlas homes image 102 AND links image 101; Case Studies links 102.
+    vi.mocked(fetchImages).mockResolvedValue([{ ...categoryImage }, { ...homedImage }])
+    vi.mocked(fetchImageCollectionsMap).mockResolvedValue({
+      101: [{ id: 12, name: 'Epithelium atlas' }],
+      102: [
+        { id: 12, name: 'Epithelium atlas' },
+        { id: 5, name: 'Case Studies' },
+      ],
+    })
+    render(
+      <ManagePage
+        categories={categories}
+        programs={programs}
+        groups={groups}
+        collectionsEnabled
+        collectionHomesEnabled
+      />,
+    )
+    await screen.findByText('Blood Smear')
+
+    // Enable the Also in column so its facet appears. Column visibility
+    // persists across tests, so click only when it is not already on.
+    await user.click(screen.getByRole('button', { name: 'Choose columns' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
+    const alsoInCheckbox = within(dialog).getByRole('checkbox', {
+      name: 'Also in',
+    }) as HTMLInputElement
+    if (!alsoInCheckbox.checked) await user.click(alsoInCheckbox)
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(fetchImageCollectionsMap).toHaveBeenCalled())
+    await screen.findByRole('columnheader', { name: 'Also in' })
+
+    const filterBar = screen.getByRole('region', { name: 'Filter by' })
+    await user.click(await within(filterBar).findByRole('button', { name: 'Also in' }))
+    // Both collections surface as options — each links at least one row…
+    await screen.findByRole('menuitemcheckbox', { name: 'Case Studies' })
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Epithelium atlas' }))
+    await user.keyboard('{Escape}')
+
+    // …but selecting the atlas matches only the row it LINKS (101), not the
+    // row it homes (102) — homed rows answer to the Location facet.
+    await waitFor(() => expect(screen.queryByText('Epithelium scan')).not.toBeInTheDocument())
+    expect(screen.getByText('Blood Smear')).toBeInTheDocument()
+  }, 30_000)
+
+  it('never offers a home-only collection as an Also in option', async () => {
+    const user = userEvent.setup()
+    // The atlas's ONLY membership in the table is as image 102's home.
+    vi.mocked(fetchImages).mockResolvedValue([{ ...homedImage }])
+    vi.mocked(fetchImageCollectionsMap).mockResolvedValue({
+      102: [
+        { id: 12, name: 'Epithelium atlas' },
+        { id: 5, name: 'Case Studies' },
+      ],
+    })
+    render(
+      <ManagePage
+        categories={categories}
+        programs={programs}
+        groups={groups}
+        collectionsEnabled
+        collectionHomesEnabled
+      />,
+    )
+    await screen.findByText('Epithelium scan')
+
+    await user.click(screen.getByRole('button', { name: 'Choose columns' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
+    const alsoInCheckbox2 = within(dialog).getByRole('checkbox', {
+      name: 'Also in',
+    }) as HTMLInputElement
+    if (!alsoInCheckbox2.checked) await user.click(alsoInCheckbox2)
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(fetchImageCollectionsMap).toHaveBeenCalled())
+    await screen.findByRole('columnheader', { name: 'Also in' })
+
+    const filterBar = screen.getByRole('region', { name: 'Filter by' })
+    await user.click(await within(filterBar).findByRole('button', { name: 'Also in' }))
+    await screen.findByRole('menuitemcheckbox', { name: 'Case Studies' })
+    expect(
+      screen.queryByRole('menuitemcheckbox', { name: 'Epithelium atlas' }),
+    ).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
   }, 30_000)
 })

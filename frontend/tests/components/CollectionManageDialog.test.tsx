@@ -49,6 +49,16 @@ vi.mock('@dnd-kit/react', async () => {
   }
 })
 
+// MoveImageDialog is stubbed — its own test file covers the picker; here we
+// capture its props and drive confirmations directly (#2101 wiring).
+const moveDialogProps: { current: Record<string, unknown> | null } = { current: null }
+vi.mock('../../src/components/MoveImageDialog', () => ({
+  default: (props: Record<string, unknown>) => {
+    moveDialogProps.current = props
+    return null
+  },
+}))
+
 function manageCollection(overrides: Partial<Collection> = {}): Collection {
   return makeCollection({
     type: 'sequence',
@@ -726,11 +736,17 @@ it('merges a concurrent slot removal without removing another view of the same i
       },
     }),
   )
+  expect(draftOrder()).toEqual([12, 11])
   rerender(
     <CollectionManageDialog {...props} collection={manageCollection({ images: [images[0]] })} />,
   )
+  // The reload merge (#2101) drops the externally-removed slot but keeps the
+  // surviving view of the same image — the draft then matches the server
+  // exactly, so Done closes without a commit.
+  expect(draftOrder()).toEqual([11])
   fireEvent.click(screen.getByTestId('manage-done'))
-  await vi.waitFor(() => expect(props.onSaveMembers).toHaveBeenCalledWith([11], [images[0]]))
+  await vi.waitFor(() => expect(props.onClose).toHaveBeenCalled())
+  expect(props.onSaveMembers).not.toHaveBeenCalled()
 })
 
 // ---------------------------------------------------------------------------
@@ -868,5 +884,173 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
   it('omits Upload images when no upload wiring is passed', () => {
     renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
     expect(screen.queryByTestId('collection-manage-upload')).toBeNull()
+  })
+
+  describe('slot-vs-image draft reconciliation (#2101 review)', () => {
+    // The same image can occupy several draft slots (draftKey disambiguates
+    // them), but Move/Delete act on the image — every slot must follow.
+    const twoSlotCollection = () =>
+      manageCollection({
+        images: [
+          {
+            ...makeImage({
+              id: 100,
+              name: 'Slice 1',
+              sortOrder: 0,
+              homeCollectionId: 1,
+              location: {
+                categoryPath: 'Anatomy',
+                homeCollectionId: 1,
+                homeCollectionName: 'Skull comparison',
+              },
+            }),
+            draftKey: 1,
+          },
+          {
+            ...makeImage({
+              id: 100,
+              name: 'Slice 1',
+              sortOrder: 1,
+              homeCollectionId: 1,
+              location: {
+                categoryPath: 'Anatomy',
+                homeCollectionId: 1,
+                homeCollectionName: 'Skull comparison',
+              },
+            }),
+            draftKey: 2,
+          },
+          makeImage({ id: 102, name: 'Slice 3', sortOrder: 2, homeCollectionId: null }),
+        ],
+      })
+
+    const confirmMove = async (destination: unknown, keepLink: boolean) => {
+      const onMove = moveDialogProps.current!.onMove as (d: unknown, keep: boolean) => Promise<void>
+      await act(async () => {
+        await onMove(destination, keepLink)
+      })
+    }
+
+    it('moving a homed image out removes every slot it occupied', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: twoSlotCollection(),
+        collectionHomesEnabled: true,
+        onMoveImage: vi.fn().mockResolvedValue(undefined),
+      })
+      expect(screen.getByTestId('manage-tile-1')).toBeInTheDocument()
+      expect(screen.getByTestId('manage-tile-2')).toBeInTheDocument()
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-1')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Move image…' }))
+      await confirmMove({ kind: 'collection', collectionId: 2 }, false)
+
+      expect(screen.queryByTestId('manage-tile-1')).toBeNull()
+      expect(screen.queryByTestId('manage-tile-2')).toBeNull()
+      expect(screen.getByTestId('manage-tile-102')).toBeInTheDocument()
+    })
+
+    it('moving with keep-link turns every slot into a linked member', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: twoSlotCollection(),
+        collectionHomesEnabled: true,
+        onMoveImage: vi.fn().mockResolvedValue(undefined),
+      })
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-2')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Move image…' }))
+      await confirmMove({ kind: 'collection', collectionId: 2 }, true)
+
+      // Both slots stay — the image remains a member — but each is now a
+      // linked member elsewhere-home, so the badge appears on both.
+      for (const key of [1, 2]) {
+        const tile = screen.getByTestId(`manage-tile-${key}`)
+        expect(tile.querySelector('[data-testid="linked-member-badge"]')).not.toBeNull()
+      }
+    })
+
+    it('confirming the unchanged home is a no-op — the tile stays', async () => {
+      const user = userEvent.setup()
+      const onMoveImage = vi.fn().mockResolvedValue(undefined)
+      renderDialog({
+        collection: twoSlotCollection(),
+        collectionHomesEnabled: true,
+        onMoveImage,
+      })
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-1')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Move image…' }))
+      // Destination is this very collection — the server move is a no-op.
+      await confirmMove({ kind: 'collection', collectionId: 1 }, false)
+
+      expect(onMoveImage).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('manage-tile-1')).toBeInTheDocument()
+      expect(screen.getByTestId('manage-tile-2')).toBeInTheDocument()
+      // Still homed — no badge.
+      expect(
+        screen.getByTestId('manage-tile-1').querySelector('[data-testid="linked-member-badge"]'),
+      ).toBeNull()
+    })
+
+    it('merges a mid-edit upload into the draft without discarding staged removals', async () => {
+      const user = userEvent.setup()
+      const base = manageCollection()
+      const { props, rerender } = renderDialog({
+        collection: base,
+        collectionHomesEnabled: true,
+      })
+
+      // Stage a removal of Slice 2 (linked removal — plain X).
+      await user.click(screen.getByRole('button', { name: 'Remove Slice 2 from collection' }))
+      expect(screen.queryByTestId('manage-tile-101')).toBeNull()
+
+      // An upload homed here finishes processing — the detail reloads with
+      // the new member appended. Slice 2 is still listed server-side (the
+      // removal is only staged), yet it must not re-enter the draft.
+      const uploaded = makeImage({ id: 200, name: 'New slide', sortOrder: 3 })
+      rerender(
+        <CollectionManageDialog
+          {...props}
+          collection={manageCollection({ images: [...base.images, uploaded] })}
+        />,
+      )
+      expect(screen.queryByTestId('manage-tile-101')).toBeNull()
+      expect(screen.getByTestId('manage-tile-200')).toBeInTheDocument()
+      expect(draftOrder()).toEqual([100, 102, 200])
+    })
+
+    it('deleting a homed image removes every slot it occupied', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: twoSlotCollection(),
+        collectionHomesEnabled: true,
+        onDeleteImage: vi.fn().mockResolvedValue(undefined),
+      })
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-1')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Delete image…' }))
+      await user.click(screen.getByTestId('manage-delete-confirm-button'))
+
+      expect(screen.queryByTestId('manage-tile-1')).toBeNull()
+      expect(screen.queryByTestId('manage-tile-2')).toBeNull()
+      expect(screen.getByTestId('manage-tile-102')).toBeInTheDocument()
+    })
   })
 })

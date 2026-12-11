@@ -1830,7 +1830,14 @@ its destination picker pre-set to `{kind: 'collection'}` (the
 `collectionId` prop wins over `categoryId` seeding), so uploaded images
 become homed members directly. Synchronized collections and collections
 that cannot hold images never surface the button — uploads there would
-not land as members.
+not land as members. Uploads only exist as members once background
+processing finishes: the job tracker carries the destination collection
+(`home_collection_id` on bulk jobs; a threaded id on single uploads) and
+fires a completion callback that reloads the open collection detail, so
+the filmstrip and an open member manager pick up the new images at that
+moment. A manager open mid-upload merges the reloaded member list into
+its staged draft — staged removals/reorders survive, new members append
+at the end.
 
 **Image details.** The details drawer gains a **Location** row naming
 where the image lives — the home collection (a link to it) plus its

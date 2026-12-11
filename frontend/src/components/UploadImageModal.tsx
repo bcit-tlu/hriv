@@ -82,6 +82,9 @@ interface UploadImageModalProps {
     filename: string,
     fileSize: number,
     uploadId: number,
+    /** Destination home collection (epic #2091) — completion reloads an open
+     *  view of it so the processed image appears (#2101). */
+    collectionId?: number,
   ) => void
   /** Called when a file upload begins (before server response). */
   onUploadStarted?: (uploadId: number, filename: string, fileSize: number) => void
@@ -359,7 +362,13 @@ export default function UploadImageModal({
           abort.signal,
           uploadHomeCollectionId,
         )
-        onProcessingStarted?.(result.id, file.name, file.size, uploadId)
+        onProcessingStarted?.(
+          result.id,
+          file.name,
+          file.size,
+          uploadId,
+          uploadHomeCollectionId ?? undefined,
+        )
         emitEvent({
           event: 'image.upload.completed',
           action: 'upload',

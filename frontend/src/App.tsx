@@ -996,6 +996,17 @@ export default function App() {
     },
     [loadCollection],
   )
+  // Uploads homed in a collection only become members when processing
+  // completes — reload an open view of that collection at that moment so the
+  // filmstrip/manager pick up the new images (#2101).
+  const handleCollectionImagesChanged = useCallback(
+    (collectionId: number) => {
+      if (collectionsDetailRef.current?.id === collectionId) {
+        void loadCollection(collectionId).catch(() => {})
+      }
+    },
+    [loadCollection],
+  )
   const processingJobsHook = useProcessingJobs({
     fetchSourceImage,
     fetchBulkImportJob,
@@ -1007,6 +1018,7 @@ export default function App() {
     setSelectedImage,
     setImagesVersion: stableSetImagesVersion,
     onImageProcessed: handleProcessedImage,
+    onCollectionImagesChanged: handleCollectionImagesChanged,
   })
   const {
     getDisplayProgress,
@@ -3307,25 +3319,7 @@ export default function App() {
               onToggleVisibility={toggleCategoryVisibility}
               onViewImage={(img) => {
                 runCanvasNavigation(() => {
-                  setSelectedImage({
-                    id: img.id,
-                    name: img.name,
-                    thumb: img.thumb,
-                    tileSources: img.tile_sources,
-                    categoryId: img.category_id,
-                    copyright: img.copyright,
-                    description: img.description,
-                    instructorNote: img.instructor_note,
-                    active: img.active,
-                    sortOrder: img.sort_order,
-                    version: img.version,
-                    createdAt: img.created_at,
-                    updatedAt: img.updated_at,
-                    metadataExtra: img.metadata_extra,
-                    width: img.width,
-                    height: img.height,
-                    fileSize: img.file_size,
-                  })
+                  setSelectedImage(apiImageToItem(img))
                   const catPath =
                     img.category_id != null ? findCategoryPath(categories, img.category_id) : null
                   setPath(catPath ?? [])
@@ -4143,6 +4137,7 @@ export default function App() {
         collection={collEditing}
         defaultCategoryId={collEditing == null ? collCreateCategoryId : null}
         accessLevelsEnabled={features?.accessLevels === true}
+        collectionHomesEnabled={features?.collectionHomes === true}
         programs={programs}
         groups={groups}
         onSave={handleBrowseCollectionSave}
@@ -4342,11 +4337,9 @@ export default function App() {
         onUploaded={() => {
           loadCategories()
           loadUncategorizedImages()
-          // Uploads homed in a collection change its member list and counts
-          // — refresh the open detail (#2101).
-          if (uploadCollectionId != null) {
-            void loadCollection(uploadCollectionId).catch(() => {})
-          }
+          // Uploads homed in a collection are NOT reloaded here: members only
+          // exist once processing completes — the jobs hook fires
+          // onCollectionImagesChanged at that moment (#2101).
         }}
         onUploadStarted={handleUploadStarted}
         onUploadProgress={handleUploadProgress}

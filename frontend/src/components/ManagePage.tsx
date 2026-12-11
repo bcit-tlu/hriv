@@ -37,8 +37,8 @@ import VisibilityIcon from '@mui/icons-material/Visibility'
 import ViewColumnIcon from '@mui/icons-material/ViewColumn'
 import {
   fetchImages,
-  fetchImageCollections,
   fetchImageCollectionsMap,
+  fetchLinkedElsewhere,
   updateImage,
   deleteImage,
   replaceImage,
@@ -176,12 +176,14 @@ function hasCanvasAnnotations(img: ApiImage): boolean {
   )
 }
 
-/** Up to three collection names, then a remainder count (#2101 warnings). */
-function formatLinkingCollections(names: string[]): string {
+/** Up to three collection names, then a remainder count folding in the
+ * unviewable ones — mirrors `linkedElsewhereSummary` (#2101 warnings). */
+function formatLinkingCollections(names: string[], hiddenCount = 0): string {
   const shown = names.slice(0, 3)
-  const remainder = names.length - shown.length
+  const remainder = names.length - shown.length + hiddenCount
+  if (shown.length === 0) return `${remainder} other collection${remainder === 1 ? '' : 's'}`
   let text = shown.join(', ')
-  if (remainder > 0) text += `${shown.length > 0 ? ', and ' : ''}${remainder} more`
+  if (remainder > 0) text += `, and ${remainder} more`
   return text
 }
 
@@ -267,6 +269,7 @@ interface ManagePageProps {
     filename: string,
     fileSize: number,
     uploadId: number,
+    collectionId?: number,
   ) => void
   onUploadStarted?: (uploadId: number, filename: string, fileSize: number) => void
   onUploadProgress?: (uploadId: number, fraction: number) => void
@@ -467,6 +470,7 @@ export default function ManagePage({
   const [deleteImageLinks, setDeleteImageLinks] = useState<{
     imageId: number
     names: string[]
+    hiddenCount: number
   } | null>(null)
 
   const loadImages = useCallback(async () => {
@@ -731,10 +735,15 @@ export default function ManagePage({
 
   // Facet options are the distinct collections present in the table — the
   // map only covers caller-visible memberships, so nothing hidden leaks.
+  // "Also in" semantics (#2101): home memberships are the Location
+  // column's content, so a collection that only ever appears as a row's
+  // home never surfaces as an option. Flag-off nothing is homed, so the
+  // exclusion is a no-op there.
   const collectionFilterOptions = useMemo(() => {
     const byId = new Map<number, string>()
-    for (const refs of Object.values(imageCollectionsById)) {
-      for (const ref of refs) {
+    for (const img of images) {
+      for (const ref of imageCollectionsById[img.id] ?? []) {
+        if (ref.id === img.home_collection_id) continue
         if (!byId.has(ref.id)) byId.set(ref.id, ref.name.trim())
       }
     }
@@ -742,7 +751,7 @@ export default function ManagePage({
       .map(([id, name]) => ({ id, name }))
       .filter((option) => option.name.length > 0)
       .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
-  }, [imageCollectionsById])
+  }, [imageCollectionsById, images])
 
   // Stored collection selections are only pruned once the membership map
   // has loaded — otherwise the restore would be wiped before data arrives.
@@ -867,7 +876,11 @@ export default function ManagePage({
         if (![...selectedGroups].some((value) => imageGroups.has(value))) return false
       }
       if (selectedCollections.size > 0) {
-        const memberIds = imageCollectionsById[img.id] ?? []
+        // Match the same non-home memberships the "Also in" cell renders —
+        // homed rows answer to the Location facet, not this one.
+        const memberIds = (imageCollectionsById[img.id] ?? []).filter(
+          (ref) => ref.id !== img.home_collection_id,
+        )
         if (!memberIds.some((ref) => selectedCollections.has(ref.id))) return false
       }
       if (selectedVisibility.size > 0) {
@@ -982,6 +995,7 @@ export default function ManagePage({
     setSelectedCollections(new Set())
     setSelectedVisibility(new Set())
     setSelectedCategories(new Set())
+    setSelectedHomeCollections(new Set())
     setCurrentPage(0)
   }
 
@@ -1000,7 +1014,10 @@ export default function ManagePage({
         } else if (column === 'active') {
           setSelectedVisibility(new Set())
         } else if (column === 'category') {
+          // The Location filter combines the category tree and the home
+          // collection facet — hiding the column clears both halves.
           setSelectedCategories(new Set())
+          setSelectedHomeCollections(new Set())
         } else {
           const filterKey = MANAGE_COLUMN_FILTER_KEYS[column]
           if (filterKey) {
@@ -1284,12 +1301,20 @@ export default function ManagePage({
       setDeleting(false)
       setDeleteImageLinks(null)
       if (collectionHomesEnabled && image.home_collection_id != null) {
-        void fetchImageCollections(image.id)
-          .then((rows) => {
-            const names = rows.filter((c) => c.id !== image.home_collection_id).map((c) => c.name)
+        // linked-elsewhere names the linking collections the caller may
+        // view AND counts the rest — plain image-collections would silently
+        // drop links into private collections.
+        void fetchLinkedElsewhere(image.home_collection_id)
+          .then(({ images: entries }) => {
+            const entry = entries.find((e) => e.image_id === image.id)
+            const names = (entry?.collections ?? []).map((c) => c.name)
             // Tagged with the image id — the dialog renders the row only
             // while it still targets this image.
-            setDeleteImageLinks({ imageId: image.id, names })
+            setDeleteImageLinks({
+              imageId: image.id,
+              names,
+              hiddenCount: entry?.hidden_count ?? 0,
+            })
           })
           .catch((err) => console.error('Failed to load image collections', err))
       }
@@ -1531,7 +1556,7 @@ export default function ManagePage({
     ),
     collections: (
       <FilterPopoverButton
-        label="Collection"
+        label={collectionHomesEnabled ? 'Also in' : 'Collection'}
         activeCount={selectedCollections.size}
         panelWidth={260}
       >
@@ -1780,7 +1805,7 @@ export default function ManagePage({
                 <Chip
                   key={`collection:${collection.id}`}
                   data-testid="filter-chip"
-                  label={`Collection: ${collection.name}`}
+                  label={`${collectionHomesEnabled ? 'Also in' : 'Collection'}: ${collection.name}`}
                   size="small"
                   onDelete={() => {
                     setSelectedCollections((prev) => {
@@ -2460,8 +2485,8 @@ export default function ManagePage({
               <strong>{deleteDialogImage.location?.home_collection_name ?? 'a collection'}</strong>{' '}
               — deleting removes it there.
               {deleteImageLinks?.imageId === deleteDialogImage.id &&
-                deleteImageLinks.names.length > 0 &&
-                ` It is also linked in ${formatLinkingCollections(deleteImageLinks.names)} — it disappears from all of them.`}
+                (deleteImageLinks.names.length > 0 || deleteImageLinks.hiddenCount > 0) &&
+                ` It is also linked in ${formatLinkingCollections(deleteImageLinks.names, deleteImageLinks.hiddenCount)} — it disappears from all of them.`}
             </Typography>
           )}
           <Typography variant="body2" color="text.secondary">
