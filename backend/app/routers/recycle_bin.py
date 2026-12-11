@@ -114,8 +114,12 @@ async def restore_recycle_bin_images(
     outcome = await restore_images(
         db,
         images,
-        destination_given="category_id" in body.model_fields_set,
+        destination_given=(
+            "category_id" in body.model_fields_set
+            or "collection_id" in body.model_fields_set
+        ),
         category_id=body.category_id,
+        collection_id=body.collection_id,
         user=user,
         admin_access=admin_access,
         fallback_given="fallback_category_id" in body.model_fields_set,

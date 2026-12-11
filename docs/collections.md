@@ -421,17 +421,29 @@ Browse-root tiles: the tile-order loaders define the root scope exactly as
 `list_images` does (no category **and** no home), so a root reorder never
 deadlocks against an image that moved into a collection.
 
-**Deleting a collection with home-write history.** A collection that still
-holds images cannot be deleted at all — **422** `collection_holds_images`;
-its images leave only by Move Image, and delete-to-bin semantics arrive
-with #2096. Uploads or imports still writing into it block deletion the
-same way. Once it is empty and quiet, deletion succeeds: terminal records
-(completed/failed upload rows and finished import jobs) are detached —
-`home_collection_id` nulled, rows and file metadata preserved — so their
-RESTRICT keys do not pin an emptied former destination forever. The same
-detach runs inside database restore: source rows are deleted before
-collections, and surviving bulk-import jobs (never exported) are detached
-so they cannot resume homing into replaced data.
+**Deleting a collection with home-write history (#2096).** Deleting a
+collection that holds images **bins them in the same transaction** — each
+image soft-deletes into the recycle bin with a
+`<category path> › <collection name>` label and its home remembered in the
+`deleted_from_home_collection_id` tombstone (the live RESTRICT FK is nulled,
+so a binned row never pins a collection against deletion). Restoring such
+an image with no destination fails **422 `original_category_missing`** —
+its original home collection is gone — unless a fallback or an explicit
+`collection_id` destination is supplied (see
+[recycle-bin](recycle-bin.md)). Only **in-flight writes** still block the
+delete (**422 `collection_holds_images`**): an upload pending/processing
+or a bulk import queued/running would otherwise populate a deleted
+collection. Terminal records (completed/failed upload rows and finished
+import jobs) never block: they are detached — `home_collection_id` nulled,
+rows and file metadata preserved — so their RESTRICT keys do not pin an
+emptied former destination forever. The same detach runs inside database
+restore: source rows are deleted before collections, and surviving
+bulk-import jobs (never exported) are detached so they cannot resume
+homing into replaced data. The delete confirmation is backed by
+`GET /api/collections/{id}/delete-impact` (`{ homed_count, linked_count,
+linked_elsewhere }`), and deleting a **category** is a hard block while it
+or any sub-category contains a collection — **409
+`category_has_collections`**, decision 24.
 
 **Reading homed images (#2095).** A homed image belongs to its collection,
 never to a category or the Browse root (epic rule 7), and every listing
@@ -466,6 +478,69 @@ agrees:
   collections, the linking collections the caller may view are named and
   the rest are counted in `hidden_count` — a private or otherwise
   invisible linking collection is never disclosed.
+
+**Conversions (#2096).** Categories and sequence collections convert in
+both directions — epic decisions 12/23/24 — each in one transaction that
+preserves effective student access exactly (the filing parent is unchanged
+and the program/group restrictions carry across, so both halves of the
+dual gate evaluate identically before and after). Both endpoints ship
+behind the epic rollout switches: with collection homes disabled they
+answer **422 `collection_homes_disabled`**, and the category-side endpoint
+additionally requires the collections feature itself (404 while it is
+off). In either direction the sibling scope is resequenced contiguously
+so the converted tile keeps its exact Browse index even when sibling
+tiles tie on `sort_order`.
+
+- **Category → collection** — `POST /api/categories/{id}/convert-to-collection`
+  (admin/instructor). The leaf category becomes a `sequence` collection
+  filed in the category's parent at the category's tile position, carrying
+  the category's name, cover pin, Hidden state, and program/group
+  restrictions (as Restricted targets — unrestricted converts to Public),
+  owned by the converting user; the category's live images become homed
+  members in tile order, and the emptied category row is deleted. This is
+  decision 24's escape hatch for the category-delete 409. Rejections
+  (**422 `category_not_convertible`**): root-level categories (a course
+  collection must be filed), categories with sub-categories, categories
+  holding collections, and categories targeted by in-flight uploads or
+  bulk imports (their SET NULL destination would otherwise publish at the
+  unrestricted Browse root); terminal write records are detached.
+- **Collection → category** — `POST /api/collections/{id}/convert-to-category`
+  (admin/instructor, edit authority on the collection). The sequence
+  collection becomes a category under the category it is filed in; its
+  homed images move into the new category in member order, and its cover
+  pin becomes the category's `metadata.card_image_id`. **Linked members
+  are not moved** — their membership rows go with the deleted collection
+  and are reported in `dropped_members` (live images only — recycled
+  identities are bin data and never named); member saved views and labels
+  are discarded (`discarded_saved_views` / `discarded_labels`), and the
+  discarded slots' rendered thumbnails are cleaned up after commit. A
+  personal (unfiled) collection must name `parent_category_id` in the
+  request body; explicit null (a root-level category) is rejected for
+  Restricted or Hidden collections, whose carried restrictions need
+  ancestor context. In-flight writes homed to the collection block the
+  conversion exactly as they block deletion (**422
+  `collection_holds_images`**); terminal upload/import records are
+  detached. Further rejections (**422 `collection_not_convertible`**):
+  sibling-label collisions (category labels must be unique within the
+  parent scope, matching `POST /api/categories`), and Hidden/Restricted
+  collections with a **student** co-owner, whose owner-only access has no
+  equivalent on a category (staff read non-Private items regardless of
+  ownership, so only students can be locked out). Preflight:
+  `GET /api/collections/{id}/convert-to-category-impact`
+  (`{ linked_members, saved_view_count, label_count, linked_elsewhere }`).
+- **Course ↔ personal** — unfiling a collection that holds images
+  (`POST …/{id}/move` or `PATCH /api/collections/bulk` with
+  `category_id: null`) is the course → personal conversion: the collection
+  keeps its homed images and **lands as Hidden** (`hidden: true`) — never
+  Private, which decision 11 forbids for holding collections. The hide is
+  sticky in both directions: re-filing never auto-unhides, filing never
+  widens — widening is always a separate curatorial act. Ownership is
+  untouched by unfiling: owners — including student/staff co-owners —
+  keep their owner access through the Hidden gate exactly as before, so
+  unfiling a co-owned collection out of a restricting category widens
+  nothing for them (they already opened it as owners) while strictly
+  narrowing everyone else's access. Removing a co-owner who should lose
+  access is an explicit separate step.
 
 ### Who can manage a collection (#1531)
 

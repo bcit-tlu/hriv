@@ -421,3 +421,101 @@ async def test_final_pass_preserves_restore_cancellation(session_factory) -> Non
         assert supervisor.completed_at is not None
         batch = await session.get(BulkImportJob, batch_id)
         assert batch.status == "cancelled"
+
+
+async def test_restore_roundtrips_home_memory_tombstone(
+    session_factory, tmp_path
+) -> None:
+    """A binned homed image's tombstone round-trips through db_import
+    (#2096); a pre-#2096 archive lacking the key imports it as null."""
+    factory, task_ids = session_factory
+    binned_row = {
+        "id": 10,
+        "name": f"{TEST_PREFIX}archived-binned",
+        "thumb": "/t",
+        "tile_sources": "/ts",
+        "deleted_at": "2026-01-01T00:00:00+00:00",
+        "deleted_from_label": "Root › Sub",
+        "deleted_from_home_collection_id": 7,
+    }
+    legacy_row = {
+        "id": 11,
+        "name": f"{TEST_PREFIX}archived-legacy",
+        "thumb": "/t",
+        "tile_sources": "/ts",
+    }
+    archive = {
+        "access_model": "access_levels",
+        "announcements": [],
+        "users": [
+            {"id": 1, "name": f"{TEST_PREFIX}archived-admin",
+             "email": f"{TEST_PREFIX}archived@example.test", "role": "admin"},
+        ],
+        "categories": [
+            {"id": 1, "label": f"{TEST_PREFIX}archived-root", "parent_id": None},
+        ],
+        "images": [binned_row, legacy_row],
+        "collections": [
+            {"id": 7, "name": f"{TEST_PREFIX}archived-coll", "type": "sequence",
+             "visibility": "public", "owner_ids": [1],
+             "slots": [{"image_id": 10}]},
+        ],
+    }
+
+    task = await _run_import(factory, task_ids, archive, tmp_path)
+
+    assert task.status == "completed", task.error_message
+    async with factory() as session:
+        binned = (await session.execute(
+            select(Image).where(Image.name == f"{TEST_PREFIX}archived-binned")
+        )).scalars().one()
+        collection = (await session.execute(
+            select(Collection).where(Collection.name == f"{TEST_PREFIX}archived-coll")
+        )).scalars().one()
+        assert binned.deleted_at is not None
+        assert binned.deleted_from_home_collection_id == collection.id
+        assert binned.home_collection_id is None
+        legacy = (await session.execute(
+            select(Image).where(Image.name == f"{TEST_PREFIX}archived-legacy")
+        )).scalars().one()
+        assert legacy.deleted_from_home_collection_id is None
+        assert legacy.deleted_at is None
+
+
+async def test_import_sequence_floor_covers_home_memory(
+    session_factory, tmp_path
+) -> None:
+    """The collections id sequence must clear tombstone references: a binned
+    image remembering home id 7 must never share that id with a collection
+    created after the import, or a default restore would publish it there."""
+    factory, task_ids = session_factory
+    archive = {
+        "access_model": "access_levels",
+        "announcements": [],
+        "users": [
+            {"id": 1, "name": f"{TEST_PREFIX}archived-admin",
+             "email": f"{TEST_PREFIX}archived@example.test", "role": "admin"},
+        ],
+        "categories": [
+            {"id": 1, "label": f"{TEST_PREFIX}archived-root", "parent_id": None},
+        ],
+        "images": [
+            {"id": 10, "name": f"{TEST_PREFIX}archived-binned",
+             "thumb": "/t", "tile_sources": "/ts",
+             "deleted_at": "2026-01-01T00:00:00+00:00",
+             "deleted_from_label": "Root",
+             # No collection 7 survives the import — it was deleted before
+             # the export. The tombstone still references it.
+             "deleted_from_home_collection_id": 7},
+        ],
+        "collections": [],
+    }
+
+    task = await _run_import(factory, task_ids, archive, tmp_path)
+
+    assert task.status == "completed", task.error_message
+    async with factory() as session:
+        last_value = await session.scalar(
+            text("SELECT last_value FROM collections_id_seq")
+        )
+        assert last_value >= 7

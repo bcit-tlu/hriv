@@ -221,6 +221,10 @@ Consequences of the level rules, applied to homes:
 - **Restricted needs a target** — the empty-scope backstop applies to
   homes too, and program/group deletion demotion keeps a demoted home's
   images out of student view.
+- **Unfiling a holding collection lands Hidden** (#2096, epic decision 12) — the course → personal conversion keeps the homed images, and
+  since Private can never hold images the narrowest enforceable personal
+  level is Hidden. The hide is sticky in both directions: re-filing never
+  auto-unhides, and filing never widens.
 - The collections-feature availability check never gates image access —
   a home is where content lives, not the collections UI.
 

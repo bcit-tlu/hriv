@@ -453,7 +453,8 @@ removed the rollout flag, making binning unconditional.
   delete it permanently (epic #2084 decisions, recorded at implementation
   start; the detailed feature doc lands with the bin API sub-issue):
   - **Images only.** Categories and collections do not go into the bin.
-    Deleting a category unfiles its collections rather than deleting them.
+    The later collection-homes epic blocks category deletion while
+    collections are still filed in its subtree.
   - **Admins only.** The bin lives on the Admin page; instructors can
     delete images as before but cannot see, restore or purge them.
   - **Nobody can open a deleted image**, by any path — it answers 404
@@ -461,8 +462,8 @@ removed the rollout flag, making binning unconditional.
   - **Everything is kept** — source file, tiles, metadata, annotations,
     measurements, Markers, collection memberships — while binned. On
     restore, synchronized memberships that no longer fit the cap are dropped.
-  - **Restore destination** is the original category when it still
-    exists; otherwise the admin chooses a category or the Browse root.
+  - **Restore destination** defaults to the original home when it still
+    exists and is eligible; otherwise the admin chooses a destination.
   - **Purge is on demand only** — per image, a selection, or Empty. No
     automatic purge or retention period.
   - **Deleting a category** moves the images in its subtree to the bin

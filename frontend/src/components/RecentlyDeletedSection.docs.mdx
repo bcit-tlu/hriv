@@ -9,9 +9,9 @@ always bins deletes; the SPA still checks the `recycle_bin` capability for
 compatibility with older backends. Rows support single and bulk Restore plus
 confirmed permanent deletion; Empty clears the whole bin behind its own
 confirmation for the exact IDs fetched when Empty is clicked. Selection
-is scoped to the current page. When a binned image's original category no
-longer exists, Restore opens a destination picker. The choice applies only
-to images whose original category is gone. A null original location means
+is scoped to the current page. When a binned image's original home is gone
+or ineligible, Restore opens a destination picker. The choice applies only
+to images whose original home is unavailable. A null original location means
 the image was at the Browse root when deleted.
 
 <Primary />

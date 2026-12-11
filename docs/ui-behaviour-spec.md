@@ -1186,8 +1186,9 @@ re-checks).
   available horizontal space before wrapping, while the category rows retain
   enough right-side space for their action icons.
 - **Delete:** confirmation required; deleting a category cascades to children.
-  The API bins live subtree images before detaching them. Filed collections
-  become unfiled. The dialog fetches delete impact and shows the live
+  The API bins live subtree images before detaching them, but blocks the
+  delete if the subtree contains filed collections. The dialog fetches
+  delete impact and shows the live
   image count when available; a failed fetch
   does not block deletion. See [Recycle bin](recycle-bin.md#deleting-a-category).
 

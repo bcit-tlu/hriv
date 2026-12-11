@@ -120,6 +120,6 @@ be undone.
 
 Administrators can open **Admin → Recently deleted** to restore images or
 delete them permanently, one at a time or as a selection. If an original
-category is gone, choose a category or **Browse root** for the images that
+home is unavailable, choose a category or **Browse root** for the images that
 need a new home. **Empty** permanently deletes all images included in its
 confirmation.
