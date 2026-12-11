@@ -17,17 +17,29 @@ full-page mode and shares its existing image-data request with the markers.
 The redundant Markers (total) heading is removed in both the legacy drawer and
 the shared viewer panel. Rows group under their associated Boards: the markers
 hook pages through the visible-Board summaries and each Marker lists under
-every Board in its board_ids. Groups are tiered by ownership — the viewer's
+every visible Board in its `board_ids` or `pointer_board_ids`. Saved pointers
+do not grant visibility or change the Marker source tier. Groups are tiered by ownership — the viewer's
 own Boards first, then instructor or program Boards, while remaining visible
-Boards sit inside a collapsed Public & Shared section (it expands on click or
-when a shared row is focused) whose markers start hidden on the canvas.
-Group headings are body2 titles, never
-collapsible and carry no counts; a Board heading is a link
+Boards sit inside a collapsed Public & Shared section (a neutral disclosure
+button, with a right chevron when collapsed and down when expanded).
+It also expands when a shared row is focused; its markers start hidden on
+the canvas. Group headings use the shared `panelHeadingBandSx` band
+(body2 or subtitle1 in full page), with no counts. A Board heading is a brand-red link button
 (`Open Board: {name}`) that opens `BoardDialog` in place over the viewer —
 the same title, scope/owner chrome, marker grid and edit affordances as the
 Boards & Markers dialog, with an “Open Boards & Markers” escape to the
 full management page. Markers with no visible Board fall under a trailing Other group,
 and an open draft sits in a leading Unsaved group.
+
+`markerDrawerGroups.ts` shares this grouping with full-page Marker Playback.
+Playback skips hidden pins and the unsaved draft, but retains a stop for
+each Board listing of a visible Marker.
+
+Both the legacy drawer and the shared viewer panel show a left grip
+(`Reorder {title}`) on editable rows when reorder is enabled. Drag within
+the same group and source tier. The saved order is per image, independent
+of My Markers and Board member order; the “Order saved” snackbar offers
+Undo. Read-only rows have no grip.
 
 Each row's ⋮ menu starts
 with Show/Hide marker, then permitted Edit/Delete — there is no per-Marker
@@ -37,12 +49,10 @@ marker-visibility overrides as before; the label icon now writes the per-Board
 label preference — a Board group's toggle reads/writes that Board, the
 collapsed Public & Shared header toggles every shared Board at once, and the
 Other group writes every Board id its rows carry plus the source-group label
-default for rows with no Board ids. Labels default on, so a newly
-saved Marker stays labelled after dismissal like any other Marker (a group "toggle
-all" still hides it with its peers). Any selected, focused, hovered or keyboard-focused pin
-names itself the same way regardless of its saved preference. Label
-precedence is: hidden marker > attention > per-Board label preference —
-a label hides when ANY Board group it appears under has labels off (the
+default for rows with no Board ids. Labels default on; saving does not
+write a per-Marker override. Hover, focus and selection never open a callout.
+Label precedence is: hidden marker > per-Board label preference —
+a callout is suppressed when ANY Board group it appears under has labels off (the
 every-Board rule deliberately favours Assessment mode, so a student's pointer
 on their own Board can't re-show labels an instructor hid) — and markers with
 no visible Board fall back to their source-group default.
@@ -107,8 +117,8 @@ visibility preferences and stable menu portal remain shared. Persistent and
 Permanent stories cover navigation persistence and non-dismissal on outside
 presses/Escape. Synchronized continues to exercise the legacy interface.
 All viewer variants keep My and Instructor markers prominent in both the list
-and the canvas. Markers that only reach the viewer through a classmate's public
-or shared Board stay in the collapsed Public & Shared section and render hidden
-on the canvas until the viewer opts in; they are also browsable through
-Boards & Markers → All Boards → Public & Shared, without changing backend
-visibility.
+and the canvas. Returned Markers are grouped under their visible Boards;
+classmates' Boards are in the collapsed Public & Shared section. Public-source
+Markers start hidden on the canvas. With access levels enabled, the API
+only returns public-source rows to a student's drawer if they saved a
+pointer on a Board they own and the Marker is still visible.

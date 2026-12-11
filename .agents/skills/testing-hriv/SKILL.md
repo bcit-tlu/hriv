@@ -13,6 +13,10 @@ and bulk import. For domain-specific flows see the sibling skills
 
 ## Quick Start
 
+For Recently deleted UI and confirmation changes, use the
+[manual recycle-bin checks](../../../docs/TESTING.md#recently-deleted-and-delete-confirmations-2109)
+and [focused frontend suite](../../../docs/agent-test-matrix.md#changed-recently-deleted-or-delete-confirmations-2109).
+
 Fast on-ramp; the `references/` files hold the detailed per-feature flows.
 
 ```bash
@@ -37,6 +41,8 @@ docker compose up -d --build   # frontend :5173, backend :8000, db, redis, worke
 | Metadata operations (optimistic concurrency, `metadata_extra_merge`, injecting test data)                                                                | [references/metadata-ops.md](references/metadata-ops.md)                                                                |
 | Drag-and-drop, tile reorder persistence, file drops, synthetic events                                                                                    | [references/drag-and-drop.md](references/drag-and-drop.md)                                                              |
 | Admin export/import, archive contents                                                                                                                    | [references/admin-export-import.md](references/admin-export-import.md)                                                  |
+| Image recycle-bin API: admin role, binning, restore and purge                                                                                            | [Recycle-bin test matrix](../../../docs/agent-test-matrix.md#changed-recycle-bin--image-deletion-epic-2084)             |
+| Category deletion: impact counts, subtree image binning, and the `409 category_has_collections` blocker (#2119)                                          | [Category delete test matrix](../../../docs/agent-test-matrix.md#changed-category-deletion-or-its-impact-counts-2108)   |
 | Image upload/processing, bulk import + ManagePage auto-refresh, image replacement                                                                        | [references/upload-processing.md](references/upload-processing.md)                                                      |
 | Browser/CDP and local-stack tips, bind-mount revision checks, localhost throttling, nginx body size                                                      | [references/environment-tips.md](references/environment-tips.md)                                                        |
 
@@ -154,6 +160,57 @@ None for local testing — seed users are created automatically.
 Backup-service S3/Azure testing needs credentials; see `testing-backup-service`.
 
 ## Markers and Boards close-out checks
+
+For favourites and pointers (#2070), use two users who can see the same
+Marker. Via the API, star it as only one user and verify that their star
+does not change the other user's projection or the Marker version. Save it
+as a pointer on a Board that user owns, and verify visibility, member count
+and cover still follow the authoritative Board when it is hidden and shown.
+Remove the pointer without losing the star; re-add it and unstar to verify
+cleanup. Use the [test matrix](../../../docs/agent-test-matrix.md#changed-marker-favourites-or-saved-board-pointers)
+for co-owner, reorder, and orphan cases.
+
+For star and pointer UI (#2073), follow the
+[manual checks](../../../docs/TESTING.md#markers-and-boards-dark-launch):
+star a read-only Marker, check the overview and virtual Favourites, and
+exercise **Add to Board…** and drag-to-save. Run the
+[Boards page tests](../../../docs/agent-test-matrix.md#changed-boards-page-1771)
+for bulk selection, target gating and pointer Undo.
+
+For viewer presentation (#2072), follow the
+[manual viewer checks](../../../docs/TESTING.md#markers-and-boards-dark-launch)
+in both the embedded panel and the legacy drawer. Use a Marker that appears
+under two Boards (a visible saved pointer counts) for the label check, and
+verify the starred filter is temporary while Board label preferences survive
+reload. In a filtered list, check reorder and Undo affect the editable
+displayed rows without moving the filtered-out rows.
+
+For callouts (#2076), verify that a visible pin with labels on opens a
+tethered card on click, hover/focus alone does not reveal it, and disabling
+labels on either Board keeps the card closed. Check that the permitted
+Edit pencil opens the docked editor, not a floating information card.
+
+For Marker Playback (#2077), follow the
+[full-page checks](../../../docs/TESTING.md#marker-playback-2069).
+Test an empty queue, keyboard stepping, the 5.5s dwell after settling,
+and Ink pausing while Laser leaves playback running.
+
+For #2079, check the shared heading band and Public & Shared disclosure in
+both themes, then exercise Saved-to links from all three editors without
+losing a draft. Follow the [manual checks](../../../docs/TESTING.md#markers-and-boards-dark-launch).
+
+For reorder (#2056), use an editable Board with at least two visible Markers
+and an image with at least two editable Markers in the same group and source
+tier. In the standalone Board dialog (opened from the viewer or AppBar),
+drag a member by its card, reopen to verify the saved order, and try Undo
+immediately after a save. Check that a read-only Board cannot reorder and
+that the dialog does not offer Save-to-Board drop targets. In the Markers
+list, drag by the left grip, verify persistence and Undo, and check that
+read-only rows have no grip and that cross-group/source-tier drops do not
+reorder those rows. Check that these two orderings and My Markers remain
+independent. Use the [test matrix](../../../docs/agent-test-matrix.md#changed-boards-page-1771) for
+automated coverage and the [drag contract](../../../docs/drag-and-drop.md)
+for human feel-testing.
 
 For collection/Board access presentation (#1979), use the shared `AccessCue`
 stories and test-matrix targets: Private lock, Hidden eye-off, no Public cue,

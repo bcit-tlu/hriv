@@ -221,8 +221,7 @@ interface ManagePageProps {
   groups?: Group[]
   /** COLLECTIONS_ENABLED — gates the opt-in Collections column (#1586). */
   collectionsEnabled?: boolean
-  /** RECYCLE_BIN_ENABLED — rewords delete confirmations to mention Recently
-   *  deleted (epic #2084). */
+  /** API capability for showing Recently deleted in delete confirmations. */
   recycleBinEnabled?: boolean
   imagesVersion?: number
   /** Drop the matching failure notification when a failed upload is dismissed. */

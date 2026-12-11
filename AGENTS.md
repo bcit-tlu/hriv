@@ -82,6 +82,7 @@ to the deeper doc that explains the behaviour.
 - **Do not assume image-level program restrictions exist.** Visibility is category/program/group based only (image-level program associations were deprecated in PR #385).
 - **Private items are owners-only by default under `ACCESS_LEVELS_ENABLED`.** `can_view_collection` (`can_view_board` delegates to it) admits user owners or an admin explicitly using `admin_access=true` on that request. The `admin_access_opt_in` dependency rejects true with 404 while the flag is off and 403 for non-admins; false/omitted keeps default behavior. Program ownership never grants Private access. Thread the authorized boolean through shared viewer contexts, not per-endpoint Private filters. See [`docs/access-levels.md`](docs/access-levels.md).
 - **Do not change drag-and-drop collision logic** without updating [`docs/drag-and-drop.md`](docs/drag-and-drop.md) and performing a human feel-test before merge.
+- **Saved Marker pointers never confer access or prevent orphan deletion.** Use authoritative Board links (`is_pointer=false`) for Marker visibility, source attribution, and orphan detection. Pointer visibility must follow the original Marker so a saved reference cannot bypass exam hiding. See [`docs/markers-and-boards.md`](docs/markers-and-boards.md#per-user-favourites-and-saved-pointers-0054_marker_favourites-2065).
 
 See the [agent feature map](docs/agent-feature-map.md) for where each feature
 lives, and the [domain model](docs/domain-model.md) for schema details.

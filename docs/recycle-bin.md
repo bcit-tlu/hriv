@@ -1,8 +1,8 @@
 # Recycle bin for images
 
 The recycle bin (epic #2084) makes image deletion reversible. Deleting an
-image **bins** it instead of destroying it: the row is kept, invisible
-everywhere, until an administrator restores it or purges it permanently.
+image **bins** it instead of destroying it: the row is kept, missing on
+ordinary API paths, until an administrator restores it or purges it permanently.
 There is no hard delete outside the bin — purge is the only permanent
 removal.
 
@@ -52,31 +52,36 @@ display label is rebuilt as "<category path> › <collection name>".
 
 ## Visibility while binned
 
-A binned image is invisible on every read path (sub-issue 2): browse/manage
-lists, category tree counts, collections and synchronized panes, Markers and
+A binned image is invisible on ordinary read paths (sub-issue 2):
+browse/manage lists, category tree counts, collections and
+synchronized panes, Markers and
 Boards, measurement findings, telemetry, tile order, processing/rebuild
 jobs, and counting enqueue all treat it as missing, and every image GET
-answers 404. Thumbnail/tile tokens are only minted at serialization time,
-after visibility filtering, so a binned image cannot mint or renew tokens.
+answers 404. Ordinary reads cannot mint or renew tokens for binned images;
+the admin bin list is the sole thumbnail-only exception. Already-issued,
+unexpired tokens can still serve existing files at the
+[DB-free tile delivery boundary](tile-delivery-boundary.md).
 Everything the bin keeps — canvas annotations, measurement metadata, Markers,
 collection memberships, Board positions, synchronized viewport positions —
-survives intact and returns on restore.
+is retained while binned. Restore drops synchronized memberships that no
+longer fit the cap, as described below.
 
 ## Backend API
 
-All three endpoints require `admin`.
+All three endpoints require `admin` (403 for authenticated non-admins).
 
 ### List — `GET /api/admin/recycle-bin/images`
 
 Paged (`limit` 1–200 default 50, `offset` default 0), newest deletion first.
 Each item carries:
 
-- `id`, `name`, `file_size`, `deleted_at`, `deleted_by` (display name).
+- `id`, `name`, `file_size`, `deleted_at`, `deleted_by` (display name,
+  or `null` if unavailable).
 - `thumb` with a **thumbnail-only** tile token appended (never a full tile
   token — same rule as category card covers).
-- `original_location`: the live category path, or the snapshotted
-  `deleted_from_label` when the category is gone; `null` means the image was
-  at the Browse root.
+- `original_location`: the category path if one still resolves, or the
+  snapshotted `deleted_from_label` (including for a collection home).
+  `null` means the image was at the Browse root.
 
 Response: `{ items: [...], total: n }`.
 
@@ -121,12 +126,15 @@ Semantics (epic rule 4):
   row or append to the end of the member order. Browse revision,
   board-membership versions, and tile-order scope versions bump so clients
   refresh.
-- Everything the bin kept returns with the row.
+- Restore clears the bin fields and increments the image version so stale
+  editor writes cannot overwrite the new placement.
 - **Overflowing synchronized memberships are dropped and reported**: a
   synchronized collection may have filled the vacated slot while the image
   was binned. A membership that no longer fits under the 4-image cap is
   removed and reported in `dropped_memberships` as
   `{ image_id, collection_id, collection_name, reason: "synchronized_cap" }`.
+  With access levels enabled, the id and name of a Private collection are
+  null for a non-owner admin unless that request sets `admin_access=true`.
 
 Every named image must be present and binned, otherwise 404. Rows are locked
 in id order so a restore racing a purge of the same image serializes cleanly.
@@ -152,16 +160,16 @@ Before the bin, hard delete removed only thumbnails; the source file and
 tile pyramid survived as orphans (reconciliation reports but never deletes
 them). Soft delete keeps everything so restore is lossless. Purge is the
 first path that removes tile/source storage, and it does so defensively
-(missing files fine, symlinks unlinked not followed, paths constrained to
-the data volume).
+(missing files are fine, a symlink at the DZI tree root is unlinked rather
+than followed, and source paths must resolve inside the data volume).
 
 ## Flows
 
-1. **Delete** (Manage page or API) → row binned, disappears everywhere for
-   every role; files untouched.
-2. **Recently deleted** (admin view) → browse the bin, see who/when/where.
-3. **Restore** → image reappears at the end of the destination category with
-   all annotations, Markers, and memberships that still fit.
+1. **Delete** (Manage page or API) → row binned, disappears from ordinary
+   reads for every role; files untouched.
+2. **List** (admin bin API) → browse the bin, see who/when/where.
+3. **Restore** → image reappears at its destination with its annotations,
+   Markers, and memberships that still fit.
 4. **Purge** → permanent; rows and files gone.
 
 ## Recently deleted admin view (#2089)
@@ -171,24 +179,26 @@ images: thumbnail, name, original location (live category path, label
 snapshot, or "Browse root"), who deleted it, when, and size.
 
 - **Restore** is available per row and as a bulk action on selected rows.
-  With no destination given the images return to their original categories;
-  when an original category no longer exists the UI opens a destination
+  With no destination given the images return to their original homes;
+  when an original home is gone or ineligible the UI opens a destination
   picker (category or Browse root) instead of failing. The picked
   destination is sent as `fallback_category_id`, so only images whose
-  original is gone file there — the rest keep their original category.
+  original is unavailable file there — the rest keep their original home.
   Restores report any memberships dropped from full synchronized
   collections in a toast.
-- **Delete permanently** (row or bulk) and **Empty** (whole bin) each open a
-  confirmation dialog naming the count — these cannot be undone. Empty
-  re-reads the whole bin at click time and purges exactly those ids, so
-  images binned after the list loaded are never silently included.
-- Delete confirmations elsewhere use bin wording: single-image delete
-  (Manage page row action and Edit image), bulk delete (Bulk edit), and
-  category delete all state that images move to Recently deleted and can be
-  restored by an admin, replacing the "cannot be undone" warning. The
-  category-delete confirmation additionally reports the affected image
-  count from the delete-impact preflight (falling back to count-free
-  wording if the preflight fails).
+- **Delete permanently** confirms the image name for a single row or the
+  count for multiple rows. **Empty** re-reads the whole bin at click time,
+  shows the count in its confirmation, and purges exactly those IDs.
+  Images binned after that confirmation opens are not included.
+  Permanent deletion cannot be undone.
+- Delete confirmations elsewhere use bin wording:
+  single-image delete (Manage page row action and Edit image), bulk delete
+  (Bulk edit), and category delete all state that images move to Recently
+  deleted and can be restored by an admin, replacing the "cannot be undone"
+  warning. The category-delete confirmation additionally reports the
+  affected live image count from the delete-impact preflight (falling back
+  to count-free wording if the preflight fails). The preflight also returns
+  sub-category and collection counts, but the UI does not use those fields.
 
 ## Deleting a category
 
@@ -197,7 +207,8 @@ category's subtree — in the same transaction, using the same code as a
 single-image delete — then deletes the category subtree as before.
 `deleted_from_label` records each image's full category path, because the
 category no longer exists afterwards. No image ever appears at the Browse
-root as a result of a category delete.
+root as a result of a category delete. Already-binned images stay binned
+and keep their original path snapshots.
 
 - **Collections block the delete (epic #2091 decision 24, #2096):** a
   category cannot be deleted while it or any sub-category contains a

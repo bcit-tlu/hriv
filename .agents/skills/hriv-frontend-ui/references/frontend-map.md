@@ -20,6 +20,11 @@
 
 ## Change Heuristics
 
+- Browse Previous / Next uses `browseImageNavigation.ts` for grid order within
+  the current Browse location and `App.tsx` for guarded navigation and history.
+  Reuse `ViewerEdgeNav.tsx` and `useViewerEdgeNav` for the controls and
+  keyboard exclusions shared with the Sequence viewer; keep the ordering
+  models separate.
 - Keep API wrapper behavior in `api.ts`; avoid scattering fetch calls inside
   components.
 - Keep category tree logic in `categoryUtils.ts`, `treeUtils.ts`, and shared

@@ -55,10 +55,12 @@ a new view no longer opens the panel: an amber dot badges the closed Open toggle
 (or the Markers tab, when the panel is already up on another tab) until the list
 is seen — SavedBadge covers it. An already-visible Markers list still expands the
 row's group, scrolls it into view and focuses it without needing the dot.
-Rows, metadata and help use footer-sized caption typography. Group headings use
-the slightly larger body2 hierarchy and show saved-view counts in parentheses.
-The Markers tab no longer repeats a total-count heading below its controls;
-Links and Image details retain their section headings. The Image details
+Rows, metadata and help use compact typography. Group headings have no
+counts and use body2 (subtitle1 in full page). The Markers group headers,
+embedded Favourites row, and Links and Image details headings use the
+shared `panelHeadingBandSx` band. The active tab takes its colour and
+overlaps the divider to join the first band below. Links and Image details
+use neutral text. The Image details
 heading row can carry an **Edit image details** pencil beside the text
 (`onEditDetails` — the sequence viewer passes it for users with image-edit
 capability, opening the image's edit dialog) and right-aligned actions

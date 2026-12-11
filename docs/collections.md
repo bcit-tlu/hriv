@@ -5,9 +5,12 @@ reusable viewing resource without duplicating image or category records. Two
 types exist:
 
 - **`sequence`** — an ordered set of images stepped through one at a time.
-- **`synchronized`** — up to four stored images whose viewports are linked
+- **`synchronized`** — up to four live images whose viewports are linked
   (rendered side by side for two, in a 2×2 grid for three or four); the
   relative viewport positions can be saved with the collection.
+
+Binned image memberships and slots are retained but omitted on read. They
+do not count toward the synchronized or student sequence member caps (#2106).
 
 Epic: [#1409](https://github.com/bcit-tlu/hriv/issues/1409). This page is
 extended as each child issue lands; sections marked _planned_ are not yet
@@ -38,10 +41,10 @@ one child issue at a time on `main`.
   `collections` tables regardless of the flag (they exist in the schema
   either way).
 - **`GET /api/features`** (`main.py`, unauthenticated, `FeaturesOut`) returns
-  `{"collections": <bool>, "collections_home_shelf": <bool>, "collections_student_access": <bool>, "counting": <bool>}`. The drawer
-  value is effective only when both settings are enabled. It is a UX hint
-  only — flags are not secrets and each one is enforced independently by the
-  backend.
+  the Collections booleans `collections`, `collections_home_shelf` and
+  `collections_student_access`, among other deployment flags. The Home shelf
+  value is effective only when both the Collections and shelf settings are
+  enabled. These are UX hints, not secrets or authorization checks.
 - **Frontend.** `useFeatures()` fetches `/api/features` once per mount
   (`fetchFeatures` in `api.ts`; `Features` / `DEFAULT_FEATURES` in
   `types.ts`). Until the response arrives nothing collections-related
@@ -160,7 +163,8 @@ longer participates in authorization.
   a group attached to a collection does not block group deletion.
 - Deleting a **category** does _not_ delete its collections:
   `category_id` becomes `NULL` (`SET NULL`) and the collection becomes
-  unfiled, outside Browse. Images still reparent to the Browse root.
+  unfiled, outside Browse. Live subtree images are
+  [binned](recycle-bin.md#deleting-a-category), not moved to Browse root.
 
 ### Browse placement (#1527, #1583)
 

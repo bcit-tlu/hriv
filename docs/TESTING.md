@@ -34,6 +34,42 @@ rather than accepting any blank dialog as success. Last, switch back to
 **Table view** (reopening restored Cards, which has no rows) and open a focused
 row with Enter/Space; this opens the Board and closes All Boards.
 
+For the viewer (#2072), open the Markers drawer and the embedded Markers tab.
+Check blue/amber/slate provenance on canvas pins and
+matching provenance icons by the Board headings. Star one of two visible
+Markers: check its row badge, turn on the **Favourites** filter, and confirm the
+unstarred row and pin are filtered out. Verify the filter resets on reload,
+on unstar of the last favourite, and when a `?marker=` link focuses an unstarred
+Marker without remounting the viewer.
+
+Place one Marker on two visible Boards. Open its tethered callout, then turn
+labels off on only one Board: the pin remains but the callout closes. Check
+that clicking, focusing or hovering over the pin does not reveal its card.
+Turn labels back on, open the card with a pin click, and use the pencil on an
+editable Marker to verify the docked editor. Reload to verify the Board
+preference persists; neither the row menu nor the callout offers a label toggle.
+
+For #2079, switch the embedded panel among Markers, Links and Image details
+in light and dark modes. Check that the selected tab joins the first heading
+band (including the **Favourites** row when present). Board-name buttons are
+brand red; non-link headings are neutral. Check that **Public & Shared**
+expands and collapses with its chevron pointing down and right respectively.
+In the viewer, on Boards & Markers, and from inside a Board dialog, change
+a Marker's title without saving, then open an already-saved **Saved to**
+Board. Close just that dialog and confirm the edited title is still there.
+New, unsaved picks and the hosting Board in the Board dialog editor should
+be plain text.
+
+For #2073, star a visible read-only Marker from its callout card and confirm
+the same personal star appears in Boards & Markers without a success
+snackbar. Open **Favourites** beside **New Board**, choose **Add to Board…**,
+and confirm the picker has no Move switch and excludes program-only Boards
+as destinations for the pointer. Drag the starred card onto a directly owned
+Board from the overview and use Undo; the star stays on. Unstar a Marker you
+don't own from Boards & Markers in normal access mode and use **Undo** in
+the **Favourite removed** notice to restore the star and saved links.
+Unstar the final Marker and confirm both the Favourites dialog and its tile disappear.
+
 `MARKERS_ENABLED` defaults to false (Helm `markers.enabled`); local
 Compose defaults it to true. `GET /api/features` must report `markers`
 accordingly. With the flag off, all methods on `/api/boards` and
@@ -966,8 +1002,8 @@ flag is off). With the flag off the table reads as written.
 | PATCH  | /api/categories/{id}                                                                                      | Yes           | instructor                                                                                                                                                                                                                                                                                                             |
 | DELETE | /api/categories/{id}                                                                                      | Yes           | instructor (live subtree images are soft-deleted to the bin in the same transaction; 409 `category_has_collections` while the subtree still contains a collection — convert or remove it first, #2096)                                                                                                                 |
 | GET    | /api/categories/{id}/delete-impact                                                                        | Yes           | instructor (preflight for the delete confirmation: sub-category/image counts, the collections blocking the delete (409), and the linked-elsewhere warning lookup for the images that would bin, #2096)                                                                                                                 |
-| POST   | /api/categories/{id}/convert-to-collection                                                                | Yes           | instructor (leaf categories only — 422 `category_not_convertible` for root-level categories, sub-categories, collections filed in it, or in-flight uploads/imports targeting it; the images become homed members of the new sequence collection, #2096)                                                                   |
-| GET    | /api/images/                                                                                              | Yes           | student (uploaded_by_name is admin/instructor-only; `home_collection_id` filters to images homed in that collection — "in collection X", visibility-clause-gated; rows carry `location`)                                                                                                                                  |
+| POST   | /api/categories/{id}/convert-to-collection                                                                | Yes           | instructor (leaf categories only — 422 `category_not_convertible` for root-level categories, sub-categories, collections filed in it, or in-flight uploads/imports targeting it; the images become homed members of the new sequence collection, #2096)                                                                |
+| GET    | /api/images/                                                                                              | Yes           | student (uploaded_by_name is admin/instructor-only; `home_collection_id` filters to images homed in that collection — "in collection X", visibility-clause-gated; rows carry `location`)                                                                                                                               |
 | POST   | /api/images/                                                                                              | Yes           | instructor                                                                                                                                                                                                                                                                                                             |
 | GET    | /api/images/{id}                                                                                          | Yes           | student                                                                                                                                                                                                                                                                                                                |
 | GET    | /api/images/{id}/source-info                                                                              | Yes           | student (uploaded_by_name/uploaded_by_role are admin/instructor-only)                                                                                                                                                                                                                                                  |
@@ -990,7 +1026,7 @@ flag is off). With the flag off the table reads as written.
 | PUT    | /api/markers/{id}/favourite                                                                               | Yes           | student (any caller passing `can_view_marker`; idempotent per-user star; no `Marker.version` bump; 404 when invisible/missing)                                                                                                                                                                                         |
 | DELETE | /api/markers/{id}/favourite                                                                               | Yes           | student (any caller passing `can_view_marker`; idempotent unstar; prunes unbacked `is_pointer` Board links; 404 when invisible/missing)                                                                                                                                                                                |
 | PUT    | /api/markers/{id}/owners                                                                                  | Yes           | Marker owner/admin; nonempty active-user owners                                                                                                                                                                                                                                                                        |
-| POST   | /api/boards/{id}/markers                                                                                  | Yes           | Board editor + `can_view_marker` (non-editors of the Marker must have it favourited → `is_pointer=true`, else 422; duplicate 422; parent Board version or If-Match)                                                                                                                                                    |
+| POST   | /api/boards/{id}/markers                                                                                  | Yes           | Board editor + `can_view_marker` (non-editors of the Marker must also user-own the Board and have favourited the Marker → `is_pointer=true`, else 422; duplicate 422; parent Board version or If-Match)                                                                                                                |
 | PUT    | /api/boards/{id}/markers/order                                                                            | Yes           | Board editor (need not own Markers); parent Board version                                                                                                                                                                                                                                                              |
 | DELETE | /api/boards/{id}/markers/{marker_id}                                                                      | Yes           | Board editor; parent If-Match; last authoritative Board removal 422 (pointer removal leaves favourite intact)                                                                                                                                                                                                          |
 | GET    | /api/images/{id}/collections                                                                              | Yes           | student (visibility-filtered; 404 if image invisible, `COLLECTIONS_ENABLED=false`, or student with `COLLECTIONS_STUDENT_ACCESS=false`; `admin_access=true` admits others' Private memberships for admins, `ACCESS_LEVELS_ENABLED` only)                                                                                |
@@ -1338,6 +1374,25 @@ These cases are a validation checklist, not a claim that local E2E or the
 instructor feel-test on `latest` has passed. See
 [object counting](object-counting.md) for troubleshooting and rollout gates.
 
+### Recently deleted and delete confirmations (#2109)
+
+- Verify **Admin → Recently deleted** is admin-only and Manage, Edit image
+  and Bulk edit say deleted images can be restored by an admin. For
+  mixed-version compatibility, mock an older backend's
+  `recycle_bin: false` response: the tab is absent and the SPA does not
+  promise recovery.
+- Delete a category and check the live subtree image
+  count in the confirmation. If impact fails to load, the dialog still
+  allows an attempt without an image count. Verify the API refuses
+  deletion if the category subtree still contains a collection.
+- Restore a mixed selection containing images with and without an
+  eligible original home. Choose a fallback and verify only the images
+  without an eligible original go there. Confirm a full synchronized collection
+  produces a dropped-membership notice.
+- Check row and bulk permanent deletion and **Empty** on disposable test
+  images. An image binned after the Empty confirmation opens must not
+  be included in that purge.
+
 ### People password-management UI (#1761)
 
 Automated coverage: `components/AddEditPersonModal.test.tsx`,
@@ -1503,7 +1558,8 @@ translucent bar over the bottom-left canvas. The bar opens unstarted
 (`— / N`, no navigation); **Next**, **Skip to first** or **Play** moves to
 stop 0, selecting the pin, navigating to its saved view and opening its
 callout card (labels-off pins keep their stop but show no card). While
-playing, a 2px spark-line sweeps once the viewport animation settles and
+playing, a 3px spark-line over a 1px dark underlay sweeps along the top once
+the viewport animation settles and
 the next stop lands ~5.5s later; settling on the last stop pauses with no
 trailing countdown, and **Play** there restarts. **Space** toggles
 Play/Pause and **[** / **]** step — only in full-page with the bar open.
@@ -1511,8 +1567,9 @@ A pan/zoom gesture or arming Ink pauses while keeping the bar; Laser does
 not. The queue follows the drawer order (own Boards, instructor Boards,
 shared Boards, then Other); the same Marker under two Boards is two stops,
 hidden pins are skipped, and the Favourites filter narrows it. With zero
-playable stops the button stays dimmed with an explanatory tooltip, and
-exiting full page closes the bar. Automated coverage:
+playable stops and the bar closed, the button stays dimmed with an
+explanatory tooltip. If the queue empties while the bar is open, the button
+can still close it. Exiting full page closes the bar. Automated coverage:
 `tests/markerDrawerGroups.test.ts`,
 `tests/components/MarkerPlaybackBar.test.tsx`, and the
 `Marker Playback` describe in `tests/components/ImageViewer.test.tsx`.

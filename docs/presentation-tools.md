@@ -38,6 +38,11 @@ cursor was too small for participants in the back to follow.
   laser/ink keys only respond in full-page (like their buttons), and all
   keys are ignored while typing in an input, inside a dialog, or when
   focus/hover belongs to a different viewer on the page.
+- With Markers enabled, full-page mode swaps **Add Marker** for
+  **Marker Playback**. While the bar is open, **Space** toggles playback
+  (focused controls keep native Space activation) and **[** / **]** step.
+  Arming Ink or panning/zooming pauses playback without closing the bar;
+  arming Laser does not. See the [Marker Playback contract](markers-and-boards.md#marker-playback-2069).
 
 ## Laser pointer
 

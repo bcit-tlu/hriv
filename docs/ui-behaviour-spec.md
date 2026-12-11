@@ -1185,8 +1185,12 @@ re-checks).
   dialog uses the medium desktop width so longer category titles use the
   available horizontal space before wrapping, while the category rows retain
   enough right-side space for their action icons.
-- **Delete:** confirmation required; deleting a category cascades to children and
-  detaches images (`category_id → NULL`). See [domain-model.md](domain-model.md).
+- **Delete:** confirmation required; deleting a category cascades to children.
+  The API bins live subtree images before detaching them, but blocks the
+  delete if the subtree contains filed collections. The dialog fetches
+  delete impact and shows the live
+  image count when available; a failed fetch
+  does not block deletion. See [Recycle bin](recycle-bin.md#deleting-a-category).
 
 ### Program / group chip selection & narrowing (`categoryUtils.test.ts`)
 
@@ -1393,6 +1397,10 @@ committed on Save) in the edit modals.
   (`NoteDisplay`, or `—`) and has a matching sort header and text filter. The
   page is editor-only, and `instructor_note` is scrubbed from student payloads
   regardless.
+- **Uploaded by** is off by default. Admins and instructors can turn it on
+  in **Choose columns** and sort by the uploader's display name. It shows the
+  uploader of the latest completed source, or `—` if unknown; it does not add
+  a filter to the **Filter by** bar.
 - Manage → Measurement review (`MeasurementReviewPage.tsx`) groups Scan next
   10, Scan all, Re-scan outdated and Refresh in an **Actions** menu; **Approve
   selected** stays a standalone button. A **Category** column shows the full
@@ -1483,8 +1491,17 @@ and API.
 ### Admin tab layout (`AdminPage.tsx`)
 
 - **Given** an admin opens the `Admin` tab, **When** the page renders,
-  **Then** the `Backups` sub-tab is the only section and is selected by
-  default (release notes are authored from the Announcements page).
+  **Then** the `Backups` sub-tab is selected by default (release notes
+  are authored from the Announcements page). **Recently deleted** is
+  available on current deployments. The SPA still checks `recycle_bin`
+  for compatibility with older backends.
+- **Recently deleted** pages binned images and supports row and current-page
+  bulk restore or confirmed permanent deletion. **Empty** confirms the
+  exact IDs fetched when clicked. If an original category is gone, the
+  destination picker applies only to images whose original is missing.
+  Manage, Edit image and Bulk edit delete confirmations say an admin can
+  restore the images when the backend advertises that capability.
+  See [Recycle bin](recycle-bin.md).
 - **Given** the admin is on the `Backups` sub-tab, **Then** the page
   groups backup tools in this order: a data-transfer card grid first (export
   cards, then the destructive import cards, then Rebuild Tiles), a
@@ -1668,7 +1685,7 @@ selection MouseTracker ignores their presses.
 - All Boards is an outlined, right-aligned button in the title row for every
   signed-in role (epic #1975 §7). Its large dialog lists every
   API-returned Board, including others' private and already-chipped Boards.
-  It uses the page's Filter by bar (Title, Scope, Hidden, Owner/Mine, Favourites) plus
+  It uses the page's Filter by bar (Title, Scope, Hidden, Owner, Favourites) plus
   a Show facet with two options: Public & Shared keeps API-returned public,
   program/group-restricted or co-owned/program-member Boards outside the chip
   row (other users' private Boards stay excluded for every role), and Instructor
@@ -1758,10 +1775,12 @@ selection MouseTracker ignores their presses.
 - The Collections filter bar components provide popover facets for
   title/description search (Title), Private/Restricted/Public scope
   (multi-select), Hidden (single-select Hidden only/Shown only, its
-  own `hidden` facet — #1982), owner/Mine (Owner) and Favourite
+  own `hidden` facet — #1982), Owner (including **My markers**) and Favourite
   (single-select Favourites only) — on
   both the Board row and overview collage. Scope uses any visible Board
-  membership; Favourite Boards are those holding a favourite Marker. Active
+  membership, including visible saved pointers; Favourite Boards are those
+  holding a Marker starred by the current viewer. Read-only Markers also
+  have an interactive personal star. Active
   facets show deletable summary chips, and Clear filters resets all facets.
 - A virtual Favourites tile leads the Boards row while at least one Marker
   is starred (#2066): it matches BoardCard's height in a narrower 235px
@@ -1804,10 +1823,11 @@ selection MouseTracker ignores their presses.
   ("everyone" or the listed programs and groups, #1982); the PATCH sends
   `{hidden, version}`. Create Collection is a right-aligned outlined button
   immediately left of Close, disabled for empty Boards. There is no Board overflow.
-  Delete is in Edit Board, with a second confirmation and orphan-Marker warning;
+  Delete is in Edit Board, with a second confirmation and orphan-Marker warning
+  (saved pointers do not keep a Marker alive);
   version conflicts block mutations until an explicit reload. Its ordered collage
   scrolls independently and does not inherit overview filters. Editable Boards
-  retain member reorder. Multi-select sits at the right of each collage toolbar
+  retain member reorder, including pointers visible to the caller. Multi-select sits at the right of each collage toolbar
   and keeps every selection action, including that button, on the same row. The
   in-place `BoardDialog` opened from a Markers drawer Board heading carries the
   same member reorder (whole-card `useSortable`, "Order saved" snackbar with
@@ -1866,9 +1886,8 @@ selection MouseTracker ignores their presses.
   > per-Board label preference (a card hides when ANY Board it appears
   > under has labels off) > source-group default for markers on no visible
   > Board. There is no per-Marker label choice.
-  > Authorized users
-  > can toggle the view-mode star
-  > through the versioned API; conflicts require Reload current before retrying.
+  > Every viewer can toggle their personal star through the dedicated
+  > favourite endpoints, without a version token or success snackbar.
   > The inline form includes title, Boards, star, Save/Cancel and permitted Delete.
   > Description starts collapsed under More options even when filled. Delete opens
   > a secondary confirmation dialog whose Cancel/Escape preserves the editor draft.
@@ -1885,12 +1904,12 @@ selection MouseTracker ignores their presses.
   first-run prompt: "You have no Boards yet." with a "Markers are organized into
   Boards." supporting line, a centered Create Board and
   Cancel. Editing shows a Saved to list with remove × and Save to another Board (a dashed
-  Choose a Board row when empty). In the viewer's docked editor, each
-  already-saved Board name is a brand-red link (aria-label "Open Board:
-  {name}") that stacks the Board dialog on top of the editor — viewer,
-  Boards & Markers, and a Board dialog's own editor alike — while the
-  edit stays mounted with its unsaved changes; the Board the editor
-  already lives inside renders plain (no duplicate stack). The
+  Choose a Board row when empty). Already-saved Board names are brand-red
+  link buttons (aria-label "Open Board: {name}") that stack the Board dialog
+  above the editor in the viewer, on Boards & Markers, and inside a Board
+  dialog. Closing the stacked Board returns to the mounted draft.
+  The current Board inside a Board dialog and newly picked, unsaved Boards
+  render as plain text. The
   picker's Create Board slides a New Board
   pane in from the right over the form, reusing the Boards & Markers Add Board field
   set (name, description, and the `AccessLevelField` "Visible to" audience radio —
@@ -1914,7 +1933,7 @@ selection MouseTracker ignores their presses.
   counts — Board-name headings are brand `primary.main` links while the
   Public & Shared disclosure header is neutral `text.primary` with a
   right-pointing chevron collapsed and a down chevron expanded. Their
-  band is the shared panel heading band —
+  band, including the embedded Favourites row, is the shared panel heading band —
   `background.default` on the paper surface with a bottom divider — so
   the red keeps 4.5:1 in both themes and a selected row under a heading
   stays distinct. The panel's active tab takes the band colour and drops
@@ -1998,9 +2017,7 @@ selection MouseTracker ignores their presses.
 - Markers are upright constant-size 27px white discs whose `Room` glyphs are
   coloured by provenance — "My markers" `#1565C0`, "Instructor markers"
   `#D97706`, "Public & Shared" `#546E7A` in both modes — with a subtle
-  contrast ring/shadow; the selected pin's label background takes the same
-  colour (#2067). Labels retain
-  their existing styling. The top-left pin has no badge and matches the adjacent
+  contrast ring/shadow (#2067). The top-left pin matches the adjacent
   white-on-dark OSD controls; the placement tool shares all normal toolbar states.
 
 - With `features.markers`, Search adds Boards (dashboard icon) and Markers
@@ -2125,5 +2142,6 @@ selection MouseTracker ignores their presses.
   **]** step (full-page + bar open only, ignored in fields/dialogs); a user
   pan/zoom gesture or arming Ink pauses while keeping the bar — Laser does
   not pause. Entering full page abandons an open marker draft or edit;
-  exiting closes the bar. With zero playable stops the button stays dimmed
-  at 35% opacity with a not-allowed cursor and a tooltip that says why.
+  exiting closes the bar. With zero playable stops and the bar closed, the
+  button stays dimmed at 35% opacity with a not-allowed cursor and a tooltip
+  that says why. An open bar can still be closed if its queue empties.

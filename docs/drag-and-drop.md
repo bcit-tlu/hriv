@@ -69,15 +69,16 @@ There is exactly one source being dragged (a `tile`) and three kinds of drop
 target. They must never both act on the same pointer position — the directional
 threshold makes them mutually exclusive inside any tile.
 
-| Gesture                       | Trigger zone                                                            | Droppable                                               | Collision detector        | Priority                   | Result                                                                                                                 |
-| ----------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **Move into category**        | Pointer on the **near half** of a category tile (entry side of centre)  | `DroppableCategoryZone`, id `drop-cat-<categoryId>`     | `nearHalfMoveCollision`   | `CollisionPriority.High`   | `onDropImageOnCategory` / `onDropCategoryOnCategory` / `onDropCollectionOnCategory` (`col-` sources, #1529)            |
-| **Add to collection** (#1530) | Pointer on the **near half** of an editable (`canEdit`) collection tile | `DroppableCollectionZone`, id `drop-col-<collectionId>` | `nearHalfMoveCollision`   | `CollisionPriority.High`   | `onDropImageOnCollection` — `accept` admits `img-` sources only; dedupe + capacity checks run in the handler           |
-| **Reorder**                   | Pointer past a tile's **centre** (far half) along the drag axis         | the sibling tile's `useSortable`                        | `farHalfReorderCollision` | `CollisionPriority.Normal` | coordinator `reportOrder` → `PUT /api/tile-order` (via `move()`)                                                       |
-| **Add to Board**              | Pointer over an editable Board tile's `save:` zone                      | `DropArea`, id `save:<boardId>`                         | default (pointer-inside)  | `CollisionPriority.High`   | `PUT /api/markers/<id>` `board_assignments` — accepts `board-member` sources only                                      |
-| **Board/Marker reorder**      | Pointer past a Board or Marker tile's **centre** along the drag axis    | the sibling tile's `useSortable`                        | `farHalfReorderCollision` | `CollisionPriority.Normal` | `PUT /api/boards/order` / `PUT /api/markers/order` / `PUT /api/boards/<id>/markers/order` (page-local, no coordinator) |
+| Gesture                         | Trigger zone                                                                    | Droppable                                               | Collision detector        | Priority                   | Result                                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Move into category**          | Pointer on the **near half** of a category tile (entry side of centre)          | `DroppableCategoryZone`, id `drop-cat-<categoryId>`     | `nearHalfMoveCollision`   | `CollisionPriority.High`   | `onDropImageOnCategory` / `onDropCategoryOnCategory` / `onDropCollectionOnCategory` (`col-` sources, #1529)                    |
+| **Add to collection** (#1530)   | Pointer on the **near half** of an editable (`canEdit`) collection tile         | `DroppableCollectionZone`, id `drop-col-<collectionId>` | `nearHalfMoveCollision`   | `CollisionPriority.High`   | `onDropImageOnCollection` — `accept` admits `img-` sources only; dedupe + capacity checks run in the handler                   |
+| **Reorder**                     | Pointer past a tile's **centre** (far half) along the drag axis                 | the sibling tile's `useSortable`                        | `farHalfReorderCollision` | `CollisionPriority.Normal` | coordinator `reportOrder` → `PUT /api/tile-order` (via `move()`)                                                               |
+| **Add to Board**                | Pointer over an editable Board tile's `save:` zone                              | `DropArea`, id `save:<boardId>`                         | default (pointer-inside)  | `CollisionPriority.High`   | `PUT /api/markers/<id>` `board_assignments` — accepts `board-member` sources only                                              |
+| **Board/Marker reorder**        | Pointer past a Board or Marker tile's **centre** along the drag axis            | the sibling tile's `useSortable`                        | `farHalfReorderCollision` | `CollisionPriority.Normal` | `PUT /api/boards/order` / `PUT /api/markers/order` / `PUT /api/boards/{id}/markers/order` (member reorder also in BoardDialog) |
+| **Image drawer Marker reorder** | Grip drag past a sibling row's **centre** within the same group and source tier | the sibling row's `useSortable`                         | `farHalfReorderCollision` | `CollisionPriority.Normal` | `PUT /api/images/{id}/markers/order`                                                                                           |
 
-Every reorder persists through the shared coordinator
+Every Browse reorder persists through the shared coordinator
 (`frontend/src/tileOrdering.ts`), which submits the scope's full order
 atomically through `PUT /api/tile-order` with compare-and-set revisions.
 Drops that land while a save is in flight are **queued and coalesced** —
@@ -317,21 +318,24 @@ their surfaces for dragging without a separate grip icon. Clicking still opens t
   Each chip is a 300px compact horizontal `BoardCard` (#2039, #2043) and its `save:`
   `DropArea` fills the row height; the ids, types, collision priorities and
   sensors are unchanged. The `save:` drop areas remain disabled
-  (`useDroppable({ disabled })`) while a Board is open, so a member drag inside
+  (`useDroppable({ disabled })`) while a Board or Favourites is open, so a member drag inside
   the dialog always reorders instead of saving to a covered Board. The
   `ReorderInsideOpenBoard` story drops over a covered `save:` area and checks
   the reorder write.
 - `board-member` / `item:{id}`: members sort in one flat Board group. The
-  request contains every visible member exactly once, leaving hidden members to
-  the backend.
+  request contains every visible member exactly once (including visible
+  pointer links), leaving hidden members to the backend. A pointer's
+  position is independent of its position on the authoritative Board.
 
-Overview cards use `useDraggable` card surfaces, not sortable targets.
-`save:{boardId}` bins on editable Board tabs accept owned/editable
-overview Markers and add a link without removing the source, with target outline
-feedback and a success snackbar. Non-owner Board editors
-can reorder/move members within their Board but cannot use cross-Board save.
-The explicit Move/Save dialog supports atomic cross-Board moves and is also the
-accessible alternative.
+Overview cards use card surfaces for dragging. Editable Markers can
+reorder when overview filters are clear; read-only starred Markers can drag
+to save but cannot reorder. `save:{boardId}` bins on editable Board tabs
+add a link without removing the source, with target outline feedback and a
+success snackbar. A read-only starred Marker creates a saved pointer only
+on a Board the caller owns directly, not a Board they only edit through
+program ownership. Undo removes the added link, not the favourite.
+**Move/Save** and **Add to Board…** are the explicit alternatives.
+Favourites itself has no drag or drop targets.
 Drop regions expose accessible names: `Save to {Board}`.
 Read-only owned Boards stay out of the chip row — discoverable through the All
 Boards dialog's Public & Shared filter instead — for
@@ -354,8 +358,8 @@ are warning. The close control and timeout dismiss it; click-away does not.
 Sensors follow the existing policy: Pointer distance 8px, touch hold 250ms with
 5px tolerance, plus KeyboardSensor. Board chip surfaces activate Board sorting;
 member card surfaces activate member dragging. Clicks and icon actions below the
-activation threshold retain their normal behavior. Move/Save and the editor are
-the explicit alternatives to dragging. Cancelled
+activation threshold retain their normal behavior. Move/Save, Add to Board…
+and the editor are the explicit alternatives to dragging. Cancelled
 drags make no request. Same-surface ordering reuses `resolveReorderedKeys` and
 the dnd-kit projected source index. No Browse near/far-half split applies here.
 Failures retain the server-rendered order and 409s require explicit reload.
@@ -367,7 +371,7 @@ beside it. The standalone `BoardDialog` — opened
 from the image drawer's Board heading or the AppBar Boards popover — wraps
 its member grid in its own `DragDropProvider` and reuses them: member cards
 are `board-member` sortables (whole-card drag, no `save:` areas), a drop
-writes `PUT /boards/{id}/markers/order` with the same "Order saved" notice
+writes `PUT /api/boards/{id}/markers/order` with the same "Order saved" notice
 and Undo replay. The Snackbar mounts inside the `Dialog` (which itself
 portals into the viewer container) so Undo stays keyboard-reachable inside
 the focus trap while remaining visible in full-page mode; refused drops
@@ -376,15 +380,17 @@ snackbar, and a same-slot drop writes nothing.
 
 ### Image drawer marker order (#2040)
 
-`ImageMarkersDrawer` rows are `useSortable` items id `board:{boardId}:item:{markerId}`,
-type `drawer-marker:board:{boardId}:{mine|instructor|public}` — the group and
+`ImageMarkersDrawer` and the viewer side panel share a list. Its sortable
+rows use id `{groupKey}:item:{markerId}` and type
+`drawer-marker:{groupKey}:{source}` — the group (a Board or Other) and
 source rank are encoded in the type so dnd-kit never proposes a cross-Board or
 cross-tier drop. Unlike tile surfaces, each row has a dedicated left grip
 (`DragIndicator` IconButton labelled `Reorder {title}`, the
 `ColumnVisibilityDialog` pattern); only `permissions.can_edit` rows are
 sortable, so non-editable instructor/public rows render no handle. A drop
 resolves the group's reflowed order via `resolveReorderedKeys`, merges it back
-into the image's flat editable list, and reports the `ApiMarker[]` to the
+into the image's flat editable list in stored `image_sort_order` rather than
+displayed source-tier order, and reports the `ApiMarker[]` to the
 viewer, which writes `PUT /api/images/{id}/markers/order` (per-item versions)
 and shows the same "Order saved"/Undo snackbar. The server sorts by source
 precedence before `image_sort_order`, so a caller's own rows can only permute
