@@ -878,12 +878,15 @@ export default function CollectionManageDialog({
       orderUntouched
         ? [
             // Survivors AND genuinely new members, in server order; staged
-            // additions keep their trailing position.
+            // additions keep their trailing position — unless the refreshed
+            // list already carries the same key (a co-owner linked the very
+            // image the user staged), where the server copy wins so Done
+            // never sends duplicate ids.
             ...collection.images.filter((img) => {
               const k = memberKey(img)
               return draftSet.has(k) || !prevSet.has(k)
             }),
-            ...stagedAdds,
+            ...stagedAdds.filter((img) => !newSet.has(memberKey(img))),
           ]
         : [
             ...draftRef.current.filter(

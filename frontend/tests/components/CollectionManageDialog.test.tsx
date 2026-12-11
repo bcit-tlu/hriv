@@ -1124,6 +1124,34 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
       expect(screen.getByTestId('manage-tile-102')).toBeInTheDocument()
     })
 
+    it('drops a staged addition the refreshed list already carries (no duplicate ids)', async () => {
+      const base = manageCollection()
+      const { props, rerender } = renderDialog({
+        collection: base,
+        collectionHomesEnabled: true,
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+      const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
+      act(() => {
+        stageAdd([makeImage({ id: 42, name: 'Staged pick' })])
+      })
+      expect(draftOrder()).toEqual([100, 101, 102, 42])
+
+      // A co-owner links image 42 meanwhile; the upload-completion reload
+      // returns it as a real member.
+      rerender(
+        <CollectionManageDialog
+          {...props}
+          collection={manageCollection({
+            images: [...base.images, makeImage({ id: 42, name: 'Linked copy', sortOrder: 3 })],
+          })}
+        />,
+      )
+      // Exactly one 42 survives — the server copy.
+      expect(draftOrder()).toEqual([100, 101, 102, 42])
+      expect(screen.getAllByTestId('manage-tile-42')).toHaveLength(1)
+    })
+
     it('deleting a homed image removes every slot it occupied', async () => {
       const user = userEvent.setup()
       renderDialog({
