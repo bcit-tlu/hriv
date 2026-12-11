@@ -433,6 +433,8 @@ def _image(**kw) -> SimpleNamespace:
         name="slide",
         thumb="/api/tiles/3/thumb.jpeg",
         category_id=2,
+        # Collection homes (epic #2091) — null unless a test overrides it.
+        home_collection_id=None,
         width=2880,
         height=2048,
         metadata_={"canvas_annotations": [{"id": "x"}]},
@@ -832,6 +834,11 @@ def _db_with(finding, image) -> AsyncMock:
         finding if model is MeasurementFinding else image
     )
     db.scalar.return_value = "Hematology › Blood films"
+    # ``resolve_image_locations`` (#2095) selects all categories in one
+    # statement; these fixtures file no images anywhere new.
+    empty = MagicMock()
+    empty.scalars.return_value.all.return_value = []
+    db.execute = AsyncMock(return_value=empty)
     return db
 
 

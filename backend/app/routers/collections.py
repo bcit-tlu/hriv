@@ -96,6 +96,7 @@ from ..collection_views import (
     get_visible_collection_or_404,
     is_student_curated,
     owner_label,
+    resolve_image_locations,
 )
 from ..database import get_db, settings
 from ..models import (
@@ -127,9 +128,13 @@ from ..schemas import (
     CollectionOwnerOut,
     CollectionSummaryOut,
     CollectionTransfer,
+    CollectionRefOut,
     CollectionUpdate,
     CollectionViewportUpdate,
     CollectionsGraphOut,
+    ImageLocationOut,
+    LinkedElsewhereImageOut,
+    LinkedElsewhereOut,
 )
 from ..tile_order import bump_scopes, collection_scope_keys, lock_scope_revision
 from ..visibility import (
@@ -691,13 +696,16 @@ async def _graph_categories(
 
 
 def _graph_image(
-    image: Image, collection_ids: list[int]
+    image: Image,
+    collection_ids: list[int],
+    location: ImageLocationOut | None = None,
 ) -> CollectionGraphImageOut:
     return CollectionGraphImageOut(
         id=image.id,
         name=image.name,
         collection_ids=collection_ids,
         category_id=image.category_id,
+        location=location,
     )
 
 
@@ -742,8 +750,11 @@ async def collections_graph(
                 refs = members.setdefault(image.id, [])
                 if collection.id not in refs:
                     refs.append(collection.id)
+        locations = await resolve_image_locations(db, by_id.values())
         images = [
-            _graph_image(by_id[image_id], sorted(collection_ids))
+            _graph_image(
+                by_id[image_id], sorted(collection_ids), locations.get(image_id)
+            )
             for image_id, collection_ids in sorted(members.items())
         ]
     return CollectionsGraphOut(
@@ -810,7 +821,68 @@ async def get_collection(
     admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
+
+
+@router.get(
+    "/{collection_id}/linked-elsewhere", response_model=LinkedElsewhereOut
+)
+async def linked_elsewhere(
+    collection_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+):
+    """Which of this collection's homed images other collections link
+    (epic #2091, #2095) — backs the convert/delete linked-elsewhere
+    warnings.
+
+    Linking collections the caller may view are named; the rest are
+    counted in ``hidden_count`` so a private/unfiled collection is never
+    disclosed. Images the caller cannot open are omitted entirely. Only
+    homed members appear — links targeting linked members do not move
+    with the home and are irrelevant to the warning.
+    """
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
+    rows = (
+        await db.execute(
+            select(Image, Collection)
+            .join(CollectionImage, CollectionImage.image_id == Image.id)
+            .join(Collection, CollectionImage.collection_id == Collection.id)
+            .where(
+                Image.home_collection_id == collection.id,
+                CollectionImage.collection_id != collection.id,
+            )
+            .order_by(Image.name, Image.id, Collection.name, Collection.id)
+        )
+    ).all()
+    entries: dict[int, LinkedElsewhereImageOut] = {}
+    named: dict[int, set[int]] = {}
+    hidden: dict[int, set[int]] = {}
+    for image, linking in rows:
+        if not ctx.can_view_image(image):
+            continue
+        entry = entries.get(image.id)
+        if entry is None:
+            entry = LinkedElsewhereImageOut(
+                image_id=image.id, image_name=image.name
+            )
+            entries[image.id] = entry
+            named[image.id] = set()
+            hidden[image.id] = set()
+        # Markers-enabled collections can hold several slot rows for the
+        # same pair — count each linking collection once either way.
+        if ctx.can_view(linking):
+            if linking.id not in named[image.id]:
+                named[image.id].add(linking.id)
+                entry.collections.append(
+                    CollectionRefOut(id=linking.id, name=linking.name)
+                )
+        else:
+            hidden[image.id].add(linking.id)
+    for image_id, entry in entries.items():
+        entry.hidden_count = len(hidden[image_id])
+    return LinkedElsewhereOut(images=list(entries.values()))
 
 
 @router.get("/{collection_id}/graph", response_model=CollectionGraphOut)
@@ -1157,7 +1229,7 @@ async def _bump_version_or_409(
         raise HTTPException(status_code=404, detail="Collection not found")
     raise HTTPException(
         status_code=409,
-        detail=collection_out(ctx, collection).model_dump(mode="json"),
+        detail=(await collection_out(ctx, collection, db)).model_dump(mode="json"),
     )
 
 
@@ -1334,7 +1406,7 @@ async def create_collection(
         Collection, collection.id, populate_existing=True,
         options=[selectinload(Collection.image_links).selectinload(CollectionImage.image)],
     )
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 # ── Bulk operations (#1578) ───────────────────────────────────────────────
@@ -1779,7 +1851,7 @@ async def update_collection(
     await bump_browse_revision(db)
     await db.commit()
     await db.refresh(collection)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 @router.delete("/{collection_id}", status_code=204)
@@ -1901,7 +1973,7 @@ async def replace_collection_images(
         Collection, collection.id, populate_existing=True,
         options=[selectinload(Collection.image_links).selectinload(CollectionImage.image)],
     )
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 @router.put("/{collection_id}/viewport", response_model=CollectionOut)
@@ -1954,7 +2026,7 @@ async def replace_collection_viewport(
     await db.commit()
     await finish_slot_changes(db, removed, renders)
     await db.refresh(collection)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 # ── Browse placement ──────────────────────────────────────────────────────
@@ -2020,7 +2092,7 @@ async def move_collection(
     collection.category_id = body.category_id
     await db.commit()
     await db.refresh(collection)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 # ── Ownership (#1531) ─────────────────────────────────────────────────────
@@ -2112,7 +2184,7 @@ async def replace_collection_owners(
     await bump_browse_revision(db)
     await db.commit()
     await db.refresh(collection)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 @router.post("/{collection_id}/transfer", response_model=CollectionOut)
@@ -2193,4 +2265,4 @@ async def transfer_collection(
     await bump_browse_revision(db)
     await db.commit()
     await db.refresh(collection)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)

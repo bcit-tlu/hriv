@@ -32,7 +32,7 @@ from .authz import (
     can_view_collection,
 )
 from .database import settings
-from .models import Collection, CollectionImage, Image, User
+from .models import Category, Collection, CollectionImage, Image, User
 from .schemas import (
     CollectionMemberOut,
     CollectionOut,
@@ -40,6 +40,7 @@ from .schemas import (
     CollectionPermissionsOut,
     CollectionSlotOut,
     CollectionSummaryOut,
+    ImageLocationOut,
     ImageOut,
 )
 from .visibility import (
@@ -72,6 +73,74 @@ def image_out(
 
 def collections_accessible_to(user: User) -> bool:
     return user.role != "student" or settings.collections_student_access
+
+
+def _category_paths_in_memory(
+    categories: Iterable[Category],
+) -> dict[int, str]:
+    """``{category_id: " › "-joined label path}`` walked in memory."""
+    by_id = {cat.id: cat for cat in categories}
+    paths: dict[int, str] = {}
+
+    def _walk(cat: Category) -> str:
+        if cat.id in paths:
+            return paths[cat.id]
+        parent = by_id.get(cat.parent_id)
+        path = cat.label if parent is None else f"{_walk(parent)} › {cat.label}"
+        paths[cat.id] = path
+        return path
+
+    for cat in by_id.values():
+        _walk(cat)
+    return paths
+
+
+async def resolve_image_locations(
+    db: AsyncSession, images: Iterable[Image]
+) -> dict[int, ImageLocationOut]:
+    """Resolve each image's ``location`` in ≤2 queries (epic #2091/#2095).
+
+    One categories query builds every label path in memory; one batch query
+    loads the home collections actually referenced. A homed image's
+    location is its home collection's filing path plus the collection
+    itself — the viewer may always see that much, because the home gate is
+    part of image visibility itself (#2115): nobody can open an image
+    whose home they may not view.
+    """
+    rows = list(images)
+    if not rows:
+        return {}
+    categories = (await db.execute(select(Category))).scalars().all()
+    paths = _category_paths_in_memory(categories)
+    home_ids = {
+        img.home_collection_id for img in rows if img.home_collection_id is not None
+    }
+    homes: dict[int, Collection] = {}
+    if home_ids:
+        homes = {
+            coll.id: coll
+            for coll in (
+                await db.execute(
+                    select(Collection).where(Collection.id.in_(home_ids))
+                )
+            ).scalars().all()
+        }
+    locations: dict[int, ImageLocationOut] = {}
+    for img in rows:
+        home = homes.get(img.home_collection_id) if img.home_collection_id else None
+        if home is not None:
+            locations[img.id] = ImageLocationOut(
+                category_path=paths.get(home.category_id) if home.category_id else None,
+                home_collection_id=home.id,
+                home_collection_name=home.name,
+            )
+        else:
+            locations[img.id] = ImageLocationOut(
+                category_path=(
+                    paths.get(img.category_id) if img.category_id is not None else None
+                )
+            )
+    return locations
 
 
 class _ViewerContext:
@@ -258,6 +327,9 @@ def _summary_fields(
             images[0] if images else None,
         )
     )
+    homed_count = sum(
+        1 for img in images if img.home_collection_id == collection.id
+    )
     return {
         "id": collection.id,
         "name": collection.name,
@@ -269,6 +341,9 @@ def _summary_fields(
         "owners": _owners_out(collection),
         "student_curated": is_student_curated(collection),
         "image_count": len(images),
+        # Visible-only, exactly like ``image_count`` (epic #2091/#2095).
+        "homed_count": homed_count,
+        "linked_count": len(images) - homed_count,
         "cover_thumb": cover.thumb if cover is not None else None,
         "cover_image_id": (
             collection.cover_image_id
@@ -300,8 +375,11 @@ def collection_summary_out(
     )
 
 
-def collection_out(ctx: _ViewerContext, collection: Collection) -> CollectionOut:
+async def collection_out(
+    ctx: _ViewerContext, collection: Collection, db: AsyncSession
+) -> CollectionOut:
     images = ctx.visible_images(collection)
+    locations = await resolve_image_locations(db, images)
     members = [
         image_out(
             img,
@@ -310,6 +388,9 @@ def collection_out(ctx: _ViewerContext, collection: Collection) -> CollectionOut
         )
         for img in images
     ]
+    for member, img in zip(members, images):
+        member.homed_here = img.home_collection_id == collection.id
+        member.location = locations.get(img.id)
     if settings.markers_enabled:
         links = [
             link for link in collection.image_links

@@ -235,6 +235,9 @@ def _write_db(
         # The student viewer context's collection-home scan (#2093) — no
         # write-flow test seeds homes, so an empty set suffices.
         Collection: [],
+        # ``resolve_image_locations`` (#2095) loads every category in one
+        # select when ``collection_out`` serializes members.
+        Category: categories or [],
     }
 
     async def _execute(stmt):
@@ -4538,7 +4541,7 @@ async def test_list_collections_304_on_strong_if_none_match(
     ("role", "expected"),
     [("student", None), ("staff", "staff only"), ("instructor", "staff only"), ("admin", "staff only")],
 )
-def test_collection_out_scrubs_instructor_note_for_students(role, expected) -> None:
+async def test_collection_out_scrubs_instructor_note_for_students(role, expected) -> None:
     from app.collection_views import collection_out
 
     img = _image(1)
@@ -4546,7 +4549,12 @@ def test_collection_out_scrubs_instructor_note_for_students(role, expected) -> N
     img.instructor_note = "staff only"
     col = _collection(1, "public", user_id=10, images=[img])
     ctx = _ViewerContext(_user(role, id=2), set() if role == "student" else None)
+    # ``resolve_image_locations`` queries categories (none here).
+    db = AsyncMock()
+    empty = MagicMock()
+    empty.scalars.return_value.all.return_value = []
+    db.execute = AsyncMock(return_value=empty)
 
-    out = collection_out(ctx, col)
+    out = await collection_out(ctx, col, db)
 
     assert [(m.description, m.instructor_note) for m in out.images] == [("public", expected)]

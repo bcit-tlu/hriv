@@ -15,7 +15,7 @@ from pydantic import ValidationError
 import app.auth as auth
 import app.recycle_bin as recycle_bin_module
 from app.database import settings
-from app.models import Category
+from app.models import Category, Collection
 from app.routers import images as images_router
 from app.routers.images import (
     list_images,
@@ -186,6 +186,7 @@ async def _request_source_info(
         return result
 
     db.get = AsyncMock(side_effect=get)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.execute = AsyncMock(side_effect=execute)
     transport = httpx.ASGITransport(app=_images_test_app(role, db))
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -193,13 +194,31 @@ async def _request_source_info(
     return response, db
 
 
+
+def _execute_dispatch(mock_result):
+    """Answer the endpoint's own queries with *mock_result*; the location
+    resolver's ``select(Category)`` scan (#2095) reads empty instead."""
+    async def _execute(stmt):
+        entity = None
+        try:
+            entity = stmt.column_descriptions[0].get("entity")
+        except (KeyError, IndexError, AttributeError):
+            pass
+        if entity is Category:
+            empty = MagicMock()
+            empty.scalars.return_value.all.return_value = []
+            return empty
+        return mock_result
+
+    return _execute
+
 async def test_list_images_admin() -> None:
     imgs = [_make_image(id=1), _make_image(id=2)]
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = imgs
 
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
 
     result = await list_images(_make_user("admin"), db=db)
     assert len(result) == 2
@@ -211,7 +230,7 @@ async def test_list_images_by_category() -> None:
     mock_result.scalars.return_value.all.return_value = imgs
 
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
 
     result = await list_images(_make_user(), category_id=5, db=db)
     assert len(result) == 1
@@ -223,7 +242,7 @@ async def test_list_images_uncategorized() -> None:
     mock_result.scalars.return_value.all.return_value = imgs
 
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
 
     result = await list_images(_make_user(), uncategorized=True, db=db)
     assert len(result) == 1
@@ -235,20 +254,24 @@ async def test_list_images_student_filters() -> None:
     mock_result.scalars.return_value.all.return_value = imgs
 
     # Visibility helpers need a categories query then the collection-home
-    # scan (#2093); return empty for both (no exclusions, no homes)
+    # scan (#2093); the location resolver (#2095) re-selects categories
+    # after the list. Dispatch by statement shape — all category selects
+    # read empty here (no exclusions, no homes).
     cat_result = MagicMock()
     cat_result.scalars.return_value.unique.return_value.all.return_value = []
+    cat_result.scalars.return_value.all.return_value = []
     coll_result = MagicMock()
     coll_result.scalars.return_value.all.return_value = []
 
-    call_count = 0
-
     async def execute_side_effect(stmt):
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
+        entity = None
+        try:
+            entity = stmt.column_descriptions[0].get("entity")
+        except (KeyError, IndexError, AttributeError):
+            pass
+        if entity is Category:
             return cat_result
-        if call_count == 2:
+        if entity is Collection:
             return coll_result
         return mock_result
 
@@ -267,12 +290,13 @@ async def test_list_images_staff_unfiltered() -> None:
     mock_result.scalars.return_value.all.return_value = imgs
 
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
 
     result = await list_images(_make_user("staff"), db=db)
     assert len(result) == 2
-    # Only one query — no categories visibility pre-query like students.
-    assert db.execute.await_count == 1
+    # Two queries: the list plus the location resolver's category scan
+    # (#2095) — still no student visibility pre-queries.
+    assert db.execute.await_count == 2
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor"])
@@ -282,13 +306,18 @@ async def test_list_images_includes_uploader_name_for_curators(role: str) -> Non
     images_result.scalars.return_value.all.return_value = [_make_image(id=1), _make_image(id=2)]
     names_result = MagicMock()
     names_result.all.return_value = [(1, "Mira Patel")]
+    # The location resolver's category scan (#2095) runs last, reading empty.
+    categories_result = MagicMock()
+    categories_result.scalars.return_value.all.return_value = []
     db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[images_result, names_result])
+    db.execute = AsyncMock(
+        side_effect=[images_result, names_result, categories_result]
+    )
 
     result = await list_images(_make_user(role), db=db)
 
     assert [item.uploaded_by_name for item in result] == ["Mira Patel", None]
-    assert db.execute.await_count == 2
+    assert db.execute.await_count == 3
 
 
 @pytest.mark.parametrize("role", ["student", "staff"])
@@ -300,12 +329,15 @@ async def test_list_images_omits_uploader_name_for_others(role: str) -> None:
     # Students also pay the collection-home scan (#2093) before the list.
     collections_result = MagicMock()
     collections_result.scalars.return_value.all.return_value = []
+    # The location resolver's category scan (#2095) runs last for everyone.
+    resolver_categories = MagicMock()
+    resolver_categories.scalars.return_value.all.return_value = []
     db = AsyncMock()
     db.execute = AsyncMock(
         side_effect=(
-            [categories_result, collections_result, images_result]
+            [categories_result, collections_result, images_result, resolver_categories]
             if role == "student"
-            else [images_result]
+            else [images_result, resolver_categories]
         )
     )
 
@@ -320,6 +352,7 @@ async def test_get_image_staff_inactive_visible() -> None:
     img = _make_image(active=False)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     result = await get_image(1, _make_user("staff"), db)
     assert result.name == "test-img"
@@ -331,6 +364,7 @@ async def test_get_image_staff_hidden_category_visible() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(side_effect=lambda model, id_val: img if id_val == 1 else cat)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     result = await get_image(1, _make_user("staff"), db)
     assert result.name == "test-img"
@@ -340,6 +374,7 @@ async def test_get_image_found() -> None:
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     result = await get_image(1, _make_user(), db)
     assert result.name == "test-img"
@@ -477,6 +512,7 @@ async def test_get_image_deleted_is_404_for_every_role(role: str) -> None:
     img.deleted_at = datetime.now(timezone.utc)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     with pytest.raises(HTTPException) as exc:
         await get_image(1, _make_user(role), db)
@@ -487,6 +523,7 @@ async def test_get_image_student_inactive() -> None:
     img = _make_image(active=False)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     with pytest.raises(HTTPException) as exc:
         await get_image(1, _make_user("student"), db)
@@ -499,6 +536,7 @@ async def test_get_image_student_hidden_category() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(side_effect=lambda model, id_val: img if id_val == 1 else cat)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     with pytest.raises(HTTPException) as exc:
         await get_image(1, _make_user("student"), db)
@@ -511,6 +549,7 @@ async def test_get_image_student_visible_category() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(side_effect=lambda model, id_val: img if id_val == 1 else cat)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     result = await get_image(1, _make_user("student"), db)
     assert result.name == "test-img"
@@ -523,6 +562,7 @@ async def test_get_image_student_program_restricted() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(side_effect=lambda model, id_val: img if id_val == 1 else cat)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     with pytest.raises(HTTPException) as exc:
         await get_image(1, _make_user("student"), db)
@@ -536,6 +576,7 @@ async def test_get_image_student_matching_program() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(side_effect=lambda model, id_val: img if id_val == 1 else cat)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     result = await get_image(1, _make_user("student", programs=[prog]), db)
     assert result.name == "test-img"
@@ -545,6 +586,7 @@ async def test_get_image_student_uncategorized_visible() -> None:
     img = _make_image(category_id=None)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     result = await get_image(1, _make_user("student"), db)
     assert result.name == "test-img"
@@ -557,6 +599,7 @@ async def test_get_image_admin_sees_restricted() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(side_effect=lambda model, id_val: img if id_val == 1 else cat)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     result = await get_image(1, _make_user("admin"), db)
     assert result.name == "test-img"
@@ -611,6 +654,7 @@ def _db_returning_collections(
 ) -> AsyncMock:
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     result = MagicMock()
     result.scalars.return_value.unique.return_value.all.return_value = collections
     db.execute = AsyncMock(return_value=result)
@@ -690,6 +734,7 @@ async def test_list_image_collections_student_hidden_category_404(
     cat = SimpleNamespace(id=5, status="hidden", programs=[], groups=[], parent_id=None)
     db = AsyncMock()
     db.get = AsyncMock(side_effect=lambda model, id_val: img if id_val == 1 else cat)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.execute = AsyncMock()
 
     with pytest.raises(HTTPException) as exc:
@@ -857,6 +902,7 @@ async def test_update_image_success() -> None:
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -870,6 +916,7 @@ async def test_update_image_normalizes_empty_note() -> None:
     img.description = "existing note"
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -891,6 +938,7 @@ async def test_update_image_instructor_note(payload, expected) -> None:
     img.instructor_note = "existing staff note"
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     await update_image(1, ImageUpdate(**payload), _mock_request(), _make_user(), db)
 
@@ -903,6 +951,7 @@ async def test_update_image_legacy_note_alias() -> None:
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -921,6 +970,7 @@ async def test_update_image_legacy_note_clears_description() -> None:
     img.description = "existing note"
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     await update_image(1, ImageUpdate(note=""), _mock_request(), _make_user(), db)
 
@@ -975,6 +1025,7 @@ async def test_update_image_deleted_is_404() -> None:
     img.deleted_at = datetime.now(timezone.utc)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     body = ImageUpdate(name="nope")
     with pytest.raises(HTTPException) as exc:
@@ -986,6 +1037,7 @@ async def test_update_image_with_metadata() -> None:
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -1005,6 +1057,7 @@ async def test_update_image_if_match_success() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.execute = AsyncMock(return_value=cas_result)
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
@@ -1026,6 +1079,7 @@ async def test_update_image_if_match_stale_version() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.execute = AsyncMock(return_value=cas_result)
     db.commit = AsyncMock()
 
@@ -1049,6 +1103,7 @@ async def test_update_image_noop_if_match_returns_current_version() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.execute = AsyncMock()
     db.scalar = AsyncMock(return_value=2)
 
@@ -1074,6 +1129,7 @@ async def test_update_image_noop_if_match_stale_version() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.execute = AsyncMock()
     db.scalar = AsyncMock(return_value=5)
 
@@ -1093,6 +1149,7 @@ async def test_update_image_noop_if_match_concurrent_commit_409() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.execute = AsyncMock()
     db.scalar = AsyncMock(return_value=4)  # concurrent commit moved it on
 
@@ -1112,6 +1169,7 @@ async def test_update_image_noop_if_match_image_deleted_404() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.execute = AsyncMock()
     db.scalar = AsyncMock(return_value=None)
 
@@ -1133,6 +1191,7 @@ async def test_update_image_dirty_if_match_still_bumps() -> None:
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.execute = AsyncMock(return_value=cas_result)
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
@@ -1148,6 +1207,7 @@ async def test_update_image_if_match_invalid() -> None:
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     body = ImageUpdate(name="x")
     with pytest.raises(HTTPException) as exc:
@@ -1192,7 +1252,7 @@ async def test_bulk_update_images_instructor_note(payload, expected) -> None:
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = imgs
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
 
     await bulk_update_images(ImageBulkUpdate(image_ids=[1, 2], **payload), _make_user(), db)
 
@@ -1204,7 +1264,7 @@ async def test_bulk_update_images_legacy_note_alias() -> None:
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = imgs
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
 
     await bulk_update_images(
         ImageBulkUpdate(image_ids=[1, 2], note="shared note"), _make_user(), db
@@ -1329,6 +1389,7 @@ async def test_update_image_unchanged_ordering_fields_do_not_bump_scopes() -> No
     img = _make_image(category_id=7, sort_order=2)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -1343,6 +1404,7 @@ async def test_update_image_category_change_bumps_both_scopes() -> None:
     img = _make_image(category_id=7)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -1360,7 +1422,7 @@ async def test_bulk_update_images_not_found() -> None:
     mock_result.scalars.return_value.all.return_value = imgs
 
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
 
     body = ImageBulkUpdate(image_ids=[1, 2, 3])
     with pytest.raises(HTTPException) as exc:
@@ -1376,7 +1438,7 @@ async def test_bulk_delete_images_success(caplog: pytest.LogCaptureFixture) -> N
     mock_result.scalars.return_value.all.return_value = imgs
 
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
     db.delete = AsyncMock()
     db.commit = AsyncMock()
 
@@ -1402,7 +1464,7 @@ async def test_bulk_delete_images_not_found() -> None:
     mock_result.scalars.return_value.all.return_value = imgs
 
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
 
     body = ImageBulkDelete(image_ids=[1, 2, 3])
     with pytest.raises(HTTPException) as exc:
@@ -1416,6 +1478,7 @@ async def test_update_image_metadata_extra_merge_sets_key() -> None:
     img.metadata_ = {"existing": "value"}
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -1431,6 +1494,7 @@ async def test_update_image_metadata_extra_merge_deletes_key() -> None:
     img.metadata_ = {"locked_overlays": [{"x": 0, "y": 0, "w": 1, "h": 1}], "other": "data"}
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -1446,6 +1510,7 @@ async def test_update_image_metadata_extra_merge_empty_result_sets_none() -> Non
     img.metadata_ = {"locked_overlays": [{"x": 0, "y": 0, "w": 1, "h": 1}]}
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -1460,6 +1525,7 @@ async def test_update_image_metadata_extra_merge_from_empty() -> None:
     img.metadata_ = None
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -1474,6 +1540,7 @@ async def test_delete_image_success(caplog: pytest.LogCaptureFixture) -> None:
     img = _make_image(name="deleted-image")
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.delete = AsyncMock()
     db.commit = AsyncMock()
 
@@ -1500,6 +1567,7 @@ async def test_delete_image_success_synthetic_user(caplog: pytest.LogCaptureFixt
     img = _make_image(name="deleted-image")
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.delete = AsyncMock()
     db.commit = AsyncMock()
 
@@ -1514,6 +1582,7 @@ async def test_delete_image_success_client_synthetic(caplog: pytest.LogCaptureFi
     img = _make_image(name="deleted-image")
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.delete = AsyncMock()
     db.commit = AsyncMock()
 
@@ -1538,6 +1607,7 @@ async def test_delete_image_deleted_is_404() -> None:
     img.deleted_at = datetime.now(timezone.utc)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     with pytest.raises(HTTPException) as exc:
         await delete_image(1, _make_user(), db=db)
@@ -1548,6 +1618,7 @@ async def test_delete_image_soft_delete_snapshots_category_path() -> None:
     img = _make_image(category_id=5)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.delete = AsyncMock()
     db.commit = AsyncMock()
     path_result = MagicMock()
@@ -1566,6 +1637,7 @@ async def test_delete_image_endpoint_allows_instructor() -> None:
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.delete = AsyncMock()
     db.commit = AsyncMock()
 
@@ -1597,7 +1669,7 @@ async def test_bulk_delete_images_endpoint_allows_instructor() -> None:
     mock_result.scalars.return_value.all.return_value = imgs
 
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
     db.delete = AsyncMock()
     db.commit = AsyncMock()
 
@@ -1685,6 +1757,7 @@ async def test_replace_image_success(
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.add = MagicMock()
     db.refresh = AsyncMock(side_effect=lambda obj: setattr(obj, "id", src.id))
 
@@ -1800,6 +1873,7 @@ async def test_replace_image_fallback_to_background_tasks(
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.add = MagicMock()
     db.refresh = AsyncMock()
 
@@ -1838,6 +1912,7 @@ async def test_replace_image_applies_metadata_updates(
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.add = MagicMock()
     db.refresh = AsyncMock()
 
@@ -1931,6 +2006,7 @@ async def test_replace_image_rejection_preserves_metadata_and_version(
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.add = MagicMock()
     db.refresh = AsyncMock(side_effect=lambda obj: setattr(obj, "id", 2))
     db.execute = AsyncMock(return_value=SimpleNamespace(rowcount=1))
@@ -1996,6 +2072,7 @@ async def test_replace_image_rejection_uses_fresh_session_when_bookkeeping_fails
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.add = MagicMock()
     db.refresh = AsyncMock(side_effect=lambda obj: setattr(obj, "id", 3))
     db.commit = AsyncMock(side_effect=[None, RuntimeError("connection lost"), None])
@@ -2061,6 +2138,7 @@ async def test_replace_image_unchanged_category_does_not_bump_scopes(
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.add = MagicMock()
     db.refresh = AsyncMock()
 
@@ -2103,6 +2181,7 @@ async def test_replace_image_empty_values_clear_both_notes(
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.add = MagicMock()
     db.refresh = AsyncMock()
 
@@ -2164,6 +2243,7 @@ async def test_replace_image_http_empty_vs_omitted_fields(
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.add = MagicMock()
     db.refresh = AsyncMock(side_effect=_refresh)
     mock_enqueue = AsyncMock(return_value=EnqueueResult("queued", "submitted"))
@@ -2213,6 +2293,7 @@ async def test_replace_image_http_legacy_note_field(
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.add = MagicMock()
     db.refresh = AsyncMock(side_effect=_refresh)
     mock_enqueue = AsyncMock(return_value=EnqueueResult("queued", "submitted"))
@@ -2258,6 +2339,7 @@ async def test_replace_image_deleted_is_404() -> None:
     img.deleted_at = datetime.now(timezone.utc)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     file = _make_upload_file()
     background_tasks = MagicMock()
@@ -2278,6 +2360,7 @@ async def test_replace_image_invalid_file() -> None:
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     file = _make_upload_file(filename="doc.pdf", content_type="application/pdf")
     background_tasks = MagicMock()
@@ -2299,6 +2382,7 @@ async def test_replace_image_invalid_metadata_extra() -> None:
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     background_tasks = MagicMock()
     file = _make_upload_file()
@@ -2326,6 +2410,7 @@ async def test_replace_image_rejects_overlong_notes(field, label) -> None:
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     with pytest.raises(HTTPException) as exc:
         await replace_image(
@@ -2346,6 +2431,7 @@ async def test_replace_image_no_filename() -> None:
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     file = UploadFile(file=BytesIO(b"data"), filename="")
     background_tasks = MagicMock()
@@ -2374,6 +2460,7 @@ async def test_replace_image_enospc(
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     file = AsyncMock()
     file.filename = "huge.tiff"
@@ -2413,6 +2500,7 @@ async def test_replace_image_reraises_non_enospc_oserror(
     img = _make_image()
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
 
     file = AsyncMock()
     file.filename = "broken.tiff"
@@ -2538,6 +2626,7 @@ async def test_update_image_uncategorized_member_of_collection_bumps(
     img = _make_image(id=1, category_id=None)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -2550,6 +2639,7 @@ async def test_update_image_uncategorized_non_member_skips_bump() -> None:
     img = _make_image(id=1, category_id=None)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
@@ -2566,6 +2656,7 @@ async def test_delete_image_member_of_collection_bumps() -> None:
     img = _make_image(id=1, category_id=None)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     db.delete = AsyncMock()
     db.commit = AsyncMock()
 
@@ -2608,6 +2699,7 @@ async def test_get_image_scrubs_instructor_note_for_students(role, expected) -> 
     img.instructor_note = "staff only"
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(MagicMock()))
     with patch(
         "app.routers.images.can_student_open_image",
         new=AsyncMock(return_value=True),
@@ -2627,7 +2719,7 @@ async def test_list_images_scrubs_instructor_note_for_students(role, expected) -
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = [img]
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=mock_result)
+    db.execute = AsyncMock(side_effect=_execute_dispatch(mock_result))
     with patch(
         "app.routers.images.get_student_excluded_category_ids",
         new=AsyncMock(return_value=set()),

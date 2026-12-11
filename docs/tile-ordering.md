@@ -13,6 +13,15 @@ unfiled collections (`category_id IS NULL`) are not Browse tiles or
 tile-order members. A collection intended for root-level featuring belongs
 in a root category such as **Featured**.
 
+Collection homes (epic #2091): a homed image is never a tile-order member —
+its order is its home collection's member order, managed in the collection.
+The root scope's image arm is `category_id IS NULL AND
+home_collection_id IS NULL` (matching `list_images`), and category scopes
+match on `category_id` alone (a homed image always has `category_id NULL`
+per `ck_images_single_home`, so it can never appear in one). A reorder
+submitted with a homed image is rejected exactly like an unknown id
+(`Images not in scope`).
+
 ## Data model
 
 - `tile_order_revisions` (`backend/app/models.py::TileOrderRevision`,

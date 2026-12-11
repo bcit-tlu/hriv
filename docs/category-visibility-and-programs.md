@@ -112,6 +112,17 @@ owners, `hidden` and filing). Until the epic's destination sub-issue writes
 `images.home_collection_id` the collection-home branch is unreachable and
 results are identical to the pre-epic rule on every row.
 
+**Listings and counts follow the home too (#2095).** A homed image is absent
+from its former category's grid, the Browse-root bucket, category fallback
+covers and category tile-order scopes for every role — its order is the
+collection's member order, and a reorder naming it in a category scope is
+rejected exactly like an unknown id. Read models carry a resolved `location`
+object (`category_path` of the filing category — for homed images the home
+collection's filing — plus the home collection's id/name), so clients never
+rebuild it from the tree; per-category tree counts (`child_count`,
+`collection_count`, `image_count`) count direct members only, never rolling
+up sub-category images or images inside collections.
+
 ### Category card image exemption (#1609)
 
 The category tile "card image" is a **deliberate, narrow exception** to the
