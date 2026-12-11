@@ -480,3 +480,42 @@ async def test_restore_roundtrips_home_memory_tombstone(
         )).scalars().one()
         assert legacy.deleted_from_home_collection_id is None
         assert legacy.deleted_at is None
+
+
+async def test_import_sequence_floor_covers_home_memory(
+    session_factory, tmp_path
+) -> None:
+    """The collections id sequence must clear tombstone references: a binned
+    image remembering home id 7 must never share that id with a collection
+    created after the import, or a default restore would publish it there."""
+    factory, task_ids = session_factory
+    archive = {
+        "access_model": "access_levels",
+        "announcements": [],
+        "users": [
+            {"id": 1, "name": f"{TEST_PREFIX}archived-admin",
+             "email": f"{TEST_PREFIX}archived@example.test", "role": "admin"},
+        ],
+        "categories": [
+            {"id": 1, "label": f"{TEST_PREFIX}archived-root", "parent_id": None},
+        ],
+        "images": [
+            {"id": 10, "name": f"{TEST_PREFIX}archived-binned",
+             "thumb": "/t", "tile_sources": "/ts",
+             "deleted_at": "2026-01-01T00:00:00+00:00",
+             "deleted_from_label": "Root",
+             # No collection 7 survives the import — it was deleted before
+             # the export. The tombstone still references it.
+             "deleted_from_home_collection_id": 7},
+        ],
+        "collections": [],
+    }
+
+    task = await _run_import(factory, task_ids, archive, tmp_path)
+
+    assert task.status == "completed", task.error_message
+    async with factory() as session:
+        last_value = await session.scalar(
+            text("SELECT last_value FROM collections_id_seq")
+        )
+        assert last_value >= 7

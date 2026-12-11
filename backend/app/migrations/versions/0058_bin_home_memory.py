@@ -80,4 +80,24 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
+    # Reverse the upgrade's data move before dropping the column: rows whose
+    # remembered home collection still exists get the live RESTRICT key back
+    # (pre-upgrade binning kept it), and the synthesized display label is
+    # cleared so the pre-#2096 bin code does not mistake them for orphaned
+    # category images. Rows whose collection was deleted in between keep
+    # their label — there is nothing to restore.
+    op.execute(
+        """
+        UPDATE images
+        SET home_collection_id = deleted_from_home_collection_id,
+            deleted_from_label = NULL
+        WHERE deleted_at IS NOT NULL
+          AND deleted_from_home_collection_id IS NOT NULL
+          AND category_id IS NULL
+          AND EXISTS(
+              SELECT 1 FROM collections c
+              WHERE c.id = images.deleted_from_home_collection_id
+          )
+        """
+    )
     op.drop_column("images", "deleted_from_home_collection_id")

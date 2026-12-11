@@ -32,12 +32,14 @@ from sqlalchemy.ext.asyncio import (
 
 from app.database import settings
 from app.models import (
+    BrowseState,
     Category,
     Collection,
     CollectionImage,
     Image,
     Program,
     SourceImage,
+    TileOrderRevision,
     User,
     collection_owners,
     collection_programs,
@@ -1611,3 +1613,74 @@ async def test_conversions_require_enabled_flags(
         await session.rollback()
         assert await session.get(Category, leaf) is not None
         assert await session.get(Collection, coll_id) is not None
+
+
+
+async def test_convert_collection_allows_staff_coowner(session_factory) -> None:
+    """Staff read Hidden/Restricted items without ownership on both
+    representations, so a staff co-owner loses nothing — conversion proceeds.
+    Only student co-owners block."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        staff_id = await _new_user(session, "staff")
+        parent = await _new_category(session)
+        coll_id = await _new_collection(
+            session, instructor.id, hidden=True, category_id=parent
+        )
+        await session.execute(
+            collection_owners.insert(),
+            [{"collection_id": coll_id, "user_id": staff_id}],
+        )
+        await session.commit()
+
+        result = await convert_collection_to_category_endpoint(
+            coll_id, ConvertToCategoryRequest(), instructor, session
+        )
+        await session.commit()
+        assert await session.get(Collection, coll_id) is None
+        assert await session.get(Category, result.category.id) is not None
+
+
+async def test_convert_personal_to_root_locks_root_scope(session_factory) -> None:
+    """A personal collection converting to a root-level category rewrites
+    root tiles — the root scope revision must be locked and bumped even
+    though the unfiled collection contributes no source scope."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        coll_id = await _new_collection(session, instructor.id)  # unfiled
+        await _homed_image(session, coll_id)
+        await session.commit()
+
+        def _rev(session, scope_key):
+            return session.scalar(
+                select(TileOrderRevision.revision).where(
+                    TileOrderRevision.scope_key == scope_key
+                )
+            )
+
+        root_before = await _rev(session, 0)
+        browse_before = await session.scalar(
+            select(BrowseState.revision).where(BrowseState.id == 1)
+        )
+
+        result = await convert_collection_to_category_endpoint(
+            coll_id,
+            ConvertToCategoryRequest(parent_category_id=None),
+            instructor,
+            session,
+        )
+        await session.commit()
+
+        root_after = await _rev(session, 0)
+        browse_after = await session.scalar(
+            select(BrowseState.revision).where(BrowseState.id == 1)
+        )
+        assert root_after is not None
+        assert root_after > (root_before or 0)
+        assert browse_after > (browse_before or 0)
+        cat = await session.get(Category, result.category.id)
+        assert cat.parent_id is None

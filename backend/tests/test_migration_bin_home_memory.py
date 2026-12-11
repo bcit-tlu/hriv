@@ -122,3 +122,90 @@ async def test_upgrade_backfills_binned_homed_rows() -> None:
             await conn.execute(sa.text("SET search_path TO public"))
             await conn.commit()
         await engine.dispose()
+
+
+@requires_db
+async def test_downgrade_restores_surviving_homes() -> None:
+    """Rollback moves the tombstone pointer back into the live key when the
+    collection still exists (and clears the synthesized label so pre-#2096
+    bin code doesn't misread the row); a deleted collection keeps the label.
+    """
+    engine = create_async_engine(DB_URL)
+    schema = f"mig2096d_{uuid.uuid4().hex[:10]}"
+    ddl = [
+        f"CREATE SCHEMA {schema}",
+        f"SET search_path TO {schema}",
+        "CREATE TABLE categories (id INTEGER PRIMARY KEY, label VARCHAR(255), parent_id INTEGER)",
+        "CREATE TABLE collections (id INTEGER PRIMARY KEY, name VARCHAR(255), category_id INTEGER)",
+        (
+            "CREATE TABLE images (id INTEGER PRIMARY KEY, name TEXT, "
+            "category_id INTEGER, home_collection_id INTEGER, "
+            "deleted_at TIMESTAMPTZ, deleted_from_label TEXT)"
+        ),
+    ]
+    try:
+        async with engine.connect() as conn:
+            for statement in ddl:
+                await conn.execute(sa.text(statement))
+            await conn.execute(sa.text(
+                "INSERT INTO categories VALUES (1, 'Root', NULL)"
+            ))
+            for row in [(10, "Blood films", 1), (11, "Loose", None)]:
+                await conn.execute(
+                    sa.text("INSERT INTO collections VALUES (:i, :n, :c)"),
+                    {"i": row[0], "n": row[1], "c": row[2]},
+                )
+            for row in [(101, 10), (103, 11)]:
+                await conn.execute(
+                    sa.text(
+                        "INSERT INTO images (id, name, category_id, "
+                        "home_collection_id, deleted_at, deleted_from_label) "
+                        "VALUES (:i, :n, NULL, :h, now(), NULL)"
+                    ),
+                    {"i": row[0], "n": f"img{row[0]}", "h": row[1]},
+                )
+            await conn.commit()
+
+        def run(fn) -> None:
+            def inner(sync_conn) -> None:
+                sync_conn.execute(sa.text(f"SET search_path TO {schema}"))
+                context = MigrationContext.configure(sync_conn)
+                with Operations.context(context):
+                    fn()
+            return inner
+
+        async with engine.connect() as conn:
+            await conn.run_sync(run(migration.upgrade))
+            await conn.commit()
+        # The unfiled collection is deleted between upgrade and downgrade —
+        # nothing can be restored for its images.
+        async with engine.connect() as conn:
+            await conn.execute(sa.text("DELETE FROM collections WHERE id = 11"))
+            await conn.commit()
+        async with engine.connect() as conn:
+            await conn.run_sync(run(migration.downgrade))
+            await conn.commit()
+
+        async with engine.connect() as conn:
+            await conn.execute(sa.text(f"SET search_path TO {schema}"))
+            rows = (await conn.execute(sa.text(
+                "SELECT id, home_collection_id, deleted_from_label "
+                "FROM images ORDER BY id"
+            ))).all()
+            assert {r[0]: r[1:] for r in rows} == {
+                # Surviving home: pointer restored, synthesized label cleared.
+                101: (10, None),
+                # Deleted home: nothing to restore; label survives.
+                103: (None, "Loose"),
+            }
+            assert (await conn.execute(sa.text(
+                "SELECT count(*) FROM information_schema.columns "
+                "WHERE table_schema = :s AND table_name = 'images' "
+                "AND column_name = 'deleted_from_home_collection_id'"
+            ), {"s": schema})).scalar_one() == 0
+    finally:
+        async with engine.connect() as conn:
+            await conn.execute(sa.text(f"DROP SCHEMA {schema} CASCADE"))
+            await conn.execute(sa.text("SET search_path TO public"))
+            await conn.commit()
+        await engine.dispose()

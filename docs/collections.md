@@ -519,8 +519,9 @@ tiles tie on `sort_order`.
   detached. Further rejections (**422 `collection_not_convertible`**):
   sibling-label collisions (category labels must be unique within the
   parent scope, matching `POST /api/categories`), and Hidden/Restricted
-  collections with a student or staff co-owner, whose owner-only access
-  has no equivalent on a category. Preflight:
+  collections with a **student** co-owner, whose owner-only access has no
+  equivalent on a category (staff read non-Private items regardless of
+  ownership, so only students can be locked out). Preflight:
   `GET /api/collections/{id}/convert-to-category-impact`
   (`{ linked_members, saved_view_count, label_count, linked_elsewhere }`).
 - **Course ↔ personal** — unfiling a collection that holds images

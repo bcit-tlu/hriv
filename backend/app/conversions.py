@@ -407,34 +407,41 @@ async def convert_collection_to_category(
             "rename the collection or the sibling category first",
             collection_id=collection.id,
         )
-    # Categories have no owner exception: a student/staff co-owner opens a
+    # Categories have no owner exception: a student co-owner opens a
     # Hidden or Restricted collection through ownership alone, and that
     # access cannot carry across. Reject rather than silently lock them
-    # out — removing the co-owner first is the explicit remedy.
+    # out — removing the co-owner first is the explicit remedy. (Staff
+    # read non-Private items without ownership on both representations,
+    # so only students can be locked out.)
     if restricted_or_hidden:
-        non_curator_owner = await db.scalar(
+        student_owner = await db.scalar(
             select(
                 select(User.id)
                 .join(collection_owners, collection_owners.c.user_id == User.id)
                 .where(
                     collection_owners.c.collection_id == collection.id,
-                    User.role.in_(("student", "staff")),
+                    User.role == "student",
                 )
                 .exists()
             )
         )
-        if non_curator_owner:
+        if student_owner:
             raise _not_convertible(
                 COLLECTION_NOT_CONVERTIBLE,
-                "A student or staff co-owner would lose their owner access "
+                "A student co-owner would lose their owner access "
                 "— categories have no owner exception; remove the co-owner "
                 "before converting",
                 collection_id=collection.id,
             )
     # Both scopes' tile compositions change: the collection tile leaves the
     # source scope (when filed) and the new category tile joins the target.
+    # The target scope always exists — a root-aimed conversion rewrites
+    # root tiles — so it must be locked and bumped even when an unfiled
+    # collection contributes no source scope.
     await bump_scopes(
-        db, collection_scope_keys({collection.category_id, parent_id})
+        db,
+        collection_scope_keys({collection.category_id})
+        | {scope_key_for(parent_id)},
     )
     category = Category(
         label=collection.name,

@@ -2342,12 +2342,24 @@ async def run_db_import(task_id: int) -> None:
                     # sequence must clear surviving image_sort_order values as
                     # well — reorders can transfer a deleted high id's position
                     # onto a lower-id Marker that outlives it.
-                    floor = (
-                        "GREATEST(COALESCE((SELECT MAX(id) FROM markers), 1), "
-                        "COALESCE((SELECT MAX(image_sort_order) FROM markers), 1))"
-                        if tbl == "markers"
-                        else f"COALESCE((SELECT MAX(id) FROM {tbl}), 1)"
-                    )
+                    if tbl == "markers":
+                        floor = (
+                            "GREATEST(COALESCE((SELECT MAX(id) FROM markers), 1), "
+                            "COALESCE((SELECT MAX(image_sort_order) FROM markers), 1))"
+                        )
+                    elif tbl == "collections":
+                        # Binned images remember their original home collection
+                        # in ``deleted_from_home_collection_id``. Reissuing such
+                        # an id to a new collection would let a default restore
+                        # publish the recycled image into it — the sequence must
+                        # clear tombstone references too.
+                        floor = (
+                            "GREATEST(COALESCE((SELECT MAX(id) FROM collections), 1), "
+                            "COALESCE((SELECT MAX(deleted_from_home_collection_id) "
+                            "FROM images), 1))"
+                        )
+                    else:
+                        floor = f"COALESCE((SELECT MAX(id) FROM {tbl}), 1)"
                     await data_session.execute(
                         text(
                             f"SELECT setval('{tbl}_id_seq', "
