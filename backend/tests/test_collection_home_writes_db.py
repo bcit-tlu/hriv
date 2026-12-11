@@ -1576,6 +1576,43 @@ async def test_bulk_delete_detaches_terminal_history(session_factory) -> None:
         assert job is not None and job.home_collection_id is None
 
 
+async def test_detach_terminal_home_writes_never_touches_active_rows(
+    session_factory,
+) -> None:
+    """Defense in depth for the check-then-detach race (round-2 review): if
+    an upload or import commits after ``collection_delete_blocker`` ran,
+    the detach must leave that active row's destination alone — the
+    RESTRICT key then blocks the delete instead of the worker homing
+    restricted-destined images at the Browse root."""
+    from app.collection_homes import detach_terminal_home_writes
+
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        done_src = await _completed_upload(session, coll_id, admin_id)
+        done_job = await _completed_job(session, coll_id, admin_id)
+        active_src = SourceImage(
+            original_filename=f"{TEST_PREFIX}active-{uuid4().hex[:8]}.png",
+            stored_path="/data/source_images/active.png",
+            status="processing",
+            home_collection_id=coll_id,
+            active=True,
+        )
+        session.add(active_src)
+        await session.flush()
+        active_src_id = active_src.id
+        await session.commit()
+
+        await detach_terminal_home_writes(session, coll_id)
+        await session.commit()
+
+        assert (await session.get(SourceImage, done_src)).home_collection_id is None
+        assert (await session.get(BulkImportJob, done_job)).home_collection_id is None
+        assert (
+            await session.get(SourceImage, active_src_id)
+        ).home_collection_id == coll_id
+
+
 # ---------------------------------------------------------------------------
 # Tile order: homed images are not Browse-root tiles
 # ---------------------------------------------------------------------------

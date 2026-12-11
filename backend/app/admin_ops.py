@@ -1770,9 +1770,22 @@ async def run_db_import(task_id: int) -> None:
                 # so their reference cannot block it.
                 await data_session.execute(text("DELETE FROM source_images"))
                 # Bulk import jobs are not exported, so their rows survive
-                # the restore. Detach their destination: it must neither
-                # block the collections delete nor let a queued job resume
-                # homing into replaced data.
+                # the restore. Cancel the active ones outright: the restore
+                # replaces the content universe wholesale, so a queued or
+                # running import can never resume — its staged files and
+                # target collection no longer exist. Without the cancel the
+                # coordinator would pick the job back up and, with the
+                # destination detached, home its images at the Browse root —
+                # exposing restricted-destined content to students outside
+                # the original collection's audience.
+                await data_session.execute(
+                    text(
+                        "UPDATE bulk_import_jobs SET status = 'cancelled' "
+                        "WHERE status IN ('pending', 'processing')"
+                    )
+                )
+                # Detach every job's destination: it must neither block the
+                # collections delete nor point at replaced data.
                 await data_session.execute(
                     text("UPDATE bulk_import_jobs SET home_collection_id = NULL")
                 )

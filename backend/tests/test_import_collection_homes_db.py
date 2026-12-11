@@ -289,12 +289,32 @@ async def test_restore_over_completed_collection_uploads_and_imports(
                 file_manifest=[],
             )
         )
+        # A job still queued when the restore starts must never resume
+        # against replaced data: the restore cancels it (not just detaches
+        # it), or the coordinator would home its images at the Browse root
+        # — exposing restricted-destined content (round-2 review finding).
+        session.add(
+            BulkImportJob(
+                status="pending",
+                home_collection_id=collection.id,
+                total_count=2,
+                completed_count=0,
+                failed_count=0,
+                errors=[],
+                requested_by=admin.id,
+                file_manifest=[],
+            )
+        )
         await session.commit()
 
     task = await _run_import(factory, task_ids, _archive(with_homes=True), tmp_path)
 
     assert task.status == "completed", task.error_message
     async with factory() as session:
-        # The surviving job is detached from its wiped destination.
-        job = (await session.execute(select(BulkImportJob))).scalars().one()
-        assert job.home_collection_id is None
+        # The surviving jobs are detached from their wiped destination; the
+        # in-flight one is cancelled so the coordinator skips it.
+        jobs = (await session.execute(select(BulkImportJob))).scalars().all()
+        assert len(jobs) == 2
+        assert all(job.home_collection_id is None for job in jobs)
+        by_status = {job.status: job for job in jobs}
+        assert "cancelled" in by_status

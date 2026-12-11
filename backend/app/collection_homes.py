@@ -324,18 +324,26 @@ async def detach_terminal_home_writes(
     """NULL ``home_collection_id`` on terminal upload/import records.
 
     Called while deleting a collection so the RESTRICT keys do not pin
-    an emptied former destination forever. Only reachable when
-    ``collection_delete_blocker`` returned ``None``, so every detached
-    row is terminal — active work still blocks the delete.
+    an emptied former destination forever. Strictly terminal statuses:
+    an upload or import that commits *after* ``collection_delete_blocker``
+    ran keeps its destination, so the RESTRICT key (not this check) is
+    the serialization backstop — the delete rolls back instead of the
+    worker homing restricted-destined images at the Browse root.
     """
     await db.execute(
         sql_update(SourceImage)
-        .where(SourceImage.home_collection_id == collection_id)
+        .where(
+            SourceImage.home_collection_id == collection_id,
+            SourceImage.status.in_(("completed", "failed")),
+        )
         .values(home_collection_id=None)
     )
     await db.execute(
         sql_update(BulkImportJob)
-        .where(BulkImportJob.home_collection_id == collection_id)
+        .where(
+            BulkImportJob.home_collection_id == collection_id,
+            BulkImportJob.status.in_(("completed", "failed", "cancelled")),
+        )
         .values(home_collection_id=None)
     )
 
