@@ -117,12 +117,13 @@ export interface CollectionManageDialogProps {
    * Homed-member Move (#2101): writes immediately through the destination
    *  picker — never a staged membership edit. Rejects with an ApiError to
    *  surface the message; the dialog stays open so the pick can be retried.
+   *  Resolves with the moved image, whose bumped version the draft adopts.
    */
   onMoveImage?: (
     image: ImageItem,
     destination: PickerDestination,
     keepLink: boolean,
-  ) => Promise<unknown>
+  ) => Promise<ApiImage>
   /** Homed-member Delete — writes immediately; the image is binned. */
   onDeleteImage?: (image: ImageItem) => Promise<unknown>
   /**
@@ -1324,8 +1325,9 @@ export default function CollectionManageDialog({
         destination.kind === 'collection' &&
         destination.collectionId === collection.id &&
         movingImage.homeCollectionId === collection.id
+      let moved: ApiImage
       try {
-        await onMoveImage(movingImage, destination, keepLink)
+        moved = await onMoveImage(movingImage, destination, keepLink)
       } catch (err) {
         // Keep the picker open so the destination can be retried.
         onError(userMessage(err, 'Failed to move the image.'))
@@ -1338,11 +1340,14 @@ export default function CollectionManageDialog({
       // Reflect the write in the draft, keyed on the IMAGE rather than the
       // clicked slot — a move acts on every slot the image occupies. With
       // keep-link the image stays as an ordinary linked member (the badge
-      // appears); otherwise it leaves.
+      // appears) and takes the move's bumped version: the reload merge skips
+      // unchanged keys, so a later If-Match hide would 409. Otherwise it leaves.
       updateDraft(
         keepLink
           ? draftRef.current.map((img) =>
-              img.id === movingImage.id ? { ...img, homeCollectionId: null } : img,
+              img.id === movingImage.id
+                ? { ...img, homeCollectionId: null, version: moved.version }
+                : img,
             )
           : draftRef.current.filter((img) => img.id !== movingImage.id),
       )

@@ -1014,7 +1014,7 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
       renderDialog({
         collection: twoSlotCollection(),
         collectionHomesEnabled: true,
-        onMoveImage: vi.fn().mockResolvedValue(undefined),
+        onMoveImage: vi.fn().mockResolvedValue(patchedImage(100, true, 2)),
       })
 
       await user.click(
@@ -1031,6 +1031,35 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
         const tile = screen.getByTestId(`manage-tile-${key}`)
         expect(tile.querySelector('[data-testid="linked-member-badge"]')).not.toBeNull()
       }
+    })
+
+    it('a hide after a keep-link move sends the version the move returned', async () => {
+      const user = userEvent.setup()
+      const spy = vi.spyOn(api, 'updateImage').mockResolvedValue(patchedImage(100, false, 3))
+      renderDialog(
+        {
+          collection: twoSlotCollection(),
+          collectionHomesEnabled: true,
+          onMoveImage: vi.fn().mockResolvedValue(patchedImage(100, true, 2)),
+        },
+        'instructor',
+      )
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-1')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Move image…' }))
+      await confirmMove({ kind: 'root' }, true)
+      await act(async () => {
+        fireEvent.click(
+          within(screen.getByTestId('manage-tile-2')).getByRole('button', { name: 'Hide Slice 1' }),
+        )
+      })
+
+      expect(spy).toHaveBeenCalledWith(100, { active: false }, 2)
+      expect(screen.getAllByTestId('hidden-image-badge')).toHaveLength(2)
     })
 
     it('confirming the unchanged home is a no-op — the tile stays', async () => {
