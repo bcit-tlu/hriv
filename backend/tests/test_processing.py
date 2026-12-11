@@ -17,7 +17,7 @@ if "pyvips" not in sys.modules:
     sys.modules["pyvips"] = MagicMock()
     sys.modules["pyvips.enums"] = MagicMock()
 
-from app.models import Image, SourceImage
+from app.models import CollectionImage, Image, SourceImage
 from app.processing import (
     REBUILD_SCOPE_ALL,
     REBUILD_SCOPE_MISSING,
@@ -423,6 +423,7 @@ async def test_process_replace_image_aborts_when_target_binned_mid_job() -> None
         height=10,
         file_size=100,
         category_id=5,
+        home_collection_id=None,
     )
     mock_session = AsyncMock()
 
@@ -469,6 +470,7 @@ async def test_process_source_image_success(
         progress=0,
         name="Test Image",
         category_id=5,
+        home_collection_id=None,
         copyright="CC",
         description="a note",
         instructor_note="a staff note",
@@ -537,6 +539,103 @@ async def test_process_source_image_success(
     assert _patch_measurement_scan.await_args.args[1] == 99
 
 
+async def test_process_source_image_homes_image_in_collection(
+    _patch_measurement_scan: AsyncMock,
+) -> None:
+    """A persisted ``home_collection_id`` lands on the created Image, and
+    the rule-6 membership row is created in the same transaction (#2094)."""
+    src = SimpleNamespace(
+        id=1,
+        original_filename="test.tiff",
+        stored_path="/data/source_images/test.tiff",
+        status="pending",
+        progress=0,
+        name="Test Image",
+        category_id=None,
+        home_collection_id=12,
+        copyright=None,
+        description=None,
+        instructor_note=None,
+        active=True,
+        image_id=None,
+        uploaded_by=None,
+        file_size=None,
+    )
+
+    mock_session = AsyncMock()
+    mock_session.get = AsyncMock(return_value=src)
+    added: list = []
+
+    async def assign_image_id() -> None:
+        added[0].id = 99
+
+    mock_session.add = MagicMock(side_effect=lambda obj: added.append(obj))
+    mock_session.flush = AsyncMock(side_effect=assign_image_id)
+    # ensure_home_membership probes: no existing link, then max sort_order.
+    mock_session.scalar = AsyncMock(side_effect=[None, 0])
+    mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+    mock_session.__aexit__ = AsyncMock(return_value=False)
+
+    with patch("app.processing.async_session", return_value=mock_session):
+        with patch("app.processing.generate_tiles", return_value=("image.dzi", "thumbnail.jpeg", 1024, 768)):
+            with patch("app.processing.asyncio.to_thread", side_effect=lambda fn, *a: fn(*a)):
+                with patch("app.processing.settings") as mock_settings:
+                    mock_settings.tiles_dir = "/data/tiles"
+                    await process_source_image(1)
+
+    assert src.status == "completed"
+    image = added[0]
+    assert image.home_collection_id == 12
+    assert image.category_id is None
+    membership = next(
+        obj for obj in added if isinstance(obj, CollectionImage)
+    )
+    assert membership.collection_id == 12
+    assert membership.image_id == 99
+    assert membership.sort_order == 0
+
+
+async def test_process_source_image_failure_keeps_home_destination(
+    _patch_measurement_scan: AsyncMock,
+) -> None:
+    """A failed homing upload keeps its destination on the SourceImage row,
+    so a later retry re-homes to the same collection (#2094)."""
+    src = SimpleNamespace(
+        id=2,
+        original_filename="bad.tiff",
+        stored_path="/data/source_images/bad.tiff",
+        status="pending",
+        progress=0,
+        name=None,
+        category_id=None,
+        home_collection_id=12,
+        copyright=None,
+        description=None,
+        instructor_note=None,
+        active=True,
+        image_id=None,
+        uploaded_by=None,
+    )
+
+    mock_session = AsyncMock()
+    mock_session.get = AsyncMock(return_value=src)
+    mock_session.add = MagicMock()
+    mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+    mock_session.__aexit__ = AsyncMock(return_value=False)
+
+    with patch("app.processing.async_session", return_value=mock_session):
+        with patch("app.processing.asyncio.to_thread", side_effect=RuntimeError("VIPS error")):
+            with patch("app.processing.settings") as mock_settings:
+                mock_settings.tiles_dir = "/data/tiles"
+                await process_source_image(2)
+
+    assert src.status == "failed"
+    assert src.image_id is None
+    # The destination survives the failure — nothing clears it.
+    assert src.home_collection_id == 12
+    _patch_measurement_scan.assert_not_awaited()
+
+
 async def test_process_source_image_uploader_deleted(caplog: pytest.LogCaptureFixture) -> None:
     """A uploader deleted before the lifecycle event is emitted is logged as unknown."""
     caplog.set_level("INFO", logger="app.processing")
@@ -548,6 +647,7 @@ async def test_process_source_image_uploader_deleted(caplog: pytest.LogCaptureFi
         progress=0,
         name="Test Image",
         category_id=5,
+        home_collection_id=None,
         copyright="CC",
         description="a note",
         instructor_note=None,
@@ -607,6 +707,7 @@ async def test_process_source_image_uploader_reflected_at_event_time(caplog: pyt
         progress=0,
         name="Test Image",
         category_id=5,
+        home_collection_id=None,
         copyright="CC",
         description="a note",
         instructor_note=None,
@@ -667,6 +768,7 @@ async def test_process_source_image_uploader_lookup_exception(caplog: pytest.Log
         progress=0,
         name="Test Image",
         category_id=5,
+        home_collection_id=None,
         copyright="CC",
         description="a note",
         instructor_note=None,
@@ -730,7 +832,7 @@ async def test_process_source_image_failure(_patch_measurement_scan: AsyncMock) 
         status="pending",
         progress=0,
         name=None,
-        category_id=None,
+        category_id=None, home_collection_id=None,
         copyright=None,
         description=None,
         instructor_note=None,
@@ -773,7 +875,7 @@ async def test_process_source_image_enospc_failure() -> None:
         status="pending",
         progress=0,
         name=None,
-        category_id=None,
+        category_id=None, home_collection_id=None,
         copyright=None,
         description=None,
         instructor_note=None,
@@ -1293,6 +1395,7 @@ async def test_process_source_image_with_pyramid_metadata() -> None:
         progress=0,
         name="Slide",
         category_id=2,
+        home_collection_id=None,
         copyright=None,
         description=None,
         instructor_note=None,
@@ -1715,7 +1818,7 @@ async def test_promote_source_image_tile_rebuild_stages_without_commit(
     img = SimpleNamespace(
         id=10,
         tile_sources="/api/tiles/5/old.dzi", thumb="old", width=1, height=1,
-        version=3, category_id=category_id, file_size=image_file_size,
+        version=3, category_id=category_id, home_collection_id=None, file_size=image_file_size,
     )
     session = AsyncMock()
     session.get = AsyncMock(return_value=img)
@@ -1819,7 +1922,7 @@ async def test_promote_source_image_tile_rebuild_restores_on_swap_failure() -> N
     img = SimpleNamespace(
         id=10,
         tile_sources="/api/tiles/5/old.dzi", thumb="old", width=1, height=1,
-        version=3, category_id=None, file_size=None,
+        version=3, category_id=None, home_collection_id=None, file_size=None,
     )
     session = AsyncMock()
     session.get = AsyncMock(return_value=img)
@@ -1890,7 +1993,7 @@ async def test_promote_rebuild_preserves_saved_view_snapshots(tmp_path) -> None:
         directory.mkdir(parents=True)
         (directory / "7.jpg").write_bytes(b"snapshot")
     src = SimpleNamespace(id=5, image_id=10, stored_path=prepared.source.stored_path, file_size=10)
-    img = SimpleNamespace(id=10, tile_sources="/api/tiles/5/image.dzi", version=1, category_id=42, file_size=10)
+    img = SimpleNamespace(id=10, tile_sources="/api/tiles/5/image.dzi", version=1, category_id=42, home_collection_id=None, file_size=10)
     session = AsyncMock()
     session.get.return_value = img
     with patch("app.processing.bump_browse_revision", new_callable=AsyncMock):
@@ -2032,7 +2135,7 @@ async def test_rebuild_source_image_tiles_success() -> None:
     img = SimpleNamespace(
         id=10,
         tile_sources="/api/tiles/5/old.dzi", thumb="old", width=1, height=1,
-        version=3, category_id=None, file_size=None,
+        version=3, category_id=None, home_collection_id=None, file_size=None,
     )
     events = []
     session = AsyncMock()
@@ -2080,7 +2183,7 @@ async def test_rebuild_source_image_tiles_restores_on_commit_failure() -> None:
     img = SimpleNamespace(
         id=10,
         tile_sources="/api/tiles/5/old.dzi", thumb="old", width=1, height=1,
-        version=3, category_id=None, file_size=None,
+        version=3, category_id=None, home_collection_id=None, file_size=None,
     )
     session = AsyncMock()
     session.get = AsyncMock(return_value=img)
@@ -2128,7 +2231,7 @@ async def test_rebuild_source_image_tiles_restores_on_commit_cancellation() -> N
     img = SimpleNamespace(
         id=10,
         tile_sources="/api/tiles/5/old.dzi", thumb="old", width=1, height=1,
-        version=3, category_id=None, file_size=None,
+        version=3, category_id=None, home_collection_id=None, file_size=None,
     )
     session = AsyncMock()
     session.get = AsyncMock(return_value=img)

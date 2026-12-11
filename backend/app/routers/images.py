@@ -14,6 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import admin_access_opt_in, get_current_user, require_role
 from ..browse_state import bump_browse_revision
+from ..collection_homes import (
+    drop_home_membership,
+    ensure_home_membership,
+    move_required_detail,
+    validate_home_collection,
+)
+from ..collection_slots import cleanup_slot_thumbs
 from ..collection_views import (
     _ViewerContext,
     collection_summary_out,
@@ -285,17 +292,57 @@ async def bulk_update_images(
             if len(images) != len(set(body.image_ids)):
                 raise HTTPException(status_code=404, detail="One or more images not found")
             update_data = body.model_dump(exclude_unset=True, exclude={"image_ids"})
+            # Collection homes (epic #2091): destination keys are handled as
+            # a per-image home transition, not plain column writes.
+            home_key_present = "home_collection_id" in update_data
+            target_home = update_data.pop("home_collection_id", None)
+            keep_link = bool(update_data.pop("keep_link", False))
+            home_collection = None
+            if home_key_present and target_home is not None:
+                home_collection = await validate_home_collection(
+                    db, _user, target_home
+                )
+            # Homing always unfiles; with no home key the category write
+            # (or the existing value) stands.
+            new_category_value = (
+                None if home_key_present else update_data.get("category_id")
+            )
+
+            def _home_transition(img: Image) -> tuple[bool, bool]:
+                """(rehome, unhome) for one image under this request."""
+                rehome = (
+                    home_key_present
+                    and target_home is not None
+                    and target_home != img.home_collection_id
+                )
+                # Same echo guard as update_image: only a category write
+                # naming an actual category moves a homed image out; an
+                # echoed null leaves the home intact.
+                unhome = img.home_collection_id is not None and (
+                    (home_key_present and target_home is None)
+                    or (
+                        not home_key_present
+                        and update_data.get("category_id") is not None
+                    )
+                )
+                return rehome, unhome
+
             # A bulk category move changes scope membership: invalidate the
             # tile-order revisions of every source scope and the destination
             # scope so clients of PUT /api/tile-order get a 409 instead of
             # silently overwriting. Revision locks are taken before any row
             # mutation, matching PUT /api/tile-order's revision-then-rows
             # lock order (docs/tile-ordering.md).
-            if "category_id" in update_data:
-                moved = [img for img in images if img.category_id != update_data["category_id"]]
+            if "category_id" in update_data or home_key_present:
+                moved = [
+                    img
+                    for img in images
+                    if img.category_id != new_category_value
+                    or any(_home_transition(img))
+                ]
                 if moved:
                     affected = {scope_key_for(img.category_id) for img in moved}
-                    affected.add(scope_key_for(update_data["category_id"]))
+                    affected.add(scope_key_for(new_category_value))
                     await bump_scopes(db, affected)
 
             # Only apply changes and bump the per-image version when this image
@@ -305,19 +352,54 @@ async def bulk_update_images(
             browse_dirty = False
             changed_images = []
             for img in images:
-                new_category_id = update_data.get("category_id", img.category_id)
-                if img.category_id is None and new_category_id is None:
+                new_category_id = (
+                    new_category_value
+                    if "category_id" in update_data or home_key_present
+                    else img.category_id
+                )
+                rehome, unhome = _home_transition(img)
+                fields_dirty = any(
+                    getattr(img, key) != value for key, value in update_data.items()
+                )
+                if img.category_id is None and new_category_id is None and not (rehome or unhome):
                     # Uncategorized and staying uncategorized — still count as
                     # changed if any provided field differs, but it cannot affect
                     # the browse tree.
-                    if any(getattr(img, key) != value for key, value in update_data.items()):
+                    if fields_dirty:
                         changed_images.append(img)
                     continue
-                if any(getattr(img, key) != value for key, value in update_data.items()):
+                if fields_dirty or rehome or unhome:
                     changed_images.append(img)
                     browse_dirty = True
 
+            # When the batch rehomes into a collection, every changed image
+            # is unfiled by the transition itself — keep the generic setattr
+            # loop from re-filing it.
+            if home_key_present and target_home is not None:
+                update_data.pop("category_id", None)
+
+            removed_home_thumbs: list[str | None] = []
             for img in changed_images:
+                rehome, unhome = _home_transition(img)
+                # Home transition first (epic #2091 rule 6 / decision 8):
+                # membership follows the home in the same transaction, and
+                # a homed image is never filed in a category.
+                if unhome:
+                    removed_home_thumbs += await drop_home_membership(
+                        db, img, keep_link=keep_link
+                    )
+                    img.home_collection_id = None
+                if rehome:
+                    assert home_collection is not None
+                    if img.home_collection_id is not None:
+                        removed_home_thumbs += await drop_home_membership(
+                            db, img, keep_link=keep_link
+                        )
+                    img.home_collection_id = home_collection.id
+                    # A homed image is never filed in a category
+                    # (CHECK ck_images_single_home) — homing unfiles it.
+                    img.category_id = None
+                    await ensure_home_membership(db, img, home_collection.id)
                 for key, value in update_data.items():
                     setattr(img, key, value)
                 img.version = img.version + 1
@@ -333,6 +415,7 @@ async def bulk_update_images(
             if browse_dirty:
                 await bump_browse_revision(db)
             await db.commit()
+            await cleanup_slot_thumbs(removed_home_thumbs)
             # Reload updated images
             stmt = select(Image).where(Image.id.in_(body.image_ids), live_images_clause()).order_by(Image.sort_order, Image.name)
             result = await db.execute(stmt)
@@ -368,6 +451,47 @@ async def update_image(
             # on presence alone would 409 clients whose cached revision is
             # still accurate.
             ordering_fields = body.model_dump(exclude_unset=True)
+
+            # Collection homes (epic #2091): the destination keys are handled
+            # as a home transition, not as plain column writes — pop them
+            # before the generic dirty/setattr loops. ``home_collection_id``
+            # non-null moves the home to that collection; explicit null (or
+            # a ``category_id`` write on a homed image) moves out.
+            home_key_present = "home_collection_id" in ordering_fields
+            target_home = ordering_fields.get("home_collection_id")
+            keep_link = bool(ordering_fields.get("keep_link", False))
+            home_collection = None
+            if home_key_present and target_home is not None:
+                home_collection = await validate_home_collection(
+                    db, _user, target_home
+                )
+            # Homing always unfiles; with no home key the category write
+            # (or the existing value) stands.
+            new_category_id = (
+                None
+                if home_key_present
+                else ordering_fields.get("category_id", img.category_id)
+            )
+            rehome = (
+                home_key_present
+                and target_home is not None
+                and target_home != img.home_collection_id
+            )
+            # A ``category_id`` write moves a homed image out only when it
+            # names an actual category. Edit dialogs echo ``category_id:
+            # null`` on every save (the image is unfiled while homed), and
+            # reading that echo as "move to root" would publish the image
+            # past its home's restrictions. Moving to the Browse root
+            # requires an explicit ``home_collection_id: null``.
+            unhome = img.home_collection_id is not None and (
+                (home_key_present and target_home is None)
+                or (
+                    not home_key_present
+                    and ordering_fields.get("category_id") is not None
+                )
+            )
+            home_dirty = rehome or unhome
+
             sort_changed = (
                 "sort_order" in ordering_fields and ordering_fields["sort_order"] != img.sort_order
             )
@@ -375,13 +499,15 @@ async def update_image(
                 "category_id" in ordering_fields
                 and ordering_fields["category_id"] != img.category_id
             )
-            if sort_changed or category_changed:
+            if sort_changed or category_changed or home_dirty:
                 affected = {scope_key_for(img.category_id)}
-                if category_changed:
-                    affected.add(scope_key_for(ordering_fields["category_id"]))
+                if category_changed or home_dirty:
+                    affected.add(scope_key_for(new_category_id))
                 await bump_scopes(db, affected)
 
             update_data = body.model_dump(exclude_unset=True)
+            update_data.pop("home_collection_id", None)
+            update_data.pop("keep_link", None)
             if "metadata_extra" in update_data:
                 update_data["metadata_"] = update_data.pop("metadata_extra")
             # Server-side partial merge: apply provided keys to existing metadata.
@@ -395,16 +521,19 @@ async def update_image(
                     else:
                         current[key] = value
                 update_data["metadata_"] = current if current else None
-            new_category_id = update_data.get("category_id", img.category_id)
 
             # Do not bump the entity version or the browse revision when the
             # submitted values equal the current values. A no-op save should not
             # stale the client's If-Match copy or invalidate every viewer's tree
             # cache.
-            is_dirty = any(getattr(img, key) != value for key, value in update_data.items())
+            is_dirty = home_dirty or any(
+                getattr(img, key) != value for key, value in update_data.items()
+            )
             browse_affects_tree = (
                 img.category_id is not None
                 or new_category_id is not None
+                # Every home transition changes collection tile membership.
+                or home_dirty
                 # An uncategorized image can still render on a collection's
                 # row/tile (cover/count), filed or not — see #1527, #1619.
                 or bool(
@@ -462,12 +591,34 @@ async def update_image(
                 img.version = img.version + 1
 
             if is_dirty:
+                # Home transition first (epic #2091 rule 6 / decision 8):
+                # membership follows the home in the same transaction, and
+                # a homed image is never filed in a category.
+                removed_home_thumbs: list[str | None] = []
+                if unhome:
+                    removed_home_thumbs += await drop_home_membership(
+                        db, img, keep_link=keep_link
+                    )
+                    img.home_collection_id = None
+                if rehome:
+                    assert home_collection is not None
+                    if img.home_collection_id is not None:
+                        # Collection → collection: the old home's membership
+                        # is dropped (or kept as a link) like any move-out.
+                        removed_home_thumbs += await drop_home_membership(
+                            db, img, keep_link=keep_link
+                        )
+                    img.home_collection_id = home_collection.id
+                    img.category_id = None
+                    update_data.pop("category_id", None)
+                    await ensure_home_membership(db, img, home_collection.id)
                 for key, value in update_data.items():
                     setattr(img, key, value)
 
                 if browse_dirty:
                     await bump_browse_revision(db)
                 await db.commit()
+                await cleanup_slot_thumbs(removed_home_thumbs)
                 await db.refresh(img)
 
             response = Response(
@@ -573,6 +724,15 @@ async def replace_image(
                         parsed_cat = int(category_id) if category_id != "" else None
                     except (ValueError, TypeError):
                         raise HTTPException(status_code=400, detail="Invalid category_id")
+                    # A homed image is never filed in a category (CHECK
+                    # ck_images_single_home) and moves only via Move Image
+                    # (epic #2091 decision 8) — reject a re-file attempt
+                    # here rather than failing on the constraint at commit.
+                    if parsed_cat is not None and img.home_collection_id is not None:
+                        raise HTTPException(
+                            status_code=422,
+                            detail=move_required_detail([image_id]),
+                        )
                 try:
                     parsed_description = normalize_note_value(description)
                 except ValueError:
