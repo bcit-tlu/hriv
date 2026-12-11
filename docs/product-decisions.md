@@ -545,8 +545,19 @@ removed the rollout flag, making binning unconditional.
   - **Surfaces.** The Collections tab is removed; the My Collections
     drawer becomes a My Collections page opened from an app-bar icon to
     the right of Search. Homed images carry no mark; only linked images
-    are distinguished, with the treatment designed in its own sub-issue
-    (#2100) — the link icon already means "this pane is synchronized".
+    are distinguished — the link icon already means "this pane is
+    synchronized".
+  - **Linked-member mark (#2100, picked 2026-12-11).** Linked members carry
+    a small circular badge with the `Share` glyph pinned to the tile's
+    top-left corner — the share metaphor for "shown here, lives elsewhere".
+    In the collection Manage dialog it renders in the outer tile box at the
+    exact mirror of the top-right remove control (same 22×22 disc, same
+    height); in the filmstrip it is a smaller 18px badge inside the thumb,
+    clear of the bottom-right position chip. No per-tile text labels; a
+    tooltip names the home. Synchronized collections show no marks (they
+    can never be homes, so every member is linked). Students see none of
+    it. "Also in" lists render linked collection names as links that open
+    them, with a count for the rest.
   - **Rollout** ships behind the chart-level `COLLECTION_HOMES_ENABLED`
     flag (default off, enabled on `latest` first), removed by the closing
     issue (#2104). Production keeps collections on and student access to
