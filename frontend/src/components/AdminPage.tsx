@@ -252,9 +252,11 @@ export default function AdminPage({
   const [reassignTarget, setReassignTarget] = useState<CollectionSummary | null>(null)
   const ownerlessAdminAccess = accessLevelsEnabled === true
   const loadOwnerlessRows = useCallback(() => {
-    setOwnerlessRowsError(false)
     fetchCollections({ orphaned: true, admin_access: ownerlessAdminAccess })
-      .then((rows) => setOwnerlessRows((rows ?? []).map(apiCollectionSummaryToSummary)))
+      .then((rows) => {
+        setOwnerlessRowsError(false)
+        setOwnerlessRows((rows ?? []).map(apiCollectionSummaryToSummary))
+      })
       .catch(() => setOwnerlessRowsError(true))
   }, [ownerlessAdminAccess])
   useEffect(() => {

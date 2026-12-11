@@ -1288,7 +1288,6 @@ export default function CollectionsPage({
     if (homesMode) {
       // The App-owned `mine` feed already lists exactly this set — reuse it
       // instead of issuing a duplicate request (#2102).
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- derive caps from the feed
       setTypesAtLimit(
         myCollections != null ? studentTypesAtCap(myCollections, currentUser) : new Set(),
       )
