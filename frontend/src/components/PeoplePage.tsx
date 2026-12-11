@@ -38,6 +38,7 @@ import {
   bulkUpdateUserActive,
   bulkDeleteUsers,
   addGroupMembersBulk,
+  reassignRequiredFromError,
   userMessage,
 } from '../api'
 import type { ApiUser } from '../api'
@@ -59,6 +60,7 @@ import {
 } from '../useTableFilterPreferences'
 import AddEditPersonModal from './AddEditPersonModal'
 import type { PersonFormData } from './AddEditPersonModal'
+import OwnershipTransferPicker, { type OwnershipTransferBlock } from './OwnershipTransferPicker'
 import PasswordSetupLinkDialog from './PasswordSetupLinkDialog'
 import BulkEditModal from './BulkEditModal'
 import BulkGroupModal from './BulkGroupModal'
@@ -247,6 +249,15 @@ export default function PeoplePage({
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null)
+
+  // Epic #2091 decision 21: when a delete/demotion/deactivation 409s with
+  // `reassign_required`, the dialog stays open with the affected collections
+  // and a required transfer-target picker; the retry carries
+  // `reassign_to_user_id`. One block per surface.
+  const [deleteBlock, setDeleteBlock] = useState<OwnershipTransferBlock | null>(null)
+  const [bulkDeleteBlock, setBulkDeleteBlock] = useState<OwnershipTransferBlock | null>(null)
+  const [bulkRoleBlock, setBulkRoleBlock] = useState<OwnershipTransferBlock | null>(null)
+  const [bulkActiveBlock, setBulkActiveBlock] = useState<OwnershipTransferBlock | null>(null)
 
   // Success snackbar
   const [successSnack, setSuccessSnack] = useState<string | null>(null)
@@ -781,6 +792,9 @@ export default function PeoplePage({
         {
           user_ids: Array.from(selected),
           role: bulkRole,
+          ...(bulkRoleBlock?.target != null
+            ? { reassign_to_user_id: bulkRoleBlock.target.id }
+            : {}),
         },
         { signal: abortController.signal },
       )
@@ -793,6 +807,7 @@ export default function PeoplePage({
       }
       setBulkRoleOpen(false)
       setBulkRole('student')
+      setBulkRoleBlock(null)
       setSelected(new Set())
       setSuccessSnack('Roles updated.')
     } catch (err) {
@@ -801,7 +816,13 @@ export default function PeoplePage({
       }
       console.error('Failed to bulk update role', err)
       if (bulkRoleSaveTokenRef.current === token) {
-        setErrorSnack(userMessage(err, 'Failed to update roles. Please try again.'))
+        const blocked = reassignRequiredFromError(err)
+        if (blocked) {
+          // The dialog stays open with the transfer picker; no snackbar.
+          setBulkRoleBlock({ collections: blocked, target: null })
+        } else {
+          setErrorSnack(userMessage(err, 'Failed to update roles. Please try again.'))
+        }
       }
     } finally {
       if (bulkRoleSaveAbortRef.current === abortController) {
@@ -819,6 +840,9 @@ export default function PeoplePage({
       await bulkUpdateUserActive({
         user_ids: Array.from(selected),
         active: bulkActive,
+        ...(bulkActiveBlock?.target != null
+          ? { reassign_to_user_id: bulkActiveBlock.target.id }
+          : {}),
       })
       if (bulkActiveSaveTokenRef.current !== token) {
         return
@@ -828,12 +852,19 @@ export default function PeoplePage({
         return
       }
       setBulkActiveOpen(false)
+      setBulkActiveBlock(null)
       setSelected(new Set())
       setSuccessSnack(`Users marked ${bulkActive ? 'active' : 'inactive'}.`)
     } catch (err) {
       console.error('Failed to bulk update active status', err)
       if (bulkActiveSaveTokenRef.current === token) {
-        setErrorSnack(userMessage(err, 'Failed to update status. Please try again.'))
+        const blocked = reassignRequiredFromError(err)
+        if (blocked) {
+          // The dialog stays open with the transfer picker; no snackbar.
+          setBulkActiveBlock({ collections: blocked, target: null })
+        } else {
+          setErrorSnack(userMessage(err, 'Failed to update status. Please try again.'))
+        }
       }
     } finally {
       if (bulkActiveSaveTokenRef.current === token) {
@@ -849,8 +880,12 @@ export default function PeoplePage({
     try {
       await bulkDeleteUsers({
         user_ids: Array.from(selected),
+        ...(bulkDeleteBlock?.target != null
+          ? { reassign_to_user_id: bulkDeleteBlock.target.id }
+          : {}),
       })
       setBulkDeleteOpen(false)
+      setBulkDeleteBlock(null)
       setSelected(new Set())
       try {
         await loadData()
@@ -862,7 +897,13 @@ export default function PeoplePage({
       }
     } catch (err) {
       console.error('Failed to bulk delete', err)
-      setBulkDeleteError(userMessage(err, 'Failed to delete. Please try again.'))
+      const blocked = reassignRequiredFromError(err)
+      if (blocked) {
+        // The dialog stays open with the transfer picker; no generic error.
+        setBulkDeleteBlock({ collections: blocked, target: null })
+      } else {
+        setBulkDeleteError(userMessage(err, 'Failed to delete. Please try again.'))
+      }
     } finally {
       setBulkDeleting(false)
     }
@@ -1424,6 +1465,7 @@ export default function PeoplePage({
           }
           bulkActiveSaveTokenRef.current++
           setBulkActiveOpen(false)
+          setBulkActiveBlock(null)
         }}
         disableEscapeKeyDown={bulkActiveSaving}
         maxWidth="xs"
@@ -1439,12 +1481,26 @@ export default function PeoplePage({
             <Select
               value={bulkActive ? 'active' : 'inactive'}
               disabled={bulkActiveSaving}
-              onChange={(e: SelectChangeEvent) => setBulkActive(e.target.value === 'active')}
+              onChange={(e: SelectChangeEvent) => {
+                setBulkActive(e.target.value === 'active')
+                // The conflict referred to the previously submitted status —
+                // let the server re-evaluate the revised request.
+                setBulkActiveBlock(null)
+              }}
             >
               <MenuItem value="active">Active</MenuItem>
               <MenuItem value="inactive">Inactive</MenuItem>
             </Select>
           </FormControl>
+          {bulkActiveBlock && (
+            <OwnershipTransferPicker
+              collections={bulkActiveBlock.collections}
+              excludeUserIds={Array.from(selected)}
+              value={bulkActiveBlock.target}
+              onChange={(u) => setBulkActiveBlock((prev) => (prev ? { ...prev, target: u } : prev))}
+              disabled={bulkActiveSaving}
+            />
+          )}
         </DialogContent>
         <DialogActions>
           <Button
@@ -1456,6 +1512,7 @@ export default function PeoplePage({
               }
               bulkActiveSaveTokenRef.current++
               setBulkActiveOpen(false)
+              setBulkActiveBlock(null)
             }}
           >
             Cancel
@@ -1464,7 +1521,9 @@ export default function PeoplePage({
             size="small"
             onClick={handleBulkActiveSave}
             variant="contained"
-            disabled={bulkActiveSaving}
+            disabled={
+              bulkActiveSaving || (bulkActiveBlock != null && bulkActiveBlock.target == null)
+            }
           >
             {bulkActiveSaving ? 'Saving...' : 'Save'}
           </Button>
@@ -1478,6 +1537,7 @@ export default function PeoplePage({
           bulkRoleSaveTokenRef.current++
           bulkRoleSaveAbortRef.current?.abort()
           setBulkRoleOpen(false)
+          setBulkRoleBlock(null)
         }}
         maxWidth="xs"
         fullWidth
@@ -1490,7 +1550,12 @@ export default function PeoplePage({
           <FormControl fullWidth>
             <Select
               value={bulkRole}
-              onChange={(e: SelectChangeEvent) => setBulkRole(e.target.value)}
+              onChange={(e: SelectChangeEvent) => {
+                setBulkRole(e.target.value)
+                // The conflict referred to the previously submitted role —
+                // let the server re-evaluate the revised request.
+                setBulkRoleBlock(null)
+              }}
             >
               {ROLES.map((r) => (
                 <MenuItem key={r} value={r}>
@@ -1499,6 +1564,14 @@ export default function PeoplePage({
               ))}
             </Select>
           </FormControl>
+          {bulkRoleBlock && (
+            <OwnershipTransferPicker
+              collections={bulkRoleBlock.collections}
+              excludeUserIds={Array.from(selected)}
+              value={bulkRoleBlock.target}
+              onChange={(u) => setBulkRoleBlock((prev) => (prev ? { ...prev, target: u } : prev))}
+            />
+          )}
         </DialogContent>
         <DialogActions>
           <Button
@@ -1507,11 +1580,17 @@ export default function PeoplePage({
               bulkRoleSaveTokenRef.current++
               bulkRoleSaveAbortRef.current?.abort()
               setBulkRoleOpen(false)
+              setBulkRoleBlock(null)
             }}
           >
             Cancel
           </Button>
-          <Button size="small" onClick={handleBulkRoleSave} variant="contained">
+          <Button
+            size="small"
+            onClick={handleBulkRoleSave}
+            variant="contained"
+            disabled={bulkRoleBlock != null && bulkRoleBlock.target == null}
+          >
             Save
           </Button>
         </DialogActions>
@@ -1524,6 +1603,7 @@ export default function PeoplePage({
           if (!bulkDeleting) {
             setBulkDeleteOpen(false)
             setBulkDeleteError(null)
+            setBulkDeleteBlock(null)
           }
         }}
         maxWidth="xs"
@@ -1540,13 +1620,22 @@ export default function PeoplePage({
             You are about to delete <strong>{selected.size}</strong>{' '}
             {selected.size === 1 ? 'user' : 'users'}.
           </Typography>
+          {bulkDeleteBlock && (
+            <OwnershipTransferPicker
+              collections={bulkDeleteBlock.collections}
+              excludeUserIds={Array.from(selected)}
+              value={bulkDeleteBlock.target}
+              onChange={(u) => setBulkDeleteBlock((prev) => (prev ? { ...prev, target: u } : prev))}
+              disabled={bulkDeleting}
+            />
+          )}
           <Divider />
           <Box>
             <Button
               color="error"
               variant="contained"
               onClick={handleBulkDelete}
-              disabled={bulkDeleting}
+              disabled={bulkDeleting || (bulkDeleteBlock != null && bulkDeleteBlock.target == null)}
               startIcon={bulkDeleting ? <CircularProgress size={16} color="inherit" /> : undefined}
               fullWidth
             >
@@ -1567,6 +1656,7 @@ export default function PeoplePage({
             onClick={() => {
               setBulkDeleteOpen(false)
               setBulkDeleteError(null)
+              setBulkDeleteBlock(null)
             }}
             disabled={bulkDeleting}
           >
@@ -1582,12 +1672,14 @@ export default function PeoplePage({
           if (!deleting) {
             setDeleteConfirmOpen(false)
             setDeleteError(null)
+            setDeleteBlock(null)
           }
         }}
         TransitionProps={{
           onExited: () => {
             setDeleteConfirmUser(null)
             setDeleteError(null)
+            setDeleteBlock(null)
           },
         }}
         maxWidth="xs"
@@ -1604,6 +1696,15 @@ export default function PeoplePage({
             Are you sure you want to delete{' '}
             <strong>{deleteConfirmUser?.name || deleteConfirmUser?.email}</strong>?
           </Typography>
+          {deleteBlock && (
+            <OwnershipTransferPicker
+              collections={deleteBlock.collections}
+              excludeUserIds={deleteConfirmUser ? [deleteConfirmUser.id] : []}
+              value={deleteBlock.target}
+              onChange={(u) => setDeleteBlock((prev) => (prev ? { ...prev, target: u } : prev))}
+              disabled={deleting}
+            />
+          )}
           <Divider />
           <Box>
             <Button
@@ -1614,13 +1715,14 @@ export default function PeoplePage({
                   setDeleting(true)
                   setDeleteError(null)
                   try {
-                    await deleteUser(deleteConfirmUser.id)
+                    await deleteUser(deleteConfirmUser.id, deleteBlock?.target?.id)
                     setSelected((prev) => {
                       const next = new Set(prev)
                       next.delete(deleteConfirmUser.id)
                       return next
                     })
                     setDeleteConfirmOpen(false)
+                    setDeleteBlock(null)
                     try {
                       await loadData()
                     } catch (refreshErr) {
@@ -1638,13 +1740,19 @@ export default function PeoplePage({
                     }
                   } catch (err) {
                     console.error('Failed to delete person', err)
-                    setDeleteError(userMessage(err, 'Failed to delete. Please try again.'))
+                    const blocked = reassignRequiredFromError(err)
+                    if (blocked) {
+                      // The dialog stays open with the transfer picker.
+                      setDeleteBlock({ collections: blocked, target: null })
+                    } else {
+                      setDeleteError(userMessage(err, 'Failed to delete. Please try again.'))
+                    }
                   } finally {
                     setDeleting(false)
                   }
                 }
               }}
-              disabled={deleting}
+              disabled={deleting || (deleteBlock != null && deleteBlock.target == null)}
               startIcon={deleting ? <CircularProgress size={16} color="inherit" /> : undefined}
               fullWidth
             >
@@ -1665,6 +1773,7 @@ export default function PeoplePage({
             onClick={() => {
               setDeleteConfirmOpen(false)
               setDeleteError(null)
+              setDeleteBlock(null)
             }}
             disabled={deleting}
           >

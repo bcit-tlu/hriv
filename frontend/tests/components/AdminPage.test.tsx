@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
-import { render, screen, waitFor, act } from '@testing-library/react'
+import { render, screen, waitFor, act, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AdminPage from '../../src/components/AdminPage'
 import { emitEvent } from '../../src/observability'
@@ -35,6 +35,7 @@ vi.mock('../../src/api', async () => {
     listJobs: vi.fn(),
     fetchRebuildTilesCapability: vi.fn(),
     startParallelRebuildTiles: vi.fn(),
+    fetchOwnerlessCollectionsSummary: vi.fn(),
     fetchJobItems: vi.fn(),
     cancelJob: vi.fn(),
     retryJobItem: vi.fn(),
@@ -80,6 +81,7 @@ const mockDownloadAdminTaskResult = vi.mocked(api.downloadAdminTaskResult)
 const mockListJobs = vi.mocked(api.listJobs)
 const mockFetchRebuildTilesCapability = vi.mocked(api.fetchRebuildTilesCapability)
 const mockStartParallelRebuildTiles = vi.mocked(api.startParallelRebuildTiles)
+const mockFetchOwnerlessSummary = vi.mocked(api.fetchOwnerlessCollectionsSummary)
 const mockFetchJobItems = vi.mocked(api.fetchJobItems)
 const mockCancelJob = vi.mocked(api.cancelJob)
 const mockRetryJobItem = vi.mocked(api.retryJobItem)
@@ -134,6 +136,7 @@ describe('AdminPage', () => {
     vi.clearAllMocks()
     mockFetchAdminTasks.mockResolvedValue([])
     mockListBackupSnapshots.mockResolvedValue([])
+    mockFetchOwnerlessSummary.mockResolvedValue({ total: 0, holds_images: 0, links_only: 0 })
     mockFetchFilesImportArchives.mockResolvedValue([])
     mockFetchFilesImportArchiveRetention.mockResolvedValue({
       retention_count: 0,
@@ -327,6 +330,40 @@ describe('AdminPage', () => {
     expect(emitEvent).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'navigate_admin_tab', admin_tab: 'recently-deleted' }),
     )
+  })
+
+  // Epic #2091 decision 18 — ownerless collections notice (#2097).
+  it('hides the ownerless notice when no collections are ownerless', async () => {
+    render(<AdminPage />)
+
+    await waitFor(() => expect(mockFetchOwnerlessSummary).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText(/no owner —/)).not.toBeInTheDocument()
+  })
+
+  it('shows the ownerless notice split and routes Review to the callback', async () => {
+    const user = userEvent.setup()
+    mockFetchOwnerlessSummary.mockResolvedValue({ total: 3, holds_images: 1, links_only: 2 })
+    const onOpenOrphanedCollections = vi.fn()
+    render(<AdminPage onOpenOrphanedCollections={onOpenOrphanedCollections} />)
+
+    const alerts = await screen.findAllByRole('alert')
+    const notice = alerts.find((a) => a.textContent?.includes('no owner —'))
+    if (!notice) throw new Error('ownerless notice not rendered')
+    expect(notice.textContent).toContain(
+      '3 collections have no owner — 1 holds images, 2 links only.',
+    )
+    expect(notice.textContent).toContain('Assign owners from the Collections page.')
+
+    await user.click(within(notice).getByRole('button', { name: 'Review' }))
+    expect(onOpenOrphanedCollections).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides the ownerless notice when the summary endpoint fails', async () => {
+    mockFetchOwnerlessSummary.mockRejectedValue(new Error('offline'))
+    render(<AdminPage />)
+
+    await waitFor(() => expect(mockFetchOwnerlessSummary).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText(/no owner —/)).not.toBeInTheDocument()
   })
 
   it('groups data-transfer cards together and keeps recent tasks collapsed on the backups tab', async () => {

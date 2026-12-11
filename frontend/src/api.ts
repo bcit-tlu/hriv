@@ -309,6 +309,50 @@ export function attachedCategoriesFromError(err: unknown): AttachedCategory[] | 
   return null
 }
 
+/**
+ * Epic #2091 decision 21: the 409 a user/program delete, demotion, or
+ * deactivation returns when it would strand collections that hold images.
+ * The request must be retried with `reassign_to_user_id` naming an active
+ * admin/instructor who takes ownership in the same transaction.
+ */
+export interface ReassignRequiredCollection {
+  id: number
+  name: string
+  type: string
+}
+
+export interface ReassignRequiredDetail {
+  code: 'reassign_required'
+  message: string
+  collections: ReassignRequiredCollection[]
+}
+
+function isReassignRequiredCollection(value: unknown): value is ReassignRequiredCollection {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'number' &&
+    typeof value.name === 'string' &&
+    typeof value.type === 'string'
+  )
+}
+
+export function isReassignRequiredDetail(value: unknown): value is ReassignRequiredDetail {
+  return (
+    isRecord(value) &&
+    value.code === 'reassign_required' &&
+    typeof value.message === 'string' &&
+    Array.isArray(value.collections) &&
+    value.collections.every(isReassignRequiredCollection)
+  )
+}
+
+export function reassignRequiredFromError(err: unknown): ReassignRequiredCollection[] | null {
+  if (err instanceof ApiError && err.status === 409 && isReassignRequiredDetail(err.data)) {
+    return err.data.collections
+  }
+  return null
+}
+
 function parseError(text: string): { message: string; data?: unknown } {
   let message = text
   let data: unknown = undefined
@@ -422,12 +466,28 @@ export interface ApiCategoryTree extends ApiCategory {
   collections: ApiCollectionSummary[]
 }
 
+/** Server-resolved image location (#2095). `category_path` is the `›`-joined
+ *  label chain of the image's category — or, for a homed image, of the
+ *  category its home collection is filed in. `home_collection_*` are set
+ *  only for homed images. */
+export interface ApiImageLocation {
+  category_path: string | null
+  home_collection_id: number | null
+  home_collection_name: string | null
+}
+
 export interface ApiImage {
   id: number
   name: string
   thumb: string
   tile_sources: string
   category_id: number | null
+  /** Collection home (epic #2091): mutually exclusive with `category_id`;
+   *  both null = Browse root. Read-only on responses. */
+  home_collection_id?: number | null
+  /** Resolved server-side where images are listed/opened (#2095); absent on
+   *  payloads that never wire the resolver. */
+  location?: ApiImageLocation | null
   copyright: string | null
   description: string | null
   /** Staff-only; null for students (scrubbed server-side). */
@@ -675,6 +735,13 @@ export function updateImage(
     thumb?: string
     tile_sources?: string
     category_id?: number | null
+    /** Collection homes (epic #2091): non-null rehomes the image into the
+     *  collection; explicit null moves a homed image to the Browse root.
+     *  Mutually exclusive with a non-null `category_id`. */
+    home_collection_id?: number | null
+    /** On move-out of a home collection, keep the image as a linked member
+     *  instead of dropping its membership (epic decision 8). */
+    keep_link?: boolean
     copyright?: string
     description?: string
     instructor_note?: string
@@ -703,6 +770,12 @@ export function deleteImage(id: number): Promise<void> {
 export function bulkUpdateImages(body: {
   image_ids: number[]
   category_id?: number | null
+  /** Collection homes (epic #2091): move every listed image's home to this
+   *  collection; explicit null moves homed images to the Browse root.
+   *  Mutually exclusive with a non-null `category_id`. */
+  home_collection_id?: number | null
+  /** On move-out of a home collection, keep images as linked members. */
+  keep_link?: boolean
   copyright?: string
   description?: string
   instructor_note?: string
@@ -844,6 +917,11 @@ export interface ApiCollectionSummary {
    *  graph legend. */
   student_curated: boolean
   image_count: number
+  /** Visible-member split by home (epic #2091): members homed in this
+   *  collection vs linked from elsewhere. Optional — the list response is
+   *  ETag-cached, so a payload written by an older API may not carry them. */
+  homed_count?: number
+  linked_count?: number
   cover_thumb: string | null
   /** Pinned cover member; `null` = first-member fallback. */
   cover_image_id: number | null
@@ -943,6 +1021,21 @@ export function fetchCollections(
   // conditional requests, so a browser-synthesized If-None-Match → 304
   // would resolve `undefined` and crash their `.map(...)` (#1892).
   return request(`/collections${qs ? `?${qs}` : ''}`, { cache: 'no-store', ...init })
+}
+
+/**
+ * Epic #2091 decision 18 / #2097: ownerless (orphaned) collections split
+ * into "holds images" vs "links only" — backs the Admin page notice.
+ * Admin-only on the server (403 otherwise).
+ */
+export interface OwnerlessCollectionsSummary {
+  total: number
+  holds_images: number
+  links_only: number
+}
+
+export function fetchOwnerlessCollectionsSummary(): Promise<OwnerlessCollectionsSummary> {
+  return request('/collections/ownerless-summary')
 }
 
 export interface PaginatedCollections {
@@ -1484,6 +1577,9 @@ export function updateUser(
     password?: string | null
     must_change_password?: boolean
     program_ids?: number[]
+    /** Epic #2091 decision 21 — ownership target when the edit strands
+     *  collections that hold images (409 `reassign_required` without it). */
+    reassign_to_user_id?: number
   },
 ): Promise<ApiUser> {
   return request(`/users/${id}`, {
@@ -1492,8 +1588,9 @@ export function updateUser(
   })
 }
 
-export function deleteUser(id: number): Promise<void> {
-  return request(`/users/${id}`, { method: 'DELETE' })
+export function deleteUser(id: number, reassignToUserId?: number): Promise<void> {
+  const qs = reassignToUserId != null ? `?reassign_to_user_id=${reassignToUserId}` : ''
+  return request(`/users/${id}${qs}`, { method: 'DELETE' })
 }
 
 export interface PasswordSetupLink {
@@ -1520,7 +1617,7 @@ export function bulkUpdateUserProgram(
 }
 
 export function bulkUpdateUserRole(
-  body: { user_ids: number[]; role: string },
+  body: { user_ids: number[]; role: string; reassign_to_user_id?: number },
   init?: RequestInit,
 ): Promise<ApiUser[]> {
   return request('/users/bulk/role', {
@@ -1531,7 +1628,7 @@ export function bulkUpdateUserRole(
 }
 
 export function bulkUpdateUserActive(
-  body: { user_ids: number[]; active: boolean },
+  body: { user_ids: number[]; active: boolean; reassign_to_user_id?: number },
   init?: RequestInit,
 ): Promise<ApiUser[]> {
   return request('/users/bulk/active', {
@@ -1541,7 +1638,10 @@ export function bulkUpdateUserActive(
   })
 }
 
-export function bulkDeleteUsers(body: { user_ids: number[] }): Promise<void> {
+export function bulkDeleteUsers(body: {
+  user_ids: number[]
+  reassign_to_user_id?: number
+}): Promise<void> {
   return request('/users/bulk', {
     method: 'DELETE',
     body: JSON.stringify(body),
@@ -1574,8 +1674,9 @@ export function updateProgram(
   })
 }
 
-export function deleteProgram(id: number): Promise<void> {
-  return request(`/programs/${id}`, { method: 'DELETE' })
+export function deleteProgram(id: number, reassignToUserId?: number): Promise<void> {
+  const qs = reassignToUserId != null ? `?reassign_to_user_id=${reassignToUserId}` : ''
+  return request(`/programs/${id}${qs}`, { method: 'DELETE' })
 }
 
 // ── Groups ──────────────────────────────────────────────
@@ -1840,11 +1941,15 @@ export async function uploadSourceImage(
   active?: boolean,
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
+  /** Collection homes (epic #2091): home the processed image in this
+   *  collection. Mutually exclusive with a non-null `categoryId`. */
+  homeCollectionId?: number | null,
 ): Promise<ApiSourceImage> {
   const form = new FormData()
   form.append('file', file)
   if (name) form.append('name', name)
   if (categoryId != null) form.append('category_id', String(categoryId))
+  if (homeCollectionId != null) form.append('home_collection_id', String(homeCollectionId))
   if (copyright) form.append('copyright', copyright)
   if (description) form.append('description', description)
   if (instructorNote) form.append('instructor_note', instructorNote)
@@ -2021,6 +2126,9 @@ export interface ApiBulkImportJob {
   id: number
   status: string
   category_id: number | null
+  /** Batch destination collection (epic #2091); mutually exclusive with
+   *  `category_id`. Absent on payloads from an older API. */
+  home_collection_id?: number | null
   total_count: number
   completed_count: number
   failed_count: number
@@ -2038,12 +2146,16 @@ export async function bulkImportImages(
   active?: boolean,
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
+  /** Collection homes (epic #2091): home every imported image in this
+   *  collection. Mutually exclusive with a non-null `categoryId`. */
+  homeCollectionId?: number | null,
 ): Promise<ApiBulkImportJob> {
   const form = new FormData()
   for (const file of files) {
     form.append('files', file)
   }
   if (categoryId != null) form.append('category_id', String(categoryId))
+  if (homeCollectionId != null) form.append('home_collection_id', String(homeCollectionId))
   if (copyright) form.append('copyright', copyright)
   if (description) form.append('description', description)
   if (instructorNote) form.append('instructor_note', instructorNote)
@@ -2834,6 +2946,9 @@ export interface ApiFeatures {
   access_levels?: boolean
   /** Epic #2084 — recycle bin for images (docs/recycle-bin.md). */
   recycle_bin?: boolean
+  /** Epic #2091 — collections hold their own images; gates homed-image
+   *  destinations in the shared destination picker (#2098). */
+  collection_homes?: boolean
   /** Epic #1832 — announcements stream, page and bell for all roles. */
 }
 

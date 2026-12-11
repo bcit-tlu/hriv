@@ -1352,6 +1352,41 @@ committed on Save) in the edit modals.
   non-interactive `<span role="img" aria-label="…">` **without** `tabIndex`
   (query via `getByLabelText`, not `getByTitle`).
 
+### Destination picker with collections (#2098, `collection_homes` flag)
+
+- **Given** the `collection_homes` feature flag is off, **Then** the picker
+  and the Upload, Move Image, and Bulk Edit dialogs behave exactly as
+  before — no collection rows anywhere, and uploads/moves behave as plain
+  category/root destinations.
+- **Given** the flag on and an image-destination picker (Upload — single or
+  bulk import — Move Image, Bulk Edit), **Then** home-capable collections
+  (sequence type, owned by an admin/instructor user or a program, never
+  Private, editable by the caller) render as selectable leaves under the
+  category they are filed in, after its sub-categories, sorted
+  case-insensitively, carrying the sequence icon and the shared access
+  cue.
+- **Given** a collection leaf, **Then** it never has children and no
+  expand/collapse control; collapsing its parent category hides the leaf
+  with the rest of the subtree.
+- **Given** the caller owns unfiled home-capable collections that already
+  hold images, **Then** they render in a **Personal** group at the bottom
+  of the menu; empty/ineligible ones are omitted, and the group never
+  renders for anyone else.
+- **Given** any filing picker (Move/Edit/Bulk-Edit Collection, Move
+  Category, Edit Image, Recently Deleted restore), **Then** no collection
+  rows render regardless of the flag.
+- **Given** Move Image on a homed image, **Then** the picker seeds the
+  home collection; once the destination moves away from it the dialog
+  offers **Keep a link in ‹collection›** (default off → `keep_link`);
+  the checkbox never renders for unhomed images, while the destination is
+  unchanged, or in Bulk Edit.
+- **Given** the Browse root destination on a move or bulk edit, **Then**
+  the request carries explicit `category_id: null` and
+  `home_collection_id: null` so homed images unhome.
+- **Given** a shared `?image=` link whose image is homed (absent from the
+  tree and the root bucket), **Then** the resolver fetches the image
+  directly once; a rejection clears the pending state and the param.
+
 ### People page filtering (`PeoplePage.tsx`)
 
 - The People page now exposes a persistent **Filter by** bar above the table

@@ -17,6 +17,7 @@ import type { ApiBulkImportJob } from '../api'
 import { isImageFile, isZipFile, isAcceptedFile } from '../fileUtils'
 import { emitEvent, type TelemetryFileType } from '../observability'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, type PickerDestination } from './categoryOptionUtils'
 import ImageMetadataFields from './ImageMetadataFields'
 import type { ImageMetadataValues } from './ImageMetadataFields'
 import type { Category, Group, Program } from '../types'
@@ -99,6 +100,8 @@ interface UploadImageModalProps {
   initialFiles?: File[]
   categoryId?: number | null
   categories: Category[]
+  /** COLLECTION_HOMES_ENABLED (#2098) — collections appear as destinations. */
+  collectionHomesEnabled?: boolean
   programs?: Program[]
   groups?: Group[]
   onAddCategory?: (
@@ -124,6 +127,7 @@ export default function UploadImageModal({
   initialFiles,
   categoryId: initialCategoryId,
   categories,
+  collectionHomesEnabled = false,
   programs,
   groups,
   onAddCategory,
@@ -137,7 +141,11 @@ export default function UploadImageModal({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<File[]>([])
   const [name, setName] = useState('')
-  const [categoryId, setCategoryId] = useState<number | null>(initialCategoryId ?? null)
+  // Discriminated upload destination (epic #2091/#2098): category, home
+  // collection, or Browse root.
+  const [destination, setDestination] = useState<PickerDestination>(
+    categoryDestination(initialCategoryId ?? null),
+  )
   const [metadata, setMetadata] = useState<ImageMetadataValues>({
     copyright: '',
     description: '',
@@ -151,10 +159,10 @@ export default function UploadImageModal({
 
   const bulk = isBulkMode(files)
 
-  // Sync categoryId state when the dialog opens with a new prop value
+  // Sync destination state when the dialog opens with a new prop value
   useEffect(() => {
     if (open) {
-      setCategoryId(initialCategoryId ?? null) // eslint-disable-line react-hooks/set-state-in-effect -- sync prop→state on dialog open
+      setDestination(categoryDestination(initialCategoryId ?? null)) // eslint-disable-line react-hooks/set-state-in-effect -- sync prop→state on dialog open
     }
   }, [open, initialCategoryId])
 
@@ -173,7 +181,7 @@ export default function UploadImageModal({
   const handleReset = useCallback(() => {
     setFiles([])
     setName('')
-    setCategoryId(initialCategoryId ?? null)
+    setDestination(categoryDestination(initialCategoryId ?? null))
     setMetadata({ copyright: '', description: '', instructorNote: '', active: true })
     setDragOver(false)
     setUploading(false)
@@ -255,6 +263,11 @@ export default function UploadImageModal({
   }
 
   const doUpload = async () => {
+    // Exactly one destination key is sent (epic #2091 decision 1): a
+    // category, a home collection, or neither (Browse root).
+    const uploadCategoryId = destination.kind === 'category' ? destination.categoryId : null
+    const uploadHomeCollectionId =
+      destination.kind === 'collection' ? destination.collectionId : null
     if (bulk) {
       // Bulk import workflow — category is optional (images go to root if unset)
       setUploading(true)
@@ -270,7 +283,7 @@ export default function UploadImageModal({
       try {
         const result = await bulkImportImages(
           files,
-          categoryId,
+          uploadCategoryId,
           metadata.copyright || undefined,
           metadata.description || undefined,
           metadata.instructorNote || undefined,
@@ -280,6 +293,7 @@ export default function UploadImageModal({
             onUploadProgress?.(uploadId, fraction)
           },
           abort.signal,
+          uploadHomeCollectionId,
         )
         onBulkImportStarted?.(result, uploadFilename, uploadFileSize, uploadId)
         emitEvent({
@@ -289,7 +303,8 @@ export default function UploadImageModal({
           upload_mode: 'bulk',
           file_type: telemetryFileType(files),
           value: files.length,
-          category_id: categoryId ?? undefined,
+          category_id: uploadCategoryId ?? undefined,
+          home_collection_id: uploadHomeCollectionId ?? undefined,
         })
         onClose()
       } catch (err) {
@@ -322,7 +337,7 @@ export default function UploadImageModal({
         const result = await uploadSourceImage(
           file,
           name || undefined,
-          categoryId ?? undefined,
+          uploadCategoryId ?? undefined,
           metadata.copyright || undefined,
           metadata.description || undefined,
           metadata.instructorNote || undefined,
@@ -332,6 +347,7 @@ export default function UploadImageModal({
             onUploadProgress?.(uploadId, fraction)
           },
           abort.signal,
+          uploadHomeCollectionId,
         )
         onProcessingStarted?.(result.id, file.name, file.size, uploadId)
         emitEvent({
@@ -342,7 +358,8 @@ export default function UploadImageModal({
           file_type: telemetryFileType([file]),
           value: 1,
           image_id: result.id,
-          category_id: categoryId ?? undefined,
+          category_id: uploadCategoryId ?? undefined,
+          home_collection_id: uploadHomeCollectionId ?? undefined,
         })
         onUploaded()
         onClose()
@@ -479,8 +496,9 @@ export default function UploadImageModal({
         <Box>
           <CategoryPickerSelect
             categories={categories}
-            value={categoryId}
-            onChange={setCategoryId}
+            value={destination}
+            onChange={(d) => setDestination(d ?? { kind: 'root' })}
+            includeCollections={collectionHomesEnabled}
             onAddCategory={onAddCategory}
             onEditCategory={onEditCategory}
             onToggleVisibility={onToggleVisibility}
@@ -492,7 +510,11 @@ export default function UploadImageModal({
           values={metadata}
           onChange={setMetadata}
           idPrefix="upload"
-          categoryHidden={isCategoryHiddenInTree(categories, categoryId)}
+          categoryHidden={
+            destination.kind === 'category'
+              ? isCategoryHiddenInTree(categories, destination.categoryId)
+              : false
+          }
         />
         {uploading && uploadProgress !== null && (
           <Box sx={{ width: '100%' }}>

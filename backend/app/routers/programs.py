@@ -1,12 +1,18 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..access_levels import demote_emptied_restricted
 from ..auth import get_current_user, require_role
 from ..browse_state import bump_browse_revision
+from ..collection_homes import (
+    apply_reassignment,
+    collections_needing_reassign_for_program,
+    reassign_required_detail,
+    resolve_reassign_target,
+)
 from ..database import get_db
 from ..models import Program, User
 from ..schemas import ProgramCreate, ProgramUpdate, ProgramOut
@@ -117,10 +123,33 @@ async def delete_program(
     program_id: int,
     _user: Annotated[User, Depends(_admin)],
     db: AsyncSession = Depends(get_db),
+    reassign_to_user_id: Annotated[int | None, Query()] = None,
 ):
+    """Delete one program.
+
+    Epic #2091 decision 21: ``owner_program_id`` SET NULLs on delete, so a
+    collection the program solely owns would become ownerless. When such a
+    collection holds images and has no active admin/instructor user owner,
+    ``reassign_to_user_id`` is required and ownership moves to that user in
+    the same transaction; without it the delete is a 409
+    (``reassign_required``) listing the affected collections. Link-only
+    collections are orphaned as before.
+    """
     program = await db.get(Program, program_id)
     if not program:
         raise HTTPException(status_code=404, detail="Program not found")
+    reassign_target = None
+    if reassign_to_user_id is not None:
+        reassign_target = await resolve_reassign_target(
+            db, reassign_to_user_id, set()
+        )
+    stranded = await collections_needing_reassign_for_program(db, program_id)
+    if stranded:
+        if reassign_target is None:
+            raise HTTPException(
+                status_code=409, detail=reassign_required_detail(stranded)
+            )
+        await apply_reassignment(db, stranded, reassign_target)
     # Restricted needs a target (epic #1975 §6): a Restricted collection
     # or Board whose whole scope this delete would cascade away demotes
     # to Hidden rather than silently going visible to every student.

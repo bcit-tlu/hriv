@@ -223,6 +223,28 @@ collections they manage. The same rules as the dialog above apply (dedupe,
 the four-image cap on synchronized collections). An **Undo** action in the
 message at the bottom removes the image again.
 
+## Images a collection holds (collection homes)
+
+(Only when collection homes are switched on for your instance.)
+
+Adding an image to a collection normally creates a **link** — the image
+still lives in its category, and the collection just points at it. A
+sequence collection owned by an instructor, admin, or program can instead
+**hold** its own images: the image's home is the collection itself, so it
+no longer appears under any category or at the Browse root, and everyone
+who can open the collection can view it.
+
+- Upload straight into a collection by picking it as the destination in
+  **Add Images**, or move existing images in with ⋮ → **Move** or **Bulk
+  Edit** — eligible collections appear in the destination picker under
+  their category (your own unfiled ones under **Personal**).
+- Moving a held image elsewhere normally removes it from the collection;
+  the Move dialog's **Keep a link** option leaves it behind as an
+  ordinary linked member.
+- A collection that holds images can never become Private, and it can't
+  be deleted without first moving or recycling the images it holds —
+  deleting the collection moves them to **Recently deleted**.
+
 ## Collections in Browse
 
 Collections appear on **Browse** only after a curator files them into a

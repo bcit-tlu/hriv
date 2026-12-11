@@ -94,7 +94,11 @@ import {
   studentTypesAtCap,
 } from './collectionUtils'
 import type { StageAddImages } from './components/CollectionManageDialog'
-import { toCollectionPatch, useCollectionsData } from './useCollectionsData'
+import {
+  DEFAULT_COLLECTION_FILTERS,
+  toCollectionPatch,
+  useCollectionsData,
+} from './useCollectionsData'
 import {
   createCollectionWithImages,
   useEditableCollections,
@@ -1037,6 +1041,7 @@ export default function App() {
     copyShareLink,
     clearImage,
     clearPending,
+    requestImageResolution,
   } = useShareableImageState({
     selectedImage,
     categories,
@@ -1144,6 +1149,11 @@ export default function App() {
         return false
       }
       setCanvasEditActive(false)
+      // The navigation is decisive — cancel any in-flight share-link image
+      // resolution so a late response can't reopen a viewer the user left.
+      // The browse branch below re-seeds it when the popped entry carries
+      // an image that only direct resolution can find (homed images).
+      clearPending()
       const validPage = (
         popPage === LEGACY_MANAGE_COLLECTIONS_PAGE
           ? 'collections'
@@ -1223,6 +1233,7 @@ export default function App() {
       const catPath = resolveCategoryPathByLeaf(categoriesRef.current, catIds)
       setPath(catPath)
 
+      const popped = parseShareableUrlParams()
       if (imageId != null) {
         const result = findImageInTree(categoriesRef.current, imageId)
         if (result) {
@@ -1230,13 +1241,27 @@ export default function App() {
           setPath(result.path)
         } else {
           const uncatImg = uncategorizedImagesRef.current.find((img) => img.id === imageId)
-          setSelectedImage(uncatImg ?? null)
-          if (uncatImg) setPath([])
+          if (uncatImg) {
+            setSelectedImage(uncatImg)
+            setPath([])
+          } else if (selectedImageRef.current?.id === imageId) {
+            // Same image already open — adjacent entries differ only in
+            // marker/viewport (e.g. Back between two markers of one
+            // collection-held image). Clearing it would trip the
+            // marker-focus reset before resolution could restore anything;
+            // the popped viewport/overlays/marker apply below regardless.
+          } else {
+            // Homed image (epic #2091): neither resolver source can see it.
+            // Resolve directly exactly like a mount-time share link — the
+            // popped viewport/overlays ride the pending refs and URL sync
+            // keeps `?image=` on the popped entry while the fetch runs.
+            setSelectedImage(null)
+            requestImageResolution(imageId, popped.viewport, popped.overlays)
+          }
         }
       } else {
         setSelectedImage(null)
       }
-      const popped = parseShareableUrlParams()
       setViewportState(popped.viewport)
       // Same-image pops do not reinitialize the viewer's rectangles.
       setOverlays(imageId !== selectedImageRef.current?.id ? (popped.overlays ?? []) : [])
@@ -1252,7 +1277,7 @@ export default function App() {
       )
       return true
     },
-    [setViewportState, setOverlays, refreshCategories],
+    [setViewportState, setOverlays, refreshCategories, clearPending, requestImageResolution],
   )
 
   const { pushNavState, replayPopState } = useNavigationHistory(
@@ -1472,13 +1497,16 @@ export default function App() {
   )
 
   const handleDeleteProgram = useCallback(
-    async (id: number) => {
+    async (id: number, reassignToUserId?: number) => {
       try {
-        await deleteProgram(id)
+        await deleteProgram(id, reassignToUserId)
         await loadPrograms()
       } catch (err) {
         console.error('Failed to delete program', err)
-        setErrorSnack(userMessage(err, 'Failed to delete program.'))
+        // Rethrown: ProgramManagementModal renders the failure inline —
+        // a 409 `reassign_required` (epic #2091 decision 21) keeps its
+        // confirm dialog open with the ownership-transfer picker.
+        throw err
       }
     },
     [loadPrograms],
@@ -2112,6 +2140,22 @@ export default function App() {
       collectionsData.filters.type,
     ],
   )
+
+  // Admin page ownerless notice (epic #2091 decision 18): open the
+  // Collections page pre-filtered to orphaned rows so an admin can assign
+  // owners directly. Seed from the defaults — carrying over a prior type,
+  // search, or visibility filter could hide the very ownerless rows the
+  // notice counts. `adminAccess` is not a narrowing facet: it is the
+  // admin's explicit opt-in to see Private rows (which the ownerless
+  // summary counts), so it carries over — never granted, never revoked.
+  const handleOpenOrphanedCollections = useCallback(() => {
+    collectionsData.setFilters({
+      ...DEFAULT_COLLECTION_FILTERS,
+      owner: 'orphaned',
+      adminAccess: collectionsData.filters.adminAccess,
+    })
+    handleTabChange('collections')
+  }, [collectionsData.filters.adminAccess, collectionsData.setFilters, handleTabChange])
 
   // Called only when already on browse (AppShell gates the click);
   // reloads data and resets to root.
@@ -2892,7 +2936,10 @@ export default function App() {
           ) : page === 'guide' && canEditContent ? (
             <GuidePage docRequest={guideDocRequest} />
           ) : page === 'admin' && canManageUsers ? (
-            <AdminPage recycleBinEnabled={features?.recycleBin === true} />
+            <AdminPage
+              recycleBinEnabled={features?.recycleBin === true}
+              onOpenOrphanedCollections={handleOpenOrphanedCollections}
+            />
           ) : page === 'measurement' && canEditContent ? (
             <MeasurementReviewPage
               onOpenImage={handleOpenGraphImage}
@@ -3004,6 +3051,7 @@ export default function App() {
               programs={programs}
               groups={groups}
               collectionsEnabled={collectionsEnabled}
+              collectionHomesEnabled={features?.collectionHomes === true}
               recycleBinEnabled={features?.recycleBin === true}
               imagesVersion={imagesVersion}
               onDismissFailedUpload={dismissJob}
@@ -4033,6 +4081,7 @@ export default function App() {
         onBulkImportStarted={handleBulkImportStarted}
         categoryId={fileDropCategoryId ?? (path.length > 0 ? path[path.length - 1].id : null)}
         categories={categories}
+        collectionHomesEnabled={features?.collectionHomes === true}
         programs={programs}
         groups={groups}
         onAddCategory={addCategoryInline}
