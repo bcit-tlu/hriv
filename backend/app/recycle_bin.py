@@ -20,10 +20,16 @@ from pathlib import Path
 from fastapi import HTTPException
 from sqlalchemy import Text, cast, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from .auth_events import actor_log_fields
 from .board_memberships import bump_board_membership_versions
 from .browse_state import bump_browse_revision
+from .collection_homes import (
+    ensure_home_membership,
+    home_eligibility_error,
+    validate_home_collection,
+)
 from .collection_slots import cleanup_slot_thumbs, image_slot_thumbs
 from .collection_views import image_ids_in_collections
 from .database import settings
@@ -95,7 +101,10 @@ async def soft_delete_images(
     Same side effects as a hard delete that still apply — board membership
     versions and the browse revision bump — but Marker and slot thumbnails
     are kept because restore needs them. ``category_id`` is left untouched so
-    Restore knows the original home.
+    Restore knows the original home; a homed image's ``home_collection_id``
+    instead moves to the ``deleted_from_home_collection_id`` tombstone (the
+    RESTRICT key must never pin the collection against deletion), and its
+    label snapshot becomes "<category path> › <collection name>".
 
     ``bump_browse=False`` / ``commit=False`` let a caller fold the binning
     into a larger transaction with its own lock ordering (category delete
@@ -105,6 +114,26 @@ async def soft_delete_images(
     paths = await category_path_map(
         db, {img.category_id for img in images if img.category_id is not None}
     )
+    # Homed images (epic #2091/#2096): the bin remembers the home collection
+    # in ``deleted_from_home_collection_id`` and NULLs the live FK so the
+    # binned row never pins the collection against deletion (RESTRICT). The
+    # display label becomes "<filing path> › <collection name>".
+    home_ids = {
+        img.home_collection_id for img in images if img.home_collection_id is not None
+    }
+    homes: dict[int, Collection] = {}
+    if home_ids:
+        homes = {
+            coll.id: coll
+            for coll in (
+                await db.execute(
+                    select(Collection).where(Collection.id.in_(home_ids))
+                )
+            ).scalars().all()
+        }
+    home_paths = await category_path_map(
+        db, {c.category_id for c in homes.values() if c.category_id is not None}
+    )
     browse_dirty = any(img.category_id is not None for img in images) or bool(
         await image_ids_in_collections(db, set(ids))
     )
@@ -113,9 +142,25 @@ async def soft_delete_images(
     for img in images:
         img.deleted_at = now
         img.deleted_by_user_id = user.id
-        img.deleted_from_label = (
-            paths.get(img.category_id) if img.category_id is not None else None
-        )
+        if img.home_collection_id is not None:
+            home = homes.get(img.home_collection_id)
+            img.deleted_from_home_collection_id = img.home_collection_id
+            img.home_collection_id = None
+            if home is not None:
+                prefix = (
+                    home_paths.get(home.category_id)
+                    if home.category_id is not None
+                    else None
+                )
+                img.deleted_from_label = (
+                    f"{prefix}{CATEGORY_PATH_SEPARATOR}{home.name}"
+                    if prefix
+                    else home.name
+                )
+        else:
+            img.deleted_from_label = (
+                paths.get(img.category_id) if img.category_id is not None else None
+            )
     if browse_dirty and bump_browse:
         await bump_browse_revision(db)
     if commit:
@@ -248,6 +293,7 @@ async def restore_images(
     *,
     destination_given: bool,
     category_id: int | None,
+    collection_id: int | None = None,
     user: User,
     admin_access: bool = False,
     fallback_given: bool = False,
@@ -256,21 +302,32 @@ async def restore_images(
     """Clear the bin columns and re-file each image (epic rule 4).
 
     Destination resolution per image: an explicit ``category_id`` (or null
-    for the Browse root) wins for every image; otherwise the image returns
-    to its original category. A missing original is a 422 the UI keys on —
-    unless a ``fallback_category_id`` (or null for the Browse root) was
-    supplied, in which case only the orphaned images file there and the
-    rest keep their original categories. Each image is appended to the end
-    of the destination's tile order.
+    for the Browse root) or ``collection_id`` (homing — epic #2091) wins
+    for every image; otherwise the image returns to its original home — its
+    category, or its home collection when the collection still exists and
+    is still eligible to hold images. A missing or ineligible original is
+    a 422 the UI keys on — unless a ``fallback_category_id`` (or null for
+    the Browse root) was supplied, in which case only the orphaned images
+    file there and the rest keep their original homes. Images filing into
+    a category are appended to the end of its tile order; images homing
+    into a collection reuse their surviving membership row or append to
+    the member order (``ensure_home_membership``).
     Kept memberships that no longer fit — a synchronized collection that
     filled up while the image was binned — are dropped and reported.
     ``admin_access`` is the per-request admin opt-in (#1984): without it a
     non-owner admin's drop report redacts Private-collection identity.
     """
-    if destination_given:
+    # Targets are (kind, id) pairs: ("category", category_id | None) files
+    # into a tile scope (None = the Browse root); ("collection", id) homes
+    # the image in that collection.
+    targets: dict[int, tuple[str, int | None]] = {}
+    if collection_id is not None:
+        await validate_home_collection(db, user, collection_id)
+        targets = {img.id: ("collection", collection_id) for img in images}
+    elif destination_given:
         if category_id is not None and await db.get(Category, category_id) is None:
             raise HTTPException(status_code=422, detail="category_not_found")
-        targets = {img.id: category_id for img in images}
+        targets = {img.id: ("category", category_id) for img in images}
     else:
         if fallback_given and fallback_category_id is not None and await db.get(Category, fallback_category_id) is None:
             raise HTTPException(status_code=422, detail="category_not_found")
@@ -280,20 +337,54 @@ async def restore_images(
                 await db.execute(select(Category.id).where(Category.id.in_(originals)))
             ).scalars()
         ) if originals else set()
-        # The original category is gone when the kept category_id no longer
-        # resolves — or when it was nulled by the category's own delete
-        # (ON DELETE SET NULL), which only the snapshotted label reveals.
+        # Original home collections: still-existing and still-eligible ones
+        # take the image back (epic decision 13); a deleted or demoted home
+        # reads as orphaned. Eligibility reads owners — eager-load them.
+        home_ids = {
+            img.deleted_from_home_collection_id
+            for img in images
+            if img.deleted_from_home_collection_id is not None
+        }
+        homes: dict[int, Collection] = {}
+        if home_ids:
+            # populate_existing: eligibility reads owner roles, and a caller
+            # may have demoted ownership earlier in this session — never
+            # trust a cached owners collection on a destructive restore.
+            homes = {
+                coll.id: coll
+                for coll in (
+                    await db.execute(
+                        select(Collection)
+                        .options(selectinload(Collection.owners))
+                        .where(Collection.id.in_(home_ids))
+                        .execution_options(populate_existing=True)
+                    )
+                ).scalars().all()
+            }
+        # The original home is gone when the kept pointer no longer
+        # resolves — a category deleted outright or nulled by its own
+        # delete (ON DELETE SET NULL, which only the snapshotted label
+        # reveals), or a home collection deleted or no longer eligible.
         def orphaned(img: Image) -> bool:
+            if img.deleted_from_home_collection_id is not None:
+                home = homes.get(img.deleted_from_home_collection_id)
+                return home is None or home_eligibility_error(home) is not None
             return (img.category_id is not None and img.category_id not in existing) or (
                 img.category_id is None and bool(img.deleted_from_label)
             )
 
         if not fallback_given and any(orphaned(img) for img in images):
             raise HTTPException(status_code=422, detail=ORIGINAL_CATEGORY_MISSING)
-        targets = {
-            img.id: fallback_category_id if orphaned(img) else img.category_id
-            for img in images
-        }
+        for img in images:
+            if orphaned(img):
+                targets[img.id] = ("category", fallback_category_id)
+            elif img.deleted_from_home_collection_id is not None:
+                targets[img.id] = (
+                    "collection",
+                    img.deleted_from_home_collection_id,
+                )
+            else:
+                targets[img.id] = ("category", img.category_id)
 
     # Epic rule 4: synchronized collections may have filled the vacated slot
     # while the image was binned. Count other live members per collection —
@@ -395,17 +486,36 @@ async def restore_images(
         return position
 
     for img in images:
+        kind, dest = targets[img.id]
         img.deleted_at = None
         img.deleted_by_user_id = None
         img.deleted_from_label = None
-        img.category_id = targets[img.id]
-        img.sort_order = await _end_of_scope(targets[img.id])
+        img.deleted_from_home_collection_id = None
+        if kind == "collection":
+            # Homing restores the rule-6 invariant: the image rejoins its
+            # home's member list (its surviving row keeps its position; a
+            # dropped one appends to the end) and the collection's version
+            # advances.
+            img.category_id = None
+            img.home_collection_id = dest
+            await ensure_home_membership(db, img, dest)
+        else:
+            img.home_collection_id = None
+            img.category_id = dest
+            img.sort_order = await _end_of_scope(dest)
         # Placement changed — invalidate any pre-delete writer still holding
         # the old version so a stale optimistic-concurrency write cannot
-        # overwrite the restored category.
+        # overwrite the restored home.
         img.version += 1
 
-    await bump_scopes(db, {scope_key_for(dest) for dest in targets.values()})
+    await bump_scopes(
+        db,
+        {
+            scope_key_for(dest)
+            for kind, dest in targets.values()
+            if kind == "category"
+        },
+    )
     await bump_board_membership_versions(db, image_ids=ids)
     await bump_browse_revision(db)
     await db.commit()

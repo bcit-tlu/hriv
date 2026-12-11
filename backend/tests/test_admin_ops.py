@@ -1070,6 +1070,7 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
             deleted_at=None,
             deleted_by_user_id=None,
             deleted_from_label=None,
+            deleted_from_home_collection_id=None,
             created_at=now,
             updated_at=now,
         ),
@@ -1089,6 +1090,7 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
             deleted_at=None,
             deleted_by_user_id=None,
             deleted_from_label=None,
+            deleted_from_home_collection_id=None,
             created_at=now,
             updated_at=now,
         ),
@@ -1175,8 +1177,10 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
     deleted_image.deleted_at = now
     deleted_image.deleted_by_user_id = 1
     deleted_image.deleted_from_label = "root / child"
-    # Collection homes (epic #2091): a homed image round-trips with its home.
+    # Collection homes (epic #2091): a homed image round-trips with its home;
+    # a binned homed image also round-trips the tombstone (#2096).
     deleted_image.home_collection_id = 42
+    deleted_image.deleted_from_home_collection_id = 7
     announcements = [
         SimpleNamespace(
             id=1,
@@ -1343,6 +1347,7 @@ async def test_run_db_export_success(tmp_path, monkeypatch, slots_enabled) -> No
     assert dump["images"][0]["deleted_by_user_id"] == 1
     assert dump["images"][0]["deleted_from_label"] == "root / child"
     assert dump["images"][0]["home_collection_id"] == 42
+    assert dump["images"][0]["deleted_from_home_collection_id"] == 7
     assert [s["instructor_note"] for s in dump["source_images"]] == [None, "src staff only"]
     assert dump["images"][0]["description"] == "public text"
     assert [s["description"] for s in dump["source_images"]] == [None, "src public text"]

@@ -792,7 +792,7 @@ async def test_write_after_concurrent_delete_returns_404(session_factory) -> Non
         assert (await s1.get(Collection, collection_id)) is not None
 
         # Client 2 deletes it.
-        await delete_collection(collection_id, admin2, s2)
+        await delete_collection(collection_id, admin2, db=s2)
 
         # Client 1's write hits the refresh-after-missed-CAS path.
         with pytest.raises(HTTPException) as exc:
@@ -1094,11 +1094,12 @@ async def test_move_collection_unknown_category_is_422(session_factory) -> None:
         assert exc.value.status_code == 422
 
 
-async def test_delete_category_unfiles_collection_via_set_null(
+async def test_delete_category_with_collection_blocked_via_409(
     session_factory, monkeypatch
 ) -> None:
-    """Deleting a category unfiles collections: they leave Browse but remain
-    available from the uncategorized queue."""
+    """Deleting a category that contains a collection is a 409 (epic #2091
+    decision 24): the collection stays filed and the category survives —
+    convert or remove the collection first."""
     from app.database import settings
 
     monkeypatch.setattr(settings, "collections_enabled", True)
@@ -1116,16 +1117,17 @@ async def test_delete_category_unfiles_collection_via_set_null(
         await session.commit()
         admin = await _get_user(session, admin_id)
 
-        await delete_category(category_id, admin, db=session)
+        with pytest.raises(HTTPException) as exc:
+            await delete_category(category_id, admin, db=session)
+        assert exc.value.status_code == 409
+        assert exc.value.detail["code"] == "category_has_collections"
+        [blocking] = exc.value.detail["collections"]
+        assert blocking["id"] == collection_id
+        assert blocking["name"].startswith(f"{TEST_PREFIX}coll-")
 
         row = await session.get(Collection, collection_id)
-        assert row is not None and row.category_id is None
-        root = await get_tile_order(admin, None, session)
-        assert ("collection", collection_id) not in [
-            (item.type, item.id) for item in root.items
-        ]
-        queued = await list_collections(admin, db=session, uncategorized=True)
-        assert collection_id in [item.id for item in queued]
+        assert row is not None and row.category_id == category_id
+        assert await session.get(Category, category_id) is not None
 
 
 async def test_image_ids_in_collections_real_pg(session_factory) -> None:
@@ -1479,11 +1481,11 @@ async def test_list_etag_changes_after_each_collection_mutation(
         await bulk_delete_collections(
             CollectionBulkDelete(collection_ids=[second_id]),
             admin,
-            session,
+            db=session,
         )
         await next_etag()
         # DELETE
-        await delete_collection(collection_id, admin, session)
+        await delete_collection(collection_id, admin, db=session)
         await next_etag()
 
 
@@ -1636,7 +1638,7 @@ async def test_flag_on_private_collection_is_owners_only(
                     CollectionUpdate(name="x", version=1),
                     user, session,
                 ),
-                lambda: delete_collection(private_id, user, session),
+                lambda: delete_collection(private_id, user, db=session),
                 lambda: replace_collection_images(
                     private_id,
                     CollectionImagesUpdate(image_ids=[], version=1),
@@ -1659,7 +1661,7 @@ async def test_flag_on_private_collection_is_owners_only(
                 ),
                 lambda: bulk_delete_collections(
                     CollectionBulkDelete(collection_ids=[private_id]),
-                    user, session,
+                    user, db=session,
                 ),
             ]
             # ``move`` and the bulk PATCH are curator-only upstream of the
@@ -1828,7 +1830,7 @@ async def test_admin_access_opt_in_collections(
                 instructor, db=session, admin_access=True
             )
         }
-        await delete_collection(private_id, admin, session, admin_access=True)
+        await delete_collection(private_id, admin, db=session, admin_access=True)
 
 
 async def test_lock_and_verify_rechecks_view_after_private_flip(

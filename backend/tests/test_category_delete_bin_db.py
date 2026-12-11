@@ -1,12 +1,14 @@
 """PostgreSQL-backed tests for category delete → recycle bin (#2088).
 
-Covers the issue's test plan: with the flag on, deleting a category bins
-every live image in its subtree in the same transaction (full-path labels,
-no new root images for any role), collections become unfiled, the preflight
-read reports sub-category/image/collection counts, and a binned image whose
-original category is gone restores only with an explicit destination. With
-the flag off the legacy reparent-to-root behavior is unchanged. Gated on
-``TEST_DATABASE_URL`` like ``test_recycle_bin_api_db.py``.
+Covers the issue's test plan: deleting a category bins every live image in
+its subtree in the same transaction (full-path labels, no new root images
+for any role), the preflight read reports sub-category/image/collection
+counts, and a binned image whose original category is gone restores only
+with an explicit destination. Since #2096 (epic #2091 decision 24) a
+category delete is a 409 while any collection sits in the subtree — that
+behavior and its preflight live in ``test_delete_convert_db.py``, so the
+seed here is collection-free. Gated on ``TEST_DATABASE_URL`` like
+``test_recycle_bin_api_db.py``.
 """
 
 import asyncio
@@ -25,11 +27,9 @@ from sqlalchemy.ext.asyncio import (
 from app.models import (
     Category,
     Collection,
-    CollectionImage,
     Image,
     TileOrderRevision,
     User,
-    collection_owners,
 )
 from app.recycle_bin import CATEGORY_PATH_SEPARATOR, ORIGINAL_CATEGORY_MISSING
 from app.routers.categories import category_delete_impact, delete_category
@@ -132,24 +132,6 @@ async def _seed_tree(session: AsyncSession) -> tuple[User, dict]:
         await session.flush()
         images[key] = image
 
-    collection = Collection(
-        name=f"{TEST_PREFIX}coll-{suffix}",
-        type="sequence",
-        visibility="public",
-        user_id=admin.id,
-        category_id=child.id,
-        viewport_state={},
-        version=1,
-    )
-    session.add(collection)
-    await session.flush()
-    await session.execute(
-        collection_owners.insert(),
-        [{"collection_id": collection.id, "user_id": admin.id}],
-    )
-    session.add(
-        CollectionImage(collection_id=collection.id, image_id=images["child"].id, sort_order=0)
-    )
     await session.commit()
     return admin, {
         "suffix": suffix,
@@ -157,20 +139,22 @@ async def _seed_tree(session: AsyncSession) -> tuple[User, dict]:
         "child": child,
         "grandchild": grandchild,
         "images": images,
-        "collection": collection,
     }
 
 
 async def test_delete_impact_reports_subtree_counts(session_factory) -> None:
     async with session_factory() as session:
         admin, world = await _seed_tree(session)
-        impact = await category_delete_impact(world["root"].id, _user=admin, db=session)
+        # The preflight builds a viewer context that reads user.programs —
+        # force a refresh so the selectin loaders actually populate.
+        admin = await session.get(User, admin.id, populate_existing=True)
+        impact = await category_delete_impact(world["root"].id, user=admin, db=session)
         assert impact.subcategory_count == 2
         assert impact.image_count == 3
-        assert impact.collection_count == 1
+        assert impact.collection_count == 0
 
         leaf_impact = await category_delete_impact(
-            world["grandchild"].id, _user=admin, db=session
+            world["grandchild"].id, user=admin, db=session
         )
         assert leaf_impact.subcategory_count == 0
         assert leaf_impact.image_count == 1
@@ -180,8 +164,9 @@ async def test_delete_impact_reports_subtree_counts(session_factory) -> None:
 async def test_delete_impact_missing_category_404(session_factory) -> None:
     async with session_factory() as session:
         admin = await _new_user(session, "admin", uuid4().hex[:8])
+        admin = await session.get(User, admin.id)
         with pytest.raises(HTTPException) as exc:
-            await category_delete_impact(999999999, _user=admin, db=session)
+            await category_delete_impact(999999999, user=admin, db=session)
         assert exc.value.status_code == 404
 
 
@@ -193,7 +178,6 @@ async def test_delete_category_bins_subtree_images(session_factory) -> None:
         child_label = world["child"].label
         grand_label = world["grandchild"].label
         image_ids = {key: img.id for key, img in world["images"].items()}
-        collection_id = world["collection"].id
 
         await delete_category(root_id, admin, x_client_synthetic=False, db=session)
 
@@ -234,12 +218,6 @@ async def test_delete_category_bins_subtree_images(session_factory) -> None:
             )
         ).scalars()
         assert not set(live_at_root) & set(image_ids.values())
-
-        # The collection became unfiled, and kept its (binned) member row.
-        collection = await session.get(Collection, collection_id)
-        assert collection is not None
-        await session.refresh(collection)  # SET NULL happened server-side
-        assert collection.category_id is None
 
         # The bin list shows all three with the snapshotted labels.
         page = await list_recycle_bin_images(
@@ -311,21 +289,25 @@ async def test_delete_category_skips_image_moved_out_mid_delete(
         await seed.commit()
 
     mover = session_factory()
-    await mover.execute(
-        update(Image).where(Image.id == moved_id).values(category_id=archive_id)
-    )
-    # The mover now holds the image row lock, uncommitted.
+    try:
+        await mover.execute(
+            update(Image).where(Image.id == moved_id).values(category_id=archive_id)
+        )
+        # The mover now holds the image row lock, uncommitted.
 
-    async def run_delete() -> None:
-        async with session_factory() as session:
-            await delete_category(root_id, admin, x_client_synthetic=False, db=session)
+        async def run_delete() -> None:
+            async with session_factory() as session:
+                await delete_category(root_id, admin, x_client_synthetic=False, db=session)
 
-    task = asyncio.create_task(run_delete())
-    await asyncio.sleep(0.5)  # let the delete reach its row-lock wait
-    assert not task.done()  # blocked on the locked image row
-    await mover.commit()  # the move commits; the delete revalidates
-    await task
-    await mover.close()
+        task = asyncio.create_task(run_delete())
+        await asyncio.sleep(0.5)  # let the delete reach its row-lock wait
+        assert not task.done()  # blocked on the locked image row
+        await mover.commit()  # the move commits; the delete revalidates
+        await task
+    finally:
+        # Never leak the mover's open transaction — the fixture teardown
+        # deletes these rows and would block on the orphaned lock forever.
+        await mover.close()
 
     async with session_factory() as check:
         moved = await check.get(Image, moved_id)

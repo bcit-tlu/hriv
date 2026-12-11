@@ -218,7 +218,13 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   the recycle bin, epic #2084); `deleted_by_user_id` (nullable FK users,
   `SET NULL` — who moved it to the bin); `deleted_from_label` (nullable
   text — the category path snapshot at deletion time, shown in the bin
-  when the category no longer exists).
+  when the category no longer exists; `<category path> › <collection
+  name>` for an image whose home was a collection);
+  `deleted_from_home_collection_id` (nullable integer, deliberately **no
+  FK** — epic #2091/#2096: the home collection remembered at binning time;
+  binning nulls the live `home_collection_id` so the RESTRICT key never
+  pins a collection against deletion, and the collection may legitimately
+  be deleted afterwards — Restore then asks for a destination).
 - **Common mistakes:**
   - `metadata_` is the Python attribute but the DB column is `metadata`.
   - `Image.active` controls _image_ visibility; `Category.status` controls
@@ -229,7 +235,8 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   - An image has exactly one home — a category, a collection, or the
     Browse root. `home_collection_id` is `RESTRICT` (not `SET NULL`)
     because a collection that holds images is never deleted by cascade:
-    the delete path moves its images out first.
+    the delete path soft-deletes them into the recycle bin in the same
+    transaction first (#2096).
 
 ### MeasurementFinding
 
