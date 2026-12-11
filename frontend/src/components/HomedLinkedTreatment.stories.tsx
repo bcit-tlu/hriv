@@ -62,7 +62,7 @@ const isLinked = (m: (typeof MEMBERS)[number]) => m.linkedHome != null
 
 /** The corner badge (treatment A/C) — the share glyph marks a tile whose
  *  image is shared into this collection while living elsewhere. `mirrored`
- *  (manage dialog) aligns it with the top-right remove control — same
+ *  (manage dialog) matches the remove control exactly — same size, same
  *  height, opposite corner. */
 function LinkedBadge({ mirrored = false }: { mirrored?: boolean }) {
   return (
@@ -73,8 +73,8 @@ function LinkedBadge({ mirrored = false }: { mirrored?: boolean }) {
         position: 'absolute',
         top: mirrored ? -8 : 2,
         left: mirrored ? 0 : 2,
-        width: 18,
-        height: 18,
+        width: mirrored ? 22 : 18,
+        height: mirrored ? 22 : 18,
         borderRadius: '50%',
         display: 'inline-flex',
         alignItems: 'center',
@@ -82,7 +82,7 @@ function LinkedBadge({ mirrored = false }: { mirrored?: boolean }) {
         bgcolor: 'background.paper',
         color: 'text.secondary',
         boxShadow: 1,
-        '& svg': { fontSize: 12 },
+        '& svg': { fontSize: mirrored ? 14 : 12 },
       }}
     >
       <ShareIcon />
