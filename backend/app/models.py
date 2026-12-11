@@ -283,6 +283,15 @@ class Image(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     deleted_from_label: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Collection homes (epic #2091, #2096): the collection the image was
+    # homed in when binned. Binning NULLs ``home_collection_id`` so the
+    # binned row never pins the collection against deletion (RESTRICT);
+    # this plain-int tombstone (deliberately no FK — the collection may be
+    # deleted later) lets Restore rehome the image when the collection
+    # still exists and is still eligible.
+    deleted_from_home_collection_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
 
     category: Mapped["Category | None"] = relationship("Category", back_populates="images")
 

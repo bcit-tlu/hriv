@@ -15,15 +15,32 @@ removal.
   account deletion).
 - `deleted_from_label` — the full category path (`A › B`) snapshotted at
   deletion time, so the original location can still be displayed after the
-  category is renamed or deleted.
+  category is renamed or deleted. For an image whose home was a collection
+  the label is `<category path> › <collection name>` — the filing path of
+  the collection followed by its name (just the collection name when the
+  collection was unfiled).
 
 `category_id` is deliberately **kept** while binned: it is how Restore knows
 the original home. (Deleting a category still nulls it via
 `ON DELETE SET NULL`; the snapshotted label then reveals that the image was
 filed somewhere at deletion time.)
 
-Admin database export/import round-trips all three columns; legacy exports
-without them import as live images.
+A fourth nullable column arrives with delete-to-bin for collections
+(migration `0058_bin_home_memory`, epic #2091/#2096):
+
+- `deleted_from_home_collection_id` — the id of the image's home collection
+  at binning time. Binning **nulls the live `home_collection_id`** (that FK
+  is `RESTRICT` — a binned row must never pin a collection against
+  deletion) and copies the id here. It is deliberately **not** a foreign
+  key: the collection may legitimately be deleted afterwards — that is the
+  common case, since deleting a collection bins the images it holds — and
+  Restore then asks for a destination.
+
+Admin database export/import round-trips all four columns; legacy exports
+without them import as live, never-homed images. The migration backfills
+rows binned before the column existed: their live `home_collection_id`
+moves into the tombstone (freeing the collection for deletion) and the
+display label is rebuilt as "<category path> › <collection name>".
 
 ## Authorization rules
 
@@ -69,17 +86,29 @@ Response: `{ items: [...], total: n }`.
 { "image_ids": [1, 2], "category_id": 7 }
 ```
 
-Destination resolution:
+Destination resolution — the destination modes are mutually exclusive
+(422 otherwise):
 
-- **`category_id` omitted** — each image returns to its original category.
-  If any image's original category no longer exists the whole request fails
-  with **422 `original_category_missing`**; the UI then asks for a fallback
+- **No destination given** — each image returns to its original home: its
+  category, or its home collection when it was homed and the collection
+  still exists **and is still eligible** to hold images (still a sequence
+  collection owned by an admin/instructor or program, never Private — a
+  home whose ownership was demoted to student-only in the meantime reads
+  as orphaned, epic decision 13). If any image's original home is gone or
+  ineligible the whole request fails with **422
+  `original_category_missing`**; the UI then asks for a fallback
   destination.
 - **`category_id: null` (explicit)** — file at the Browse root.
 - **`category_id: <id>`** — file into that category (422
   `category_not_found` if it does not exist).
-- **`fallback_category_id` (mutually exclusive with `category_id`)** —
-  images whose original category survives still return to it; only orphaned
+- **`collection_id: <id>`** (#2096) — home every image in that collection.
+  The target passes the shared home validator (`validate_home_collection`,
+  422 `invalid_home_collection`), so this is the destination a
+  delete-to-bin restore needs when the original home collection no longer
+  exists. Explicit `null` is rejected — a collection destination must name
+  a collection.
+- **`fallback_category_id` (mutually exclusive with the other modes)** —
+  images whose original home survives still return to it; only orphaned
   images file at the fallback (`null` for the Browse root, 422
   `category_not_found` for an unknown id). This is what the UI's
   destination picker sends, so a mixed selection never refiles images whose
@@ -87,9 +116,11 @@ Destination resolution:
 
 Semantics (epic rule 4):
 
-- Every image is appended to the **end** of the destination scope's tile
-  order; browse revision, board-membership versions, and tile-order scope
-  versions bump so clients refresh.
+- Images filing into a category are appended to the **end** of its tile
+  order; images homing into a collection reuse their surviving membership
+  row or append to the end of the member order. Browse revision,
+  board-membership versions, and tile-order scope versions bump so clients
+  refresh.
 - Everything the bin kept returns with the row.
 - **Overflowing synchronized memberships are dropped and reported**: a
   synchronized collection may have filled the vacated slot while the image
@@ -168,8 +199,13 @@ single-image delete — then deletes the category subtree as before.
 category no longer exists afterwards. No image ever appears at the Browse
 root as a result of a category delete.
 
-- Collections filed in the subtree keep today's behavior: they become
-  unfiled (`category_id` NULL). Epic #2091 later replaces that with a block.
+- **Collections block the delete (epic #2091 decision 24, #2096):** a
+  category cannot be deleted while it or any sub-category contains a
+  collection — any type, whether or not it holds images. The delete
+  answers **409 `category_has_collections`** naming the blocking
+  collections (`{ id, name }` list) so the UI can list them; convert
+  (`POST /api/categories/{id}/convert-to-collection` for a leaf category,
+  or move/convert the collections) or remove them first.
 - Since binning keeps `category_id` and the category delete then SET NULLs
   it, restoring one of these images without an explicit destination fails
   with 422 `original_category_missing` — pick a destination (or the Browse
@@ -178,9 +214,40 @@ root as a result of a category delete.
   tiles.
 
 **Preflight:** `GET /api/categories/{id}/delete-impact` (admin/instructor)
-returns `{ subcategory_count, image_count, collection_count }` so the
-confirmation can state what the delete affects: live images in the subtree
-(which bin), sub-categories, and collections that become unfiled.
+returns `{ subcategory_count, image_count, collection_count, collections,
+linked_elsewhere }`: live images in the subtree (which bin),
+sub-categories, the collections blocking the delete (`collections` carries
+`{ id, name }` refs), and — epic decision 13 — the linked-elsewhere warning
+lookup for the images that would be binned (collections linking them that
+the caller may view are named, the rest counted in `hidden_count`).
+
+## Deleting a collection (#2096)
+
+`DELETE /api/collections/{id}` (and the bulk variant) no longer refuse a
+collection that holds images: the images it homes are soft-deleted into
+the recycle bin **in the same transaction** as the collection delete, each
+carrying `deleted_from_home_collection_id` and a
+`<category path> › <collection name>` label. Restore with no destination
+given then homes each image back into its original collection **when it
+still exists** — impossible for the just-deleted one, so those restores
+fail with 422 `original_category_missing` unless the UI supplies a
+`fallback_category_id` or an explicit `collection_id` destination.
+
+What still blocks the delete (422 `collection_holds_images` detail): only
+**in-flight writes** homed to the collection — an upload still
+pending/processing, or a bulk import queued/running (the worker would
+otherwise populate a deleted collection). Terminal records
+(completed/failed uploads, finished import jobs) never block; their
+`home_collection_id` is detached to NULL in the same transaction so their
+RESTRICT keys do not pin an emptied former destination forever. Ordinary
+linked members are not binned — their `collection_images` rows go with the
+collection row.
+
+**Preflight:** `GET /api/collections/{id}/delete-impact` (any caller with
+delete authority) returns `{ homed_count, linked_count, linked_elsewhere }`
+— how many images the collection holds (they bin), how many merely-linked
+members it has (their rows go with it), and the decision-13
+linked-elsewhere warning lookup for the homed images.
 
 ## Rollout history
 

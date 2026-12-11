@@ -3124,6 +3124,9 @@ async def test_delete_lock_order_scopes_then_row_then_browse() -> None:
     db.commit = AsyncMock()
     # No homed images or in-flight writes block the delete (epic #2091).
     db.scalar = AsyncMock(return_value=None)
+    result = MagicMock()
+    result.scalars.return_value = []
+    db.execute = AsyncMock(return_value=result)
     await delete_collection(1, owner, db=db)
     assert order == ["scopes", "row", "browse"]
 
@@ -3136,6 +3139,9 @@ async def test_delete_unfiled_collection_skips_scope_bump() -> None:
     db.commit = AsyncMock()
     # No homed images or in-flight writes block the delete (epic #2091).
     db.scalar = AsyncMock(return_value=None)
+    result = MagicMock()
+    result.scalars.return_value = []
+    db.execute = AsyncMock(return_value=result)
 
     await delete_collection(1, _user("admin"), db=db)
 
