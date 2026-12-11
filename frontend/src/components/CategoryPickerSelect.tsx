@@ -157,6 +157,7 @@ export default function CategoryPickerSelect({
     return flattenCategoryOptions(categories, 0, excludeIds).map((o) => ({
       ...o,
       kind: 'category' as const,
+      leafCount: 0,
     }))
   }, [categories, excludeCategoryId, includeCollections])
 
@@ -494,7 +495,7 @@ export default function CategoryPickerSelect({
                   }}
                 >
                   <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flexGrow: 1 }}>
-                    {opt.childCount > 0 ? (
+                    {opt.childCount > 0 || opt.leafCount > 0 ? (
                       <IconButton
                         size="small"
                         aria-label={`${isExpanded(opt.id) ? 'Collapse' : 'Expand'} ${opt.label}`}

@@ -299,7 +299,10 @@ export function useBrowseData({
   const [uncategorizedImages, setUncategorizedImages] = useState<ImageItem[]>([])
   const [programs, setPrograms] = useState<Program[]>([])
   const [groups, setGroups] = useState<Group[]>([])
-  const uncategorizedLoaded = useRef(false)
+  // Reactive state, not a ref: the share-link resolver effect depends on
+  // load completion, and a completion that leaves the image list unchanged
+  // must still wake it (devin-review on #2122).
+  const [uncategorizedLoaded, setUncategorizedLoaded] = useState(false)
 
   // Stable entity caches: unchanged categories and images reuse the same
   // object references across polls and refreshes, so downstream memoization
@@ -487,14 +490,14 @@ export function useBrowseData({
           setUncategorizedImages(nextImages)
           uncategorizedRef.current = nextImages
         }
-        uncategorizedLoaded.current = true
+        setUncategorizedLoaded(true)
         return true
       } catch (err) {
         if (effectiveSignal?.aborted || isAbortError(err) || gen !== uncategorizedReadGen.current) {
           return false
         }
         console.error('Failed to load uncategorized images', err)
-        uncategorizedLoaded.current = true
+        setUncategorizedLoaded(true)
         return false
       }
     },
@@ -661,7 +664,7 @@ export function useBrowseData({
             setUncategorizedImages(items)
             uncategorizedRef.current = items
           }
-          uncategorizedLoaded.current = true
+          setUncategorizedLoaded(true)
           return items
         }
         // Superseded: resolve with the winning refresh's data (see

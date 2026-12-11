@@ -137,6 +137,11 @@ export interface DestinationOption extends FlatCategoryOption {
   kind: 'category' | 'collection'
   /** Set when `kind === 'collection'`. */
   collection?: CollectionSummary
+  /** Eligible collection leaves directly under a category row. The picker
+   *  keys its expand toggle off childCount + leafCount: a collapsed
+   *  category whose last subcategory moved away must still offer the
+   *  toggle while it hides collection leaves (devin-review on #2122). */
+  leafCount: number
 }
 
 /**
@@ -164,6 +169,9 @@ export function flattenDestinationOptions(
       if (excludeIds?.has(node.id)) continue
       const hasOwnProgramRestriction = node.programIds.length > 0
       const hasOwnGroupRestriction = node.groupIds.length > 0
+      const homes = (node.collections ?? [])
+        .filter((c) => canCollectionBeHome(c) && c.permissions.canEdit)
+        .sort((a, b) => a.name.localeCompare(b.name))
       result.push({
         id: node.id,
         label: node.label,
@@ -177,6 +185,7 @@ export function flattenDestinationOptions(
         inheritedProgramRestriction: !hasOwnProgramRestriction && ancestorProgramRestricted,
         inheritedGroupRestriction: !hasOwnGroupRestriction && ancestorGroupRestricted,
         kind: 'category',
+        leafCount: homes.length,
       })
       walk(
         node.children,
@@ -185,9 +194,6 @@ export function flattenDestinationOptions(
         ancestorProgramRestricted || hasOwnProgramRestriction,
         ancestorGroupRestricted || hasOwnGroupRestriction,
       )
-      const homes = (node.collections ?? [])
-        .filter((c) => canCollectionBeHome(c) && c.permissions.canEdit)
-        .sort((a, b) => a.name.localeCompare(b.name))
       for (const collection of homes) {
         result.push({
           id: -collection.id,
@@ -203,6 +209,7 @@ export function flattenDestinationOptions(
           inheritedGroupRestriction: false,
           kind: 'collection',
           collection,
+          leafCount: 0,
         })
       }
     }

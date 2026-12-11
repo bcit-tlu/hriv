@@ -3,6 +3,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { parseShareableUrlParams, useShareableImageState } from '../src/useShareableImageState'
 import type { UseShareableImageStateDeps } from '../src/useShareableImageState'
 import { makeCategory, makeImage } from './helpers/fixtures'
+import type { ImageItem } from '../src/types'
 
 const emitEventMock = vi.fn()
 
@@ -24,7 +25,7 @@ function makeDeps(overrides: Partial<UseShareableImageStateDeps> = {}): UseShare
     categories: [],
     categoriesLoading: true,
     uncategorizedImages: [],
-    uncategorizedLoaded: { current: false },
+    uncategorizedLoaded: false,
     page: 'browse',
     path: [],
     setPath: vi.fn(),
@@ -443,7 +444,7 @@ describe('useShareableImageState', () => {
           makeDeps({
             setSelectedImage,
             uncategorizedImages: [img],
-            uncategorizedLoaded: { current: true },
+            uncategorizedLoaded: true,
             categoriesLoading: false,
           }),
         ),
@@ -460,7 +461,7 @@ describe('useShareableImageState', () => {
           makeDeps({
             setSelectedImage,
             categories: [makeCategory({ id: 1, label: 'Root' })],
-            uncategorizedLoaded: { current: true },
+            uncategorizedLoaded: true,
             categoriesLoading: false,
           }),
         ),
@@ -496,7 +497,7 @@ describe('useShareableImageState', () => {
           makeDeps({
             setSelectedImage,
             categories: [makeCategory({ id: 1, label: 'Root' })],
-            uncategorizedLoaded: { current: true },
+            uncategorizedLoaded: true,
             categoriesLoading: false,
           }),
         ),
@@ -519,7 +520,7 @@ describe('useShareableImageState', () => {
           makeDeps({
             setSelectedImage,
             categories: [cat],
-            uncategorizedLoaded: { current: true },
+            uncategorizedLoaded: true,
             categoriesLoading: false,
           }),
         ),
@@ -535,13 +536,107 @@ describe('useShareableImageState', () => {
         useShareableImageState(
           makeDeps({
             categories: [],
-            uncategorizedLoaded: { current: true },
+            uncategorizedLoaded: true,
             categoriesLoading: false,
             enableUrlSync: true,
           }),
         ),
       )
       await waitFor(() => expect(window.location.search).toBe(''))
+    })
+
+    it('wakes the resolver when root-load completion flips with an unchanged list (#2122)', async () => {
+      vi.mocked(fetchImage).mockResolvedValue({
+        id: 77,
+        name: 'homed.jpg',
+        thumb: '/t/77',
+        tile_sources: '/tiles/77',
+        category_id: null,
+        home_collection_id: 12,
+        copyright: null,
+        description: null,
+        active: true,
+        sort_order: 0,
+        metadata_extra: null,
+        version: 1,
+        width: 100,
+        height: 100,
+        file_size: 1024,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      } as ApiImage)
+      window.history.replaceState(null, '', '/?image=77')
+      const setSelectedImage = vi.fn()
+      const setPath = vi.fn()
+      // Stable identities across renders so `uncategorizedLoaded` is the
+      // only effect dep that changes when the root load completes.
+      const categories = [makeCategory({ id: 1, label: 'Root' })]
+      const uncategorizedImages: ImageItem[] = []
+      let loaded = false
+      const { result, rerender } = renderHook(() =>
+        useShareableImageState(
+          makeDeps({
+            setSelectedImage,
+            setPath,
+            categories,
+            uncategorizedImages,
+            uncategorizedLoaded: loaded,
+            categoriesLoading: false,
+          }),
+        ),
+      )
+      // Tree finished, root bucket still loading: the resolver waits.
+      expect(fetchImage).not.toHaveBeenCalled()
+      loaded = true
+      rerender()
+      await waitFor(() => expect(result.current.pendingImageId.current).toBeNull())
+      expect(fetchImage).toHaveBeenCalledWith(77)
+      expect(setSelectedImage).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 77, homeCollectionId: 12 }),
+      )
+    })
+
+    it('resolves an image id requested after mount (Back/Forward traversal, #2122)', async () => {
+      vi.mocked(fetchImage).mockResolvedValue({
+        id: 88,
+        name: 'homed.jpg',
+        thumb: '/t/88',
+        tile_sources: '/tiles/88',
+        category_id: null,
+        home_collection_id: 9,
+        copyright: null,
+        description: null,
+        active: true,
+        sort_order: 0,
+        metadata_extra: null,
+        version: 1,
+        width: 100,
+        height: 100,
+        file_size: 1024,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      } as ApiImage)
+      // No ?image= at mount — the id arrives later via popstate.
+      window.history.replaceState(null, '', '/')
+      const setSelectedImage = vi.fn()
+      const { result } = renderHook(() =>
+        useShareableImageState(
+          makeDeps({
+            setSelectedImage,
+            categories: [makeCategory({ id: 1, label: 'Root' })],
+            uncategorizedLoaded: true,
+            categoriesLoading: false,
+          }),
+        ),
+      )
+      expect(fetchImage).not.toHaveBeenCalled()
+      act(() => result.current.requestImageResolution(88, { zoom: 2, x: 0.25, y: 0.75 }, undefined))
+      await waitFor(() => expect(result.current.pendingImageId.current).toBeNull())
+      expect(fetchImage).toHaveBeenCalledWith(88)
+      expect(setSelectedImage).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 88, homeCollectionId: 9 }),
+      )
+      expect(result.current.viewportState).toMatchObject({ zoom: 2, x: 0.25, y: 0.75 })
     })
   })
 
@@ -717,7 +812,6 @@ describe('useShareableImageState', () => {
       // Set URL with an image ID that won't exist in any data source
       window.history.replaceState(null, '', '/?image=999')
       const callsBefore = replaceStateSpy.mock.calls.length
-      const uncategorizedLoaded = { current: true }
       const { result } = renderHook(() =>
         useShareableImageState(
           makeDeps({
@@ -725,7 +819,7 @@ describe('useShareableImageState', () => {
             categoriesLoading: false,
             categories: [],
             uncategorizedImages: [],
-            uncategorizedLoaded: uncategorizedLoaded as React.RefObject<boolean>,
+            uncategorizedLoaded: true,
           }),
         ),
       )

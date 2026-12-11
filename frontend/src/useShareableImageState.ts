@@ -183,7 +183,8 @@ export interface UseShareableImageStateDeps {
   categories: Category[]
   categoriesLoading: boolean
   uncategorizedImages: ImageItem[]
-  uncategorizedLoaded: React.RefObject<boolean>
+  /** Reactive load-completion flag — ref-shaped data cannot wake effects. */
+  uncategorizedLoaded: boolean
   /** Active page — changes trigger URL sync (non-browse pages write `?page=`). */
   page: string
   /** Written as `?board=` only while `page === 'boards'`. */
@@ -262,6 +263,13 @@ export interface UseShareableImageStateReturn {
   clearImage: () => void
   clearPending: () => void
   pendingImageId: React.RefObject<number | null>
+  /** Re-seed the pending refs and re-run the resolver — used by popstate
+   *  when a traversed-to entry carries an image no local list can see. */
+  requestImageResolution: (
+    id: number,
+    viewport?: ViewportState,
+    overlayRects?: OverlayRect[],
+  ) => void
 }
 
 export function useShareableImageState(
@@ -306,6 +314,21 @@ export function useShareableImageState(
   // resolver sources. Before declaring the link dead, fetch the image
   // directly once — the server gates it exactly like any other open.
   const pendingDirectFetchId = useRef<number | null>(null)
+  // History traversal (Back/Forward) can also land on a homed image: the
+  // popped `?image=` misses both resolver sources exactly like a fresh
+  // share link, so popstate re-seeds the refs through this callback. The
+  // nonce re-runs the resolver effect even when no other dep changed, and
+  // URL sync keeps holding the popped URL while resolution is in flight.
+  const [resolutionNonce, setResolutionNonce] = useState(0)
+  const requestImageResolution = useCallback(
+    (id: number, viewport?: ViewportState, overlayRects?: OverlayRect[]) => {
+      pendingImageId.current = id
+      pendingViewport.current = viewport
+      pendingOverlays.current = overlayRects
+      setResolutionNonce((n) => n + 1)
+    },
+    [],
+  )
 
   // Once categories are loaded, restore a pending shared-link image
   useEffect(() => {
@@ -337,7 +360,7 @@ export function useShareableImageState(
         setOverlays(pendingOverlays.current)
         pendingOverlays.current = undefined
       }
-    } else if (uncategorizedLoaded.current) {
+    } else if (uncategorizedLoaded) {
       if (pendingDirectFetchId.current !== id) {
         pendingDirectFetchId.current = id
         void fetchImage(id)
@@ -377,6 +400,7 @@ export function useShareableImageState(
     uncategorizedImages,
     categoriesLoading,
     uncategorizedLoaded,
+    resolutionNonce,
     setSelectedImage,
     setPath,
     enableUrlSync,
@@ -580,5 +604,6 @@ export function useShareableImageState(
     clearImage,
     clearPending,
     pendingImageId,
+    requestImageResolution,
   }
 }

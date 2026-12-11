@@ -115,6 +115,18 @@ describe('flattenDestinationOptions', () => {
     ])
   })
 
+  it('counts eligible leaves on the category row so leaf-only parents stay expandable (#2122)', () => {
+    const categories = [
+      makeCategory({ id: 1, label: 'Leaf-only parent', collections: [eligible] }),
+      makeCategory({ id: 2, label: 'Plain leaf category' }),
+    ]
+    const options = flattenDestinationOptions(categories)
+    expect(options.find((o) => o.id === 1)!.leafCount).toBe(1)
+    expect(options.find((o) => o.id === 1)!.childCount).toBe(0)
+    expect(options.find((o) => o.id === 2)!.leafCount).toBe(0)
+    expect(options.find((o) => o.kind === 'collection')!.leafCount).toBe(0)
+  })
+
   it('never lets collection leaf ids collide with category ids', () => {
     const categories = [makeCategory({ id: 21, label: 'Twenty-one', collections: [eligible] })]
     const options = flattenDestinationOptions(categories)

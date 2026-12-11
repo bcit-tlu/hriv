@@ -609,6 +609,17 @@ describe('CategoryPickerSelect — collection leaves', () => {
     expect(screen.getByText('Epithelium atlas')).toBeInTheDocument()
   })
 
+  it('keeps the expand toggle on a category whose only children are collection leaves (#2122)', async () => {
+    // Histology has no subcategories — if collapse state ever hides its
+    // leaves, this toggle is the only way back in.
+    const user = userEvent.setup()
+    render(
+      <CategoryPickerSelect categories={tree} value={null} onChange={vi.fn()} includeCollections />,
+    )
+    await user.click(screen.getByRole('combobox'))
+    expect(screen.getByRole('button', { name: 'Collapse Histology' })).toBeInTheDocument()
+  })
+
   it('gives collection leaves no expand/collapse toggle', async () => {
     const user = userEvent.setup()
     render(
