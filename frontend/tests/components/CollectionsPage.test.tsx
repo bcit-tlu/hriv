@@ -1949,6 +1949,54 @@ describe('CollectionsPage', () => {
       expect(screen.queryByRole('button', { name: 'Manage Images' })).not.toBeInTheDocument()
     })
 
+    it('hides upload/move/delete image actions from student co-owners (#2101)', async () => {
+      // Home-capable sequence (instructor co-owner keeps eligibility) that
+      // the signed-in student may EDIT — but image writes need staff.
+      const user = userEvent.setup()
+      const detail = makeCollection({
+        id: 9,
+        type: 'sequence',
+        visibility: 'public',
+        owners: [
+          { kind: 'user', userId: 7, name: 'Ada Lovelace', role: 'instructor' },
+          { kind: 'user', userId: 2, name: 'Student', role: 'student' },
+        ],
+      })
+      renderPage({
+        selectedCollectionId: 9,
+        detail,
+        currentUser: STUDENT,
+        collectionHomesEnabled: true,
+        onRequestCollectionUpload: vi.fn(),
+      })
+
+      expect(screen.queryByRole('button', { name: 'Upload images' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Manage Images' }))
+      const props = manageDialogProps.current!
+      expect(props.onUploadImages).toBeUndefined()
+      expect(props.onMoveImage).toBeUndefined()
+      expect(props.onDeleteImage).toBeUndefined()
+    })
+
+    it('offers upload/move/delete image actions to instructor owners (#2101)', async () => {
+      const user = userEvent.setup()
+      const detail = makeCollection({ id: 9, type: 'sequence', visibility: 'public' })
+      renderPage({
+        selectedCollectionId: 9,
+        detail,
+        currentUser: INSTRUCTOR,
+        collectionHomesEnabled: true,
+        onRequestCollectionUpload: vi.fn(),
+      })
+
+      expect(screen.getByRole('button', { name: 'Upload images' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Manage Images' }))
+      const props = manageDialogProps.current!
+      expect(props.onUploadImages).toBeDefined()
+      expect(props.onMoveImage).toBeDefined()
+      expect(props.onDeleteImage).toBeDefined()
+    })
+
     it('renders Graph View before Manage on a synchronized detail (#1630)', async () => {
       const detail = makeCollection({
         id: 9,

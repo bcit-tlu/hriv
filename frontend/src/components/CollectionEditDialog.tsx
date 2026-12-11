@@ -13,13 +13,19 @@ import RadioGroup from '@mui/material/RadioGroup'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Collections from '@mui/icons-material/Collections'
-import { collectionConflictCurrent, userMessage } from '../api'
+import {
+  collectionConflictCurrent,
+  fetchCollectionDeleteImpact,
+  userMessage,
+  type CollectionDeleteImpact,
+} from '../api'
 import { AuthContext } from '../authContextValue'
 import {
   COLLECTION_TYPE_LABELS,
   STUDENT_MAX_COLLECTIONS_PER_TYPE,
   SYNCHRONIZED_MAX_IMAGES,
   apiCollectionToCollection,
+  linkedElsewhereSummary,
 } from '../collectionUtils'
 import { getAttachableProgramIds } from '../programAttach'
 import { isCategoryHiddenInTree } from '../treeUtils'
@@ -90,6 +96,12 @@ export interface CollectionEditDialogProps {
    * dialog never refetches it.
    */
   accessLevelsEnabled?: boolean
+  /**
+   * `collection_homes` deployment flag (epic #2091): the delete confirmation
+   * preflights member impact — homed images move to Recently deleted, which
+   * the legacy "images are not deleted" caption gets wrong for holders.
+   */
+  collectionHomesEnabled?: boolean
   programs?: Program[]
   groups?: Group[]
   /**
@@ -145,6 +157,7 @@ export default function CollectionEditDialog({
   defaultCategoryId = null,
   typesAtLimit,
   accessLevelsEnabled,
+  collectionHomesEnabled,
   programs = EMPTY_PROGRAMS,
   groups = EMPTY_GROUPS,
   onSave,
@@ -194,6 +207,8 @@ export default function CollectionEditDialog({
   const [confirmShow, setConfirmShow] = useState(false)
   const [confirmView, setConfirmView] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  // Delete preflight (#2101): homed/linked impact for the confirm caption.
+  const [deleteImpact, setDeleteImpact] = useState<CollectionDeleteImpact | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const seedFrom = (source: Collection | null) => {
@@ -225,6 +240,7 @@ export default function CollectionEditDialog({
     setConfirmDelete(false)
     setConfirmView(false)
     setDeleting(false)
+    setDeleteImpact(null)
   }
 
   // Populate state from props when dialog opens (false → true transition only),
@@ -402,11 +418,18 @@ export default function CollectionEditDialog({
   }
 
   // Same click-to-confirm delete as EditImageModal: first click arms, second
-  // fires; the caller closes the dialog on success.
+  // fires; the caller closes the dialog on success. Arming also preflights
+  // the member impact (#2101) — a failed fetch degrades to count-free copy.
   const handleDelete = async () => {
     if (!onDelete) return
     if (!confirmDelete) {
       setConfirmDelete(true)
+      if (collectionHomesEnabled && collection != null) {
+        setDeleteImpact(null)
+        void fetchCollectionDeleteImpact(collection.id)
+          .then(setDeleteImpact)
+          .catch(() => setDeleteImpact(null))
+      }
       return
     }
     setDeleting(true)
@@ -596,6 +619,9 @@ export default function CollectionEditDialog({
             // unfiled; on create the pick is cleared instead (the create
             // picker offers no 'None' to un-pick with).
             filed={isEdit && categoryId != null}
+            // Epic #2091 decision 11: a holder can never be Private — even
+            // unfiled (unfiling a holder lands Hidden, not Private-eligible).
+            holdsImages={(collection?.homedCount ?? 0) > 0}
             programs={programs}
             groups={groups}
             selectedProgramIds={selectedProgramIds}
@@ -640,13 +666,51 @@ export default function CollectionEditDialog({
                 {confirmDelete ? 'Confirm Delete Collection' : 'Delete Collection'}
               </Button>
               {confirmDelete && (
-                <Typography
-                  variant="caption"
-                  color="error"
-                  sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
-                >
-                  The images it references are not deleted. This action cannot be undone.
-                </Typography>
+                <>
+                  <Typography
+                    variant="caption"
+                    color="error"
+                    sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
+                  >
+                    {!collectionHomesEnabled
+                      ? 'The images it references are not deleted. This action cannot be undone.'
+                      : deleteImpact == null
+                        ? 'Images that live in this collection move to Recently deleted; images it only links are not deleted. This action cannot be undone.'
+                        : deleteImpact.homed_count > 0
+                          ? `${deleteImpact.homed_count} ${
+                              deleteImpact.homed_count === 1 ? 'image lives' : 'images live'
+                            } in this collection — ${
+                              deleteImpact.homed_count === 1 ? 'it moves' : 'they move'
+                            } to Recently deleted, where an admin can restore ${
+                              deleteImpact.homed_count === 1 ? 'it' : 'them'
+                            }. ${
+                              deleteImpact.linked_count === 1
+                                ? '1 linked member is'
+                                : `${deleteImpact.linked_count} linked members are`
+                            } removed with the collection. This action cannot be undone.`
+                          : deleteImpact.linked_count > 0
+                            ? `${
+                                deleteImpact.linked_count === 1
+                                  ? 'Its 1 linked member is removed'
+                                  : `Its ${deleteImpact.linked_count} linked members are removed`
+                              }, but the images themselves are not deleted. This action cannot be undone.`
+                            : 'The images it references are not deleted. This action cannot be undone.'}
+                  </Typography>
+                  {deleteImpact != null &&
+                    (() => {
+                      const summary = linkedElsewhereSummary(deleteImpact.linked_elsewhere)
+                      return summary != null ? (
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
+                        >
+                          Some of these images are also linked in other collections ({summary}) —
+                          the links remain and the images reappear there if restored.
+                        </Typography>
+                      ) : null
+                    })()}
+                </>
               )}
             </Box>
           </>

@@ -834,22 +834,26 @@ export function fetchRecycleBinImages(limit: number, offset: number): Promise<Re
 }
 
 /** Restore binned images. ``categoryId`` undefined returns each image to its
- *  original category (422 ``original_category_missing`` when it is gone);
+ *  original location (422 ``original_category_missing`` when it is gone);
  *  null files at the Browse root; an id files into that category.
- *  ``fallbackCategoryId`` instead keeps surviving original categories and
- *  files only orphaned images — null for the Browse root. */
+ *  ``fallbackCategoryId`` instead keeps surviving original locations and
+ *  files only orphaned images — null for the Browse root. ``collectionId``
+ *  (epic #2091) homes every listed image in that collection. */
 export async function restoreRecycleBinImages(
   imageIds: number[],
   categoryId?: number | null,
   fallbackCategoryId?: number | null,
+  collectionId?: number,
 ): Promise<RecycleBinRestoreResult> {
   const body: {
     image_ids: number[]
     category_id?: number | null
     fallback_category_id?: number | null
+    collection_id?: number
   } = { image_ids: imageIds }
   if (categoryId !== undefined) body.category_id = categoryId
   if (fallbackCategoryId !== undefined) body.fallback_category_id = fallbackCategoryId
+  if (collectionId !== undefined) body.collection_id = collectionId
   return request('/admin/recycle-bin/images/restore', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -1367,6 +1371,17 @@ export interface CollectionDeleteImpact {
 
 export function fetchCollectionDeleteImpact(id: number): Promise<CollectionDeleteImpact> {
   return request(`/collections/${id}/delete-impact`)
+}
+
+/**
+ * Which of a collection's homed images other collections link (#2095) —
+ * the standalone lookup behind the convert/delete linked-elsewhere
+ * warnings. #2101 consumes it for the homed-image delete confirmation and
+ * the convert-to-personal warning. Linking collections the caller may view
+ * are named; the rest fold into each entry's `hidden_count`.
+ */
+export function fetchLinkedElsewhere(id: number): Promise<{ images: LinkedElsewhereImage[] }> {
+  return request(`/collections/${id}/linked-elsewhere`)
 }
 
 /**

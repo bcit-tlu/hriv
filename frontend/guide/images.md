@@ -132,5 +132,7 @@ be undone.
 Administrators can open **Admin → Recently deleted** to restore images or
 delete them permanently, one at a time or as a selection. If an original
 home is unavailable, choose a category or **Browse root** for the images that
-need a new home. **Empty** permanently deletes all images included in its
-confirmation.
+need a new home. With collection homes enabled, the location column names
+the collection an image lived in, and the destination picker also lists
+collections — picking one re-homes the restored images there. **Empty**
+permanently deletes all images included in its confirmation.

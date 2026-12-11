@@ -49,6 +49,16 @@ vi.mock('@dnd-kit/react', async () => {
   }
 })
 
+// MoveImageDialog is stubbed — its own test file covers the picker; here we
+// capture its props and drive confirmations directly (#2101 wiring).
+const moveDialogProps: { current: Record<string, unknown> | null } = { current: null }
+vi.mock('../../src/components/MoveImageDialog', () => ({
+  default: (props: Record<string, unknown>) => {
+    moveDialogProps.current = props
+    return null
+  },
+}))
+
 function manageCollection(overrides: Partial<Collection> = {}): Collection {
   return makeCollection({
     type: 'sequence',
@@ -726,9 +736,441 @@ it('merges a concurrent slot removal without removing another view of the same i
       },
     }),
   )
+  expect(draftOrder()).toEqual([12, 11])
   rerender(
     <CollectionManageDialog {...props} collection={manageCollection({ images: [images[0]] })} />,
   )
+  // The reload merge (#2101) drops the externally-removed slot but keeps the
+  // surviving view of the same image — the draft then matches the server
+  // exactly, so Done closes without a commit.
+  expect(draftOrder()).toEqual([11])
   fireEvent.click(screen.getByTestId('manage-done'))
-  await vi.waitFor(() => expect(props.onSaveMembers).toHaveBeenCalledWith([11], [images[0]]))
+  await vi.waitFor(() => expect(props.onClose).toHaveBeenCalled())
+  expect(props.onSaveMembers).not.toHaveBeenCalled()
+})
+
+// ---------------------------------------------------------------------------
+// Homed/linked member treatment (#2100 Design A, #2101)
+// ---------------------------------------------------------------------------
+
+describe('CollectionManageDialog — homed/linked members (#2101)', () => {
+  // manageCollection's id is 1 (fixture default): members with
+  // homeCollectionId 1 live here; anything else is linked.
+  const mixedCollection = () =>
+    manageCollection({
+      images: [
+        makeImage({
+          id: 100,
+          name: 'Slice 1',
+          sortOrder: 0,
+          homeCollectionId: 1,
+          location: {
+            categoryPath: 'Anatomy',
+            homeCollectionId: 1,
+            homeCollectionName: 'Skull comparison',
+          },
+        }),
+        makeImage({
+          id: 101,
+          name: 'Slice 2',
+          sortOrder: 1,
+          homeCollectionId: null,
+          categoryId: 10,
+          location: {
+            categoryPath: 'Anatomy › Histology',
+            homeCollectionId: null,
+            homeCollectionName: null,
+          },
+        }),
+        makeImage({
+          id: 102,
+          name: 'Slice 3',
+          sortOrder: 2,
+          homeCollectionId: 1,
+          location: {
+            categoryPath: 'Anatomy',
+            homeCollectionId: 1,
+            homeCollectionName: 'Skull comparison',
+          },
+        }),
+      ],
+    })
+
+  it('badges linked members with their home; homed members carry no mark', () => {
+    renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
+
+    const badges = screen.getAllByTestId('linked-member-badge')
+    expect(badges).toHaveLength(1)
+    expect(badges[0]).toHaveAttribute(
+      'aria-label',
+      'Linked member — the image lives in “Anatomy › Histology”',
+    )
+    // The homed tiles (100, 102) render no badge inside their tile box.
+    expect(
+      screen.getByTestId('manage-tile-100').querySelector('[data-testid="linked-member-badge"]'),
+    ).toBeNull()
+    expect(
+      screen.getByTestId('manage-tile-102').querySelector('[data-testid="linked-member-badge"]'),
+    ).toBeNull()
+  })
+
+  it('renders no badges when the homes flag is off', () => {
+    renderDialog({ collection: mixedCollection() })
+    expect(screen.queryByTestId('linked-member-badge')).toBeNull()
+  })
+
+  it('counts the staged homed/linked split in the header', () => {
+    renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
+    expect(screen.getByTestId('manage-homed-linked-counts')).toHaveTextContent(
+      '2 images live here · 1 image is linked from elsewhere',
+    )
+  })
+
+  it('renders no counts for synchronized collections or when the flag is off', () => {
+    renderDialog({
+      collection: manageCollection({ type: 'synchronized' }),
+      collectionHomesEnabled: true,
+    })
+    expect(screen.queryByTestId('manage-homed-linked-counts')).toBeNull()
+  })
+
+  it('gives homed members a Move/Delete corner menu instead of a remove X', async () => {
+    const user = userEvent.setup()
+    renderDialog({
+      collection: mixedCollection(),
+      collectionHomesEnabled: true,
+      onMoveImage: vi.fn(),
+      onDeleteImage: vi.fn(),
+    })
+
+    // Linked member: plain remove X with the collection-local tooltip.
+    expect(
+      screen.getByRole('button', { name: 'Remove Slice 2 from collection' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Actions for Slice 2' })).toBeNull()
+
+    // Homed member: no X — the corner control is a menu.
+    expect(screen.queryByRole('button', { name: 'Remove Slice 1 from collection' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Actions for Slice 1' }))
+    expect(screen.getByRole('menuitem', { name: 'Move image…' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Delete image…' })).toBeInTheDocument()
+  })
+
+  it('excludes homed members from select-mode removal', async () => {
+    const user = userEvent.setup()
+    renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
+
+    await user.click(screen.getByRole('button', { name: 'Multi-select' }))
+    // Linked member is a selectable checkbox; homed members keep the drag
+    // role (never join the staged removal set — they leave only via Move).
+    expect(screen.getByRole('checkbox', { name: 'Select Slice 2' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Select Slice 1' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Select Slice 3' })).toBeNull()
+  })
+
+  it('offers Upload images when the upload wiring is passed', async () => {
+    const user = userEvent.setup()
+    const onUploadImages = vi.fn()
+    renderDialog({
+      collection: mixedCollection(),
+      collectionHomesEnabled: true,
+      onUploadImages,
+    })
+
+    await user.click(screen.getByTestId('collection-manage-upload'))
+    expect(onUploadImages).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits Upload images when no upload wiring is passed', () => {
+    renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
+    expect(screen.queryByTestId('collection-manage-upload')).toBeNull()
+  })
+
+  describe('slot-vs-image draft reconciliation (#2101 review)', () => {
+    // The same image can occupy several draft slots (draftKey disambiguates
+    // them), but Move/Delete act on the image — every slot must follow.
+    const twoSlotCollection = () =>
+      manageCollection({
+        images: [
+          {
+            ...makeImage({
+              id: 100,
+              name: 'Slice 1',
+              sortOrder: 0,
+              homeCollectionId: 1,
+              location: {
+                categoryPath: 'Anatomy',
+                homeCollectionId: 1,
+                homeCollectionName: 'Skull comparison',
+              },
+            }),
+            draftKey: 1,
+          },
+          {
+            ...makeImage({
+              id: 100,
+              name: 'Slice 1',
+              sortOrder: 1,
+              homeCollectionId: 1,
+              location: {
+                categoryPath: 'Anatomy',
+                homeCollectionId: 1,
+                homeCollectionName: 'Skull comparison',
+              },
+            }),
+            draftKey: 2,
+          },
+          makeImage({ id: 102, name: 'Slice 3', sortOrder: 2, homeCollectionId: null }),
+        ],
+      })
+
+    const confirmMove = async (destination: unknown, keepLink: boolean) => {
+      const onMove = moveDialogProps.current!.onMove as (d: unknown, keep: boolean) => Promise<void>
+      await act(async () => {
+        await onMove(destination, keepLink)
+      })
+    }
+
+    it('moving a homed image out removes every slot it occupied', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: twoSlotCollection(),
+        collectionHomesEnabled: true,
+        onMoveImage: vi.fn().mockResolvedValue(undefined),
+      })
+      expect(screen.getByTestId('manage-tile-1')).toBeInTheDocument()
+      expect(screen.getByTestId('manage-tile-2')).toBeInTheDocument()
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-1')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Move image…' }))
+      await confirmMove({ kind: 'collection', collectionId: 2 }, false)
+
+      expect(screen.queryByTestId('manage-tile-1')).toBeNull()
+      expect(screen.queryByTestId('manage-tile-2')).toBeNull()
+      expect(screen.getByTestId('manage-tile-102')).toBeInTheDocument()
+    })
+
+    it('moving with keep-link turns every slot into a linked member', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: twoSlotCollection(),
+        collectionHomesEnabled: true,
+        onMoveImage: vi.fn().mockResolvedValue(undefined),
+      })
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-2')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Move image…' }))
+      await confirmMove({ kind: 'collection', collectionId: 2 }, true)
+
+      // Both slots stay — the image remains a member — but each is now a
+      // linked member elsewhere-home, so the badge appears on both.
+      for (const key of [1, 2]) {
+        const tile = screen.getByTestId(`manage-tile-${key}`)
+        expect(tile.querySelector('[data-testid="linked-member-badge"]')).not.toBeNull()
+      }
+    })
+
+    it('confirming the unchanged home is a no-op — the tile stays', async () => {
+      const user = userEvent.setup()
+      const onMoveImage = vi.fn().mockResolvedValue(undefined)
+      renderDialog({
+        collection: twoSlotCollection(),
+        collectionHomesEnabled: true,
+        onMoveImage,
+      })
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-1')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Move image…' }))
+      // Destination is this very collection — the server move is a no-op.
+      await confirmMove({ kind: 'collection', collectionId: 1 }, false)
+
+      expect(onMoveImage).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('manage-tile-1')).toBeInTheDocument()
+      expect(screen.getByTestId('manage-tile-2')).toBeInTheDocument()
+      // Still homed — no badge.
+      expect(
+        screen.getByTestId('manage-tile-1').querySelector('[data-testid="linked-member-badge"]'),
+      ).toBeNull()
+    })
+
+    it('merges a mid-edit upload into the draft without discarding staged removals', async () => {
+      const user = userEvent.setup()
+      const base = manageCollection()
+      const { props, rerender } = renderDialog({
+        collection: base,
+        collectionHomesEnabled: true,
+      })
+
+      // Stage a removal of Slice 2 (linked removal — plain X).
+      await user.click(screen.getByRole('button', { name: 'Remove Slice 2 from collection' }))
+      expect(screen.queryByTestId('manage-tile-101')).toBeNull()
+
+      // An upload homed here finishes processing — the detail reloads with
+      // the new member appended. Slice 2 is still listed server-side (the
+      // removal is only staged), yet it must not re-enter the draft.
+      const uploaded = makeImage({ id: 200, name: 'New slide', sortOrder: 3 })
+      rerender(
+        <CollectionManageDialog
+          {...props}
+          collection={manageCollection({ images: [...base.images, uploaded] })}
+        />,
+      )
+      expect(screen.queryByTestId('manage-tile-101')).toBeNull()
+      expect(screen.getByTestId('manage-tile-200')).toBeInTheDocument()
+      expect(draftOrder()).toEqual([100, 102, 200])
+    })
+
+    it('adopts the refreshed order in an untouched draft instead of overwriting it', async () => {
+      const base = manageCollection()
+      const { props, rerender } = renderDialog({
+        collection: base,
+        collectionHomesEnabled: true,
+      })
+      // A co-owner reorders the collection and an upload completes: the
+      // reload arrives as [102, 100, 101, 200].
+      const uploaded = makeImage({ id: 200, name: 'New slide', sortOrder: 3 })
+      rerender(
+        <CollectionManageDialog
+          {...props}
+          collection={manageCollection({
+            images: [base.images[2], base.images[0], base.images[1], uploaded],
+          })}
+        />,
+      )
+      // The untouched draft follows the server order — nothing to commit.
+      expect(draftOrder()).toEqual([102, 100, 101, 200])
+      fireEvent.click(screen.getByTestId('manage-done'))
+      await vi.waitFor(() => expect(props.onClose).toHaveBeenCalled())
+      expect(props.onSaveMembers).not.toHaveBeenCalled()
+    })
+
+    it('keeps a staged reorder when an upload refresh lands mid-edit', async () => {
+      const base = manageCollection()
+      const { props, rerender } = renderDialog({
+        collection: base,
+        collectionHomesEnabled: true,
+      })
+      act(() =>
+        capturedOnDragEnd!({
+          operation: {
+            source: sortableDrag('cmi-100', 0, 0),
+            target: sortableDrag('cmi-101', 1, 1),
+            canceled: false,
+          },
+        }),
+      )
+      expect(draftOrder()).toEqual([101, 100, 102])
+      const uploaded = makeImage({ id: 200, name: 'New slide', sortOrder: 3 })
+      rerender(
+        <CollectionManageDialog
+          {...props}
+          collection={manageCollection({ images: [...base.images, uploaded] })}
+        />,
+      )
+      // The user's reorder wins; the upload appends after it.
+      expect(draftOrder()).toEqual([101, 100, 102, 200])
+    })
+
+    it('keeps staged edits when a save publishes optimistically then rejects', async () => {
+      const base = manageCollection()
+      let dialogProps: CollectionManageDialogProps | null = null
+      let rerenderFn: ((ui: React.ReactElement) => void) | null = null
+      const onSaveMembers = vi.fn().mockImplementation(async () => {
+        // reorderImages publishes the draft as the detail before the request
+        // finishes…
+        rerenderFn!(
+          <CollectionManageDialog
+            {...dialogProps!}
+            collection={manageCollection({ images: [base.images[0], base.images[2]] })}
+          />,
+        )
+        // …then the server rejects and the detail rolls back.
+        rerenderFn!(<CollectionManageDialog {...dialogProps!} collection={base} />)
+        throw new Error('version conflict')
+      })
+      const view = renderDialog({
+        collection: base,
+        collectionHomesEnabled: true,
+        markersEnabled: true,
+        onSaveMembers,
+      })
+      dialogProps = view.props
+      rerenderFn = view.rerender
+
+      // Stage a removal of Slice 2.
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Slice 2 from collection' }))
+      expect(screen.queryByTestId('manage-tile-101')).toBeNull()
+
+      fireEvent.click(screen.getByTestId('manage-done'))
+      await vi.waitFor(() => expect(view.props.onError).toHaveBeenCalled())
+
+      // The save failed — the dialog stays open and the staged removal
+      // survives both the optimistic publish and its rollback.
+      expect(view.props.onClose).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('manage-tile-101')).toBeNull()
+      expect(screen.getByTestId('manage-tile-100')).toBeInTheDocument()
+      expect(screen.getByTestId('manage-tile-102')).toBeInTheDocument()
+    })
+
+    it('drops a staged addition the refreshed list already carries (no duplicate ids)', async () => {
+      const base = manageCollection()
+      const { props, rerender } = renderDialog({
+        collection: base,
+        collectionHomesEnabled: true,
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+      const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
+      act(() => {
+        stageAdd([makeImage({ id: 42, name: 'Staged pick' })])
+      })
+      expect(draftOrder()).toEqual([100, 101, 102, 42])
+
+      // A co-owner links image 42 meanwhile; the upload-completion reload
+      // returns it as a real member.
+      rerender(
+        <CollectionManageDialog
+          {...props}
+          collection={manageCollection({
+            images: [...base.images, makeImage({ id: 42, name: 'Linked copy', sortOrder: 3 })],
+          })}
+        />,
+      )
+      // Exactly one 42 survives — the server copy.
+      expect(draftOrder()).toEqual([100, 101, 102, 42])
+      expect(screen.getAllByTestId('manage-tile-42')).toHaveLength(1)
+    })
+
+    it('deleting a homed image removes every slot it occupied', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: twoSlotCollection(),
+        collectionHomesEnabled: true,
+        onDeleteImage: vi.fn().mockResolvedValue(undefined),
+      })
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-1')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Delete image…' }))
+      await user.click(screen.getByTestId('manage-delete-confirm-button'))
+
+      expect(screen.queryByTestId('manage-tile-1')).toBeNull()
+      expect(screen.queryByTestId('manage-tile-2')).toBeNull()
+      expect(screen.getByTestId('manage-tile-102')).toBeInTheDocument()
+    })
+  })
 })

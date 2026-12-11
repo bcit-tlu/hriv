@@ -66,6 +66,10 @@ export interface AccessLevelFieldProps {
   /** A filed collection cannot be Private — the option stays visible but
    *  disabled with the reason (epic #1975 §5). */
   filed?: boolean
+  /** A collection that holds images can never be Private (epic #2091
+   *  decision 11) — the option stays visible but disabled with the reason.
+   *  Takes precedence over `filed`: unfiling alone doesn't lift it. */
+  holdsImages?: boolean
   /** Whole control inert while the dialog is busy. */
   disabled?: boolean
 
@@ -124,6 +128,7 @@ export default function AccessLevelField({
   canChangeScope = true,
   hasCoOwners = false,
   filed = false,
+  holdsImages = false,
   disabled = false,
   programs = [],
   groups = [],
@@ -151,11 +156,13 @@ export default function AccessLevelField({
             offered: !curatorPrivateDenied,
             // `hidden` greys Private — the other half of the mutual
             // exclusion that keeps private × hidden unreachable (#2028).
-            disabled: disabled || filed || !canChangeScope || hidden,
+            disabled: disabled || filed || holdsImages || !canChangeScope || hidden,
             reason:
-              !disabled && canChangeScope && filed
-                ? `This ${noun} is categorized — remove it from the category to make it Private.`
-                : null,
+              !disabled && canChangeScope && holdsImages
+                ? `This ${noun} holds images — move its images out first to make it Private.`
+                : !disabled && canChangeScope && filed
+                  ? `This ${noun} is categorized — remove it from the category to make it Private.`
+                  : null,
           },
         ]),
     {

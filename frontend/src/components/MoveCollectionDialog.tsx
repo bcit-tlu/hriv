@@ -108,6 +108,18 @@ export default function MoveCollectionDialog({
         {newCategoryId != null && collection?.visibility === 'private' && (
           <Alert severity="warning">{privateFilingWarning()}</Alert>
         )}
+        {/* Unfiling a holder lands it Hidden until refiled (#2101, epic
+            #2091 decision 12) — warn when the root pick is a conversion. */}
+        {collectionHomesEnabled &&
+          newCategoryId == null &&
+          collection?.categoryId != null &&
+          (collection?.homedCount ?? 0) > 0 && (
+            <Alert severity="warning">
+              This collection holds {collection!.homedCount} image
+              {collection!.homedCount === 1 ? '' : 's'} — converting hides it, including from
+              students, until it is filed into a category again. The images stay inside it.
+            </Alert>
+          )}
       </DialogContent>
       <DialogActions>
         <Button size="small" onClick={onClose} disabled={saving}>

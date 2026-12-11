@@ -19,6 +19,7 @@ function renderModal(overrides: Partial<Parameters<typeof BulkEditImagesModal>[0
       selectedCount={overrides.selectedCount ?? 3}
       recycleBinEnabled={overrides.recycleBinEnabled}
       collectionHomesEnabled={overrides.collectionHomesEnabled}
+      homedSelectedCount={overrides.homedSelectedCount}
     />,
   )
   return { ...result, onClose, onSave, onDelete }
@@ -68,6 +69,28 @@ describe('BulkEditImagesModal – delete error toast', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/cannot be undone/)).not.toBeInTheDocument()
+  })
+
+  it('notes how many selected images live in collections on delete confirm (#2101)', async () => {
+    const user = userEvent.setup()
+    renderModal({ collectionHomesEnabled: true, homedSelectedCount: 2 })
+
+    await user.click(screen.getByRole('button', { name: /delete 3 selected/i }))
+
+    expect(
+      screen.getByText(
+        /2 of these live in a collection — deleting removes them there and from every collection that links them/,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('omits the homed count when the flag is off or nothing selected is homed', async () => {
+    const user = userEvent.setup()
+    renderModal({ collectionHomesEnabled: false, homedSelectedCount: 2 })
+
+    await user.click(screen.getByRole('button', { name: /delete 3 selected/i }))
+
+    expect(screen.queryByText(/live in a collection/)).not.toBeInTheDocument()
   })
 
   it('shows an error toast when bulk save fails', async () => {

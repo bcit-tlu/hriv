@@ -9,7 +9,7 @@ import type { ApiCategoryTree, ApiCollectionSummary, ApiImage, CategoryTreeHeade
 import type { Category, CollectionSummary, Group, ImageItem, Program, User } from './types'
 import { narrowProgramIds, narrowGroupIds, resolvePathNode } from './categoryUtils'
 import { findCategoryPath } from './treeUtils'
-import { apiCollectionSummaryToSummary } from './collectionUtils'
+import { apiCollectionSummaryToSummary, apiImageToItem } from './collectionUtils'
 import { apiGroupToGroup } from './groupUtils'
 import { tileOrderingCoordinator } from './tileOrdering'
 import { recordBrowseTreePoll } from './dndInstrumentation'
@@ -19,29 +19,6 @@ export const BROWSE_TREE_NAVIGATION_REFRESH_THROTTLE_MS = 10_000
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError'
-}
-
-function apiImageToItem(img: ApiImage): ImageItem {
-  return {
-    id: img.id,
-    name: img.name,
-    thumb: img.thumb,
-    tileSources: img.tile_sources,
-    categoryId: img.category_id,
-    homeCollectionId: img.home_collection_id ?? null,
-    copyright: img.copyright,
-    description: img.description,
-    instructorNote: img.instructor_note,
-    active: img.active,
-    sortOrder: img.sort_order,
-    version: img.version,
-    createdAt: img.created_at,
-    updatedAt: img.updated_at,
-    metadataExtra: img.metadata_extra,
-    width: img.width,
-    height: img.height,
-    fileSize: img.file_size,
-  }
 }
 
 export function apiTreeToCategory(node: ApiCategoryTree): Category {
