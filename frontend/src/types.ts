@@ -1,3 +1,10 @@
+/** Server-resolved image location (#2095) — mirrors `ApiImageLocation`. */
+export interface ImageLocationRef {
+  categoryPath: string | null
+  homeCollectionId: number | null
+  homeCollectionName: string | null
+}
+
 export interface ImageItem {
   id: number
   name: string
@@ -6,6 +13,8 @@ export interface ImageItem {
   categoryId?: number | null
   /** Collection home (epic #2091); mutually exclusive with `categoryId`. */
   homeCollectionId?: number | null
+  /** Resolved server-side where images are listed/opened (#2095). */
+  location?: ImageLocationRef | null
   copyright?: string | null
   description?: string | null
   /** Staff-only; the API sends null to students. */

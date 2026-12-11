@@ -10,10 +10,14 @@ import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
+import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
 import Checkbox from '@mui/material/Checkbox'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
+import ListItemIcon from '@mui/material/ListItemIcon'
+import ListItemText from '@mui/material/ListItemText'
+import Menu from '@mui/material/Menu'
 import Tooltip from '@mui/material/Tooltip'
 import { alpha, type Theme } from '@mui/material/styles'
 import Typography from '@mui/material/Typography'
@@ -21,7 +25,11 @@ import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
 import CloseIcon from '@mui/icons-material/Close'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
+import DeleteIcon from '@mui/icons-material/Delete'
+import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove'
+import MoreVertIcon from '@mui/icons-material/MoreVert'
 import SelectAllIcon from '@mui/icons-material/SelectAll'
+import UploadIcon from '@mui/icons-material/Upload'
 import {
   DragDropProvider,
   DragOverlay,
@@ -35,14 +43,17 @@ import { move } from '@dnd-kit/helpers'
 import { PointerActivationConstraints } from '@dnd-kit/dom'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
 
-import { updateImage, userMessage, type ApiImage } from '../api'
+import { updateImage, userMessage, type ApiImage, type CollectionRef } from '../api'
 import { AuthContext } from '../authContextValue'
 import { fitsCollectionCapacity } from '../useAddToCollection'
 import { apiImageToItem } from '../collectionUtils'
 import { isCategoryHiddenInTree } from '../treeUtils'
-import type { Category, Collection, CollectionMember as ImageItem } from '../types'
+import type { Category, Collection, CollectionMember as ImageItem, Group, Program } from '../types'
 import HiddenImageBadge, { HIDDEN_IMAGE_BADGE_LABEL } from './HiddenImageBadge'
 import RenewingThumbnail from './RenewingThumbnail'
+import LinkedMemberBadge from './LinkedMemberBadge'
+import MoveImageDialog from './MoveImageDialog'
+import type { PickerDestination } from './categoryOptionUtils'
 
 /**
  * Member-management surface for a collection (#1566) — a miniature Browse:
@@ -94,8 +105,60 @@ export interface CollectionManageDialogProps {
   /** Admin "view all" opt-in (#1985) — rides member-thumbnail renews on
    *  elevated private collections. */
   adminAccess?: boolean
-  /** Category tree — an image in a hidden category can't be shown from here. */
+  /** COLLECTION_HOMES_ENABLED (epic #2091, #2101) — linked-member badges,
+   *  homed-member Move/Delete, the upload affordance and the counts line.
+   *  Off: the dialog behaves exactly as before. */
+  collectionHomesEnabled?: boolean
+  /** "Upload images" — opens the upload modal with this collection pre-set
+   *  as the destination. Passed only when the collection can be a home and
+   *  the caller may edit it. */
+  onUploadImages?: () => void
+  /**
+   * Homed-member Move (#2101): writes immediately through the destination
+   *  picker — never a staged membership edit. Rejects with an ApiError to
+   *  surface the message; the dialog stays open so the pick can be retried.
+   */
+  onMoveImage?: (
+    image: ImageItem,
+    destination: PickerDestination,
+    keepLink: boolean,
+  ) => Promise<unknown>
+  /** Homed-member Delete — writes immediately; the image is binned. */
+  onDeleteImage?: (image: ImageItem) => Promise<unknown>
+  /**
+   * Preflight for the delete confirmation: the other collections linking
+   *  the image (caller-visible names plus a count of the rest) — null when
+   *  the image is linked nowhere else. */
+  fetchImageLinks?: (
+    image: ImageItem,
+  ) => Promise<{ collections: CollectionRef[]; hiddenCount: number } | null>
+  /** Picker plumbing for the embedded Move dialog (homed-member Move). */
   categories?: Category[]
+  programs?: Program[]
+  groups?: Group[]
+  onAddCategory?: (
+    label: string,
+    parentId: number | null,
+    programIds?: number[],
+    groupIds?: number[],
+  ) => Promise<number | void>
+  onEditCategory?: (
+    categoryId: number,
+    newLabel: string,
+    programIds?: number[],
+    groupIds?: number[],
+  ) => Promise<void>
+  onToggleVisibility?: (categoryId: number) => Promise<void>
+}
+
+/** Tooltip home label for a linked member (#2101): the home collection's
+ *  name, else the category path, else the Browse root. */
+function linkedHomeLabel(image: ImageItem): string | null {
+  const location = image.location
+  if (location?.homeCollectionName != null) return location.homeCollectionName
+  if (location?.categoryPath != null) return location.categoryPath
+  if (image.homeCollectionId == null && (image.categoryId ?? null) == null) return 'Browse root'
+  return null
 }
 
 const ITEM_PREFIX = 'cmi-'
@@ -587,6 +650,14 @@ interface SortableMemberTileProps {
   onImageRenewed: (image: ApiImage) => void
   /** Present only for callers with hide authority. */
   hideToggle?: HideToggleState
+  /** COLLECTION_HOMES_ENABLED (#2101) — drives the linked badge and the
+   *  homed-member Move/Delete corner menu. */
+  homesEnabled?: boolean
+  /** The image's home is this collection — no Remove; Move/Delete instead. */
+  homedHere?: boolean
+  /** Homed-member corner-menu actions (wired only when homes are on). */
+  onMoveClick?: (image: ImageItem) => void
+  onDeleteClick?: (image: ImageItem) => void
 }
 
 /** One member tile — a square thumb over a one-line caption, like a
@@ -607,6 +678,10 @@ function SortableMemberTile({
   onToggleSelect,
   onImageRenewed,
   hideToggle,
+  homesEnabled = false,
+  homedHere = false,
+  onMoveClick,
+  onDeleteClick,
 }: SortableMemberTileProps) {
   // Selecting disables the sortable entirely (#1567): a click toggles the
   // tile into the removal set instead of arming a drag — pointer AND
@@ -618,6 +693,9 @@ function SortableMemberTile({
     disabled: disabled || selecting,
   })
   const toggleSelect = useCallback(() => onToggleSelect(image), [image, onToggleSelect])
+  // Homed members leave only by Move Image (epic #2091 decision 8) — they
+  // never join the staged removal set, so selection mode skips them (#2101).
+  const selectable = selecting && !(homesEnabled && homedHere)
   // role=checkbox needs an explicit Space/Enter handler — native checks get
   // it free; this face is a div so keyboard parity lives here.
   const handleSelectKeyDown = useCallback(
@@ -629,18 +707,22 @@ function SortableMemberTile({
     },
     [toggleSelect],
   )
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
+  const closeMenu = useCallback(() => setMenuAnchor(null), [])
+  const imageLabel = image.slot?.label || image.name
+  const showHomedMenu = homesEnabled && homedHere && (onMoveClick != null || onDeleteClick != null)
   return (
     <Box
       ref={ref}
       data-testid={`manage-tile-${memberKey(image)}`}
-      onClick={selecting ? toggleSelect : undefined}
+      onClick={selectable ? toggleSelect : undefined}
       sx={{
         position: 'relative',
         width: MEMBER_THUMB_SIZE,
         // The whole source dims mid-drag — face and corner badge together.
         opacity: isDragSource ? 0.4 : disabled ? 0.6 : 1,
         borderRadius: 1,
-        outline: selecting && selected ? '2px solid' : 'none',
+        outline: selectable && selected ? '2px solid' : 'none',
         outlineColor: 'primary.main',
         // Air between the selection outline and the caption (#1567).
         p: selecting ? 0.5 : 0,
@@ -655,16 +737,24 @@ function SortableMemberTile({
         // attribute injection (#1567). In selection mode the same element is
         // the toggle target, so its role/label swap to checkbox semantics.
         tabIndex={0}
-        role={selecting ? 'checkbox' : 'button'}
-        aria-checked={selecting ? selected : undefined}
+        role={selectable ? 'checkbox' : 'button'}
+        aria-checked={selectable ? selected : undefined}
         aria-label={
-          selecting
-            ? `Select ${image.slot?.label || image.name}${hiddenSuffix(image)}`
-            : `Drag to reorder ${image.slot?.label || image.name}${hiddenSuffix(image)}`
+          selectable
+            ? `Select ${imageLabel}${hiddenSuffix(image)}`
+            : `Drag to reorder ${imageLabel}${hiddenSuffix(image)}`
         }
-        onKeyDown={selecting ? handleSelectKeyDown : undefined}
+        onKeyDown={selectable ? handleSelectKeyDown : undefined}
         sx={{
-          cursor: selecting ? 'pointer' : disabled ? 'default' : isDragSource ? 'grabbing' : 'grab',
+          cursor: selecting
+            ? selectable
+              ? 'pointer'
+              : 'default'
+            : disabled
+              ? 'default'
+              : isDragSource
+                ? 'grabbing'
+                : 'grab',
           '&:focus-visible': { outline: '2px solid', outlineColor: 'info.main' },
         }}
       >
@@ -676,49 +766,107 @@ function SortableMemberTile({
           onImageRenewed={onImageRenewed}
         />
       </Box>
-      {selecting ? (
-        // A stock MUI checkbox as the visual state cue (#1567) — decorative:
-        // the face carries the checkbox role, so this never needs to be
-        // focusable or clickable itself. It takes the remove control's spot
-        // ON the thumb's top-right corner (inside the tile's click bounds —
-        // an overhanging checkbox drops the clicks that land on its
-        // protruding half), clear of the hidden badge top-left, and stays
-        // medium-sized so the hit target reads as generous, not fiddly.
-        <Checkbox
-          checked={selected}
-          tabIndex={-1}
-          inputProps={{ 'aria-hidden': true }}
-          data-testid={`select-indicator-${memberKey(image)}`}
-          sx={{
-            ...slotCornerSx,
-            // Selecting pads the tile 4px, so offset to stay on the thumb.
-            top: 10,
-            right: 10,
-            p: 0,
-            pointerEvents: 'none',
-            // Native-checkbox look: opaque white inside the outline.
-            // Checked flips the inner fill so the text.primary tick reads
-            // in both themes (dark box/white tick light, inverse dark).
-            color: 'grey.700',
-            '&.Mui-checked': {
-              color: 'text.primary',
-              '&::before': { bgcolor: 'background.paper' },
-            },
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              inset: 3,
-              bgcolor: 'common.white',
-              borderRadius: '2px',
-            },
-            '& .MuiSvgIcon-root': { position: 'relative', zIndex: 1 },
-          }}
+      {homesEnabled && !homedHere && (
+        <LinkedMemberBadge
+          homeLabel={linkedHomeLabel(image)}
+          sx={{ top: -8, left: image.active ? 0 : 38 }}
         />
+      )}
+      {selecting ? (
+        selectable ? (
+          <Checkbox
+            checked={selected}
+            tabIndex={-1}
+            inputProps={{ 'aria-hidden': true }}
+            data-testid={`select-indicator-${memberKey(image)}`}
+            sx={{
+              ...slotCornerSx,
+              top: 10,
+              right: 10,
+              p: 0,
+              pointerEvents: 'none',
+              // Native-checkbox look: opaque white inside the outline.
+              // Checked flips the inner fill so the text.primary tick reads
+              // in both themes (dark box/white tick light, inverse dark).
+              color: 'grey.700',
+              '&.Mui-checked': {
+                color: 'text.primary',
+                '&::before': { bgcolor: 'background.paper' },
+              },
+              '&::before': {
+                content: '""',
+                position: 'absolute',
+                inset: 3,
+                bgcolor: 'common.white',
+                borderRadius: '2px',
+              },
+              '& .MuiSvgIcon-root': { position: 'relative', zIndex: 1 },
+            }}
+          />
+        ) : null
+      ) : showHomedMenu ? (
+        // Homed member (#2101): no Remove — the corner control is a menu
+        // offering Move (destination picker) and Delete instead.
+        <>
+          <Tooltip title="Image actions">
+            <IconButton
+              size="small"
+              aria-label={`Actions for ${imageLabel}`}
+              disabled={disabled}
+              onClick={(e) => setMenuAnchor(e.currentTarget)}
+              sx={removeBadgeSx}
+              data-testid={`manage-tile-actions-${memberKey(image)}`}
+            >
+              <MoreVertIcon />
+            </IconButton>
+          </Tooltip>
+          <Menu
+            open={menuAnchor != null}
+            anchorEl={menuAnchor}
+            onClose={closeMenu}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          >
+            {onMoveClick != null && (
+              <MenuItem
+                onClick={() => {
+                  closeMenu()
+                  onMoveClick(image)
+                }}
+              >
+                <ListItemIcon>
+                  <DriveFileMoveIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Move image…</ListItemText>
+              </MenuItem>
+            )}
+            {onDeleteClick != null && (
+              <MenuItem
+                onClick={() => {
+                  closeMenu()
+                  onDeleteClick(image)
+                }}
+              >
+                <ListItemIcon>
+                  <DeleteIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Delete image…</ListItemText>
+              </MenuItem>
+            )}
+          </Menu>
+        </>
       ) : (
-        <Tooltip title="Remove image">
+        <Tooltip
+          title={
+            homesEnabled
+              ? // Linked member (#2101): removal is collection-local only.
+                'Remove from this collection — the image stays where it lives'
+              : 'Remove image'
+          }
+        >
           <IconButton
             size="small"
-            aria-label={`Remove ${image.slot?.label || image.name} from collection`}
+            aria-label={`Remove ${imageLabel} from collection`}
             disabled={disabled}
             onClick={() => onRemove(image)}
             sx={{
@@ -748,7 +896,17 @@ export default function CollectionManageDialog({
   onImageRenewed,
   onError,
   adminAccess = false,
+  collectionHomesEnabled = false,
+  onUploadImages,
+  onMoveImage,
+  onDeleteImage,
+  fetchImageLinks,
   categories = [],
+  programs,
+  groups,
+  onAddCategory,
+  onEditCategory,
+  onToggleVisibility,
 }: CollectionManageDialogProps) {
   const auth = useContext(AuthContext)
   const currentUser = auth?.currentUser ?? null
@@ -782,6 +940,24 @@ export default function CollectionManageDialog({
   // share the same path (click/Space/Enter toggles, Remove stages once).
   const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set())
+  // Homed-member actions (#2101) — immediate writes, never staged edits.
+  const [movingImage, setMovingImage] = useState<ImageItem | null>(null)
+  const [deletingImage, setDeletingImage] = useState<ImageItem | null>(null)
+  const [deleteLinks, setDeleteLinks] = useState<
+    'loading' | 'failed' | { collections: CollectionRef[]; hiddenCount: number } | null
+  >(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const isHomedHere = useCallback(
+    (img: ImageItem) =>
+      collection != null && img.homeCollectionId != null && img.homeCollectionId === collection.id,
+    [collection],
+  )
+  // Live homed/linked split of the draft for the header counts line — the
+  // staged list is what Done produces, so the counts react as edits stage.
+  const draftHomedCount = useMemo(
+    () => (collectionHomesEnabled ? draft.filter(isHomedHere).length : 0),
+    [collectionHomesEnabled, draft, isHomedHere],
+  )
   // Render-phase adjustments (CollectionGraphDialog pattern): closing the
   // dialog resets selection state for the next open, and a new collection
   // in an open dialog reseeds the draft/baseline for that session.
@@ -794,6 +970,9 @@ export default function CollectionManageDialog({
       setSelectedIds(new Set())
     }
   }
+  // Synchronous mirror of `baselineIds` — the merge effect below reads it in
+  // the same commit the seed effect writes the state, before the re-render.
+  const baselineKeysRef = useRef<number[]>(baselineIds)
   useEffect(() => {
     if (!open) {
       seededFor.current = null
@@ -801,10 +980,72 @@ export default function CollectionManageDialog({
     }
     if (collection != null && seededFor.current !== collection.id) {
       seededFor.current = collection.id
-      setBaselineIds(collection.images.map((img) => memberKey(img)))
+      const keys = collection.images.map((img) => memberKey(img))
+      baselineKeysRef.current = keys
+      setBaselineIds(keys)
       updateDraft(collection.images)
     }
   }, [open, collection, updateDraft])
+
+  const [saving, setSaving] = useState(false)
+  // Merge a mid-edit reload of the member list into the draft (#2101): an
+  // upload homed here finishes processing while the dialog is open, or the
+  // detail reloads after a Move/Delete, and the prop's member list changes.
+  // Staged edits survive — keys absent from the old baseline are staged
+  // additions (kept), staged removals stay out even though the baseline
+  // still lists them — while genuinely new members append at the end and
+  // externally deleted members drop out.
+  useEffect(() => {
+    if (!open || collection == null || seededFor.current !== collection.id) return
+    // While a Done save is in flight the prop may reflect the optimistic
+    // publish (and its rollback on rejection) rather than the authoritative
+    // member list — reconciling against either would corrupt staged edits.
+    if (saving) return
+    const newKeys = collection.images.map((img) => memberKey(img))
+    const prevKeys = baselineKeysRef.current
+    if (newKeys.length === prevKeys.length && newKeys.every((k, i) => k === prevKeys[i])) return
+    const prevSet = new Set(prevKeys)
+    const newSet = new Set(newKeys)
+    baselineKeysRef.current = newKeys
+    setBaselineIds(newKeys)
+    const draftKeys = draftRef.current.map((img) => memberKey(img))
+    const draftSet = new Set(draftKeys)
+    const stagedAdds = draftRef.current.filter((img) => !prevSet.has(memberKey(img)))
+    // "Order untouched" = surviving members still in baseline order with
+    // additions trailing — the user never reordered. Then adopt the server's
+    // fresh order for the survivors: keeping the stale order would make the
+    // draft look dirty and a later Done would clobber a co-owner's reorder.
+    const untouchedOrder = [
+      ...prevKeys.filter((k) => draftSet.has(k)),
+      ...stagedAdds.map((img) => memberKey(img)),
+    ]
+    const orderUntouched =
+      untouchedOrder.length === draftKeys.length &&
+      untouchedOrder.every((k, i) => k === draftKeys[i])
+    updateDraft(
+      orderUntouched
+        ? [
+            // Survivors AND genuinely new members, in server order; staged
+            // additions keep their trailing position — unless the refreshed
+            // list already carries the same key (a co-owner linked the very
+            // image the user staged), where the server copy wins so Done
+            // never sends duplicate ids.
+            ...collection.images.filter((img) => {
+              const k = memberKey(img)
+              return draftSet.has(k) || !prevSet.has(k)
+            }),
+            ...stagedAdds.filter((img) => !newSet.has(memberKey(img))),
+          ]
+        : [
+            ...draftRef.current.filter(
+              (img) => !prevSet.has(memberKey(img)) || newSet.has(memberKey(img)),
+            ),
+            ...collection.images.filter(
+              (img) => !prevSet.has(memberKey(img)) && !draftSet.has(memberKey(img)),
+            ),
+          ],
+    )
+  }, [open, collection, saving, updateDraft])
 
   const itemIds = useMemo(() => draft.map((img) => itemIdFor(memberKey(img))), [draft])
   // Synchronized members map 1:1 onto viewer panes (#1614).
@@ -816,7 +1057,6 @@ export default function CollectionManageDialog({
   // Rendered width of the dragged slot, so the overlay matches it when the
   // position map has shrunk on a narrow screen.
   const [activeWidth, setActiveWidth] = useState<number | null>(null)
-  const [saving, setSaving] = useState(false)
 
   const toggleSelectMode = useCallback(() => {
     setSelecting((s) => !s)
@@ -1056,6 +1296,77 @@ export default function CollectionManageDialog({
     onClose()
   }, [dirty, saving, onClose])
 
+  // Preflight for the homed-member delete confirmation (#2101): which other
+  // collections link the image. Disabled-confirm-while-loading and the
+  // count-free failure fallback mirror the #2123 destructive-confirm pattern.
+  useEffect(() => {
+    if (deletingImage == null || fetchImageLinks == null) return
+    let live = true
+    setDeleteLinks('loading') // eslint-disable-line react-hooks/set-state-in-effect -- preflight fetch trigger
+    fetchImageLinks(deletingImage)
+      .then((result) => {
+        if (live) setDeleteLinks(result ?? { collections: [], hiddenCount: 0 })
+      })
+      .catch(() => {
+        if (live) setDeleteLinks('failed')
+      })
+    return () => {
+      live = false
+    }
+  }, [deletingImage, fetchImageLinks])
+
+  const handleMoveConfirm = useCallback(
+    async (destination: PickerDestination, keepLink: boolean) => {
+      if (movingImage == null || onMoveImage == null || collection == null) return
+      // Confirming the unchanged home is a server no-op — the draft must
+      // not drop the tile.
+      const unchangedHome =
+        destination.kind === 'collection' &&
+        destination.collectionId === collection.id &&
+        movingImage.homeCollectionId === collection.id
+      try {
+        await onMoveImage(movingImage, destination, keepLink)
+      } catch (err) {
+        // Keep the picker open so the destination can be retried.
+        onError(userMessage(err, 'Failed to move the image.'))
+        return
+      }
+      if (unchangedHome) {
+        setMovingImage(null)
+        return
+      }
+      // Reflect the write in the draft, keyed on the IMAGE rather than the
+      // clicked slot — a move acts on every slot the image occupies. With
+      // keep-link the image stays as an ordinary linked member (the badge
+      // appears); otherwise it leaves.
+      updateDraft(
+        keepLink
+          ? draftRef.current.map((img) =>
+              img.id === movingImage.id ? { ...img, homeCollectionId: null } : img,
+            )
+          : draftRef.current.filter((img) => img.id !== movingImage.id),
+      )
+      setMovingImage(null)
+    },
+    [movingImage, onMoveImage, onError, updateDraft, collection],
+  )
+
+  const handleDeleteConfirm = useCallback(async () => {
+    if (deletingImage == null || onDeleteImage == null) return
+    setDeleteBusy(true)
+    try {
+      await onDeleteImage(deletingImage)
+    } catch (err) {
+      onError(userMessage(err, 'Failed to delete the image.'))
+      setDeleteBusy(false)
+      return
+    }
+    // Deleting bins the image itself — every slot it occupied leaves.
+    updateDraft(draftRef.current.filter((img) => img.id !== deletingImage.id))
+    setDeletingImage(null)
+    setDeleteBusy(false)
+  }, [deletingImage, onDeleteImage, onError, updateDraft])
+
   return (
     <>
       <Dialog
@@ -1120,6 +1431,20 @@ export default function CollectionManageDialog({
                 Choose images
               </Button>
             )}
+            {/* Upload straight into the collection (#2101) — the modal opens
+                with the destination pre-set; new files land as homed members. */}
+            {onUploadImages && (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<UploadIcon />}
+                onClick={onUploadImages}
+                disabled={saving}
+                data-testid="collection-manage-upload"
+              >
+                Upload images
+              </Button>
+            )}
           </Box>
         </DialogTitle>
         <DialogContent sx={{ position: 'relative', minHeight: 220 }}>
@@ -1131,12 +1456,33 @@ export default function CollectionManageDialog({
                 : (positional
                     ? 'Drag an image over another to swap positions. Remove images with the X. ' +
                       'Changes apply when you choose Done.'
-                    : 'Drag thumbnails to reorder, or use a tile’s corner control to remove an ' +
-                      'image from the collection. Changes apply when you choose Done.') +
+                    : collectionHomesEnabled
+                      ? 'Drag thumbnails to reorder. A linked image’s corner X removes it from ' +
+                        'this collection only — the image stays where it lives; an image that ' +
+                        'lives here has no X — use its corner menu to Move or Delete it. ' +
+                        'Changes apply when you choose Done.'
+                      : 'Drag thumbnails to reorder, or use a tile’s corner control to remove an ' +
+                        'image from the collection. Changes apply when you choose Done.') +
                   (canHide
                     ? ' Hover an image and choose the eye to hide or show it for students ' +
                       'everywhere; it saves right away.'
                     : '')}
+            </Typography>
+          )}
+          {/* Homed/linked split (#2101) — the counts follow the staged list,
+              so they react as removals stage. Sequence collections only;
+              synchronized collections never hold images. */}
+          {collectionHomesEnabled && !positional && draft.length > 0 && (
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ mb: 2 }}
+              data-testid="manage-homed-linked-counts"
+            >
+              {draftHomedCount} {draftHomedCount === 1 ? 'image lives' : 'images live'} here ·{' '}
+              {draft.length - draftHomedCount}{' '}
+              {draft.length - draftHomedCount === 1 ? 'image is' : 'images are'} linked from
+              elsewhere
             </Typography>
           )}
           {hiddenRestrictedCount > 0 && (
@@ -1206,6 +1552,10 @@ export default function CollectionManageDialog({
                       onToggleSelect={toggleSelectImage}
                       onImageRenewed={onImageRenewed}
                       hideToggle={hideToggleFor(img)}
+                      homesEnabled={collectionHomesEnabled}
+                      homedHere={isHomedHere(img)}
+                      onMoveClick={onMoveImage != null ? setMovingImage : undefined}
+                      onDeleteClick={onDeleteImage != null ? setDeletingImage : undefined}
                     />
                   ))}
                 </Box>
@@ -1387,6 +1737,91 @@ export default function CollectionManageDialog({
             }}
           >
             Stage saved views
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Homed-member Move (#2101) — the shared destination picker; the
+          write lands immediately (never a staged edit). */}
+      <MoveImageDialog
+        open={movingImage != null}
+        onClose={() => setMovingImage(null)}
+        image={
+          movingImage != null
+            ? {
+                name: movingImage.name,
+                category_id: movingImage.categoryId ?? null,
+                home_collection_id: movingImage.homeCollectionId ?? null,
+                location:
+                  movingImage.location != null
+                    ? {
+                        category_path: movingImage.location.categoryPath,
+                        home_collection_id: movingImage.location.homeCollectionId,
+                        home_collection_name: movingImage.location.homeCollectionName,
+                      }
+                    : null,
+              }
+            : null
+        }
+        categories={categories}
+        collectionHomesEnabled={collectionHomesEnabled}
+        programs={programs}
+        groups={groups}
+        onAddCategory={onAddCategory}
+        onEditCategory={onEditCategory}
+        onToggleVisibility={onToggleVisibility}
+        onMove={handleMoveConfirm}
+      />
+
+      {/* Homed-member Delete (#2101) — names the other collections linking
+          the image before the point of no return. Confirm stays disabled
+          while the preflight is in flight; a failed preflight degrades to
+          a count-free warning rather than implying zero impact. */}
+      <Dialog
+        open={deletingImage != null}
+        onClose={() => {
+          if (!deleteBusy) setDeletingImage(null)
+        }}
+        maxWidth="xs"
+        fullWidth
+        data-testid="manage-delete-confirm"
+      >
+        <DialogTitle>Delete image?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            &ldquo;{deletingImage?.name}&rdquo; lives in this collection — deleting it removes the
+            image everywhere, not just here.
+          </DialogContentText>
+          {deleteLinks != null &&
+            deleteLinks !== 'loading' &&
+            deleteLinks !== 'failed' &&
+            (deleteLinks.collections.length > 0 || deleteLinks.hiddenCount > 0) && (
+              <DialogContentText sx={{ mt: 1 }}>
+                It is also linked in {deleteLinks.collections.map((c) => `“${c.name}”`).join(', ')}
+                {deleteLinks.hiddenCount > 0 &&
+                  `${deleteLinks.collections.length > 0 ? ' and' : ''} ${deleteLinks.hiddenCount} other${deleteLinks.hiddenCount === 1 ? '' : 's'}`}{' '}
+                — it disappears there too.
+              </DialogContentText>
+            )}
+          {deleteLinks === 'failed' && (
+            <DialogContentText sx={{ mt: 1 }}>
+              Whether other collections link this image could not be checked — they lose it too.
+            </DialogContentText>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button size="small" disabled={deleteBusy} onClick={() => setDeletingImage(null)}>
+            Cancel
+          </Button>
+          <Button
+            size="small"
+            variant="contained"
+            color="error"
+            disabled={deleteBusy || deleteLinks === 'loading'}
+            onClick={() => void handleDeleteConfirm()}
+            data-testid="manage-delete-confirm-button"
+          >
+            {deleteBusy ? 'Deleting…' : 'Delete'}
           </Button>
         </DialogActions>
       </Dialog>

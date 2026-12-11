@@ -998,6 +998,13 @@ describe('Recycle bin API', () => {
     expect(JSON.parse(init.body as string)).toEqual({ image_ids: [1], category_id: 7 })
   })
 
+  it('restoreRecycleBinImages sends a collection destination (#2101)', async () => {
+    mockFetch.mockReturnValueOnce(jsonResponse({ restored: [1], dropped_memberships: [] }))
+    await restoreRecycleBinImages([1], undefined, undefined, 30)
+    const [, init] = mockFetch.mock.calls[0]
+    expect(JSON.parse(init.body as string)).toEqual({ image_ids: [1], collection_id: 30 })
+  })
+
   it('restoreRecycleBinImages sends a fallback destination for orphaned images', async () => {
     mockFetch.mockReturnValueOnce(jsonResponse({ restored: [1], dropped_memberships: [] }))
     mockFetch.mockReturnValueOnce(jsonResponse({ restored: [1], dropped_memberships: [] }))

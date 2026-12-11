@@ -77,6 +77,10 @@ export interface SynchronizedCollectionViewerProps {
    * commit away, render nothing until it arrives.
    */
   actionsContainer?: HTMLElement | null
+  /** Epic #2091 homes flag (#2101) — gates the details drawer's Location row.
+   *  Members of a synchronized collection always live elsewhere, so the row
+   *  is what names each pane's home. */
+  homesEnabled?: boolean
 }
 
 /**
@@ -140,6 +144,7 @@ export default function SynchronizedCollectionViewer({
   onError,
   memberInfoNames,
   actionsContainer,
+  homesEnabled = false,
 }: SynchronizedCollectionViewerProps) {
   const images = collection.images
   const canEdit = collection.permissions.canEdit
@@ -680,6 +685,7 @@ export default function SynchronizedCollectionViewer({
                     programNames={memberInfoNames?.get(image.id)?.programNames ?? []}
                     groupNames={memberInfoNames?.get(image.id)?.groupNames ?? []}
                     measurement={pane.measurement}
+                    collectionHomesEnabled={homesEnabled}
                     drawerName={`sync-image-details-${memberKey(image)}`}
                   >
                     <ImageViewer

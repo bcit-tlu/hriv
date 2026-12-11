@@ -237,13 +237,36 @@ who can open the collection can view it.
 - Upload straight into a collection by picking it as the destination in
   **Add Images**, or move existing images in with ⋮ → **Move** or **Bulk
   Edit** — eligible collections appear in the destination picker under
-  their category (your own unfiled ones under **Personal**).
+  their category (your own unfiled ones under **Personal**). While
+  viewing or managing a sequence collection you can skip the picker
+  entirely: the **Upload images** button in the header (and in the
+  Manage Images dialog) files the upload into that collection directly.
 - Moving a held image elsewhere normally removes it from the collection;
   the Move dialog's **Keep a link** option leaves it behind as an
   ordinary linked member.
 - A collection that holds images can never become Private, and it can't
   be deleted without first moving or recycling the images it holds —
   deleting the collection moves them to **Recently deleted**.
+
+**Telling held from linked.** An image the collection only _points at_
+carries a small share-icon badge at the top-left of its tile — hover it
+to see where the image actually lives. Images the collection holds have
+no badge. The Manage Images dialog counts both kinds in its header
+("5 images live here · 3 images are linked from elsewhere") and treats
+them differently: linked images keep the ordinary remove control (that
+only detaches them from this collection — the image itself is untouched),
+while a held image has no remove control — use its corner menu to **Move
+image…** elsewhere or **Delete image…** (which sends it to Recently
+deleted and detaches it everywhere it is linked).
+
+**Where an image lives.** The image details panel names the home under
+**Location** — the collection (a link) plus the category it is filed in,
+or the ordinary category path for images that live in a category. Below
+it, **Also in** lists the other collections that point at the image, each
+a link you can follow. On the Manage page the same idea becomes columns:
+**Location** replaces Category, and **Also in** replaces Collections, so
+you can filter the table to the images living in — or linked from — one
+collection.
 
 ## Collections in Browse
 

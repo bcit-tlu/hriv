@@ -175,6 +175,9 @@ interface AdminTabPanelProps {
 interface AdminPageProps {
   /** Recycle bin capability from the API; retained for mixed-version deployments. */
   recycleBinEnabled?: boolean
+  /** COLLECTION_HOMES_ENABLED (#2098) — the restore picker offers collection
+   *  destinations and the missing-original copy speaks of "location". */
+  collectionHomesEnabled?: boolean
   /** Opens the Collections page pre-filtered to ownerless (orphaned) rows —
    *  the "Review" action on the ownerless notice (epic #2091 decision 18). */
   onOpenOrphanedCollections?: () => void
@@ -197,6 +200,7 @@ function AdminTabPanel({ children, value, currentValue }: AdminTabPanelProps) {
 
 export default function AdminPage({
   recycleBinEnabled = false,
+  collectionHomesEnabled = false,
   onOpenOrphanedCollections,
 }: AdminPageProps) {
   const { logout } = useAuth()
@@ -1123,7 +1127,9 @@ export default function AdminPage({
         <AdminTabPanel value="recently-deleted" currentValue={activeTab}>
           {/* Mount on activation so the list (and any destructive-action
               counts) are never staler than the moment the tab opens. */}
-          {activeTab === 'recently-deleted' && <RecentlyDeletedSection />}
+          {activeTab === 'recently-deleted' && (
+            <RecentlyDeletedSection collectionHomesEnabled={collectionHomesEnabled} />
+          )}
         </AdminTabPanel>
       )}
 

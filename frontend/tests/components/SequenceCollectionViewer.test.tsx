@@ -372,6 +372,69 @@ describe('SequenceCollectionViewer', () => {
     expect(screen.getByRole('button', { name: 'Next image' })).toHaveAttribute('tabindex', '0')
     expect(screen.getByTestId('sequence-nav-overlay')).toHaveStyle({ opacity: '1' })
   })
+  it('badges linked filmstrip members and leaves homed members unmarked (#2101)', () => {
+    // seqCollection id is 1 (fixture default): id 100 lives here, 101/102
+    // are linked from a category home.
+    const mixed = seqCollection({
+      images: [
+        makeImage({
+          id: 100,
+          name: 'Slice 1',
+          sortOrder: 0,
+          homeCollectionId: 1,
+          location: {
+            categoryPath: 'Anatomy',
+            homeCollectionId: 1,
+            homeCollectionName: 'Skull comparison',
+          },
+        }),
+        makeImage({
+          id: 101,
+          name: 'Slice 2',
+          sortOrder: 1,
+          homeCollectionId: null,
+          categoryId: 10,
+          location: {
+            categoryPath: 'Anatomy › Histology',
+            homeCollectionId: null,
+            homeCollectionName: null,
+          },
+        }),
+        makeImage({ id: 102, name: 'Slice 3', sortOrder: 2, homeCollectionId: null }),
+      ],
+    })
+    renderViewer({ collection: mixed, homesEnabled: true })
+
+    const badges = screen.getAllByTestId('linked-member-badge')
+    expect(badges).toHaveLength(2)
+    expect(badges[0]).toHaveAttribute(
+      'aria-label',
+      'Linked member — the image lives in “Anatomy › Histology”',
+    )
+    // No home anywhere — the Browse root is the home.
+    expect(badges[1]).toHaveAttribute(
+      'aria-label',
+      'Linked member — the image lives in “Browse root”',
+    )
+  })
+
+  it('renders no filmstrip badges when the homes flag is off', () => {
+    renderViewer()
+    expect(screen.queryByTestId('linked-member-badge')).toBeNull()
+  })
+
+  it('keeps hidden and linked filmstrip badges in separate corners', () => {
+    renderViewer({
+      collection: seqCollection({
+        images: [makeImage({ id: 101, name: 'Slice 2', active: false, homeCollectionId: null })],
+      }),
+      homesEnabled: true,
+    })
+    const thumb = screen.getByRole('button', { name: 'Go to Slice 2 (hidden from students)' })
+    expect(within(thumb).getByTestId('hidden-image-badge')).toBeInTheDocument()
+    expect(within(thumb).getByTestId('linked-member-badge')).toHaveStyle({ right: '3px' })
+  })
+
   it('renders the first image and position when no item is selected', () => {
     renderViewer()
     expect(screen.getByTestId('image-viewer')).toHaveAttribute('data-image-id', '100')

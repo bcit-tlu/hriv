@@ -11,6 +11,7 @@ import type { ApiImage } from '../api'
 import { memberKey, renewSlotThumbnail } from '../collectionMembers'
 import HiddenImageBadge, { HIDDEN_IMAGE_BADGE_LABEL } from './HiddenImageBadge'
 import RenewingThumbnail from './RenewingThumbnail'
+import LinkedMemberBadge from './LinkedMemberBadge'
 
 /**
  * Selection ring drawn *inside* the thumbnail box via a negative
@@ -72,6 +73,9 @@ export interface SequenceThumbnailStripProps {
   position: string
   /** Full-page variant — a translucent bar over the fullscreen viewport. */
   overlay?: boolean
+  /** COLLECTION_HOMES_ENABLED + non-student viewer (#2101) — linked members
+   *  carry the design-A Share-glyph badge inside the thumb's top-left. */
+  homesEnabled?: boolean
 }
 
 /**
@@ -92,6 +96,7 @@ export default function SequenceThumbnailStrip({
   adminAccess,
   position,
   overlay = false,
+  homesEnabled = false,
 }: SequenceThumbnailStripProps) {
   // Filmstrip edge arrows hint that the strip scrolls sideways where the OS
   // hides scrollbars (macOS, iOS); each shows only while more thumbnails lie
@@ -197,8 +202,20 @@ export default function SequenceThumbnailStrip({
                 {isHiddenImage && (
                   <HiddenImageBadge sx={{ position: 'absolute', left: 3, top: 3 }} />
                 )}
-                {/* 1-based sequence position — a smaller copy of the Manage
-                    dialog's position badge; a pill so two digits still fit. */}
+                {homesEnabled && img.homeCollectionId !== collectionId && (
+                  <LinkedMemberBadge
+                    homeLabel={
+                      img.location?.homeCollectionName ??
+                      img.location?.categoryPath ??
+                      (img.homeCollectionId == null && (img.categoryId ?? null) == null
+                        ? 'Browse root'
+                        : null)
+                    }
+                    size={18}
+                    sx={{ top: 3, ...(isHiddenImage ? { right: 3 } : { left: 3 }) }}
+                  />
+                )}
+                {/* 1-based sequence position. */}
                 <Box
                   component="span"
                   aria-hidden

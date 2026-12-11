@@ -34,10 +34,10 @@ import {
   type CategoryDeleteImpact,
   type CollectionDeleteImpact,
   type ConvertToCategoryImpact,
-  type LinkedElsewhereImage,
   type TileOrderItemRef,
 } from '../api'
 import { narrowGroupIds, narrowProgramIds } from '../categoryUtils'
+import { linkedElsewhereSummary } from '../collectionUtils'
 import { findCategoryPath } from '../treeUtils'
 import { getVisibilityColors } from '../theme'
 import { MAX_DEPTH } from '../types'
@@ -108,29 +108,6 @@ function groupStructureRefsByParent(rows: StructureRow[]): Map<string, TileOrder
       )
   }
   return map
-}
-
-/**
- * Compact "also linked in" summary for the structure dialog's confirmation
- * copy (#2099): up to three collection names the caller may view, then a
- * remainder count folding in the unviewable ones (`hidden_count` is
- * per-image, so it contributes a max rather than a sum).
- */
-function linkedElsewhereSummary(entries: LinkedElsewhereImage[]): string | null {
-  if (entries.length === 0) return null
-  const names: string[] = []
-  let hidden = 0
-  for (const entry of entries) {
-    hidden = Math.max(hidden, entry.hidden_count)
-    for (const c of entry.collections) {
-      if (!names.includes(c.name)) names.push(c.name)
-    }
-  }
-  const shown = names.slice(0, 3)
-  const remainder = names.length - shown.length + hidden
-  let text = shown.join(', ')
-  if (remainder > 0) text += `${shown.length > 0 ? ', and ' : ''}${remainder} more`
-  return text
 }
 
 /**
@@ -346,6 +323,15 @@ export default function ManageCategoriesDialog({
   const [collectionDeleteImpact, setCollectionDeleteImpact] =
     useState<CollectionDeleteImpact | null>(null)
   const [collectionDeleteImpactLoading, setCollectionDeleteImpactLoading] = useState(false)
+  // Convert-to-personal confirm (#2101) — the delete-impact payload is the
+  // exact "what does this collection hold" data the warning needs.
+  const [pendingConvertPersonal, setPendingConvertPersonal] = useState<CollectionSummary | null>(
+    null,
+  )
+  const [convertPersonalImpact, setConvertPersonalImpact] = useState<CollectionDeleteImpact | null>(
+    null,
+  )
+  const [convertPersonalImpactLoading, setConvertPersonalImpactLoading] = useState(false)
 
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null)
@@ -602,13 +588,27 @@ export default function ManageCategoriesDialog({
     setPendingConvertCategory(null)
   }, [pendingConvertCategory, onConvertCategoryToCollection])
 
-  const handleConvertToPersonal = useCallback(
-    async (collection: CollectionSummary) => {
-      setRowMenu(null)
-      if (onConvertCollectionToPersonal) await onConvertCollectionToPersonal(collection)
-    },
-    [onConvertCollectionToPersonal],
-  )
+  // Convert-to-personal warns before acting (#2101): unfiling a collection
+  // that holds images lands it Hidden until refiled (epic decision 12).
+  const handleConvertToPersonal = useCallback((collection: CollectionSummary) => {
+    setRowMenu(null)
+    setPendingConvertPersonal(collection)
+    setConvertPersonalImpact(null)
+    setConvertPersonalImpactLoading(true)
+    fetchCollectionDeleteImpact(collection.id)
+      .then(setConvertPersonalImpact)
+      .catch(() => setConvertPersonalImpact(null))
+      .finally(() => setConvertPersonalImpactLoading(false))
+  }, [])
+
+  const handleConfirmConvertToPersonal = useCallback(async () => {
+    if (pendingConvertPersonal && onConvertCollectionToPersonal) {
+      await onConvertCollectionToPersonal(pendingConvertPersonal)
+    }
+    setPendingConvertPersonal(null)
+    setConvertPersonalImpact(null)
+    setConvertPersonalImpactLoading(false)
+  }, [pendingConvertPersonal, onConvertCollectionToPersonal])
 
   const handleConvertToCategoryClick = useCallback((collection: CollectionSummary) => {
     setRowMenu(null)
@@ -1543,6 +1543,57 @@ export default function ManageCategoriesDialog({
             disabled={collectionDeleteImpactLoading}
           >
             Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Convert collection → personal (#2101): unfiling a holder lands it
+          Hidden until refiled (epic #2091 decision 12); links elsewhere are
+          unaffected. */}
+      <Dialog open={pendingConvertPersonal != null} onClose={() => setPendingConvertPersonal(null)}>
+        <DialogTitle>Convert to personal collection</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Convert <strong>{pendingConvertPersonal?.name}</strong> to a personal collection? It
+            leaves Browse — members can still open it from Collections.
+          </DialogContentText>
+          {(convertPersonalImpact?.homed_count ?? 0) > 0 && (
+            <DialogContentText sx={{ mt: 1 }}>
+              Because it holds {convertPersonalImpact!.homed_count} image
+              {convertPersonalImpact!.homed_count === 1 ? '' : 's'}, it becomes hidden — including
+              from students — until you file it into a category again. The images stay inside it.
+            </DialogContentText>
+          )}
+          {convertPersonalImpact != null &&
+            convertPersonalImpact.linked_elsewhere.length > 0 &&
+            (() => {
+              const summary = linkedElsewhereSummary(convertPersonalImpact.linked_elsewhere)
+              return summary != null ? (
+                <DialogContentText sx={{ mt: 1 }}>
+                  Some of these images are also linked in other collections ({summary}) — those
+                  links are unaffected.
+                </DialogContentText>
+              ) : null
+            })()}
+          {!convertPersonalImpactLoading && convertPersonalImpact == null && (
+            <DialogContentText sx={{ mt: 1 }}>
+              If it holds images, converting hides it — including from students — until you file it
+              into a category again.
+            </DialogContentText>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button size="small" onClick={() => setPendingConvertPersonal(null)}>
+            Cancel
+          </Button>
+          <Button
+            size="small"
+            onClick={() => void handleConfirmConvertToPersonal()}
+            color="error"
+            variant="contained"
+            disabled={convertPersonalImpactLoading}
+          >
+            Convert
           </Button>
         </DialogActions>
       </Dialog>

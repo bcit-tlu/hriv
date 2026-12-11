@@ -542,6 +542,9 @@ export default function App() {
   } | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [fileDropCategoryId, setFileDropCategoryId] = useState<number | null>(null)
+  // Upload-into-collection (#2101): pre-set home destination for the upload
+  // modal, requested from the collection view / Manage dialog.
+  const [uploadCollectionId, setUploadCollectionId] = useState<number | null>(null)
   const [droppedFiles, setDroppedFiles] = useState<File[]>([])
   const [fileDragActive, setFileDragActive] = useState(false)
   const [dragActive, setDragActive] = useState(false)
@@ -993,6 +996,17 @@ export default function App() {
     },
     [loadCollection],
   )
+  // Uploads homed in a collection only become members when processing
+  // completes — reload an open view of that collection at that moment so the
+  // filmstrip/manager pick up the new images (#2101).
+  const handleCollectionImagesChanged = useCallback(
+    (collectionId: number) => {
+      if (collectionsDetailRef.current?.id === collectionId) {
+        void loadCollection(collectionId).catch(() => {})
+      }
+    },
+    [loadCollection],
+  )
   const processingJobsHook = useProcessingJobs({
     fetchSourceImage,
     fetchBulkImportJob,
@@ -1004,6 +1018,7 @@ export default function App() {
     setSelectedImage,
     setImagesVersion: stableSetImagesVersion,
     onImageProcessed: handleProcessedImage,
+    onCollectionImagesChanged: handleCollectionImagesChanged,
   })
   const {
     getDisplayProgress,
@@ -2453,6 +2468,16 @@ export default function App() {
       </Box>
     ) : undefined
 
+  // With collection homes on (#2101), the details rows supersede the legacy
+  // membership list: Location names/links the home, and "Also in" links the
+  // other collections holding the image (home excluded). Flag-off the
+  // surfaces render exactly as before.
+  const collectionHomesOn = features?.collectionHomes === true
+  const selectedImageAlsoIn = collectionHomesOn
+    ? selectedImageCollections.filter((c) => c.id !== selectedImage?.homeCollectionId)
+    : undefined
+  const legacyMembership = collectionHomesOn ? undefined : imageCollectionsMembership
+
   const handleCloseCollection = useCallback(() => {
     runCanvasNavigation(() => {
       setSelectedCollectionId(null)
@@ -3164,6 +3189,7 @@ export default function App() {
           ) : page === 'admin' && canManageUsers ? (
             <AdminPage
               recycleBinEnabled={features?.recycleBin === true}
+              collectionHomesEnabled={features?.collectionHomes === true}
               onOpenOrphanedCollections={handleOpenOrphanedCollections}
             />
           ) : page === 'measurement' && canEditContent ? (
@@ -3247,6 +3273,11 @@ export default function App() {
               onMoveCollection={canEditContent ? handleRequestMoveCollection : undefined}
               onMoveCollectionToCategory={canEditContent ? moveCollectionTo : undefined}
               onRequestCollectionImageSearch={requestCollectionImageSearch}
+              collectionHomesEnabled={features?.collectionHomes === true}
+              onRequestCollectionUpload={(col) => {
+                setUploadCollectionId(col.id)
+                setUploadOpen(true)
+              }}
               categories={categories}
               onAddCategory={addCategoryInline}
               onEditCategory={editCategoryInline}
@@ -3288,25 +3319,7 @@ export default function App() {
               onToggleVisibility={toggleCategoryVisibility}
               onViewImage={(img) => {
                 runCanvasNavigation(() => {
-                  setSelectedImage({
-                    id: img.id,
-                    name: img.name,
-                    thumb: img.thumb,
-                    tileSources: img.tile_sources,
-                    categoryId: img.category_id,
-                    copyright: img.copyright,
-                    description: img.description,
-                    instructorNote: img.instructor_note,
-                    active: img.active,
-                    sortOrder: img.sort_order,
-                    version: img.version,
-                    createdAt: img.created_at,
-                    updatedAt: img.updated_at,
-                    metadataExtra: img.metadata_extra,
-                    width: img.width,
-                    height: img.height,
-                    fileSize: img.file_size,
-                  })
+                  setSelectedImage(apiImageToItem(img))
                   const catPath =
                     img.category_id != null ? findCategoryPath(categories, img.category_id) : null
                   setPath(catPath ?? [])
@@ -3653,11 +3666,14 @@ export default function App() {
                           (gid) => groups.find((group) => group.id === gid)?.name ?? String(gid),
                         )}
                         measurement={selectedImageMeasurement}
+                        collectionHomesEnabled={collectionHomesOn}
+                        alsoIn={selectedImageAlsoIn}
+                        onOpenCollection={handleOpenCollection}
                       />
                     ) : undefined
                   }
                   sidePanelLinksMembership={
-                    features?.markers === true ? imageCollectionsMembership : undefined
+                    features?.markers === true ? legacyMembership : undefined
                   }
                   viewportControlLeft={
                     <SequenceInfoDrawer
@@ -3696,7 +3712,10 @@ export default function App() {
                           )}
                           measurement={selectedImageMeasurement}
                           sourceInfo={imageSourceInfo}
-                          membership={imageCollectionsMembership}
+                          membership={legacyMembership}
+                          collectionHomesEnabled={collectionHomesOn}
+                          alsoIn={selectedImageAlsoIn}
+                          onOpenCollection={handleOpenCollection}
                           open={imageDetailsOpen}
                           onOpenChange={setImageDetailsOpen}
                           triggerRef={imageDetailsTriggerRef}
@@ -4118,6 +4137,7 @@ export default function App() {
         collection={collEditing}
         defaultCategoryId={collEditing == null ? collCreateCategoryId : null}
         accessLevelsEnabled={features?.accessLevels === true}
+        collectionHomesEnabled={features?.collectionHomes === true}
         programs={programs}
         groups={groups}
         onSave={handleBrowseCollectionSave}
@@ -4310,12 +4330,16 @@ export default function App() {
         onClose={() => {
           setUploadOpen(false)
           setFileDropCategoryId(null)
+          setUploadCollectionId(null)
           setDroppedFiles([])
         }}
         initialFiles={droppedFiles}
         onUploaded={() => {
           loadCategories()
           loadUncategorizedImages()
+          // Uploads homed in a collection are NOT reloaded here: members only
+          // exist once processing completes — the jobs hook fires
+          // onCollectionImagesChanged at that moment (#2101).
         }}
         onUploadStarted={handleUploadStarted}
         onUploadProgress={handleUploadProgress}
@@ -4323,6 +4347,7 @@ export default function App() {
         onProcessingStarted={handleProcessingStarted}
         onBulkImportStarted={handleBulkImportStarted}
         categoryId={fileDropCategoryId ?? (path.length > 0 ? path[path.length - 1].id : null)}
+        collectionId={uploadCollectionId}
         categories={categories}
         collectionHomesEnabled={features?.collectionHomes === true}
         programs={programs}

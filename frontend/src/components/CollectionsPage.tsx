@@ -22,17 +22,22 @@ import TableRowsIcon from '@mui/icons-material/TableRows'
 import ViewColumnIcon from '@mui/icons-material/ViewColumn'
 import ViewModuleIcon from '@mui/icons-material/ViewModule'
 import HomeIcon from '@mui/icons-material/Home'
+import UploadIcon from '@mui/icons-material/Upload'
 import {
   ApiError,
+  deleteImage,
   fetchCollection,
   fetchCollections,
   fetchCollectionsGraph,
+  fetchLinkedElsewhere,
+  updateImage,
   userMessage,
   type ApiCollectionsGraph,
   type ApiImage,
 } from '../api'
 import {
   apiCollectionSummaryToSummary,
+  canCollectionBeHome,
   COLLECTION_SCOPE_LABELS,
   COLLECTION_TYPE_LABELS,
   COLLECTIONS_AT_CAP_TOOLTIP,
@@ -107,6 +112,7 @@ import UserName, { OwnerNames } from './UserName'
 import CollectionEditDialog, { type CollectionFormValues } from './CollectionEditDialog'
 import CollectionGraphDialog from './CollectionGraphDialog'
 import CollectionManageDialog, { type StageAddImages } from './CollectionManageDialog'
+import type { PickerDestination } from './categoryOptionUtils'
 import CollectionOwnersDialog from './CollectionOwnersDialog'
 import SequenceCollectionViewer from './SequenceCollectionViewer'
 import SynchronizedCollectionViewer from './SynchronizedCollectionViewer'
@@ -250,6 +256,14 @@ export interface CollectionsPageProps {
    * them in one whole-replace PUT (#1567).
    */
   onRequestCollectionImageSearch?: (collection: Collection, stageAdd: StageAddImages) => void
+  /** `collection_homes` flag (epic #2091, #2101) — upload-into-collection,
+   *  linked-member badges, homed-member Move/Delete. Off: unchanged. */
+  collectionHomesEnabled?: boolean
+  /**
+   * "Upload images" affordance (#2101): opens the upload modal with the
+   *  collection pre-set as the destination. Invoked only when the open
+   *  collection can be a home and the caller may edit it. */
+  onRequestCollectionUpload?: (collection: Collection) => void
   /** Browse category tree — resolves the detail breadcrumb's location (#1559). */
   categories: Category[]
   /** Edit dialog category picker's inline affordances (#1566). */
@@ -321,6 +335,7 @@ function CollectionDetailHeader({
   onEdit,
   onTransfer,
   onManage,
+  onUpload,
   onOpenGraph,
   canFile,
   categoryHidden,
@@ -345,6 +360,10 @@ function CollectionDetailHeader({
   onTransfer?: () => void
   /** Opens the member Manage dialog (#1566) — replaces the Reorder toggle. */
   onManage?: () => void
+  /** Upload straight into the collection (#2101) — the upload modal opens
+   *  with the destination pre-set. Passed only for home-capable sequence
+   *  collections the caller may edit. */
+  onUpload?: () => void
   /** Opens the Graph View dialog (#1630) — read-only, shown to everyone. */
   onOpenGraph?: () => void
   /** The filed category (or an ancestor) is hidden — the collection is
@@ -589,6 +608,21 @@ function CollectionDetailHeader({
               Graph View
             </Button>
           )}
+          {/* Upload straight into the collection (#2101) — destination
+              pre-set in the upload modal. Only home-capable sequence
+              collections offer it (the parent decides). */}
+          {onUpload && collection.permissions.canEdit && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<UploadIcon />}
+              onClick={onUpload}
+              data-testid="collection-upload-open"
+              sx={hiddenSx}
+            >
+              Upload images
+            </Button>
+          )}
           {/* Manage opens the member dialog (reorder/add/remove, #1566) — it
               replaces the old sequence-only Reorder toggle and applies to
               both collection types. Solid red like the header's other
@@ -772,6 +806,8 @@ export default function CollectionsPage({
   onMoveCollection,
   onMoveCollectionToCategory,
   onRequestCollectionImageSearch,
+  collectionHomesEnabled = false,
+  onRequestCollectionUpload,
   categories,
   onAddCategory,
   onEditCategory,
@@ -795,6 +831,63 @@ export default function CollectionsPage({
   // Member-management dialog (#1566) — reorder/add/remove live here now that
   // the sequence viewer's inline reorder mode is gone.
   const [manageOpen, setManageOpen] = useState(false)
+  // Upload-into-collection (#2101): only a home-capable sequence collection
+  // the caller may edit offers it — never synchronized collections. The
+  // image write endpoints require admin/instructor, so student/staff
+  // co-owners (edit authority alone) never see the affordance.
+  const canWriteImages = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
+  const detailCanHomeUpload =
+    collectionHomesEnabled &&
+    canWriteImages &&
+    detail != null &&
+    detail.type === 'sequence' &&
+    detail.permissions.canEdit &&
+    canCollectionBeHome(detail)
+  // Homed-member Move/Delete (#2101) — immediate writes through the shared
+  // destination picker, then the open detail reloads so the filmstrip and
+  // counts catch up. The Manage dialog mirrors the write into its draft.
+  const handleDialogMoveImage = useCallback(
+    async (image: CollectionMember, destination: PickerDestination, keepLink: boolean) => {
+      const body: {
+        category_id?: number | null
+        home_collection_id?: number | null
+        keep_link?: boolean
+      } = {}
+      if (destination.kind === 'collection') {
+        body.home_collection_id = destination.collectionId
+      } else if (destination.kind === 'category') {
+        body.category_id = destination.categoryId
+      } else {
+        // Browse root — both nulls unhome+unfile (epic #2091 decision 8).
+        body.category_id = null
+        body.home_collection_id = null
+      }
+      if (keepLink) body.keep_link = true
+      await updateImage(image.id, body)
+      if (detail != null) await loadCollection(detail.id)
+    },
+    [detail, loadCollection],
+  )
+  const handleDialogDeleteImage = useCallback(
+    async (image: CollectionMember) => {
+      await deleteImage(image.id)
+      if (detail != null) await loadCollection(detail.id)
+    },
+    [detail, loadCollection],
+  )
+  // Delete-confirmation preflight: the other collections linking the image
+  // (the home collection's linked-elsewhere lookup filtered to this image).
+  const fetchDialogImageLinks = useCallback(
+    async (image: CollectionMember) => {
+      if (detail == null) return null
+      const impact = await fetchLinkedElsewhere(detail.id)
+      const entry = impact.images.find((e) => e.image_id === image.id)
+      return entry != null
+        ? { collections: entry.collections, hiddenCount: entry.hidden_count }
+        : null
+    },
+    [detail],
+  )
   // Per-row admin opt-in (#1985): the flag must gate every elevation
   // inference — with access levels off the server 404s `admin_access`, and
   // a Private-not-owned row is then just a normally visible collection.
@@ -1413,6 +1506,11 @@ export default function CollectionsPage({
               onEdit={() => void openEdit(detail)}
               onTransfer={() => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
+              onUpload={
+                detailCanHomeUpload && onRequestCollectionUpload != null
+                  ? () => onRequestCollectionUpload(detail)
+                  : undefined
+              }
               categoryHidden={detailCategoryHidden}
               thumbnailsVisible={sequenceThumbnails.open}
               onToggleThumbnails={() => sequenceThumbnails.setOpen((open) => !open)}
@@ -1440,6 +1538,7 @@ export default function CollectionsPage({
             hidden={detail.hidden || detailCategoryHidden}
             canEditContent={canAnnotateImages ?? false}
             canvasDraftRef={canvasDraftRef}
+            homesEnabled={collectionHomesEnabled && currentUser?.role !== 'student'}
           />
         </Box>
       )
@@ -1479,6 +1578,7 @@ export default function CollectionsPage({
             onError={onViewerError}
             memberInfoNames={memberInfoNames}
             actionsContainer={syncActionsEl}
+            homesEnabled={collectionHomesEnabled}
           />
         </Box>
       )
@@ -2155,6 +2255,7 @@ export default function CollectionsPage({
         defaultType={filters.type === 'all' ? 'sequence' : filters.type}
         typesAtLimit={typesAtLimit}
         accessLevelsEnabled={accessLevelsEnabled}
+        collectionHomesEnabled={collectionHomesEnabled}
         programs={programs}
         groups={groups}
         onSave={handleSave}
@@ -2193,10 +2294,26 @@ export default function CollectionsPage({
             ? (stageAdd) => onRequestCollectionImageSearch(detail, stageAdd)
             : undefined
         }
+        collectionHomesEnabled={collectionHomesEnabled}
+        onUploadImages={
+          detailCanHomeUpload && onRequestCollectionUpload != null && detail != null
+            ? () => onRequestCollectionUpload(detail)
+            : undefined
+        }
+        onMoveImage={collectionHomesEnabled && canWriteImages ? handleDialogMoveImage : undefined}
+        onDeleteImage={
+          collectionHomesEnabled && canWriteImages ? handleDialogDeleteImage : undefined
+        }
+        fetchImageLinks={collectionHomesEnabled ? fetchDialogImageLinks : undefined}
+        categories={categories}
+        programs={programs}
+        groups={groups}
+        onAddCategory={onAddCategory}
+        onEditCategory={onEditCategory}
+        onToggleVisibility={onToggleCategoryVisibility}
         onImageRenewed={(image) => detail && onCollectionImageRenewed(detail.id, image)}
         onError={onViewerError}
         adminAccess={detail != null && (filters.adminAccess || collectionAccess(detail))}
-        categories={categories}
       />
 
       {/* Graph View dialog (#1630) — local perspective graph; its stack is

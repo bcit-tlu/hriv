@@ -1648,22 +1648,62 @@ describe('ManageCategoriesDialog — collection row menu', () => {
     )
   })
 
-  it('converts to a personal collection directly from the menu item', async () => {
+  it('confirms conversion to a personal collection before acting (#2101)', async () => {
+    mockFetchCollectionDeleteImpact.mockResolvedValue({
+      homed_count: 0,
+      linked_count: 0,
+      linked_elsewhere: [],
+    })
     const user = userEvent.setup()
     const callbacks = allCallbacks()
     renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
 
     await openLeafMenu(user)
     await user.click(screen.getByRole('menuitem', { name: 'Convert to personal collection' }))
+
+    // The menu item opens a confirmation — nothing fires yet.
+    expect(
+      await screen.findByRole('dialog', { name: 'Convert to personal collection' }),
+    ).toBeInTheDocument()
+    expect(mockFetchCollectionDeleteImpact).toHaveBeenCalledWith(30)
+    expect(callbacks.onConvertCollectionToPersonal).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Convert' }))
     await waitFor(() =>
       expect(callbacks.onConvertCollectionToPersonal).toHaveBeenCalledWith(
         expect.objectContaining({ id: 30 }),
       ),
     )
-    // Reversible — no confirmation dialog is part of the flow.
+  })
+
+  it('warns that converting a holder hides it until refiled', async () => {
+    mockFetchCollectionDeleteImpact.mockResolvedValue({
+      homed_count: 2,
+      linked_count: 0,
+      linked_elsewhere: [
+        {
+          image_id: 7,
+          image_name: 'Knee x-ray',
+          collections: [{ id: 40, name: 'Reference set' }],
+          hidden_count: 0,
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    const callbacks = allCallbacks()
+    renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
+
+    await openLeafMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Convert to personal collection' }))
+
     expect(
-      screen.queryByRole('dialog', { name: 'Convert to personal collection' }),
-    ).not.toBeInTheDocument()
+      await screen.findByText(/Because it holds 2 images, it becomes hidden/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /also linked in other collections \(Reference set\) — those links are unaffected/,
+      ),
+    ).toBeInTheDocument()
   })
 
   it('confirms conversion to a category, listing dropped links and lost views/labels', async () => {

@@ -1658,4 +1658,28 @@ describe('collections in Browse', () => {
     expect(mockFetchCollections).not.toHaveBeenCalled()
     expect(result.current.currentCollections).toEqual([])
   })
+
+  it('carries the server-resolved location onto tree images (#2101 review)', () => {
+    const tree = apiTreeToCategory(
+      makeApiTree({
+        id: 1,
+        label: 'Cat A',
+        images: [
+          makeApiImage(10, {
+            category_id: 1,
+            location: {
+              category_path: 'Cat A',
+              home_collection_id: null,
+              home_collection_name: null,
+            },
+          }),
+        ],
+      }),
+    )
+    expect(tree.images[0].location).toEqual({
+      categoryPath: 'Cat A',
+      homeCollectionId: null,
+      homeCollectionName: null,
+    })
+  })
 })

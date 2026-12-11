@@ -35,6 +35,9 @@ interface BulkEditImagesModalProps {
   selectedCount: number
   /** COLLECTION_HOMES_ENABLED (#2098) — collections appear as destinations. */
   collectionHomesEnabled?: boolean
+  /** How many selected images live in a collection (#2101) — the delete
+   *  confirmation names the blast radius when non-zero. */
+  homedSelectedCount?: number
   programs?: Program[]
   groups?: Group[]
   onAddCategory?: (
@@ -64,6 +67,7 @@ export default function BulkEditImagesModal({
   categories,
   selectedCount,
   collectionHomesEnabled = false,
+  homedSelectedCount = 0,
   programs,
   groups,
   onAddCategory,
@@ -257,6 +261,17 @@ export default function BulkEditImagesModal({
               {recycleBinEnabled
                 ? 'This moves the images to Recently deleted. An admin can restore them. Click again to confirm.'
                 : 'This action cannot be undone. Click again to confirm.'}
+            </Typography>
+          )}
+          {confirmDelete && collectionHomesEnabled && homedSelectedCount > 0 && (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
+            >
+              {homedSelectedCount} of these {homedSelectedCount === 1 ? 'lives' : 'live'} in a
+              collection — deleting removes {homedSelectedCount === 1 ? 'it' : 'them'} there and
+              from every collection that links them.
             </Typography>
           )}
         </Box>

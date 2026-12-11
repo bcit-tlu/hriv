@@ -1,13 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+
+vi.mock('../../src/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/api')>()
+  return { ...actual, fetchCollectionDeleteImpact: vi.fn() }
+})
+
 import { AuthContext } from '../../src/authContextValue'
 import type { AuthContextValue } from '../../src/authContextValue'
 import CollectionEditDialog from '../../src/components/CollectionEditDialog'
 import type { CollectionEditDialogProps } from '../../src/components/CollectionEditDialog'
-import { ApiError } from '../../src/api'
+import { ApiError, fetchCollectionDeleteImpact } from '../../src/api'
 import type { Category, Group, Program, Role } from '../../src/types'
 import { makeApiCollection, makeCategory, makeCollection } from '../helpers/fixtures'
+
+const mockFetchDeleteImpact = vi.mocked(fetchCollectionDeleteImpact)
 
 function makeAuth(role: Role, overrides: { id?: number; program_ids?: number[] } = {}) {
   return {
@@ -81,6 +89,7 @@ function renderDialog(
         defaultType={props.defaultType}
         typesAtLimit={props.typesAtLimit}
         accessLevelsEnabled={props.accessLevelsEnabled}
+        collectionHomesEnabled={props.collectionHomesEnabled}
         programs={props.programs ?? PROGRAMS}
         groups={props.groups ?? GROUPS}
         onDelete={props.onDelete}
@@ -988,6 +997,118 @@ describe('CollectionEditDialog', () => {
       expect(await screen.findByText('In use')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Delete Collection' })).toBeInTheDocument()
     })
+
+    it('warns that homed images move to Recently deleted, naming linked-elsewhere collections (#2101)', async () => {
+      mockFetchDeleteImpact.mockResolvedValue({
+        homed_count: 2,
+        linked_count: 1,
+        linked_elsewhere: [
+          {
+            image_id: 5,
+            image_name: 'Knee x-ray',
+            collections: [{ id: 40, name: 'Reference set' }],
+            hidden_count: 0,
+          },
+        ],
+      })
+      const user = userEvent.setup()
+      renderDialog({
+        collection: makeCollection({ name: 'Holder' }),
+        onDelete: vi.fn().mockResolvedValue(undefined),
+        collectionHomesEnabled: true,
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Delete Collection' }))
+
+      expect(mockFetchDeleteImpact).toHaveBeenCalledWith(1)
+      expect(
+        await screen.findByText(
+          /2 images live in this collection — they move to Recently deleted, where an admin can restore them\. 1 linked member is removed with the collection/,
+        ),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(/also linked in other collections \(Reference set\) — the links remain/),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(/The images it references are not deleted/)).not.toBeInTheDocument()
+    })
+
+    it('keeps the references copy for a pure-link collection under the homes flag', async () => {
+      mockFetchDeleteImpact.mockResolvedValue({
+        homed_count: 0,
+        linked_count: 3,
+        linked_elsewhere: [],
+      })
+      const user = userEvent.setup()
+      renderDialog({
+        collection: makeCollection({ name: 'Linker' }),
+        onDelete: vi.fn().mockResolvedValue(undefined),
+        collectionHomesEnabled: true,
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Delete Collection' }))
+
+      expect(
+        await screen.findByText(
+          /Its 3 linked members are removed, but the images themselves are not deleted/,
+        ),
+      ).toBeInTheDocument()
+    })
+
+    it('degrades to count-free copy when the impact preflight fails', async () => {
+      mockFetchDeleteImpact.mockRejectedValue(new Error('nope'))
+      const user = userEvent.setup()
+      renderDialog({
+        collection: makeCollection({ name: 'Holder' }),
+        onDelete: vi.fn().mockResolvedValue(undefined),
+        collectionHomesEnabled: true,
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Delete Collection' }))
+
+      expect(
+        await screen.findByText(
+          /Images that live in this collection move to Recently deleted; images it only links are not deleted/,
+        ),
+      ).toBeInTheDocument()
+      // Confirm still works — the preflight is informational.
+      await user.click(screen.getByRole('button', { name: 'Confirm Delete Collection' }))
+    })
+
+    it('does not preflight when the homes flag is off', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: makeCollection({ name: 'Doomed' }),
+        onDelete: vi.fn().mockResolvedValue(undefined),
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Delete Collection' }))
+
+      expect(mockFetchDeleteImpact).not.toHaveBeenCalled()
+      expect(
+        screen.getByText(/The images it references are not deleted\. This action cannot be undone/),
+      ).toBeInTheDocument()
+    })
+  })
+
+  it('disables Private with an explanation when the collection holds images (#2101)', () => {
+    renderDialog({
+      collection: makeCollection({ name: 'Holder', visibility: 'public', homedCount: 2 }),
+      accessLevelsEnabled: true,
+      collectionHomesEnabled: true,
+    })
+
+    expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+    expect(screen.getByText(/move its images out first to make it Private/)).toBeVisible()
+  })
+
+  it('leaves Private available when the collection holds no images', () => {
+    renderDialog({
+      collection: makeCollection({ name: 'Linker', visibility: 'public', homedCount: 0 }),
+      accessLevelsEnabled: true,
+      collectionHomesEnabled: true,
+    })
+
+    expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
   })
 
   it('re-seeds from the collection each time it opens', () => {

@@ -97,6 +97,9 @@ export interface SequenceCollectionViewerProps {
   /** Admin "view all" opt-in (#1985) — rides member-thumbnail renews on
    *  elevated private collections. */
   adminAccess?: boolean
+  /** COLLECTION_HOMES_ENABLED + non-student viewer (#2101) — linked members
+   *  carry the design-A badge in the filmstrip. Students never see it. */
+  homesEnabled?: boolean
 }
 
 export default function SequenceCollectionViewer({
@@ -119,6 +122,7 @@ export default function SequenceCollectionViewer({
   canEditContent = false,
   canvasDraftRef,
   adminAccess = false,
+  homesEnabled = false,
 }: SequenceCollectionViewerProps) {
   const auth = useContext(AuthContext)
   const images = collection.images
@@ -511,6 +515,7 @@ export default function SequenceCollectionViewer({
       adminAccess={adminAccess}
       position={position}
       overlay={overlay}
+      homesEnabled={homesEnabled}
     />
   )
 
@@ -560,6 +565,13 @@ export default function SequenceCollectionViewer({
           programNames={memberInfoNames?.get(current.id)?.programNames ?? []}
           groupNames={memberInfoNames?.get(current.id)?.groupNames ?? []}
           measurement={measurement}
+          collectionHomesEnabled={homesEnabled}
+          alsoIn={
+            homesEnabled
+              ? otherMemberships.filter((c) => c.id !== current.homeCollectionId)
+              : undefined
+          }
+          onOpenCollection={onOpenCollection}
           disabled={canvasEditActive}
         >
           <ImageViewer
