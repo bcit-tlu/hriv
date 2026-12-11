@@ -7,7 +7,6 @@ vi.mock('../../src/api', async (importOriginal) => {
   return {
     ...actual,
     fetchImages: vi.fn(),
-    fetchImageCollections: vi.fn(),
     fetchImageCollectionsMap: vi.fn(),
     fetchLinkedElsewhere: vi.fn(),
     updateImage: vi.fn(),
@@ -23,7 +22,6 @@ vi.mock('../../src/api', async (importOriginal) => {
 import {
   bulkUpdateImages,
   fetchImages,
-  fetchImageCollections,
   fetchImageCollectionsMap,
   fetchLinkedElsewhere,
   listSourceImages,
