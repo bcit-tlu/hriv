@@ -24,6 +24,29 @@ Serve
      Thumbnail at /api/tiles/<source_id>/thumbnail.jpeg
 ```
 
+## Destinations: category or collection home (epic #2091)
+
+Upload and bulk import accept a destination that is a category **or** a
+collection (`home_collection_id`), never both — 400 when the multipart
+form carries both. The destination is validated before any file bytes land
+on disk (`validate_home_collection` in `app/collection_homes.py`: epic
+rule-8 eligibility, the `COLLECTION_HOMES_ENABLED` flag gate, and the
+caller's edit authority on the target collection), then persisted as
+`SourceImage.home_collection_id` — and, for batches, as
+`BulkImportJob.home_collection_id` copied onto every per-file
+`SourceImage` the coordinator creates.
+
+Persisting the destination on the row (not just the request) is what makes
+processing failure and retry safe: a failed job retried later re-homes to
+the same collection. When processing completes, `process_source_image`
+carries `src.home_collection_id` onto the created `Image` and — in the
+same transaction — creates the rule-6 membership row in the home
+collection, appended to the end of the member order. `RESTRICT` foreign
+keys on both tables stop a collection being deleted out from under an
+in-flight upload or a queued import, and CHECK constraints mirror
+`ck_images_single_home` so a pending source never carries both a category
+and a collection destination.
+
 ## Upload actor attribution
 
 Single uploads, image replacement, and bulk-import child sources persist the

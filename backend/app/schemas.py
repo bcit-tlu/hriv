@@ -598,11 +598,29 @@ class ImageCreate(ImageBase):
     _note_alias = model_validator(mode="after")(_fold_legacy_note)
 
 
+def _validate_single_home_destination(
+    category_id: int | None, home_collection_id: int | None
+) -> None:
+    """Epic #2091 decision 1: exactly one home. A write may carry a category
+    or a collection destination, never both non-null."""
+    if category_id is not None and home_collection_id is not None:
+        raise ValueError(
+            "category_id and home_collection_id are mutually exclusive"
+        )
+
+
 class ImageUpdate(BaseModel):
     name: str | None = None
     thumb: str | None = None
     tile_sources: str | None = None
     category_id: int | None = None
+    # Collection homes (epic #2091): move the image's home to this
+    # collection. Mutually exclusive with a non-null ``category_id``;
+    # explicit null moves a homed image to the Browse root.
+    home_collection_id: int | None = None
+    # On move-out of a home collection, keep the image as a linked member
+    # instead of dropping its membership (epic decision 8 / rule 6).
+    keep_link: bool = False
     copyright: str | None = None
     description: str | None = None
     instructor_note: str | None = None
@@ -628,6 +646,11 @@ class ImageUpdate(BaseModel):
             raw = self.metadata_extra_merge.get("locked_overlays")
             if raw is not None:
                 _validate_locked_overlays(self.metadata_extra_merge)
+        return self
+
+    @model_validator(mode="after")
+    def validate_home_destination(self) -> "ImageUpdate":
+        _validate_single_home_destination(self.category_id, self.home_collection_id)
         return self
 
 
@@ -692,6 +715,9 @@ class SourceImageOut(BaseModel):
     status_message: str | None = None
     name: str | None = None
     category_id: int | None = None
+    # Collection homes (epic #2091): destination collection the processed
+    # image will be homed in; mutually exclusive with ``category_id``.
+    home_collection_id: int | None = None
     copyright: str | None = None
     description: str | None = None
     instructor_note: str | None = None
@@ -799,6 +825,9 @@ class BulkImportJobOut(BaseModel):
     id: int
     status: str
     category_id: int | None = None
+    # Collection homes (epic #2091): batch destination collection;
+    # mutually exclusive with ``category_id``.
+    home_collection_id: int | None = None
     total_count: int
     completed_count: int
     failed_count: int
@@ -895,6 +924,13 @@ class UserBulkDelete(BaseModel):
 class ImageBulkUpdate(BaseModel):
     image_ids: list[int]
     category_id: int | None = None
+    # Collection homes (epic #2091): move every listed image's home to this
+    # collection. Mutually exclusive with a non-null ``category_id``;
+    # explicit null moves homed images to the Browse root.
+    home_collection_id: int | None = None
+    # On move-out of a home collection, keep images as linked members
+    # instead of dropping their membership (epic decision 8 / rule 6).
+    keep_link: bool = False
     copyright: str | None = None
     description: str | None = None
     instructor_note: str | None = None
@@ -904,6 +940,11 @@ class ImageBulkUpdate(BaseModel):
 
     _validate_note = field_validator("description", "instructor_note", "note", mode="before")(normalize_note_value)
     _note_alias = model_validator(mode="after")(_fold_legacy_note)
+
+    @model_validator(mode="after")
+    def validate_home_destination(self) -> "ImageBulkUpdate":
+        _validate_single_home_destination(self.category_id, self.home_collection_id)
+        return self
 
 
 class ImageBulkDelete(BaseModel):
