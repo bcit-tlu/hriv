@@ -235,6 +235,7 @@ describe('collectionUtils mapping', () => {
       tileSources: '/tiles/11.dzi?token=t',
       categoryId: 4,
       homeCollectionId: null,
+      location: null,
       copyright: '© BCIT',
       description: 'left side',
       instructorNote: 'staff side',
@@ -254,6 +255,25 @@ describe('collectionUtils mapping', () => {
     const item = apiImageToItem({ ...API_IMAGE, category_id: null, home_collection_id: 12 })
     expect(item.homeCollectionId).toBe(12)
     expect(item.categoryId).toBeNull()
+  })
+
+  it('maps the location payload through, null when absent (epic #2091)', () => {
+    const location = {
+      categoryPath: 'Anatomy › Histology',
+      homeCollectionId: 12,
+      homeCollectionName: 'Skull comparison',
+    }
+    expect(
+      apiImageToItem({
+        ...API_IMAGE,
+        location: {
+          category_path: 'Anatomy › Histology',
+          home_collection_id: 12,
+          home_collection_name: 'Skull comparison',
+        },
+      }).location,
+    ).toEqual(location)
+    expect(apiImageToItem(API_IMAGE).location).toBeNull()
   })
 
   it('maps homed_count/linked_count through, defaulting for older payloads (#2095)', () => {

@@ -1,4 +1,10 @@
-import type { ApiCollection, ApiCollectionOwner, ApiCollectionSummary, ApiImage } from './api'
+import type {
+  ApiCollection,
+  ApiCollectionOwner,
+  ApiCollectionSummary,
+  ApiImage,
+  LinkedElsewhereImage,
+} from './api'
 import type {
   Collection,
   CollectionOwner,
@@ -179,6 +185,14 @@ export function apiImageToItem(img: ApiImage): ImageItem {
     tileSources: img.tile_sources,
     categoryId: img.category_id,
     homeCollectionId: img.home_collection_id ?? null,
+    location:
+      img.location != null
+        ? {
+            categoryPath: img.location.category_path,
+            homeCollectionId: img.location.home_collection_id,
+            homeCollectionName: img.location.home_collection_name,
+          }
+        : null,
     copyright: img.copyright,
     description: img.description,
     instructorNote: img.instructor_note,
@@ -224,6 +238,29 @@ export function canCollectionBeHome(
       owner.kind === 'program' ||
       (owner.kind === 'user' && (owner.role === 'admin' || owner.role === 'instructor')),
   )
+}
+
+/**
+ * Compact "also linked in" summary for delete/convert confirmation copy
+ * (#2099, #2101): up to three collection names the caller may view, then a
+ * remainder count folding in the unviewable ones (`hidden_count` is
+ * per-image, so it contributes a max rather than a sum).
+ */
+export function linkedElsewhereSummary(entries: LinkedElsewhereImage[]): string | null {
+  if (entries.length === 0) return null
+  const names: string[] = []
+  let hidden = 0
+  for (const entry of entries) {
+    hidden = Math.max(hidden, entry.hidden_count)
+    for (const c of entry.collections) {
+      if (!names.includes(c.name)) names.push(c.name)
+    }
+  }
+  const shown = names.slice(0, 3)
+  const remainder = names.length - shown.length + hidden
+  let text = shown.join(', ')
+  if (remainder > 0) text += `${shown.length > 0 ? ', and ' : ''}${remainder} more`
+  return text
 }
 
 /** Human-readable owner line for cards and the detail header. */

@@ -732,3 +732,141 @@ it('merges a concurrent slot removal without removing another view of the same i
   fireEvent.click(screen.getByTestId('manage-done'))
   await vi.waitFor(() => expect(props.onSaveMembers).toHaveBeenCalledWith([11], [images[0]]))
 })
+
+// ---------------------------------------------------------------------------
+// Homed/linked member treatment (#2100 Design A, #2101)
+// ---------------------------------------------------------------------------
+
+describe('CollectionManageDialog — homed/linked members (#2101)', () => {
+  // manageCollection's id is 1 (fixture default): members with
+  // homeCollectionId 1 live here; anything else is linked.
+  const mixedCollection = () =>
+    manageCollection({
+      images: [
+        makeImage({
+          id: 100,
+          name: 'Slice 1',
+          sortOrder: 0,
+          homeCollectionId: 1,
+          location: {
+            categoryPath: 'Anatomy',
+            homeCollectionId: 1,
+            homeCollectionName: 'Skull comparison',
+          },
+        }),
+        makeImage({
+          id: 101,
+          name: 'Slice 2',
+          sortOrder: 1,
+          homeCollectionId: null,
+          categoryId: 10,
+          location: {
+            categoryPath: 'Anatomy › Histology',
+            homeCollectionId: null,
+            homeCollectionName: null,
+          },
+        }),
+        makeImage({
+          id: 102,
+          name: 'Slice 3',
+          sortOrder: 2,
+          homeCollectionId: 1,
+          location: {
+            categoryPath: 'Anatomy',
+            homeCollectionId: 1,
+            homeCollectionName: 'Skull comparison',
+          },
+        }),
+      ],
+    })
+
+  it('badges linked members with their home; homed members carry no mark', () => {
+    renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
+
+    const badges = screen.getAllByTestId('linked-member-badge')
+    expect(badges).toHaveLength(1)
+    expect(badges[0]).toHaveAttribute(
+      'aria-label',
+      'Linked member — the image lives in “Anatomy › Histology”',
+    )
+    // The homed tiles (100, 102) render no badge inside their tile box.
+    expect(
+      screen.getByTestId('manage-tile-100').querySelector('[data-testid="linked-member-badge"]'),
+    ).toBeNull()
+    expect(
+      screen.getByTestId('manage-tile-102').querySelector('[data-testid="linked-member-badge"]'),
+    ).toBeNull()
+  })
+
+  it('renders no badges when the homes flag is off', () => {
+    renderDialog({ collection: mixedCollection() })
+    expect(screen.queryByTestId('linked-member-badge')).toBeNull()
+  })
+
+  it('counts the staged homed/linked split in the header', () => {
+    renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
+    expect(screen.getByTestId('manage-homed-linked-counts')).toHaveTextContent(
+      '2 images live here · 1 image is linked from elsewhere',
+    )
+  })
+
+  it('renders no counts for synchronized collections or when the flag is off', () => {
+    renderDialog({
+      collection: manageCollection({ type: 'synchronized' }),
+      collectionHomesEnabled: true,
+    })
+    expect(screen.queryByTestId('manage-homed-linked-counts')).toBeNull()
+  })
+
+  it('gives homed members a Move/Delete corner menu instead of a remove X', async () => {
+    const user = userEvent.setup()
+    renderDialog({
+      collection: mixedCollection(),
+      collectionHomesEnabled: true,
+      onMoveImage: vi.fn(),
+      onDeleteImage: vi.fn(),
+    })
+
+    // Linked member: plain remove X with the collection-local tooltip.
+    expect(
+      screen.getByRole('button', { name: 'Remove Slice 2 from collection' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Actions for Slice 2' })).toBeNull()
+
+    // Homed member: no X — the corner control is a menu.
+    expect(screen.queryByRole('button', { name: 'Remove Slice 1 from collection' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Actions for Slice 1' }))
+    expect(screen.getByRole('menuitem', { name: 'Move image…' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Delete image…' })).toBeInTheDocument()
+  })
+
+  it('excludes homed members from select-mode removal', async () => {
+    const user = userEvent.setup()
+    renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
+
+    await user.click(screen.getByRole('button', { name: 'Multi-select' }))
+    // Linked member is a selectable checkbox; homed members keep the drag
+    // role (never join the staged removal set — they leave only via Move).
+    expect(screen.getByRole('checkbox', { name: 'Select Slice 2' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Select Slice 1' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Select Slice 3' })).toBeNull()
+  })
+
+  it('offers Upload images when the upload wiring is passed', async () => {
+    const user = userEvent.setup()
+    const onUploadImages = vi.fn()
+    renderDialog({
+      collection: mixedCollection(),
+      collectionHomesEnabled: true,
+      onUploadImages,
+    })
+
+    await user.click(screen.getByTestId('collection-manage-upload'))
+    expect(onUploadImages).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits Upload images when no upload wiring is passed', () => {
+    renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
+    expect(screen.queryByTestId('collection-manage-upload')).toBeNull()
+  })
+})

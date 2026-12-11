@@ -130,6 +130,37 @@ describe('AccessLevelField — offered options', () => {
     expect(audienceRadio(/^Private/)).toBeDisabled()
     expect(screen.getByText(/remove it from the category to make it Private/)).toBeVisible()
   })
+
+  it('disables Private on a holder with the move-images-out reason (#2101, decision 11)', () => {
+    render(
+      <AccessLevelField
+        item="collection"
+        audience="public"
+        hidden={false}
+        onAudienceChange={vi.fn()}
+        role="admin"
+        holdsImages
+      />,
+    )
+    expect(audienceRadio(/^Private/)).toBeDisabled()
+    expect(screen.getByText(/move its images out first to make it Private/)).toBeVisible()
+  })
+
+  it('prefers the holder reason over the filed reason when both apply', () => {
+    render(
+      <AccessLevelField
+        item="collection"
+        audience="public"
+        hidden={false}
+        onAudienceChange={vi.fn()}
+        role="admin"
+        filed
+        holdsImages
+      />,
+    )
+    expect(screen.getByText(/move its images out first to make it Private/)).toBeVisible()
+    expect(screen.queryByText(/remove it from the category/)).toBeNull()
+  })
 })
 
 describe('AccessLevelField — authority rules', () => {

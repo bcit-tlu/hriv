@@ -572,6 +572,33 @@ describe('UploadImageModal', () => {
       expect(args[8]).toBe(42)
     })
 
+    it('pre-selects the collection destination from the collectionId prop (#2101)', async () => {
+      vi.mocked(uploadSourceImage).mockResolvedValue({ id: 123 } as never)
+
+      const user = userEvent.setup()
+      render(
+        <UploadImageModal
+          open
+          onClose={vi.fn()}
+          onUploaded={vi.fn()}
+          categories={categories}
+          collectionId={42}
+          collectionHomesEnabled
+          programs={programs}
+        />,
+      )
+
+      expect(screen.getByTestId('category-picker')).toHaveValue('col:42')
+
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+      const file = new File(['image-data'], 'slide.png', { type: 'image/png' })
+      fireEvent.change(fileInput, { target: { files: [file] } })
+      await user.click(screen.getByRole('button', { name: 'Add' }))
+
+      await waitFor(() => expect(uploadSourceImage).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(uploadSourceImage).mock.calls[0][9]).toBe(42)
+    })
+
     it('uploads to the Browse root with neither key set', async () => {
       vi.mocked(uploadSourceImage).mockResolvedValue({ id: 123 } as never)
 

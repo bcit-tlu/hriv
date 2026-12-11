@@ -99,6 +99,9 @@ interface UploadImageModalProps {
   /** Pre-populate the file list (e.g. from a drag-and-drop onto the grid). */
   initialFiles?: File[]
   categoryId?: number | null
+  /** Pre-select a home collection as the destination (#2101); wins over
+   *  `categoryId` when both are set. */
+  collectionId?: number | null
   categories: Category[]
   /** COLLECTION_HOMES_ENABLED (#2098) — collections appear as destinations. */
   collectionHomesEnabled?: boolean
@@ -126,6 +129,7 @@ export default function UploadImageModal({
   onProcessingStarted,
   initialFiles,
   categoryId: initialCategoryId,
+  collectionId: initialCollectionId = null,
   categories,
   collectionHomesEnabled = false,
   programs,
@@ -142,10 +146,16 @@ export default function UploadImageModal({
   const [files, setFiles] = useState<File[]>([])
   const [name, setName] = useState('')
   // Discriminated upload destination (epic #2091/#2098): category, home
-  // collection, or Browse root.
-  const [destination, setDestination] = useState<PickerDestination>(
-    categoryDestination(initialCategoryId ?? null),
+  // collection, or Browse root. A pre-set collection (#2101) wins over a
+  // pre-set category.
+  const seedDestination = useCallback(
+    (): PickerDestination =>
+      initialCollectionId != null
+        ? { kind: 'collection', collectionId: initialCollectionId }
+        : categoryDestination(initialCategoryId ?? null),
+    [initialCategoryId, initialCollectionId],
   )
+  const [destination, setDestination] = useState<PickerDestination>(seedDestination)
   const [metadata, setMetadata] = useState<ImageMetadataValues>({
     copyright: '',
     description: '',
@@ -162,9 +172,9 @@ export default function UploadImageModal({
   // Sync destination state when the dialog opens with a new prop value
   useEffect(() => {
     if (open) {
-      setDestination(categoryDestination(initialCategoryId ?? null)) // eslint-disable-line react-hooks/set-state-in-effect -- sync prop→state on dialog open
+      setDestination(seedDestination()) // eslint-disable-line react-hooks/set-state-in-effect -- sync prop→state on dialog open
     }
-  }, [open, initialCategoryId])
+  }, [open, seedDestination])
 
   // Pre-populate files from external drag-and-drop
   useEffect(() => {
@@ -181,13 +191,13 @@ export default function UploadImageModal({
   const handleReset = useCallback(() => {
     setFiles([])
     setName('')
-    setDestination(categoryDestination(initialCategoryId ?? null))
+    setDestination(seedDestination())
     setMetadata({ copyright: '', description: '', instructorNote: '', active: true })
     setDragOver(false)
     setUploading(false)
     setUploadProgress(null)
     setError(null)
-  }, [initialCategoryId])
+  }, [seedDestination])
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {

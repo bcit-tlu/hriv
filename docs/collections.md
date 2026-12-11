@@ -1788,6 +1788,94 @@ a refiled collection collapses out of its old scope and appends to the
 new one. See [drag-and-drop](drag-and-drop.md) for the drop-target
 rules and the feel-test gate.
 
+### Collection-home surfaces (#2101)
+
+**Where.** `components/LinkedMemberBadge.tsx` (the shared linked-member
+badge — the share-glyph disc chosen in #2100), `components/
+CollectionManageDialog.tsx` (member treatment, upload affordance, homed
+corner menu), `components/SequenceThumbnailStrip.tsx` (filmstrip badges),
+`components/ImageDetailsDrawer.tsx` / `ViewerImageDetails.tsx` (Location /
+Also in rows), `components/ManagePage.tsx` (Location / Also in columns,
+the Location filter, the homed-delete warning), `components/
+AccessLevelField.tsx` (the Private gate), `components/
+RecentlyDeletedSection.tsx` (collection-aware restore picker), and
+`CollectionsPage.tsx` / `App.tsx` (upload wiring). Everything is gated on
+the `collection_homes` flag — with it off every surface renders exactly
+as before.
+
+**Linked-member badges.** Every surface that tiles collection members
+marks a _linked_ member (one whose home is elsewhere) with a small disc
+carrying the share glyph at the tile's top-left; homed members are
+unmarked. The badge's tooltip/aria-label names the home — "Linked member
+— the image lives in “X”" where X is the home collection's name, the
+home collection's filing path, the member's category path, or "Browse
+root", in that resolution order — falling back to "…lives outside this
+collection" when no home can be resolved. In the member manager the disc
+is 22px and mirrors the corner control at the top-right; in the viewer
+filmstrip it is 18px and sits clear of the bottom-right position chip.
+
+**Member manager.** The header gains a counts line ("5 images live here
+· 3 images are linked from elsewhere") and — for sequence collections
+when the caller may upload — an **Upload images** button that opens the
+upload modal pre-set to file into this collection. Linked members keep
+the remove control (removal is collection-local, decision 10); homed
+members have no remove control — their corner menu offers **Move
+image…** (the Move Image dialog; keeping a link is offered there) and
+**Delete image…** (recycle-bin delete with the homed warning). Homed
+members never join the staged-removal selection.
+
+**Upload into a collection.** A sequence collection's viewer header also
+carries **Upload images**. Both affordances open `UploadImageModal` with
+its destination picker pre-set to `{kind: 'collection'}` (the
+`collectionId` prop wins over `categoryId` seeding), so uploaded images
+become homed members directly. Synchronized collections and collections
+that cannot hold images never surface the button — uploads there would
+not land as members.
+
+**Image details.** The details drawer gains a **Location** row naming
+where the image lives — the home collection (a link to it) plus its
+filing path, or the category path / Browse root for category-homed
+images — and an **Also in** row listing the other collections that link
+the image, each a real link, with "(+N more)" trailing as plain text.
+The rows appear in the sequence viewer's side panel and the standalone
+drawer alike; the Also in source is `GET /api/images/{id}/collections`
+filtered to collections other than the home.
+
+**Manage table.** With the flag on, the Category column relabels to
+**Location** (homed rows show their home collection's filing path) and
+the Collections column relabels to **Also in**, excluding the home from
+each row's linking list. The column filter becomes a Location filter: a
+category tree panel plus a collections facet, so curators can filter to
+images living in — or linked from — a particular collection. The active
+filter chips read the same resolved labels.
+
+**Warnings.** Deleting a homed image from the Manage page warns that it
+also disappears from the collections linking it (home name plus an
+"also linked in …" sentence naming up to three linking collections with
+a count for the rest, per the caller-visible/hidden-count convention);
+the bulk-delete confirmation gains the same note when the selection
+includes homed images. Convert-to-personal is now confirm-first for
+holder collections: the confirmation warns that the collection "becomes
+hidden — including from students — until you file it into a category
+again" (decision 12) and notes that links elsewhere are unaffected; the
+Move Collection dialog shows the same warning inline when its root
+destination is chosen for a holder. The shelf edit-dialog delete
+preflights `GET …/delete-impact` on arming and its caption covers homed
+images (they go to Recently deleted), linked members (removed), and
+links elsewhere — replacing the legacy "images it references are not
+deleted" wording, which is wrong for holders.
+
+**Level control.** AccessLevelField renders Private as unavailable with
+an inline explanation when the collection holds images — the backend
+rejects that write with `A collection that holds images can never be
+Private` (decision 11), so the control pre-empts it.
+
+**Recycle bin.** Binned homed images show their collection home as the
+original location (the delete-time snapshot already carries it), and the
+restore picker's destination list includes collections — restoring into
+a collection re-homes the image there. See
+[recycle-bin](recycle-bin.md#restoring-into-a-collection).
+
 ### "Add to Collection" from the image view (#1415)
 
 **Where.** `App.tsx` (button + snackbars), `components/AddToCollectionDialog.tsx`,

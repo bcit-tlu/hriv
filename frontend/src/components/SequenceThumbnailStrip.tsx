@@ -10,6 +10,7 @@ import type { Collection, ImageItem } from '../types'
 import type { ApiImage } from '../api'
 import { memberKey, renewSlotThumbnail } from '../collectionMembers'
 import RenewingThumbnail from './RenewingThumbnail'
+import LinkedMemberBadge from './LinkedMemberBadge'
 
 /**
  * Selection ring drawn *inside* the thumbnail box via a negative
@@ -63,6 +64,9 @@ export interface SequenceThumbnailStripProps {
   position: string
   /** Full-page variant — a translucent bar over the fullscreen viewport. */
   overlay?: boolean
+  /** COLLECTION_HOMES_ENABLED + non-student viewer (#2101) — linked members
+   *  carry the design-A Share-glyph badge inside the thumb's top-left. */
+  homesEnabled?: boolean
 }
 
 /**
@@ -83,6 +87,7 @@ export default function SequenceThumbnailStrip({
   adminAccess,
   position,
   overlay = false,
+  homesEnabled = false,
 }: SequenceThumbnailStripProps) {
   // Filmstrip edge arrows hint that the strip scrolls sideways where the OS
   // hides scrollbars (macOS, iOS); each shows only while more thumbnails lie
@@ -177,6 +182,22 @@ export default function SequenceThumbnailStrip({
                   draggable={false}
                   sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1 }}
                 />
+                {/* Linked-member marker (#2100/#2101): a small Share-glyph
+                    disc inside the thumb's top-left — clear of the
+                    bottom-right position chip. Homed members are unmarked. */}
+                {homesEnabled && img.homeCollectionId !== collectionId && (
+                  <LinkedMemberBadge
+                    homeLabel={
+                      img.location?.homeCollectionName ??
+                      img.location?.categoryPath ??
+                      (img.homeCollectionId == null && (img.categoryId ?? null) == null
+                        ? 'Browse root'
+                        : null)
+                    }
+                    size={18}
+                    sx={{ top: 3, left: 3 }}
+                  />
+                )}
                 {/* 1-based sequence position — an unobtrusive corner chip
                     the thumb's bottom edge keeps legible on any image. */}
                 <Box

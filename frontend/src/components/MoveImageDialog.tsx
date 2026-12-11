@@ -9,8 +9,17 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Typography from '@mui/material/Typography'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import { categoryDestination, type PickerDestination } from './categoryOptionUtils'
-import type { ApiImage } from '../api'
+import type { ApiImageLocation } from '../api'
 import type { Category, Group, Program } from '../types'
+
+/** Narrow structural subject (#2101): `ApiImage` satisfies it directly, and
+ *  the Manage dialog synthesizes it from a camelCase collection member. */
+export interface MoveImageSubject {
+  name: string
+  category_id?: number | null
+  home_collection_id?: number | null
+  location?: ApiImageLocation | null
+}
 
 interface MoveImageDialogProps {
   open: boolean
@@ -19,7 +28,7 @@ interface MoveImageDialogProps {
    *  choice for a homed image (epic #2091 decision 8) — stay as an ordinary
    *  linked member of the old home collection. */
   onMove: (destination: PickerDestination, keepLink: boolean) => Promise<void>
-  image: ApiImage | null
+  image: MoveImageSubject | null
   categories: Category[]
   /** COLLECTION_HOMES_ENABLED (#2098) — collections appear as destinations. */
   collectionHomesEnabled?: boolean
@@ -40,7 +49,7 @@ interface MoveImageDialogProps {
   groups?: Group[]
 }
 
-function seedDestination(image: ApiImage | null): PickerDestination {
+function seedDestination(image: MoveImageSubject | null): PickerDestination {
   if (image?.home_collection_id != null) {
     return { kind: 'collection', collectionId: image.home_collection_id }
   }

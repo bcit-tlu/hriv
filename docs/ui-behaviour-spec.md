@@ -1418,8 +1418,10 @@ committed on Save) in the edit modals.
   of the menu; empty/ineligible ones are omitted, and the group never
   renders for anyone else.
 - **Given** any filing picker (Move/Edit/Bulk-Edit Collection, Move
-  Category, Edit Image, Recently Deleted restore), **Then** no collection
-  rows render regardless of the flag.
+  Category, Edit Image), **Then** no collection rows render regardless of
+  the flag. The Recently Deleted restore picker is the exception — with
+  the flag on it lists collections as restore destinations (see the
+  #2101 section below).
 - **Given** Move Image on a homed image, **Then** the picker seeds the
   home collection; once the destination moves away from it the dialog
   offers **Keep a link in ‹collection›** (default off → `keep_link`);
@@ -1431,6 +1433,63 @@ committed on Save) in the edit modals.
 - **Given** a shared `?image=` link whose image is homed (absent from the
   tree and the root bucket), **Then** the resolver fetches the image
   directly once; a rejection clears the pending state and the param.
+
+### Collection-home surfaces (#2101, `collection_homes` flag)
+
+- **Given** the flag off, **Then** every surface below renders exactly as
+  before — no badges, no counts line, no upload affordances, no Location
+  / Also in rows, legacy Manage-table column labels, and a category-only
+  restore picker.
+- **Given** a member tile in the member manager or the viewer filmstrip
+  whose home is elsewhere (a _linked_ member), **Then** it carries a
+  share-glyph badge disc at its top-left (22px in the manager, mirroring
+  the corner control; 18px in the filmstrip, clear of the position
+  chip); the tooltip/aria-label names the home — home collection name,
+  else its filing path, else the member's category path, else "Browse
+  root" — with a generic fallback when nothing resolves. Homed members
+  are unmarked.
+- **Given** the member manager of a sequence collection, **Then** the
+  header reads "N images live here · M images are linked from elsewhere"
+  and — when the caller may upload — shows an **Upload images** button
+  that opens the upload modal pre-set to file into this collection; the
+  sequence viewer header carries the same button. Synchronized
+  collections never surface it.
+- **Given** a homed member in the member manager, **Then** it has no
+  remove control and never joins the staged-removal selection; its
+  corner menu offers **Move image…** (Move Image dialog with the
+  keep-a-link option) and **Delete image…** (recycle-bin delete with the
+  homed warning). Linked members keep the plain remove control — removal
+  is collection-local.
+- **Given** the image details drawer or the viewer side panel, **Then**
+  a **Location** row names where the image lives (home collection as a
+  link plus filing path, or the category path / Browse root) and an
+  **Also in** row lists the other linking collections as real links with
+  a plain-text "(+N more)" tail.
+- **Given** the Manage table, **Then** the Category column relabels to
+  **Location** (homed rows show their home collection's filing path) and
+  Collections relabels to **Also in** (excluding the home); the column
+  filter becomes a Location filter with a category tree panel plus a
+  collections facet, and its chips read the resolved labels.
+- **Given** a delete of a homed image (single or in a bulk selection),
+  **Then** the confirmation names the home and adds an "also linked in
+  …" sentence — up to three linking collections named, the rest counted —
+  and nothing renders when the linking fetch fails or arrives after the
+  dialog closed.
+- **Given** Convert to personal on a collection that holds images,
+  **Then** it is confirm-first: the dialog warns the collection becomes
+  hidden — including from students — until it is filed again, notes that
+  links elsewhere are unaffected, and degrades to count-free wording when
+  the impact preflight fails. Choosing the Move Collection dialog's root
+  destination for a holder shows the same warning inline.
+- **Given** the collection edit dialog's audience control on a
+  collection that holds images, **Then** Private is unavailable with an
+  inline explanation — the backend rejects the write regardless.
+- **Given** the Recently deleted view, **Then** binned homed images show
+  their collection home as the original location, and the restore
+  destination picker lists eligible collections (Personal group for
+  unfiled personal homes) — a picked collection re-homes every selected
+  image there (`collection_id`), while a picked category or the Browse
+  root keeps the per-image fallback semantics (`fallback_category_id`).
 
 ### People page filtering (`PeoplePage.tsx`)
 

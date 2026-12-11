@@ -10,7 +10,9 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import LockIcon from '@mui/icons-material/Lock'
-import type { ImageItem, ImageSourceInfo } from '../types'
+import Link from '@mui/material/Link'
+import type { CollectionRef } from '../api'
+import type { ImageItem, ImageLocationRef, ImageSourceInfo } from '../types'
 import { formatFileSize } from '../formatUtils'
 import type { MeasurementConfig } from './imageViewerUtils'
 import { objectiveFromMetadata, objectiveLabel } from '../measurementUnits'
@@ -101,6 +103,7 @@ export interface ImageDetailsDrawerProps {
     | 'height'
     | 'fileSize'
     | 'metadataExtra'
+    | 'location'
   >
   programNames: string[]
   groupNames: string[]
@@ -110,6 +113,12 @@ export interface ImageDetailsDrawerProps {
    *  view passes its collection-membership links here (flag-off, where no
    *  side-panel Links tab exists). */
   membership?: ReactNode
+  /** Epic #2091 homes flag — gates the Location/Also in rows (#2101). */
+  collectionHomesEnabled?: boolean
+  /** Other caller-visible collections linking the image (home excluded). */
+  alsoIn?: CollectionRef[]
+  /** In-app navigation for the Also in links. */
+  onOpenCollection?: (id: number) => void
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Shared with `ImageDetailsTrigger` so the panel can restore focus on close. */
@@ -193,6 +202,9 @@ export default function ImageDetailsDrawer({
   measurement,
   sourceInfo,
   membership,
+  collectionHomesEnabled = false,
+  alsoIn,
+  onOpenCollection,
   open,
   onOpenChange,
   triggerRef,
@@ -272,6 +284,9 @@ export default function ImageDetailsDrawer({
             groupNames={groupNames}
             measurement={measurement}
             sourceInfo={sourceInfo}
+            collectionHomesEnabled={collectionHomesEnabled}
+            alsoIn={alsoIn}
+            onOpenCollection={onOpenCollection}
           />
           {membership != null && (
             <>
@@ -308,6 +323,55 @@ export default function ImageDetailsDrawer({
   )
 }
 
+/** How many "Also in" entries render as links before the "(+N more)" tail. */
+const ALSO_IN_LINK_LIMIT = 3
+
+/**
+ * A collection name rendered as a link to `?collection={id}` (#2101) — a
+ * plain click navigates in-app via `onOpenCollection` when the caller
+ * provides it (otherwise the href loads the SPA at that URL); modifier and
+ * middle clicks always follow the real href.
+ */
+function CollectionLink({
+  id,
+  name,
+  onOpenCollection,
+}: {
+  id: number
+  name: string
+  onOpenCollection?: (id: number) => void
+}) {
+  return (
+    <Link
+      href={`${window.location.pathname}?collection=${id}`}
+      underline="hover"
+      onClick={(e) => {
+        if (onOpenCollection == null) return
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        onOpenCollection(id)
+      }}
+    >
+      {name}
+    </Link>
+  )
+}
+
+/**
+ * Where an image lives (#2101): the filing path for category/Browse-root
+ * homes, or `filing path › home collection` for homed images. The server
+ * withholds the collection identity for students who may not read it —
+ * then only the filing path shows.
+ */
+function imageLocationLabel(loc: ImageLocationRef): string {
+  if (loc.homeCollectionName != null) {
+    return loc.categoryPath != null
+      ? `${loc.categoryPath} › ${loc.homeCollectionName}`
+      : loc.homeCollectionName
+  }
+  return loc.categoryPath ?? 'Browse root'
+}
+
 export function ImageDetailsContent({
   image,
   programNames,
@@ -316,6 +380,9 @@ export function ImageDetailsContent({
   sourceInfo,
   dense = false,
   showAll = false,
+  collectionHomesEnabled = false,
+  alsoIn,
+  onOpenCollection,
 }: Pick<
   ImageDetailsDrawerProps,
   'image' | 'programNames' | 'groupNames' | 'measurement' | 'sourceInfo'
@@ -323,6 +390,15 @@ export function ImageDetailsContent({
   dense?: boolean
   /** List every field, marking absent values "—" instead of omitting them. */
   showAll?: boolean
+  /** Epic #2091 homes flag — gates the Location/Also in rows so flag-off
+   *  details render exactly as before (#2101). */
+  collectionHomesEnabled?: boolean
+  /** Other caller-visible collections linking the image (home excluded).
+   *  Entries render as links; `(+N more)` tails as plain text. */
+  alsoIn?: CollectionRef[]
+  /** In-app navigation for the Also in links; unset, a plain click follows
+   *  the href (modifier/middle clicks always open a new tab either way). */
+  onOpenCollection?: (id: number) => void
 }) {
   const instructorNote = image.instructorNote?.trim() ?? ''
   const fields: {
@@ -346,6 +422,43 @@ export function ImageDetailsContent({
       month: 'long',
       day: 'numeric',
     })
+  if (collectionHomesEnabled) {
+    if (image.location != null) {
+      // `imageLocationLabel` always resolves (Browse-root fallback), so this
+      // never degrades to a "—" row under showAll.
+      const loc = image.location
+      const homeId = loc.homeCollectionId
+      const homeName = loc.homeCollectionName
+      fields.push({
+        label: 'Location:',
+        value: imageLocationLabel(loc),
+        valueNode:
+          homeId != null && homeName != null ? (
+            <>
+              {loc.categoryPath != null && `${loc.categoryPath} › `}
+              <CollectionLink id={homeId} name={homeName} onOpenCollection={onOpenCollection} />
+            </>
+          ) : undefined,
+      })
+    }
+    if (alsoIn != null && alsoIn.length > 0) {
+      fields.push({
+        label: 'Also in:',
+        value: alsoIn.map((c) => c.name).join(', '),
+        valueNode: (
+          <>
+            {alsoIn.slice(0, ALSO_IN_LINK_LIMIT).map((c, i) => (
+              <span key={c.id}>
+                {i > 0 && ', '}
+                <CollectionLink id={c.id} name={c.name} onOpenCollection={onOpenCollection} />
+              </span>
+            ))}
+            {alsoIn.length > ALSO_IN_LINK_LIMIT && ` (+${alsoIn.length - ALSO_IN_LINK_LIMIT} more)`}
+          </>
+        ),
+      })
+    }
+  }
   add('Copyright:', image.copyright)
   add(
     `Program${programNames.length > 1 ? 's' : ''}:`,

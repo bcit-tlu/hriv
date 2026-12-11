@@ -172,6 +172,28 @@ describe('MoveCollectionDialog', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('warns when the conversion destination hides a holder until refiled (#2101)', async () => {
+    const user = userEvent.setup()
+    render(
+      <MoveCollectionDialog
+        open
+        onClose={vi.fn()}
+        onMove={vi.fn()}
+        collection={{ ...collection, homedCount: 2 }}
+        categories={[]}
+        collectionHomesEnabled
+      />,
+    )
+
+    // Filed destination — no conversion warning.
+    expect(screen.queryByText(/converting hides it/)).not.toBeInTheDocument()
+
+    await user.selectOptions(screen.getByTestId('category-picker'), 'root')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This collection holds 2 images — converting hides it, including from students, until it is filed into a category again. The images stay inside it.',
+    )
+  })
+
   it('does not warn when filing a public collection', () => {
     render(
       <MoveCollectionDialog
