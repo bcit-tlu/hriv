@@ -200,7 +200,12 @@ the schema** — change the model _and_ generate a migration in the same PR (see
 
 - **Purpose:** a processed, viewable image served via deep-zoom tiles.
 - **Key fields:** `name`; `thumb`; `tile_sources` (DZI path); `category_id`
-  (nullable FK, `SET NULL`); `copyright`; `description` (public, all roles);
+  (nullable FK, `SET NULL`); `home_collection_id` (nullable FK collections,
+  `RESTRICT`, indexed — epic #2091: the image's home when its home is a
+  collection; mutually exclusive with `category_id` via CHECK
+  `ck_images_single_home`, both null = the Browse root; a homed image is
+  always also a member of its home collection, and nothing writes the
+  column until the epic's destination sub-issue #2094); `copyright`; `description` (public, all roles);
   `instructor_note` (admin/instructor/staff only — scrubbed from student
   payloads); `active` (boolean — inactive
   images are hidden from students); `metadata_` (JSONB, DB column `metadata` —
@@ -224,6 +229,10 @@ the schema** — change the model _and_ generate a migration in the same PR (see
     on read, not deleted while binned. Image deletes set the three bin
     fields; restore clears them and increments the image version. See
     [Recycle bin](recycle-bin.md) for restore and purge semantics.
+  - An image has exactly one home — a category, a collection, or the
+    Browse root. `home_collection_id` is `RESTRICT` (not `SET NULL`)
+    because a collection that holds images is never deleted by cascade:
+    the delete path moves its images out first.
 
 ### MeasurementFinding
 
@@ -433,7 +442,10 @@ the schema** — change the model _and_ generate a migration in the same PR (see
 - **`metadata_` (Python) vs `metadata` (DB column).** Both `User`, `Category`,
   and `Image` map the JSONB column `metadata` to the attribute `metadata_`.
 - **Nullable FKs use `SET NULL`** where deleting the parent should orphan rather
-  than delete the child: `images.category_id`, `source_images.category_id`,
+  than delete the child — with one deliberate exception:
+  `images.home_collection_id` is `RESTRICT` (epic #2091), because deleting a
+  collection that holds images must move the images out first, never orphan
+  them silently. The `SET NULL` cases: `images.category_id`, `source_images.category_id`,
   `source_images.image_id`, `source_images.uploaded_by`, `bulk_import_jobs.category_id`,
   `bulk_import_jobs.requested_by`, `admin_tasks.created_by`,
   `groups.created_by_user_id`, `collections.owner_program_id`,

@@ -54,7 +54,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from opentelemetry import metrics
-from sqlalchemy import func, or_, select, update as sql_update
+from sqlalchemy import func, select, update as sql_update
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload, selectinload
@@ -124,7 +124,11 @@ from ..schemas import (
     CollectionsGraphOut,
 )
 from ..tile_order import bump_scopes, collection_scope_keys, lock_scope_revision
-from ..visibility import image_is_live, live_images_clause
+from ..visibility import (
+    image_is_live,
+    live_images_clause,
+    student_visible_images_clause,
+)
 
 _meter = metrics.get_meter(__name__)
 
@@ -294,7 +298,8 @@ async def _caller_visible_image_counts(
 ) -> dict[int, int]:
     """Grouped count of caller-visible members per collection — the
     SQL twin of ``len(ctx.visible_images(c))`` without loading image rows.
-    Students get the ``active`` + non-excluded-category clauses of
+    Students get the shared home-rule clause (``visibility``
+    ``student_visible_images_clause``) behind
     ``_ViewerContext.can_view_image``; everyone else counts every member.
     Binned members count for nobody."""
     if not collection_ids:
@@ -310,14 +315,12 @@ async def _caller_visible_image_counts(
         .group_by(CollectionImage.collection_id)
     )
     if ctx.excluded_category_ids is not None:
-        stmt = stmt.where(Image.active.is_(True))
-        if ctx.excluded_category_ids:
-            stmt = stmt.where(
-                or_(
-                    Image.category_id.is_(None),
-                    Image.category_id.not_in(ctx.excluded_category_ids),
-                )
+        stmt = stmt.where(
+            student_visible_images_clause(
+                ctx.excluded_category_ids,
+                ctx.visible_home_collection_ids or set(),
             )
+        )
     return dict((await db.execute(stmt)).all())
 
 

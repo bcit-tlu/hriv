@@ -80,6 +80,16 @@ class Settings(BaseSettings):
     # ``GET /api/features`` as ``access_levels``.
     access_levels_enabled: bool = False
 
+    # Collection homes (epic #2091): runtime flag behind which collections
+    # holding their own images ship — upload/move destinations, the shared
+    # image-access helper, Browse/count/search handling of homed images,
+    # conversion actions, and the My Collections page. The schema
+    # (``images.home_collection_id``) is additive and present either way;
+    # while off, behaviour is identical to today. Helm value
+    # ``collectionHomes.enabled``; surfaced on ``GET /api/features`` as
+    # ``collection_homes``. Removed by the epic's closing issue (#2104).
+    collection_homes_enabled: bool = False
+
     # Announcements stream (epic #1832): dark-launch flag for the new
     # /api/announcements surface and the Announcements UI. The legacy
 

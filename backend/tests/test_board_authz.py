@@ -102,7 +102,10 @@ def test_image_gate_cannot_be_bypassed(role, active, category_id, owner, board_v
     ctx = BoardViewerContext(caller, {99} if role == "student" else None)
     item = NS(
         owners=[caller] if owner else [],
-        image=NS(active=active, category_id=category_id, deleted_at=None),
+        image=NS(
+            active=active, category_id=category_id, deleted_at=None,
+            home_collection_id=None,
+        ),
     )
     expected = (
         (role != "student" or (active and category_id != 99))
@@ -117,11 +120,17 @@ async def test_context_passes_both_membership_dimensions(monkeypatch):
 
     excluded = AsyncMock(return_value={42})
     monkeypatch.setattr(board_views, "get_student_excluded_category_ids", excluded)
+    homes = AsyncMock(return_value={7})
+    monkeypatch.setattr(
+        board_views, "get_student_visible_home_collection_ids", homes
+    )
     caller = user()
     db = object()
     ctx = await BoardViewerContext.build(db, caller)
     excluded.assert_awaited_once_with(db, {10}, {20})
+    homes.assert_awaited_once_with(db, caller, {10}, {20}, {42})
     assert ctx.excluded_category_ids == {42}
+    assert ctx.visible_home_collection_ids == {7}
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
@@ -171,7 +180,10 @@ def test_marker_gate_flag_on_is_owner_or_visible_board(
     ctx = BoardViewerContext(caller, set() if role == "student" else None)
     item = NS(
         owners=[caller] if owner else [],
-        image=NS(active=True, category_id=None, deleted_at=None),
+        image=NS(
+            active=True, category_id=None, deleted_at=None,
+            home_collection_id=None,
+        ),
     )
     assert ctx.can_view_marker(
         item, [NS()] if board_visible else []
@@ -190,7 +202,13 @@ def test_flag_on_private_board_contributes_no_marker_access(monkeypatch):
         owners=[NS(id=99, role="admin")], programs=[], groups=[],
     )
     assert ctx.can_view_board(private_admin) is False
-    item = NS(owners=[], image=NS(active=True, category_id=None, deleted_at=None))
+    item = NS(
+        owners=[],
+        image=NS(
+            active=True, category_id=None, deleted_at=None,
+            home_collection_id=None,
+        ),
+    )
     boards = ctx.visible_boards([NS(board=private_admin)])
     assert boards == []
     assert ctx.can_view_marker(item, boards) is False

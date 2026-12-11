@@ -42,7 +42,12 @@ from .schemas import (
     CollectionSummaryOut,
     ImageOut,
 )
-from .visibility import get_student_excluded_category_ids, image_is_live
+from .visibility import (
+    get_student_excluded_category_ids,
+    get_student_visible_home_collection_ids,
+    image_is_live,
+    image_row_visible_to_student,
+)
 
 
 _ImageOutT = TypeVar("_ImageOutT", bound=ImageOut)
@@ -75,6 +80,9 @@ class _ViewerContext:
     ``excluded_category_ids`` is ``None`` for non-students (no filtering);
     for students it is the set of categories they must not see, computed
     once per request so listing many collections stays O(1) queries.
+    ``visible_home_collection_ids`` is its collection-home sibling (epic
+    #2091): the collections that admit the student as an image home —
+    likewise ``None`` for non-students.
     """
 
     def __init__(
@@ -82,6 +90,7 @@ class _ViewerContext:
         user: User,
         excluded_category_ids: set[int] | None,
         admin_access: bool = False,
+        visible_home_collection_ids: set[int] | None = None,
     ) -> None:
         self.user = user
         self.program_ids = {p.id for p in user.programs}
@@ -90,19 +99,24 @@ class _ViewerContext:
         # The explicit admin view-all opt-in (#1984): admits Private items
         # on this request only — already role/flag-authorized upstream.
         self.admin_access = admin_access
+        self.visible_home_collection_ids = visible_home_collection_ids
 
     @classmethod
     async def build(
         cls, db: AsyncSession, user: User, admin_access: bool = False
     ) -> "_ViewerContext":
         excluded: set[int] | None = None
+        visible_homes: set[int] | None = None
         if user.role == "student":
+            program_ids = {p.id for p in user.programs}
+            group_ids = {g.id for g in user.groups}
             excluded = await get_student_excluded_category_ids(
-                db,
-                {p.id for p in user.programs},
-                {g.id for g in user.groups},
+                db, program_ids, group_ids
             )
-        return cls(user, excluded, admin_access)
+            visible_homes = await get_student_visible_home_collection_ids(
+                db, user, program_ids, group_ids, excluded
+            )
+        return cls(user, excluded, admin_access, visible_homes)
 
     def can_view(self, collection: Collection) -> bool:
         """Both gates AND: the collection's own visibility gate plus the
@@ -135,16 +149,17 @@ class _ViewerContext:
 
     def can_view_image(self, img: Image) -> bool:
         """Same gate as ``GET /api/images/{id}``: non-students see every
-        image; students need it active and its category not excluded. A
-        binned image (``deleted_at`` set) is invisible to every role.
+        image; students pass the shared home rule (``visibility``
+        ``image_row_visible_to_student``): active, and the image's home —
+        category, collection, or Browse root — must admit them. A binned
+        image (``deleted_at`` set) is invisible to every role.
         """
         if not image_is_live(img):
             return False
         if self.excluded_category_ids is None:
             return True
-        return bool(img.active) and (
-            img.category_id is None
-            or img.category_id not in self.excluded_category_ids
+        return image_row_visible_to_student(
+            img, self.excluded_category_ids, self.visible_home_collection_ids or set()
         )
 
     def visible_images(self, collection: Collection) -> list[Image]:

@@ -152,6 +152,18 @@ def test_access_levels_enabled_reads_env(
     assert Settings().access_levels_enabled is True
 
 
+def test_collection_homes_enabled_defaults_off() -> None:
+    assert Settings().collection_homes_enabled is False
+
+
+def test_collection_homes_enabled_reads_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("COLLECTION_HOMES_ENABLED", "true")
+
+    assert Settings().collection_homes_enabled is True
+
+
 def test_probe_engine_uses_null_pool(monkeypatch: pytest.MonkeyPatch) -> None:
     """The readiness-probe engine must never reuse connections (#1496)."""
     from sqlalchemy.pool import NullPool

@@ -219,6 +219,16 @@ class Image(Base):
         # Recycle bin lookup (epic #2084): the bin list scans rows where
         # ``deleted_at IS NOT NULL``.
         Index("idx_images_deleted_at", "deleted_at"),
+        # Collection homes (epic #2091): lookup side of "which images are
+        # homed in this collection".
+        Index("idx_images_home_collection", "home_collection_id"),
+        # Exactly one home (epic #2091 decision 1): a category, a
+        # collection, or the Browse root (both null) — never both a
+        # category and a collection.
+        CheckConstraint(
+            "category_id IS NULL OR home_collection_id IS NULL",
+            name="ck_images_single_home",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -227,6 +237,16 @@ class Image(Base):
     tile_sources: Mapped[str] = mapped_column(Text, nullable=False)
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
+    )
+    # Collection homes (epic #2091): the collection this image lives in when
+    # its home is a collection rather than a category. ``RESTRICT`` because
+    # a collection that holds images is never deleted by cascade — the
+    # delete path moves its images out first. Mutually exclusive with
+    # ``category_id`` (CHECK ``ck_images_single_home``); both null means the
+    # Browse root. Nothing writes this column until the epic's destination
+    # sub-issue (#2094); it stays null on every existing row.
+    home_collection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("collections.id", ondelete="RESTRICT"), nullable=True
     )
     copyright: Mapped[str | None] = mapped_column(String(500), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)

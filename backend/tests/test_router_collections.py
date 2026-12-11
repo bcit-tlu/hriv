@@ -74,6 +74,7 @@ def _image(id: int, category_id: int | None = None, active: bool = True) -> Simp
         thumb=f"/thumbs/{id}.jpg",
         tile_sources=f"/tiles/{id}.dzi",
         category_id=category_id,
+        home_collection_id=None,
         copyright=None,
         description=None,
         active=active,
@@ -228,6 +229,9 @@ def _write_db(
         Program: programs or [],
         Group: groups or [],
         User: users or [],
+        # The student viewer context's collection-home scan (#2093) — no
+        # write-flow test seeds homes, so an empty set suffices.
+        Collection: [],
     }
 
     async def _execute(stmt):
@@ -280,6 +284,11 @@ def _db_by_entity(
         if entity is Collection:
             result.scalars.return_value.unique.return_value.all.return_value = (
                 list(collections or [])
+            )
+            # The viewer context's home scan (#2093) uses a plain
+            # ``.scalars().all()`` chain — same rows.
+            result.scalars.return_value.all.return_value = list(
+                collections or []
             )
         elif entity is Category:
             result.scalars.return_value.all.return_value = list(
@@ -2019,7 +2028,9 @@ async def test_replace_images_empty_list_clears_collection() -> None:
     db = _write_db(get=col)
     out = await replace_collection_images(1, _images_body([]), _user("student", id=2), db=db)
     assert col.image_links == [] and out.image_count == 0
-    db.execute.assert_awaited_once()  # only the version CAS, no image lookup
+    # Two executes: the viewer context's collection-home scan (#2093) and
+    # the version CAS — still no image lookup for an empty replacement.
+    assert db.execute.await_count == 2
 
 
 async def test_replace_images_missing_id_is_422() -> None:
@@ -2852,6 +2863,9 @@ async def test_bump_version_mismatch_skips_update_and_raises_409() -> None:
     col = _collection(1, "private", user_id=2)
     db = _write_db(get=col)
     ctx = await collections_router._ViewerContext.build(db, _user("student", id=2))
+    # Discount the context build's collection-home scan (#2093): the
+    # assertion targets the bump itself.
+    db.execute.reset_mock()
     with pytest.raises(HTTPException) as exc:
         await collections_router._bump_version_or_409(db, ctx, col, 2)
     assert exc.value.status_code == 409
@@ -3400,7 +3414,14 @@ async def test_list_sort_image_count_student_filters_hidden_members(
     student = _user("student", id=2)
     db = _db_by_entity(collections=cols, counts=[(1, 2)])
     await list_collections(student, db=db, sort="image_count")
-    count_sql = str(db.execute.await_args_list[1].args[0])
+    # The context's collection-home scan (#2093) shifts statement indexes;
+    # find the grouped count by shape rather than position.
+    count_sqls = [
+        str(call.args[0]) for call in db.execute.await_args_list
+        if "collection_images" in str(call.args[0])
+    ]
+    assert len(count_sqls) == 1
+    count_sql = count_sqls[0]
     # Mirrors can_view_image: active-only and excluded categories not counted.
     assert "images.active" in count_sql and "NOT IN" in count_sql
 

@@ -58,10 +58,12 @@ from ..schemas import (
 from ..tile_order import bump_scopes, scope_key_for
 from ..tracing import record_exception_if_server_error
 from ..visibility import (
+    can_student_open_image,
     get_student_excluded_category_ids,
+    get_student_visible_home_collection_ids,
     image_is_live,
-    is_category_visible_to_student,
     live_images_clause,
+    student_visible_images_clause,
 )
 from ..worker import TaskQueueUnavailableError
 
@@ -90,20 +92,23 @@ async def list_images(
 ):
     stmt = select(Image).where(live_images_clause())
     if uncategorized:
-        stmt = stmt.where(Image.category_id.is_(None))
+        # The Browse root bucket: no category AND no collection home (epic
+        # #2091) — a homed image's home is its collection, never the root.
+        stmt = stmt.where(
+            Image.category_id.is_(None), Image.home_collection_id.is_(None)
+        )
     elif category_id is not None:
         stmt = stmt.where(Image.category_id == category_id)
     if _user.role == "student":
-        stmt = stmt.where(Image.active.is_(True))
         user_program_ids = {p.id for p in _user.programs}
         user_group_ids = {g.id for g in _user.groups}
         excluded = await get_student_excluded_category_ids(
             db, user_program_ids, user_group_ids
         )
-        if excluded:
-            stmt = stmt.where(
-                (Image.category_id.is_(None)) | (~Image.category_id.in_(excluded))
-            )
+        visible_homes = await get_student_visible_home_collection_ids(
+            db, _user, user_program_ids, user_group_ids, excluded
+        )
+        stmt = stmt.where(student_visible_images_clause(excluded, visible_homes))
     stmt = stmt.order_by(Image.sort_order, Image.name)
     result = await db.execute(stmt)
     scrub = _user.role == "student"
@@ -174,12 +179,10 @@ async def _get_visible_image(db: AsyncSession, user: User, image_id: int) -> Ima
     if not image_is_live(img):
         raise HTTPException(status_code=404, detail="Image not found")
     if user.role == "student":
-        if not img.active:
-            raise HTTPException(status_code=404, detail="Image not found")
         user_program_ids = {p.id for p in user.programs}
         user_group_ids = {g.id for g in user.groups}
-        if not await is_category_visible_to_student(
-            db, img.category_id, user_program_ids, user_group_ids
+        if not await can_student_open_image(
+            db, img, user, user_program_ids, user_group_ids
         ):
             raise HTTPException(status_code=404, detail="Image not found")
     return img
