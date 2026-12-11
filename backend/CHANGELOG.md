@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.2.0](https://github.com/bcit-tlu/hriv/compare/backend-v2.1.0...backend-v2.2.0) (2026-12-11)
+
+
+### Features
+
+* **backend:** browse, counts, covers, tile-order, graph and location for homed images ([#2095](https://github.com/bcit-tlu/hriv/issues/2095)) ([#2118](https://github.com/bcit-tlu/hriv/issues/2118)) ([ee17aa2](https://github.com/bcit-tlu/hriv/commit/ee17aa2db4cf73095cfe164c24560357aa0660c6))
+* **backend:** collection-home destinations for upload, import, move and bulk edit ([#2094](https://github.com/bcit-tlu/hriv/issues/2094)) ([#2116](https://github.com/bcit-tlu/hriv/issues/2116)) ([b388aa2](https://github.com/bcit-tlu/hriv/commit/b388aa23f303386bfe3876ac0015a835116e302b))
+* **backend:** delete-to-recycle-bin for collections and category/collection conversions ([#2096](https://github.com/bcit-tlu/hriv/issues/2096)) ([#2119](https://github.com/bcit-tlu/hriv/issues/2119)) ([65bab0b](https://github.com/bcit-tlu/hriv/commit/65bab0b741aa683e547d5bd6a8cf80ab8fc56d56))
+* ownership continuity on user/program deletion with ownerless admin notice ([#2097](https://github.com/bcit-tlu/hriv/issues/2097)) ([#2120](https://github.com/bcit-tlu/hriv/issues/2120)) ([5730a92](https://github.com/bcit-tlu/hriv/commit/5730a92e385e33895357fb5018e4013051e2f5b1))
+
+
+### Documentation
+
+* sync remaining docs with [#2056](https://github.com/bcit-tlu/hriv/issues/2056), [#2044](https://github.com/bcit-tlu/hriv/issues/2044), [#2049](https://github.com/bcit-tlu/hriv/issues/2049), [#2070](https://github.com/bcit-tlu/hriv/issues/2070), [#2072](https://github.com/bcit-tlu/hriv/issues/2072), [#2073](https://github.com/bcit-tlu/hriv/issues/2073), [#2076](https://github.com/bcit-tlu/hriv/issues/2076), [#2077](https://github.com/bcit-tlu/hriv/issues/2077), [#2079](https://github.com/bcit-tlu/hriv/issues/2079), [#2083](https://github.com/bcit-tlu/hriv/issues/2083), [#2105](https://github.com/bcit-tlu/hriv/issues/2105)–[#2111](https://github.com/bcit-tlu/hriv/issues/2111) and [#2119](https://github.com/bcit-tlu/hriv/issues/2119) ([#2058](https://github.com/bcit-tlu/hriv/issues/2058)) ([0878a8d](https://github.com/bcit-tlu/hriv/commit/0878a8d84e9de7f87f2de1d70cfe44dab186e9c6))
+
 ## [2.1.0](https://github.com/bcit-tlu/hriv/compare/backend-v2.0.1...backend-v2.1.0) (2026-12-10)
 
 
