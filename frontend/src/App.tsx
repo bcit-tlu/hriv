@@ -193,6 +193,10 @@ const EMPTY_COLLECTION_TYPES: ReadonlySet<CollectionType> = new Set()
 /** Retired `?page=` value — Manage → Collections merged into the Collections Table view. */
 const LEGACY_MANAGE_COLLECTIONS_PAGE = 'manage-collections'
 
+/** Stable empty-set identity for the admin-access open intent (#2102) — a
+ *  fresh `new Set()` per render would retrigger the detail fetch effect. */
+const NO_ELEVATED_COLLECTION_IDS: ReadonlySet<number> = new Set()
+
 function listFailedSourceImages() {
   return listSourceImages({ status: 'failed', limit: MAX_REHYDRATED_FAILURES })
 }
@@ -653,10 +657,17 @@ export default function App() {
   // review): rows opened from the Admin page's ownerless list were listed
   // with `admin_access`, so a Private orphan would otherwise 404 on open
   // while the fleet Admin-view toggle is off. The hook re-gates per read
-  // (flag + admin role), and a held detail self-elevates afterwards.
-  const [elevatedCollectionIds, setElevatedCollectionIds] = useState<ReadonlySet<number>>(
-    () => new Set(),
-  )
+  // (flag + admin role), and a held detail self-elevates afterwards. The
+  // set is scoped to the signed-in user — an opt-in one admin made never
+  // rides the next session on a shared browser.
+  const [elevatedCollectionIntent, setElevatedCollectionIntent] = useState<{
+    userId: number | null
+    ids: ReadonlySet<number>
+  }>({ userId: null, ids: NO_ELEVATED_COLLECTION_IDS })
+  const elevatedCollectionIds =
+    elevatedCollectionIntent.userId === (currentUser?.id ?? null)
+      ? elevatedCollectionIntent.ids
+      : NO_ELEVATED_COLLECTION_IDS
 
   // Collections data (#1414). The list fetch runs only while the tab is
   // active; the `move`/`loadCollection` actions are mounted unconditionally
@@ -2265,11 +2276,13 @@ export default function App() {
       runCanvasNavigation(() => {
         const fromBrowse = opts?.fromBrowse === true
         if (opts?.adminAccess === true) {
-          setElevatedCollectionIds((prev) => {
-            if (prev.has(id)) return prev
-            const next = new Set(prev)
+          const uid = currentUser?.id ?? null
+          setElevatedCollectionIntent((prev) => {
+            if (prev.userId === uid && prev.ids.has(id)) return prev
+            const base = prev.userId === uid ? prev.ids : NO_ELEVATED_COLLECTION_IDS
+            const next = new Set(base)
             next.add(id)
-            return next
+            return { userId: uid, ids: next }
           })
         }
         setPage('collections')
@@ -2291,7 +2304,7 @@ export default function App() {
         )
       })
     },
-    [clearImage, path, pushNavState, runCanvasNavigation],
+    [clearImage, path, pushNavState, runCanvasNavigation, currentUser],
   )
 
   // ── Manage structure collection actions (#2099) ──────────
