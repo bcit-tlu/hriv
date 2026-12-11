@@ -1214,7 +1214,12 @@ tile order among their sibling categories:
   category** (sequence only; confirmation lists the linked images that will
   be dropped and states that saved views and labels are lost), and Delete
   (confirmation states homed images go to Recently deleted and linked
-  members are removed with the collection).
+  members are removed with the collection). Both destructive confirmations
+  preflight their impact and keep the confirm button disabled until it
+  arrives; a failed preflight degrades to count-free wording.
+- **Row click-through:** a leaf's label opens the collection's member
+  manager on the Collections page for curators with edit permission;
+  read-only viewers land on the collection detail without the editor.
 - **Guarded delete:** when the subtree holds collections, the delete
   confirmation lists them and offers no delete (epic decision 24);
   otherwise it also warns about images linked from collections elsewhere.

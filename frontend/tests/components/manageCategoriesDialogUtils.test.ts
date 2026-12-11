@@ -23,6 +23,7 @@ import {
   type StructureRow,
 } from '../../src/components/manageCategoriesDialogUtils'
 import { makeCategory, makeCollectionSummary, makeImage } from '../helpers/fixtures'
+import type { TileOrderItemRef } from '../../src/api'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -997,9 +998,16 @@ describe('interleavedTileOrders with collection row moves', () => {
     const collectionsByParent = new Map([
       ['1', [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0 })]],
     ])
-    const newCollectionIdsByParent = new Map<string, number[]>([
+    const newStructureRefsByParent = new Map<string, TileOrderItemRef[]>([
+      [
+        'null',
+        [
+          { type: 'category', id: 1 },
+          { type: 'category', id: 2 },
+        ],
+      ],
       ['1', []],
-      ['2', [30]],
+      ['2', [{ type: 'collection', id: 30 }]],
     ])
     const scopes = interleavedTileOrders(
       catRows,
@@ -1009,7 +1017,7 @@ describe('interleavedTileOrders with collection row moves', () => {
       new Map(),
       undefined,
       undefined,
-      newCollectionIdsByParent,
+      newStructureRefsByParent,
     )
     // Source scope is left empty — skipped.
     expect(scopes.find((s) => s.scope === 1)).toBeUndefined()
@@ -1028,8 +1036,18 @@ describe('interleavedTileOrders with collection row moves', () => {
         ],
       ],
     ])
-    // Dropped row order swapped the two leaves.
-    const newCollectionIdsByParent = new Map<string, number[]>([['1', [31, 30]]])
+    // Dropped row order swapped the two leaves (cat 1 lives at the root
+    // scope, not inside category 1).
+    const newStructureRefsByParent = new Map<string, TileOrderItemRef[]>([
+      ['null', [{ type: 'category', id: 1 }]],
+      [
+        '1',
+        [
+          { type: 'collection', id: 31 },
+          { type: 'collection', id: 30 },
+        ],
+      ],
+    ])
     const scopes = interleavedTileOrders(
       catRows,
       catRows,
@@ -1038,7 +1056,7 @@ describe('interleavedTileOrders with collection row moves', () => {
       new Map(),
       undefined,
       undefined,
-      newCollectionIdsByParent,
+      newStructureRefsByParent,
     )
     expect(scopes).toEqual([
       {
@@ -1057,9 +1075,15 @@ describe('interleavedTileOrders with collection row moves', () => {
       ['1', [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0 })]],
     ])
     // Refiled from category 1 to the Browse root.
-    const newCollectionIdsByParent = new Map<string, number[]>([
+    const newStructureRefsByParent = new Map<string, TileOrderItemRef[]>([
       ['1', []],
-      ['null', [30]],
+      [
+        'null',
+        [
+          { type: 'category', id: 1 },
+          { type: 'collection', id: 30 },
+        ],
+      ],
     ])
     const scopes = interleavedTileOrders(
       catRows,
@@ -1069,7 +1093,7 @@ describe('interleavedTileOrders with collection row moves', () => {
       new Map(),
       undefined,
       { type: 'collection', id: 30 },
-      newCollectionIdsByParent,
+      newStructureRefsByParent,
     )
     // The destination scope (root) gained the collection — context marks it.
     const root = scopes.find((s) => s.scope === null)!
@@ -1109,5 +1133,254 @@ describe('interleavedTileOrders with collection row moves', () => {
         ],
       },
     ])
+  })
+
+  it('persists a collection dragged above a category — per-type orders unchanged (#2123 review)', () => {
+    // cat 2 then col 30 inside cat 1; the drop puts col 30 first. Both
+    // per-type subsequences are unchanged, so only a mixed refill emits the
+    // write.
+    const catRows = [
+      makeFlatOption({ id: 1, parentId: null }),
+      makeFlatOption({ id: 2, parentId: 1 }),
+    ]
+    const collectionsByParent = new Map([
+      ['1', [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 1 })]],
+    ])
+    const categorySortOrders = new Map([
+      [1, 0],
+      [2, 0],
+    ])
+    const newStructureRefsByParent = new Map<string, TileOrderItemRef[]>([
+      ['null', [{ type: 'category', id: 1 }]],
+      [
+        '1',
+        [
+          { type: 'collection', id: 30 },
+          { type: 'category', id: 2 },
+        ],
+      ],
+    ])
+    const scopes = interleavedTileOrders(
+      catRows,
+      catRows,
+      new Map(),
+      collectionsByParent,
+      categorySortOrders,
+      undefined,
+      undefined,
+      newStructureRefsByParent,
+    )
+    expect(scopes.find((s) => s.scope === 1)?.order).toEqual([
+      { type: 'collection', id: 30 },
+      { type: 'category', id: 2 },
+    ])
+  })
+
+  it('persists a category dragged below a collection — the reverse direction (#2123 review)', () => {
+    // Same template as the forward case (cat 2 above col 30); here the
+    // dragged member is the category, landing below the collection.
+    const catRows = [
+      makeFlatOption({ id: 1, parentId: null }),
+      makeFlatOption({ id: 2, parentId: 1 }),
+    ]
+    const collectionsByParent = new Map([
+      ['1', [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 1 })]],
+    ])
+    const categorySortOrders = new Map([
+      [1, 0],
+      [2, 0],
+    ])
+    const newStructureRefsByParent = new Map<string, TileOrderItemRef[]>([
+      ['null', [{ type: 'category', id: 1 }]],
+      [
+        '1',
+        [
+          { type: 'collection', id: 30 },
+          { type: 'category', id: 2 },
+        ],
+      ],
+    ])
+    const scopes = interleavedTileOrders(
+      catRows,
+      catRows,
+      new Map(),
+      collectionsByParent,
+      categorySortOrders,
+      undefined,
+      { type: 'category', id: 2 },
+      newStructureRefsByParent,
+    )
+    const scope = scopes.find((s) => s.scope === 1)
+    expect(scope?.order).toEqual([
+      { type: 'collection', id: 30 },
+      { type: 'category', id: 2 },
+    ])
+    expect(scope?.dragContext).toEqual({
+      itemType: 'category',
+      itemId: 2,
+      fromIndex: 0,
+      toIndex: 1,
+    })
+  })
+
+  it('keeps image slots anchored while structure members refill around them', () => {
+    // cat 2, img 5, col 30 inside cat 1; the drop moves col 30 above cat 2.
+    // Images never move: the collection takes cat 2's slot, cat 2 refills
+    // the collection's old slot.
+    const catRows = [
+      makeFlatOption({ id: 1, parentId: null }),
+      makeFlatOption({ id: 2, parentId: 1 }),
+    ]
+    const imagesByParent = new Map([['1', [makeImage({ id: 5, sortOrder: 1 })]]])
+    const collectionsByParent = new Map([
+      ['1', [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 2 })]],
+    ])
+    const categorySortOrders = new Map([
+      [1, 0],
+      [2, 0],
+    ])
+    const newStructureRefsByParent = new Map<string, TileOrderItemRef[]>([
+      ['null', [{ type: 'category', id: 1 }]],
+      [
+        '1',
+        [
+          { type: 'collection', id: 30 },
+          { type: 'category', id: 2 },
+        ],
+      ],
+    ])
+    const scopes = interleavedTileOrders(
+      catRows,
+      catRows,
+      imagesByParent,
+      collectionsByParent,
+      categorySortOrders,
+      undefined,
+      undefined,
+      newStructureRefsByParent,
+    )
+    expect(scopes.find((s) => s.scope === 1)?.order).toEqual([
+      { type: 'collection', id: 30 },
+      { type: 'image', id: 5 },
+      { type: 'category', id: 2 },
+    ])
+  })
+
+  it('treats a scope missing from the map as drained — slots collapse even with images present', () => {
+    // col 30 refiled out of cat 1, which also holds img 5. '1' absent from
+    // the map means no structure members remain; the image must survive.
+    const catRows = [makeFlatOption({ id: 1, parentId: null })]
+    const imagesByParent = new Map([['1', [makeImage({ id: 5, sortOrder: 1 })]]])
+    const collectionsByParent = new Map([
+      ['1', [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0 })]],
+    ])
+    const newStructureRefsByParent = new Map<string, TileOrderItemRef[]>([
+      ['null', [{ type: 'category', id: 1 }]],
+      ['2', [{ type: 'collection', id: 30 }]],
+    ])
+    const scopes = interleavedTileOrders(
+      catRows,
+      catRows,
+      imagesByParent,
+      collectionsByParent,
+      new Map(),
+      undefined,
+      undefined,
+      newStructureRefsByParent,
+    )
+    expect(scopes.find((s) => s.scope === 1)?.order).toEqual([{ type: 'image', id: 5 }])
+    expect(scopes.find((s) => s.scope === 2)?.order).toEqual([{ type: 'collection', id: 30 }])
+  })
+
+  it("emits no write when the drop matches the coordinator's partial order (INVARIANT)", () => {
+    // Scope: cat 2, img 5, col 30. The coordinator knows the structure
+    // members reordered (col 30 first) but not the image (refresh window).
+    // reorderFlatOptions draws rows [col 30, cat 2]; a drop landing exactly
+    // there must not falsely diff against the per-type-ranked template.
+    const catRows = [
+      makeFlatOption({ id: 1, parentId: null }),
+      makeFlatOption({ id: 2, parentId: 1 }),
+    ]
+    const imagesByParent = new Map([['1', [makeImage({ id: 5, sortOrder: 1 })]]])
+    const collectionsByParent = new Map([
+      ['1', [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 2 })]],
+    ])
+    const categorySortOrders = new Map([
+      [1, 0],
+      [2, 0],
+    ])
+    const displayOrderFor = (parentId: number | null) =>
+      parentId === 1
+        ? [
+            { type: 'collection' as const, id: 30 },
+            { type: 'category' as const, id: 2 },
+          ]
+        : null
+    const newStructureRefsByParent = new Map<string, TileOrderItemRef[]>([
+      ['null', [{ type: 'category', id: 1 }]],
+      [
+        '1',
+        [
+          { type: 'collection', id: 30 },
+          { type: 'category', id: 2 },
+        ],
+      ],
+    ])
+    const scopes = interleavedTileOrders(
+      catRows,
+      catRows,
+      imagesByParent,
+      collectionsByParent,
+      categorySortOrders,
+      displayOrderFor,
+      undefined,
+      newStructureRefsByParent,
+    )
+    expect(scopes.find((s) => s.scope === 1)).toBeUndefined()
+  })
+})
+
+describe('reorderFlatOptions with mixed structure rows (#2123 review)', () => {
+  const catRow = (id: number, parentId: number | null): StructureRow => ({
+    ...makeFlatOption({ id, parentId, depth: parentId == null ? 0 : 1 }),
+    kind: 'category',
+    descendantCollectionCount: 0,
+    directChildCount: 0,
+    directCollectionCount: 0,
+  })
+  const leafRow = (id: number, parentId: number | null): StructureRow => ({
+    ...makeFlatOption({ id: -id, parentId, depth: 1 }),
+    kind: 'collection',
+    descendantCollectionCount: 0,
+    directChildCount: 0,
+    directCollectionCount: 0,
+  })
+
+  it('ranks categories and collections as one mixed sequence', () => {
+    const rows = [catRow(1, null), catRow(2, 1), leafRow(30, 1)]
+    const displayOrderFor = (parentId: number | null) =>
+      parentId === 1
+        ? [
+            { type: 'collection' as const, id: 30 },
+            { type: 'category' as const, id: 2 },
+          ]
+        : null
+    const out = reorderFlatOptions(rows, displayOrderFor)
+    expect(out.map((r) => r.id)).toEqual([1, -30, 2])
+  })
+
+  it('keeps unknown members in their slot while known members re-rank around them', () => {
+    const rows = [catRow(1, null), catRow(2, 1), leafRow(30, 1), catRow(3, 1)]
+    // The coordinator's partial order knows only the categories (refresh
+    // window): cat 3 before cat 2. The unranked collection keeps its slot.
+    const displayOrderFor = (parentId: number | null) =>
+      parentId === 1
+        ? [
+            { type: 'category' as const, id: 3 },
+            { type: 'category' as const, id: 2 },
+          ]
+        : null
+    const out = reorderFlatOptions(rows, displayOrderFor)
+    expect(out.map((r) => r.id)).toEqual([1, 3, -30, 2])
   })
 })

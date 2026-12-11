@@ -2225,6 +2225,15 @@ export default function App() {
         return
       }
       tileOrderingCoordinator.invalidateRevision(parentId)
+      // The converted category leaves the tree: if Browse is pointed at it
+      // (or a descendant), fall back to its parent scope — the replacement
+      // collection's tile lives there now. Mirrors the inline-delete path
+      // truncation in useCategoryActions (the refresh reconciliation keeps
+      // dead leaves stale by design, #1588).
+      setPath((prev) => {
+        const idx = prev.findIndex((seg) => seg.id === categoryId)
+        return idx >= 0 ? prev.slice(0, idx) : prev
+      })
       await refreshCategories()
     },
     [categories, refreshCategories, setErrorSnack],
@@ -2262,10 +2271,40 @@ export default function App() {
       if (collection.categoryId != null) {
         tileOrderingCoordinator.invalidateRevision(collection.categoryId)
       }
+      // The collection is gone — an open detail would render an empty body.
+      // Land Browse on the parent scope, where the replacement category's
+      // tile now sits (the refreshed tree is not yet in this closure, so
+      // resolve the parent from the pre-conversion tree).
+      if (selectedCollectionId === collection.id) {
+        const parentPath =
+          collection.categoryId != null
+            ? (findCategoryPath(categories, collection.categoryId) ?? [])
+            : []
+        runCanvasNavigation(() => {
+          setSelectedCollectionId(null)
+          setSelectedCollectionItemId(null)
+          setSelectedCollectionSlotId(null)
+          setCollectionFromBrowse(false)
+          setPath(parentPath)
+          setPage('browse')
+          pushNavState(
+            'browse',
+            parentPath.map((c) => c.id),
+          )
+        })
+      }
       await refreshCategories()
       reloadMyCollectionsShelf()
     },
-    [refreshCategories, reloadMyCollectionsShelf, setErrorSnack],
+    [
+      selectedCollectionId,
+      categories,
+      refreshCategories,
+      reloadMyCollectionsShelf,
+      pushNavState,
+      runCanvasNavigation,
+      setErrorSnack,
+    ],
   )
 
   const handleDeleteCollectionFromStructure = useCallback(
@@ -2280,10 +2319,47 @@ export default function App() {
       if (collection.categoryId != null) {
         tileOrderingCoordinator.invalidateRevision(collection.categoryId)
       }
+      // `remove` clears the loaded detail but not the selection — close an
+      // open detail on the deleted collection exactly like
+      // `handleCloseCollection` so the page never renders an empty body.
+      if (selectedCollectionId === collection.id) {
+        runCanvasNavigation(() => {
+          setSelectedCollectionId(null)
+          setSelectedCollectionItemId(null)
+          setSelectedCollectionSlotId(null)
+          if (collectionFromBrowse) {
+            setCollectionFromBrowse(false)
+            setPage('browse')
+            pushNavState(
+              'browse',
+              path.map((c) => c.id),
+            )
+          } else {
+            pushNavState(
+              'collections',
+              [],
+              null,
+              collectionsData.filters.type === 'all'
+                ? undefined
+                : { type: collectionsData.filters.type },
+            )
+          }
+        })
+      }
       await refreshCategories()
       reloadMyCollectionsShelf()
     },
-    [collectionsData, refreshCategories, reloadMyCollectionsShelf, setErrorSnack],
+    [
+      collectionsData,
+      selectedCollectionId,
+      collectionFromBrowse,
+      path,
+      refreshCategories,
+      reloadMyCollectionsShelf,
+      pushNavState,
+      runCanvasNavigation,
+      setErrorSnack,
+    ],
   )
 
   // Membership links for the standalone image view — the Links tab shows them

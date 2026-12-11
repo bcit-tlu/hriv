@@ -199,10 +199,11 @@ export function flattenStructureOptions(nodes: Category[]): StructureRow[] {
  * so they do not visibly jump while the reload is in flight.
  *
  * INVARIANT: this placement rule (unknown members keep their slot, known
- * members re-ranked within slots of their own type) must stay in sync with
- * the partial-coverage branch of `interleavedTileOrders` below — the drop
- * handler diffs against what this function draws, so a divergence makes
- * untouched scopes falsely diff as changed.
+ * members re-ranked as one mixed sequence within the positions of known
+ * members) must stay in sync with the partial-coverage branch of
+ * `interleavedTileOrders` below — the drop handler diffs against what this
+ * function draws, so a divergence makes untouched scopes falsely diff as
+ * changed.
  */
 export function reorderFlatOptions<T extends FlatOption>(
   options: T[],
@@ -222,33 +223,21 @@ export function reorderFlatOptions<T extends FlatOption>(
     const displayOrder = displayOrderFor(parentId)
     let ordered = siblings
     if (displayOrder) {
-      // Re-rank each member type within its own slots (the INVARIANT above):
+      // Re-rank known members as ONE mixed sequence (the INVARIANT above):
       // categories keyed by id, collection leaves (#2099) by -collectionId —
-      // the same id space the rows use.
-      const catRank = new Map<number, number>()
-      const colRank = new Map<number, number>()
+      // the same id space the rows use. Per-type ranking cannot express a
+      // cross-type reorder, so a collection dragged past only categories
+      // would snap back to its old visual slot.
+      const rank = new Map<number, number>()
       displayOrder.forEach((ref, i) => {
-        if (ref.type === 'category') catRank.set(ref.id, i)
-        else if (ref.type === 'collection') colRank.set(-ref.id, i)
+        if (ref.type === 'category') rank.set(ref.id, i)
+        else if (ref.type === 'collection') rank.set(-ref.id, i)
       })
-      const isLeaf = (s: T) => (s as Partial<StructureRow>).kind === 'collection'
-      const rankedCats = siblings
-        .filter((s) => !isLeaf(s) && catRank.has(s.id))
-        .sort((a, b) => catRank.get(a.id)! - catRank.get(b.id)!)
-      const rankedCols = siblings
-        .filter((s) => isLeaf(s) && colRank.has(s.id))
-        .sort((a, b) => colRank.get(a.id)! - colRank.get(b.id)!)
-      let catIdx = 0
-      let colIdx = 0
-      ordered = siblings.map((s) =>
-        isLeaf(s)
-          ? colRank.has(s.id)
-            ? rankedCols[colIdx++]
-            : s
-          : catRank.has(s.id)
-            ? rankedCats[catIdx++]
-            : s,
-      )
+      const ranked = siblings
+        .filter((s) => rank.has(s.id))
+        .sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
+      let idx = 0
+      ordered = siblings.map((s) => (rank.has(s.id) ? ranked[idx++] : s))
     }
     for (const opt of ordered) {
       result.push(opt)
@@ -353,13 +342,16 @@ export function interleavedTileOrders(
   displayOrderFor?: (parentId: number | null) => TileOrderItemRef[] | null,
   draggedItem?: { type: 'category' | 'collection'; id: number },
   /**
-   * Collection ids per scope in the dropped list's row order (#2099). When
-   * provided, collection slots in the template are replaced exactly like
-   * category slots — a refiled collection leaves its old scope and appends
-   * to the new one. Omitted (flag off / legacy callers), collections pass
-   * through at their template positions unchanged.
+   * Mixed category + collection refs per scope in the dropped list's row
+   * order (#2099). When provided, structure slots (category or collection)
+   * in the template refill from this sequence in order — cross-type
+   * reorders persist, a refiled collection leaves its old scope, and
+   * members moved in beyond the slot count append (mirroring cross-parent
+   * categories). Omitted (flag off / legacy callers): category slots
+   * refill from `newCatList` and collections pass through at their
+   * template positions unchanged.
    */
-  newCollectionIdsByParent?: Map<string, number[]>,
+  newStructureRefsByParent?: Map<string, TileOrderItemRef[]>,
 ): ScopeOrder[] {
   // Group categories by parent (preserving list order)
   const groupByParent = (list: FlatOption[]) => {
@@ -377,13 +369,13 @@ export function interleavedTileOrders(
   // Collect all parent keys that appear in old or new categories OR have
   // images/collections (a scope all categories left still needs its
   // remaining order). A collection refiled into an otherwise memberless
-  // category is only visible in the new collection map (#2099).
+  // category is only visible in the new structure map (#2099).
   const allParentKeys = new Set([
     ...newByParent.keys(),
     ...oldByParent.keys(),
     ...imagesByParent.keys(),
     ...collectionsByParent.keys(),
-    ...(newCollectionIdsByParent?.keys() ?? []),
+    ...(newStructureRefsByParent?.keys() ?? []),
   ])
 
   const scopes: ScopeOrder[] = []
@@ -460,61 +452,70 @@ export function interleavedTileOrders(
         )
       } else if (known.length > 0) {
         // Partial coverage (e.g. a cross-parent move's refresh window):
-        // re-rank each type within its own slots so a ranked category can
-        // never land in an image slot. This keeps the category subsequence
+        // re-rank structure members (categories + collections) as one mixed
+        // sequence within structure slots so cross-type order survives, and
+        // images within image slots — a ranked structure member can never
+        // land in an image slot. This keeps the structure subsequence
         // identical to what reorderFlatOptions draws (see the INVARIANT on
         // its doc comment), so an untouched scope never diffs as changed
         // merely because the coordinator's order is missing a member.
-        const rankedByType: Record<TileOrderItemRef['type'], TileOrderItemRef[]> = {
-          category: [],
-          collection: [],
-          image: [],
-        }
-        for (const ref of known) rankedByType[ref.type].push(ref)
-        for (const refs of Object.values(rankedByType)) {
-          refs.sort((a, b) => rank.get(`${a.type}:${a.id}`)! - rank.get(`${b.type}:${b.id}`)!)
-        }
-        const idx: Record<TileOrderItemRef['type'], number> = {
-          category: 0,
-          collection: 0,
-          image: 0,
-        }
-        template = oldOrder.map((ref) =>
-          rank.has(`${ref.type}:${ref.id}`) ? rankedByType[ref.type][idx[ref.type]++] : ref,
-        )
+        const rankedStructure = known
+          .filter((ref) => ref.type !== 'image')
+          .sort((a, b) => rank.get(`${a.type}:${a.id}`)! - rank.get(`${b.type}:${b.id}`)!)
+        const rankedImages = known
+          .filter((ref) => ref.type === 'image')
+          .sort((a, b) => rank.get(`${a.type}:${a.id}`)! - rank.get(`${b.type}:${b.id}`)!)
+        let structureIdx = 0
+        let imageIdx = 0
+        template = oldOrder.map((ref) => {
+          if (!rank.has(`${ref.type}:${ref.id}`)) return ref
+          return ref.type === 'image' ? rankedImages[imageIdx++] : rankedStructure[structureIdx++]
+        })
       }
     }
 
-    // Replace category slots with new categories in order; collapse/append
-    // if the count changed (cross-parent move). With
-    // `newCollectionIdsByParent` (#2099) collection slots get the same
-    // treatment; otherwise collections pass through at their template
-    // positions. Images always pass through.
-    const newCols = newCollectionIdsByParent?.get(parentKey)
+    // Replace structure slots with the dropped order; collapse/append if
+    // the count changed (cross-parent move). With `newStructureRefsByParent`
+    // (#2099) category and collection slots form one sequence refilled from
+    // the mixed row order — a cross-type reorder changes the output even
+    // when each per-type subsequence is unchanged. Otherwise (legacy)
+    // category slots refill from the new category list and collections pass
+    // through at their template positions. Images always pass through.
+    // A scope missing from the map drained all structure members — treat it
+    // as an empty sequence, not as legacy.
+    const newStructureRefs = newStructureRefsByParent
+      ? (newStructureRefsByParent.get(parentKey) ?? [])
+      : undefined
     const newOrder: TileOrderItemRef[] = []
     let newCatIdx = 0
-    let newColIdx = 0
+    let newStructureIdx = 0
     for (const ref of template) {
-      if (ref.type === 'category') {
+      if (ref.type === 'image') {
+        newOrder.push(ref)
+      } else if (newStructureRefs) {
+        if (newStructureIdx < newStructureRefs.length) {
+          newOrder.push(newStructureRefs[newStructureIdx++])
+        }
+        // else: member was moved away — slot collapses
+      } else if (ref.type === 'category') {
         if (newCatIdx < newCats.length) {
           newOrder.push({ type: 'category', id: newCats[newCatIdx++].id })
         }
         // else: category was moved away — slot collapses
-      } else if (ref.type === 'collection' && newCols) {
-        if (newColIdx < newCols.length) {
-          newOrder.push({ type: 'collection', id: newCols[newColIdx++] })
-        }
-        // else: collection was refiled away — slot collapses
       } else {
         newOrder.push(ref)
       }
     }
-    while (newCatIdx < newCats.length) {
-      newOrder.push({ type: 'category', id: newCats[newCatIdx++].id })
-    }
-    while (newCols && newColIdx < newCols.length) {
-      // Refiled-in collections append, mirroring cross-parent categories.
-      newOrder.push({ type: 'collection', id: newCols[newColIdx++] })
+    if (newStructureRefs) {
+      while (newStructureIdx < newStructureRefs.length) {
+        // Moved-in members beyond the slot count append, mirroring
+        // cross-parent categories.
+        newOrder.push(newStructureRefs[newStructureIdx++])
+      }
+    } else {
+      while (newCatIdx < newCats.length) {
+        newOrder.push({ type: 'category', id: newCats[newCatIdx++].id })
+      }
     }
 
     if (newOrder.length === 0 || sameRefs(template, newOrder)) continue

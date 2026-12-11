@@ -816,12 +816,34 @@ export default function CollectionsPage({
     if (graphDialogOpen) setGraphDialogOpen(false)
   }
   // One-shot manage intent (#2099): the structure dialog's row click lands
-  // here — open the member manager once the requested detail has loaded,
-  // then consume the request so later visits don't reopen it.
-  if (manageRequestId != null && detail != null && detail.id === manageRequestId && !manageOpen) {
+  // here. Opening the member manager is a same-component render-phase
+  // adjustment (the graph-dialog pattern above) gated on edit permission —
+  // read-only viewers land on the collection detail without the editor,
+  // which they could stage but never save. Consuming the request mutates
+  // the parent's state, so it runs in an effect; the ref pins consumption
+  // to once per request even while the parent's clear is still in flight
+  // (the effect re-runs when the dialog opens), and a cleared request
+  // re-arms it.
+  if (
+    manageRequestId != null &&
+    detail != null &&
+    detail.id === manageRequestId &&
+    detail.permissions.canEdit &&
+    !manageOpen
+  ) {
     setManageOpen(true)
-    onManageRequestConsumed?.()
   }
+  const consumedManageRequestRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (manageRequestId == null) {
+      consumedManageRequestRef.current = null
+      return
+    }
+    if (detail == null || detail.id !== manageRequestId) return
+    if (consumedManageRequestRef.current === manageRequestId) return
+    consumedManageRequestRef.current = manageRequestId
+    onManageRequestConsumed?.()
+  }, [manageRequestId, detail, onManageRequestConsumed])
 
   const categoryPaths = useMemo(() => buildCategoryPaths(categories), [categories])
   // Details-drawer program/group names per member (#1862): same narrowing

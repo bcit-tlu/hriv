@@ -35,6 +35,7 @@ import {
   type CollectionDeleteImpact,
   type ConvertToCategoryImpact,
   type LinkedElsewhereImage,
+  type TileOrderItemRef,
 } from '../api'
 import { narrowGroupIds, narrowProgramIds } from '../categoryUtils'
 import { findCategoryPath } from '../treeUtils'
@@ -90,15 +91,21 @@ interface DropTarget {
   parentId: number | null
 }
 
-/** Collection ids per ordering scope in flat-list row order (#2099) — the
- *  dropped list's view of where every filed collection now lives. */
-function groupCollectionIdsByParent(rows: StructureRow[]): Map<string, number[]> {
-  const map = new Map<string, number[]>()
+/** Mixed category + collection refs per ordering scope in flat-list row
+ *  order (#2099) — the dropped list's view of every structure member, so a
+ *  cross-type reorder persists even when each per-type order is unchanged. */
+function groupStructureRefsByParent(rows: StructureRow[]): Map<string, TileOrderItemRef[]> {
+  const map = new Map<string, TileOrderItemRef[]>()
   for (const row of rows) {
-    if (row.kind !== 'collection') continue
     const key = String(row.parentId)
     if (!map.has(key)) map.set(key, [])
-    map.get(key)!.push(-row.id)
+    map
+      .get(key)!
+      .push(
+        row.kind === 'collection'
+          ? { type: 'collection', id: -row.id }
+          : { type: 'category', id: row.id },
+      )
   }
   return map
 }
@@ -189,9 +196,14 @@ function computeDropTarget(
   } else {
     const above = visibleOptions[insertAfterVisIdx]
     if (above) {
+      // Category rows cap one level below leaves: collections sit at
+      // parentCategory.depth + 1, so a collection filed under a deepest
+      // category (depth MAX_DEPTH - 1) lives at MAX_DEPTH. Clamping a
+      // collection drag to the category ceiling would refile it to the
+      // parent instead of reordering it among its siblings.
       maxDepth = Math.min(
         above.kind === 'collection' ? above.depth : above.depth + 1,
-        MAX_DEPTH - 1,
+        dragKind === 'collection' ? MAX_DEPTH : MAX_DEPTH - 1,
       )
     }
     const belowVisIdx = insertAfterVisIdx + 1
@@ -310,6 +322,7 @@ export default function ManageCategoriesDialog({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<StructureRow | null>(null)
   const [deleteImpact, setDeleteImpact] = useState<CategoryDeleteImpact | null>(null)
+  const [deleteImpactLoading, setDeleteImpactLoading] = useState(false)
 
   // Row overflow menu (#2099): convert actions on category rows; the full
   // action set on collection leaves.
@@ -321,11 +334,13 @@ export default function ManageCategoriesDialog({
     useState<CollectionSummary | null>(null)
   const [convertToCategoryImpact, setConvertToCategoryImpact] =
     useState<ConvertToCategoryImpact | null>(null)
+  const [convertToCategoryImpactLoading, setConvertToCategoryImpactLoading] = useState(false)
   const [pendingDeleteCollection, setPendingDeleteCollection] = useState<CollectionSummary | null>(
     null,
   )
   const [collectionDeleteImpact, setCollectionDeleteImpact] =
     useState<CollectionDeleteImpact | null>(null)
+  const [collectionDeleteImpactLoading, setCollectionDeleteImpactLoading] = useState(false)
 
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null)
@@ -518,10 +533,13 @@ export default function ManageCategoriesDialog({
         // Preflight for the confirmation copy (and, with collection homes,
         // the blocking-collections guard — epic #2091 decision 24); a failed
         // fetch degrades to count-free wording rather than blocking the
-        // delete.
+        // delete. Confirm stays disabled while the preflight is in flight
+        // so the blocking-collections guard can never be skipped.
+        setDeleteImpactLoading(true)
         fetchCategoryDeleteImpact(opt.id)
           .then(setDeleteImpact)
           .catch(() => setDeleteImpact(null))
+          .finally(() => setDeleteImpactLoading(false))
       }
     },
     [recycleBinEnabled, collectionHomesEnabled],
@@ -534,12 +552,14 @@ export default function ManageCategoriesDialog({
     setConfirmDeleteOpen(false)
     setPendingDelete(null)
     setDeleteImpact(null)
+    setDeleteImpactLoading(false)
   }, [pendingDelete, onDeleteCategory])
 
   const handleCancelDelete = useCallback(() => {
     setConfirmDeleteOpen(false)
     setPendingDelete(null)
     setDeleteImpact(null)
+    setDeleteImpactLoading(false)
   }, [])
 
   const handleEditClick = useCallback((opt: FlatOption) => {
@@ -590,10 +610,14 @@ export default function ManageCategoriesDialog({
     setPendingConvertToCategory(collection)
     setConvertToCategoryImpact(null)
     // Preflight for the confirmation copy; a failed fetch degrades to
-    // count-free wording rather than blocking the conversion.
+    // count-free wording rather than blocking the conversion. Confirm is
+    // disabled while the impact loads so the destructive-effects warning
+    // (dropped links, lost saved views/labels) is never skipped.
+    setConvertToCategoryImpactLoading(true)
     fetchConvertToCategoryImpact(collection.id)
       .then(setConvertToCategoryImpact)
       .catch(() => setConvertToCategoryImpact(null))
+      .finally(() => setConvertToCategoryImpactLoading(false))
   }, [])
 
   const handleConfirmConvertToCategory = useCallback(async () => {
@@ -602,15 +626,18 @@ export default function ManageCategoriesDialog({
     }
     setPendingConvertToCategory(null)
     setConvertToCategoryImpact(null)
+    setConvertToCategoryImpactLoading(false)
   }, [pendingConvertToCategory, onConvertCollectionToCategory])
 
   const handleDeleteCollectionClick = useCallback((collection: CollectionSummary) => {
     setRowMenu(null)
     setPendingDeleteCollection(collection)
     setCollectionDeleteImpact(null)
+    setCollectionDeleteImpactLoading(true)
     fetchCollectionDeleteImpact(collection.id)
       .then(setCollectionDeleteImpact)
       .catch(() => setCollectionDeleteImpact(null))
+      .finally(() => setCollectionDeleteImpactLoading(false))
   }, [])
 
   const handleConfirmDeleteCollection = useCallback(async () => {
@@ -619,6 +646,7 @@ export default function ManageCategoriesDialog({
     }
     setPendingDeleteCollection(null)
     setCollectionDeleteImpact(null)
+    setCollectionDeleteImpactLoading(false)
   }, [pendingDeleteCollection, onDeleteCollection])
 
   // ── Drag-and-drop handlers ──────────────────────────────
@@ -718,15 +746,15 @@ export default function ManageCategoriesDialog({
         const imagesByParent = collectImagesByParent(categories, uncategorizedImages)
         const collectionsByParent = collectCollectionsByParent(categories)
         // Category-oriented helpers see category rows only — collection
-        // leaves travel via `collectionMoves` / `newCollectionIdsByParent`
-        // and must never land in a category PATCH or a category slot.
+        // leaves travel via `collectionMoves` / `newStructureRefsByParent`
+        // and must never land in a category PATCH.
         const newCatRows = newList.filter((o) => o.kind !== 'collection')
         const oldCatRows = options.filter((o) => o.kind !== 'collection')
         const moves = diffParentMoves(newCatRows, oldCatRows)
         const collectionMoves = collectionHomesEnabled ? diffCollectionMoves(newList, options) : []
         const draggedRow = options[draggedIdx]
-        const newCollectionIdsByParent = collectionHomesEnabled
-          ? groupCollectionIdsByParent(newList)
+        const newStructureRefsByParent = collectionHomesEnabled
+          ? groupStructureRefsByParent(newList)
           : undefined
         const scopes = interleavedTileOrders(
           newCatRows,
@@ -739,7 +767,7 @@ export default function ManageCategoriesDialog({
             type: draggedRow.kind === 'collection' ? 'collection' : 'category',
             id: draggedRow.kind === 'collection' ? -draggedRow.id : draggedRow.id,
           },
-          newCollectionIdsByParent,
+          newStructureRefsByParent,
         )
 
         if (moves.length === 0 && scopes.length === 0 && collectionMoves.length === 0) return
@@ -1398,6 +1426,12 @@ export default function ManageCategoriesDialog({
                 {convertToCategoryImpact.label_count === 1 ? '' : 's'} are lost.
               </DialogContentText>
             )}
+          {!convertToCategoryImpactLoading && convertToCategoryImpact == null && (
+            <DialogContentText sx={{ mt: 1 }} color="error">
+              Any linked images are dropped from it (they stay where they live). Saved views and
+              labels on the collection are lost.
+            </DialogContentText>
+          )}
         </DialogContent>
         <DialogActions>
           <Button size="small" onClick={() => setPendingConvertToCategory(null)}>
@@ -1408,6 +1442,7 @@ export default function ManageCategoriesDialog({
             onClick={() => void handleConfirmConvertToCategory()}
             color="error"
             variant="contained"
+            disabled={convertToCategoryImpactLoading}
           >
             Convert
           </Button>
@@ -1451,6 +1486,12 @@ export default function ManageCategoriesDialog({
                 </DialogContentText>
               ) : null
             })()}
+          {!collectionDeleteImpactLoading && collectionDeleteImpact == null && (
+            <DialogContentText sx={{ mt: 1 }}>
+              Images that live in this collection move to Recently deleted; linked members are
+              removed with the collection.
+            </DialogContentText>
+          )}
         </DialogContent>
         <DialogActions>
           <Button size="small" onClick={() => setPendingDeleteCollection(null)}>
@@ -1461,6 +1502,7 @@ export default function ManageCategoriesDialog({
             onClick={() => void handleConfirmDeleteCollection()}
             color="error"
             variant="contained"
+            disabled={collectionDeleteImpactLoading}
           >
             Delete
           </Button>
@@ -1535,7 +1577,13 @@ export default function ManageCategoriesDialog({
             {(deleteImpact?.collections.length ?? 0) > 0 ? 'Close' : 'Cancel'}
           </Button>
           {(deleteImpact?.collections.length ?? 0) === 0 && (
-            <Button size="small" onClick={handleConfirmDelete} color="error" variant="contained">
+            <Button
+              size="small"
+              onClick={handleConfirmDelete}
+              color="error"
+              variant="contained"
+              disabled={deleteImpactLoading}
+            >
               Delete
             </Button>
           )}

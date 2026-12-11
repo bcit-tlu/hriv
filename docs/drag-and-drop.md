@@ -319,7 +319,11 @@ logic, so the human feel-test gate above applies to any change here:
    line is a leaf, the depth ceiling is the leaf's own depth (not
    leaf-depth + 1), and the upward scan that resolves the parent category
    skips leaf rows — a deep-indent drop below a leaf files as a _sibling_
-   of the leaf inside its category.
+   of the leaf inside its category. Leaf depth also exceeds the category
+   ceiling by one: collections filed under a deepest category
+   (`MAX_DEPTH - 1`) live at `MAX_DEPTH`, and a dragged leaf clamps to
+   `MAX_DEPTH`, not the category ceiling — otherwise a same-level reorder
+   at maximum depth would silently refile into the parent.
 2. **A collection never lands at the root.** Dragged leaves clamp to depth
    ≥ 1, and a drop that would still resolve to the root is no target at
    all (the drag ends without a save) — unfiled-is-personal is a Move /
@@ -327,15 +331,20 @@ logic, so the human feel-test gate above applies to any change here:
 3. **Refile persistence mirrors category parent moves.** The collection's
    versioned `POST …/move` runs before the affected scope orders report to
    the coordinator; both scopes' cached tile-order revisions are
-   invalidated because the POST bumps them server-side. Collection slots
-   in a scope order substitute exactly like category slots: a refiled
-   collection collapses out of its old scope and appends to the new one.
+   invalidated because the POST bumps them server-side. Category and
+   collection slots in a scope order form ONE mixed sequence refilled in
+   the dropped row order — a cross-type reorder (collection dragged past
+   only categories) persists even though each per-type subsequence is
+   unchanged; members moved in beyond the slot count append, mirroring
+   cross-parent categories. Images always keep their slots.
 
 Leaf rows carry the negative of their collection id as the row id, so the
 `data-category-id` drag bookkeeping never confuses a leaf with a category —
-and `diffParentMoves` / `interleavedTileOrders` only ever see category
-rows (leaves travel through `diffCollectionMoves` and the per-scope
-collection-id lists instead).
+`diffParentMoves` still only ever sees category rows (leaves travel
+through `diffCollectionMoves` and the per-scope mixed structure-ref lists
+instead). The pending-order re-rank in `reorderFlatOptions` and the
+partial-coverage branch of `interleavedTileOrders` use the same mixed
+sequence so an untouched scope never falsely diffs as changed.
 
 ## Boards page (#1771)
 
