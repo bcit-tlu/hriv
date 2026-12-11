@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from app.collection_views import _ViewerContext, resolve_image_locations
+from app.collection_views import _category_paths_in_memory, resolve_image_locations
 from app.database import settings
 from app.models import (
     Category,
@@ -34,6 +34,7 @@ from app.models import (
 )
 from app.routers.categories import _load_tree, resolve_card_image
 from app.routers.collections import (
+    collection_graph,
     collections_graph,
     get_collection,
     linked_elsewhere,
@@ -334,7 +335,7 @@ async def test_list_images_filter_by_home_collection(session_factory) -> None:
 
 async def test_list_filter_no_leak_to_unadmitted_student(session_factory) -> None:
     async with session_factory() as session:
-        fx = await _seed(session)
+        await _seed(session)
         owner = await _new_user(session, "instructor")
         private = await _new_collection(session, owner, visibility="private")
         img_priv = await _new_image(session, home_collection_id=private.id)
@@ -435,7 +436,7 @@ async def test_linked_elsewhere_names_visible_counts_hidden(session_factory) -> 
 
 async def test_linked_elsewhere_404_for_invisible_collection(session_factory) -> None:
     async with session_factory() as session:
-        fx = await _seed(session)
+        await _seed(session)
         other = await _new_user(session, "instructor")
         private = await _new_collection(session, other, visibility="private")
         img_priv = await _new_image(session, home_collection_id=private.id)
@@ -518,3 +519,65 @@ async def test_measurement_review_list_carries_location(session_factory) -> None
 async def test_resolve_image_locations_empty_input(session_factory) -> None:
     async with session_factory() as session:
         assert await resolve_image_locations(session, []) == {}
+
+
+# ---------------------------------------------------------------------------
+# Review-round regressions (PR #2118 round 1)
+# ---------------------------------------------------------------------------
+
+
+async def test_category_paths_in_memory_tolerate_cycles(session_factory) -> None:
+    """A corrupt parent loop must never turn image reads into 500s."""
+    a = SimpleNamespace(id=1, parent_id=2, label="A")
+    b = SimpleNamespace(id=2, parent_id=1, label="B")
+    lone = SimpleNamespace(id=3, parent_id=None, label="C")
+    paths = _category_paths_in_memory([a, b, lone])
+    # The looping chain terminates at the loop entry; unaffected categories
+    # resolve normally.
+    assert paths[3] == "C"
+    assert "A" in paths[1] and "B" in paths[1]
+
+
+async def test_single_collection_graph_images_carry_location(session_factory) -> None:
+    async with session_factory() as session:
+        fx = await _seed(session)
+    async with session_factory() as session:
+        fx = await _reload(session, fx)
+        graph = await collection_graph(fx.coll.id, fx.admin, order=2, db=session)
+    node = next(i for i in graph.images if i.id == fx.img_h.id)
+    assert node.category_id is None
+    assert node.location is not None
+    assert node.location.home_collection_id == fx.coll.id
+    assert node.location.home_collection_name == fx.coll.name
+    assert node.location.category_path == f"{fx.cat_a.label} › {fx.cat_b.label}"
+
+
+async def test_student_without_collections_access_gets_path_not_collection(
+    session_factory, monkeypatch
+) -> None:
+    """Home identity is withheld when the collections UI is closed to the
+    student (SEC, PR #2118): they may open the image — a home is where
+    content lives — but never learn the collection's id or name."""
+    monkeypatch.setattr(settings, "collections_student_access", False)
+    async with session_factory() as session:
+        fx = await _seed(session)
+        student = await _new_user(session, "student")
+        await session.commit()
+        student_id = student.id
+    async with session_factory() as session:
+        fx = await _reload(session, fx)
+        student = await session.get(User, student_id)
+        out = await get_image(fx.img_h.id, student, session)
+    path = f"{fx.cat_a.label} › {fx.cat_b.label}"
+    assert out.location is not None
+    assert out.location.category_path == path  # the filing path stays
+    assert out.location.home_collection_id is None
+    assert out.location.home_collection_name is None
+    # With access on (the default) the student does see the identity.
+    monkeypatch.setattr(settings, "collections_student_access", True)
+    async with session_factory() as session:
+        fx = await _reload(session, fx)
+        student = await session.get(User, student_id)
+        out = await get_image(fx.img_h.id, student, session)
+    assert out.location.home_collection_id == fx.coll.id
+    assert out.location.home_collection_name == fx.coll.name

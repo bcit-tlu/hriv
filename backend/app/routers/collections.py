@@ -750,7 +750,7 @@ async def collections_graph(
                 refs = members.setdefault(image.id, [])
                 if collection.id not in refs:
                     refs.append(collection.id)
-        locations = await resolve_image_locations(db, by_id.values())
+        locations = await resolve_image_locations(db, by_id.values(), user)
         images = [
             _graph_image(
                 by_id[image_id], sorted(collection_ids), locations.get(image_id)
@@ -907,6 +907,7 @@ async def collection_graph(
     ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     hub_images = list({image.id: image for image in ctx.visible_images(collection)}.values())
     hub_image_ids = {image.id for image in hub_images}
+    hub_locations = await resolve_image_locations(db, hub_images, ctx.user)
     members: dict[int, list[int]] = {
         image.id: [collection.id] for image in hub_images
     }
@@ -937,7 +938,7 @@ async def collection_graph(
         order=order,
         collection=_graph_node(ctx, collection),
         images=[
-            _graph_image(image, sorted(members[image.id]))
+            _graph_image(image, sorted(members[image.id]), hub_locations.get(image.id))
             for image in hub_images
         ],
         related_collections=[

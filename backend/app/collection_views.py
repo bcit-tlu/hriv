@@ -78,15 +78,26 @@ def collections_accessible_to(user: User) -> bool:
 def _category_paths_in_memory(
     categories: Iterable[Category],
 ) -> dict[int, str]:
-    """``{category_id: " › "-joined label path}`` walked in memory."""
+    """``{category_id: " › "-joined label path}`` walked in memory.
+
+    Cycle-tolerant: the API's ancestry validation normally keeps the tree
+    acyclic, but overlapping moves can commit a loop — a corrupt chain must
+    never turn unrelated image reads into 500s. A looping walk stops at the
+    loop entry instead of recursing forever.
+    """
     by_id = {cat.id: cat for cat in categories}
     paths: dict[int, str] = {}
+    visiting: set[int] = set()
 
     def _walk(cat: Category) -> str:
         if cat.id in paths:
             return paths[cat.id]
+        if cat.id in visiting:
+            return cat.label
+        visiting.add(cat.id)
         parent = by_id.get(cat.parent_id)
         path = cat.label if parent is None else f"{_walk(parent)} › {cat.label}"
+        visiting.discard(cat.id)
         paths[cat.id] = path
         return path
 
@@ -96,20 +107,30 @@ def _category_paths_in_memory(
 
 
 async def resolve_image_locations(
-    db: AsyncSession, images: Iterable[Image]
+    db: AsyncSession, images: Iterable[Image], viewer: User | None = None
 ) -> dict[int, ImageLocationOut]:
     """Resolve each image's ``location`` in ≤2 queries (epic #2091/#2095).
 
     One categories query builds every label path in memory; one batch query
     loads the home collections actually referenced. A homed image's
     location is its home collection's filing path plus the collection
-    itself — the viewer may always see that much, because the home gate is
-    part of image visibility itself (#2115): nobody can open an image
-    whose home they may not view.
+    itself. The home gate is part of image visibility itself (#2115), so
+    nobody can open an image whose home they may not view — with one
+    deliberate exception: the gate skips the collections-feature
+    availability check, so a student can open collection-homed course
+    content while ``collections_student_access`` is off. In that case the
+    student may not read the collection through the collections API, so the
+    collection identity (id and name) is withheld and only the filing path
+    is reported — passing ``viewer`` enables that suppression.
     """
     rows = list(images)
     if not rows:
         return {}
+    suppress_home_identity = (
+        viewer is not None
+        and viewer.role == "student"
+        and not collections_accessible_to(viewer)
+    )
     categories = (await db.execute(select(Category))).scalars().all()
     paths = _category_paths_in_memory(categories)
     home_ids = {
@@ -131,8 +152,12 @@ async def resolve_image_locations(
         if home is not None:
             locations[img.id] = ImageLocationOut(
                 category_path=paths.get(home.category_id) if home.category_id else None,
-                home_collection_id=home.id,
-                home_collection_name=home.name,
+                home_collection_id=(
+                    None if suppress_home_identity else home.id
+                ),
+                home_collection_name=(
+                    None if suppress_home_identity else home.name
+                ),
             )
         else:
             locations[img.id] = ImageLocationOut(
@@ -379,7 +404,7 @@ async def collection_out(
     ctx: _ViewerContext, collection: Collection, db: AsyncSession
 ) -> CollectionOut:
     images = ctx.visible_images(collection)
-    locations = await resolve_image_locations(db, images)
+    locations = await resolve_image_locations(db, images, ctx.user)
     members = [
         image_out(
             img,

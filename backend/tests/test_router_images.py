@@ -195,16 +195,20 @@ async def _request_source_info(
 
 
 
+def _stmt_entity(stmt):
+    """Entity a select targets, or None when the statement shape differs."""
+    descriptions = getattr(stmt, "column_descriptions", None)
+    if not descriptions:
+        return None
+    first = descriptions[0]
+    return first.get("entity") if isinstance(first, dict) else None
+
+
 def _execute_dispatch(mock_result):
     """Answer the endpoint's own queries with *mock_result*; the location
     resolver's ``select(Category)`` scan (#2095) reads empty instead."""
     async def _execute(stmt):
-        entity = None
-        try:
-            entity = stmt.column_descriptions[0].get("entity")
-        except (KeyError, IndexError, AttributeError):
-            pass
-        if entity is Category:
+        if _stmt_entity(stmt) is Category:
             empty = MagicMock()
             empty.scalars.return_value.all.return_value = []
             return empty
@@ -264,11 +268,7 @@ async def test_list_images_student_filters() -> None:
     coll_result.scalars.return_value.all.return_value = []
 
     async def execute_side_effect(stmt):
-        entity = None
-        try:
-            entity = stmt.column_descriptions[0].get("entity")
-        except (KeyError, IndexError, AttributeError):
-            pass
+        entity = _stmt_entity(stmt)
         if entity is Category:
             return cat_result
         if entity is Collection:

@@ -130,7 +130,7 @@ async def list_images(
     scrub = _user.role == "student"
     names = await uploader_names_by_image(db) if _user.role in UPLOADER_NAME_ROLES else {}
     rows = result.scalars().all()
-    locations = await resolve_image_locations(db, rows)
+    locations = await resolve_image_locations(db, rows, _user)
     items = []
     for img in rows:
         item = image_out(img, scrub_instructor_note=scrub, model=ImageListItemOut)
@@ -190,7 +190,7 @@ async def get_image(
 ):
     img = await _get_visible_image(db, _user, image_id)
     out = image_out(img, scrub_instructor_note=_user.role == "student")
-    locations = await resolve_image_locations(db, [img])
+    locations = await resolve_image_locations(db, [img], _user)
     out.location = locations.get(img.id)
     return out
 
