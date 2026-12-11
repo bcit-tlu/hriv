@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   flattenCategoryOptions,
+  flattenDestinationOptions,
   formatCategoryItemCounts,
   formatCategoryItemCountsForCategory,
 } from '../../src/components/categoryOptionUtils'
-import { makeCategory, makeImage } from '../helpers/fixtures'
+import { makeCategory, makeCollectionSummary, makeImage } from '../helpers/fixtures'
 
 describe('formatCategoryItemCounts', () => {
   it('returns Empty when there are no sub-categories or images', () => {
@@ -85,5 +86,111 @@ describe('flattenCategoryOptions', () => {
     expect(root.imageCount).toBe(3)
     expect(child.childCount).toBe(0)
     expect(child.imageCount).toBe(1)
+  })
+})
+
+describe('flattenDestinationOptions', () => {
+  const eligible = makeCollectionSummary({
+    id: 21,
+    name: 'Zebra home',
+    type: 'sequence',
+    visibility: 'public',
+    owners: [{ kind: 'user', userId: 7, name: 'Ada', role: 'instructor' }],
+  })
+
+  it('interleaves eligible collections as leaves after the subtree', () => {
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Root',
+        children: [makeCategory({ id: 2, label: 'Child', parentId: 1 })],
+        collections: [eligible],
+      }),
+    ]
+    const options = flattenDestinationOptions(categories)
+    expect(options.map((o) => [o.kind, o.id, o.depth])).toEqual([
+      ['category', 1, 0],
+      ['category', 2, 1],
+      ['collection', -21, 1],
+    ])
+  })
+
+  it('never lets collection leaf ids collide with category ids', () => {
+    const categories = [makeCategory({ id: 21, label: 'Twenty-one', collections: [eligible] })]
+    const options = flattenDestinationOptions(categories)
+    const ids = options.map((o) => o.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(options.find((o) => o.kind === 'collection')!.id).toBe(-21)
+  })
+
+  it('drops ineligible and read-only collections', () => {
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Root',
+        collections: [
+          eligible,
+          makeCollectionSummary({
+            id: 22,
+            name: 'Private seq',
+            type: 'sequence',
+            visibility: 'private',
+            owners: [{ kind: 'user', userId: 7, name: 'Ada', role: 'instructor' }],
+          }),
+          makeCollectionSummary({
+            id: 23,
+            name: 'Synced',
+            type: 'synchronized',
+            visibility: 'public',
+            owners: [{ kind: 'user', userId: 7, name: 'Ada', role: 'instructor' }],
+          }),
+          makeCollectionSummary({
+            id: 24,
+            name: 'Read only',
+            type: 'sequence',
+            visibility: 'public',
+            owners: [{ kind: 'user', userId: 7, name: 'Ada', role: 'instructor' }],
+            permissions: {
+              canEdit: false,
+              canDelete: false,
+              canChangeScope: false,
+              canTransfer: false,
+              canHide: false,
+            },
+          }),
+        ],
+      }),
+    ]
+    const leaves = flattenDestinationOptions(categories).filter((o) => o.kind === 'collection')
+    expect(leaves.map((l) => l.collection!.id)).toEqual([21])
+  })
+
+  it('sorts leaves case-insensitively by name', () => {
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Root',
+        collections: [
+          { ...eligible, id: 25, name: 'zebra' },
+          { ...eligible, id: 26, name: 'Apple' },
+          { ...eligible, id: 27, name: 'banana' },
+        ],
+      }),
+    ]
+    const leaves = flattenDestinationOptions(categories).filter((o) => o.kind === 'collection')
+    expect(leaves.map((l) => l.label)).toEqual(['Apple', 'banana', 'zebra'])
+  })
+
+  it('honours excludeIds exactly like flattenCategoryOptions', () => {
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Root',
+        children: [makeCategory({ id: 2, label: 'Child', parentId: 1 })],
+        collections: [eligible],
+      }),
+    ]
+    const options = flattenDestinationOptions(categories, new Set([1]))
+    expect(options).toEqual([])
   })
 })

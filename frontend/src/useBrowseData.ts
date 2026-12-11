@@ -28,6 +28,7 @@ function apiImageToItem(img: ApiImage): ImageItem {
     thumb: img.thumb,
     tileSources: img.tile_sources,
     categoryId: img.category_id,
+    homeCollectionId: img.home_collection_id ?? null,
     copyright: img.copyright,
     description: img.description,
     instructorNote: img.instructor_note,

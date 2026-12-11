@@ -1,4 +1,5 @@
-import { type Category } from '../types'
+import { type Category, type CollectionSummary } from '../types'
+import { canCollectionBeHome } from '../collectionUtils'
 
 export interface FlatCategoryOption {
   id: number
@@ -99,5 +100,91 @@ export function flattenCategoryOptions(
       ),
     )
   }
+  return result
+}
+
+/**
+ * One row in the shared destination picker (#2098): a category node, or a
+ * home-capable collection leaf filed under it. Collection rows carry the
+ * negative of their collection id as `id` so they never collide with
+ * category ids in the expansion-preference store (they render no expand
+ * toggle, so they are never collapsed themselves — a collapsed ancestor
+ * still hides them through the depth cascade).
+ */
+export interface DestinationOption extends FlatCategoryOption {
+  kind: 'category' | 'collection'
+  /** Set when `kind === 'collection'`. */
+  collection?: CollectionSummary
+}
+
+/**
+ * Flatten the category tree for the destination picker, interleaving each
+ * category's home-capable collections (epic #2091 rule 8, mirrored by
+ * `canCollectionBeHome`) as leaves at depth+1 after its sub-category
+ * subtree. Only collections the caller may edit are listed — homing writes
+ * the member list, so edit authority is the bar the server enforces (403).
+ * Leaves sort case-insensitively by name. `excludeIds` drops a category
+ * subtree exactly as in flattenCategoryOptions.
+ */
+export function flattenDestinationOptions(
+  nodes: Category[],
+  excludeIds?: Set<number>,
+): DestinationOption[] {
+  const result: DestinationOption[] = []
+  const walk = (
+    cats: Category[],
+    depth: number,
+    parentId: number | null,
+    ancestorProgramRestricted: boolean,
+    ancestorGroupRestricted: boolean,
+  ) => {
+    for (const node of cats) {
+      if (excludeIds?.has(node.id)) continue
+      const hasOwnProgramRestriction = node.programIds.length > 0
+      const hasOwnGroupRestriction = node.groupIds.length > 0
+      result.push({
+        id: node.id,
+        label: node.label,
+        depth,
+        status: node.status ?? 'active',
+        parentId,
+        imageCount: countDescendantImages(node),
+        childCount: countDescendantSubcategories(node),
+        programIds: node.programIds,
+        groupIds: node.groupIds,
+        inheritedProgramRestriction: !hasOwnProgramRestriction && ancestorProgramRestricted,
+        inheritedGroupRestriction: !hasOwnGroupRestriction && ancestorGroupRestricted,
+        kind: 'category',
+      })
+      walk(
+        node.children,
+        depth + 1,
+        node.id,
+        ancestorProgramRestricted || hasOwnProgramRestriction,
+        ancestorGroupRestricted || hasOwnGroupRestriction,
+      )
+      const homes = (node.collections ?? [])
+        .filter((c) => canCollectionBeHome(c) && c.permissions.canEdit)
+        .sort((a, b) => a.name.localeCompare(b.name))
+      for (const collection of homes) {
+        result.push({
+          id: -collection.id,
+          label: collection.name,
+          depth: depth + 1,
+          status: 'active',
+          parentId: node.id,
+          imageCount: 0,
+          childCount: 0,
+          programIds: [],
+          groupIds: [],
+          inheritedProgramRestriction: false,
+          inheritedGroupRestriction: false,
+          kind: 'collection',
+          collection,
+        })
+      }
+    }
+  }
+  walk(nodes, 0, null, false, false)
   return result
 }

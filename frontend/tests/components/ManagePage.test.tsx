@@ -14,13 +14,20 @@ vi.mock('../../src/api', async (importOriginal) => {
     bulkUpdateImages: vi.fn(),
     bulkDeleteImages: vi.fn(),
     listSourceImages: vi.fn(),
+    fetchCollections: vi.fn().mockResolvedValue([]),
   }
 })
 
-import { fetchImages, fetchImageCollectionsMap, listSourceImages, updateImage } from '../../src/api'
+import {
+  bulkUpdateImages,
+  fetchImages,
+  fetchImageCollectionsMap,
+  listSourceImages,
+  updateImage,
+} from '../../src/api'
 import type { ApiImage } from '../../src/api'
 import type { Group, Program } from '../../src/types'
-import { makeCategory } from '../helpers/fixtures'
+import { makeCategory, makeCollectionSummary } from '../helpers/fixtures'
 import ManagePage from '../../src/components/ManagePage'
 import { resetCategoryTreeExpansionPreferencesForTests } from '../../src/useCategoryTreeExpansionPreferences'
 
@@ -1749,5 +1756,141 @@ describe('ManagePage', () => {
     expect(visibilitySwitch).toBeDisabled()
     fireEvent.mouseOver(visibilitySwitch.closest('span') as HTMLElement)
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Hidden by category')
+  })
+})
+
+describe('ManagePage — collection home destinations (epic #2091/#2098)', () => {
+  const homeCollection = makeCollectionSummary({
+    id: 12,
+    name: 'Epithelium atlas',
+    type: 'sequence',
+    visibility: 'public',
+    homedCount: 1,
+    owners: [{ kind: 'user', userId: 1, name: 'Casey Curator', role: 'instructor' }],
+  })
+  const categoriesWithHome = [
+    makeCategory({
+      id: 10,
+      label: 'Microscopy',
+      programIds: [1],
+      groupIds: [7],
+      collections: [homeCollection],
+    }),
+  ]
+
+  it('moves an image into a collection home', async () => {
+    const user = userEvent.setup()
+    vi.mocked(updateImage).mockResolvedValue({} as ApiImage)
+    render(
+      <ManagePage
+        categories={categoriesWithHome}
+        programs={programs}
+        groups={groups}
+        collectionHomesEnabled
+      />,
+    )
+    await screen.findByText('Blood Smear')
+
+    await user.click(screen.getByRole('button', { name: 'actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Move' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Move Image' })
+    await user.click(within(dialog).getByRole('combobox'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(within(listbox).getByRole('option', { name: /Epithelium atlas/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Move' }))
+
+    await waitFor(() => {
+      expect(updateImage).toHaveBeenCalledWith(101, { home_collection_id: 12 })
+    })
+  })
+
+  it('moves an image to the Browse root with explicit nulls', async () => {
+    const user = userEvent.setup()
+    vi.mocked(updateImage).mockResolvedValue({} as ApiImage)
+    render(
+      <ManagePage
+        categories={categoriesWithHome}
+        programs={programs}
+        groups={groups}
+        collectionHomesEnabled
+      />,
+    )
+    await screen.findByText('Blood Smear')
+
+    await user.click(screen.getByRole('button', { name: 'actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Move' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Move Image' })
+    await user.click(within(dialog).getByRole('combobox'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(within(listbox).getByRole('option', { name: /None \(top level\)/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Move' }))
+
+    await waitFor(() => {
+      expect(updateImage).toHaveBeenCalledWith(101, {
+        category_id: null,
+        home_collection_id: null,
+      })
+    })
+  })
+
+  it('bulk-moves selected images into a collection home', async () => {
+    const user = userEvent.setup()
+    vi.mocked(bulkUpdateImages).mockResolvedValue([])
+    render(
+      <ManagePage
+        categories={categoriesWithHome}
+        programs={programs}
+        groups={groups}
+        collectionHomesEnabled
+      />,
+    )
+    const row = (await screen.findByText('Blood Smear')).closest('tr') as HTMLElement
+    await user.click(within(row).getByRole('checkbox'))
+
+    await user.click(screen.getByRole('button', { name: /Bulk Edit \(1 selected\)/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Bulk Edit Images' })
+    await user.click(within(dialog).getByRole('combobox'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(within(listbox).getByRole('option', { name: /Epithelium atlas/ }))
+    await user.click(within(dialog).getByRole('button', { name: /save changes/i }))
+
+    await waitFor(() => {
+      expect(bulkUpdateImages).toHaveBeenCalledWith({
+        image_ids: [101],
+        home_collection_id: 12,
+      })
+    })
+  })
+
+  it('bulk root move sends explicit nulls so homed images unhome', async () => {
+    const user = userEvent.setup()
+    vi.mocked(bulkUpdateImages).mockResolvedValue([])
+    render(
+      <ManagePage
+        categories={categoriesWithHome}
+        programs={programs}
+        groups={groups}
+        collectionHomesEnabled
+      />,
+    )
+    const row = (await screen.findByText('Blood Smear')).closest('tr') as HTMLElement
+    await user.click(within(row).getByRole('checkbox'))
+
+    await user.click(screen.getByRole('button', { name: /Bulk Edit \(1 selected\)/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Bulk Edit Images' })
+    await user.click(within(dialog).getByRole('combobox'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(within(listbox).getByRole('option', { name: /None \(top level\)/ }))
+    await user.click(within(dialog).getByRole('button', { name: /save changes/i }))
+
+    await waitFor(() => {
+      expect(bulkUpdateImages).toHaveBeenCalledWith({
+        image_ids: [101],
+        category_id: null,
+        home_collection_id: null,
+      })
+    })
   })
 })

@@ -3030,6 +3030,7 @@ export default function App() {
               programs={programs}
               groups={groups}
               collectionsEnabled={collectionsEnabled}
+              collectionHomesEnabled={features?.collectionHomes === true}
               recycleBinEnabled={features?.recycleBin === true}
               imagesVersion={imagesVersion}
               onDismissFailedUpload={dismissJob}
@@ -4059,6 +4060,7 @@ export default function App() {
         onBulkImportStarted={handleBulkImportStarted}
         categoryId={fileDropCategoryId ?? (path.length > 0 ? path[path.length - 1].id : null)}
         categories={categories}
+        collectionHomesEnabled={features?.collectionHomes === true}
         programs={programs}
         groups={groups}
         onAddCategory={addCategoryInline}

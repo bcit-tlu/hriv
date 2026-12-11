@@ -4,7 +4,8 @@ import { MAX_SHARE_OVERLAYS } from './components/imageViewerUtils'
 import { buildNavHistoryState } from './useNavigationHistory'
 import { emitEvent } from './observability'
 import { findImageInTree, resolveCategoryPathByLeaf } from './treeUtils'
-import { parseCollectionIdParam, parseCollectionItemParam } from './collectionUtils'
+import { fetchImage } from './api'
+import { apiImageToItem, parseCollectionIdParam, parseCollectionItemParam } from './collectionUtils'
 import type { Category, ImageItem } from './types'
 import { parseBoardLocation } from './boardUtils'
 
@@ -300,6 +301,11 @@ export function useShareableImageState(
   const pendingViewport = useRef<ViewportState | undefined>(initialUrl.viewport)
   const pendingOverlays = useRef<OverlayRect[] | undefined>(initialUrl.overlays)
   const pendingCatIds = useRef<number[] | null>(initialUrl.catIds)
+  // Homed images (epic #2091) never appear in the category tree or the
+  // Browse-root bucket, so a shared `?image=` link to one misses both
+  // resolver sources. Before declaring the link dead, fetch the image
+  // directly once — the server gates it exactly like any other open.
+  const pendingDirectFetchId = useRef<number | null>(null)
 
   // Once categories are loaded, restore a pending shared-link image
   useEffect(() => {
@@ -332,18 +338,38 @@ export function useShareableImageState(
         pendingOverlays.current = undefined
       }
     } else if (uncategorizedLoaded.current) {
-      // Both data sources have loaded — image doesn't exist.
-      // Clear pending state and URL so URL sync can resume normally.
-      pendingImageId.current = null
-      pendingViewport.current = undefined
-      pendingOverlays.current = undefined
-      if (enableUrlSync) {
-        window.history.replaceState(
-          buildNavHistoryState('browse', [], null),
-          '',
-          window.location.pathname,
-        )
+      if (pendingDirectFetchId.current !== id) {
+        pendingDirectFetchId.current = id
+        void fetchImage(id)
+          .then((img) => {
+            if (pendingImageId.current !== id) return
+            pendingImageId.current = null
+            setSelectedImage(apiImageToItem(img))
+            setViewportState(pendingViewport.current)
+            pendingViewport.current = undefined
+            if (pendingOverlays.current) {
+              setOverlays(pendingOverlays.current)
+              pendingOverlays.current = undefined
+            }
+          })
+          .catch(() => {
+            if (pendingImageId.current !== id) return
+            // Image doesn't exist or isn't visible to the caller — clear
+            // pending state and URL so URL sync can resume normally.
+            pendingImageId.current = null
+            pendingViewport.current = undefined
+            pendingOverlays.current = undefined
+            if (enableUrlSync) {
+              window.history.replaceState(
+                buildNavHistoryState('browse', [], null),
+                '',
+                window.location.pathname,
+              )
+            }
+          })
       }
+      // Otherwise the direct fetch is in flight (or already settled) and
+      // owns the pending state — nothing more to do here.
     }
     // Otherwise keep pendingImageId so we retry on the next data update.
   }, [
@@ -532,6 +558,7 @@ export function useShareableImageState(
     pendingViewport.current = undefined
     pendingOverlays.current = undefined
     pendingCatIds.current = null
+    pendingDirectFetchId.current = null
   }, [])
 
   return {

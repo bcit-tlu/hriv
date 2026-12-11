@@ -24,7 +24,10 @@ import {
 import { getAttachableProgramIds } from '../programAttach'
 import { isCategoryHiddenInTree } from '../treeUtils'
 import AccessLevelField from './AccessLevelField'
-import CategoryPickerSelect from './CategoryPickerSelect'
+import CategoryPickerSelect, {
+  categoryDestination,
+  destinationToCategoryId,
+} from './CategoryPickerSelect'
 import HideShowButton from './HideShowButton'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { CollectionTypeChip } from './CollectionCard'
@@ -565,8 +568,8 @@ export default function CollectionEditDialog({
           <Box sx={{ mt: 2 }}>
             <CategoryPickerSelect
               categories={categories}
-              value={categoryId}
-              onChange={setCategoryId}
+              value={categoryId == null ? null : categoryDestination(categoryId)}
+              onChange={(d) => setCategoryId(destinationToCategoryId(d))}
               includeRoot={isEdit}
               rootLabel="None. Access in Collections."
               placeholder={isEdit ? undefined : 'Select a category'}

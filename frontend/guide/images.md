@@ -36,12 +36,23 @@ to open **Edit Details**.
 - **Scale** and **Unit** — optional: pixels per real-world unit (e.g.
   `8` px per `um`). This unlocks measurement boxes in the viewer.
 
-## Move an image to a different category
+## Move an image to a different category or collection
 
 - **Drag** the image tile onto a category (on Home or in the Manage list).
-- Or use ⋮ → **Move** in the table to pick a category from a list.
-- Or change **Category** inside **Edit Details**.
-- **Bulk:** select rows in the table → **Bulk Edit** → _Move to Category_.
+- Or use ⋮ → **Move** in the table to pick a destination from a list. When
+  collection homes are enabled, the list also offers sequence collections
+  that can hold their own images — filed ones sit under their category,
+  and your own unfiled ones appear under **Personal**.
+- Or change **Category** inside **Edit Details** (category destinations
+  only there).
+- **Bulk:** select rows in the table → **Bulk Edit** → the destination
+  picker at the top.
+- Moving an image **out of** the collection that holds it can keep it as
+  an ordinary member: tick **Keep a link in ‹collection›** in the Move
+  dialog. Unticked (the default), the image leaves the collection
+  entirely.
+- Uploads can also go straight into a collection — pick it as the
+  destination in the **Add Images** dialog instead of a category.
 
 ## Reorder images
 

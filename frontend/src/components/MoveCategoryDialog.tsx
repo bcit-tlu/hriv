@@ -5,7 +5,10 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import Typography from '@mui/material/Typography'
-import CategoryPickerSelect from './CategoryPickerSelect'
+import CategoryPickerSelect, {
+  categoryDestination,
+  destinationToCategoryId,
+} from './CategoryPickerSelect'
 import type { Category, Group, Program } from '../types'
 
 interface MoveCategoryDialogProps {
@@ -71,8 +74,8 @@ export default function MoveCategoryDialog({
         )}
         <CategoryPickerSelect
           categories={categories}
-          value={newParentId}
-          onChange={setNewParentId}
+          value={categoryDestination(newParentId)}
+          onChange={(d) => setNewParentId(destinationToCategoryId(d))}
           label="Destination"
           excludeCategoryId={category?.id}
           onAddCategory={onAddCategory}

@@ -1,0 +1,41 @@
+import { Meta, Primary, Controls, Stories } from '@storybook/blocks'
+import * as CategoryPickerSelectStories from './CategoryPickerSelect.stories'
+
+<Meta of={CategoryPickerSelectStories} />
+
+# CategoryPickerSelect
+
+The shared **destination picker** for the category tree. Its value is a
+discriminated destination — a category, a home-capable collection, or the
+root — so one component serves both filing pickers (collections/categories
+filed into Browse) and the image-destination pickers (Upload, Move Image,
+Bulk Edit).
+
+With `includeCollections` off (the default — used by every filing picker),
+it is exactly the historic category tree: nested categories, the optional
+root row, restriction/hidden cues, and the add/edit/delete/visibility
+action buttons.
+
+With `includeCollections` on (the image-destination pickers, gated by the
+`collection_homes` feature flag — epic #2091/#2098), collections that can
+hold their own images appear as **selectable leaves** under the category
+they are filed in, marked with the sequence icon and an access cue. A
+collection is home-capable only when it is a sequence collection owned by
+an admin/instructor user or a program, is not Private, and the caller may
+edit it — the server re-validates all of this on every write, so the
+filtering is UX only. Leaves never have children and never collapse; a
+collapsed parent category hides them with the rest of the subtree.
+
+The caller's own **unfiled** home-capable collections that already hold
+images appear in a separate "Personal" group at the bottom of the menu
+(fetched once per mount — conversion to a home is rare mid-session).
+
+<Primary />
+
+## Props
+
+<Controls />
+
+## All states
+
+<Stories />

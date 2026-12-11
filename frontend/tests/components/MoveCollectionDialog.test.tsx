@@ -4,30 +4,49 @@ import userEvent from '@testing-library/user-event'
 import MoveCollectionDialog from '../../src/components/MoveCollectionDialog'
 import { makeCollectionSummary } from '../helpers/fixtures'
 
-// Mock CategoryPickerSelect since it is a complex component tested separately
+// Mock CategoryPickerSelect since it is a complex component tested separately.
+// Speaks the discriminated-destination encoding (filing pickers only ever use
+// category/root destinations).
 vi.mock('../../src/components/CategoryPickerSelect', () => ({
+  categoryDestination: (categoryId: number | null) =>
+    categoryId == null ? { kind: 'root' } : { kind: 'category', categoryId },
+  destinationToCategoryId: (d: { kind: string; categoryId?: number } | null) =>
+    d != null && d.kind === 'category' ? (d.categoryId ?? null) : null,
   default: ({
     value,
     onChange,
     label,
     rootLabel = 'None (top level)',
   }: {
-    value: number | null
-    onChange: (v: number | null) => void
+    value: { kind: string; categoryId?: number } | null
+    onChange: (v: { kind: string; categoryId?: number } | null) => void
     label: string
     rootLabel?: string
-  }) => (
-    <select
-      data-testid="category-picker"
-      data-value={value ?? ''}
-      aria-label={label}
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
-    >
-      <option value="">{rootLabel}</option>
-      <option value="10">Category 10</option>
-    </select>
-  ),
+  }) => {
+    const encoded =
+      value == null ? '' : value.kind === 'category' ? `cat:${value.categoryId}` : 'root'
+    return (
+      <select
+        data-testid="category-picker"
+        data-value={encoded}
+        aria-label={label}
+        value={encoded}
+        onChange={(e) => {
+          const v = e.target.value
+          onChange(
+            v === 'root'
+              ? { kind: 'root' }
+              : v.startsWith('cat:')
+                ? { kind: 'category', categoryId: Number(v.slice(4)) }
+                : null,
+          )
+        }}
+      >
+        <option value="root">{rootLabel}</option>
+        <option value="cat:10">Category 10</option>
+      </select>
+    )
+  },
 }))
 
 const collection = makeCollectionSummary({ id: 7, name: 'Epithelia', categoryId: 1 })
@@ -63,7 +82,7 @@ describe('MoveCollectionDialog', () => {
         categories={[]}
       />,
     )
-    expect(screen.getByTestId('category-picker')).toHaveAttribute('data-value', '1')
+    expect(screen.getByTestId('category-picker')).toHaveAttribute('data-value', 'cat:1')
   })
 
   it('calls onMove with the selected destination', async () => {
@@ -79,7 +98,7 @@ describe('MoveCollectionDialog', () => {
       />,
     )
 
-    await user.selectOptions(screen.getByTestId('category-picker'), '10')
+    await user.selectOptions(screen.getByTestId('category-picker'), 'cat:10')
     await user.click(screen.getByRole('button', { name: 'Move' }))
 
     expect(onMove).toHaveBeenCalledWith(10)
@@ -98,7 +117,7 @@ describe('MoveCollectionDialog', () => {
       />,
     )
 
-    await user.selectOptions(screen.getByTestId('category-picker'), '')
+    await user.selectOptions(screen.getByTestId('category-picker'), 'root')
     await user.click(screen.getByRole('button', { name: 'Move' }))
 
     expect(onMove).toHaveBeenCalledWith(null)
@@ -133,7 +152,7 @@ describe('MoveCollectionDialog', () => {
       'This collection is Private — only its owners can see it, and it cannot be filed in a category. Remove the category or choose a different level.',
     )
 
-    await user.selectOptions(screen.getByTestId('category-picker'), '')
+    await user.selectOptions(screen.getByTestId('category-picker'), 'root')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 

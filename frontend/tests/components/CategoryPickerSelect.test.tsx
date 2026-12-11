@@ -8,12 +8,24 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+
+vi.mock('../../src/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/api')>()
+  return { ...actual, fetchCollections: vi.fn().mockResolvedValue([]) }
+})
+
 import CategoryPickerSelect from '../../src/components/CategoryPickerSelect'
 import ManageCategoriesDialog from '../../src/components/ManageCategoriesDialog'
+import { fetchCollections } from '../../src/api'
 import { resetCategoryTreeExpansionPreferencesForTests } from '../../src/useCategoryTreeExpansionPreferences'
-import { makeCategory, makeImage } from '../helpers/fixtures'
+import {
+  makeApiCollectionSummary,
+  makeCategory,
+  makeCollectionSummary,
+  makeImage,
+} from '../helpers/fixtures'
 
 beforeEach(() => {
   localStorage.clear()
@@ -115,7 +127,13 @@ describe('CategoryPickerSelect — LockIcon', () => {
 
   it('displays selected category label in the collapsed select', () => {
     const categories = [makeCategory({ id: 5, label: 'Histology' })]
-    render(<CategoryPickerSelect categories={categories} value={5} onChange={vi.fn()} />)
+    render(
+      <CategoryPickerSelect
+        categories={categories}
+        value={{ kind: 'category', categoryId: 5 }}
+        onChange={vi.fn()}
+      />,
+    )
     expect(screen.getByText('Histology')).toBeInTheDocument()
   })
 
@@ -171,7 +189,7 @@ describe('CategoryPickerSelect — LockIcon', () => {
     render(
       <CategoryPickerSelect
         categories={[parent]}
-        value={2}
+        value={{ kind: 'category', categoryId: 2 }}
         onChange={vi.fn()}
         onToggleVisibility={vi.fn()}
       />,
@@ -314,19 +332,24 @@ describe('CategoryPickerSelect — onChange', () => {
     render(<CategoryPickerSelect categories={categories} value={null} onChange={onChange} />)
     await user.click(screen.getByRole('combobox'))
     await user.click(screen.getByText('Histology'))
-    expect(onChange).toHaveBeenCalledWith(5)
+    expect(onChange).toHaveBeenCalledWith({ kind: 'category', categoryId: 5 })
   })
 
-  it('fires onChange with null when root option is selected', async () => {
+  it('fires onChange with the root destination when root option is selected', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     const categories = [makeCategory({ id: 5, label: 'Histology' })]
     render(
-      <CategoryPickerSelect categories={categories} value={5} onChange={onChange} includeRoot />,
+      <CategoryPickerSelect
+        categories={categories}
+        value={{ kind: 'category', categoryId: 5 }}
+        onChange={onChange}
+        includeRoot
+      />,
     )
     await user.click(screen.getByRole('combobox'))
     await user.click(screen.getByText('None (top level)'))
-    expect(onChange).toHaveBeenCalledWith(null)
+    expect(onChange).toHaveBeenCalledWith({ kind: 'root' })
   })
 })
 
@@ -524,5 +547,212 @@ describe('CategoryPickerSelect — action buttons', () => {
     render(<CategoryPickerSelect categories={categories} value={null} onChange={vi.fn()} />)
     await user.click(screen.getByRole('combobox'))
     expect(screen.getByText('(1 sub-category · 3 images)')).toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Tests — collection destinations (epic #2091/#2098)
+// ---------------------------------------------------------------------------
+
+const instructorOwnedHome = makeCollectionSummary({
+  id: 21,
+  name: 'Epithelium atlas',
+  type: 'sequence',
+  visibility: 'public',
+  homedCount: 2,
+  owners: [{ kind: 'user', userId: 7, name: 'Ada Lovelace', role: 'instructor' }],
+})
+
+describe('CategoryPickerSelect — collection leaves', () => {
+  const tree = [
+    makeCategory({
+      id: 1,
+      label: 'Histology',
+      collections: [instructorOwnedHome],
+    }),
+  ]
+
+  it('lists an eligible filed collection as a leaf under its category', async () => {
+    const user = userEvent.setup()
+    render(
+      <CategoryPickerSelect categories={tree} value={null} onChange={vi.fn()} includeCollections />,
+    )
+    await user.click(screen.getByRole('combobox'))
+    expect(screen.getByText(/Epithelium atlas/)).toBeInTheDocument()
+  })
+
+  it('fires onChange with the collection destination when a leaf is selected', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(
+      <CategoryPickerSelect
+        categories={tree}
+        value={null}
+        onChange={onChange}
+        includeCollections
+      />,
+    )
+    await user.click(screen.getByRole('combobox'))
+    await user.click(screen.getByText(/Epithelium atlas/))
+    expect(onChange).toHaveBeenCalledWith({ kind: 'collection', collectionId: 21 })
+  })
+
+  it('renders the collection name in the collapsed select', () => {
+    render(
+      <CategoryPickerSelect
+        categories={tree}
+        value={{ kind: 'collection', collectionId: 21 }}
+        onChange={vi.fn()}
+        includeCollections
+      />,
+    )
+    expect(screen.getByText('Epithelium atlas')).toBeInTheDocument()
+  })
+
+  it('gives collection leaves no expand/collapse toggle', async () => {
+    const user = userEvent.setup()
+    render(
+      <CategoryPickerSelect categories={tree} value={null} onChange={vi.fn()} includeCollections />,
+    )
+    await user.click(screen.getByRole('combobox'))
+    expect(screen.queryByRole('button', { name: /Epithelium atlas/ })).not.toBeInTheDocument()
+  })
+
+  it('omits ineligible collections (private, non-sequence, student-owned, read-only)', async () => {
+    const user = userEvent.setup()
+    const ineligible = [
+      makeCollectionSummary({
+        id: 22,
+        name: 'Private seq',
+        type: 'sequence',
+        visibility: 'private',
+        owners: [{ kind: 'user', userId: 7, name: 'Ada', role: 'instructor' }],
+      }),
+      makeCollectionSummary({
+        id: 23,
+        name: 'Synced board',
+        type: 'synchronized',
+        visibility: 'public',
+        owners: [{ kind: 'user', userId: 7, name: 'Ada', role: 'instructor' }],
+      }),
+      makeCollectionSummary({
+        id: 24,
+        name: 'Student owned',
+        type: 'sequence',
+        visibility: 'public',
+        owners: [{ kind: 'user', userId: 8, name: 'Sam', role: 'student' }],
+      }),
+      makeCollectionSummary({
+        id: 25,
+        name: 'Read only',
+        type: 'sequence',
+        visibility: 'public',
+        owners: [{ kind: 'user', userId: 7, name: 'Ada', role: 'instructor' }],
+        permissions: {
+          canEdit: false,
+          canDelete: false,
+          canChangeScope: false,
+          canTransfer: false,
+          canHide: false,
+        },
+      }),
+    ]
+    const categories = [makeCategory({ id: 1, label: 'Histology', collections: ineligible })]
+    render(
+      <CategoryPickerSelect
+        categories={categories}
+        value={null}
+        onChange={vi.fn()}
+        includeCollections
+      />,
+    )
+    await user.click(screen.getByRole('combobox'))
+    for (const name of ['Private seq', 'Synced board', 'Student owned', 'Read only']) {
+      expect(screen.queryByText(name)).not.toBeInTheDocument()
+    }
+  })
+
+  it('admits program-owned sequence collections', async () => {
+    const user = userEvent.setup()
+    const programOwned = makeCollectionSummary({
+      id: 26,
+      name: 'Program library',
+      type: 'sequence',
+      visibility: 'restricted',
+      owners: [{ kind: 'program', programId: 3, name: 'Medical Lab' }],
+    })
+    const categories = [makeCategory({ id: 1, label: 'Histology', collections: [programOwned] })]
+    render(
+      <CategoryPickerSelect
+        categories={categories}
+        value={null}
+        onChange={vi.fn()}
+        includeCollections
+      />,
+    )
+    await user.click(screen.getByRole('combobox'))
+    expect(screen.getByText(/Program library/)).toBeInTheDocument()
+  })
+
+  it('never lists collections when includeCollections is off (flag off)', async () => {
+    const user = userEvent.setup()
+    render(<CategoryPickerSelect categories={tree} value={null} onChange={vi.fn()} />)
+    await user.click(screen.getByRole('combobox'))
+    expect(screen.queryByText(/Epithelium atlas/)).not.toBeInTheDocument()
+    expect(screen.getByText('Histology')).toBeInTheDocument()
+  })
+})
+
+describe('CategoryPickerSelect — Personal group', () => {
+  const myHome = makeApiCollectionSummary({
+    id: 31,
+    name: 'My teaching set',
+    type: 'sequence',
+    visibility: 'public',
+    category_id: null,
+    homed_count: 1,
+    owners: [{ user_id: 1, name: 'Casey Curator', role: 'instructor' }],
+  })
+
+  it('lists the caller’s own unfiled home collections under a Personal group', async () => {
+    vi.mocked(fetchCollections).mockResolvedValue([myHome])
+    const user = userEvent.setup()
+    render(
+      <CategoryPickerSelect categories={[]} value={null} onChange={vi.fn()} includeCollections />,
+    )
+    await user.click(screen.getByRole('combobox'))
+    expect(await screen.findByText('Personal')).toBeInTheDocument()
+    expect(screen.getByText('My teaching set')).toBeInTheDocument()
+    expect(fetchCollections).toHaveBeenCalledWith({ mine: true, uncategorized: true })
+  })
+
+  it('fires onChange with the collection destination from the Personal group', async () => {
+    vi.mocked(fetchCollections).mockResolvedValue([myHome])
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(
+      <CategoryPickerSelect categories={[]} value={null} onChange={onChange} includeCollections />,
+    )
+    await user.click(screen.getByRole('combobox'))
+    await user.click(await screen.findByText('My teaching set'))
+    expect(onChange).toHaveBeenCalledWith({ kind: 'collection', collectionId: 31 })
+  })
+
+  it('omits personal collections that hold no images', async () => {
+    vi.mocked(fetchCollections).mockResolvedValue([{ ...myHome, homed_count: 0 }])
+    const user = userEvent.setup()
+    render(
+      <CategoryPickerSelect categories={[]} value={null} onChange={vi.fn()} includeCollections />,
+    )
+    await user.click(screen.getByRole('combobox'))
+    await waitFor(() => expect(fetchCollections).toHaveBeenCalled())
+    expect(screen.queryByText('Personal')).not.toBeInTheDocument()
+    expect(screen.queryByText('My teaching set')).not.toBeInTheDocument()
+  })
+
+  it('does not fetch personal collections when includeCollections is off', async () => {
+    vi.mocked(fetchCollections).mockClear()
+    render(<CategoryPickerSelect categories={[]} value={null} onChange={vi.fn()} />)
+    expect(fetchCollections).not.toHaveBeenCalled()
   })
 })

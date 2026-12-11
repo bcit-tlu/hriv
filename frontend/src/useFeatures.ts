@@ -26,6 +26,7 @@ export function useFeatures(): Features | null {
             collectionsHomeShelf: data.collections === true && data.collections_home_shelf === true,
             accessLevels: data.access_levels === true,
             recycleBin: data.recycle_bin === true,
+            collectionHomes: data.collection_homes === true,
           })
       })
       .catch(() => {

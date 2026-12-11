@@ -149,6 +149,8 @@ export function apiCollectionSummaryToSummary(api: ApiCollectionSummary): Collec
     // an older API version may not carry the field.
     studentCurated: api.student_curated ?? false,
     imageCount: api.image_count,
+    homedCount: api.homed_count ?? 0,
+    linkedCount: api.linked_count ?? 0,
     coverThumb: api.cover_thumb,
     coverImageId: api.cover_image_id,
     coverBlank: api.cover_blank,
@@ -176,6 +178,7 @@ export function apiImageToItem(img: ApiImage): ImageItem {
     thumb: img.thumb,
     tileSources: img.tile_sources,
     categoryId: img.category_id,
+    homeCollectionId: img.home_collection_id ?? null,
     copyright: img.copyright,
     description: img.description,
     instructorNote: img.instructor_note,
@@ -201,6 +204,26 @@ export function apiCollectionToCollection(api: ApiCollection): Collection {
     viewportState: api.viewport_state,
     memberCount: api.member_count,
   }
+}
+
+/**
+ * Home-capability mirror (epic #2091 rule 8) of the backend's
+ * `home_eligibility_error`: only `sequence` collections owned by an admin or
+ * instructor user (or by a program) that are not Private may hold images.
+ * UX filtering only — the server re-validates on every write (422), and
+ * homing additionally requires edit authority (403), so picker callers
+ * should also check `permissions.canEdit`.
+ */
+export function canCollectionBeHome(
+  row: Pick<CollectionSummary, 'type' | 'visibility' | 'owners'>,
+): boolean {
+  if (row.type !== 'sequence') return false
+  if (row.visibility === 'private') return false
+  return row.owners.some(
+    (owner) =>
+      owner.kind === 'program' ||
+      (owner.kind === 'user' && (owner.role === 'admin' || owner.role === 'instructor')),
+  )
 }
 
 /** Human-readable owner line for cards and the detail header. */

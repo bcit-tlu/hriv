@@ -17,7 +17,10 @@ import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import type { ApiImage } from '../api'
 import type { Category, Group, Program } from '../types'
 import { isCategoryHiddenInTree } from '../treeUtils'
-import CategoryPickerSelect from './CategoryPickerSelect'
+import CategoryPickerSelect, {
+  categoryDestination,
+  destinationToCategoryId,
+} from './CategoryPickerSelect'
 import HideShowButton from './HideShowButton'
 import MeasurementScaleFields from './MeasurementScaleFields'
 import MeasurementObjectiveSelect from './MeasurementObjectiveSelect'
@@ -457,8 +460,8 @@ function EditImageForm({
         <Box>
           <CategoryPickerSelect
             categories={categories}
-            value={categoryId}
-            onChange={setCategoryId}
+            value={categoryDestination(categoryId)}
+            onChange={(d) => setCategoryId(destinationToCategoryId(d))}
             onAddCategory={onAddCategory}
             onEditCategory={onEditCategory}
             onToggleVisibility={onToggleVisibility}

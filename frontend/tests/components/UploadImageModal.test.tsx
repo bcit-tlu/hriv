@@ -11,9 +11,59 @@ vi.mock('../../src/api', async (importOriginal) => {
   }
 })
 
-// CategoryPickerSelect uses canvas internally; mock it
+// CategoryPickerSelect is mocked as a native select speaking the
+// discriminated-destination encoding; it records includeCollections so the
+// modal tests can assert the prop is threaded.
 vi.mock('../../src/components/CategoryPickerSelect', () => ({
-  default: () => <div data-testid="category-picker" />,
+  categoryDestination: (categoryId: number | null) =>
+    categoryId == null ? { kind: 'root' } : { kind: 'category', categoryId },
+  destinationToCategoryId: (d: { kind: string; categoryId?: number } | null) =>
+    d != null && d.kind === 'category' ? (d.categoryId ?? null) : null,
+  default: ({
+    value,
+    onChange,
+    label,
+    includeCollections,
+  }: {
+    value: { kind: string; categoryId?: number; collectionId?: number } | null
+    onChange: (v: unknown) => void
+    label?: string
+    includeCollections?: boolean
+  }) => {
+    const encoded =
+      value == null
+        ? ''
+        : value.kind === 'root'
+          ? 'root'
+          : value.kind === 'category'
+            ? `cat:${value.categoryId}`
+            : `col:${value.collectionId}`
+    return (
+      <select
+        data-testid="category-picker"
+        data-include-collections={String(!!includeCollections)}
+        aria-label={label}
+        value={encoded}
+        onChange={(e) => {
+          const v = e.target.value
+          onChange(
+            v === ''
+              ? null
+              : v === 'root'
+                ? { kind: 'root' }
+                : v.startsWith('cat:')
+                  ? { kind: 'category', categoryId: Number(v.slice(4)) }
+                  : { kind: 'collection', collectionId: Number(v.slice(4)) },
+          )
+        }}
+      >
+        <option value="">Root</option>
+        <option value="root">Browse root</option>
+        <option value="cat:1">Category 1</option>
+        <option value="col:42">Collection 42</option>
+      </select>
+    )
+  },
 }))
 
 import UploadImageModal from '../../src/components/UploadImageModal'
@@ -154,6 +204,7 @@ describe('UploadImageModal', () => {
       true,
       expect.any(Function),
       expect.any(AbortSignal),
+      null,
     )
     expect(onUploaded).toHaveBeenCalledTimes(1)
   })
@@ -438,5 +489,119 @@ describe('UploadImageModal', () => {
       expect(onUploaded).toHaveBeenCalledTimes(1)
     })
     expect(uploadSourceImage).toHaveBeenCalledTimes(1)
+  })
+
+  describe('collection destinations (epic #2091/#2098)', () => {
+    it('threads includeCollections to the picker only when the flag is on', () => {
+      const { rerender } = render(
+        <UploadImageModal
+          open
+          onClose={vi.fn()}
+          onUploaded={vi.fn()}
+          categories={categories}
+          programs={programs}
+        />,
+      )
+      expect(screen.getByTestId('category-picker').dataset.includeCollections).toBe('false')
+
+      rerender(
+        <UploadImageModal
+          open
+          onClose={vi.fn()}
+          onUploaded={vi.fn()}
+          categories={categories}
+          collectionHomesEnabled
+          programs={programs}
+        />,
+      )
+      expect(screen.getByTestId('category-picker').dataset.includeCollections).toBe('true')
+    })
+
+    it('uploads a single image into a home collection', async () => {
+      vi.mocked(uploadSourceImage).mockResolvedValue({ id: 123 } as never)
+
+      const user = userEvent.setup()
+      render(
+        <UploadImageModal
+          open
+          onClose={vi.fn()}
+          onUploaded={vi.fn()}
+          categories={categories}
+          collectionHomesEnabled
+          programs={programs}
+        />,
+      )
+
+      await user.selectOptions(screen.getByTestId('category-picker'), 'col:42')
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+      const file = new File(['image-data'], 'slide.png', { type: 'image/png' })
+      fireEvent.change(fileInput, { target: { files: [file] } })
+      await user.click(screen.getByRole('button', { name: 'Add' }))
+
+      await waitFor(() => {
+        expect(uploadSourceImage).toHaveBeenCalledTimes(1)
+      })
+      const args = vi.mocked(uploadSourceImage).mock.calls[0]
+      // category stays unset; the home collection rides position 10
+      expect(args[2]).toBeUndefined()
+      expect(args[9]).toBe(42)
+    })
+
+    it('bulk-imports into a home collection', async () => {
+      const job = { id: 7 } as never
+      vi.mocked(bulkImportImages).mockResolvedValue(job)
+
+      const user = userEvent.setup()
+      render(
+        <UploadImageModal
+          open
+          onClose={vi.fn()}
+          onUploaded={vi.fn()}
+          categories={categories}
+          collectionHomesEnabled
+          programs={programs}
+        />,
+      )
+
+      await user.selectOptions(screen.getByTestId('category-picker'), 'col:42')
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+      const a = new File(['a'], 'a.png', { type: 'image/png' })
+      const b = new File(['b'], 'b.png', { type: 'image/png' })
+      fireEvent.change(fileInput, { target: { files: [a, b] } })
+      await user.click(screen.getByRole('button', { name: 'Import 2 files' }))
+
+      await waitFor(() => expect(bulkImportImages).toHaveBeenCalledTimes(1))
+      const args = vi.mocked(bulkImportImages).mock.calls[0]
+      expect(args[1]).toBeNull()
+      expect(args[8]).toBe(42)
+    })
+
+    it('uploads to the Browse root with neither key set', async () => {
+      vi.mocked(uploadSourceImage).mockResolvedValue({ id: 123 } as never)
+
+      const user = userEvent.setup()
+      render(
+        <UploadImageModal
+          open
+          onClose={vi.fn()}
+          onUploaded={vi.fn()}
+          categories={categories}
+          collectionHomesEnabled
+          programs={programs}
+        />,
+      )
+
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+      const file = new File(['image-data'], 'slide.png', { type: 'image/png' })
+      fireEvent.change(fileInput, { target: { files: [file] } })
+      await user.click(screen.getByRole('button', { name: 'Add' }))
+
+      await waitFor(() => {
+        expect(uploadSourceImage).toHaveBeenCalledTimes(1)
+      })
+      const args = vi.mocked(uploadSourceImage).mock.calls[0]
+      expect(args[2]).toBeUndefined()
+      expect(args[9]).toBeNull()
+    })
   })
 })
