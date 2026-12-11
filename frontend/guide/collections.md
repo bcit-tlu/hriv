@@ -133,7 +133,7 @@ visible but can't be changed here.
   an eye-off badge in the top-left corner, and every thumbnail shows its
   number in the order at the bottom-right. Instructors and admins can also
   hide or show an image for students: hover over the image and click the
-  big **eye** in the middle. It saves right
+  **eye** in its bottom-left corner. It saves right
   away, not on **Done**, and it hides the image everywhere — in Browse and
   in every collection it belongs to. An image in a hidden category can't be
   shown from here; its eye is greyed out.

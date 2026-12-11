@@ -304,9 +304,10 @@ const revealHideOverlaySx = {
   [`&:hover .${HIDE_OVERLAY_CLASS}, & .${HIDE_OVERLAY_CLASS}:focus-within`]: { opacity: 1 },
 } as const
 
-/** Hover overlay on a tile's thumb: a dark scrim with a big
-    centred eye that hides or shows the image. The scrim lets pointer events
-    through so the slot still drags; only the eye takes clicks. */
+/** Hover overlay on a tile's thumb: a dark scrim with an eye in the
+    bottom-left corner that hides or shows the image. The scrim lets pointer
+    events through so the slot still drags; only the eye takes clicks, and it
+    stays in a corner so a drag from the thumb's centre reaches the handle. */
 function HideOverlay({
   image,
   state,
@@ -333,9 +334,6 @@ function HideOverlay({
         aspectRatio,
         borderRadius: 1,
         zIndex: 1,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
         bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.5),
         opacity: 0,
         transition: 'opacity 0.15s',
@@ -344,7 +342,16 @@ function HideOverlay({
     >
       <Tooltip title={locked ? 'Hidden by Category' : hidden ? 'Show image' : 'Hide image'}>
         {/* A disabled button fires no events, so the tooltip needs a host. */}
-        <Box component="span" sx={{ display: 'inline-flex', pointerEvents: 'auto' }}>
+        <Box
+          component="span"
+          sx={{
+            position: 'absolute',
+            left: 6,
+            bottom: 6,
+            display: 'inline-flex',
+            pointerEvents: 'auto',
+          }}
+        >
           <IconButton
             aria-label={
               locked ? `${name} is hidden by its category` : `${hidden ? 'Show' : 'Hide'} ${name}`
@@ -353,9 +360,14 @@ function HideOverlay({
             onClick={() => state.onToggle(image)}
             data-testid={`hide-toggle-${memberKey(image)}`}
             sx={{
-              color: 'common.white',
-              '& svg': { fontSize: 48 },
-              '&.Mui-disabled': { color: (theme: Theme) => alpha(theme.palette.common.white, 0.5) },
+              // Same 28px chip as the ✕ in the top-right corner.
+              width: 28,
+              height: 28,
+              bgcolor: 'background.paper',
+              boxShadow: 1,
+              '& svg': { fontSize: 18 },
+              '&:hover': { bgcolor: 'background.paper' },
+              '&.Mui-disabled': { bgcolor: 'background.paper' },
             }}
           >
             {hidden || locked ? <VisibilityOffIcon /> : <VisibilityIcon />}
