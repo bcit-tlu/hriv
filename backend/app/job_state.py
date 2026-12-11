@@ -271,7 +271,13 @@ def derive_supervisor_status(
     current_status: str,
     counts: Mapping[str, int],
 ) -> SupervisorStatus:
-    """Derive one durable supervisor state from item counts."""
+    """Derive one durable supervisor state from item counts.
+
+    An already-terminal ``cancelled`` is authoritative: externally imposed
+    cancellation (e.g. a database restore terminalizing in-flight imports)
+    is never re-derived back to failure/completion when a later refresh
+    re-aggregates items. Counts still refresh; only the status is pinned.
+    """
     queued = counts["queued"]
     running = counts["running"]
     completed = counts["completed"]
@@ -279,6 +285,8 @@ def derive_supervisor_status(
     failed = counts["failed"]
     cancelled = counts["cancelled"]
 
+    if current_status == "cancelled":
+        return "cancelled"
     if current_status == "cancelling":
         return "cancelling" if queued or running else "cancelled"
     if queued or running:

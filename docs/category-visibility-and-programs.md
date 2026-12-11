@@ -64,6 +64,65 @@ entirely (guarded by `if user.role == "student"` in the routers); they always
 see every category and image, including hidden ones. Staff are read-only —
 they get unrestricted browse visibility but none of the editor routes.
 
+## Collection homes (epic #2091)
+
+An image's **home** is exactly one of: a category (`images.category_id`), a
+collection (`images.home_collection_id`), or the Browse root (both null — the
+DB CHECK `ck_images_single_home` forbids both being set). The student
+image-access rule **follows the home**:
+
+- **Category home** — the dual gate + cascade above, unchanged.
+- **Browse root** — unrestricted, unchanged.
+- **Collection home** — the home collection's derived
+  [access level](access-levels.md) must admit the student exactly as it does
+  on the collections surface (Hidden admits no student unless they own it;
+  Restricted needs both gates on the collection's own program/group scope;
+  Public admits everyone; a Private collection can never hold images), **and**
+  when the collection is filed in a category, that category's chain must pass
+  the dual gate too — containers only narrow, never widen. An unfiled
+  (personal) collection passes on its own level alone. The collections-feature
+  availability check does **not** gate image access: a home is where content
+  lives, not the collections UI.
+
+Because access follows the home, a second collection that merely **links** an
+image never widens its audience: a Public collection linking a
+restricted-home image does not leak it. Conversely, a collection-homed image
+is **not** Browse-root content — it never appears in `uncategorized=true`
+listings regardless of role.
+
+One shared enforcement point decides all of this; routers must not test
+`Image.category_id` for student visibility inline:
+
+- `can_student_open_image(db, image, user, program_ids, group_ids)` — the
+  loaded-row predicate behind `GET /api/images/{id}` and every other
+  single-image path (`_get_visible_image`).
+- `image_row_visible_to_student(image, excluded_ids, visible_home_ids)` — the
+  in-memory twin evaluated by the viewer contexts
+  (`collection_views._ViewerContext`, `board_views.BoardViewerContext`) over
+  request-scoped sets.
+- `student_visible_images_clause(excluded_ids, visible_home_ids)` — the SQL
+  twin for list/count queries (`list_images`,
+  `_caller_visible_image_counts`). All three are kept in lockstep by the
+  matrix tests in `backend/tests/test_image_home_access_db.py`.
+
+The request-scoped sets come from `get_student_excluded_category_ids` plus
+`get_student_visible_home_collection_ids` (one flat collection query per
+student-scoped request, evaluated against the collection's programs, groups,
+owners, `hidden` and filing). Until the epic's destination sub-issue writes
+`images.home_collection_id` the collection-home branch is unreachable and
+results are identical to the pre-epic rule on every row.
+
+**Listings and counts follow the home too (#2095).** A homed image is absent
+from its former category's grid, the Browse-root bucket, category fallback
+covers and category tile-order scopes for every role — its order is the
+collection's member order, and a reorder naming it in a category scope is
+rejected exactly like an unknown id. Read models carry a resolved `location`
+object (`category_path` of the filing category — for homed images the home
+collection's filing — plus the home collection's id/name), so clients never
+rebuild it from the tree; per-category tree counts (`child_count`,
+`collection_count`, `image_count`) count direct members only, never rolling
+up sub-category images or images inside collections.
+
 ### Category card image exemption (#1609)
 
 The category tile "card image" is a **deliberate, narrow exception** to the
@@ -157,7 +216,10 @@ The tree is then assembled in memory by indexing images and collections by
 categories and inactive images are filtered out during assembly (using
 `compute_excluded_category_ids`), and a filed collection surfaces only when
 the collection's own visibility gate AND its category's ancestor gate both
-pass (`collection_views._ViewerContext`). When
+pass (`collection_views._ViewerContext`). Query 3's already-loaded
+collections also feed the collection-home evaluation (epic #2091):
+`visible_home_collection_ids` reuses them in memory — no extra query — so
+member counts/covers in the tree follow the shared image-access rule. When
 modifying the category/image models, keep this flat-query assembly working.
 
 The tree endpoint also supports **conditional requests**:
@@ -177,6 +239,7 @@ The tree endpoint also supports **conditional requests**:
 | Concern                                                                                                                    | Files                                                                                                                                                                                                                                     |
 | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dual-gate + cascade enforcement                                                                                            | `backend/app/visibility.py`                                                                                                                                                                                                               |
+| Collection-home image access (epic #2091)                                                                                  | `backend/app/visibility.py` (`can_student_open_image`, `image_row_visible_to_student`, `student_visible_images_clause`), matrix tests in `backend/tests/test_image_home_access_db.py`                                                       |
 | Student guards on tree/images                                                                                              | `backend/app/routers/categories.py`, `backend/app/routers/images.py`                                                                                                                                                                      |
 | Card-image exemption (#1609)                                                                                               | `backend/app/routers/categories.py` (`resolve_card_image`), `backend/app/tile_tokens.py` (thumb purpose), `frontend/src/components/CategoryTile.tsx` (`cardThumb`)                                                                        |
 | Collection visibility + category-gate (tree embed)                                                                         | `backend/app/collection_views.py` (`_ViewerContext`), `backend/app/routers/categories.py` (query 3), `backend/app/authz.py` (`can_view_collection`)                                                                                       |

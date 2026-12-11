@@ -52,6 +52,7 @@ from ..bulk_import_jobs import (
     release_bulk_import_coordinator as _release_bulk_import_coordinator,
     try_claim_bulk_import_coordinator as _try_claim_bulk_import_coordinator,
 )
+from ..collection_homes import validate_home_collection
 from ..database import async_session, get_db, settings
 from ..filenames import sanitize_upload_filename
 from ..image_validation import IMAGE_EXTENSIONS, UPLOAD_CHUNK_SIZE
@@ -1213,6 +1214,7 @@ async def _get_or_create_bulk_source_image(
     original_filename: str,
     stored_path: str,
     category_id: int | None,
+    home_collection_id: int | None,
     copyright: str | None,
     description: str | None,
     instructor_note: str | None,
@@ -1239,6 +1241,7 @@ async def _get_or_create_bulk_source_image(
         status="pending",
         name=Path(original_filename).stem,
         category_id=category_id,
+        home_collection_id=home_collection_id,
         copyright=copyright or "Public Domain",
         description=description,
         instructor_note=instructor_note,
@@ -1266,6 +1269,7 @@ async def _track_bulk_import_item(
     original_filename: str,
     stored_path: str,
     category_id: int | None,
+    home_collection_id: int | None,
     copyright: str | None,
     description: str | None,
     instructor_note: str | None,
@@ -1293,6 +1297,7 @@ async def _track_bulk_import_item(
                 original_filename=original_filename,
                 stored_path=stored_path,
                 category_id=category_id,
+                home_collection_id=home_collection_id,
                 copyright=copyright,
                 description=description,
                 instructor_note=instructor_note,
@@ -1814,6 +1819,7 @@ async def _process_bulk_import_impl(bulk_import_job_id: int) -> None:
         supervisor_id = supervisor.id
         bulk_id = bulk_job.id
         category_id = bulk_job.category_id
+        home_collection_id = bulk_job.home_collection_id
         requested_by = bulk_job.requested_by
 
     if bulk_status not in {"pending", "processing"}:
@@ -2026,6 +2032,7 @@ async def _process_bulk_import_impl(bulk_import_job_id: int) -> None:
                         ),
                         stored_path=str(item_meta.get("stored_path") or ""),
                         category_id=category_id,
+                        home_collection_id=home_collection_id,
                         copyright=copyright,
                         description=description,
                         instructor_note=instructor_note,
@@ -2178,6 +2185,9 @@ async def bulk_import_images(
     _user: Annotated[User, Depends(_editor)],
     db: AsyncSession = Depends(get_db),
     category_id: Annotated[int | None, Form()] = None,
+    # Collection homes (epic #2091): batch destination collection;
+    # mutually exclusive with ``category_id``.
+    home_collection_id: Annotated[int | None, Form()] = None,
     copyright: Annotated[str | None, Form()] = None,
     description: Annotated[str | None, Form()] = None,
     instructor_note: Annotated[str | None, Form()] = None,
@@ -2187,19 +2197,32 @@ async def bulk_import_images(
 ) -> BulkImportJob:
     """Upload multiple image files and/or zip archives for bulk import.
 
-    Images are assigned to the specified category, or placed at root level
-    when ``category_id`` is omitted.  Metadata fields (copyright, description,
+    Images are assigned to the specified category (or homed in the specified
+    collection), or placed at root level when neither destination is given.
+    Metadata fields (copyright, description,
     instructor_note, active) are applied uniformly to every image in the batch.  Omitted
     fields fall back to sensible defaults.
     """
     if not files:
         raise HTTPException(status_code=400, detail="No files provided")
 
+    # One home per image (epic #2091 decision 1): a category or a
+    # collection, never both.
+    if category_id is not None and home_collection_id is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="category_id and home_collection_id are mutually exclusive",
+        )
+
     # Validate that the target category exists (if specified)
     if category_id is not None:
         category = await db.get(Category, category_id)
         if category is None:
             raise HTTPException(status_code=400, detail="Category not found")
+    if home_collection_id is not None:
+        # Rule-8 eligibility, flag gate and edit authority — 422/403 before
+        # any file bytes are staged.
+        await validate_home_collection(db, _user, home_collection_id)
 
     if note is not None:
         if description is not None:
@@ -2525,6 +2548,7 @@ async def bulk_import_images(
             job = BulkImportJob(
                 status="pending",
                 category_id=category_id,
+                home_collection_id=home_collection_id,
                 total_count=len(file_entries),
                 completed_count=0,
                 failed_count=0,
@@ -2617,6 +2641,7 @@ async def bulk_import_images(
                     "event": "bulk_import.job_created",
                     "job_id": job.id,
                     "category_id": category_id,
+                    "home_collection_id": home_collection_id,
                     "total_count": len(file_entries),
                 },
             )

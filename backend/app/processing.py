@@ -30,6 +30,7 @@ from sqlalchemy.sql import func
 
 from .browse_state import bump_browse_revision
 from .board_memberships import bump_board_membership_versions
+from .collection_homes import ensure_home_membership
 from .collection_views import image_ids_in_collections
 from .database import async_session, settings
 from .measurement.service import scan_after_processing
@@ -796,6 +797,7 @@ async def process_source_image(source_image_id: int) -> None:
                     thumb=thumb_url,
                     tile_sources=tile_sources_url,
                     category_id=src.category_id,
+                    home_collection_id=src.home_collection_id,
                     copyright=src.copyright,
                     description=src.description,
                     instructor_note=src.instructor_note,
@@ -807,6 +809,13 @@ async def process_source_image(source_image_id: int) -> None:
                 )
                 db.add(img)
                 await db.flush()
+
+                # Epic #2091 rule 6: a homed image is always a member of its
+                # home collection — created in the same transaction as the
+                # image row, so retrying a failed job re-homes to the
+                # persisted destination.
+                if img.home_collection_id is not None:
+                    await ensure_home_membership(db, img, img.home_collection_id)
 
                 # Record tile-cache provenance so currentness can be evaluated
                 # later without filesystem inspection. The checksum was computed
@@ -820,11 +829,12 @@ async def process_source_image(source_image_id: int) -> None:
                 src.status = "completed"
                 src.progress = 100
                 src.status_message = "Completed"
-                # Images attached to a category appear in the tree; an
-                # uncategorized image may still sit on any collection's
-                # tile (cover/count) — see #1527.
+                # Images attached to a category appear in the tree; a homed
+                # or linked image may still sit on its collection's tile
+                # (cover/count) — see #1527.
                 if (
                     img.category_id is not None
+                    or img.home_collection_id is not None
                     or await image_ids_in_collections(db, {img.id})
                 ):
                     await bump_browse_revision(db)

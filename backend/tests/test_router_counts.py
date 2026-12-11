@@ -82,6 +82,7 @@ def _image(
         active=active,
         tile_sources=tile_sources,
         category_id=3,
+        home_collection_id=None,
         metadata_=metadata_,
         deleted_at=None,
     )
@@ -155,9 +156,9 @@ async def test_create_count_202_for_every_role(
     """Any authenticated role gets 202 on a visible, tiled image."""
     _enable(monkeypatch, counting_tiles)
     _mock_pool(monkeypatch, pool)
-    # Student role goes through the category-visibility gate; let it pass.
+    # Student role goes through the image-access gate; let it pass.
     monkeypatch.setattr(
-        "app.routers.images.is_category_visible_to_student",
+        "app.routers.images.can_student_open_image",
         AsyncMock(return_value=True),
     )
     await _live_worker(pool)
@@ -302,7 +303,7 @@ async def test_create_count_student_hidden_image_404(
     _enable(monkeypatch, counting_tiles)
     _mock_pool(monkeypatch, pool)
     monkeypatch.setattr(
-        "app.routers.images.is_category_visible_to_student",
+        "app.routers.images.can_student_open_image",
         AsyncMock(return_value=False),
     )
     with pytest.raises(HTTPException) as exc:

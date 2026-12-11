@@ -54,7 +54,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from opentelemetry import metrics
-from sqlalchemy import func, or_, select, update as sql_update
+from sqlalchemy import func, select, update as sql_update
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload, selectinload
@@ -71,6 +71,14 @@ from ..authz import (
     can_transfer_collection,
 )
 from ..browse_state import bump_browse_revision, get_browse_revision
+from ..collection_homes import (
+    collection_delete_blocker,
+    collection_holds_images,
+    collection_holds_images_detail,
+    detach_terminal_home_writes,
+    dropped_homed_member_ids,
+    move_required_detail,
+)
 from ..collection_slots import (
     SlotPlan,
     apply_slots,
@@ -88,6 +96,7 @@ from ..collection_views import (
     get_visible_collection_or_404,
     is_student_curated,
     owner_label,
+    resolve_image_locations,
 )
 from ..database import get_db, settings
 from ..models import (
@@ -119,12 +128,20 @@ from ..schemas import (
     CollectionOwnerOut,
     CollectionSummaryOut,
     CollectionTransfer,
+    CollectionRefOut,
     CollectionUpdate,
     CollectionViewportUpdate,
     CollectionsGraphOut,
+    ImageLocationOut,
+    LinkedElsewhereImageOut,
+    LinkedElsewhereOut,
 )
 from ..tile_order import bump_scopes, collection_scope_keys, lock_scope_revision
-from ..visibility import image_is_live, live_images_clause
+from ..visibility import (
+    image_is_live,
+    live_images_clause,
+    student_visible_images_clause,
+)
 
 _meter = metrics.get_meter(__name__)
 
@@ -294,7 +311,8 @@ async def _caller_visible_image_counts(
 ) -> dict[int, int]:
     """Grouped count of caller-visible members per collection — the
     SQL twin of ``len(ctx.visible_images(c))`` without loading image rows.
-    Students get the ``active`` + non-excluded-category clauses of
+    Students get the shared home-rule clause (``visibility``
+    ``student_visible_images_clause``) behind
     ``_ViewerContext.can_view_image``; everyone else counts every member.
     Binned members count for nobody."""
     if not collection_ids:
@@ -310,14 +328,12 @@ async def _caller_visible_image_counts(
         .group_by(CollectionImage.collection_id)
     )
     if ctx.excluded_category_ids is not None:
-        stmt = stmt.where(Image.active.is_(True))
-        if ctx.excluded_category_ids:
-            stmt = stmt.where(
-                or_(
-                    Image.category_id.is_(None),
-                    Image.category_id.not_in(ctx.excluded_category_ids),
-                )
+        stmt = stmt.where(
+            student_visible_images_clause(
+                ctx.excluded_category_ids,
+                ctx.visible_home_collection_ids or set(),
             )
+        )
     return dict((await db.execute(stmt)).all())
 
 
@@ -680,13 +696,16 @@ async def _graph_categories(
 
 
 def _graph_image(
-    image: Image, collection_ids: list[int]
+    image: Image,
+    collection_ids: list[int],
+    location: ImageLocationOut | None = None,
 ) -> CollectionGraphImageOut:
     return CollectionGraphImageOut(
         id=image.id,
         name=image.name,
         collection_ids=collection_ids,
         category_id=image.category_id,
+        location=location,
     )
 
 
@@ -731,8 +750,11 @@ async def collections_graph(
                 refs = members.setdefault(image.id, [])
                 if collection.id not in refs:
                     refs.append(collection.id)
+        locations = await resolve_image_locations(db, by_id.values(), user)
         images = [
-            _graph_image(by_id[image_id], sorted(collection_ids))
+            _graph_image(
+                by_id[image_id], sorted(collection_ids), locations.get(image_id)
+            )
             for image_id, collection_ids in sorted(members.items())
         ]
     return CollectionsGraphOut(
@@ -799,7 +821,68 @@ async def get_collection(
     admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
     ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
+
+
+@router.get(
+    "/{collection_id}/linked-elsewhere", response_model=LinkedElsewhereOut
+)
+async def linked_elsewhere(
+    collection_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+):
+    """Which of this collection's homed images other collections link
+    (epic #2091, #2095) — backs the convert/delete linked-elsewhere
+    warnings.
+
+    Linking collections the caller may view are named; the rest are
+    counted in ``hidden_count`` so a private/unfiled collection is never
+    disclosed. Images the caller cannot open are omitted entirely. Only
+    homed members appear — links targeting linked members do not move
+    with the home and are irrelevant to the warning.
+    """
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
+    rows = (
+        await db.execute(
+            select(Image, Collection)
+            .join(CollectionImage, CollectionImage.image_id == Image.id)
+            .join(Collection, CollectionImage.collection_id == Collection.id)
+            .where(
+                Image.home_collection_id == collection.id,
+                CollectionImage.collection_id != collection.id,
+            )
+            .order_by(Image.name, Image.id, Collection.name, Collection.id)
+        )
+    ).all()
+    entries: dict[int, LinkedElsewhereImageOut] = {}
+    named: dict[int, set[int]] = {}
+    hidden: dict[int, set[int]] = {}
+    for image, linking in rows:
+        if not ctx.can_view_image(image):
+            continue
+        entry = entries.get(image.id)
+        if entry is None:
+            entry = LinkedElsewhereImageOut(
+                image_id=image.id, image_name=image.name
+            )
+            entries[image.id] = entry
+            named[image.id] = set()
+            hidden[image.id] = set()
+        # Markers-enabled collections can hold several slot rows for the
+        # same pair — count each linking collection once either way.
+        if ctx.can_view(linking):
+            if linking.id not in named[image.id]:
+                named[image.id].add(linking.id)
+                entry.collections.append(
+                    CollectionRefOut(id=linking.id, name=linking.name)
+                )
+        else:
+            hidden[image.id].add(linking.id)
+    for image_id, entry in entries.items():
+        entry.hidden_count = len(hidden[image_id])
+    return LinkedElsewhereOut(images=list(entries.values()))
 
 
 @router.get("/{collection_id}/graph", response_model=CollectionGraphOut)
@@ -824,6 +907,7 @@ async def collection_graph(
     ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     hub_images = list({image.id: image for image in ctx.visible_images(collection)}.values())
     hub_image_ids = {image.id for image in hub_images}
+    hub_locations = await resolve_image_locations(db, hub_images, ctx.user)
     members: dict[int, list[int]] = {
         image.id: [collection.id] for image in hub_images
     }
@@ -854,7 +938,7 @@ async def collection_graph(
         order=order,
         collection=_graph_node(ctx, collection),
         images=[
-            _graph_image(image, sorted(members[image.id]))
+            _graph_image(image, sorted(members[image.id]), hub_locations.get(image.id))
             for image in hub_images
         ],
         related_collections=[
@@ -1146,7 +1230,7 @@ async def _bump_version_or_409(
         raise HTTPException(status_code=404, detail="Collection not found")
     raise HTTPException(
         status_code=409,
-        detail=collection_out(ctx, collection).model_dump(mode="json"),
+        detail=(await collection_out(ctx, collection, db)).model_dump(mode="json"),
     )
 
 
@@ -1323,7 +1407,7 @@ async def create_collection(
         Collection, collection.id, populate_existing=True,
         options=[selectinload(Collection.image_links).selectinload(CollectionImage.image)],
     )
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 # ── Bulk operations (#1578) ───────────────────────────────────────────────
@@ -1545,6 +1629,18 @@ async def bulk_delete_collections(
     locked = await _lock_and_verify_unchanged(
         db, ctx, body.collection_ids, snapshot
     )
+    # Collection homes (epic #2091): a collection still holding images (or
+    # with writes in flight) cannot be deleted; terminal upload/import
+    # records are detached so their RESTRICT keys do not pin an emptied
+    # former destination forever.
+    for c in locked:
+        blocker = await collection_delete_blocker(db, c.id)
+        if blocker is not None:
+            raise HTTPException(
+                status_code=422,
+                detail=collection_holds_images_detail(blocker, collection_id=c.id),
+            )
+        await detach_terminal_home_writes(db, c.id)
     removed = [link.thumb for c in locked for link in c.image_links]
     for c in locked:
         await db.delete(c)
@@ -1654,6 +1750,24 @@ async def update_collection(
         and not collection.owners
     ):
         raise HTTPException(status_code=422, detail=_private_no_owners_detail())
+    # Epic #2091 decision 11: a collection that holds images can never be
+    # Private. Counts in-flight homing uploads too, so the guard cannot be
+    # raced in the seconds before the first homed image lands. Fires only on
+    # the transition — unrelated edits to an already-Private collection are
+    # unaffected.
+    if (
+        visibility == "private"
+        and collection.visibility != "private"
+        and await collection_holds_images(db, collection.id)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=collection_holds_images_detail(
+                "A collection that holds images can never be Private — "
+                "move its images out first",
+                collection_id=collection.id,
+            ),
+        )
 
     new_programs: list[Program] | None = None
     new_groups: list[Group] | None = None
@@ -1738,7 +1852,7 @@ async def update_collection(
     await bump_browse_revision(db)
     await db.commit()
     await db.refresh(collection)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 @router.delete("/{collection_id}", status_code=204)
@@ -1760,6 +1874,19 @@ async def delete_collection(
     affected = collection_scope_keys({collection.category_id})
     if affected:
         await bump_scopes(db, affected)
+    # Collection homes (epic #2091): a collection still holding images (or
+    # with writes in flight) cannot be deleted; terminal upload/import
+    # records are detached so their RESTRICT keys do not pin an emptied
+    # former destination forever.
+    blocker = await collection_delete_blocker(db, collection.id)
+    if blocker is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=collection_holds_images_detail(
+                blocker, collection_id=collection.id
+            ),
+        )
+    await detach_terminal_home_writes(db, collection.id)
     removed = [link.thumb for link in collection.image_links]
     await db.delete(collection)
     await bump_browse_revision(db)
@@ -1811,6 +1938,19 @@ async def replace_collection_images(
             db, ctx, collection.type, body.image_ids, retained=retained_live
         ) if plans is None else []
     )
+    # Epic #2091 decision 8: a homed member leaves only by Move Image.
+    # Compute the full kept set (submitted ids plus retained members the
+    # caller cannot view) so retention never reads as removal.
+    kept_ids = (
+        {plan.link.image_id for plan in plans}
+        if plans is not None
+        else {img.id for img in images} | {link.image_id for link in unseen}
+    )
+    dropped_homed = dropped_homed_member_ids(collection, kept_ids)
+    if dropped_homed:
+        raise HTTPException(
+            status_code=422, detail=move_required_detail(sorted(dropped_homed))
+        )
     await _bump_version_or_409(db, ctx, collection, body.version)
     removed, renders = apply_slots(collection, plans) if plans is not None else ([], [])
     if plans is None:
@@ -1834,7 +1974,7 @@ async def replace_collection_images(
         Collection, collection.id, populate_existing=True,
         options=[selectinload(Collection.image_links).selectinload(CollectionImage.image)],
     )
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 @router.put("/{collection_id}/viewport", response_model=CollectionOut)
@@ -1887,7 +2027,7 @@ async def replace_collection_viewport(
     await db.commit()
     await finish_slot_changes(db, removed, renders)
     await db.refresh(collection)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 # ── Browse placement ──────────────────────────────────────────────────────
@@ -1953,7 +2093,7 @@ async def move_collection(
     collection.category_id = body.category_id
     await db.commit()
     await db.refresh(collection)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 # ── Ownership (#1531) ─────────────────────────────────────────────────────
@@ -2024,13 +2164,28 @@ async def replace_collection_owners(
         and not owners
     ):
         raise HTTPException(status_code=422, detail=_private_no_owners_detail())
+    # Epic #2091 rule 8 / decision 11: a collection holding images must stay
+    # owned by an admin/instructor user or a program — never student-only.
+    if (
+        collection.owner_program_id is None
+        and not any(o.role in ("admin", "instructor") for o in owners)
+        and await collection_holds_images(db, collection.id)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=collection_holds_images_detail(
+                "A collection that holds images must keep an admin or "
+                "instructor owner (or an owning program)",
+                collection_id=collection.id,
+            ),
+        )
     await _bump_version_or_409(db, ctx, collection, body.version)
     collection.owners = owners
     # The owner name/chip is rendered on the Browse tile.
     await bump_browse_revision(db)
     await db.commit()
     await db.refresh(collection)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)
 
 
 @router.post("/{collection_id}/transfer", response_model=CollectionOut)
@@ -2067,6 +2222,20 @@ async def transfer_collection(
                 detail="Cannot clear the program owner while the collection "
                 "has no user owners",
             )
+        # Epic #2091 rule 8 / decision 11: clearing the program owner must
+        # not leave a collection holding images student/staff-only-owned.
+        if (
+            not any(o.role in ("admin", "instructor") for o in collection.owners)
+            and await collection_holds_images(db, collection.id)
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=collection_holds_images_detail(
+                    "A collection that holds images must keep an admin or "
+                    "instructor owner (or an owning program)",
+                    collection_id=collection.id,
+                ),
+            )
         new_program = None
     else:
         # Transfer removes every user owner — a Private item keeps at
@@ -2097,4 +2266,4 @@ async def transfer_collection(
     await bump_browse_revision(db)
     await db.commit()
     await db.refresh(collection)
-    return collection_out(ctx, collection)
+    return await collection_out(ctx, collection, db)

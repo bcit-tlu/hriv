@@ -219,6 +219,16 @@ class Image(Base):
         # Recycle bin lookup (epic #2084): the bin list scans rows where
         # ``deleted_at IS NOT NULL``.
         Index("idx_images_deleted_at", "deleted_at"),
+        # Collection homes (epic #2091): lookup side of "which images are
+        # homed in this collection".
+        Index("idx_images_home_collection", "home_collection_id"),
+        # Exactly one home (epic #2091 decision 1): a category, a
+        # collection, or the Browse root (both null) — never both a
+        # category and a collection.
+        CheckConstraint(
+            "category_id IS NULL OR home_collection_id IS NULL",
+            name="ck_images_single_home",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -227,6 +237,16 @@ class Image(Base):
     tile_sources: Mapped[str] = mapped_column(Text, nullable=False)
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
+    )
+    # Collection homes (epic #2091): the collection this image lives in when
+    # its home is a collection rather than a category. ``RESTRICT`` because
+    # a collection that holds images is never deleted by cascade — the
+    # delete path moves its images out first. Mutually exclusive with
+    # ``category_id`` (CHECK ``ck_images_single_home``); both null means the
+    # Browse root. Written only through the collection-home destination
+    # flows (#2094); null on every pre-epic row.
+    home_collection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("collections.id", ondelete="RESTRICT"), nullable=True
     )
     copyright: Mapped[str | None] = mapped_column(String(500), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -322,6 +342,15 @@ class SourceImage(Base):
             unique=True,
             postgresql_where=text("bulk_import_job_id IS NOT NULL"),
         ),
+        # Lookup side of "does this collection have in-flight uploads homed
+        # to it" (the level/ownership guards in collection_homes.py).
+        Index("idx_source_images_home_collection", "home_collection_id"),
+        # Exactly one destination (epic #2091 decision 1): the processed
+        # image is filed in a category or homed in a collection, never both.
+        CheckConstraint(
+            "category_id IS NULL OR home_collection_id IS NULL",
+            name="ck_source_images_single_home",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -339,6 +368,15 @@ class SourceImage(Base):
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
+    )
+    # Collection homes (epic #2091): the destination the processed ``Image``
+    # is homed in. Persisted here (not just on the request) so a failed job
+    # retried later keeps its destination. Mirrors ``images`` — ``RESTRICT``
+    # so a collection cannot be deleted out from under an in-flight upload,
+    # and CHECK ``ck_source_images_single_home`` mirrors
+    # ``ck_images_single_home``.
+    home_collection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("collections.id", ondelete="RESTRICT"), nullable=True
     )
     copyright: Mapped[str | None] = mapped_column(String(500), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -413,6 +451,12 @@ class BulkImportJob(Base):
             unique=True,
             postgresql_where=text("status IN ('pending', 'processing')"),
         ),
+        # Exactly one destination (epic #2091 decision 1) — mirrors
+        # ``ck_images_single_home`` for the batch-level target.
+        CheckConstraint(
+            "category_id IS NULL OR home_collection_id IS NULL",
+            name="ck_bulk_import_jobs_single_home",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -424,6 +468,12 @@ class BulkImportJob(Base):
     )
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Collection homes (epic #2091): batch-level destination collection,
+    # copied onto each ``SourceImage`` the coordinator creates. ``RESTRICT``
+    # so a collection cannot be deleted while an import into it is queued.
+    home_collection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("collections.id", ondelete="RESTRICT"), nullable=True
     )
     total_count: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"

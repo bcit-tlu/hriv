@@ -156,8 +156,10 @@ async def load_scope_members(
     )
     # Binned images are not tiles: they drop out of scope membership, so a
     # reorder naming one is rejected exactly like an unknown id.
+    # Homed images are not Browse-root tiles either — they render in their
+    # home collection, not the root scope (mirrors list_images, #2094).
     img_where = (
-        Image.category_id.is_(None)
+        Image.category_id.is_(None) & Image.home_collection_id.is_(None)
         if parent_category_id is None
         else Image.category_id == parent_category_id
     ) & live_images_clause()
@@ -185,7 +187,7 @@ async def load_scope_tiles(db: AsyncSession, parent_category_id: int | None) -> 
         else Category.parent_id == parent_category_id
     )
     img_where = (
-        Image.category_id.is_(None)
+        Image.category_id.is_(None) & Image.home_collection_id.is_(None)
         if parent_category_id is None
         else Image.category_id == parent_category_id
     ) & live_images_clause()

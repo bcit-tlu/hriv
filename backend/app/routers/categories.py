@@ -17,6 +17,7 @@ from ..authz import (
 )
 from ..collection_views import (
     _ViewerContext,
+    _category_paths_in_memory,
     collection_summary_out,
     collections_accessible_to,
     image_out,
@@ -31,6 +32,7 @@ from ..schemas import (
     CategoryOut,
     CategoryTree,
     CategoryWarning,
+    ImageLocationOut,
 )
 from ..browse_state import bump_browse_revision, get_browse_revision
 from ..tile_order import bump_scopes, scope_key_for
@@ -40,6 +42,7 @@ from ..visibility import (
     image_is_live,
     is_category_visible_to_student,
     live_images_clause,
+    visible_home_collection_ids,
 )
 
 
@@ -407,14 +410,36 @@ async def _load_tree(
             select(Collection).order_by(Collection.sort_order, Collection.id)
         )
         all_collections = coll_result.scalars().unique().all()
+        # Collection homes (epic #2091): for students, evaluate the home
+        # gate over the already-loaded rows — no extra query — so member
+        # counts/covers reflect the shared image-access rule.
+        visible_homes: set[int] | None = (
+            visible_home_collection_ids(
+                all_collections,
+                user,
+                set(user_program_ids or ()),
+                set(user_group_ids or ()),
+                excluded,
+            )
+            if user_role == "student"
+            else None
+        )
         coll_ctx = _ViewerContext(
-            user, excluded if user_role == "student" else None
+            user, excluded if user_role == "student" else None,
+            visible_home_collection_ids=visible_homes,
         )
         for coll in all_collections:
             if coll.category_id is not None and coll_ctx.can_view(coll):
                 collections_by_cat.setdefault(coll.category_id, []).append(coll)
 
     # ── Recursive assembly (in-memory only, no DB calls) ──
+    # Label paths for the per-image ``location`` object (#2095) — computed
+    # once from the already-loaded categories, zero extra queries. Every
+    # image embedded here is filed directly in its category (homed images
+    # carry a NULL category_id and never enter these buckets — epic rule
+    # 7), so ``location`` is simply the filing category's path.
+    cat_paths = _category_paths_in_memory(all_categories)
+
     def _assemble(pid: int | None) -> list[CategoryTree]:
         tree: list[CategoryTree] = []
         for cat in children_by_parent.get(pid, []):
@@ -434,6 +459,20 @@ async def _load_tree(
                 if user_role == "student"
                 else cat.metadata_
             )
+            children = _assemble(cat.id)
+            collections = [
+                collection_summary_out(coll_ctx, coll)
+                for coll in collections_by_cat.get(cat.id, [])
+            ]
+            images = []
+            for img in cat_images:
+                out = image_out(
+                    img, scrub_instructor_note=user_role == "student"
+                )
+                out.location = ImageLocationOut(
+                    category_path=cat_paths.get(cat.id)
+                )
+                images.append(out)
             tree.append(CategoryTree(
                 id=cat.id,
                 label=cat.label,
@@ -448,17 +487,15 @@ async def _load_tree(
                 card_thumb=card_image.thumb if card_image else None,
                 created_at=cat.created_at,
                 updated_at=cat.updated_at,
-                children=_assemble(cat.id),
-                images=[
-                    image_out(
-                        img, scrub_instructor_note=user_role == "student"
-                    )
-                    for img in cat_images
-                ],
-                collections=[
-                    collection_summary_out(coll_ctx, coll)
-                    for coll in collections_by_cat.get(cat.id, [])
-                ],
+                children=children,
+                images=images,
+                collections=collections,
+                # Direct members only (#2095): sub-category images are
+                # never rolled up and homed images belong to their
+                # collection, never to a category (epic rule 7).
+                child_count=len(children),
+                collection_count=len(collections),
+                image_count=len(images),
             ))
         return tree
 
