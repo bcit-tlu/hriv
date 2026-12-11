@@ -1126,6 +1126,10 @@ export default function App() {
   useEffect(() => {
     uncategorizedImagesRef.current = uncategorizedImages
   })
+  // Collections destroyed in this session. History entries pointing at
+  // them (e.g. Forward after Back → delete) can never load again —
+  // handlePopState resolves them to their fallback in place (#2123).
+  const removedCollectionIdsRef = useRef(new Set<number>())
 
   // Browser history integration for back/forward navigation
   const handlePopState = useCallback(
@@ -1183,22 +1187,32 @@ export default function App() {
       // position) and `?type=` (type page, #1554) are restored the same way.
       const poppedCollectionId =
         validPage === 'collections' ? parseCollectionIdParam(window.location.search) : null
-      setSelectedCollectionId(poppedCollectionId)
+      // An entry pointing at a collection destroyed in this session can
+      // never load again (Back → delete/convert → Forward). Resolve it to
+      // its fallback — the Browse scope it was opened from, or the bare
+      // Collections list — and let URL sync rewrite the entry in place.
+      const poppedCollectionRemoved =
+        poppedCollectionId != null && removedCollectionIdsRef.current.has(poppedCollectionId)
+      setSelectedCollectionId(poppedCollectionRemoved ? null : poppedCollectionId)
       if (validPage === 'collections') {
         const poppedType = new URLSearchParams(window.location.search).get('type')
         setCollectionTypeParam(
           poppedType === 'sequence' || poppedType === 'synchronized' ? poppedType : 'all',
         )
         setCollectionTypeSeedNonce((n) => n + 1)
-        if (poppedCollectionId == null) {
+        if (poppedCollectionId == null || poppedCollectionRemoved) {
           setCollectionsRefreshToken((n) => n + 1)
         }
       }
       setSelectedCollectionSlotId(
-        validPage === 'collections' ? parseCollectionSlotParam(window.location.search) : null,
+        validPage === 'collections' && !poppedCollectionRemoved
+          ? parseCollectionSlotParam(window.location.search)
+          : null,
       )
       setSelectedCollectionItemId(
-        validPage === 'collections' ? parseCollectionItemParam(window.location.search) : null,
+        validPage === 'collections' && !poppedCollectionRemoved
+          ? parseCollectionItemParam(window.location.search)
+          : null,
       )
 
       if (validPage === 'collections') {
@@ -1208,6 +1222,20 @@ export default function App() {
         // (#1592); the state flag covers entries whose URL lost the marker.
         const fromBrowse =
           poppedCollectionFromBrowse === true || collectionLinkFromBrowse(window.location.search)
+        if (poppedCollectionRemoved && fromBrowse) {
+          // The detail is gone — land Browse on the scope behind it. The
+          // generic browse branch does the same work but also re-resolves
+          // share-link image state this entry never carried.
+          setPage('browse')
+          setCollectionFromBrowse(false)
+          setPath(resolveCategoryPathByLeaf(categoriesRef.current, catIds))
+          setSelectedImage(null)
+          setViewportState(undefined)
+          setOverlays([])
+          setMarkerFocus(null)
+          refreshCategories()
+          return true
+        }
         setCollectionFromBrowse(fromBrowse)
         setPath(fromBrowse ? resolveCategoryPathByLeaf(categoriesRef.current, catIds) : [])
         setSelectedImage(null)
@@ -2271,34 +2299,49 @@ export default function App() {
       if (collection.categoryId != null) {
         tileOrderingCoordinator.invalidateRevision(collection.categoryId)
       }
+      removedCollectionIdsRef.current.add(collection.id)
       // The collection is gone — an open detail would render an empty body.
       // Land Browse on the parent scope, where the replacement category's
       // tile now sits (the refreshed tree is not yet in this closure, so
       // resolve the parent from the pre-conversion tree).
       if (selectedCollectionId === collection.id) {
-        const parentPath =
-          collection.categoryId != null
-            ? (findCategoryPath(categories, collection.categoryId) ?? [])
-            : []
-        runCanvasNavigation(() => {
+        // The selection can outlive the detail — Search category results
+        // navigate Browse without clearing it. Rewriting history is only
+        // correct while the current entry still identifies this collection;
+        // otherwise the entry belongs to an unrelated destination (#2123).
+        const detailDisplayed =
+          page === 'collections' && parseCollectionIdParam(window.location.search) === collection.id
+        if (detailDisplayed) {
+          const parentPath =
+            collection.categoryId != null
+              ? (findCategoryPath(categories, collection.categoryId) ?? [])
+              : []
+          runCanvasNavigation(() => {
+            setSelectedCollectionId(null)
+            setSelectedCollectionItemId(null)
+            setSelectedCollectionSlotId(null)
+            setCollectionFromBrowse(false)
+            setPath(parentPath)
+            setPage('browse')
+            // Replace — not push — so browser Back can't reopen the dead
+            // `?collection=` entry left behind by a push (#2123 review).
+            replaceNavState(
+              'browse',
+              parentPath.map((c) => c.id),
+            )
+          })
+        } else {
           setSelectedCollectionId(null)
           setSelectedCollectionItemId(null)
           setSelectedCollectionSlotId(null)
           setCollectionFromBrowse(false)
-          setPath(parentPath)
-          setPage('browse')
-          // Replace — not push — so browser Back can't reopen the dead
-          // `?collection=` entry left behind by a push (#2123 review).
-          replaceNavState(
-            'browse',
-            parentPath.map((c) => c.id),
-          )
-        })
+        }
       }
       await refreshCategories()
       reloadMyCollectionsShelf()
     },
     [
+      page,
       selectedCollectionId,
       categories,
       refreshCategories,
@@ -2321,38 +2364,52 @@ export default function App() {
       if (collection.categoryId != null) {
         tileOrderingCoordinator.invalidateRevision(collection.categoryId)
       }
+      removedCollectionIdsRef.current.add(collection.id)
       // `remove` clears the loaded detail but not the selection — close an
       // open detail on the deleted collection exactly like
       // `handleCloseCollection` so the page never renders an empty body.
       if (selectedCollectionId === collection.id) {
-        runCanvasNavigation(() => {
+        // Same guard as conversion: only rewrite history while the current
+        // entry still identifies this collection — a selection left behind
+        // by Search navigation must not destroy an unrelated entry (#2123).
+        const detailDisplayed =
+          page === 'collections' && parseCollectionIdParam(window.location.search) === collection.id
+        if (detailDisplayed) {
+          runCanvasNavigation(() => {
+            setSelectedCollectionId(null)
+            setSelectedCollectionItemId(null)
+            setSelectedCollectionSlotId(null)
+            if (collectionFromBrowse) {
+              setCollectionFromBrowse(false)
+              setPage('browse')
+              replaceNavState(
+                'browse',
+                path.map((c) => c.id),
+              )
+            } else {
+              replaceNavState(
+                'collections',
+                [],
+                null,
+                collectionsData.filters.type === 'all'
+                  ? undefined
+                  : { type: collectionsData.filters.type },
+              )
+            }
+          })
+        } else {
           setSelectedCollectionId(null)
           setSelectedCollectionItemId(null)
           setSelectedCollectionSlotId(null)
-          if (collectionFromBrowse) {
-            setCollectionFromBrowse(false)
-            setPage('browse')
-            replaceNavState(
-              'browse',
-              path.map((c) => c.id),
-            )
-          } else {
-            replaceNavState(
-              'collections',
-              [],
-              null,
-              collectionsData.filters.type === 'all'
-                ? undefined
-                : { type: collectionsData.filters.type },
-            )
-          }
-        })
+          setCollectionFromBrowse(false)
+        }
       }
       await refreshCategories()
       reloadMyCollectionsShelf()
     },
     [
       collectionsData,
+      page,
       selectedCollectionId,
       collectionFromBrowse,
       path,
@@ -3173,6 +3230,7 @@ export default function App() {
               }}
               onDelete={async (id) => {
                 await collectionsData.remove(id)
+                removedCollectionIdsRef.current.add(id)
                 reloadMyCollectionsShelf()
               }}
               onSaveOwners={async (id, userIds) => {

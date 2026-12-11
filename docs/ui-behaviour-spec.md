@@ -1227,6 +1227,14 @@ tile order among their sibling categories:
   another category. Nothing can be dropped into a collection (drops clamp
   to leaf siblingship), and a collection can never be dragged to the root —
   see [drag-and-drop](drag-and-drop.md#manage-structure-dialog-2099).
+- **Navigation reconciliation:** converting or deleting the open collection
+  rewrites the current history entry to the fallback (the parent Browse
+  scope, or the bare Collections list) instead of pushing — Back can never
+  reopen the removed object. The rewrite only happens while the current
+  entry still identifies that collection; a stale selection left behind by
+  Search navigation is simply dropped. Entries already behind/ahead in
+  history (Back → delete → Forward) resolve to their fallback in place
+  during traversal.
 - **Flag off:** the dialog is exactly the legacy Manage Categories dialog.
 
 ### Program / group chip selection & narrowing (`categoryUtils.test.ts`)
