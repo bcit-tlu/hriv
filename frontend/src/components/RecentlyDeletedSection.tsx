@@ -34,10 +34,8 @@ import {
 import { apiTreeToCategory } from '../useBrowseData'
 import { formatFileSize, formatRelativeTime } from '../formatUtils'
 import type { Category } from '../types'
-import CategoryPickerSelect, {
-  categoryDestination,
-  destinationToCategoryId,
-} from './CategoryPickerSelect'
+import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
 
 const ROWS_PER_PAGE_OPTIONS = [25, 50, 100]
 

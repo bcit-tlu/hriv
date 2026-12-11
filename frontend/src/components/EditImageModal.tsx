@@ -17,10 +17,8 @@ import CloudUploadIcon from '@mui/icons-material/CloudUpload'
 import type { ApiImage } from '../api'
 import type { Category, Group, Program } from '../types'
 import { isCategoryHiddenInTree } from '../treeUtils'
-import CategoryPickerSelect, {
-  categoryDestination,
-  destinationToCategoryId,
-} from './CategoryPickerSelect'
+import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
 import HideShowButton from './HideShowButton'
 import MeasurementScaleFields from './MeasurementScaleFields'
 import MeasurementObjectiveSelect from './MeasurementObjectiveSelect'

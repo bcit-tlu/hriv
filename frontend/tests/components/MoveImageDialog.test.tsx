@@ -2,18 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import MoveImageDialog from '../../src/components/MoveImageDialog'
-import type { PickerDestination } from '../../src/components/CategoryPickerSelect'
+import type { PickerDestination } from '../../src/components/categoryOptionUtils'
 import type { ApiImage } from '../../src/api'
 import type { Category } from '../../src/types'
 
 // Mock CategoryPickerSelect — a native select speaking the discriminated
-// destination encoding. Re-implements the small helpers so the dialog's
-// runtime imports resolve.
+// destination encoding.
 vi.mock('../../src/components/CategoryPickerSelect', () => ({
-  categoryDestination: (categoryId: number | null) =>
-    categoryId == null ? { kind: 'root' } : { kind: 'category', categoryId },
-  destinationToCategoryId: (d: { kind: string; categoryId?: number } | null) =>
-    d != null && d.kind === 'category' ? (d.categoryId ?? null) : null,
   default: ({
     value,
     onChange,

@@ -1,6 +1,28 @@
 import { type Category, type CollectionSummary } from '../types'
 import { canCollectionBeHome } from '../collectionUtils'
 
+/**
+ * Discriminated picker destination (epic #2091 decision 4, #2098): a
+ * category, a home-capable collection, or the root (Browse root for images,
+ * unfiled for collections). `null` means "no selection" — only reachable
+ * with `placeholder` or `includeRoot={false}`.
+ */
+export type PickerDestination =
+  | { kind: 'root' }
+  | { kind: 'category'; categoryId: number }
+  | { kind: 'collection'; collectionId: number }
+
+/** Convenience for category/root seeding: null maps to the root choice. */
+export function categoryDestination(categoryId: number | null): PickerDestination {
+  return categoryId == null ? { kind: 'root' } : { kind: 'category', categoryId }
+}
+
+/** Extract a category id for category-only callers; root and collection
+ *  selections (impossible without `includeCollections`) map to null. */
+export function destinationToCategoryId(destination: PickerDestination | null): number | null {
+  return destination != null && destination.kind === 'category' ? destination.categoryId : null
+}
+
 export interface FlatCategoryOption {
   id: number
   label: string

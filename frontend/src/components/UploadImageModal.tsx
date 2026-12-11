@@ -16,10 +16,8 @@ import { uploadSourceImage, bulkImportImages, userMessage } from '../api'
 import type { ApiBulkImportJob } from '../api'
 import { isImageFile, isZipFile, isAcceptedFile } from '../fileUtils'
 import { emitEvent, type TelemetryFileType } from '../observability'
-import CategoryPickerSelect, {
-  categoryDestination,
-  type PickerDestination,
-} from './CategoryPickerSelect'
+import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, type PickerDestination } from './categoryOptionUtils'
 import ImageMetadataFields from './ImageMetadataFields'
 import type { ImageMetadataValues } from './ImageMetadataFields'
 import type { Category, Group, Program } from '../types'

@@ -15,10 +15,6 @@ vi.mock('../../src/api', async (importOriginal) => {
 // discriminated-destination encoding; it records includeCollections so the
 // modal tests can assert the prop is threaded.
 vi.mock('../../src/components/CategoryPickerSelect', () => ({
-  categoryDestination: (categoryId: number | null) =>
-    categoryId == null ? { kind: 'root' } : { kind: 'category', categoryId },
-  destinationToCategoryId: (d: { kind: string; categoryId?: number } | null) =>
-    d != null && d.kind === 'category' ? (d.categoryId ?? null) : null,
   default: ({
     value,
     onChange,

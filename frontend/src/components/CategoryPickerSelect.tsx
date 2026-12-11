@@ -36,6 +36,7 @@ import {
   getAncestorHiddenIds,
   type DestinationOption,
   type FlatCategoryOption,
+  type PickerDestination,
 } from './categoryOptionUtils'
 import { useCategoryTreeExpansionPreferences } from '../useCategoryTreeExpansionPreferences'
 
@@ -66,28 +67,8 @@ const ADD_ROOT_VALUE = '__add_root__'
 const encodeCategory = (id: number) => `cat:${id}`
 const encodeCollection = (id: number) => `col:${id}`
 
-/**
- * Discriminated picker destination (epic #2091 decision 4, #2098): a
- * category, a home-capable collection, or the root (Browse root for images,
- * unfiled for collections). `null` means "no selection" — only reachable
- * with `placeholder` or `includeRoot={false}`.
- */
-export type PickerDestination =
-  | { kind: 'root' }
-  | { kind: 'category'; categoryId: number }
-  | { kind: 'collection'; collectionId: number }
-
-/** Convenience for category/root seeding: null maps to the root choice. */
-export function categoryDestination(categoryId: number | null): PickerDestination {
-  return categoryId == null ? { kind: 'root' } : { kind: 'category', categoryId }
-}
-
-/** Extract a category id for category-only callers; root and collection
- *  selections (impossible without `includeCollections`) map to null. */
-export function destinationToCategoryId(destination: PickerDestination | null): number | null {
-  return destination != null && destination.kind === 'category' ? destination.categoryId : null
-}
-
+// PickerDestination and its category-only helpers live in
+// categoryOptionUtils.ts (react-refresh: component files export components only).
 interface CategoryPickerSelectProps {
   categories: Category[]
   value: PickerDestination | null

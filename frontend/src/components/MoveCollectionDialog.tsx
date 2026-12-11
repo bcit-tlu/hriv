@@ -7,10 +7,8 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import Typography from '@mui/material/Typography'
 import { privateFilingWarning } from '../collectionUtils'
-import CategoryPickerSelect, {
-  categoryDestination,
-  destinationToCategoryId,
-} from './CategoryPickerSelect'
+import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
 import type { Category, CollectionSummary, Group, Program } from '../types'
 
 interface MoveCollectionDialogProps {

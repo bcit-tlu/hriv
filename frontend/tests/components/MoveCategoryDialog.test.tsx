@@ -8,10 +8,6 @@ import type { Category } from '../../src/types'
 // Speaks the discriminated-destination encoding (filing pickers only ever use
 // category/root destinations).
 vi.mock('../../src/components/CategoryPickerSelect', () => ({
-  categoryDestination: (categoryId: number | null) =>
-    categoryId == null ? { kind: 'root' } : { kind: 'category', categoryId },
-  destinationToCategoryId: (d: { kind: string; categoryId?: number } | null) =>
-    d != null && d.kind === 'category' ? (d.categoryId ?? null) : null,
   default: ({
     value,
     onChange,

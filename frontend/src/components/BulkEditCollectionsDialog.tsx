@@ -14,10 +14,8 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { privateFilingWarning } from '../collectionUtils'
 import { userMessage } from '../api'
-import CategoryPickerSelect, {
-  categoryDestination,
-  destinationToCategoryId,
-} from './CategoryPickerSelect'
+import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
 import { isCategoryHiddenInTree } from '../treeUtils'
 import type { Category, Group, Program } from '../types'
 

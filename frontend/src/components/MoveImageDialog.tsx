@@ -7,10 +7,8 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Typography from '@mui/material/Typography'
-import CategoryPickerSelect, {
-  categoryDestination,
-  type PickerDestination,
-} from './CategoryPickerSelect'
+import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, type PickerDestination } from './categoryOptionUtils'
 import type { ApiImage } from '../api'
 import type { Category, Group, Program } from '../types'
 
