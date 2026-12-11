@@ -19,7 +19,7 @@ from sqlalchemy.orm import aliased
 from ..auth import require_role
 from ..auth_events import actor_log_fields
 from ..browse_state import bump_browse_revision
-from ..collection_views import image_ids_in_collections
+from ..collection_views import image_ids_in_collections, resolve_image_locations
 from ..database import async_session, get_db
 from ..measurement.calibration import CAMERA_PROFILES, DETECTOR_VERSION
 from ..measurement.service import (
@@ -36,6 +36,7 @@ from ..measurement.service import (
 from ..models import Category, Image, MeasurementFinding, User
 from ..schemas import (
     DetectionPreviewOut,
+    ImageLocationOut,
     MeasurementFindingCategoryOut,
     MeasurementApprove,
     MeasurementBulkApprove,
@@ -126,8 +127,21 @@ async def _category_path(db: AsyncSession, image: Image) -> str | None:
     return await db.scalar(select(paths.c.path).where(paths.c.id == image.category_id))
 
 
+async def _out_resolved(
+    db: AsyncSession, finding: MeasurementFinding, image: Image
+) -> MeasurementFindingOut:
+    """Single-finding serialization with the image's location resolved."""
+    locations = await resolve_image_locations(db, [image])
+    return _out(
+        finding, image, await _category_path(db, image), locations.get(image.id)
+    )
+
+
 def _out(
-    finding: MeasurementFinding, image: Image, category_path: str | None = None
+    finding: MeasurementFinding,
+    image: Image,
+    category_path: str | None = None,
+    location: ImageLocationOut | None = None,
 ) -> MeasurementFindingOut:
     return MeasurementFindingOut(
         id=finding.id,
@@ -136,6 +150,7 @@ def _out(
         image_thumb=image.thumb,
         category_id=image.category_id,
         category_path=category_path,
+        location=location,
         image_width=image.width,
         image_height=image.height,
         status=finding.status,
@@ -323,8 +338,14 @@ async def list_findings(
             base.order_by(*_order_by(sort, paths, status)).limit(limit).offset(offset)
         )
     ).all()
+    # Homed images have no category_id — their location is the home
+    # collection's filing plus the collection itself (epic #2095).
+    locations = await resolve_image_locations(db, [img for _f, img, _p in rows])
     return MeasurementFindingsPageOut(
-        items=[_out(f, img, path) for f, img, path in rows], total=total or 0
+        items=[
+            _out(f, img, path, locations.get(img.id)) for f, img, path in rows
+        ],
+        total=total or 0,
     )
 
 
@@ -488,7 +509,7 @@ async def approve(
             **actor_log_fields(user),
         },
     )
-    return _out(finding, image, await _category_path(db, image))
+    return await _out_resolved(db, finding, image)
 
 
 @router.post("/{finding_id}/reject", response_model=MeasurementFindingOut)
@@ -501,7 +522,7 @@ async def reject(
     reject_finding(finding, user.id)
     await db.commit()
     await db.refresh(finding)
-    return _out(finding, image, await _category_path(db, image))
+    return await _out_resolved(db, finding, image)
 
 
 @router.post("/{finding_id}/reset", response_model=MeasurementFindingOut)
@@ -557,7 +578,7 @@ async def reset(
             **actor_log_fields(user),
         },
     )
-    return _out(finding, image, await _category_path(db, image))
+    return await _out_resolved(db, finding, image)
 
 
 @router.post("/{finding_id}/rescan", response_model=MeasurementScanOut, status_code=202)
@@ -669,4 +690,4 @@ async def update_finding(
             **actor_log_fields(user),
         },
     )
-    return _out(finding, image, await _category_path(db, image))
+    return await _out_resolved(db, finding, image)

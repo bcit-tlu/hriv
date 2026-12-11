@@ -27,6 +27,7 @@ from ..collection_views import (
     collections_accessible_to,
     image_ids_in_collections,
     image_out,
+    resolve_image_locations,
 )
 from ..database import async_session, get_db, settings
 from ..filenames import sanitize_upload_filename, storage_extension
@@ -96,6 +97,9 @@ async def list_images(
     category_id: int | None = None,
     uncategorized: bool = False,
     db: AsyncSession = Depends(get_db),
+    # Location filter (#2095). Declared after ``db`` so positional test
+    # callers of the pre-#2095 signature keep working.
+    home_collection_id: int | None = None,
 ):
     stmt = select(Image).where(live_images_clause())
     if uncategorized:
@@ -104,6 +108,11 @@ async def list_images(
         stmt = stmt.where(
             Image.category_id.is_(None), Image.home_collection_id.is_(None)
         )
+    elif home_collection_id is not None:
+        # Location filter (epic #2095): "in collection X" — images homed
+        # there. Students still pass the visibility clause below, so an
+        # invisible collection simply yields no rows.
+        stmt = stmt.where(Image.home_collection_id == home_collection_id)
     elif category_id is not None:
         stmt = stmt.where(Image.category_id == category_id)
     if _user.role == "student":
@@ -120,10 +129,13 @@ async def list_images(
     result = await db.execute(stmt)
     scrub = _user.role == "student"
     names = await uploader_names_by_image(db) if _user.role in UPLOADER_NAME_ROLES else {}
+    rows = result.scalars().all()
+    locations = await resolve_image_locations(db, rows, _user)
     items = []
-    for img in result.scalars().all():
+    for img in rows:
         item = image_out(img, scrub_instructor_note=scrub, model=ImageListItemOut)
         item.uploaded_by_name = names.get(img.id)
+        item.location = locations.get(img.id)
         items.append(item)
     return items
 
@@ -177,7 +189,10 @@ async def get_image(
     db: AsyncSession = Depends(get_db),
 ):
     img = await _get_visible_image(db, _user, image_id)
-    return image_out(img, scrub_instructor_note=_user.role == "student")
+    out = image_out(img, scrub_instructor_note=_user.role == "student")
+    locations = await resolve_image_locations(db, [img], _user)
+    out.location = locations.get(img.id)
+    return out
 
 
 async def _get_visible_image(db: AsyncSession, user: User, image_id: int) -> Image:
