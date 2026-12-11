@@ -128,6 +128,8 @@ import {
   fetchImageCollections,
   bulkUpdateCollections,
   bulkDeleteCollections,
+  convertCategoryToCollection,
+  convertCollectionToCategory,
   ApiError,
   userMessage,
   fetchAnnouncementBroadcast,
@@ -2155,7 +2157,7 @@ export default function App() {
       adminAccess: collectionsData.filters.adminAccess,
     })
     handleTabChange('collections')
-  }, [collectionsData.filters.adminAccess, collectionsData.setFilters, handleTabChange])
+  }, [collectionsData, handleTabChange])
 
   // Called only when already on browse (AppShell gates the click);
   // reloads data and resets to root.
@@ -2193,6 +2195,95 @@ export default function App() {
       })
     },
     [clearImage, path, pushNavState, runCanvasNavigation],
+  )
+
+  // ── Manage structure collection actions (#2099) ──────────
+
+  // One-shot intent carried into CollectionsPage: open the member manager
+  // once the requested collection's detail has loaded.
+  const [manageCollectionRequestId, setManageCollectionRequestId] = useState<number | null>(null)
+  const handleCollectionManageNavigate = useCallback(
+    (id: number) => {
+      setManageCollectionRequestId(id)
+      handleOpenCollection(id)
+    },
+    [handleOpenCollection],
+  )
+
+  const handleConvertCategoryToCollection = useCallback(
+    async (categoryId: number) => {
+      // The conversion files the new collection at the category's tile
+      // position in the parent scope — the scope's composition changes, so
+      // any cached tile-order revision is stale.
+      const catPath = findCategoryPath(categories, categoryId)
+      const parentId = catPath ? (catPath.at(-2)?.id ?? null) : null
+      try {
+        await convertCategoryToCollection(categoryId)
+      } catch (err) {
+        console.error('Failed to convert category to collection', err)
+        setErrorSnack(userMessage(err, 'Failed to convert category to collection.'))
+        return
+      }
+      tileOrderingCoordinator.invalidateRevision(parentId)
+      await refreshCategories()
+    },
+    [categories, refreshCategories, setErrorSnack],
+  )
+
+  const handleConvertCollectionToPersonal = useCallback(
+    async (collection: CollectionSummary) => {
+      try {
+        await collectionsData.move(collection.id, null, collection.version)
+      } catch (err) {
+        console.error('Failed to convert collection to personal', err)
+        setErrorSnack(userMessage(err, 'Failed to convert collection to personal.'))
+        return
+      }
+      if (collection.categoryId != null) {
+        tileOrderingCoordinator.invalidateRevision(collection.categoryId)
+      }
+      await refreshCategories()
+      reloadMyCollectionsShelf()
+    },
+    [collectionsData, refreshCategories, reloadMyCollectionsShelf, setErrorSnack],
+  )
+
+  const handleConvertCollectionToCategory = useCallback(
+    async (collection: CollectionSummary) => {
+      try {
+        // Omitting parent_category_id files the new category where the
+        // collection was filed (#2096).
+        await convertCollectionToCategory(collection.id, {})
+      } catch (err) {
+        console.error('Failed to convert collection to category', err)
+        setErrorSnack(userMessage(err, 'Failed to convert collection to category.'))
+        return
+      }
+      if (collection.categoryId != null) {
+        tileOrderingCoordinator.invalidateRevision(collection.categoryId)
+      }
+      await refreshCategories()
+      reloadMyCollectionsShelf()
+    },
+    [refreshCategories, reloadMyCollectionsShelf, setErrorSnack],
+  )
+
+  const handleDeleteCollectionFromStructure = useCallback(
+    async (collection: CollectionSummary) => {
+      try {
+        await collectionsData.remove(collection.id)
+      } catch (err) {
+        console.error('Failed to delete collection', err)
+        setErrorSnack(userMessage(err, 'Failed to delete collection.'))
+        return
+      }
+      if (collection.categoryId != null) {
+        tileOrderingCoordinator.invalidateRevision(collection.categoryId)
+      }
+      await refreshCategories()
+      reloadMyCollectionsShelf()
+    },
+    [collectionsData, refreshCategories, reloadMyCollectionsShelf, setErrorSnack],
   )
 
   // Membership links for the standalone image view — the Links tab shows them
@@ -2971,6 +3062,8 @@ export default function App() {
               detail={collectionsData.detail}
               detailLoading={collectionsData.detailLoading}
               detailError={collectionsData.detailError}
+              manageRequestId={manageCollectionRequestId}
+              onManageRequestConsumed={() => setManageCollectionRequestId(null)}
               onOpenCollection={handleOpenCollection}
               onCloseCollection={handleCloseCollection}
               onOpenImage={handleOpenCollectionImage}
@@ -3847,6 +3940,19 @@ export default function App() {
         programs={programs}
         groups={groups}
         recycleBinEnabled={features?.recycleBin === true}
+        collectionHomesEnabled={features?.collectionHomes === true}
+        onCollectionManage={handleCollectionManageNavigate}
+        onRequestMoveCollection={canEditContent ? handleRequestMoveCollection : undefined}
+        onConvertCategoryToCollection={
+          canEditContent ? handleConvertCategoryToCollection : undefined
+        }
+        onConvertCollectionToPersonal={
+          canEditContent ? handleConvertCollectionToPersonal : undefined
+        }
+        onConvertCollectionToCategory={
+          canEditContent ? handleConvertCollectionToCategory : undefined
+        }
+        onDeleteCollection={canEditContent ? handleDeleteCollectionFromStructure : undefined}
       />
 
       {/* Move category dialog */}
@@ -3928,6 +4034,7 @@ export default function App() {
         onToggleVisibility={toggleCategoryVisibility}
         programs={programs}
         groups={groups}
+        collectionHomesEnabled={features?.collectionHomes === true}
       />
 
       {/* Move restriction confirmation dialog */}

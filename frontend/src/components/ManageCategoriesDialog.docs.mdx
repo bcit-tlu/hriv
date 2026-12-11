@@ -1,0 +1,59 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as ManageCategoriesDialogStories from './ManageCategoriesDialog.stories'
+
+<Meta of={ManageCategoriesDialogStories} />
+
+<Title />
+
+<Subtitle>
+  Manage the Browse structure — categories and, with collection homes on, the collections filed in
+  them (#2099, epic #2091).
+</Subtitle>
+
+## When to use
+
+The dialog opens from the **Categories** manage affordances in the app shell for
+admins/instructors. With the `collection_homes` runtime flag on it lists filed collections
+as leaf rows under their category in tile order; flag off it is exactly the legacy Manage
+Categories dialog. Personal (unfiled) collections are never listed here.
+
+## Interactive example
+
+<Primary />
+
+<Controls of={ManageCategoriesDialogStories.Basic} />
+
+## Implementation guidance
+
+- **Leaf rows.** Collections render with the collection icon, the shared `AccessCue`, an
+  inherited-restriction cue shown the way a sub-category shows one, and an image count.
+  Row ids are the negative collection id so they never collide with category ids in the
+  expansion store or drag bookkeeping.
+- **Row menus.** Category rows offer **Convert to collection** only when the category has
+  no sub-categories and no filed collections (eligibility is enforced server-side). Leaf
+  rows offer Manage, Move, **Convert to personal collection**, **Convert to category**
+  (sequence collections only) and Delete, gated on the collection's permissions.
+- **Guarded deletes.** A category cannot be deleted while its subtree contains
+  collections — the confirmation lists them and offers no delete (epic decision 24).
+  Collection deletion states where homed images go (Recently deleted) and that linked
+  members die with the collection.
+- **Drag-and-drop.** Collection rows reorder among siblings or refile under another
+  category. A collection cannot be dropped onto a collection, nothing can be dropped into
+  one, and a collection can never land at the root — unfiled-is-personal is a Move-dialog
+  action, not a drag target. Refiles persist through `POST /api/collections/{id}/move`
+  with the collection's version before the scope orders report to the tile-ordering
+  coordinator.
+- **Click-through.** A leaf's label opens the collection's member manager on the
+  Collections page.
+- **Move dialog wording.** With the flag on, the Move Collection dialog's root destination
+  reads _Convert to personal collection_ instead of _None. Access in Collections._
+
+<Stories of={ManageCategoriesDialogStories} />

@@ -32,6 +32,10 @@ interface MoveCollectionDialogProps {
   onToggleVisibility?: (categoryId: number) => Promise<void>
   programs?: Program[]
   groups?: Group[]
+  /** `collection_homes` flag (#2099): an unfiled collection is a personal
+   *  collection under the epic semantics, so the root destination reads as
+   *  the conversion it performs. */
+  collectionHomesEnabled?: boolean
 }
 
 /**
@@ -51,6 +55,7 @@ export default function MoveCollectionDialog({
   onToggleVisibility,
   programs,
   groups,
+  collectionHomesEnabled = false,
 }: MoveCollectionDialogProps) {
   const [newCategoryId, setNewCategoryId] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
@@ -89,7 +94,11 @@ export default function MoveCollectionDialog({
           value={categoryDestination(newCategoryId)}
           onChange={(d) => setNewCategoryId(destinationToCategoryId(d))}
           label="Destination"
-          rootLabel="None. Access in Collections."
+          rootLabel={
+            collectionHomesEnabled
+              ? 'Convert to personal collection'
+              : 'None. Access in Collections.'
+          }
           onAddCategory={onAddCategory}
           onEditCategory={onEditCategory}
           onToggleVisibility={onToggleVisibility}

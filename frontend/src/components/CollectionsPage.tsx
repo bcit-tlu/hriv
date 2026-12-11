@@ -148,6 +148,10 @@ export interface CollectionsPageProps {
   detail: Collection | null
   detailLoading: boolean
   detailError: string | null
+  /** One-shot intent (#2099): open the member manager for this collection
+   *  once its detail has loaded — cleared via `onManageRequestConsumed`. */
+  manageRequestId?: number | null
+  onManageRequestConsumed?: () => void
   onOpenCollection: (id: number) => void
   onCloseCollection: () => void
   onOpenImage: (image: ImageItem) => void
@@ -741,6 +745,8 @@ export default function CollectionsPage({
   detail,
   detailLoading,
   detailError,
+  manageRequestId = null,
+  onManageRequestConsumed,
   onOpenCollection,
   onCloseCollection,
   onOpenImage,
@@ -808,6 +814,13 @@ export default function CollectionsPage({
   if (graphDialogFor !== (detail?.id ?? null)) {
     setGraphDialogFor(detail?.id ?? null)
     if (graphDialogOpen) setGraphDialogOpen(false)
+  }
+  // One-shot manage intent (#2099): the structure dialog's row click lands
+  // here — open the member manager once the requested detail has loaded,
+  // then consume the request so later visits don't reopen it.
+  if (manageRequestId != null && detail != null && detail.id === manageRequestId && !manageOpen) {
+    setManageOpen(true)
+    onManageRequestConsumed?.()
   }
 
   const categoryPaths = useMemo(() => buildCategoryPaths(categories), [categories])

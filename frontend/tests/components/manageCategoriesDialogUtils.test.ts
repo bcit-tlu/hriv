@@ -14,10 +14,13 @@ import {
   collectCategorySortOrders,
   collectCollectionsByParent,
   collectImagesByParent,
+  diffCollectionMoves,
   diffParentMoves,
+  flattenStructureOptions,
   interleavedTileOrders,
   reorderFlatOptions,
   type FlatOption,
+  type StructureRow,
 } from '../../src/components/manageCategoriesDialogUtils'
 import { makeCategory, makeCollectionSummary, makeImage } from '../helpers/fixtures'
 
@@ -388,7 +391,7 @@ describe('interleavedTileOrders', () => {
       new Map(),
       new Map(),
       undefined,
-      2,
+      { type: 'category', id: 2 },
     )
     expect(scopes[0].dragContext).toEqual({
       itemType: 'category',
@@ -415,7 +418,7 @@ describe('interleavedTileOrders', () => {
       new Map(),
       new Map(),
       undefined,
-      2,
+      { type: 'category', id: 2 },
     )
 
     const root = scopes.find((s) => s.scope === null)!
@@ -770,5 +773,341 @@ describe('reorderFlatOptions', () => {
         : null,
     )
     expect(result.map((o) => o.id)).toEqual([1, 5, 2])
+  })
+
+  it('re-ranks collection leaves within their own slots (#2099)', () => {
+    const leaf = (id: number, parentId: number | null, depth: number): StructureRow => ({
+      ...makeFlatOption({ id, parentId, depth }),
+      kind: 'collection',
+      collection: makeCollectionSummary({ id: -id, categoryId: parentId }),
+      descendantCollectionCount: 0,
+      directChildCount: 0,
+      directCollectionCount: 0,
+    })
+    const cat = (id: number, parentId: number | null, depth: number): StructureRow => ({
+      ...makeFlatOption({ id, parentId, depth }),
+      kind: 'category',
+      descendantCollectionCount: 0,
+      directChildCount: 0,
+      directCollectionCount: 0,
+    })
+    // Row order: cat 1, leaf -30, cat 2 — the coordinator ranks leaf -30
+    // after cat 2; the leaf must move within leaf slots without displacing
+    // the category rows' relative placement rule.
+    const rows = [cat(1, null, 0), leaf(-30, null, 0), cat(2, null, 0)]
+    const displayOrders = new Map<number | null, { type: 'category' | 'collection'; id: number }[]>(
+      [
+        [
+          null,
+          [
+            { type: 'category', id: 2 },
+            { type: 'collection', id: 30 },
+            { type: 'category', id: 1 },
+          ],
+        ],
+      ],
+    )
+    const result = reorderFlatOptions(rows, (parentId) => displayOrders.get(parentId) ?? null)
+    expect(result.map((o) => o.id)).toEqual([2, -30, 1])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// flattenStructureOptions (#2099)
+// ---------------------------------------------------------------------------
+
+describe('flattenStructureOptions', () => {
+  it('interleaves collection leaves among child categories in tile order', () => {
+    const cats = [
+      makeCategory({
+        id: 1,
+        sortOrder: 0,
+        collections: [
+          makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 1, name: 'Middle' }),
+          makeCollectionSummary({ id: 31, categoryId: 1, sortOrder: 3, name: 'Last' }),
+        ],
+        children: [
+          makeCategory({ id: 2, parentId: 1, sortOrder: 0, label: 'First child' }),
+          makeCategory({ id: 3, parentId: 1, sortOrder: 2, label: 'Second child' }),
+        ],
+      }),
+    ]
+    const rows = flattenStructureOptions(cats)
+    expect(rows.map((r) => [r.kind, r.id, r.depth])).toEqual([
+      ['category', 1, 0],
+      ['category', 2, 1],
+      ['collection', -30, 1],
+      ['category', 3, 1],
+      ['collection', -31, 1],
+    ])
+    const leaf = rows.find((r) => r.id === -30)!
+    expect(leaf.label).toBe('Middle')
+    expect(leaf.parentId).toBe(1)
+    expect(leaf.collection?.id).toBe(30)
+  })
+
+  it('breaks sort-order ties category-first, then by id (canonical rule)', () => {
+    const cats = [
+      makeCategory({
+        id: 1,
+        sortOrder: 0,
+        collections: [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0 })],
+        children: [makeCategory({ id: 2, parentId: 1, sortOrder: 0 })],
+      }),
+    ]
+    const rows = flattenStructureOptions(cats)
+    // Both at sortOrder 0: category 2 before collection 30.
+    expect(rows.map((r) => r.id)).toEqual([1, 2, -30])
+  })
+
+  it('carries leaf image counts and collection identity fields', () => {
+    const cats = [
+      makeCategory({
+        id: 1,
+        collections: [
+          makeCollectionSummary({
+            id: 30,
+            categoryId: 1,
+            sortOrder: 0,
+            imageCount: 14,
+            programIds: [5],
+          }),
+        ],
+      }),
+    ]
+    const leaf = flattenStructureOptions(cats).find((r) => r.kind === 'collection')!
+    expect(leaf.imageCount).toBe(14)
+    expect(leaf.programIds).toEqual([5])
+    expect(leaf.inheritedProgramRestriction).toBe(false)
+    expect(leaf.childCount).toBe(0)
+  })
+
+  it('cascades inherited restrictions into leaves filed under restricted categories', () => {
+    const cats = [
+      makeCategory({
+        id: 1,
+        programIds: [5],
+        groupIds: [8],
+        collections: [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0 })],
+        children: [
+          makeCategory({
+            id: 2,
+            parentId: 1,
+            sortOrder: 0,
+            collections: [makeCollectionSummary({ id: 31, categoryId: 2, sortOrder: 0 })],
+          }),
+        ],
+      }),
+    ]
+    const rows = flattenStructureOptions(cats)
+    const direct = rows.find((r) => r.id === -30)!
+    const nested = rows.find((r) => r.id === -31)!
+    expect(direct.inheritedProgramRestriction).toBe(true)
+    expect(direct.inheritedGroupRestriction).toBe(true)
+    expect(nested.inheritedProgramRestriction).toBe(true)
+    expect(nested.inheritedGroupRestriction).toBe(true)
+  })
+
+  it('reports convert-guard counts and descendant collections on category rows', () => {
+    const cats = [
+      makeCategory({
+        id: 1,
+        collections: [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0 })],
+        children: [
+          makeCategory({
+            id: 2,
+            parentId: 1,
+            sortOrder: 0,
+            collections: [makeCollectionSummary({ id: 31, categoryId: 2, sortOrder: 0 })],
+          }),
+        ],
+      }),
+    ]
+    const rows = flattenStructureOptions(cats)
+    const parent = rows.find((r) => r.id === 1)!
+    expect(parent.directChildCount).toBe(1)
+    expect(parent.directCollectionCount).toBe(1)
+    expect(parent.descendantCollectionCount).toBe(2)
+    const child = rows.find((r) => r.id === 2)!
+    expect(child.directCollectionCount).toBe(1)
+    expect(child.descendantCollectionCount).toBe(1)
+  })
+
+  it('omits personal (unfiled) collections — they never appear in the tree', () => {
+    const rows = flattenStructureOptions([makeCategory({ id: 1 })])
+    expect(rows).toHaveLength(1)
+    expect(rows[0].kind).toBe('category')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// diffCollectionMoves (#2099)
+// ---------------------------------------------------------------------------
+
+describe('diffCollectionMoves', () => {
+  const leaf = (collectionId: number, parentId: number | null): StructureRow => ({
+    ...makeFlatOption({ id: -collectionId, parentId, depth: parentId == null ? 0 : 1 }),
+    kind: 'collection',
+    collection: makeCollectionSummary({ id: collectionId, categoryId: parentId }),
+    descendantCollectionCount: 0,
+    directChildCount: 0,
+    directCollectionCount: 0,
+  })
+
+  it('returns no moves when collection parents are unchanged', () => {
+    const rows = [leaf(30, 1), leaf(31, 2)]
+    expect(diffCollectionMoves(rows, rows)).toEqual([])
+  })
+
+  it('detects a collection refiled to another category and reports the real id', () => {
+    const oldRows = [leaf(30, 1)]
+    const newRows = [leaf(30, 2)]
+    expect(diffCollectionMoves(newRows, oldRows)).toEqual([{ collectionId: 30, newParentId: 2 }])
+  })
+
+  it('detects a conversion to personal (parent null)', () => {
+    const oldRows = [leaf(30, 1)]
+    const newRows = [leaf(30, null)]
+    expect(diffCollectionMoves(newRows, oldRows)).toEqual([{ collectionId: 30, newParentId: null }])
+  })
+
+  it('ignores category rows entirely', () => {
+    const cat = (id: number, parentId: number | null): StructureRow => ({
+      ...makeFlatOption({ id, parentId, depth: 0 }),
+      kind: 'category',
+      descendantCollectionCount: 0,
+      directChildCount: 0,
+      directCollectionCount: 0,
+    })
+    expect(diffCollectionMoves([cat(2, 1)], [cat(2, null)])).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// interleavedTileOrders — collection row moves (#2099)
+// ---------------------------------------------------------------------------
+
+describe('interleavedTileOrders with collection row moves', () => {
+  it('collapses the source slot and appends in the destination on a cross-scope refile', () => {
+    // cat 1 holds col 30 (sort 0); the drop refiles col 30 under cat 2.
+    const catRows = [
+      makeFlatOption({ id: 1, parentId: null }),
+      makeFlatOption({ id: 2, parentId: null }),
+    ]
+    const collectionsByParent = new Map([
+      ['1', [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0 })]],
+    ])
+    const newCollectionIdsByParent = new Map<string, number[]>([
+      ['1', []],
+      ['2', [30]],
+    ])
+    const scopes = interleavedTileOrders(
+      catRows,
+      catRows,
+      new Map(),
+      collectionsByParent,
+      new Map(),
+      undefined,
+      undefined,
+      newCollectionIdsByParent,
+    )
+    // Source scope is left empty — skipped.
+    expect(scopes.find((s) => s.scope === 1)).toBeUndefined()
+    const dest = scopes.find((s) => s.scope === 2)!
+    expect(dest.order).toEqual([{ type: 'collection', id: 30 }])
+  })
+
+  it('replaces collection slots in row order for a same-scope reorder', () => {
+    const catRows = [makeFlatOption({ id: 1, parentId: null })]
+    const collectionsByParent = new Map([
+      [
+        '1',
+        [
+          makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0 }),
+          makeCollectionSummary({ id: 31, categoryId: 1, sortOrder: 1 }),
+        ],
+      ],
+    ])
+    // Dropped row order swapped the two leaves.
+    const newCollectionIdsByParent = new Map<string, number[]>([['1', [31, 30]]])
+    const scopes = interleavedTileOrders(
+      catRows,
+      catRows,
+      new Map(),
+      collectionsByParent,
+      new Map(),
+      undefined,
+      undefined,
+      newCollectionIdsByParent,
+    )
+    expect(scopes).toEqual([
+      {
+        scope: 1,
+        order: [
+          { type: 'collection', id: 31 },
+          { type: 'collection', id: 30 },
+        ],
+      },
+    ])
+  })
+
+  it('annotates a dragged collection with a drag context', () => {
+    const catRows = [makeFlatOption({ id: 1, parentId: null })]
+    const collectionsByParent = new Map([
+      ['1', [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0 })]],
+    ])
+    // Refiled from category 1 to the Browse root.
+    const newCollectionIdsByParent = new Map<string, number[]>([
+      ['1', []],
+      ['null', [30]],
+    ])
+    const scopes = interleavedTileOrders(
+      catRows,
+      catRows,
+      new Map(),
+      collectionsByParent,
+      new Map(),
+      undefined,
+      { type: 'collection', id: 30 },
+      newCollectionIdsByParent,
+    )
+    // The destination scope (root) gained the collection — context marks it.
+    const root = scopes.find((s) => s.scope === null)!
+    expect(root.order).toEqual([
+      { type: 'category', id: 1 },
+      { type: 'collection', id: 30 },
+    ])
+    expect(root.dragContext).toEqual({
+      itemType: 'collection',
+      itemId: 30,
+      fromIndex: -1,
+      toIndex: 1,
+    })
+  })
+
+  it('keeps collections at template positions when the rows map is omitted (flag off)', () => {
+    const oldCats = [
+      makeFlatOption({ id: 1, parentId: null }),
+      makeFlatOption({ id: 2, parentId: null }),
+    ]
+    const newCats = [
+      makeFlatOption({ id: 2, parentId: null }),
+      makeFlatOption({ id: 1, parentId: null }),
+    ]
+    const collectionsByParent = new Map([
+      ['null', [makeCollectionSummary({ id: 30, sortOrder: 1 })]],
+    ])
+    expect(
+      interleavedTileOrders(newCats, oldCats, new Map(), collectionsByParent, new Map()),
+    ).toEqual([
+      {
+        scope: null,
+        order: [
+          { type: 'category', id: 2 },
+          { type: 'collection', id: 30 },
+          { type: 'category', id: 1 },
+        ],
+      },
+    ])
   })
 })

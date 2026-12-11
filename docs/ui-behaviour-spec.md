@@ -1192,6 +1192,38 @@ re-checks).
   image count when available; a failed fetch
   does not block deletion. See [Recycle bin](recycle-bin.md#deleting-a-category).
 
+#### Manage structure with collection leaves (#2099, `collection_homes` flag)
+
+With the `collection_homes` runtime flag on, the Manage structure dialog
+(renamed from Manage Categories) lists filed collections as leaf rows, in
+tile order among their sibling categories:
+
+- **Leaf rows** render the collection icon, the shared access cue, an
+  inherited-restriction cue shown the way a sub-category shows one, and an
+  image count. Category count lines gain a collections segment
+  (`2 sub-categories · 1 collection · 14 images`). Personal collections are
+  not listed. Clicking a leaf's label opens the collection's member manager
+  on the Collections page.
+- **Category row menu:** **Convert to collection** appears only on non-root
+  leaf categories with no filed collections; its confirmation states that
+  the images become members of a new sequence collection filed where the
+  category was, carrying its name, cover, restrictions and visibility.
+- **Collection row menu:** Manage, Move (the Move dialog's root destination
+  reads _Convert to personal collection_ with the flag on), **Convert to
+  personal collection** (no confirmation — reversible), **Convert to
+  category** (sequence only; confirmation lists the linked images that will
+  be dropped and states that saved views and labels are lost), and Delete
+  (confirmation states homed images go to Recently deleted and linked
+  members are removed with the collection).
+- **Guarded delete:** when the subtree holds collections, the delete
+  confirmation lists them and offers no delete (epic decision 24);
+  otherwise it also warns about images linked from collections elsewhere.
+- **Drag-and-drop:** collection rows reorder among siblings or refile under
+  another category. Nothing can be dropped into a collection (drops clamp
+  to leaf siblingship), and a collection can never be dragged to the root —
+  see [drag-and-drop](drag-and-drop.md#manage-structure-dialog-2099).
+- **Flag off:** the dialog is exactly the legacy Manage Categories dialog.
+
 ### Program / group chip selection & narrowing (`categoryUtils.test.ts`)
 
 The category dialogs enforce **narrowing (intersection)** semantics so a child can

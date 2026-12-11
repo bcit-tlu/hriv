@@ -133,6 +133,26 @@ describe('MoveCollectionDialog', () => {
     expect(screen.getByRole('option', { name: 'None. Access in Collections.' })).toBeInTheDocument()
   })
 
+  it('rewords the null destination as the personal conversion with collection homes on (#2099)', () => {
+    render(
+      <MoveCollectionDialog
+        open
+        onClose={vi.fn()}
+        onMove={vi.fn()}
+        collection={collection}
+        categories={[]}
+        collectionHomesEnabled
+      />,
+    )
+
+    expect(
+      screen.getByRole('option', { name: 'Convert to personal collection' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('option', { name: 'None. Access in Collections.' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('warns when filing a private collection and hides the warning when unfiled', async () => {
     const user = userEvent.setup()
     render(

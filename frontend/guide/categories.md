@@ -22,8 +22,29 @@ different one.
 
 ## Reorder categories
 
-Drag a category up or down in the **Manage Categories** list to change the
+Drag a category up or down in the **Manage structure** list (opened from
+**Manage → Categories**) to change the
 order students see it. You can also drag tiles on the **Home** page.
+
+## Collections in the tree
+
+The **Manage structure** window also lists the collections filed in each
+category, in the same order they appear on Home — with a collection icon,
+a lock or eye-off cue when the collection is Private or Hidden, and its
+image count. Clicking a collection's name opens its member manager.
+
+- Drag a collection to reorder it among its siblings or nest it under a
+  different category. A collection is always a leaf: nothing can go inside
+  one, and dragging it to the top level is not possible — use its **Move**
+  action and choose _Convert to personal collection_ to unfile it instead.
+- A collection row's **⋮** menu offers **Manage**, **Move**, **Convert to
+  personal collection**, **Convert to category** (sequence collections —
+  linked images are dropped and saved views and labels are lost, so read
+  the confirmation), and **Delete** (images that live in it go to
+  **Recently deleted**).
+- A leaf category's **⋮** menu offers **Convert to collection** — its
+  images become the members of a new collection filed in the same spot,
+  keeping the name, cover and restrictions.
 
 ## Move a category (make it a sub-category)
 

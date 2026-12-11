@@ -300,6 +300,43 @@ Activation stall at 600 tiles: <imperceptible / noticeable / disruptive>
 Notes: <…>
 ```
 
+## Manage structure dialog (#2099)
+
+`components/ManageCategoriesDialog.tsx` is **not** a dnd-kit surface: rows
+drag through native HTML5 drag events with a hand-rolled drop target. The
+insertion line comes from the pointer's Y against each visible row's
+vertical midpoint; the depth comes from the pointer's X distance from the
+list's left edge (24 px per level), clamped between the rows above and
+below. A dropped category carries its whole subtree, renders
+optimistically, and reverts if the persistence fails or the editor cancels
+the restriction-change confirmation.
+
+With `collection_homes` on, filed collections appear as draggable leaf rows
+(epic #2091). Three rules extend the drop targeting — they are collision
+logic, so the human feel-test gate above applies to any change here:
+
+1. **Nothing nests in a collection.** When the row above the insertion
+   line is a leaf, the depth ceiling is the leaf's own depth (not
+   leaf-depth + 1), and the upward scan that resolves the parent category
+   skips leaf rows — a deep-indent drop below a leaf files as a _sibling_
+   of the leaf inside its category.
+2. **A collection never lands at the root.** Dragged leaves clamp to depth
+   ≥ 1, and a drop that would still resolve to the root is no target at
+   all (the drag ends without a save) — unfiled-is-personal is a Move /
+   menu conversion, not a drag gesture.
+3. **Refile persistence mirrors category parent moves.** The collection's
+   versioned `POST …/move` runs before the affected scope orders report to
+   the coordinator; both scopes' cached tile-order revisions are
+   invalidated because the POST bumps them server-side. Collection slots
+   in a scope order substitute exactly like category slots: a refiled
+   collection collapses out of its old scope and appends to the new one.
+
+Leaf rows carry the negative of their collection id as the row id, so the
+`data-category-id` drag bookkeeping never confuses a leaf with a category —
+and `diffParentMoves` / `interleavedTileOrders` only ever see category
+rows (leaves travel through `diffCollectionMoves` and the per-scope
+collection-id lists instead).
+
 ## Boards page (#1771)
 
 `components/BoardsPage.tsx` owns a separate `DragDropProvider`. Browse's
