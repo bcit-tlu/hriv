@@ -68,6 +68,7 @@ import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton, { filterSurfaceBg } from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
 import MoveImageDialog from './MoveImageDialog'
+import type { PickerDestination } from './categoryOptionUtils'
 import NoteDisplay from './NoteDisplay'
 import RenewingThumbnail from './RenewingThumbnail'
 import UploadImageModal from './UploadImageModal'
@@ -221,6 +222,9 @@ interface ManagePageProps {
   groups?: Group[]
   /** COLLECTIONS_ENABLED — gates the opt-in Collections column (#1586). */
   collectionsEnabled?: boolean
+  /** COLLECTION_HOMES_ENABLED (epic #2091, #2098) — the shared destination
+   *  picker lists home-capable collections as destinations. */
+  collectionHomesEnabled?: boolean
   /** API capability for showing Recently deleted in delete confirmations. */
   recycleBinEnabled?: boolean
   imagesVersion?: number
@@ -271,6 +275,7 @@ export default function ManagePage({
   programs,
   groups = [],
   collectionsEnabled = false,
+  collectionHomesEnabled = false,
   recycleBinEnabled = false,
   imagesVersion,
   onDismissFailedUpload,
@@ -951,6 +956,7 @@ export default function ManagePage({
   // Bulk edit handlers
   const handleBulkSave = async (data: {
     category_id?: number | null
+    home_collection_id?: number | null
     copyright?: string
     description?: string
     instructor_note?: string
@@ -965,12 +971,13 @@ export default function ManagePage({
       // scope and the destination server-side, so any revision the ordering
       // coordinator still caches for them is stale and would make the next
       // reorder falsely 409.
-      if (data.category_id !== undefined) {
+      if (data.category_id !== undefined || data.home_collection_id !== undefined) {
+        const targetCategory = data.category_id ?? null
         const affected = new Set<number | null>()
         for (const img of images) {
-          if (selected.has(img.id) && (img.category_id ?? null) !== data.category_id) {
+          if (selected.has(img.id) && (img.category_id ?? null) !== targetCategory) {
             affected.add(img.category_id ?? null)
-            affected.add(data.category_id)
+            affected.add(targetCategory)
           }
         }
         for (const scope of affected) tileOrderingCoordinator.invalidateRevision(scope)
@@ -1060,12 +1067,33 @@ export default function ManagePage({
     }
   }
 
-  // Move image handler
-  const handleMoveImage = async (categoryId: number | null) => {
+  // Move image handler — the destination is discriminated (epic #2091):
+  // category, collection home, or Browse root. `keepLink` keeps a homed
+  // image as a linked member of the collection it leaves (decision 8).
+  const handleMoveImage = async (destination: PickerDestination, keepLink: boolean) => {
     if (!movingImage) return
     try {
-      await updateImage(movingImage.id, { category_id: categoryId })
-      invalidateMovedImageScopes(movingImage.category_id ?? null, categoryId)
+      const body: {
+        category_id?: number | null
+        home_collection_id?: number | null
+        keep_link?: boolean
+      } = {}
+      if (destination.kind === 'collection') {
+        body.home_collection_id = destination.collectionId
+      } else if (destination.kind === 'category') {
+        body.category_id = destination.categoryId
+      } else {
+        // Browse root — the explicit home null unhomes a homed image; the
+        // category null is the plain unfile for the rest.
+        body.category_id = null
+        body.home_collection_id = null
+      }
+      if (keepLink) body.keep_link = true
+      await updateImage(movingImage.id, body)
+      invalidateMovedImageScopes(
+        movingImage.category_id ?? null,
+        destination.kind === 'category' ? destination.categoryId : null,
+      )
       setMoveOpen(false)
       setMovingImage(null)
       await loadImages()
@@ -2172,6 +2200,7 @@ export default function ManagePage({
           onCategoriesChanged?.()
         }}
         categories={categories}
+        collectionHomesEnabled={collectionHomesEnabled}
         programs={programs}
         groups={groups}
         onAddCategory={onAddCategory}
@@ -2192,6 +2221,7 @@ export default function ManagePage({
         onDelete={handleBulkDelete}
         categories={categories}
         selectedCount={selected.size}
+        collectionHomesEnabled={collectionHomesEnabled}
         recycleBinEnabled={recycleBinEnabled}
         programs={programs}
         groups={groups}
@@ -2271,6 +2301,7 @@ export default function ManagePage({
         onMove={handleMoveImage}
         image={movingImage}
         categories={categories}
+        collectionHomesEnabled={collectionHomesEnabled}
         onAddCategory={onAddCategory}
         onEditCategory={onEditCategory}
         onToggleVisibility={onToggleVisibility}

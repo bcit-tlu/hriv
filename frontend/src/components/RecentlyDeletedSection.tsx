@@ -35,6 +35,7 @@ import { apiTreeToCategory } from '../useBrowseData'
 import { formatFileSize, formatRelativeTime } from '../formatUtils'
 import type { Category } from '../types'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
 
 const ROWS_PER_PAGE_OPTIONS = [25, 50, 100]
 
@@ -410,8 +411,8 @@ export default function RecentlyDeletedSection() {
           {pickerCategories !== null && (
             <CategoryPickerSelect
               categories={pickerCategories}
-              value={pickerDestination}
-              onChange={setPickerDestination}
+              value={categoryDestination(pickerDestination)}
+              onChange={(d) => setPickerDestination(destinationToCategoryId(d))}
               label="Destination"
               includeRoot
               rootLabel="Browse root"

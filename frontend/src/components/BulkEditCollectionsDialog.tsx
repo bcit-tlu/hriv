@@ -15,6 +15,7 @@ import Typography from '@mui/material/Typography'
 import { privateFilingWarning } from '../collectionUtils'
 import { userMessage } from '../api'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
 import { isCategoryHiddenInTree } from '../treeUtils'
 import type { Category, Group, Program } from '../types'
 
@@ -168,9 +169,9 @@ export default function BulkEditCollectionsDialog({
             <Box>
               <CategoryPickerSelect
                 categories={categories}
-                value={categoryId}
-                onChange={(id) => {
-                  setCategoryId(id)
+                value={categoryId == null ? null : categoryDestination(categoryId)}
+                onChange={(d) => {
+                  setCategoryId(destinationToCategoryId(d))
                   setCategoryChanged(true)
                 }}
                 label="Move to Category"

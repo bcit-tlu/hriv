@@ -1041,6 +1041,7 @@ export default function App() {
     copyShareLink,
     clearImage,
     clearPending,
+    requestImageResolution,
   } = useShareableImageState({
     selectedImage,
     categories,
@@ -1148,6 +1149,11 @@ export default function App() {
         return false
       }
       setCanvasEditActive(false)
+      // The navigation is decisive — cancel any in-flight share-link image
+      // resolution so a late response can't reopen a viewer the user left.
+      // The browse branch below re-seeds it when the popped entry carries
+      // an image that only direct resolution can find (homed images).
+      clearPending()
       const validPage = (
         popPage === LEGACY_MANAGE_COLLECTIONS_PAGE
           ? 'collections'
@@ -1227,6 +1233,7 @@ export default function App() {
       const catPath = resolveCategoryPathByLeaf(categoriesRef.current, catIds)
       setPath(catPath)
 
+      const popped = parseShareableUrlParams()
       if (imageId != null) {
         const result = findImageInTree(categoriesRef.current, imageId)
         if (result) {
@@ -1234,13 +1241,27 @@ export default function App() {
           setPath(result.path)
         } else {
           const uncatImg = uncategorizedImagesRef.current.find((img) => img.id === imageId)
-          setSelectedImage(uncatImg ?? null)
-          if (uncatImg) setPath([])
+          if (uncatImg) {
+            setSelectedImage(uncatImg)
+            setPath([])
+          } else if (selectedImageRef.current?.id === imageId) {
+            // Same image already open — adjacent entries differ only in
+            // marker/viewport (e.g. Back between two markers of one
+            // collection-held image). Clearing it would trip the
+            // marker-focus reset before resolution could restore anything;
+            // the popped viewport/overlays/marker apply below regardless.
+          } else {
+            // Homed image (epic #2091): neither resolver source can see it.
+            // Resolve directly exactly like a mount-time share link — the
+            // popped viewport/overlays ride the pending refs and URL sync
+            // keeps `?image=` on the popped entry while the fetch runs.
+            setSelectedImage(null)
+            requestImageResolution(imageId, popped.viewport, popped.overlays)
+          }
         }
       } else {
         setSelectedImage(null)
       }
-      const popped = parseShareableUrlParams()
       setViewportState(popped.viewport)
       // Same-image pops do not reinitialize the viewer's rectangles.
       setOverlays(imageId !== selectedImageRef.current?.id ? (popped.overlays ?? []) : [])
@@ -1256,7 +1277,7 @@ export default function App() {
       )
       return true
     },
-    [setViewportState, setOverlays, refreshCategories],
+    [setViewportState, setOverlays, refreshCategories, clearPending, requestImageResolution],
   )
 
   const { pushNavState, replayPopState } = useNavigationHistory(
@@ -3030,6 +3051,7 @@ export default function App() {
               programs={programs}
               groups={groups}
               collectionsEnabled={collectionsEnabled}
+              collectionHomesEnabled={features?.collectionHomes === true}
               recycleBinEnabled={features?.recycleBin === true}
               imagesVersion={imagesVersion}
               onDismissFailedUpload={dismissJob}
@@ -4059,6 +4081,7 @@ export default function App() {
         onBulkImportStarted={handleBulkImportStarted}
         categoryId={fileDropCategoryId ?? (path.length > 0 ? path[path.length - 1].id : null)}
         categories={categories}
+        collectionHomesEnabled={features?.collectionHomes === true}
         programs={programs}
         groups={groups}
         onAddCategory={addCategoryInline}

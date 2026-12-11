@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, act, waitFor } from '@testing-library/react'
 import { parseShareableUrlParams, useShareableImageState } from '../src/useShareableImageState'
 import type { UseShareableImageStateDeps } from '../src/useShareableImageState'
 import { makeCategory, makeImage } from './helpers/fixtures'
+import type { ImageItem } from '../src/types'
 
 const emitEventMock = vi.fn()
 
@@ -10,13 +11,21 @@ vi.mock('../src/observability', () => ({
   emitEvent: (...args: unknown[]) => emitEventMock(...args),
 }))
 
+vi.mock('../src/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/api')>()
+  return { ...actual, fetchImage: vi.fn() }
+})
+
+import { fetchImage } from '../src/api'
+import type { ApiImage } from '../src/api'
+
 function makeDeps(overrides: Partial<UseShareableImageStateDeps> = {}): UseShareableImageStateDeps {
   return {
     selectedImage: null,
     categories: [],
     categoriesLoading: true,
     uncategorizedImages: [],
-    uncategorizedLoaded: { current: false },
+    uncategorizedLoaded: false,
     page: 'browse',
     path: [],
     setPath: vi.fn(),
@@ -47,6 +56,7 @@ describe('useShareableImageState', () => {
 
   beforeEach(() => {
     emitEventMock.mockReset()
+    vi.mocked(fetchImage).mockReset()
     replaceStateSpy = vi.spyOn(window.history, 'replaceState')
     // Reset URL to clean state
     window.history.replaceState(null, '', '/')
@@ -434,7 +444,7 @@ describe('useShareableImageState', () => {
           makeDeps({
             setSelectedImage,
             uncategorizedImages: [img],
-            uncategorizedLoaded: { current: true },
+            uncategorizedLoaded: true,
             categoriesLoading: false,
           }),
         ),
@@ -442,7 +452,8 @@ describe('useShareableImageState', () => {
       expect(setSelectedImage).toHaveBeenCalledWith(img)
     })
 
-    it('clears pending state when image not found in any source', () => {
+    it('clears pending state when image not found in any source', async () => {
+      vi.mocked(fetchImage).mockRejectedValue(new Error('not found'))
       window.history.replaceState(null, '', '/?image=999')
       const setSelectedImage = vi.fn()
       const { result } = renderHook(() =>
@@ -450,13 +461,201 @@ describe('useShareableImageState', () => {
           makeDeps({
             setSelectedImage,
             categories: [makeCategory({ id: 1, label: 'Root' })],
-            uncategorizedLoaded: { current: true },
+            uncategorizedLoaded: true,
             categoriesLoading: false,
           }),
         ),
       )
-      expect(result.current.pendingImageId.current).toBeNull()
+      await waitFor(() => expect(result.current.pendingImageId.current).toBeNull())
       expect(setSelectedImage).not.toHaveBeenCalled()
+    })
+
+    it('falls back to a direct fetch for a homed image missing from the tree (#2098)', async () => {
+      vi.mocked(fetchImage).mockResolvedValue({
+        id: 77,
+        name: 'homed.jpg',
+        thumb: '/t/77',
+        tile_sources: '/tiles/77',
+        category_id: null,
+        home_collection_id: 12,
+        copyright: null,
+        description: null,
+        active: true,
+        sort_order: 0,
+        metadata_extra: null,
+        version: 1,
+        width: 100,
+        height: 100,
+        file_size: 1024,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      } as ApiImage)
+      window.history.replaceState(null, '', '/?image=77&zoom=2&x=0.5&y=0.5')
+      const setSelectedImage = vi.fn()
+      const { result } = renderHook(() =>
+        useShareableImageState(
+          makeDeps({
+            setSelectedImage,
+            categories: [makeCategory({ id: 1, label: 'Root' })],
+            uncategorizedLoaded: true,
+            categoriesLoading: false,
+          }),
+        ),
+      )
+      await waitFor(() => expect(result.current.pendingImageId.current).toBeNull())
+      expect(fetchImage).toHaveBeenCalledWith(77)
+      expect(setSelectedImage).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 77, homeCollectionId: 12 }),
+      )
+      expect(result.current.viewportState).toMatchObject({ zoom: 2, x: 0.5, y: 0.5 })
+    })
+
+    it('never fetches directly when the tree resolves the image', () => {
+      window.history.replaceState(null, '', '/?image=42')
+      const setSelectedImage = vi.fn()
+      const img = makeImage({ id: 42 })
+      const cat = makeCategory({ id: 1, label: 'Root', images: [img] })
+      renderHook(() =>
+        useShareableImageState(
+          makeDeps({
+            setSelectedImage,
+            categories: [cat],
+            uncategorizedLoaded: true,
+            categoriesLoading: false,
+          }),
+        ),
+      )
+      expect(setSelectedImage).toHaveBeenCalledWith(img)
+      expect(fetchImage).not.toHaveBeenCalled()
+    })
+
+    it('clears the shared-link URL when the direct fetch rejects', async () => {
+      vi.mocked(fetchImage).mockRejectedValue(new Error('not found'))
+      window.history.replaceState(null, '', '/?image=999&zoom=2')
+      renderHook(() =>
+        useShareableImageState(
+          makeDeps({
+            categories: [],
+            uncategorizedLoaded: true,
+            categoriesLoading: false,
+            enableUrlSync: true,
+          }),
+        ),
+      )
+      await waitFor(() => expect(window.location.search).toBe(''))
+    })
+
+    it('wakes the resolver when root-load completion flips with an unchanged list (#2122)', async () => {
+      vi.mocked(fetchImage).mockResolvedValue({
+        id: 77,
+        name: 'homed.jpg',
+        thumb: '/t/77',
+        tile_sources: '/tiles/77',
+        category_id: null,
+        home_collection_id: 12,
+        copyright: null,
+        description: null,
+        active: true,
+        sort_order: 0,
+        metadata_extra: null,
+        version: 1,
+        width: 100,
+        height: 100,
+        file_size: 1024,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      } as ApiImage)
+      window.history.replaceState(null, '', '/?image=77')
+      const setSelectedImage = vi.fn()
+      const setPath = vi.fn()
+      // Stable identities across renders so `uncategorizedLoaded` is the
+      // only effect dep that changes when the root load completes.
+      const categories = [makeCategory({ id: 1, label: 'Root' })]
+      const uncategorizedImages: ImageItem[] = []
+      let loaded = false
+      const { result, rerender } = renderHook(() =>
+        useShareableImageState(
+          makeDeps({
+            setSelectedImage,
+            setPath,
+            categories,
+            uncategorizedImages,
+            uncategorizedLoaded: loaded,
+            categoriesLoading: false,
+          }),
+        ),
+      )
+      // Tree finished, root bucket still loading: the resolver waits.
+      expect(fetchImage).not.toHaveBeenCalled()
+      loaded = true
+      rerender()
+      await waitFor(() => expect(result.current.pendingImageId.current).toBeNull())
+      expect(fetchImage).toHaveBeenCalledWith(77)
+      expect(setSelectedImage).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 77, homeCollectionId: 12 }),
+      )
+    })
+
+    it('keeps the restored category when a traversed-to image is gone (#2122)', async () => {
+      vi.mocked(fetchImage).mockRejectedValue(new Error('deleted'))
+      window.history.replaceState(null, '', '/?cat=1&image=999')
+      const cat = makeCategory({ id: 1, label: 'Anatomy' })
+      renderHook(() =>
+        useShareableImageState(
+          makeDeps({
+            categories: [cat],
+            uncategorizedLoaded: true,
+            categoriesLoading: false,
+            path: [cat],
+            enableUrlSync: true,
+          }),
+        ),
+      )
+      // The dead image param drops, but the entry keeps its category.
+      await waitFor(() => expect(window.location.search).toBe('?cat=1'))
+    })
+
+    it('resolves an image id requested after mount (Back/Forward traversal, #2122)', async () => {
+      vi.mocked(fetchImage).mockResolvedValue({
+        id: 88,
+        name: 'homed.jpg',
+        thumb: '/t/88',
+        tile_sources: '/tiles/88',
+        category_id: null,
+        home_collection_id: 9,
+        copyright: null,
+        description: null,
+        active: true,
+        sort_order: 0,
+        metadata_extra: null,
+        version: 1,
+        width: 100,
+        height: 100,
+        file_size: 1024,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      } as ApiImage)
+      // No ?image= at mount — the id arrives later via popstate.
+      window.history.replaceState(null, '', '/')
+      const setSelectedImage = vi.fn()
+      const { result } = renderHook(() =>
+        useShareableImageState(
+          makeDeps({
+            setSelectedImage,
+            categories: [makeCategory({ id: 1, label: 'Root' })],
+            uncategorizedLoaded: true,
+            categoriesLoading: false,
+          }),
+        ),
+      )
+      expect(fetchImage).not.toHaveBeenCalled()
+      act(() => result.current.requestImageResolution(88, { zoom: 2, x: 0.25, y: 0.75 }, undefined))
+      await waitFor(() => expect(result.current.pendingImageId.current).toBeNull())
+      expect(fetchImage).toHaveBeenCalledWith(88)
+      expect(setSelectedImage).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 88, homeCollectionId: 9 }),
+      )
+      expect(result.current.viewportState).toMatchObject({ zoom: 2, x: 0.25, y: 0.75 })
     })
   })
 
@@ -627,23 +826,25 @@ describe('useShareableImageState', () => {
       expect(replaceStateSpy.mock.calls.length).toBe(callsBefore)
     })
 
-    it('skips replaceState on not-found pending image when enableUrlSync is false', () => {
+    it('skips replaceState on not-found pending image when enableUrlSync is false', async () => {
+      vi.mocked(fetchImage).mockRejectedValue(new Error('not found'))
       // Set URL with an image ID that won't exist in any data source
       window.history.replaceState(null, '', '/?image=999')
       const callsBefore = replaceStateSpy.mock.calls.length
-      const uncategorizedLoaded = { current: true }
-      renderHook(() =>
+      const { result } = renderHook(() =>
         useShareableImageState(
           makeDeps({
             enableUrlSync: false,
             categoriesLoading: false,
             categories: [],
             uncategorizedImages: [],
-            uncategorizedLoaded: uncategorizedLoaded as React.RefObject<boolean>,
+            uncategorizedLoaded: true,
           }),
         ),
       )
-      // The not-found branch should NOT have called replaceState
+      // Wait for the direct-fetch fallback to settle, then confirm the
+      // not-found branch did NOT call replaceState.
+      await waitFor(() => expect(result.current.pendingImageId.current).toBeNull())
       expect(replaceStateSpy.mock.calls.length).toBe(callsBefore)
     })
   })
