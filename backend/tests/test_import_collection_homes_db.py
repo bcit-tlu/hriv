@@ -356,3 +356,68 @@ async def test_restore_over_completed_collection_uploads_and_imports(
         assert item.claim_token is None
         assert item.completed_at is not None
     assert not staged.exists()
+
+
+async def test_final_pass_preserves_restore_cancellation(session_factory) -> None:
+    """Round-4 review finding: a coordinator losing its lease after a
+    restore still runs its final pass. With failed items present,
+    ``refresh_bulk_import_supervisor`` must re-aggregate the counts without
+    replacing the restore-imposed terminal ``cancelled`` — the batch and
+    the supervisor must not disagree."""
+    from unittest.mock import patch
+
+    from app.bulk_import_jobs import finalize_bulk_import_supervisor
+
+    factory, _task_ids = session_factory
+    async with factory() as session:
+        suffix = uuid4().hex[:8]
+        admin = User(
+            name=f"{TEST_PREFIX}admin-{suffix}",
+            email=f"{TEST_PREFIX}admin-{suffix}@example.test",
+            role="admin",
+        )
+        session.add(admin)
+        await session.flush()
+        supervisor = Job(job_type="bulk_import", status="cancelled")
+        session.add(supervisor)
+        await session.flush()
+        batch = BulkImportJob(
+            status="cancelled",
+            total_count=3,
+            completed_count=1,
+            failed_count=1,
+            errors=[],
+            requested_by=admin.id,
+            file_manifest=[],
+            job_id=supervisor.id,
+        )
+        session.add(batch)
+        await session.flush()
+        for idx, item_status in enumerate(("completed", "failed", "cancelled")):
+            session.add(
+                JobItem(
+                    job_id=supervisor.id,
+                    resource_type="bulk_import",
+                    resource_id=f"{batch.id}:{idx}",
+                    status=item_status,
+                )
+            )
+        await session.commit()
+        supervisor_id = supervisor.id
+        batch_id = batch.id
+
+    with patch("app.bulk_import_jobs.get_async_session", return_value=factory):
+        counts = await finalize_bulk_import_supervisor(
+            job_id=supervisor_id, bulk_import_job_id=batch_id
+        )
+
+    # Counts re-aggregate honestly; only the status is pinned.
+    assert counts["failed"] == 1
+    assert counts["cancelled"] == 1
+    assert counts["completed"] == 1
+    async with factory() as session:
+        supervisor = await session.get(Job, supervisor_id)
+        assert supervisor.status == "cancelled"
+        assert supervisor.completed_at is not None
+        batch = await session.get(BulkImportJob, batch_id)
+        assert batch.status == "cancelled"
