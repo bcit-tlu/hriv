@@ -220,7 +220,17 @@ function resetFixtures() {
   // Drawer open/pinned state persists to localStorage — clear both layers.
   localStorage.clear()
   resetPinnedDrawerStateForTests()
-  collectionsDataMocks.filters = { type: 'all', mine: false, owner: 'any' }
+  collectionsDataMocks.filters = {
+    type: 'all',
+    mine: false,
+    owner: 'any',
+    q: '',
+    visibility: [],
+    categoryIds: [],
+    scope: [],
+    hidden: null,
+    adminAccess: false,
+  }
   collectionsDataMocks.useRealHook = false
   visibleJobsMock = []
   processingJobsMock.rehydrateFailedJobs.mockResolvedValue(undefined)
@@ -704,6 +714,8 @@ const collectionsDataMocks = vi.hoisted(() => ({
     visibility: [] as string[],
     categoryIds: [] as number[],
     scope: [] as string[],
+    hidden: null as boolean | null,
+    adminAccess: false,
   },
   setFilters: vi.fn(),
   useRealHook: false,
@@ -2658,41 +2670,48 @@ describe('App shell interactions', () => {
 
   // Epic #2091 decision 18 — the Admin ownerless notice's Review button must
   // seed clean filters: carrying over a prior type/search filter could hide
-  // the ownerless rows the notice counts (Devin Review #2120).
-  it('ownerless Review resets collections filters to the orphaned view', async () => {
-    apiMocks.fetchFeatures.mockResolvedValue({ collections: true })
-    authState = {
-      ...authState,
-      currentUser: { ...mockCurrentUser, role: 'admin' },
-      canManageUsers: true,
-      canViewPeople: true,
-    }
-    collectionsDataMocks.filters = {
-      ...collectionsDataMocks.filters,
-      type: 'synchronized',
-      q: 'histology',
-    }
-    render(<App />)
-    // The Collections surface only mounts once /api/features resolves on.
-    await waitFor(() =>
-      expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
-    )
+  // the ownerless rows the notice counts (Devin Review #2120). The admin
+  // view-all opt-in is not a narrowing facet — it carries over untouched.
+  it.each([false, true])(
+    'ownerless Review resets narrowing filters, keeps adminAccess=%s',
+    async (adminAccess) => {
+      apiMocks.fetchFeatures.mockResolvedValue({ collections: true })
+      authState = {
+        ...authState,
+        currentUser: { ...mockCurrentUser, role: 'admin' },
+        canManageUsers: true,
+        canViewPeople: true,
+      }
+      collectionsDataMocks.filters = {
+        ...collectionsDataMocks.filters,
+        type: 'synchronized',
+        q: 'histology',
+        adminAccess,
+      }
+      render(<App />)
+      // The Collections surface only mounts once /api/features resolves on.
+      await waitFor(() =>
+        expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
+      )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Shell tab admin' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Review ownerless collections' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Shell tab admin' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Review ownerless collections' }))
 
-    expect(collectionsDataMocks.setFilters).toHaveBeenCalledWith(
-      expect.objectContaining({
-        owner: 'orphaned',
-        type: 'all',
-        q: '',
-        mine: false,
-        visibility: [],
-        categoryIds: [],
-      }),
-    )
-    expect(screen.getByTestId('collections-page')).toBeInTheDocument()
-  })
+      expect(collectionsDataMocks.setFilters).toHaveBeenCalledWith(
+        expect.objectContaining({
+          owner: 'orphaned',
+          type: 'all',
+          q: '',
+          mine: false,
+          visibility: [],
+          categoryIds: [],
+          hidden: null,
+          adminAccess,
+        }),
+      )
+      expect(screen.getByTestId('collections-page')).toBeInTheDocument()
+    },
+  )
 })
 
 describe('App program and group management', () => {

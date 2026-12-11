@@ -2124,11 +2124,17 @@ export default function App() {
   // Collections page pre-filtered to orphaned rows so an admin can assign
   // owners directly. Seed from the defaults — carrying over a prior type,
   // search, or visibility filter could hide the very ownerless rows the
-  // notice counts.
+  // notice counts. `adminAccess` is not a narrowing facet: it is the
+  // admin's explicit opt-in to see Private rows (which the ownerless
+  // summary counts), so it carries over — never granted, never revoked.
   const handleOpenOrphanedCollections = useCallback(() => {
-    collectionsData.setFilters({ ...DEFAULT_COLLECTION_FILTERS, owner: 'orphaned' })
+    collectionsData.setFilters({
+      ...DEFAULT_COLLECTION_FILTERS,
+      owner: 'orphaned',
+      adminAccess: collectionsData.filters.adminAccess,
+    })
     handleTabChange('collections')
-  }, [collectionsData.setFilters, handleTabChange])
+  }, [collectionsData.filters.adminAccess, collectionsData.setFilters, handleTabChange])
 
   // Called only when already on browse (AppShell gates the click);
   // reloads data and resets to root.
