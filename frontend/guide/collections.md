@@ -244,14 +244,20 @@ top-level category such as **Featured**.
   images and categories in the same folder; the order is shared for every
   viewer.
 - Admins and instructors can **file** a collection into a category or choose
-  **None. Access in Collections.** to unfile it, using the card's **Move** action (the
+  **Convert to personal collection** to unfile it, using the card's **Move** action (the
   folder icon in the cover's top-right corner), the **Category** picker in
   the collection's edit dialog, or by dragging a filed tile
   onto a category tile's _Move here_ zone. Filing is curatorial, not
   ownership-bound — any admin/instructor can file any collection.
+  Unfiling a collection that holds images lands it as **Hidden** — it
+  stays hidden if you file it again until you explicitly show it.
 - A **Private** collection is never a Browse tile — filing one shows a
   warning that only its owners can see it and it cannot be filed in a
   category. To file it, first give it a non-private level in the editor.
+- The **Manage structure** window (**Manage → Categories**) lists filed
+  collections where they sit in the tree — see
+  [Managing Categories](categories#collections-in-the-tree) for the
+  row menus, conversions, and drag rules.
 - **Add to Collection** remains available for adding images to unfiled
   collections. The former top-level tile drag-add path is no longer available to
   students adding images to their own unfiled collections.

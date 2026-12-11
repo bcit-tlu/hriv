@@ -62,7 +62,7 @@ export function countDescendantSubcategories(node: Category): number {
   return count
 }
 
-function countDescendantImages(node: Category): number {
+export function countDescendantImages(node: Category): number {
   let count = node.images.length
   for (const child of node.children) {
     count += countDescendantImages(child)
@@ -70,10 +70,17 @@ function countDescendantImages(node: Category): number {
   return count
 }
 
-export function formatCategoryItemCounts(childCount: number, imageCount: number): string {
+export function formatCategoryItemCounts(
+  childCount: number,
+  imageCount: number,
+  collectionCount: number = 0,
+): string {
   const parts: string[] = []
   if (childCount > 0) {
     parts.push(`${childCount} sub-${childCount === 1 ? 'category' : 'categories'}`)
+  }
+  if (collectionCount > 0) {
+    parts.push(`${collectionCount} ${collectionCount === 1 ? 'collection' : 'collections'}`)
   }
   if (imageCount > 0) {
     parts.push(`${imageCount} ${imageCount === 1 ? 'image' : 'images'}`)

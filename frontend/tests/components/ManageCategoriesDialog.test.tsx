@@ -15,25 +15,34 @@
  * 11. Category indentation via depth
  * 12. Edit-save flow for nested categories (inherited restrictions, hidden ancestor)
  * 13. Drag-and-drop reorder (root reorder, nesting, failure refresh, image interleave, subtree moves)
+ * 14. Collection leaf rows (#2099): rendering, row menus, conversions, guarded
+ *     deletes, refile drags and blocked drops
  */
 
 import { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ManageCategoriesDialog from '../../src/components/ManageCategoriesDialog'
 import type { ParentMove, ScopeOrder } from '../../src/components/manageCategoriesDialogUtils'
-import type { Program } from '../../src/types'
+import type { CollectionSummary, Program } from '../../src/types'
 import { resetCategoryTreeExpansionPreferencesForTests } from '../../src/useCategoryTreeExpansionPreferences'
 import { tileOrderingCoordinator } from '../../src/tileOrdering'
-import { makeCategory, makeImage } from '../helpers/fixtures'
+import { makeCategory, makeCollectionSummary, makeImage } from '../helpers/fixtures'
 import * as api from '../../src/api'
 
 vi.mock('../../src/api', async () => {
   const actual = await vi.importActual<typeof api>('../../src/api')
-  return { ...actual, fetchCategoryDeleteImpact: vi.fn() }
+  return {
+    ...actual,
+    fetchCategoryDeleteImpact: vi.fn(),
+    fetchCollectionDeleteImpact: vi.fn(),
+    fetchConvertToCategoryImpact: vi.fn(),
+  }
 })
 const mockFetchDeleteImpact = vi.mocked(api.fetchCategoryDeleteImpact)
+const mockFetchCollectionDeleteImpact = vi.mocked(api.fetchCollectionDeleteImpact)
+const mockFetchConvertImpact = vi.mocked(api.fetchConvertToCategoryImpact)
 
 beforeEach(() => {
   localStorage.clear()
@@ -72,12 +81,24 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
   const onReorderComplete = overrides.onReorderComplete ?? undefined
   const onDragActiveChange = overrides.onDragActiveChange ?? undefined
   const onCategoryNavigate = overrides.onCategoryNavigate ?? undefined
+  const onCollectionManage = overrides.onCollectionManage ?? undefined
+  const onRequestMoveCollection = overrides.onRequestMoveCollection ?? undefined
+  const onConvertCategoryToCollection = overrides.onConvertCategoryToCollection ?? undefined
+  const onConvertCollectionToPersonal = overrides.onConvertCollectionToPersonal ?? undefined
+  const onConvertCollectionToCategory = overrides.onConvertCollectionToCategory ?? undefined
+  const onDeleteCollection = overrides.onDeleteCollection ?? undefined
   return {
     onClose,
     onAddCategory,
     onDeleteCategory,
     onEditCategory,
     onCategoryNavigate,
+    onCollectionManage,
+    onRequestMoveCollection,
+    onConvertCategoryToCollection,
+    onConvertCollectionToPersonal,
+    onConvertCollectionToCategory,
+    onDeleteCollection,
     ...render(
       <ManageCategoriesDialog
         open={overrides.open ?? true}
@@ -95,6 +116,13 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
         programs={overrides.programs ?? programs}
         groups={overrides.groups ?? []}
         recycleBinEnabled={overrides.recycleBinEnabled}
+        collectionHomesEnabled={overrides.collectionHomesEnabled}
+        onCollectionManage={onCollectionManage}
+        onRequestMoveCollection={onRequestMoveCollection}
+        onConvertCategoryToCollection={onConvertCategoryToCollection}
+        onConvertCollectionToPersonal={onConvertCollectionToPersonal}
+        onConvertCollectionToCategory={onConvertCollectionToCategory}
+        onDeleteCollection={onDeleteCollection}
       />,
     ),
   }
@@ -107,7 +135,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
 describe('ManageCategoriesDialog — basics', () => {
   it('renders dialog title and close button', () => {
     renderDialog()
-    expect(screen.getByText('Manage Categories')).toBeInTheDocument()
+    expect(screen.getByText('Manage structure')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
   })
 
@@ -429,6 +457,8 @@ describe('ManageCategoriesDialog — delete category', () => {
       subcategory_count: 0,
       image_count: 7,
       collection_count: 1,
+      collections: [],
+      linked_elsewhere: [],
     })
     const user = userEvent.setup()
     const categories = [makeCategory({ id: 1, label: 'Tissues' })]
@@ -637,6 +667,7 @@ describe('ManageCategoriesDialog — drop → onReorderTiles', () => {
           dragContext: { itemType: 'category', itemId: 1, fromIndex: 0, toIndex: 1 },
         },
       ],
+      [],
     )
     // Pure reorders are persisted by the coordinator, which triggers the
     // authoritative refresh itself on commit — no dialog-level refresh.
@@ -1136,6 +1167,14 @@ function fireDragOverAt(target: HTMLElement, clientX: number, clientY: number) {
   fireEvent(target, event)
 }
 
+/** The drop handler recomputes the target from the drop event's own
+ *  coordinates (#2123 feel-test), so drops must carry coordinates. */
+function fireDropAt(target: HTMLElement, clientX: number, clientY: number) {
+  const event = new MouseEvent('drop', { bubbles: true, cancelable: true, clientX, clientY })
+  Object.defineProperty(event, 'dataTransfer', { value: makeDataTransfer() })
+  fireEvent(target, event)
+}
+
 describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
   const rootCategories = () => [
     makeCategory({ id: 1, label: 'Alpha' }),
@@ -1158,7 +1197,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
     dragRow('Beta')
     // Drop below Gamma (row midpoints: 20=Alpha, 60=Beta, 100=Gamma)
     fireDragOverAt(list, 5, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 5, 300)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves, scopes] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1187,7 +1226,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
     dragRow('Gamma')
     // Drop below Beta, indented one level (24px per depth step)
     fireDragOverAt(list, 30, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 30, 300)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1202,7 +1241,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
     dragRow('Gamma')
     // Between Alpha (mid 20) and Beta (mid 60): insert after Alpha
     fireDragOverAt(list, 5, 40)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 5, 40)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves, scopes] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1234,7 +1273,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
 
     dragRow('Beta')
     fireDragOverAt(list, 5, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 5, 300)
 
     await waitFor(() => expect(onReorderComplete).toHaveBeenCalledTimes(1))
   })
@@ -1258,7 +1297,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
 
     dragRow('Beta')
     fireDragOverAt(list, 5, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 5, 300)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [, scopes] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1299,7 +1338,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
 
     dragRow('Alpha')
     fireDragOverAt(list, 5, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 5, 300)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves, scopes] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1310,5 +1349,988 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
       { type: 'category', id: 1 },
     ])
     expect(scopes.some((s) => s.scope === 1)).toBe(false)
+  })
+
+  it('outdents a child dropped below its parent at the row surface (#2123 feel-test)', async () => {
+    // Rows render at pl = 16px + depth * 24px. Dragging a child fully left
+    // lands the cursor at the depth-0 surface start (clientX ≈ 18) — the
+    // depth mapping must measure from that base offset, or the drop reads
+    // depth 1 and the child snaps back to its parent.
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Alpha',
+        children: [makeCategory({ id: 2, label: 'Beta', parentId: 1 })],
+      }),
+    ]
+    renderDialog({ categories, onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragRow('Beta')
+    // Below Alpha's midpoint (20) but above Beta's (60): insert after Alpha.
+    fireDragOverAt(list, 18, 40)
+    fireDropAt(list, 18, 40)
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [moves] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
+    expect(moves).toEqual([{ categoryId: 2, newParentId: null }])
+  })
+
+  it('outdents a child dropped below its parent at the shallowest clamped x (#2123 feel-test)', async () => {
+    // Same gesture ending between the rows at x just past the half-step —
+    // depth resolves 0 up to relX 28 (16px base + half a 24px step).
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Alpha',
+        children: [makeCategory({ id: 2, label: 'Beta', parentId: 1 })],
+      }),
+    ]
+    renderDialog({ categories, onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragRow('Beta')
+    fireDragOverAt(list, 27, 40)
+    fireDropAt(list, 27, 40)
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [moves] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
+    expect(moves).toEqual([{ categoryId: 2, newParentId: null }])
+  })
+
+  it('honours the drop event coordinates over the last dragover position (#2123 feel-test)', async () => {
+    // Browsers fire dragover on a timer cadence, so the pointer can cross a
+    // boundary between the final dragover tick and mouseup. The drop must
+    // follow its own coordinates, not the stale dragover state that the
+    // indicator line was drawn from.
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    renderDialog({ categories: rootCategories(), onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragRow('Beta')
+    // Line drawn for a no-op slot (after Alpha — Beta's current position)…
+    fireDragOverAt(list, 5, 40)
+    // …but the pointer is released below Gamma: the drop must land there.
+    fireDropAt(list, 5, 300)
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [moves, scopes] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
+    expect(moves).toEqual([])
+    expect(scopes).toEqual([
+      {
+        scope: null,
+        order: [
+          { type: 'category', id: 1 },
+          { type: 'category', id: 3 },
+          { type: 'category', id: 2 },
+        ],
+        dragContext: { itemType: 'category', itemId: 2, fromIndex: 1, toIndex: 2 },
+      },
+    ])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Tests — Collection leaf rows (#2099)
+// ---------------------------------------------------------------------------
+
+describe('ManageCategoriesDialog — collection leaf rows', () => {
+  const leafCollection = (overrides: Partial<CollectionSummary> = {}) =>
+    makeCollectionSummary({
+      id: 30,
+      categoryId: 1,
+      sortOrder: 0,
+      name: 'Practical set',
+      imageCount: 14,
+      type: 'sequence',
+      ...overrides,
+    })
+  const treeWithLeaf = (overrides: Partial<CollectionSummary> = {}) => [
+    makeCategory({ id: 1, label: 'Histology', collections: [leafCollection(overrides)] }),
+  ]
+
+  it('renders a filed collection as a leaf row with icon, image count and access cue', () => {
+    renderDialog({ categories: treeWithLeaf(), collectionHomesEnabled: true })
+
+    const leafRow = screen.getByText('Practical set').closest('li')!
+    expect(leafRow.querySelector('svg[data-testid="CollectionsIcon"]')).not.toBeNull()
+    expect(within(leafRow).getByText('(14 images)')).toBeInTheDocument()
+    // The fixture collection is private → the shared grey-lock cue.
+    expect(within(leafRow).getByLabelText('Private')).toBeInTheDocument()
+    // The filing category's count line gains the collection segment.
+    expect(screen.getByText('(1 collection)')).toBeInTheDocument()
+  })
+
+  it('interleaves leaf rows among child categories in tile order', () => {
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Histology',
+        sortOrder: 0,
+        collections: [leafCollection({ sortOrder: 1 })],
+        children: [makeCategory({ id: 2, label: 'Child', parentId: 1, sortOrder: 2 })],
+      }),
+    ]
+    renderDialog({ categories, collectionHomesEnabled: true })
+
+    const ids = Array.from(document.querySelectorAll<HTMLElement>('[data-category-id]')).map((el) =>
+      Number(el.dataset.categoryId),
+    )
+    expect(ids).toEqual([1, -30, 2])
+  })
+
+  it('reads category counts as sub-categories, collections, images', () => {
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Histology',
+        images: [makeImage({ id: 11 })],
+        collections: [leafCollection()],
+        children: [
+          makeCategory({ id: 2, label: 'Child A', parentId: 1 }),
+          makeCategory({ id: 3, label: 'Child B', parentId: 1 }),
+        ],
+      }),
+    ]
+    renderDialog({ categories, collectionHomesEnabled: true })
+
+    expect(screen.getByText('(2 sub-categories · 1 collection · 1 image)')).toBeInTheDocument()
+  })
+
+  it('renders an expand toggle for a category whose only children are leaves', async () => {
+    const user = userEvent.setup()
+    renderDialog({ categories: treeWithLeaf(), collectionHomesEnabled: true })
+
+    expect(screen.getByRole('button', { name: 'Collapse Histology' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collapse Histology' }))
+    expect(screen.queryByText('Practical set')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Expand Histology' })).toBeInTheDocument()
+  })
+
+  it('carries the inherited-restriction cue onto leaf rows', () => {
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Histology',
+        programIds: [10],
+        collections: [leafCollection()],
+      }),
+    ]
+    renderDialog({ categories, collectionHomesEnabled: true, programs })
+
+    const leafRow = screen.getByText('Practical set').closest('li')!
+    expect(leafRow.querySelector('svg[data-testid="LockIcon"]')).not.toBeNull()
+  })
+
+  it('opens the collection member manager when the leaf label is clicked', async () => {
+    const user = userEvent.setup()
+    const onCollectionManage = vi.fn()
+    renderDialog({
+      categories: treeWithLeaf(),
+      collectionHomesEnabled: true,
+      onCollectionManage,
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Practical set' }))
+    expect(onCollectionManage).toHaveBeenCalledWith(30)
+  })
+
+  it('renders no collection rows when the flag is off', () => {
+    renderDialog({ categories: treeWithLeaf() })
+
+    expect(screen.queryByText('Practical set')).not.toBeInTheDocument()
+    expect(document.querySelector('svg[data-testid="CollectionsIcon"]')).toBeNull()
+    // Legacy count line — no collection segment.
+    expect(screen.getByText('(Empty)')).toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Tests — Collection row menu and conversions (#2099)
+// ---------------------------------------------------------------------------
+
+describe('ManageCategoriesDialog — collection row menu', () => {
+  const sequenceLeaf = (overrides: Partial<CollectionSummary> = {}) =>
+    makeCollectionSummary({
+      id: 30,
+      categoryId: 1,
+      sortOrder: 0,
+      name: 'Practical set',
+      type: 'sequence',
+      ...overrides,
+    })
+  const tree = (overrides: Partial<CollectionSummary> = {}) => [
+    makeCategory({ id: 1, label: 'Histology', collections: [sequenceLeaf(overrides)] }),
+  ]
+  const allCallbacks = () => ({
+    onCollectionManage: vi.fn(),
+    onRequestMoveCollection: vi.fn(),
+    onConvertCollectionToPersonal: vi.fn(),
+    onConvertCollectionToCategory: vi.fn(),
+    onDeleteCollection: vi.fn(),
+  })
+
+  async function openLeafMenu(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: 'More actions for Practical set' }))
+  }
+
+  it('offers the full action set for an editable sequence collection', async () => {
+    const user = userEvent.setup()
+    renderDialog({ categories: tree(), collectionHomesEnabled: true, ...allCallbacks() })
+
+    await openLeafMenu(user)
+    for (const name of [
+      'Manage',
+      'Move',
+      'Convert to personal collection',
+      'Convert to category',
+      'Delete',
+    ]) {
+      expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
+    }
+  })
+
+  it('hides Convert to category for synchronized collections', async () => {
+    const user = userEvent.setup()
+    renderDialog({
+      categories: tree({ type: 'synchronized' }),
+      collectionHomesEnabled: true,
+      ...allCallbacks(),
+    })
+
+    await openLeafMenu(user)
+    expect(screen.queryByRole('menuitem', { name: 'Convert to category' })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('menuitem', { name: 'Convert to personal collection' }),
+    ).toBeInTheDocument()
+  })
+
+  it('renders no menu when permissions and callbacks provide no actions', () => {
+    renderDialog({
+      categories: tree({
+        permissions: {
+          canEdit: false,
+          canDelete: false,
+          canChangeScope: false,
+          canTransfer: false,
+          canHide: false,
+        },
+      }),
+      collectionHomesEnabled: true,
+    })
+
+    expect(
+      screen.queryByRole('button', { name: 'More actions for Practical set' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('opens the member manager from the Manage item', async () => {
+    const user = userEvent.setup()
+    const callbacks = allCallbacks()
+    renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
+
+    await openLeafMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Manage' }))
+    expect(callbacks.onCollectionManage).toHaveBeenCalledWith(30)
+  })
+
+  it('requests a Move dialog from the Move item', async () => {
+    const user = userEvent.setup()
+    const callbacks = allCallbacks()
+    renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
+
+    await openLeafMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Move' }))
+    expect(callbacks.onRequestMoveCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 30 }),
+    )
+  })
+
+  it('converts to a personal collection directly from the menu item', async () => {
+    const user = userEvent.setup()
+    const callbacks = allCallbacks()
+    renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
+
+    await openLeafMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Convert to personal collection' }))
+    await waitFor(() =>
+      expect(callbacks.onConvertCollectionToPersonal).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 30 }),
+      ),
+    )
+    // Reversible — no confirmation dialog is part of the flow.
+    expect(
+      screen.queryByRole('dialog', { name: 'Convert to personal collection' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('confirms conversion to a category, listing dropped links and lost views/labels', async () => {
+    mockFetchConvertImpact.mockResolvedValue({
+      linked_members: [
+        { image_id: 1, image_name: 'Skull x-ray' },
+        { image_id: 2, image_name: 'Hand x-ray' },
+      ],
+      saved_view_count: 2,
+      label_count: 3,
+      linked_elsewhere: [],
+    })
+    const user = userEvent.setup()
+    const callbacks = allCallbacks()
+    renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
+
+    await openLeafMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Convert to category' }))
+
+    expect(mockFetchConvertImpact).toHaveBeenCalledWith(30)
+    expect(await screen.findByText(/Skull x-ray, Hand x-ray/)).toBeInTheDocument()
+    expect(screen.getByText('2 saved views and 3 labels are lost.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Convert' }))
+    await waitFor(() =>
+      expect(callbacks.onConvertCollectionToCategory).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 30 }),
+      ),
+    )
+  })
+
+  it('confirms collection deletion with homed/linked impact copy', async () => {
+    mockFetchCollectionDeleteImpact.mockResolvedValue({
+      homed_count: 3,
+      linked_count: 2,
+      linked_elsewhere: [],
+    })
+    const user = userEvent.setup()
+    const callbacks = allCallbacks()
+    renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
+
+    await openLeafMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+
+    expect(mockFetchCollectionDeleteImpact).toHaveBeenCalledWith(30)
+    expect(
+      await screen.findByText(/3 images live in this collection — they move to Recently deleted/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/2 linked members are removed/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() =>
+      expect(callbacks.onDeleteCollection).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 30 }),
+      ),
+    )
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Tests — Convert category to collection (#2099)
+// ---------------------------------------------------------------------------
+
+describe('ManageCategoriesDialog — convert category to collection', () => {
+  const nestedTree = () => [
+    makeCategory({
+      id: 1,
+      label: 'Parent',
+      children: [makeCategory({ id: 2, label: 'Child', parentId: 1 })],
+    }),
+  ]
+
+  it('offers the action on a leaf child category and confirms what will happen', async () => {
+    const user = userEvent.setup()
+    const onConvertCategoryToCollection = vi.fn().mockResolvedValue(undefined)
+    renderDialog({
+      categories: nestedTree(),
+      collectionHomesEnabled: true,
+      onConvertCategoryToCollection,
+    })
+
+    // The parent has a sub-category — ineligible, no menu at all.
+    expect(
+      screen.queryByRole('button', { name: 'More actions for Parent' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'More actions for Child' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Convert to collection' }))
+
+    expect(screen.getByText('Convert to collection')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Its images become members of a new sequence collection/),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Convert' }))
+    await waitFor(() => expect(onConvertCategoryToCollection).toHaveBeenCalledWith(2))
+  })
+
+  it('is never offered for a root-level category', () => {
+    renderDialog({
+      categories: [makeCategory({ id: 1, label: 'Tissues' })],
+      collectionHomesEnabled: true,
+      onConvertCategoryToCollection: vi.fn(),
+    })
+
+    expect(
+      screen.queryByRole('button', { name: 'More actions for Tissues' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('is never offered when collections are filed directly under the category', () => {
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Parent',
+        collections: [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0 })],
+        children: [
+          makeCategory({
+            id: 2,
+            label: 'Child',
+            parentId: 1,
+            collections: [makeCollectionSummary({ id: 31, categoryId: 2, sortOrder: 0 })],
+          }),
+        ],
+      }),
+    ]
+    renderDialog({
+      categories,
+      collectionHomesEnabled: true,
+      onConvertCategoryToCollection: vi.fn(),
+    })
+
+    // Child holds a filed collection — ineligible even though it has no
+    // sub-categories.
+    expect(screen.queryByRole('button', { name: 'More actions for Child' })).not.toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Tests — Delete-category collections guard (#2099, epic decision 24)
+// ---------------------------------------------------------------------------
+
+describe('ManageCategoriesDialog — delete-category collections guard', () => {
+  const clickRowDelete = async (user: ReturnType<typeof userEvent.setup>) => {
+    const deleteButtons = screen
+      .getAllByRole('button')
+      .filter((btn) => btn.querySelector('svg[data-testid="DeleteIcon"]'))
+    await user.click(deleteButtons[0])
+  }
+
+  it('blocks the delete and lists the collections when the subtree holds any', async () => {
+    mockFetchDeleteImpact.mockResolvedValue({
+      subcategory_count: 0,
+      image_count: 4,
+      collection_count: 1,
+      collections: [{ id: 30, name: 'Practical set' }],
+      linked_elsewhere: [],
+    })
+    const user = userEvent.setup()
+    const { onDeleteCategory } = renderDialog({
+      categories: [makeCategory({ id: 1, label: 'Tissues' })],
+      collectionHomesEnabled: true,
+    })
+
+    await clickRowDelete(user)
+
+    expect(
+      await screen.findByText(/cannot be deleted while it or any of its sub-categories/),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Practical set')).toBeInTheDocument()
+    // No delete is offered — only Close.
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    await waitFor(() =>
+      expect(screen.queryByText(/cannot be deleted while/)).not.toBeInTheDocument(),
+    )
+    expect(onDeleteCategory).not.toHaveBeenCalled()
+  })
+
+  it('still deletes normally when the subtree holds no collections', async () => {
+    mockFetchDeleteImpact.mockResolvedValue({
+      subcategory_count: 0,
+      image_count: 0,
+      collection_count: 0,
+      collections: [],
+      linked_elsewhere: [],
+    })
+    const user = userEvent.setup()
+    const { onDeleteCategory } = renderDialog({
+      categories: [makeCategory({ id: 42, label: 'Tissues' })],
+      collectionHomesEnabled: true,
+    })
+
+    await clickRowDelete(user)
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(onDeleteCategory).toHaveBeenCalledWith(42))
+  })
+
+  it('warns about images linked from collections elsewhere', async () => {
+    mockFetchDeleteImpact.mockResolvedValue({
+      subcategory_count: 0,
+      image_count: 2,
+      collection_count: 0,
+      collections: [],
+      linked_elsewhere: [
+        {
+          image_id: 1,
+          image_name: 'Skull x-ray',
+          collections: [{ id: 9, name: 'Other collection' }],
+          hidden_count: 0,
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    renderDialog({
+      categories: [makeCategory({ id: 1, label: 'Tissues' })],
+      collectionHomesEnabled: true,
+      recycleBinEnabled: true,
+    })
+
+    await clickRowDelete(user)
+
+    expect(
+      await screen.findByText(/also linked in other collections \(Other collection\)/),
+    ).toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Tests — Drag-and-drop with collection rows (#2099)
+// ---------------------------------------------------------------------------
+
+describe('ManageCategoriesDialog — collection drag-and-drop', () => {
+  const filedTree = () => [
+    makeCategory({
+      id: 1,
+      label: 'Alpha',
+      sortOrder: 0,
+      collections: [makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0, name: 'Set A' })],
+    }),
+    makeCategory({ id: 2, label: 'Beta', sortOrder: 1 }),
+  ]
+
+  function dragLeafRow(name: string) {
+    const row = screen.getByText(name).closest('li') as HTMLElement
+    fireEvent.dragStart(row, { dataTransfer: makeDataTransfer() })
+    return row
+  }
+
+  function dragRow(label: string) {
+    const row = screen.getByText(label).closest('li') as HTMLElement
+    fireEvent.dragStart(row, { dataTransfer: makeDataTransfer() })
+    return row
+  }
+
+  it('refiles a collection leaf under another category', async () => {
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    renderDialog({ categories: filedTree(), collectionHomesEnabled: true, onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragLeafRow('Set A')
+    // Below Beta (rows: Alpha mid 20, Set A mid 60, Beta mid 100), one indent.
+    fireDragOverAt(list, 30, 300)
+    fireDropAt(list, 30, 300)
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [moves, scopes, collectionMoves] = onReorderTiles.mock.calls[0] as [
+      ParentMove[],
+      ScopeOrder[],
+      unknown[],
+    ]
+    expect(moves).toEqual([])
+    expect(collectionMoves).toEqual([{ collectionId: 30, newParentId: 2 }])
+    expect(scopes).toEqual([
+      {
+        scope: 2,
+        order: [{ type: 'collection', id: 30 }],
+        dragContext: { itemType: 'collection', itemId: 30, fromIndex: -1, toIndex: 0 },
+      },
+    ])
+  })
+
+  it('reorders collection leaves within their scope', async () => {
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Alpha',
+        sortOrder: 0,
+        collections: [
+          makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0, name: 'Set A' }),
+          makeCollectionSummary({ id: 31, categoryId: 1, sortOrder: 1, name: 'Set B' }),
+        ],
+      }),
+    ]
+    renderDialog({ categories, collectionHomesEnabled: true, onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragLeafRow('Set A')
+    // Below Set B (rows: Alpha mid 20, Set A mid 60, Set B mid 100).
+    fireDragOverAt(list, 30, 300)
+    fireDropAt(list, 30, 300)
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [moves, scopes, collectionMoves] = onReorderTiles.mock.calls[0] as [
+      ParentMove[],
+      ScopeOrder[],
+      unknown[],
+    ]
+    expect(moves).toEqual([])
+    expect(collectionMoves).toEqual([])
+    expect(scopes).toEqual([
+      {
+        scope: 1,
+        order: [
+          { type: 'collection', id: 31 },
+          { type: 'collection', id: 30 },
+        ],
+        dragContext: { itemType: 'collection', itemId: 30, fromIndex: 0, toIndex: 1 },
+      },
+    ])
+  })
+
+  it('never nests a dragged row under a collection leaf', async () => {
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    renderDialog({ categories: filedTree(), collectionHomesEnabled: true, onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragRow('Beta')
+    // Deep indent below the leaf: depth must clamp to the leaf's own depth,
+    // filing under Alpha — a collection can never be a parent.
+    fireDragOverAt(list, 60, 90)
+    fireDropAt(list, 60, 90)
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [moves] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
+    expect(moves).toEqual([{ categoryId: 2, newParentId: 1 }])
+  })
+
+  it('offers no drop target for a collection at the root', async () => {
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    renderDialog({ categories: filedTree(), collectionHomesEnabled: true, onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragLeafRow('Set A')
+    // Above the first row at zero indent — unfiled = personal is a Move
+    // action, not a drag target.
+    fireDragOverAt(list, 0, 5)
+    fireDropAt(list, 0, 5)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(onReorderTiles).not.toHaveBeenCalled()
+  })
+
+  it('reorders a collection at the deepest level instead of refiling it (#2123 review)', async () => {
+    // Six nested categories reach the category ceiling (depth MAX_DEPTH - 1);
+    // their collections live one level deeper. Dragging a leaf below its
+    // sibling must stay a same-scope reorder — the leaf clamp used to cap at
+    // the category ceiling, silently refiling to the parent.
+    const deepTree = () => [
+      makeCategory({
+        id: 1,
+        label: 'L1',
+        sortOrder: 0,
+        children: [
+          makeCategory({
+            id: 2,
+            label: 'L2',
+            parentId: 1,
+            sortOrder: 0,
+            children: [
+              makeCategory({
+                id: 3,
+                label: 'L3',
+                parentId: 2,
+                sortOrder: 0,
+                children: [
+                  makeCategory({
+                    id: 4,
+                    label: 'L4',
+                    parentId: 3,
+                    sortOrder: 0,
+                    children: [
+                      makeCategory({
+                        id: 5,
+                        label: 'L5',
+                        parentId: 4,
+                        sortOrder: 0,
+                        children: [
+                          makeCategory({
+                            id: 6,
+                            label: 'L6',
+                            parentId: 5,
+                            sortOrder: 0,
+                            collections: [
+                              makeCollectionSummary({
+                                id: 30,
+                                categoryId: 6,
+                                sortOrder: 0,
+                                name: 'Set A',
+                              }),
+                              makeCollectionSummary({
+                                id: 31,
+                                categoryId: 6,
+                                sortOrder: 1,
+                                name: 'Set B',
+                              }),
+                            ],
+                          }),
+                        ],
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ]
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    renderDialog({ categories: deepTree(), collectionHomesEnabled: true, onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragLeafRow('Set A')
+    // Below Set B (last row), indented to leaf depth: 6 × 24px = 144.
+    fireDragOverAt(list, 150, 320)
+    fireDropAt(list, 150, 320)
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [moves, scopes, collectionMoves] = onReorderTiles.mock.calls[0] as [
+      ParentMove[],
+      ScopeOrder[],
+      unknown[],
+    ]
+    expect(moves).toEqual([])
+    expect(collectionMoves).toEqual([])
+    expect(scopes).toEqual([
+      {
+        scope: 6,
+        order: [
+          { type: 'collection', id: 31 },
+          { type: 'collection', id: 30 },
+        ],
+        dragContext: { itemType: 'collection', itemId: 30, fromIndex: 0, toIndex: 1 },
+      },
+    ])
+  })
+
+  it('refiles a collection into a category at maximum depth (#2123 review)', async () => {
+    // Set A filed under Alpha; L6 chain nests to the ceiling. Dropping the
+    // leaf indented below L6 must file it under L6, not L5.
+    const tree = () => [
+      makeCategory({
+        id: 1,
+        label: 'Alpha',
+        sortOrder: 1,
+        collections: [
+          makeCollectionSummary({ id: 30, categoryId: 1, sortOrder: 0, name: 'Set A' }),
+        ],
+      }),
+      makeCategory({
+        id: 10,
+        label: 'C1',
+        sortOrder: 0,
+        children: [
+          makeCategory({
+            id: 11,
+            label: 'C2',
+            parentId: 10,
+            sortOrder: 0,
+            children: [
+              makeCategory({
+                id: 12,
+                label: 'C3',
+                parentId: 11,
+                sortOrder: 0,
+                children: [
+                  makeCategory({
+                    id: 13,
+                    label: 'C4',
+                    parentId: 12,
+                    sortOrder: 0,
+                    children: [
+                      makeCategory({
+                        id: 14,
+                        label: 'C5',
+                        parentId: 13,
+                        sortOrder: 0,
+                        children: [
+                          makeCategory({ id: 15, label: 'C6', parentId: 14, sortOrder: 0 }),
+                        ],
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ]
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    renderDialog({ categories: tree(), collectionHomesEnabled: true, onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragLeafRow('Set A')
+    // Rows: C1(20) C2(60) C3(100) C4(140) C5(180) C6(220) Alpha(260)
+    // Set A(300). Drop below C6 (mid 220), indented to leaf depth 6.
+    fireDragOverAt(list, 150, 240)
+    fireDropAt(list, 150, 240)
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [, , collectionMoves] = onReorderTiles.mock.calls[0] as [
+      ParentMove[],
+      ScopeOrder[],
+      { collectionId: number; newParentId: number | null }[],
+    ]
+    expect(collectionMoves).toEqual([{ collectionId: 30, newParentId: 15 }])
+  })
+})
+
+describe('ManageCategoriesDialog — destructive confirmation preflights (#2123 review)', () => {
+  const sequenceTree = () => [
+    makeCategory({
+      id: 1,
+      label: 'Alpha',
+      sortOrder: 0,
+      collections: [
+        makeCollectionSummary({
+          id: 30,
+          categoryId: 1,
+          sortOrder: 0,
+          name: 'Set A',
+          type: 'sequence',
+        }),
+      ],
+    }),
+  ]
+
+  async function openCollectionMenuItem(itemName: string) {
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'More actions for Set A' }))
+    await user.click(screen.getByRole('menuitem', { name: itemName }))
+  }
+
+  it('keeps Convert disabled while the convert impact is in flight, then enables it', async () => {
+    let resolveImpact!: (value: unknown) => void
+    mockFetchConvertImpact.mockReturnValue(
+      new Promise((resolve) => {
+        resolveImpact = resolve
+      }) as ReturnType<typeof api.fetchConvertToCategoryImpact>,
+    )
+    renderDialog({
+      categories: sequenceTree(),
+      collectionHomesEnabled: true,
+      onConvertCollectionToCategory: vi.fn(),
+    })
+
+    await openCollectionMenuItem('Convert to category')
+    const convertButton = screen.getByRole('button', { name: 'Convert' })
+    expect(convertButton).toBeDisabled()
+
+    await act(async () => {
+      resolveImpact({
+        linked_members: [],
+        saved_view_count: 0,
+        label_count: 0,
+        linked_elsewhere: [],
+      })
+    })
+    await waitFor(() => expect(convertButton).toBeEnabled())
+  })
+
+  it('shows count-free warnings when the convert impact fetch fails, still allowing confirmation', async () => {
+    mockFetchConvertImpact.mockRejectedValue(new Error('offline'))
+    const onConvertCollectionToCategory = vi.fn().mockResolvedValue(undefined)
+    renderDialog({
+      categories: sequenceTree(),
+      collectionHomesEnabled: true,
+      onConvertCollectionToCategory,
+    })
+
+    await openCollectionMenuItem('Convert to category')
+    await waitFor(() =>
+      expect(screen.getByText(/Any linked images are dropped from it/)).toBeInTheDocument(),
+    )
+    const convertButton = screen.getByRole('button', { name: 'Convert' })
+    expect(convertButton).toBeEnabled()
+    await userEvent.setup().click(convertButton)
+    await waitFor(() => expect(onConvertCollectionToCategory).toHaveBeenCalledTimes(1))
+  })
+
+  it('keeps Delete disabled while the collection delete impact is in flight, then enables it', async () => {
+    let resolveImpact!: (value: unknown) => void
+    mockFetchCollectionDeleteImpact.mockReturnValue(
+      new Promise((resolve) => {
+        resolveImpact = resolve
+      }) as ReturnType<typeof api.fetchCollectionDeleteImpact>,
+    )
+    renderDialog({
+      categories: sequenceTree(),
+      collectionHomesEnabled: true,
+      onDeleteCollection: vi.fn(),
+    })
+
+    await openCollectionMenuItem('Delete')
+    const deleteButton = screen.getByRole('button', { name: 'Delete' })
+    expect(deleteButton).toBeDisabled()
+
+    await act(async () => {
+      resolveImpact({ homed_count: 2, linked_count: 1, linked_elsewhere: [] })
+    })
+    await waitFor(() => expect(deleteButton).toBeEnabled())
+    expect(screen.getByText(/2 images live in this collection/)).toBeInTheDocument()
+  })
+
+  it('shows count-free wording when the collection delete impact fetch fails', async () => {
+    mockFetchCollectionDeleteImpact.mockRejectedValue(new Error('offline'))
+    const onDeleteCollection = vi.fn().mockResolvedValue(undefined)
+    renderDialog({
+      categories: sequenceTree(),
+      collectionHomesEnabled: true,
+      onDeleteCollection,
+    })
+
+    await openCollectionMenuItem('Delete')
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Images that live in this collection move to Recently deleted/),
+      ).toBeInTheDocument(),
+    )
+    const deleteButton = screen.getByRole('button', { name: 'Delete' })
+    expect(deleteButton).toBeEnabled()
+    await userEvent.setup().click(deleteButton)
+    await waitFor(() => expect(onDeleteCollection).toHaveBeenCalledTimes(1))
+  })
+
+  it('keeps the category Delete disabled while the impact preflight is in flight', async () => {
+    let resolveImpact!: (value: unknown) => void
+    mockFetchDeleteImpact.mockReturnValue(
+      new Promise((resolve) => {
+        resolveImpact = resolve
+      }) as ReturnType<typeof api.fetchCategoryDeleteImpact>,
+    )
+    renderDialog({
+      categories: [makeCategory({ id: 1, label: 'Alpha' })],
+      collectionHomesEnabled: true,
+    })
+
+    const row = screen.getByText('Alpha').closest('li')!
+    await userEvent.click(row.querySelector('svg[data-testid="DeleteIcon"]')!.closest('button')!)
+    const deleteButton = screen.getByRole('button', { name: 'Delete' })
+    expect(deleteButton).toBeDisabled()
+
+    await act(async () => {
+      resolveImpact({
+        subcategory_count: 0,
+        image_count: 0,
+        collection_count: 0,
+        collections: [],
+        linked_elsewhere: [],
+      })
+    })
+    await waitFor(() => expect(deleteButton).toBeEnabled())
   })
 })

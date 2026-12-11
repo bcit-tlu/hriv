@@ -55,7 +55,11 @@ import {
   fetchRecycleBinImages,
   restoreRecycleBinImages,
   purgeRecycleBinImages,
+  convertCategoryToCollection,
+  convertCollectionToCategory,
   fetchCategoryDeleteImpact,
+  fetchCollectionDeleteImpact,
+  fetchConvertToCategoryImpact,
   getTileOrder,
   putTileOrder,
   tileOrderConflictCurrent,
@@ -1025,6 +1029,56 @@ describe('Recycle bin API', () => {
     const [url] = mockFetch.mock.calls[0]
     expect(url).toBe('/api/categories/3/delete-impact')
     expect(impact.image_count).toBe(7)
+  })
+
+  it('convertCategoryToCollection POSTs the conversion endpoint with no body (#2099)', async () => {
+    mockFetch.mockReturnValueOnce(jsonResponse({ id: 30 }))
+    await convertCategoryToCollection(3)
+    const [url, init] = mockFetch.mock.calls[0]
+    expect(url).toBe('/api/categories/3/convert-to-collection')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBeUndefined()
+  })
+
+  it('fetchCollectionDeleteImpact GETs the collection preflight endpoint (#2099)', async () => {
+    mockFetch.mockReturnValueOnce(
+      jsonResponse({ homed_count: 3, linked_count: 2, linked_elsewhere: [] }),
+    )
+    const impact = await fetchCollectionDeleteImpact(30)
+    const [url] = mockFetch.mock.calls[0]
+    expect(url).toBe('/api/collections/30/delete-impact')
+    expect(impact.homed_count).toBe(3)
+  })
+
+  it('fetchConvertToCategoryImpact GETs the conversion preflight endpoint (#2099)', async () => {
+    mockFetch.mockReturnValueOnce(
+      jsonResponse({
+        linked_members: [],
+        saved_view_count: 2,
+        label_count: 1,
+        linked_elsewhere: [],
+      }),
+    )
+    const impact = await fetchConvertToCategoryImpact(30)
+    const [url] = mockFetch.mock.calls[0]
+    expect(url).toBe('/api/collections/30/convert-to-category-impact')
+    expect(impact.saved_view_count).toBe(2)
+  })
+
+  it('convertCollectionToCategory POSTs the parent id body (#2099)', async () => {
+    mockFetch.mockReturnValueOnce(
+      jsonResponse({
+        category: { id: 9 },
+        dropped_members: [],
+        discarded_saved_views: 0,
+        discarded_labels: 0,
+      }),
+    )
+    await convertCollectionToCategory(30, { parent_category_id: 5 })
+    const [url, init] = mockFetch.mock.calls[0]
+    expect(url).toBe('/api/collections/30/convert-to-category')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ parent_category_id: 5 })
   })
 })
 

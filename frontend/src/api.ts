@@ -863,11 +863,34 @@ export function purgeRecycleBinImages(imageIds: number[]): Promise<void> {
   })
 }
 
-/** Preflight counts for the delete-category confirmation (#2088). */
+/** A bare `{id, name}` collection reference (epic #2091 warning payloads). */
+export interface CollectionRef {
+  id: number
+  name: string
+}
+
+/**
+ * One image plus the other collections that link it (#2096). `collections`
+ * names only collections the caller may view; the rest fold into
+ * `hidden_count`.
+ */
+export interface LinkedElsewhereImage {
+  image_id: number
+  image_name: string
+  collections: CollectionRef[]
+  hidden_count: number
+}
+
+/** Preflight counts for the delete-category confirmation (#2088, #2096). */
 export interface CategoryDeleteImpact {
   subcategory_count: number
   image_count: number
   collection_count: number
+  /** Collections anywhere in the subtree — non-empty blocks the delete
+   *  (epic #2091 decision 24). */
+  collections: CollectionRef[]
+  /** Images that would be binned and are linked from collections elsewhere. */
+  linked_elsewhere: LinkedElsewhereImage[]
 }
 
 export function fetchCategoryDeleteImpact(categoryId: number): Promise<CategoryDeleteImpact> {
@@ -1327,6 +1350,69 @@ export function saveCollectionViewport(
 ): Promise<ApiCollection> {
   return request(`/collections/${id}/viewport${adminAccessQuery(adminAccess)}`, {
     method: 'PUT',
+    body: JSON.stringify(body),
+  })
+}
+
+/**
+ * Preflight for the delete-collection confirmation (#2096): homed images go
+ * to the recycle bin, linked members die with the collection, and
+ * `linked_elsewhere` names the other collections that link the homed images.
+ */
+export interface CollectionDeleteImpact {
+  homed_count: number
+  linked_count: number
+  linked_elsewhere: LinkedElsewhereImage[]
+}
+
+export function fetchCollectionDeleteImpact(id: number): Promise<CollectionDeleteImpact> {
+  return request(`/collections/${id}/delete-impact`)
+}
+
+/**
+ * Convert a leaf category into a sequence collection holding its images
+ * (epic #2091 decision 24's escape hatch, #2096). 422 `category_not_convertible`
+ * for root-level categories, sub-categories, filed collections, or in-flight
+ * writes. Admin/instructor only.
+ */
+export function convertCategoryToCollection(categoryId: number): Promise<ApiCollection> {
+  return request(`/categories/${categoryId}/convert-to-collection`, { method: 'POST' })
+}
+
+/** Preflight for the convert-to-category confirmation (#2096). */
+export interface ConvertToCategoryImpact {
+  /** Linked members dropped from the collection by the conversion. */
+  linked_members: { image_id: number; image_name: string }[]
+  saved_view_count: number
+  label_count: number
+  linked_elsewhere: LinkedElsewhereImage[]
+}
+
+export function fetchConvertToCategoryImpact(id: number): Promise<ConvertToCategoryImpact> {
+  return request(`/collections/${id}/convert-to-category-impact`)
+}
+
+export interface ConvertToCategoryResult {
+  category: ApiCategory
+  dropped_members: { image_id: number; image_name: string }[]
+  discarded_saved_views: number
+  discarded_labels: number
+}
+
+/**
+ * Convert a sequence collection back into a category (#2096, epic #2091
+ * decision 23): homed images refile into the new category, linked members
+ * are dropped. `parent_category_id` omitted reuses the collection's filed
+ * location; explicit `null` files at the Browse root. 422
+ * `collection_not_convertible` / `collection_holds_images` on the guarded
+ * cases.
+ */
+export function convertCollectionToCategory(
+  id: number,
+  body: { parent_category_id?: number | null },
+): Promise<ConvertToCategoryResult> {
+  return request(`/collections/${id}/convert-to-category`, {
+    method: 'POST',
     body: JSON.stringify(body),
   })
 }
