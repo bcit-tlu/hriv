@@ -5,18 +5,33 @@ import * as BoardStories from './BoardDialog.stories'
 
 <Title />
 
-The in-place Board dialog used when a Marker drawer Board heading is clicked:
-the Board opens over the image being viewed instead of navigating to Boards &
-Markers. Marker tiles still jump to their saved views, favourite toggles work,
+The in-place Board dialog opens from a Marker drawer Board heading or the
+AppBar Boards popover. From the drawer, the Board opens over the image being
+viewed instead of navigating to Boards &
+Markers. Marker tiles still jump to their saved views, personal favourite
+toggles work even for read-only Markers,
 and editable Boards keep the Edit pencil plus owner management — all through the
 same BoardEditDialog, BoardOwnersDialog and MarkerFormDialog used elsewhere.
 
+An already-saved **Saved to** Board in the Marker editor opens as a nested
+Board dialog. Closing it leaves the underlying draft intact. The current
+Board and newly picked destinations stay plain text. Unstarring another
+owner's Marker outside elevated access offers **Favourite removed** with
+Undo to restore the star and any removed saved pointers.
+
 The header's Multi-select adds the same tile checkboxes and bulk toolbar as the
 Boards & Markers dialog — bulk Favourite/Unfavourite, Move to Board (shared
-MarkerSaveToDialog) and Delete, each acting on the permissioned subset.
+MarkerSaveToDialog) and Delete. Favourite acts on every selected Marker;
+Move accepts editable or starred Markers; Delete requires delete permission.
+A read-only starred Marker can save a pointer to a directly owned Board.
 
-The heavier management flows (reordering, remove-from-board and Collection
-seeds) stay on the Boards & Markers page, reachable
+Drag the whole card to reorder visible members (including saved pointers)
+of an editable Board. The “Order
+saved” snackbar inside the dialog offers Undo. The dialog has no Save-to-Board
+drop targets.
+
+The heavier management flows (remove-from-board and Collection seeds)
+stay on the Boards & Markers page, reachable
 via the “Open Boards & Markers” action (same label and target as the AppBar
 menu).
 

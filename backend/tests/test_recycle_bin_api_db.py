@@ -880,8 +880,3 @@ async def test_restore_after_purge_404_and_purge_after_restore_404(
             )
         assert exc.value.status_code == 404
         assert await session.get(Image, world.image_id) is not None
-
-
-# ── flag off: unchanged hard delete ─────────────────────────
-
-

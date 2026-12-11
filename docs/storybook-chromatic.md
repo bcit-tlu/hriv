@@ -287,9 +287,9 @@ CI runs this suite too: the `frontend-checks` job in
 changes `frontend/` (#1961). A stale `play` function fails the build, and so
 does an axe violation — except in stories opted down to `a11y.test: 'todo'`
 (tracked debt in #1345, see the axe note above), which only report violations.
-Use `--no-file-parallelism` locally as well when running the whole suite: in
-parallel, dialog and popover transitions time out under load and stories fail
-at random.
+For a full local run, use `npm run test:storybook -- --run`. The script
+already includes `--no-file-parallelism`: running files in parallel can cause
+dialog and popover transitions to time out under load.
 
 ## First implementation slice
 

@@ -180,6 +180,15 @@ replacement. The old image's `markers/` thumbnail directory is removed only
 after the database commit succeeds. A failed replacement preserves the rows
 and old thumbnails.
 
+## Deletion and restore
+
+Image deletion always retains metadata, source files and tiles in the
+recycle bin. Restore clears the deletion fields, appends the image at its
+destination, and increments its version so stale writes cannot overwrite
+the restored placement. Permanent bin purge removes the image row and
+associated source rows and files. See
+[Recycle bin](recycle-bin.md).
+
 ## Source image information
 
 `GET /api/images/{id}/source-info` returns the original filename and its

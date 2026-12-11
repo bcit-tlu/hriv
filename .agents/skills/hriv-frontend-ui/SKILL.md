@@ -36,6 +36,12 @@ frontend-facing behavior described in docs.
 - Do not change drag-and-drop collision logic, drop zones, collision priority,
   or activation constraints without reading `../../../docs/drag-and-drop.md`
   and planning a human feel-test.
+- BoardsPage and BoardDialog share the frames in `boardDnd.tsx`; those
+  surfaces and the viewer's Marker list share the sensors in
+  `boardDndUtils.ts`. Keep Save-to-Board drop areas on BoardsPage only.
+  Drawer/panel grips are for editable rows, scoped to one group and source
+  tier; merge that segment into the stored per-image order, not the
+  source-tier display order. Undo uses the versions returned by the save.
 - Preserve stable dimensions for tile grids, toolbar controls, and viewer
   surfaces so dynamic labels and hover states do not shift layout.
 - New components in `src/components/` require a `*.stories.tsx` covering each
@@ -51,6 +57,13 @@ frontend-facing behavior described in docs.
   stories. See `../../../docs/storybook-chromatic.md`.
 
 ## Validation
+
+For recycle-bin surfaces, deletes always bin and the temporary
+`recycleBin` capability check was removed in #2112.
+The restore picker sends
+`fallback_category_id` for missing originals, and **Empty** confirms
+explicit IDs rather than sending `all: true`. See
+[Recycle bin](../../../docs/recycle-bin.md).
 
 Collection/Board access presentation is shared: `accessLevel.ts` derives the
 level (server `accessLevel` wins; fallback is Private before Hidden before
@@ -98,10 +111,40 @@ Keep destination pickers and image-viewer Marker surfaces unelevated; see
 session-reset and request-propagation checks.
 True is 404 with the flag off and 403 for other roles; false/omitted is not
 elevated. Program ownership is not user ownership. The API applies
-Marker ownership-or-visible-Board reads to every role, returns only visible
-`board_ids`, and omits `public`-source rows from student drawers. Invisible
-Board memberships survive assignment PATCHes; never infer removal from absent
-`board_ids`. These are backend gates, not AccessCue presentation rules.
+Marker ownership-or-visible-authoritative-Board reads to every role.
+Use `markerBoardIds` / `markerOnBoard` for presentation or duplicate
+checks; keep `pointer_board_ids` out of assignment PATCHes. Invisible
+authoritative links survive assignment PATCHes; never infer removal from
+absent `board_ids`. Student drawers omit `public`-source rows unless the
+caller has a saved pointer on their own Board. These are backend gates,
+not AccessCue presentation rules. `MarkerOut.favourite` is the viewer's star,
+not a shared Marker field. View-mode stars use `setMarkerFavourite` rather
+than a versioned Marker PATCH, including for read-only rows. Keep virtual
+Favourites out of Board pickers, URLs and DnD. Use `saveMarkerOrPointer`
+for Board saves and the resulting Undo kind; add-only flows use
+`MarkerSaveToDialog` with `mode="add"`.
+
+Keep the viewer's **Favourites** filter local to `ImageViewer`, separate
+from persisted visibility preferences. Resolve label visibility in
+`useMarkerVisibilityPrefs` against all visible Board IDs, including pointers
+via `markerBoardIds.ts`. One Board with labels off suppresses the callout;
+hover, focus and selection never open it. Keep view-mode stars in
+`MarkerCalloutCard` and editing in `MarkerEditDock`, mounted only while
+editing. Do not add per-row label overrides. Use `getMarkerSourceColor`
+from `theme.ts` for canvas pins and drawer headings.
+
+For Marker Playback, reuse `markerDrawerGroups.ts` for drawer order and
+queue construction. Keep the full-page state, timer and shortcuts in
+`ImageViewer` and the controls and dwell spark-line in `MarkerPlaybackBar`.
+Keep the full-page toolbar slot dimmed when the bar is closed and no stops
+can play. Ink or viewport gestures pause playback; Laser does not.
+
+Use `panelHeadingBandSx` for the viewer's section headers and embedded
+Favourites row. Only Board-name links are brand red; keep disclosure and
+section labels neutral. Host the Saved-to Board dialog above the mounted
+`MarkerFormDialog` via `onOpenBoard`; only persisted rows link, excluding
+the hosting Board (`selfBoardId`).
+
 Clients must omit locked scope fields during hidden-item content edits;
 `permissions.can_change_scope` is false for callers without hide authority.
 See `docs/access-levels.md` and the flag/write tests in the test matrix.
@@ -118,6 +161,11 @@ staff can read but not edit it. Reuse `InstructorNoteField` for editable forms
 and preserve Edit Details order: Name, Description, Category, Instructor note,
 Copyright. Both fields have a 500-character limit. See
 `docs/image-metadata-and-versioning.md` and the image-text test-matrix entry.
+
+Manage Images' **Uploaded by** column uses `uploaded_by_name` from
+`GET /api/images/`, not per-row source-info requests. Keep it hidden by
+default and sortable when enabled through **Choose columns**, with `—`
+for an unknown uploader.
 
 ```bash
 npm test -- <test file or pattern>
@@ -151,13 +199,13 @@ npm run format:check
 ```
 
 When touching `*.stories.*` or `*.docs.mdx`, also verify the Storybook build
-and story tests (play functions run in Chromium; CI's `frontend-checks` runs
-them one file at a time, because dialog/popover stories time out in parallel):
+and story tests (play functions run in Chromium; the script runs files
+serially by default because dialog/popover stories can time out in parallel):
 
 ```bash
 npm run build-storybook
 npx playwright install chromium  # once per machine
-npm run test:storybook -- --run --no-file-parallelism
+npm run test:storybook -- --run
 ```
 
 Run the frontend suite before a PR when practical:

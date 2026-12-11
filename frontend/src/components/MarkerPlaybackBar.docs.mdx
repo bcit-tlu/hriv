@@ -28,6 +28,9 @@ shared Boards, then Other — with the same Marker under several Boards as separ
 ## Behaviour
 
 - Opens in the **unstarted** state (`— / N`): Next, Skip to first or Play moves to stop 0.
+- In full page, the **Add Marker** toolbar slot becomes **Marker Playback**.
+  It is dimmed with an explanatory tooltip when the bar is closed and no
+  stop is playable. If the queue empties while open, the button can still close it.
 - While playing, the 3px spark-line along the top edge sweeps the 5500ms dwell in the
   stop's dark-surface provenance colour over a 1px dark underlay line, once the viewport
   animation has settled; settling on the last stop stops playback without a trailing
@@ -40,7 +43,8 @@ shared Boards, then Other — with the same Marker under several Boards as separ
   hover look identical (as in OSD's own icons), pressed fills the primary red
   `#A74A4A`, focus-visible adds a white outline, and disabled dims to 35%.
 - `Space` toggles Play/Pause and `[` / `]` step between stops while full-page Playback is
-  open; a user pan/zoom gesture or arming Ink pauses but keeps the bar.
+  open; Space still activates focused controls normally. A user pan/zoom gesture
+  or arming Ink pauses but keeps the bar; Laser does not pause it.
 - While unstarted or paused the bar mirrors the OSD toolbar's `autoFade` opacity
   (pointer-events off at 0; hovering or focusing it re-shows the controls), staying
   opaque only while playing. The title/counter read out at `body1` and the provenance

@@ -40,7 +40,19 @@ including in Board dialogs. Program ownership follows program membership.
 Card rows size to their content without a minimum-height floor, as in Collections.
 Table titles are plain text; clicking a row opens its saved view. Row actions do not navigate.
 Rows are keyboard-focusable and open with Enter or Space; nested controls keep their own activation.
-Read-only Markers hide the favourite toggle; existing favourites keep a non-interactive star.
+Saved Board names in a Marker's **Saved to** list open a Board dialog above
+the editor without replacing it or changing the page URL. Closing the
+stacked dialog returns to the draft.
+
+Favourite state is per viewer. The star is interactive even on read-only
+Markers and usually toggles silently. Outside elevated view, unstarring a
+Marker you do not own removes your saved pointers; the **Favourite removed**
+notice offers Undo to restore the star and links. Bulk Favourite/Unfavourite
+acts on every selected Marker, independently of edit permissions.
+Starred Markers appear in the unfiltered overview alongside owned Markers.
+The client-only Favourites tile appears after New Board when any are starred.
+Its dialog offers stars, permitted Edit/Delete, and Add to Board… without
+Move, drag, or multi-select. Unstarring the last Marker closes the dialog.
 All Boards is outlined at the right of the title row for admins, instructors and
 staff; students have no discovery action. Its large dialog lists all
 API-returned Boards, including private ones, under a row of filter popover
@@ -58,10 +70,10 @@ of overview filters. Choosing one opens the existing Board dialog.
 The hook fetches every page in batches of 200 rather than truncating at 60.
 The overview sorts all those pages together by case-insensitive title, then numeric ID.
 Favourite/membership changes do not reorder it; renames follow alphabetical order.
-Filled favourite stars are white on Cards and Table, against a contrasting background.
+Filled favourite stars are marker blue on a grey disc on Cards and Table.
 Collections' filter components provide popover facets for title/description
-(Title), scope (Private/Restricted/Public, multi-select), Hidden, owner/Mine
-(Owner) and Favourite (single-select Favourites only) — for both surfaces. A Board
+(Title), scope (Private/Restricted/Public, multi-select), Hidden, Owner
+(including My markers) and Favourite (single-select Favourites only) — for both surfaces. A Board
 matches Favourite when it contains
 a favourite view. Scope matches any visible Board membership of a Marker.
 
@@ -77,7 +89,9 @@ below it. Overview filters do not hide members inside the opened Board. The
 page has its own dnd-kit provider, separate from Browse: reorder
 owned Boards, overview Markers, or members inside the opened Board, or drag an
 editable overview Marker onto an editable
-Board tab to add a membership without removing the others. The dragged tile
+Board tab to add a membership without removing the others. A starred read-only
+Marker can drag to a directly owned editable Board to save a pointer, but
+cannot reorder in the overview. The dragged tile
 dims and gains a 3px solid primary outline; a valid drop target carries the shared
 Category/Image drop-zone treatment — a 3px dashed outline with a 3px offset, a
 slight scale-up, and an opaque "Add here" overlay that swaps the tile face
@@ -92,17 +106,20 @@ Notifications use the app's bottom-centre Snackbar with a filled Alert: success
 for saves, info for existing membership and warning for other refusals.
 Rejected drops still reach the page: `Already in {Board name}` or
 `You can't add Markers to {Board name}` explains the rejection, with no highlight or write.
-Move/Save to… is the explicit copy/move flow;
-failed reads never result in
-partial assignment replacement. Conflicts require reloading the current data.
+Move/Save to… is the explicit copy/move flow. A starred read-only Marker
+offers Add to Board… with no Move switch unless the open editable Board
+already links it as a pointer. Undoing a pointer save removes the added link
+without changing the star. Failed reads never result in partial assignment
+replacement. Conflicts require reloading the current data.
 Successful mutations refresh silently with the collage and covers kept mounted.
 Board dialog navigation fetches detail without reloading the overview. Opening
 a Marker editor loads its Board picker without reloading the page.
 
 Cards open the existing shareable image viewer with the exact saved viewport;
 browser Back restores the Board URL. Board deletion warns that
-otherwise orphaned Markers will be deleted. Board removal instead preserves
-the backend's last-Board guard.
+otherwise orphaned Markers will be deleted; saved pointers do not keep them
+alive. Member removal protects the last authoritative link, but removing
+a saved pointer leaves the viewer's favourite intact.
 
 The pin replaces the Collection icon and Category (Uncategorized fallback) replaces
 the item count; Marker cards carry no access cue — the shared

@@ -94,6 +94,13 @@ metadata and its finding) is either fully in the dump or fully absent. Task
 progress and cancellation checks commit on a separate session so they don't
 end that snapshot.
 
+Each exported **image** carries the recycle-bin fields `deleted_at`,
+`deleted_by_user_id`, `deleted_from_label`, and
+`deleted_from_home_collection_id`. Import restores those values
+and defaults missing fields in legacy archives to `null`. An imported
+image with a non-null `deleted_at` is treated as missing on ordinary
+read/write paths (#2106); the archive retains its metadata and related rows.
+
 Each exported **collection** carries `name`, `description`, `type`,
 `visibility`, `user_id` (creator audit — may be `null`),
 `owner_program_id`, `owner_ids` (the user-owner id list; both empty for an
@@ -140,7 +147,8 @@ staff-only content. See
 [Image metadata and versioning](image-metadata-and-versioning.md#description-and-instructor-note).
 
 Exported **images** also round-trip the recycle-bin columns `deleted_at`,
-`deleted_by_user_id`, and `deleted_from_label` (#2084), so a binned image
+`deleted_by_user_id`, `deleted_from_label`, and
+`deleted_from_home_collection_id` (#2119), so a binned image
 imports back into the bin with its deletion audit intact. Dumps written
 before migration `0055_image_recycle_bin` lack the keys; their images import
 as live. See [recycle-bin](recycle-bin.md).
@@ -599,6 +607,12 @@ above; dumps without it get the section-12 access conversion replayed
 after loading, including `boards` (whose `hidden` column defaults to
 `false` when absent from the dump).
 Restore remains one transaction, and the new numeric ID sequences are reset.
+Saved-view archives preserve `markers.image_sort_order` independently of
+My Markers and Board member order. For pre-`0053_marker_image_order` archives,
+import fills missing positions per image in (`sort_order`, `id`) order,
+starting after any positions already present for that image. The Marker ID
+sequence is reset above both existing IDs and stored drawer positions because
+new Markers use their IDs as drawer positions.
 
 **Exception to the source-only filesystem policy above:** exact positive-ID JPEGs
 in `tiles/<source-id>/markers/` and `tiles/<source-id>/collection_slots/` are saved

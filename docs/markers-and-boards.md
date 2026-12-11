@@ -188,13 +188,13 @@ to admit that Private Board on the request. False/omitted does not elevate;
 true returns 404 while the flag is off and 403 for non-admins with the flag
 on (see [Access levels](access-levels.md)). This owner exception
 permits an owner to retain access even if all its Boards are private to
-someone else. `board_ids` lists only Boards visible on that request: it omits
+someone else. `board_ids` lists only authoritative Boards visible on that request: it omits
 invisible Private Boards, but includes another owner's Private Board when
 an admin's `admin_access=true` opt-in makes it visible.
 The drawer returns 404 for an invisible or nonexistent image, and with the
-flag on a student's drawer omits `public`-source rows entirely (another
-user's Marker on a public Board stays readable through visible Board detail;
-All Boards discovery is available to students too).
+flag on a student's drawer omits `public`-source rows unless the student
+saved a pointer on a Board they own. A visible public Marker stays readable
+through its authoritative Board detail even without a pointer.
 
 Source tags have strict precedence:
 
@@ -279,25 +279,25 @@ read routers. Visibility is checked before authority: invisible ids return
 404, visible resources the caller cannot edit return 403. Read projections
 and permission fields are reused in write responses.
 
-| Endpoint                                      | Body / result                                                                                                                    |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/boards`                            | `name`, optional `description`, `visibility`, `hidden` (curator-only), `program_ids`, `group_ids`; 201 Board detail              |
-| `PATCH /api/boards/{id}`                      | Same editable fields plus concurrency token; Board detail                                                                        |
-| `DELETE /api/boards/{id}`                     | Concurrency header; 204, deletes orphaned Markers and derived files                                                              |
-| `PUT /api/boards/order`                       | `items: [{board_id, version}]`; ordered Board details                                                                            |
-| `PUT /api/boards/{id}/owners`                 | `user_ids` and token; Board detail                                                                                               |
-| `POST /api/boards/{id}/transfer`              | Required nullable `program_id` and token; Board detail                                                                           |
-| `POST /api/markers`                           | `image_id`, `title`, `x`, `y`, `zoom`, nonempty `board_assignments`; optional `description`, `rotation`, `favourite`; 201 Marker |
-| `PATCH /api/markers/{id}`                     | Mutable create fields except `image_id`, plus token; Marker                                                                      |
-| `DELETE /api/markers/{id}`                    | Concurrency header; 204 and thumbnail cleanup                                                                                    |
-| `PUT /api/markers/order`                      | `items: [{marker_id, version}]`; ordered Markers                                                                                 |
-| `PUT /api/images/{id}/markers/order`          | `items: [{marker_id, version}]` (the caller's editable items); ordered drawer Markers                                            |
-| `PUT /api/markers/{id}/favourite`             | Idempotent per-user favourite on any visible Marker; 200 Marker (no `Marker.version` bump)                                       |
-| `DELETE /api/markers/{id}/favourite`          | Idempotent unfavourite; prunes unbacked non-authoritative pointer links on Boards; 200 Marker                                    |
-| `PUT /api/markers/{id}/owners`                | Nonempty active-user `user_ids` and token; Marker                                                                                |
-| `POST /api/boards/{id}/markers`               | `marker_id`, parent token; attaches owned Marker (`is_pointer=false`) or favourited non-owned pointer (`is_pointer=true`); Board |
-| `PUT /api/boards/{id}/markers/order`          | `items: [{marker_id}]`, parent token; Board detail                                                                               |
-| `DELETE /api/boards/{id}/markers/{marker_id}` | Parent concurrency header; Board detail                                                                                          |
+| Endpoint                                      | Body / result                                                                                                                                              |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/boards`                            | `name`, optional `description`, `visibility`, `hidden` (curator-only), `program_ids`, `group_ids`; 201 Board detail                                        |
+| `PATCH /api/boards/{id}`                      | Same editable fields plus concurrency token; Board detail                                                                                                  |
+| `DELETE /api/boards/{id}`                     | Concurrency header; 204, deletes orphaned Markers and derived files                                                                                        |
+| `PUT /api/boards/order`                       | `items: [{board_id, version}]`; ordered Board details                                                                                                      |
+| `PUT /api/boards/{id}/owners`                 | `user_ids` and token; Board detail                                                                                                                         |
+| `POST /api/boards/{id}/transfer`              | Required nullable `program_id` and token; Board detail                                                                                                     |
+| `POST /api/markers`                           | `image_id`, `title`, `x`, `y`, `zoom`, nonempty `board_assignments`; optional `description`, `rotation`, `favourite`; 201 Marker                           |
+| `PATCH /api/markers/{id}`                     | Mutable create fields except `image_id`, plus token; Marker                                                                                                |
+| `DELETE /api/markers/{id}`                    | Concurrency header; 204 and thumbnail cleanup                                                                                                              |
+| `PUT /api/markers/order`                      | `items: [{marker_id, version}]`; ordered Markers                                                                                                           |
+| `PUT /api/images/{id}/markers/order`          | `items: [{marker_id, version}]` (the caller's editable items); ordered drawer Markers                                                                      |
+| `PUT /api/markers/{id}/favourite`             | Idempotent per-user favourite on any visible Marker; 200 Marker (no `Marker.version` bump)                                                                 |
+| `DELETE /api/markers/{id}/favourite`          | Idempotent unfavourite; prunes unbacked non-authoritative pointer links on Boards; 200 Marker                                                              |
+| `PUT /api/markers/{id}/owners`                | Nonempty active-user `user_ids` and token; Marker                                                                                                          |
+| `POST /api/boards/{id}/markers`               | `marker_id`, parent token; attaches an editable Marker as authoritative, or a favourited read-only Marker as a pointer on a user-owned Board; Board detail |
+| `PUT /api/boards/{id}/markers/order`          | `items: [{marker_id}]`, parent token; Board detail                                                                                                         |
+| `DELETE /api/boards/{id}/markers/{marker_id}` | Parent concurrency header; Board detail                                                                                                                    |
 
 `PATCH /api/boards/{id}` also accepts the tile cover fields, mirroring the
 Collections picker: `cover_marker_id` pins a member marker's thumbnail on
@@ -368,8 +368,9 @@ An empty replacement is accepted only if such retained links keep
 the Marker on at least one Board; otherwise it is 422. Explicitly submitting
 an uneditable Board is 403 (404 if invisible). Board editors can reorder or
 remove someone else's Marker from their own Board without gaining edit
-authority over the Marker itself. Board removal returns 422 for the last
-link. Deleting a Board instead deletes any newly orphaned Markers and cleans
+authority over the Marker itself. Removing the last authoritative link
+returns 422; removing a pointer leaves the favourite intact. Deleting a Board
+instead deletes any newly orphaned Markers and cleans
 their files after commit; shared Markers and their thumbnails survive.
 
 Board member reorder submits every **visible** member once. Invisible
@@ -514,17 +515,15 @@ Saved and draft markers share the same glyph — MUI's `Room` pin icon on a
 white disc with a subtle ring and shadow — coloured by provenance (#2067):
 "My markers" blue `#1565C0`, "Instructor markers" amber `#D97706` and
 "Public & Shared" slate `#546E7A` (identical in both modes; a `null` source
-renders as public). The selected pin's label background uses the same colour;
-unselected labels stay dark. Title-label styling is otherwise unchanged.
+renders as public).
 The layer reprojects anchors on animation, animation-finish, open, resize,
 rotate and flip. Each marker accepts `markerVisible` and
 `labelVisible` props, both true by default. A hidden marker always hides its
 label: labels render only while `markerVisible` is on, so label visibility
 never outlives marker visibility, though an on-marker label may still be
 toggled off independently. The drawer's shared visibility preferences supply
-each row's saved state; above it, a selected, focused, hovered or
-keyboard-focused pin always names itself. Label precedence (#2067): hidden
-marker > attention > per-Board label preference — a label hides when ANY
+each row's saved state. Label precedence (#2067): hidden
+marker > per-Board label preference — a card hides when ANY
 Board it appears under has labels off (the every-Board rule favours
 Assessment mode: a student's pointer on their own Board cannot re-show
 labels an instructor hid) — > the source-group default for markers on no
@@ -593,7 +592,11 @@ organized into Boards." supporting line (first-time
 creators haven't met the Board concept), a centered **Create
 Board** action and **Cancel** — no heading, list or Done. Toggling does not reorder rows. Editing replaces Save with **Save**/**Save changes** and shows a **Saved to** list of Board rows with a
 remove × plus **Save to another Board**, which opens the same picker; with no
-Board left, a dashed **Choose a Board** row replaces both. Create Board
+Board left, a dashed **Choose a Board** row replaces both. A saved Board
+name opens its Board dialog above the editor in the viewer, on Boards &
+Markers, or in an existing Board dialog. Closing the stacked dialog
+returns to the same draft. The Board already hosting a dialog's editor
+and newly picked, unsaved Boards stay plain text. Create Board
 slides a **New Board** pane in from the right over the form — the same fields
 as the Boards & Markers page's Add Board dialog (name, description, visibility
 and restricted Program/Group chips, lazily loaded) — and a top-left back arrow
@@ -638,8 +641,9 @@ issue another image request.
 
 Rows are grouped by associated Board rather than source tag: the hook pages
 through the visible-Board summaries, and each Marker is listed under every
-Board named in its `board_ids`, so a Marker on multiple Boards appears in each
-group. Headings are `body2` titles rendered as a link button labelled
+Board named in its visible authoritative or pointer memberships, so a
+Marker on multiple Boards appears in each group. Board headings are
+brand-red link buttons (`body2`, or `subtitle1` in full page) labelled
 `Open Board: {name}`; activating one opens the shared `BoardDialog` in place
 over the viewer — the same title, scope and owner chrome, marker grid, Edit
 pencil, owners affordances and Multi-select as the Boards & Markers dialog —
@@ -647,16 +651,21 @@ without leaving
 the current image. Marker tiles inside it navigate to their saved views; its
 selection toolbar bulk-favourites (per-user, covering every pick — #2066),
 bulk-moves (shared `MarkerSaveToDialog` + `saveMarkerOrPointer`, destinations
-lazy-fetched and restricted to owned Boards for pointer saves) and bulk-deletes, while
-reorder, remove-from-board and Collection seeds stay on the page via the
+lazy-fetched and restricted to owned Boards for pointer saves) and bulk-deletes.
+Member reorder is available in the editable dialog. Remove-from-board
+and Collection seeds stay on the page via the
 “Open Boards & Markers” action
 without deep-linking the Board. Headings are not
 collapsible and carry no member count. Groups are tiered by Board ownership: the viewer's own Boards first,
 then instructor- or program-owned Boards; every other visible Board (a
 classmate's public or shared Board) sits inside a collapsed **Public & Shared**
-section that expands on click, or automatically when one of its rows is
-focused. Markers whose Boards are absent from the fetched summaries — or that
-belong to no Board — fall into a trailing **Other** group. Empty groups are
+section with a neutral disclosure label and a right/down chevron.
+It expands on click, or automatically when one of its rows is focused.
+The group headers and embedded **Favourites** row share a heading band
+with Links and Image details; the active panel tab joins the first band
+below. Non-link headings use neutral text. Markers whose Boards are absent
+from the fetched summaries — or that belong to no Board — fall into a
+trailing **Other** group. Empty groups are
 hidden rather than showing unusable controls, and the drawer shows a short
 loading note while Board summaries are pending. Row selection smoothly
 restores saved pan, zoom and rotation and selects the row without
@@ -861,7 +870,7 @@ returned by the backend for the signed-in user, including editable owned Boards
 already in the chip row (`AllBoardsDialog`, #1978). With `ACCESS_LEVELS_ENABLED`,
 default reads exclude others' Private Boards for every role; admins see them only
 through the **Include others' Private items** opt-in. It uses the page's filter
-bar — Title, Scope, Hidden (Hidden only / Shown only), Owner/Mine and Favourites —
+bar — Title, Scope, Hidden (Hidden only / Shown only), Owner (including **My markers**) and Favourites —
 plus a **Show** facet with two options: **Public & Shared** narrows to
 server-authorized Boards outside the chip row that are public, restricted by
 program/group, or shared with the current user through co-ownership or program
@@ -993,7 +1002,7 @@ Enter opens its Destination menu.
 Filled favourite stars are marker blue on a grey disc on both cards and table
 rows (unfavourited stars on tile overlays keep the cluster's translucent
 black disc with a white outline, per the #2043 overlay-icon ruling). The same
-interactive star serves every role — read-only favourite indicators included.
+interactive star serves every role, including on read-only Markers.
 Dragging a member card reorders members within the Board, without a separate handle icon;
 Board reorder applies only to editable owned Boards. Read-only program-owned
 Boards remain discoverable through the All Boards dialog's Public & Shared
@@ -1013,16 +1022,19 @@ Read-only Boards cannot accept saves. Rejected drops stay unhighlighted and expl
 duplicate membership or missing edit permission in the page snackbar, without sending a mutation.
 Drop notices reuse the app's bottom-centre Snackbar and filled Alert: green success
 for a saved link, info for duplicate membership and warning for other refusals.
-**Move/Save to…** also offers an explicit atomic move that removes the source link
-in the same PATCH. Other editable Board links retain their positions; non-editable
+For editable Markers, **Move/Save to…** can remove the source in the same
+assignment PATCH. Other editable Board links retain their positions; non-editable
 links remain server-preserved. If any membership or
 destination read fails, saving is blocked rather than sending a partial list.
-Board editors can remove other owners' Markers from their Board, but only
-Marker editors may save to another Board or edit/favourite the Marker.
+For read-only starred Markers, **Add to Board…** adds a pointer; a Move
+from an editable source Board can remove an existing pointer but not an
+authoritative link. Board editors can remove other owners' Markers from
+their Board without gaining Marker edit authority.
 
 Board deletion confirms that otherwise orphaned Markers will be deleted.
-Removing one link instead surfaces the backend's last-Board 422 without deleting
-the Marker. Mutations refresh projections silently, keeping loaded cards and
+Removing the last authoritative link instead surfaces a 422 without deleting
+the Marker; saved pointers do not satisfy that guard. Mutations refresh
+projections silently, keeping loaded cards and
 Board covers mounted; refresh errors retain the last loaded data and show an error.
 Creating a Board adds the returned Board locally before opening it. Opening or
 closing a Board dialog fetches only its detail, not the overview; opening an
@@ -1210,6 +1222,7 @@ other canvas UI).
 - **Toolbar.** In full page the marker button becomes Marker Playback
   (`marker_play_*` / `marker_play_active_*` icons) with `aria-pressed`
   tracking the bar; normal view restores Add Marker. With zero playable
-  stops the button stays dimmed at 35% opacity with a not-allowed cursor
-  and a tooltip that distinguishes "no markers" from "all markers hidden";
-  the bar itself stays open if its queue empties mid-session.
+  stops and the bar closed, the button stays dimmed at 35% opacity with a
+  not-allowed cursor and a tooltip that distinguishes no markers from no
+  visible stops. If the queue empties while the bar is open, the button
+  remains enabled so it can close the bar.

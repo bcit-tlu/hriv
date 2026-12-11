@@ -155,10 +155,10 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   `collection_owners` rows, nulls the audit `user_id`, then deletes each
   collection for which they were the sole owner (co-owned and program-owned
   collections survive); deleting a program orphans collections that have no
-  remaining user owners; deleting an image removes it from every
+  remaining user owners; hard-deleting an image removes it from every
   collection and nulls any `cover_image_id` pin pointing at it; deleting a
-  category unfiles its collections (`category_id` →
-  `NULL`), the same reparenting rule as images.
+  category is blocked while any collections are filed in its subtree.
+  A successful delete bins live subtree images rather than showing them at Browse root.
 - See [Collections](collections.md).
 
 ### CollectionImage _(added in `0030_collections`)_
@@ -218,18 +218,29 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   the recycle bin, epic #2084); `deleted_by_user_id` (nullable FK users,
   `SET NULL` — who moved it to the bin); `deleted_from_label` (nullable
   text — the category path snapshot at deletion time, shown in the bin
-  when the category no longer exists).
+  when the category no longer exists; `<category path> › <collection
+name>` for an image whose home was a collection);
+  `deleted_from_home_collection_id` (nullable integer, deliberately **no
+  FK** — epic #2091/#2096: the home collection remembered at binning time;
+  binning nulls the live `home_collection_id` so the RESTRICT key never
+  pins a collection against deletion, and the collection may legitimately
+  be deleted afterwards — Restore then asks for a destination).
 - **Common mistakes:**
   - `metadata_` is the Python attribute but the DB column is `metadata`.
   - `Image.active` controls _image_ visibility; `Category.status` controls
     _category_ visibility — they are **independent**.
-  - `deleted_at` is independent of `active`: a deleted image is hidden
-    from every role on every path, while `active=false` only hides it
-    from students.
+  - `deleted_at` is independent of `active`. Since #2106, ordinary reads
+    and writes treat binned images as missing for every role.
+    `active=false` only hides the image from students.
+    Collection memberships, Markers and slots are retained and filtered
+    on read, not deleted while binned. Image deletes record the bin
+    fields; restore clears them and increments the image version. See
+    [Recycle bin](recycle-bin.md) for restore and purge semantics.
   - An image has exactly one home — a category, a collection, or the
     Browse root. `home_collection_id` is `RESTRICT` (not `SET NULL`)
     because a collection that holds images is never deleted by cascade:
-    the delete path moves its images out first.
+    the delete path soft-deletes them into the recycle bin in the same
+    transaction first (#2096).
 
 ### MeasurementFinding
 
@@ -465,8 +476,11 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   synthetic classification are derived from the referenced user when
   `image.upload.processed`, `image.deleted`, or `category.deleted` events are
   emitted, not persisted on the source/import row. This lets `event.synthetic`
-  reflect the current `User.metadata_` and keeps the API response schemas
-  (`SourceImageOut`, `BulkImportJobOut`) from exposing upload attribution.
+  reflect the current `User.metadata_`. `SourceImageOut` and
+  `BulkImportJobOut` do not expose upload attribution; the image list and
+  source-info endpoints resolve uploader names separately for admins and
+  instructors from the latest completed source. See
+  [source image information](image-metadata-and-versioning.md#source-image-information).
 - **Migrations:** review `alembic revision --autogenerate` output carefully —
   several indexes are named explicitly in `__table_args__` to keep autogenerate
   from proposing spurious rename/drop operations.

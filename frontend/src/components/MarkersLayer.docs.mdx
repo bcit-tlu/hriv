@@ -5,13 +5,12 @@ import * as MarkersLayerStories from './MarkersLayer.stories'
 <Title />
 
 Real OpenSeadragon viewer with a DOM-portal marker layer, independent of Fabric.
-Marker icons and title labels have fixed CSS-pixel dimensions. Only anchor
-positions change on animation, open, resize, rotation and flip events; labels
-and icons remain upright.
+Marker pins and callout cards use CSS-pixel sizing. Anchors reproject on
+animation, open, resize, rotation and flip events; pins and cards remain upright.
 
 **Rotate and zoom** demonstrates constant sizing. **Toggle independent
-visibility** leaves one card without its marker and another marker without its
-card. Both default to visible, and a hidden marker always hides its card.
+visibility** shows that a visible pin can have its card suppressed and a
+hidden pin cannot show a card. Both visibility preferences default to on.
 Callout cards open only on intent — a pin or drawer-row click, a new Marker,
 a `?marker=` deep link — while labels are on; with labels off, clicks never
 reveal a card. Any outside press, user pan/zoom gesture or Escape closes

@@ -1447,7 +1447,7 @@ async def test_delete_collection_detaches_terminal_upload_history(
         await session.commit()
         admin = await _get_user(session, admin_id)
 
-        await delete_collection(coll_id, admin, session)
+        await delete_collection(coll_id, admin, db=session)
 
         assert await session.get(Collection, coll_id) is None
         src = await session.get(SourceImage, src_id)
@@ -1467,7 +1467,7 @@ async def test_delete_collection_detaches_terminal_import_history(
         await session.commit()
         admin = await _get_user(session, admin_id)
 
-        await delete_collection(coll_id, admin, session)
+        await delete_collection(coll_id, admin, db=session)
 
         assert await session.get(Collection, coll_id) is None
         job = await session.get(BulkImportJob, job_id)
@@ -1475,24 +1475,27 @@ async def test_delete_collection_detaches_terminal_import_history(
         assert job.home_collection_id is None
 
 
-async def test_delete_collection_blocked_while_holding_images(
+async def test_delete_collection_bins_held_images(
     session_factory,
 ) -> None:
-    """A collection that still holds images cannot be deleted — its images
-    leave only by Move Image (delete-to-bin semantics arrive with #2096)."""
+    """Since #2096 a collection holding images deletes freely: its homed
+    images move to the recycle bin in the same transaction (the tombstone
+    FK remembers the home), and the collection row is gone."""
     async with session_factory() as session:
         admin_id = await _new_user(session, "admin")
         coll_id = await _new_collection(session, admin_id)
-        await _homed_image(session, coll_id)
+        img_id = await _homed_image(session, coll_id)
         await session.commit()
         admin = await _get_user(session, admin_id)
 
-        with pytest.raises(HTTPException) as exc_info:
-            await delete_collection(coll_id, admin, session)
-        assert exc_info.value.status_code == 422
-        assert exc_info.value.detail["code"] == COLLECTION_HOLDS_IMAGES
+        await delete_collection(coll_id, admin, db=session)
 
-        assert await session.get(Collection, coll_id) is not None
+        assert await session.get(Collection, coll_id) is None
+        img = await session.get(Image, img_id)
+        assert img is not None
+        assert img.deleted_at is not None
+        assert img.home_collection_id is None
+        assert img.deleted_from_home_collection_id == coll_id
 
 
 async def test_delete_collection_blocked_by_inflight_upload(
@@ -1516,7 +1519,7 @@ async def test_delete_collection_blocked_by_inflight_upload(
         admin = await _get_user(session, admin_id)
 
         with pytest.raises(HTTPException) as exc_info:
-            await delete_collection(coll_id, admin, session)
+            await delete_collection(coll_id, admin, db=session)
         assert exc_info.value.status_code == 422
         assert exc_info.value.detail["code"] == COLLECTION_HOLDS_IMAGES
 
@@ -1547,7 +1550,7 @@ async def test_delete_collection_blocked_by_queued_import(
         admin = await _get_user(session, admin_id)
 
         with pytest.raises(HTTPException) as exc_info:
-            await delete_collection(coll_id, admin, session)
+            await delete_collection(coll_id, admin, db=session)
         assert exc_info.value.status_code == 422
         assert exc_info.value.detail["code"] == COLLECTION_HOLDS_IMAGES
 
@@ -1566,7 +1569,7 @@ async def test_bulk_delete_detaches_terminal_history(session_factory) -> None:
         admin = await _get_user(session, admin_id)
 
         await bulk_delete_collections(
-            CollectionBulkDelete(collection_ids=[coll_id]), admin, session
+            CollectionBulkDelete(collection_ids=[coll_id]), admin, db=session
         )
 
         assert await session.get(Collection, coll_id) is None

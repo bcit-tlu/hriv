@@ -21,6 +21,18 @@ models, schemas, auth dependencies, migrations, or backend tests.
 
 ## Backend Rules
 
+- Image recycle bin: migration `0055_image_recycle_bin` adds nullable
+  deletion fields. The temporary `recycle_bin` capability was removed in
+  #2112 after the mixed-version window. On ordinary image reads
+  and writes use `live_images_clause()` for SQL and `image_is_live(row)`
+  for loaded rows, not inline timestamp checks. The gate is unflagged
+  (#2106). Share soft delete, restore, and purge logic
+  in `recycle_bin.py` (#2107); restore increments the image version.
+  Category deletion (#2108) bins live subtree images in the same
+  transaction unless collections in the subtree block deletion (#2119).
+  Permanent image removal is available only via admin purge.
+  See [Recycle bin](../../../docs/recycle-bin.md).
+
 - Image text uses `description` and `instructor_note` (#1925). For older clients,
   deprecated `note` aliases `description` only, never `instructor_note` (#2032):
   JSON `ImageCreate`, `ImageUpdate` and `ImageBulkUpdate` accept it on
@@ -38,6 +50,26 @@ models, schemas, auth dependencies, migrations, or backend tests.
   archive import prefers nonempty `description`, then `note` (images also
   fall back to `origin`), rather than rejecting both. Exports still use the
   canonical fields. See `docs/image-metadata-and-versioning.md`.
+
+- Keep uploader attribution server-gated to admin/instructor. For
+  `GET /api/images/`, `uploader_names_by_image` resolves the latest completed
+  source for each image in one query; return `uploaded_by_name: null` when
+  that source has no known uploader or the caller is staff/student. Do not
+  fall back to the uploader of an older source.
+
+- Keep Marker orders independent (#2056). `PUT /api/images/{id}/markers/order`
+  checks image/Marker visibility, Marker edit authority and per-item versions,
+  then permutes `image_sort_order` only within the submitted footprint.
+  `PUT /api/boards/{id}/markers/order` checks Board edit authority and the
+  Board version, and changes order on membership links, not on the Markers. See
+  `docs/markers-and-boards.md` for the version and visibility contracts.
+
+- Keep Marker stars per user in `marker_favourites`. The dedicated
+  `PUT/DELETE /api/markers/{id}/favourite` routes require Marker visibility,
+  not edit permission or a Marker version token. Versioned
+  `POST /api/boards/{id}/markers` creates a pointer for a non-editor only
+  on a Board they user-own and only for a Marker they have starred. Pass
+  authoritative memberships to Marker visibility, source and orphan checks.
 
 - Keep routers thin: request validation and auth in routers, durable behavior in
   helpers such as `admin_ops.py`, `processing.py`, `visibility.py`, or services

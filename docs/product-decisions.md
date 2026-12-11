@@ -88,9 +88,11 @@ specified in detail.
     elevated rows as destinations. False/omitted does not elevate. True returns
     404 while the flag is off and 403 for non-admins with the flag on. A Marker
     reachable only through another owner's private Board is likewise
-    invisible to them unless they use that opt-in. Marker `board_ids` discloses caller-visible Boards
-    only, the student drawer omits `public`-source rows, and assignment
-    PATCHes retain — never drop — links to Boards the caller cannot see.
+    invisible to them unless they use that opt-in. Marker `board_ids` discloses
+    only caller-visible authoritative Boards. The student drawer omits
+    `public`-source rows unless saved as a pointer on a Board the student
+    owns. Pointers never grant access, and assignment PATCHes retain links
+    to Boards the caller cannot see.
     See [`access-levels.md`](access-levels.md) and
     [`markers-and-boards.md`](markers-and-boards.md).
 
@@ -333,21 +335,21 @@ specified in detail.
   label toggle reads red while labels are not fully on — the disabled
   "Labels follow marker visibility" state keeps its grey — while the
   active Favourites chip: grey fill (#E0E0E0 light / #424242 dark) with a
-  marker-blue star; text stays text.primary (AA) (operator ruling,
-  2026-12-08). Drawer Board-name headings are brand-red
+  marker-blue star; text stays text.primary (AA) (the Search dialog's
+  toggle-chip pattern, operator ruling 2026-12-08; #2067, #2068). The chip
+  right-aligns in the legacy drawer header — left of the pin/close cluster
+  with a 1u gap — and in the embedded panel's compact header row.
+  Drawer Board-name headings are brand-red
   `primary.main` links in both themes; section labels that are not
   links — "Public & Shared", "Other", "Links", "Image details" — use
-  neutral `text.primary` (superseding the earlier same-day all-red
-  line). Header rows across the viewer side
-  panel share one band style — `background.default` on the paper
+  neutral `text.primary`. Public & Shared is a disclosure with a right
+  chevron when collapsed and down when expanded. Header rows across the
+  viewer side panel, including the embedded Favourites row, share one band
+  style — `background.default` on the paper
   surface plus a bottom divider — so the red clears 4.5:1 without
   introducing a new shade. The active panel tab takes the band colour
   and connects to the first band below like a folder tab (operator
-  ruling 2026-12-09)
-  (the Search dialog's toggle-chip pattern, operator ruling 2026-12-08;
-  #2067, #2068). The chip right-aligns in the legacy drawer header — left
-  of the pin/close cluster with a 1u gap — and in the embedded panel's
-  compact header row (operator ruling, 2026-12-08). The favourite star is one marker-blue motif everywhere it
+  ruling 2026-12-09). The favourite star is one marker-blue motif everywhere it
   floats on the viewer: outline off, accent-blue filled star on the grey
   round fill on — tiles, tables, the Marker form and the callout card all
   share it via `markerFavouriteButtonSx`; only the drawer row badge (a
@@ -404,7 +406,7 @@ specified in detail.
   full-page with the bar open. A user pan/zoom gesture or arming Ink pauses
   while keeping the bar (Laser does not pause); entering full page abandons
   an open marker draft or edit, and exiting closes the bar. With zero
-  playable stops the button stays in place at 35% opacity with a
+  playable stops and the bar closed, the button stays in place at 35% opacity with a
   not-allowed cursor and an explanatory tooltip — a deliberate carve-out
   from the "disabled controls disappear" convention so the toolbar slot
   never shifts (operator ruling, 2026-12-08).
@@ -440,21 +442,28 @@ specified in detail.
 
 ## Recycle bin
 
+#2105 added schema and archive support; #2106 made binned images missing on
+ordinary reads and writes. #2107 added soft deletion and the
+[admin bin API](recycle-bin.md); #2108 added subtree binning on category
+deletion and #2109 added the Admin tab and delete confirmations. #2111
+removed the rollout flag, making binning unconditional.
+
 - Deleting an image moves it to Recently deleted — a `deleted_at` state on
   the image row, not a special category — where an admin can restore it or
   delete it permanently (epic #2084 decisions, recorded at implementation
   start; the detailed feature doc lands with the bin API sub-issue):
-  - **Images only.** Categories and collections are still deleted
-    outright.
+  - **Images only.** Categories and collections do not go into the bin.
+    The later collection-homes epic blocks category deletion while
+    collections are still filed in its subtree.
   - **Admins only.** The bin lives on the Admin page; instructors can
     delete images as before but cannot see, restore or purge them.
   - **Nobody can open a deleted image**, by any path — it answers 404
     like a missing image, for admins outside the bin and direct links too.
   - **Everything is kept** — source file, tiles, metadata, annotations,
-    measurements, Markers, collection memberships — and all of it returns
-    on restore.
-  - **Restore destination** is the original category when it still
-    exists; otherwise the admin chooses a category or the Browse root.
+    measurements, Markers, collection memberships — while binned. On
+    restore, synchronized memberships that no longer fit the cap are dropped.
+  - **Restore destination** defaults to the original home when it still
+    exists and is eligible; otherwise the admin chooses a destination.
   - **Purge is on demand only** — per image, a selection, or Empty. No
     automatic purge or retention period.
   - **Deleting a category** moves the images in its subtree to the bin

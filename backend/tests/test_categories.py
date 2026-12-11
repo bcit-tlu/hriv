@@ -892,6 +892,7 @@ async def test_delete_category_endpoint_allows_instructor() -> None:
     db.commit = AsyncMock()
     images_result = MagicMock()
     images_result.scalars.return_value = []  # no live images in the subtree
+    images_result.all.return_value = []  # no blocking collections (#2096)
     db.execute = AsyncMock(return_value=images_result)
 
     transport = httpx.ASGITransport(app=_categories_test_app("instructor", db))
@@ -930,8 +931,20 @@ async def test_delete_impact_endpoint_allows_instructor() -> None:
     cat = _make_category(1, "Cat")
     db = AsyncMock()
     db.get = AsyncMock(return_value=cat)
-    # scalar call order: subtree size, image count, collection count.
-    db.scalar = AsyncMock(side_effect=[3, 5, 2])
+    db.scalar = AsyncMock(return_value=3)  # subtree size → 2 subcategories
+    images_result = MagicMock()
+    images_result.scalars.return_value = [11, 12, 13, 14, 15]
+    blocking_result = MagicMock()
+    blocking_result.scalars.return_value.all.return_value = [
+        SimpleNamespace(id=21, name="Alpha"),
+        SimpleNamespace(id=22, name="Beta"),
+    ]
+    links_result = MagicMock()
+    links_result.all.return_value = []  # nobody links the subtree's images
+    # execute call order: subtree image ids, blocking collections, links.
+    db.execute = AsyncMock(
+        side_effect=[images_result, blocking_result, links_result]
+    )
 
     transport = httpx.ASGITransport(app=_categories_test_app("instructor", db))
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -942,6 +955,11 @@ async def test_delete_impact_endpoint_allows_instructor() -> None:
         "subcategory_count": 2,
         "image_count": 5,
         "collection_count": 2,
+        "collections": [
+            {"id": 21, "name": "Alpha"},
+            {"id": 22, "name": "Beta"},
+        ],
+        "linked_elsewhere": [],
     }
 
 
@@ -954,6 +972,7 @@ async def test_delete_category_success(caplog: pytest.LogCaptureFixture) -> None
     db.commit = AsyncMock()
     images_result = MagicMock()
     images_result.scalars.return_value = []
+    images_result.all.return_value = []  # no blocking collections (#2096)
     db.execute = AsyncMock(return_value=images_result)
 
     await delete_category(1, _make_user(), db=db)
@@ -1667,12 +1686,13 @@ async def test_delete_category_bumps_parent_and_root_scopes(
     db.commit = AsyncMock()
     images_result = MagicMock()
     images_result.scalars.return_value = []
+    images_result.all.return_value = []  # no blocking collections (#2096)
     db.execute = AsyncMock(return_value=images_result)
     await delete_category(5, _make_user(), db=db)
     categories_router.bump_scopes.assert_awaited_once()
     # Parent scope loses the tile; the root scope is bumped as well because
     # the subtree's images were binned (their tiles disappear from every
-    # scope). Collections become unfiled, not root-scope members.
+    # scope). Collections block the delete outright (#2096 decision 24).
     assert categories_router.bump_scopes.call_args.args[1] == {2, 0}
 
 

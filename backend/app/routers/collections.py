@@ -52,7 +52,7 @@ import hashlib
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from opentelemetry import metrics
 from sqlalchemy import func, select, update as sql_update
 from sqlalchemy.exc import InvalidRequestError
@@ -73,10 +73,12 @@ from ..authz import (
 from ..browse_state import bump_browse_revision, get_browse_revision
 from ..collection_homes import (
     collection_delete_blocker,
+    collection_homes_disabled_detail,
     collection_holds_images,
     collection_holds_images_detail,
     detach_terminal_home_writes,
     dropped_homed_member_ids,
+    homed_live_images_for_delete,
     move_required_detail,
 )
 from ..collection_slots import (
@@ -95,6 +97,7 @@ from ..collection_views import (
     collections_accessible_to,
     get_visible_collection_or_404,
     is_student_curated,
+    linked_elsewhere_entries,
     owner_label,
     resolve_image_locations,
 )
@@ -113,10 +116,14 @@ from ..models import (
     Program,
     User,
 )
+from ..conversions import convert_collection_to_category
+from ..recycle_bin import soft_delete_images
 from ..schemas import (
+    CategoryOut,
     CollectionBulkDelete,
     CollectionBulkUpdate,
     CollectionCreate,
+    CollectionDeleteImpactOut,
     CollectionGraphCategoryOut,
     CollectionGraphImageOut,
     CollectionGraphNodeOut,
@@ -132,6 +139,10 @@ from ..schemas import (
     CollectionUpdate,
     CollectionViewportUpdate,
     CollectionsGraphOut,
+    ConvertToCategoryImpactOut,
+    ConvertToCategoryOut,
+    ConvertToCategoryRequest,
+    DroppedLinkedMemberOut,
     ImageLocationOut,
     LinkedElsewhereImageOut,
     LinkedElsewhereOut,
@@ -844,45 +855,18 @@ async def linked_elsewhere(
     with the home and are irrelevant to the warning.
     """
     ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
-    rows = (
-        await db.execute(
-            select(Image, Collection)
-            .join(CollectionImage, CollectionImage.image_id == Image.id)
-            .join(Collection, CollectionImage.collection_id == Collection.id)
-            .where(
-                Image.home_collection_id == collection.id,
-                CollectionImage.collection_id != collection.id,
+    homed_ids = list(
+        (
+            await db.execute(
+                select(Image.id).where(Image.home_collection_id == collection.id)
             )
-            .order_by(Image.name, Image.id, Collection.name, Collection.id)
+        ).scalars()
+    )
+    return LinkedElsewhereOut(
+        images=await linked_elsewhere_entries(
+            db, ctx, homed_ids, exclude_collection_id=collection.id
         )
-    ).all()
-    entries: dict[int, LinkedElsewhereImageOut] = {}
-    named: dict[int, set[int]] = {}
-    hidden: dict[int, set[int]] = {}
-    for image, linking in rows:
-        if not ctx.can_view_image(image):
-            continue
-        entry = entries.get(image.id)
-        if entry is None:
-            entry = LinkedElsewhereImageOut(
-                image_id=image.id, image_name=image.name
-            )
-            entries[image.id] = entry
-            named[image.id] = set()
-            hidden[image.id] = set()
-        # Markers-enabled collections can hold several slot rows for the
-        # same pair — count each linking collection once either way.
-        if ctx.can_view(linking):
-            if linking.id not in named[image.id]:
-                named[image.id].add(linking.id)
-                entry.collections.append(
-                    CollectionRefOut(id=linking.id, name=linking.name)
-                )
-        else:
-            hidden[image.id].add(linking.id)
-    for image_id, entry in entries.items():
-        entry.hidden_count = len(hidden[image_id])
-    return LinkedElsewhereOut(images=list(entries.values()))
+    )
 
 
 @router.get("/{collection_id}/graph", response_model=CollectionGraphOut)
@@ -1569,6 +1553,17 @@ async def bulk_update_collections(
     ]
     for c in changed:
         if category_provided:
+            # Epic #2091 decision 12 (mirrors POST …/{id}/move): unfiling a
+            # collection that holds images is the course → personal
+            # conversion and lands as Hidden — it can never be Private
+            # (decision 11). An explicit ``hidden`` write in the same
+            # request still wins below.
+            if (
+                new_category is None
+                and c.category_id is not None
+                and await collection_holds_images(db, c.id)
+            ):
+                c.hidden = True
             c.category_id = new_category
         if hidden_provided:
             c.hidden = body.hidden
@@ -1596,6 +1591,7 @@ async def bulk_update_collections(
 async def bulk_delete_collections(
     body: CollectionBulkDelete,
     user: Annotated[User, Depends(get_current_user)],
+    x_client_synthetic: Annotated[bool, Header(alias="X-Client-Synthetic")] = False,
     db: AsyncSession = Depends(get_db),
     admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
@@ -1639,6 +1635,19 @@ async def bulk_delete_collections(
             raise HTTPException(
                 status_code=422,
                 detail=collection_holds_images_detail(blocker, collection_id=c.id),
+            )
+    # Bin every held image across all target collections before any row
+    # goes — atomicity means one failure deletes nothing.
+    for c in locked:
+        homed = await homed_live_images_for_delete(db, c.id)
+        if homed:
+            await soft_delete_images(
+                db,
+                homed,
+                user=user,
+                client_synthetic=x_client_synthetic,
+                bump_browse=False,
+                commit=False,
             )
         await detach_terminal_home_writes(db, c.id)
     removed = [link.thumb for c in locked for link in c.image_links]
@@ -1859,6 +1868,7 @@ async def update_collection(
 async def delete_collection(
     collection_id: int,
     user: Annotated[User, Depends(get_current_user)],
+    x_client_synthetic: Annotated[bool, Header(alias="X-Client-Synthetic")] = False,
     db: AsyncSession = Depends(get_db),
     admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
 ):
@@ -1874,8 +1884,10 @@ async def delete_collection(
     affected = collection_scope_keys({collection.category_id})
     if affected:
         await bump_scopes(db, affected)
-    # Collection homes (epic #2091): a collection still holding images (or
-    # with writes in flight) cannot be deleted; terminal upload/import
+    # Collection homes (epic #2091, #2096): in-flight writes homed here
+    # block the delete; images the collection already holds move to the
+    # recycle bin in this transaction (their label records
+    # "<category path> › <collection name>"), and terminal upload/import
     # records are detached so their RESTRICT keys do not pin an emptied
     # former destination forever.
     blocker = await collection_delete_blocker(db, collection.id)
@@ -1886,6 +1898,16 @@ async def delete_collection(
                 blocker, collection_id=collection.id
             ),
         )
+    homed = await homed_live_images_for_delete(db, collection.id)
+    if homed:
+        await soft_delete_images(
+            db,
+            homed,
+            user=user,
+            client_synthetic=x_client_synthetic,
+            bump_browse=False,
+            commit=False,
+        )
     await detach_terminal_home_writes(db, collection.id)
     removed = [link.thumb for link in collection.image_links]
     await db.delete(collection)
@@ -1893,6 +1915,174 @@ async def delete_collection(
     await db.commit()
     await cleanup_slot_thumbs(removed)
     return Response(status_code=204)
+
+
+@router.get(
+    "/{collection_id}/delete-impact", response_model=CollectionDeleteImpactOut
+)
+async def collection_delete_impact(
+    collection_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+) -> CollectionDeleteImpactOut:
+    """Preflight for the delete confirmation (#2096): how many images the
+    collection holds (they move to the recycle bin on delete), how many
+    ordinary linked members it has (their rows go with it), and the
+    linked-elsewhere warning lookup for the homed images (decision 13).
+    """
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
+    if not can_delete_collection(user, collection):
+        raise HTTPException(
+            status_code=403, detail="You may not delete this collection"
+        )
+    homed_ids = list(
+        (
+            await db.execute(
+                select(Image.id).where(
+                    Image.home_collection_id == collection.id,
+                    live_images_clause(),
+                )
+            )
+        ).scalars()
+    )
+    linked_count = 0
+    seen_linked: set[int] = set()
+    for link in collection.image_links:
+        if link.image_id in seen_linked or link.image is None:
+            continue
+        seen_linked.add(link.image_id)
+        if link.image.home_collection_id != collection.id:
+            linked_count += 1
+    return CollectionDeleteImpactOut(
+        homed_count=len(homed_ids),
+        linked_count=linked_count,
+        linked_elsewhere=await linked_elsewhere_entries(
+            db, ctx, homed_ids, exclude_collection_id=collection.id
+        ),
+    )
+
+
+@router.get(
+    "/{collection_id}/convert-to-category-impact",
+    response_model=ConvertToCategoryImpactOut,
+)
+async def convert_to_category_impact(
+    collection_id: int,
+    user: Annotated[User, Depends(require_role("admin", "instructor"))],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+) -> ConvertToCategoryImpactOut:
+    """Preflight for the convert-to-category confirmation (#2096, decision
+    23): the linked members that would be dropped (they are not moved —
+    their rows go with the deleted collection), how many member saved
+    views and labels would be discarded, and the linked-elsewhere warning
+    lookup for the homed images.
+    """
+    if not settings.collection_homes_enabled:
+        raise HTTPException(
+            status_code=422, detail=collection_homes_disabled_detail()
+        )
+    ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
+    if not can_edit_collection(user, collection):
+        raise HTTPException(
+            status_code=403, detail="You may not edit this collection"
+        )
+    linked_members: dict[int, DroppedLinkedMemberOut] = {}
+    saved_view_count = 0
+    label_count = 0
+    homed_ids: list[int] = []
+    for link in collection.image_links:
+        if link.image is not None and link.image.deleted_at is not None:
+            # A binned image's name/id is admin-only bin data — it must not
+            # surface in the preflight (its row still dies with the
+            # collection, silently).
+            continue
+        if link.viewport_state:
+            saved_view_count += 1
+        if link.label:
+            label_count += 1
+        if link.image is None:
+            continue
+        if link.image.home_collection_id == collection.id:
+            if link.image_id not in homed_ids:
+                homed_ids.append(link.image_id)
+        else:
+            linked_members.setdefault(
+                link.image_id,
+                DroppedLinkedMemberOut(
+                    image_id=link.image_id, image_name=link.image.name
+                ),
+            )
+    return ConvertToCategoryImpactOut(
+        linked_members=list(linked_members.values()),
+        saved_view_count=saved_view_count,
+        label_count=label_count,
+        linked_elsewhere=await linked_elsewhere_entries(
+            db, ctx, homed_ids, exclude_collection_id=collection.id
+        ),
+    )
+
+
+@router.post(
+    "/{collection_id}/convert-to-category", response_model=ConvertToCategoryOut
+)
+async def convert_collection_to_category_endpoint(
+    collection_id: int,
+    body: ConvertToCategoryRequest,
+    user: Annotated[User, Depends(require_role("admin", "instructor"))],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+) -> ConvertToCategoryOut:
+    """Convert a sequence collection into a category holding its homed
+    images (epic #2091 decision 23, #2096).
+
+    One transaction: the new category takes the collection's name, cover
+    pin and tile position under the filing category (a personal collection
+    must name ``parent_category_id``), carries the collection's Restricted
+    targets and Hidden state without widening beyond the ancestors, and
+    receives the homed images in member order; the collection is deleted.
+    Linked members are not moved — they are dropped with the collection
+    and reported; member saved views and labels are discarded. Effective
+    student access is unchanged: the ancestor chain is identical and the
+    collection's own targets re-apply as the category's restrictions.
+    """
+    if not settings.collection_homes_enabled:
+        raise HTTPException(
+            status_code=422, detail=collection_homes_disabled_detail()
+        )
+    collection = await db.get(Collection, collection_id)
+    ctx = await _ViewerContext.build(db, user, admin_access)
+    if collection is None or not ctx.can_view(collection):
+        raise HTTPException(status_code=404, detail="Collection not found")
+    if not can_edit_collection(user, collection):
+        raise HTTPException(
+            status_code=403, detail="You may not edit this collection"
+        )
+    result = await convert_collection_to_category(
+        db,
+        collection,
+        user,
+        parent_given="parent_category_id" in body.model_fields_set,
+        parent_category_id=body.parent_category_id,
+    )
+    await bump_browse_revision(db)
+    await db.commit()
+    await cleanup_slot_thumbs(result.slot_thumbs)
+    category = await db.get(Category, result.category.id, populate_existing=True)
+    # The conversion already resolved the carried cover pin — attach it the
+    # way ``_attach_card_fields`` would (the helper is router-private to
+    # categories.py).
+    category._card_image_id = result.cover_image_id
+    category._card_thumb = result.cover_thumb
+    return ConvertToCategoryOut(
+        category=CategoryOut.model_validate(category),
+        dropped_members=[
+            DroppedLinkedMemberOut(**d) for d in result.dropped_members
+        ],
+        discarded_saved_views=result.discarded_saved_views,
+        discarded_labels=result.discarded_labels,
+    )
 
 
 @router.put("/{collection_id}/images", response_model=CollectionOut)
@@ -2044,6 +2234,12 @@ async def move_collection(
     """File the collection into a category; ``category_id=null`` unfiles it
     and removes its tile from Browse.
 
+    Unfiling is the course → personal conversion (epic #2091 decision 12):
+    the homed images go with the collection, and when it holds images the
+    collection lands as Hidden — it can never be Private (decision 11), so
+    Hidden is the narrowest personal level available. Re-filing restores
+    course behaviour without moving images; the hide is sticky.
+
     Filing is curatorial — any admin/instructor may move any collection,
     independent of ownership (same authority as moving images/categories),
     so this is a dedicated endpoint rather than a ``category_id`` field on
@@ -2090,6 +2286,18 @@ async def move_collection(
     # Unconditional (#1619): even a no-op move runs the CAS, which advances
     # ``version``/``updated_at`` — both surface in the collections list.
     await bump_browse_revision(db)
+    if (
+        moved
+        and body.category_id is None
+        and await collection_holds_images(db, collection.id)
+    ):
+        # Epic #2091 decision 12: converting a course collection to a
+        # personal one keeps its homed images, and a collection that holds
+        # images can never be Private (decision 11) — so the conversion
+        # lands as Hidden, the narrowest enforceable personal level. The
+        # hide is sticky in both directions: re-filing never auto-unhides
+        # (containers only narrow; widening is a separate curatorial act).
+        collection.hidden = True
     collection.category_id = body.category_id
     await db.commit()
     await db.refresh(collection)

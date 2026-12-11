@@ -550,16 +550,20 @@ class CategoryOut(CategoryBase):
 
 
 class CategoryDeleteImpactOut(BaseModel):
-    """Preflight counts for the delete-category confirmation (#2088).
+    """Preflight for the delete-category confirmation (#2088, #2096).
 
     ``image_count`` covers live images in the subtree — the ones that move
-    to the recycle bin. ``collection_count`` covers collections filed in
-    the subtree, which become unfiled.
+    to the recycle bin. ``collections`` lists the collections filed
+    anywhere in the subtree: the delete is a 409 while any exist (epic
+    decision 24). ``linked_elsewhere`` is the warning lookup for the
+    images that would be binned — which other collections link them.
     """
 
     subcategory_count: int
     image_count: int
     collection_count: int
+    collections: list["CollectionRefOut"] = []
+    linked_elsewhere: list["LinkedElsewhereImageOut"] = []
 
 
 class CategoryTree(CategoryOut):
@@ -1013,21 +1017,40 @@ class RecycleBinImagesPageOut(BaseModel):
 
 
 class RecycleBinRestoreRequest(BaseModel):
-    """``category_id`` omitted restores each image to its original category
-    (422 ``original_category_missing`` when it is gone); explicit null files
-    at the Browse root; an id files into that category.
-    ``fallback_category_id`` instead keeps per-image original categories and
-    files only the ones whose original is gone — explicit null for the
-    Browse root. The two destination modes are mutually exclusive."""
+    """``category_id`` omitted restores each image to its original home —
+    its category, or its home collection when it was homed and the
+    collection still exists and can still be a home (422
+    ``original_category_missing`` when it is gone); explicit null files at
+    the Browse root; an id files into that category. ``collection_id``
+    instead homes every image in that collection (epic #2091 — the
+    destination a delete-to-bin restore needs when the original home
+    collection no longer exists). ``fallback_category_id`` keeps per-image
+    original homes and files only the ones whose original is gone —
+    explicit null for the Browse root. The destination modes are mutually
+    exclusive."""
 
     image_ids: list[int] = Field(min_length=1)
     category_id: int | None = None
+    collection_id: int | None = None
     fallback_category_id: int | None = None
 
     @model_validator(mode="after")
     def _single_destination_mode(self) -> "RecycleBinRestoreRequest":
-        if "category_id" in self.model_fields_set and "fallback_category_id" in self.model_fields_set:
-            raise ValueError("category_id and fallback_category_id are mutually exclusive")
+        chosen = [
+            f
+            for f in ("category_id", "collection_id", "fallback_category_id")
+            if f in self.model_fields_set
+        ]
+        if len(chosen) > 1:
+            raise ValueError(
+                "category_id, collection_id and fallback_category_id are "
+                "mutually exclusive"
+            )
+        if "collection_id" in self.model_fields_set and self.collection_id is None:
+            raise ValueError(
+                "collection_id must name a collection — explicit null is "
+                "not a destination (use category_id: null for the Browse root)"
+            )
         return self
 
 
@@ -1304,6 +1327,61 @@ class LinkedElsewhereOut(BaseModel):
     """``GET /api/collections/{id}/linked-elsewhere`` payload."""
 
     images: list[LinkedElsewhereImageOut] = []
+
+
+class DroppedLinkedMemberOut(BaseModel):
+    """One linked member dropped by a collection-to-category conversion
+    (epic #2091 decision 23): linked members are not moved — their
+    membership rows go with the deleted collection."""
+
+    image_id: int
+    image_name: str
+
+
+class ConvertToCategoryRequest(BaseModel):
+    """``POST /api/collections/{id}/convert-to-category`` body.
+
+    Omitted ``parent_category_id`` files the new category where the
+    collection was filed; a personal (unfiled) collection must name one.
+    Explicit null means the Browse root — rejected for Restricted or
+    Hidden collections, whose carried restrictions need ancestor context.
+    """
+
+    parent_category_id: int | None = None
+
+
+class ConvertToCategoryOut(BaseModel):
+    """Conversion result: the new category plus what went with the
+    collection — linked members dropped and member saved views / labels
+    discarded."""
+
+    category: "CategoryOut"
+    dropped_members: list[DroppedLinkedMemberOut] = []
+    discarded_saved_views: int = 0
+    discarded_labels: int = 0
+
+
+class ConvertToCategoryImpactOut(BaseModel):
+    """Preflight for the convert-to-category confirmation (#2096): the
+    linked members that would be dropped, how many member saved views and
+    labels would be discarded, and the linked-elsewhere warning lookup for
+    the homed images (epic decision 13)."""
+
+    linked_members: list[DroppedLinkedMemberOut] = []
+    saved_view_count: int = 0
+    label_count: int = 0
+    linked_elsewhere: list[LinkedElsewhereImageOut] = []
+
+
+class CollectionDeleteImpactOut(BaseModel):
+    """Preflight for the delete-collection confirmation (#2096): how many
+    images the collection holds (they move to the recycle bin), how many
+    ordinary linked members it has (their rows go with it), and the
+    linked-elsewhere warning lookup for the homed images."""
+
+    homed_count: int = 0
+    linked_count: int = 0
+    linked_elsewhere: list[LinkedElsewhereImageOut] = []
 
 
 class CollectionsGraphOut(BaseModel):
@@ -2099,5 +2177,8 @@ class FeaturesOut(BaseModel):
 
 
 # Rebuild forward refs for nested models (``CategoryTree`` embeds
-# ``ImageOut`` and ``CollectionSummaryOut``, both defined below it).
+# ``ImageOut`` and ``CollectionSummaryOut``, both defined below it;
+# ``CategoryDeleteImpactOut`` references ``CollectionRefOut`` /
+# ``LinkedElsewhereImageOut``, likewise defined below it).
 CategoryTree.model_rebuild()
+CategoryDeleteImpactOut.model_rebuild()

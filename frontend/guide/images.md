@@ -114,4 +114,12 @@ turn grey for you and disappear for students. Click again to show it.
 
 ![Deleting an image](images/image-delete.png)
 
-Deleting removes the image and its tiles permanently — it can't be undone.
+Deleted images move to **Recently deleted**, where an administrator can
+restore them. Only permanent deletion from **Recently deleted** cannot
+be undone.
+
+Administrators can open **Admin → Recently deleted** to restore images or
+delete them permanently, one at a time or as a selection. If an original
+home is unavailable, choose a category or **Browse root** for the images that
+need a new home. **Empty** permanently deletes all images included in its
+confirmation.

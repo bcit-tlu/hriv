@@ -133,6 +133,24 @@ cd backend && poetry run pytest tests/test_admin_ops.py tests/test_router_admin.
 For admin UI changes, also run the relevant frontend component tests and use
 `$testing-hriv` for browser flows when behavior crosses the API/UI boundary.
 
+## Image recycle-bin archive fields
+
+`admin_ops.py` archives `images.deleted_at`, `deleted_by_user_id`,
+`deleted_from_label`, and `deleted_from_home_collection_id`. Restore older image
+rows with missing fields as null; cover both populated and legacy rows in
+`tests/test_admin_ops.py`. Keep archive round-tripping separate from the
+unflagged live-image gate on ordinary API reads and writes (#2106).
+
+The admin bin API (#2107) restores images or purges them
+permanently. Purge removes associated source rows and cleans up files after
+the DB commit. Since #2111 it is the only permanent image delete path.
+See [Recycle bin](../../../docs/recycle-bin.md).
+Images binned by category deletion require an explicit restore destination
+because the original category is gone (#2108).
+In the SPA, admins use **Admin → Recently deleted** (#2109).
+The destination picker only redirects images whose original home is gone
+or ineligible, and **Empty** purges only the IDs included in its confirmation.
+
 ## Saved-view archive additions
 
 New database dumps carry top-level `access_model: "access_levels"`.
@@ -145,8 +163,11 @@ Run `test_admin_ops.py` and PostgreSQL-backed `test_migration_access_levels.py`
 (`TEST_DATABASE_URL`) for marked/unmarked imports and migration parity.
 
 `board_archives.py` owns flag-independent export/import ordering for Boards,
-Markers and their five association tables. Keep numeric sequence resets
-in `admin_ops.py` aligned. Missing keys in older dumps mean empty saved-view tables.
+Markers and their six association tables, including `marker_favourites`.
+Keep numeric sequence resets in `admin_ops.py` aligned. Older dumps without
+saved-view tables restore no saved views. For archives with Markers but no
+`marker_favourites` key, import legacy starred Markers as favourites for
+their owners; a missing `board_markers.is_pointer` defaults to false.
 `snapshot_files.py` selects only authoritative Marker/slot JPEGs inside the otherwise
 excluded tile root. Restores merge these via the existing rollback-capable renames;
 same-source tile rebuild promotion must retain both namespaces. Run admin_ops,

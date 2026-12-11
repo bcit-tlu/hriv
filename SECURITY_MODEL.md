@@ -49,6 +49,12 @@ Boundaries, in order of importance:
   Captions and description dialogs never display instructor notes, even for
   curators sharing a screen. See [image metadata](docs/image-metadata-and-versioning.md).
 
+- **Image upload attribution**: `GET /api/images/` returns
+  `uploaded_by_name` only as a non-null value for admins and instructors when
+  the latest completed source has a known uploader. Staff and students
+  receive `null` server-side. The same role gate applies to the uploader
+  fields on `GET /api/images/{id}/source-info`.
+
 - **Board visibility** (`MARKERS_ENABLED`): `BoardViewerContext.can_view_board`
   in `board_views.py` rejects hidden Boards for students who do not own them
   before applying `authz.can_view_board`'s owner/public/restricted dual gate.
@@ -57,11 +63,29 @@ Boundaries, in order of importance:
   for every role, except an admin explicitly opting in with `admin_access=true`.
   Student owners retain access to hidden
   Boards. Marker reads still require image visibility and Marker ownership
-  or a visible Board (students always; every role with the flag on). The low-level authz
+  or a visible authoritative Board (students always; every role with the
+  flag on). A saved pointer never grants Marker or image access. The low-level authz
   helper alone does not enforce the hidden flag.
   Hidden Boards contribute no instructor/public Marker drawer source, even
   for curators; this does not revoke direct read access to an otherwise
   visible Marker. See [access levels](docs/access-levels.md).
+
+- **Marker favourites and saved pointers**: any caller who can read a Marker
+  can star or unstar it for themselves via `PUT/DELETE /api/markers/{id}/favourite`,
+  without Marker edit authority or a Marker version bump. The versioned
+  `POST /api/boards/{id}/markers` requires a visible, editable destination
+  Board and a visible Marker. A caller without Marker edit authority must
+  user-own the destination Board and have favourited the Marker; that link
+  is a pointer, not an authoritative membership.
+
+- **Board and Marker reorder writes** (`MARKERS_ENABLED`):
+  `PUT /api/boards/{id}/markers/order` requires a visible, editable Board
+  and the Board's version, not ownership of the individual Markers.
+  `PUT /api/images/{id}/markers/order` requires a visible image, and each
+  submitted Marker must be visible, belong to that image, and be editable by
+  the caller (Marker owner or admin) with a matching version. The image
+  write only changes submitted rows; it does not renumber invisible or
+  non-editable Markers. See [Marker and Board writes](docs/markers-and-boards.md#write-api-1769).
 
 - Public: `POST /api/auth/login` (Redis rate limit per IP+email and per email), OIDC login/callback, `GET /api/auth/oidc/enabled`, password-setup redemption (purpose-scoped token in body), `/version`, `/runtime-config.js`, health/liveness. `POST /api/telemetry/synthetic-result` takes a static `X-Synthetic-Ingest-Token` or synthetic-account JWT.
 - Signed-credential: `/api/tiles/**` (`tile_token` query string), admin task download (`download-token` cookie).
@@ -93,6 +117,9 @@ Boundaries, in order of importance:
 - Login rate limiting (Redis, fails open) with right-anchored XFF parsing (hop count configured per deployment via `TRUSTED_PROXY_HOPS`).
 - CORS: explicit origin list with credentials; wildcard rejected in `required` mode.
 - Tile HMAC tokens scoped to one `source_image_id`, ~15 min TTL, `Cache-Control: private`.
+- Ordinary image reads and writes treat binned images as missing for every role. The admin bin list alone can issue thumbnail-only tokens for those images; it never issues full tile tokens.
+- Only admins can list, restore, or purge binned images. Restore reports redact Private collection identity for non-owner admins without per-request `admin_access=true` when access levels are enabled.
+- Category deletion and its delete-impact count endpoint require admin or instructor. Deleting a category bins live subtree images unless collections in the subtree block deletion; only admins can restore or purge them.
 - Archive extraction with `tarfile` `filter="data"` and manifest validation; upload size caps enforced by backend streaming middleware (`_upload_body_limits` in `middleware.py`) for source-image upload/replace and bulk import; frontend nginx sets `client_max_body_size 0` on upload routes. Admin import uploads (`/api/admin/tasks/db-import`, `files-import`, `PUT tasks/<id>/upload`; chunked `PATCH` uploads are capped at 512 MiB per request) have no body cap and rely on admins being trusted.
 - Trivy image scanning + Dependabot (`docs/security-scanning.md`).
 
@@ -100,6 +127,7 @@ Boundaries, in order of importance:
 
 - None recorded from the user yet.
 - Documented residual (repo docs, not a user statement): `tile_token` travels in the query string.
+- Already-issued, unexpired tokens can still serve existing tiles for a binned image; the [tile delivery boundary](docs/tile-delivery-boundary.md) stays DB-free.
 
 ## Open questions
 
