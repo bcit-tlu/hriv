@@ -307,9 +307,12 @@ drag through native HTML5 drag events with a hand-rolled drop target. The
 insertion line comes from the pointer's Y against each visible row's
 vertical midpoint; the depth comes from the pointer's X distance from the
 list's left edge, measured from the rows' 16 px base padding with 24 px
-per level (`round((x − 16) / 24)` — rows render at `pl = 16 + depth·24`
-and the insertion line draws at the same offset), clamped between the rows
-above and below. Measuring from zero instead reads every row one level too
+per level (`round((x − 16) / 24)` — rows render at `pl = 16 + depth·24`),
+clamped between the rows above and below. The insertion line starts at the
+measured x of a visible row's drag handle shifted by the depth difference
+(rows render `[30px expander slot][handle][label]` inside the padding, so
+a fixed padding offset would start the line left of every grip even when
+the drop nests under the row — #2123 feel-test). Measuring from zero instead reads every row one level too
 deep: an outdent drop below the parent can never reach the root from the
 row surface and the child snaps back (#2123 feel-test). The insertion line
 is drawn from `dragover` state, but browsers fire `dragover` on a timer

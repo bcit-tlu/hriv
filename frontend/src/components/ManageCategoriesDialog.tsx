@@ -892,9 +892,27 @@ export default function ManageCategoriesDialog({
       topPos = itemRect.top - listRect.top - 1
     }
 
+    // Rows render [30px expander slot][drag handle][label] inside their
+    // depth padding, so a fixed left offset puts the line's start ~30px
+    // left of every grip even when the drop nests under the row (#2123
+    // feel-test). Measure a real handle and shift it by the depth
+    // difference so the line starts exactly where the dropped row's grip
+    // will land. Fall back to the documented anatomy when nothing is
+    // measurable (e.g. dragging the only row).
+    let left = 16 + dropTarget.depth * 24 + 30
+    const anchorEl = visibleElements[Math.min(visibleInsertIdx, visibleElements.length - 1)]
+    if (anchorEl) {
+      const anchorDepth = options.find((o) => o.id === Number(anchorEl.dataset.categoryId))?.depth
+      const grip = anchorEl.querySelector<HTMLElement>('[data-testid="DragIndicatorIcon"]')
+      if (anchorDepth != null && grip) {
+        left =
+          grip.getBoundingClientRect().left - listRect.left + (dropTarget.depth - anchorDepth) * 24
+      }
+    }
+
     return {
       top: topPos,
-      left: 16 + dropTarget.depth * 24,
+      left,
     }
   }, [dropTarget, dragId, options, collapsedDescendantIds])
   /* eslint-enable react-hooks/refs */
