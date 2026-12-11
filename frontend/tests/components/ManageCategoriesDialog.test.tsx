@@ -1342,6 +1342,55 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
     ])
     expect(scopes.some((s) => s.scope === 1)).toBe(false)
   })
+
+  it('outdents a child dropped below its parent at the row surface (#2123 feel-test)', async () => {
+    // Rows render at pl = 16px + depth * 24px. Dragging a child fully left
+    // lands the cursor at the depth-0 surface start (clientX ≈ 18) — the
+    // depth mapping must measure from that base offset, or the drop reads
+    // depth 1 and the child snaps back to its parent.
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Alpha',
+        children: [makeCategory({ id: 2, label: 'Beta', parentId: 1 })],
+      }),
+    ]
+    renderDialog({ categories, onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragRow('Beta')
+    // Below Alpha's midpoint (20) but above Beta's (60): insert after Alpha.
+    fireDragOverAt(list, 18, 40)
+    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [moves] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
+    expect(moves).toEqual([{ categoryId: 2, newParentId: null }])
+  })
+
+  it('outdents a child dropped below its parent at the shallowest clamped x (#2123 feel-test)', async () => {
+    // Same gesture ending between the rows at x just past the half-step —
+    // depth resolves 0 up to relX 28 (16px base + half a 24px step).
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    const categories = [
+      makeCategory({
+        id: 1,
+        label: 'Alpha',
+        children: [makeCategory({ id: 2, label: 'Beta', parentId: 1 })],
+      }),
+    ]
+    renderDialog({ categories, onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragRow('Beta')
+    fireDragOverAt(list, 27, 40)
+    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [moves] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
+    expect(moves).toEqual([{ categoryId: 2, newParentId: null }])
+  })
 })
 
 // ---------------------------------------------------------------------------

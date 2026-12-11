@@ -306,10 +306,15 @@ Notes: <…>
 drag through native HTML5 drag events with a hand-rolled drop target. The
 insertion line comes from the pointer's Y against each visible row's
 vertical midpoint; the depth comes from the pointer's X distance from the
-list's left edge (24 px per level), clamped between the rows above and
-below. A dropped category carries its whole subtree, renders
-optimistically, and reverts if the persistence fails or the editor cancels
-the restriction-change confirmation.
+list's left edge, measured from the rows' 16 px base padding with 24 px
+per level (`round((x − 16) / 24)` — rows render at `pl = 16 + depth·24`
+and the insertion line draws at the same offset), clamped between the rows
+above and below. Measuring from zero instead reads every row one level too
+deep: an outdent drop below the parent can never reach the root from the
+row surface and the child snaps back (#2123 feel-test). A dropped category
+carries its whole subtree, renders optimistically, and reverts if the
+persistence fails or the editor cancels the restriction-change
+confirmation.
 
 With `collection_homes` on, filed collections appear as draggable leaf rows
 (epic #2091). Three rules extend the drop targeting — they are collision

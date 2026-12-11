@@ -185,7 +185,12 @@ function computeDropTarget(
 
   const listRect = listElement.getBoundingClientRect()
   const relX = clientX - listRect.left
-  const rawDepth = Math.max(0, Math.round(relX / 24))
+  // Rows render at pl = 16px + depth * 24px (the drop indicator draws at
+  // the same `16 + depth * 24`). Measuring from the list edge without the
+  // 16px base reads every row one level too deep — a leftward outdent
+  // below the parent could never reach depth 0 from the row surface,
+  // snapping the dragged child back (#2123 feel-test).
+  const rawDepth = Math.max(0, Math.round((relX - 16) / 24))
 
   let minDepth = 0
   let maxDepth = 0
