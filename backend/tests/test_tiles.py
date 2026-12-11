@@ -161,6 +161,7 @@ def _make_image(
         thumb=thumb,
         tile_sources=tile_sources,
         category_id=category_id,
+        home_collection_id=None,
         copyright=None,
         description=None,
         active=active,
@@ -231,6 +232,10 @@ async def test_visible_student_receives_tokenized_urls() -> None:
     img = _make_image(id=1, category_id=None, active=True)
     db = AsyncMock()
     db.get = AsyncMock(return_value=img)
+    # The location resolver's category scan (#2095) reads empty.
+    empty = MagicMock()
+    empty.scalars.return_value.all.return_value = []
+    db.execute = AsyncMock(return_value=empty)
 
     transport = httpx.ASGITransport(app=_images_test_app("student", db))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -317,12 +322,21 @@ async def test_list_images_student_only_visible_images_tokenized() -> None:
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = imgs
 
-    # Visibility helper's categories query: no exclusions.
+    # Visibility helper's categories query: no exclusions. Then the
+    # collection-home scan (#2093): no collections.
     cat_result = MagicMock()
     cat_result.scalars.return_value.unique.return_value.all.return_value = []
+    coll_result = MagicMock()
+    coll_result.scalars.return_value.all.return_value = []
+
+    # The location resolver's trailing category scan (#2095) reads empty.
+    resolver_result = MagicMock()
+    resolver_result.scalars.return_value.all.return_value = []
 
     db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[cat_result, mock_result])
+    db.execute = AsyncMock(
+        side_effect=[cat_result, coll_result, mock_result, resolver_result]
+    )
 
     transport = httpx.ASGITransport(app=_images_test_app("student", db))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:

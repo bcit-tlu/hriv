@@ -538,6 +538,9 @@ assert_contains "$backend_default_markers_enabled" 'value: "false"' \
 backend_default_access_levels_enabled="$(grep -F -A1 'name: ACCESS_LEVELS_ENABLED' <<<"$backend_mode_default_deployment")"
 assert_contains "$backend_default_access_levels_enabled" 'value: "false"' \
   "backend deployment should default access levels to disabled"
+backend_default_collection_homes_enabled="$(grep -F -A1 'name: COLLECTION_HOMES_ENABLED' <<<"$backend_mode_default_deployment")"
+assert_contains "$backend_default_collection_homes_enabled" 'value: "false"' \
+  "backend deployment should default collection homes to disabled"
 backend_default_collections_enabled="$(grep -F -A1 'name: COLLECTIONS_ENABLED' <<<"$backend_mode_default_deployment")"
 assert_contains "$backend_default_collections_enabled" 'value: "false"' \
   "backend deployment should default collections to disabled"
@@ -606,6 +609,7 @@ backend_required_manifest="$(helm template test charts/backend \
   --set collections.enabled=true \
   --set markers.enabled=true \
   --set accessLevels.enabled=true \
+  --set collectionHomes.enabled=true \
   --set collections.studentAccess=false \
   --set collections.homeShelf=true \
   --set redis.enabled=true \
@@ -630,6 +634,9 @@ assert_contains "$backend_required_markers_enabled" 'value: "true"' \
 backend_required_access_levels_enabled="$(grep -F -A1 'name: ACCESS_LEVELS_ENABLED' <<<"$backend_required_api")"
 assert_contains "$backend_required_access_levels_enabled" 'value: "true"' \
   "backend deployment should render ACCESS_LEVELS_ENABLED=true when accessLevels.enabled is set"
+backend_required_collection_homes_enabled="$(grep -F -A1 'name: COLLECTION_HOMES_ENABLED' <<<"$backend_required_api")"
+assert_contains "$backend_required_collection_homes_enabled" 'value: "true"' \
+  "backend deployment should render COLLECTION_HOMES_ENABLED=true when collectionHomes.enabled is set"
 assert_contains "$backend_required_collections_enabled" 'value: "true"' \
   "backend deployment should render COLLECTIONS_ENABLED=true when collections.enabled is set"
 backend_required_home_shelf="$(grep -F -A1 'name: COLLECTIONS_HOME_SHELF' <<<"$backend_required_api")"
@@ -663,6 +670,9 @@ assert_contains "$backend_required_worker" 'value: "required"' \
   "worker deployment should render TASK_EXECUTION_MODE=required"
 assert_contains "$backend_required_worker" 'name: REBUILD_PARALLEL_ENABLED' \
   "worker deployment should render the durable rebuild feature flag"
+backend_required_worker_collection_homes="$(grep -F -A1 'name: COLLECTION_HOMES_ENABLED' <<<"$backend_required_worker")"
+assert_contains "$backend_required_worker_collection_homes" 'value: "true"' \
+  "worker deployment should render COLLECTION_HOMES_ENABLED=true when collectionHomes.enabled is set"
 assert_contains "$backend_required_worker" 'name: REBUILD_CHILD_TIMEOUT_SECONDS' \
   "worker deployment should render the durable rebuild child timeout"
 assert_contains "$backend_required_worker" 'name: REBUILD_LEASE_SECONDS' \

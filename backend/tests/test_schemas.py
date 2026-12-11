@@ -43,6 +43,7 @@ def test_image_out_from_orm() -> None:
         thumb="/thumb.jpg",
         tile_sources="/tiles/1",
         category_id=None,
+        home_collection_id=42,
         copyright=None,
         description=None,
         active=True,
@@ -60,6 +61,8 @@ def test_image_out_from_orm() -> None:
     assert out.metadata_extra == {"key": "val"}
     assert out.width == 1024
     assert out.file_size == 5_242_880
+    # Collection homes (epic #2091): the home serializes on read models.
+    assert out.home_collection_id == 42
 
 
 def test_image_out_from_dict() -> None:
@@ -82,6 +85,8 @@ def test_image_out_from_dict() -> None:
     out = ImageOut.model_validate(data)
     assert out.name == "dict-img"
     assert out.metadata_extra is None
+    # Always present on responses, null until a collection homes the image.
+    assert out.home_collection_id is None
 
 
 def test_source_image_out_from_orm() -> None:

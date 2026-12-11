@@ -195,6 +195,7 @@ async def test_resume_after_mid_import_crash(
         original_filename=str(first_meta["original_filename"]),
         stored_path=str(first_meta["stored_path"]),
         category_id=None,
+        home_collection_id=None,
         copyright=None,
         description=None,
         instructor_note=None,

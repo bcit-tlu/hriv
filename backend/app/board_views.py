@@ -30,7 +30,12 @@ from .schemas import (
     BoardSummaryOut, CollectionOwnerOut, MarkerOut, MarkerPermissionsOut,
 )
 from .tile_tokens import append_marker_thumb_token, append_thumb_token
-from .visibility import get_student_excluded_category_ids, image_is_live
+from .visibility import (
+    get_student_excluded_category_ids,
+    get_student_visible_home_collection_ids,
+    image_is_live,
+    image_row_visible_to_student,
+)
 
 
 class BoardViewerContext:
@@ -40,6 +45,7 @@ class BoardViewerContext:
         excluded_category_ids: set[int] | None,
         admin_access: bool = False,
         favourite_marker_ids: set[int] | None = None,
+        visible_home_collection_ids: set[int] | None = None,
     ) -> None:
         self.user = user
         self.program_ids = {p.id for p in user.programs}
@@ -51,15 +57,24 @@ class BoardViewerContext:
         self.favourite_marker_ids: set[int] = (
             set(favourite_marker_ids) if favourite_marker_ids is not None else set()
         )
+        # Collection homes (epic #2091): the collections that admit this
+        # student as an image home; ``None`` for non-students (no filtering).
+        self.visible_home_collection_ids = visible_home_collection_ids
 
     @classmethod
     async def build(
         cls, db: AsyncSession, user: User, admin_access: bool = False
     ) -> "BoardViewerContext":
         excluded = None
+        visible_homes: set[int] | None = None
         if user.role == "student":
+            program_ids = {p.id for p in user.programs}
+            group_ids = {g.id for g in user.groups}
             excluded = await get_student_excluded_category_ids(
-                db, {p.id for p in user.programs}, {g.id for g in user.groups},
+                db, program_ids, group_ids,
+            )
+            visible_homes = await get_student_visible_home_collection_ids(
+                db, user, program_ids, group_ids, excluded
             )
         favourites: set[int] = set()
         if isinstance(db, AsyncSession) and getattr(user, "id", None) is not None:
@@ -68,7 +83,7 @@ class BoardViewerContext:
                     marker_favourites.c.user_id == user.id
                 )
             )).scalars())
-        return cls(user, excluded, admin_access, favourites)
+        return cls(user, excluded, admin_access, favourites, visible_homes)
 
     def can_view_board(self, board: Board) -> bool:
         # A hidden Board drops out for students who do not own it —
@@ -86,13 +101,18 @@ class BoardViewerContext:
 
     def can_view_image(self, image: Image) -> bool:
         # Binned images (``deleted_at`` set) are invisible to every role —
-        # Markers on them drop out of Boards, counts and covers.
+        # Markers on them drop out of Boards, counts and covers. Students
+        # then pass the shared home rule (``visibility``
+        # ``image_row_visible_to_student``): active, and the image's home
+        # — category, collection, or Browse root — must admit them.
         if not image_is_live(image):
             return False
         if self.excluded_category_ids is None:
             return True
-        return bool(image.active) and (
-            image.category_id not in self.excluded_category_ids
+        return image_row_visible_to_student(
+            image,
+            self.excluded_category_ids,
+            self.visible_home_collection_ids or set(),
         )
 
     def visible_boards(self, links: Iterable[BoardMarker]) -> list[Board]:

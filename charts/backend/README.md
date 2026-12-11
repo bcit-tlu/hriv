@@ -278,6 +278,23 @@ and the shelf. Students may still be pre-staged as co-owners by authorized
 curators while access is disabled. See the
 [student-access contract](../../docs/collections.md#student-access-collections_student_access-1748).
 
+## Collection homes feature flag (`collectionHomes.enabled`)
+
+`collectionHomes.enabled` defaults to `false` and renders
+`COLLECTION_HOMES_ENABLED` on the API and worker pods (the worker runs the
+admin import/export paths that carry the column). It is the runtime flag
+behind which collections holding their own images ship (epic
+[hriv#2091](https://github.com/bcit-tlu/hriv/issues/2091)): collection
+upload/move destinations, the shared image-access helper, Browse/count/search
+handling of homed images, conversion actions, and the My Collections page.
+While disabled, behaviour is identical to today — images live only in
+categories or at the Browse root. `GET /api/features` exposes
+`collection_homes`. Local Docker Compose enables the flag by default; the
+`latest` deployment overlay turns it on while the chart default keeps
+`stable` off. The schema (`images.home_collection_id`) is additive and
+remains present when disabled. The flag is removed by the epic's closing
+issue (#2104).
+
 ## API configuration
 
 The API (backend) Deployment carries its own component profile via the

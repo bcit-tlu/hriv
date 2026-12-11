@@ -200,6 +200,34 @@ requires at least one target:
   student to a Restricted item whose stored scope is empty on both
   dimensions, so even a hand-edited row cannot leak.
 
+## Collections as image homes (epic #2091)
+
+A `sequence` collection can be an image's **home**
+(`images.home_collection_id`; epic #2091). Access levels then decide image
+access: a student may open a collection-homed image only when the home
+collection's derived level admits them — the same read rules as the
+collections surface (`can_view_collection`, plus the hidden-owner carve-out)
+— and, when the collection is filed in a category, that category's chain
+passes the dual gate too. Containers only narrow: filing a Public home into
+a hidden or restricted-away category closes its images to the students that
+category excludes. An unfiled (personal) home passes on its own level alone.
+
+Consequences of the level rules, applied to homes:
+
+- **Private never homes images** — consistent with Private being unfiled
+  and owner-only; the write paths that create homes enforce this.
+- **Hidden admits only owners** — a student who owns a Hidden collection
+  still opens its homed images; every other student is denied.
+- **Restricted needs a target** — the empty-scope backstop applies to
+  homes too, and program/group deletion demotion keeps a demoted home's
+  images out of student view.
+- The collections-feature availability check never gates image access —
+  a home is where content lives, not the collections UI.
+
+The single enforcement point is the shared helper triple in
+`backend/app/visibility.py` — see
+[Category visibility & program restriction → Collection homes](category-visibility-and-programs.md#collection-homes-epic-2091).
+
 ## List filters and sorts
 
 `GET /api/collections` and `GET /api/boards` keep `visibility` on the
