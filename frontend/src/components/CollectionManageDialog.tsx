@@ -839,6 +839,7 @@ export default function CollectionManageDialog({
     }
   }, [open, collection, updateDraft])
 
+  const [saving, setSaving] = useState(false)
   // Merge a mid-edit reload of the member list into the draft (#2101): an
   // upload homed here finishes processing while the dialog is open, or the
   // detail reloads after a Move/Delete, and the prop's member list changes.
@@ -848,6 +849,10 @@ export default function CollectionManageDialog({
   // externally deleted members drop out.
   useEffect(() => {
     if (!open || collection == null || seededFor.current !== collection.id) return
+    // While a Done save is in flight the prop may reflect the optimistic
+    // publish (and its rollback on rejection) rather than the authoritative
+    // member list — reconciling against either would corrupt staged edits.
+    if (saving) return
     const newKeys = collection.images.map((img) => memberKey(img))
     const prevKeys = baselineKeysRef.current
     if (newKeys.length === prevKeys.length && newKeys.every((k, i) => k === prevKeys[i])) return
@@ -855,16 +860,41 @@ export default function CollectionManageDialog({
     const newSet = new Set(newKeys)
     baselineKeysRef.current = newKeys
     setBaselineIds(newKeys)
-    const draftKeys = new Set(draftRef.current.map((img) => memberKey(img)))
-    updateDraft([
-      ...draftRef.current.filter(
-        (img) => !prevSet.has(memberKey(img)) || newSet.has(memberKey(img)),
-      ),
-      ...collection.images.filter(
-        (img) => !prevSet.has(memberKey(img)) && !draftKeys.has(memberKey(img)),
-      ),
-    ])
-  }, [open, collection, updateDraft])
+    const draftKeys = draftRef.current.map((img) => memberKey(img))
+    const draftSet = new Set(draftKeys)
+    const stagedAdds = draftRef.current.filter((img) => !prevSet.has(memberKey(img)))
+    // "Order untouched" = surviving members still in baseline order with
+    // additions trailing — the user never reordered. Then adopt the server's
+    // fresh order for the survivors: keeping the stale order would make the
+    // draft look dirty and a later Done would clobber a co-owner's reorder.
+    const untouchedOrder = [
+      ...prevKeys.filter((k) => draftSet.has(k)),
+      ...stagedAdds.map((img) => memberKey(img)),
+    ]
+    const orderUntouched =
+      untouchedOrder.length === draftKeys.length &&
+      untouchedOrder.every((k, i) => k === draftKeys[i])
+    updateDraft(
+      orderUntouched
+        ? [
+            // Survivors AND genuinely new members, in server order; staged
+            // additions keep their trailing position.
+            ...collection.images.filter((img) => {
+              const k = memberKey(img)
+              return draftSet.has(k) || !prevSet.has(k)
+            }),
+            ...stagedAdds,
+          ]
+        : [
+            ...draftRef.current.filter(
+              (img) => !prevSet.has(memberKey(img)) || newSet.has(memberKey(img)),
+            ),
+            ...collection.images.filter(
+              (img) => !prevSet.has(memberKey(img)) && !draftSet.has(memberKey(img)),
+            ),
+          ],
+    )
+  }, [open, collection, saving, updateDraft])
 
   const itemIds = useMemo(() => draft.map((img) => itemIdFor(memberKey(img))), [draft])
   // Synchronized members map 1:1 onto viewer panes (#1614).
@@ -876,7 +906,6 @@ export default function CollectionManageDialog({
   // Rendered width of the dragged slot, so the overlay matches it when the
   // position map has shrunk on a narrow screen.
   const [activeWidth, setActiveWidth] = useState<number | null>(null)
-  const [saving, setSaving] = useState(false)
 
   const toggleSelectMode = useCallback(() => {
     setSelecting((s) => !s)

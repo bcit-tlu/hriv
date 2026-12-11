@@ -1032,6 +1032,98 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
       expect(draftOrder()).toEqual([100, 102, 200])
     })
 
+    it('adopts the refreshed order in an untouched draft instead of overwriting it', async () => {
+      const base = manageCollection()
+      const { props, rerender } = renderDialog({
+        collection: base,
+        collectionHomesEnabled: true,
+      })
+      // A co-owner reorders the collection and an upload completes: the
+      // reload arrives as [102, 100, 101, 200].
+      const uploaded = makeImage({ id: 200, name: 'New slide', sortOrder: 3 })
+      rerender(
+        <CollectionManageDialog
+          {...props}
+          collection={manageCollection({
+            images: [base.images[2], base.images[0], base.images[1], uploaded],
+          })}
+        />,
+      )
+      // The untouched draft follows the server order — nothing to commit.
+      expect(draftOrder()).toEqual([102, 100, 101, 200])
+      fireEvent.click(screen.getByTestId('manage-done'))
+      await vi.waitFor(() => expect(props.onClose).toHaveBeenCalled())
+      expect(props.onSaveMembers).not.toHaveBeenCalled()
+    })
+
+    it('keeps a staged reorder when an upload refresh lands mid-edit', async () => {
+      const base = manageCollection()
+      const { props, rerender } = renderDialog({
+        collection: base,
+        collectionHomesEnabled: true,
+      })
+      act(() =>
+        capturedOnDragEnd!({
+          operation: {
+            source: sortableDrag('cmi-100', 0, 0),
+            target: sortableDrag('cmi-101', 1, 1),
+            canceled: false,
+          },
+        }),
+      )
+      expect(draftOrder()).toEqual([101, 100, 102])
+      const uploaded = makeImage({ id: 200, name: 'New slide', sortOrder: 3 })
+      rerender(
+        <CollectionManageDialog
+          {...props}
+          collection={manageCollection({ images: [...base.images, uploaded] })}
+        />,
+      )
+      // The user's reorder wins; the upload appends after it.
+      expect(draftOrder()).toEqual([101, 100, 102, 200])
+    })
+
+    it('keeps staged edits when a save publishes optimistically then rejects', async () => {
+      const base = manageCollection()
+      let dialogProps: CollectionManageDialogProps | null = null
+      let rerenderFn: ((ui: React.ReactElement) => void) | null = null
+      const onSaveMembers = vi.fn().mockImplementation(async () => {
+        // reorderImages publishes the draft as the detail before the request
+        // finishes…
+        rerenderFn!(
+          <CollectionManageDialog
+            {...dialogProps!}
+            collection={manageCollection({ images: [base.images[0], base.images[2]] })}
+          />,
+        )
+        // …then the server rejects and the detail rolls back.
+        rerenderFn!(<CollectionManageDialog {...dialogProps!} collection={base} />)
+        throw new Error('version conflict')
+      })
+      const view = renderDialog({
+        collection: base,
+        collectionHomesEnabled: true,
+        markersEnabled: true,
+        onSaveMembers,
+      })
+      dialogProps = view.props
+      rerenderFn = view.rerender
+
+      // Stage a removal of Slice 2.
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Slice 2 from collection' }))
+      expect(screen.queryByTestId('manage-tile-101')).toBeNull()
+
+      fireEvent.click(screen.getByTestId('manage-done'))
+      await vi.waitFor(() => expect(view.props.onError).toHaveBeenCalled())
+
+      // The save failed — the dialog stays open and the staged removal
+      // survives both the optimistic publish and its rollback.
+      expect(view.props.onClose).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('manage-tile-101')).toBeNull()
+      expect(screen.getByTestId('manage-tile-100')).toBeInTheDocument()
+      expect(screen.getByTestId('manage-tile-102')).toBeInTheDocument()
+    })
+
     it('deleting a homed image removes every slot it occupied', async () => {
       const user = userEvent.setup()
       renderDialog({
