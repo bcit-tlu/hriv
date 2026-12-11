@@ -1868,6 +1868,52 @@ describe('CollectionsPage', () => {
       expect(screen.getAllByRole('button', { name: 'Manage Images' }).length).toBeGreaterThan(0)
     })
 
+    it('opens the member manager once for a manage request and consumes it (#2099)', async () => {
+      const onManageRequestConsumed = vi.fn()
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, type: 'sequence' }),
+        manageRequestId: 9,
+        onManageRequestConsumed,
+      })
+
+      // Consumption happens in an effect, not during render (#2123 review).
+      await waitFor(() => expect(screen.getByTestId('collection-manage')).toBeInTheDocument())
+      expect(onManageRequestConsumed).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores a manage request for a different collection (#2099)', () => {
+      const onManageRequestConsumed = vi.fn()
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, type: 'sequence' }),
+        manageRequestId: 42,
+        onManageRequestConsumed,
+      })
+
+      expect(screen.queryByTestId('collection-manage')).not.toBeInTheDocument()
+      expect(onManageRequestConsumed).not.toHaveBeenCalled()
+    })
+
+    it('consumes a manage request without opening the editor for read-only viewers (#2123 review)', () => {
+      // A read-only instructor can stage membership changes but never save
+      // them — land them on the detail view instead of the member editor.
+      const onManageRequestConsumed = vi.fn()
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({
+          id: 9,
+          type: 'sequence',
+          permissions: { canEdit: false, canDelete: false, canTransfer: false, canHide: false },
+        }),
+        manageRequestId: 9,
+        onManageRequestConsumed,
+      })
+
+      expect(screen.queryByTestId('collection-manage')).not.toBeInTheDocument()
+      expect(onManageRequestConsumed).toHaveBeenCalledTimes(1)
+    })
+
     it('wires the Manage dialog through the shared mutation handlers (#1566/#1567)', async () => {
       const user = userEvent.setup()
       const onReorderImages = vi.fn().mockResolvedValue(undefined)

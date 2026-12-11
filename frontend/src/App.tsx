@@ -128,6 +128,8 @@ import {
   fetchImageCollections,
   bulkUpdateCollections,
   bulkDeleteCollections,
+  convertCategoryToCollection,
+  convertCollectionToCategory,
   ApiError,
   userMessage,
   fetchAnnouncementBroadcast,
@@ -1124,6 +1126,10 @@ export default function App() {
   useEffect(() => {
     uncategorizedImagesRef.current = uncategorizedImages
   })
+  // Collections destroyed in this session. History entries pointing at
+  // them (e.g. Forward after Back → delete) can never load again —
+  // handlePopState resolves them to their fallback in place (#2123).
+  const removedCollectionIdsRef = useRef(new Set<number>())
 
   // Browser history integration for back/forward navigation
   const handlePopState = useCallback(
@@ -1181,22 +1187,32 @@ export default function App() {
       // position) and `?type=` (type page, #1554) are restored the same way.
       const poppedCollectionId =
         validPage === 'collections' ? parseCollectionIdParam(window.location.search) : null
-      setSelectedCollectionId(poppedCollectionId)
+      // An entry pointing at a collection destroyed in this session can
+      // never load again (Back → delete/convert → Forward). Resolve it to
+      // its fallback — the Browse scope it was opened from, or the bare
+      // Collections list — and let URL sync rewrite the entry in place.
+      const poppedCollectionRemoved =
+        poppedCollectionId != null && removedCollectionIdsRef.current.has(poppedCollectionId)
+      setSelectedCollectionId(poppedCollectionRemoved ? null : poppedCollectionId)
       if (validPage === 'collections') {
         const poppedType = new URLSearchParams(window.location.search).get('type')
         setCollectionTypeParam(
           poppedType === 'sequence' || poppedType === 'synchronized' ? poppedType : 'all',
         )
         setCollectionTypeSeedNonce((n) => n + 1)
-        if (poppedCollectionId == null) {
+        if (poppedCollectionId == null || poppedCollectionRemoved) {
           setCollectionsRefreshToken((n) => n + 1)
         }
       }
       setSelectedCollectionSlotId(
-        validPage === 'collections' ? parseCollectionSlotParam(window.location.search) : null,
+        validPage === 'collections' && !poppedCollectionRemoved
+          ? parseCollectionSlotParam(window.location.search)
+          : null,
       )
       setSelectedCollectionItemId(
-        validPage === 'collections' ? parseCollectionItemParam(window.location.search) : null,
+        validPage === 'collections' && !poppedCollectionRemoved
+          ? parseCollectionItemParam(window.location.search)
+          : null,
       )
 
       if (validPage === 'collections') {
@@ -1206,6 +1222,20 @@ export default function App() {
         // (#1592); the state flag covers entries whose URL lost the marker.
         const fromBrowse =
           poppedCollectionFromBrowse === true || collectionLinkFromBrowse(window.location.search)
+        if (poppedCollectionRemoved && fromBrowse) {
+          // The detail is gone — land Browse on the scope behind it. The
+          // generic browse branch does the same work but also re-resolves
+          // share-link image state this entry never carried.
+          setPage('browse')
+          setCollectionFromBrowse(false)
+          setPath(resolveCategoryPathByLeaf(categoriesRef.current, catIds))
+          setSelectedImage(null)
+          setViewportState(undefined)
+          setOverlays([])
+          setMarkerFocus(null)
+          refreshCategories()
+          return true
+        }
         setCollectionFromBrowse(fromBrowse)
         setPath(fromBrowse ? resolveCategoryPathByLeaf(categoriesRef.current, catIds) : [])
         setSelectedImage(null)
@@ -1280,7 +1310,7 @@ export default function App() {
     [setViewportState, setOverlays, refreshCategories, clearPending, requestImageResolution],
   )
 
-  const { pushNavState, replayPopState } = useNavigationHistory(
+  const { pushNavState, replaceNavState, replayPopState } = useNavigationHistory(
     (page, catIds, imageId, traversal) =>
       handlePopState(
         page,
@@ -2155,7 +2185,7 @@ export default function App() {
       adminAccess: collectionsData.filters.adminAccess,
     })
     handleTabChange('collections')
-  }, [collectionsData.filters.adminAccess, collectionsData.setFilters, handleTabChange])
+  }, [collectionsData, handleTabChange])
 
   // Called only when already on browse (AppShell gates the click);
   // reloads data and resets to root.
@@ -2193,6 +2223,202 @@ export default function App() {
       })
     },
     [clearImage, path, pushNavState, runCanvasNavigation],
+  )
+
+  // ── Manage structure collection actions (#2099) ──────────
+
+  // One-shot intent carried into CollectionsPage: open the member manager
+  // once the requested collection's detail has loaded.
+  const [manageCollectionRequestId, setManageCollectionRequestId] = useState<number | null>(null)
+  const handleCollectionManageNavigate = useCallback(
+    (id: number) => {
+      setManageCollectionRequestId(id)
+      handleOpenCollection(id)
+    },
+    [handleOpenCollection],
+  )
+
+  const handleConvertCategoryToCollection = useCallback(
+    async (categoryId: number) => {
+      // The conversion files the new collection at the category's tile
+      // position in the parent scope — the scope's composition changes, so
+      // any cached tile-order revision is stale.
+      const catPath = findCategoryPath(categories, categoryId)
+      const parentId = catPath ? (catPath.at(-2)?.id ?? null) : null
+      try {
+        await convertCategoryToCollection(categoryId)
+      } catch (err) {
+        console.error('Failed to convert category to collection', err)
+        setErrorSnack(userMessage(err, 'Failed to convert category to collection.'))
+        return
+      }
+      tileOrderingCoordinator.invalidateRevision(parentId)
+      // The converted category leaves the tree: if Browse is pointed at it
+      // (or a descendant), fall back to its parent scope — the replacement
+      // collection's tile lives there now. Mirrors the inline-delete path
+      // truncation in useCategoryActions (the refresh reconciliation keeps
+      // dead leaves stale by design, #1588).
+      setPath((prev) => {
+        const idx = prev.findIndex((seg) => seg.id === categoryId)
+        return idx >= 0 ? prev.slice(0, idx) : prev
+      })
+      await refreshCategories()
+    },
+    [categories, refreshCategories, setErrorSnack],
+  )
+
+  const handleConvertCollectionToPersonal = useCallback(
+    async (collection: CollectionSummary) => {
+      try {
+        await collectionsData.move(collection.id, null, collection.version)
+      } catch (err) {
+        console.error('Failed to convert collection to personal', err)
+        setErrorSnack(userMessage(err, 'Failed to convert collection to personal.'))
+        return
+      }
+      if (collection.categoryId != null) {
+        tileOrderingCoordinator.invalidateRevision(collection.categoryId)
+      }
+      await refreshCategories()
+      reloadMyCollectionsShelf()
+    },
+    [collectionsData, refreshCategories, reloadMyCollectionsShelf, setErrorSnack],
+  )
+
+  const handleConvertCollectionToCategory = useCallback(
+    async (collection: CollectionSummary) => {
+      try {
+        // Omitting parent_category_id files the new category where the
+        // collection was filed (#2096).
+        await convertCollectionToCategory(collection.id, {})
+      } catch (err) {
+        console.error('Failed to convert collection to category', err)
+        setErrorSnack(userMessage(err, 'Failed to convert collection to category.'))
+        return
+      }
+      if (collection.categoryId != null) {
+        tileOrderingCoordinator.invalidateRevision(collection.categoryId)
+      }
+      removedCollectionIdsRef.current.add(collection.id)
+      // The collection is gone — an open detail would render an empty body.
+      // Land Browse on the parent scope, where the replacement category's
+      // tile now sits (the refreshed tree is not yet in this closure, so
+      // resolve the parent from the pre-conversion tree).
+      if (selectedCollectionId === collection.id) {
+        // The selection can outlive the detail — Search category results
+        // navigate Browse without clearing it. Rewriting history is only
+        // correct while the current entry still identifies this collection;
+        // otherwise the entry belongs to an unrelated destination (#2123).
+        const detailDisplayed =
+          page === 'collections' && parseCollectionIdParam(window.location.search) === collection.id
+        if (detailDisplayed) {
+          const parentPath =
+            collection.categoryId != null
+              ? (findCategoryPath(categories, collection.categoryId) ?? [])
+              : []
+          runCanvasNavigation(() => {
+            setSelectedCollectionId(null)
+            setSelectedCollectionItemId(null)
+            setSelectedCollectionSlotId(null)
+            setCollectionFromBrowse(false)
+            setPath(parentPath)
+            setPage('browse')
+            // Replace — not push — so browser Back can't reopen the dead
+            // `?collection=` entry left behind by a push (#2123 review).
+            replaceNavState(
+              'browse',
+              parentPath.map((c) => c.id),
+            )
+          })
+        } else {
+          setSelectedCollectionId(null)
+          setSelectedCollectionItemId(null)
+          setSelectedCollectionSlotId(null)
+          setCollectionFromBrowse(false)
+        }
+      }
+      await refreshCategories()
+      reloadMyCollectionsShelf()
+    },
+    [
+      page,
+      selectedCollectionId,
+      categories,
+      refreshCategories,
+      reloadMyCollectionsShelf,
+      replaceNavState,
+      runCanvasNavigation,
+      setErrorSnack,
+    ],
+  )
+
+  const handleDeleteCollectionFromStructure = useCallback(
+    async (collection: CollectionSummary) => {
+      try {
+        await collectionsData.remove(collection.id)
+      } catch (err) {
+        console.error('Failed to delete collection', err)
+        setErrorSnack(userMessage(err, 'Failed to delete collection.'))
+        return
+      }
+      if (collection.categoryId != null) {
+        tileOrderingCoordinator.invalidateRevision(collection.categoryId)
+      }
+      removedCollectionIdsRef.current.add(collection.id)
+      // `remove` clears the loaded detail but not the selection — close an
+      // open detail on the deleted collection exactly like
+      // `handleCloseCollection` so the page never renders an empty body.
+      if (selectedCollectionId === collection.id) {
+        // Same guard as conversion: only rewrite history while the current
+        // entry still identifies this collection — a selection left behind
+        // by Search navigation must not destroy an unrelated entry (#2123).
+        const detailDisplayed =
+          page === 'collections' && parseCollectionIdParam(window.location.search) === collection.id
+        if (detailDisplayed) {
+          runCanvasNavigation(() => {
+            setSelectedCollectionId(null)
+            setSelectedCollectionItemId(null)
+            setSelectedCollectionSlotId(null)
+            if (collectionFromBrowse) {
+              setCollectionFromBrowse(false)
+              setPage('browse')
+              replaceNavState(
+                'browse',
+                path.map((c) => c.id),
+              )
+            } else {
+              replaceNavState(
+                'collections',
+                [],
+                null,
+                collectionsData.filters.type === 'all'
+                  ? undefined
+                  : { type: collectionsData.filters.type },
+              )
+            }
+          })
+        } else {
+          setSelectedCollectionId(null)
+          setSelectedCollectionItemId(null)
+          setSelectedCollectionSlotId(null)
+          setCollectionFromBrowse(false)
+        }
+      }
+      await refreshCategories()
+      reloadMyCollectionsShelf()
+    },
+    [
+      collectionsData,
+      page,
+      selectedCollectionId,
+      collectionFromBrowse,
+      path,
+      refreshCategories,
+      reloadMyCollectionsShelf,
+      replaceNavState,
+      runCanvasNavigation,
+      setErrorSnack,
+    ],
   )
 
   // Membership links for the standalone image view — the Links tab shows them
@@ -2971,6 +3197,8 @@ export default function App() {
               detail={collectionsData.detail}
               detailLoading={collectionsData.detailLoading}
               detailError={collectionsData.detailError}
+              manageRequestId={manageCollectionRequestId}
+              onManageRequestConsumed={() => setManageCollectionRequestId(null)}
               onOpenCollection={handleOpenCollection}
               onCloseCollection={handleCloseCollection}
               onOpenImage={handleOpenCollectionImage}
@@ -3002,6 +3230,7 @@ export default function App() {
               }}
               onDelete={async (id) => {
                 await collectionsData.remove(id)
+                removedCollectionIdsRef.current.add(id)
                 reloadMyCollectionsShelf()
               }}
               onSaveOwners={async (id, userIds) => {
@@ -3847,6 +4076,19 @@ export default function App() {
         programs={programs}
         groups={groups}
         recycleBinEnabled={features?.recycleBin === true}
+        collectionHomesEnabled={features?.collectionHomes === true}
+        onCollectionManage={handleCollectionManageNavigate}
+        onRequestMoveCollection={canEditContent ? handleRequestMoveCollection : undefined}
+        onConvertCategoryToCollection={
+          canEditContent ? handleConvertCategoryToCollection : undefined
+        }
+        onConvertCollectionToPersonal={
+          canEditContent ? handleConvertCollectionToPersonal : undefined
+        }
+        onConvertCollectionToCategory={
+          canEditContent ? handleConvertCollectionToCategory : undefined
+        }
+        onDeleteCollection={canEditContent ? handleDeleteCollectionFromStructure : undefined}
       />
 
       {/* Move category dialog */}
@@ -3928,6 +4170,7 @@ export default function App() {
         onToggleVisibility={toggleCategoryVisibility}
         programs={programs}
         groups={groups}
+        collectionHomesEnabled={features?.collectionHomes === true}
       />
 
       {/* Move restriction confirmation dialog */}

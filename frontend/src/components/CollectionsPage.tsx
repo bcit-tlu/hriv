@@ -148,6 +148,10 @@ export interface CollectionsPageProps {
   detail: Collection | null
   detailLoading: boolean
   detailError: string | null
+  /** One-shot intent (#2099): open the member manager for this collection
+   *  once its detail has loaded — cleared via `onManageRequestConsumed`. */
+  manageRequestId?: number | null
+  onManageRequestConsumed?: () => void
   onOpenCollection: (id: number) => void
   onCloseCollection: () => void
   onOpenImage: (image: ImageItem) => void
@@ -741,6 +745,8 @@ export default function CollectionsPage({
   detail,
   detailLoading,
   detailError,
+  manageRequestId = null,
+  onManageRequestConsumed,
   onOpenCollection,
   onCloseCollection,
   onOpenImage,
@@ -809,6 +815,35 @@ export default function CollectionsPage({
     setGraphDialogFor(detail?.id ?? null)
     if (graphDialogOpen) setGraphDialogOpen(false)
   }
+  // One-shot manage intent (#2099): the structure dialog's row click lands
+  // here. Opening the member manager is a same-component render-phase
+  // adjustment (the graph-dialog pattern above) gated on edit permission —
+  // read-only viewers land on the collection detail without the editor,
+  // which they could stage but never save. Consuming the request mutates
+  // the parent's state, so it runs in an effect; the ref pins consumption
+  // to once per request even while the parent's clear is still in flight
+  // (the effect re-runs when the dialog opens), and a cleared request
+  // re-arms it.
+  if (
+    manageRequestId != null &&
+    detail != null &&
+    detail.id === manageRequestId &&
+    detail.permissions.canEdit &&
+    !manageOpen
+  ) {
+    setManageOpen(true)
+  }
+  const consumedManageRequestRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (manageRequestId == null) {
+      consumedManageRequestRef.current = null
+      return
+    }
+    if (detail == null || detail.id !== manageRequestId) return
+    if (consumedManageRequestRef.current === manageRequestId) return
+    consumedManageRequestRef.current = manageRequestId
+    onManageRequestConsumed?.()
+  }, [manageRequestId, detail, onManageRequestConsumed])
 
   const categoryPaths = useMemo(() => buildCategoryPaths(categories), [categories])
   // Details-drawer program/group names per member (#1862): same narrowing

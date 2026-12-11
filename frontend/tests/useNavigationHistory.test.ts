@@ -238,6 +238,34 @@ describe('useNavigationHistory', () => {
     })
   })
 
+  describe('replaceNavState (#2123 review)', () => {
+    it('rewrites the current entry at the same index instead of pushing', () => {
+      const replaceStateSpy = vi.spyOn(window.history, 'replaceState')
+      const onPopState = vi.fn()
+      const { result } = renderHook(() => useNavigationHistory(onPopState))
+
+      act(() => result.current.pushNavState('collections', [], null, { collection: '12' }))
+      const pushedIndex = (pushStateSpy.mock.calls[0][0] as NavHistoryState).historyIndex
+      pushStateSpy.mockClear()
+      replaceStateSpy.mockClear()
+
+      act(() => result.current.replaceNavState('browse', [1]))
+
+      expect(replaceStateSpy).toHaveBeenCalledTimes(1)
+      expect(pushStateSpy).not.toHaveBeenCalled()
+      const [state, , url] = replaceStateSpy.mock.calls[0]
+      const nav = state as NavHistoryState
+      expect(nav.page).toBe('browse')
+      expect(nav.catIds).toEqual([1])
+      // Same position as the entry it replaces — Back crosses over it to
+      // whatever preceded the destroyed detail, never back onto it.
+      expect(nav.historyIndex).toBe(pushedIndex)
+      expect(url).toContain('cat=1')
+      expect(url).not.toContain('collection=')
+      replaceStateSpy.mockRestore()
+    })
+  })
+
   describe('popstate handling', () => {
     it('restores the displayed entry when a guarded Back traversal is rejected', () => {
       window.history.replaceState(buildNavHistoryState('browse', [], null, 3), '', '/')

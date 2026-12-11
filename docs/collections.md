@@ -1720,6 +1720,74 @@ server gates it exactly like any other open, and a rejection clears the
 pending state and the param so URL sync can resume. Richer Location /
 Also-in surfaces are #2101's scope.
 
+### Manage structure dialog with collection leaves (#2099)
+
+**Where.** `components/ManageCategoriesDialog.tsx` (the dialog),
+`components/manageCategoriesDialogUtils.ts` (`flattenStructureOptions`,
+`diffCollectionMoves`, the generalized `reorderFlatOptions` /
+`interleavedTileOrders`), with persistence wired through
+`useCategoryActions.reorderTilesFromManage` and dialog-level action
+handlers in `App.tsx`. Everything here is gated on the
+`collection_homes` flag — with it off the dialog is exactly the legacy
+Manage Categories dialog (same rows, same drag rules, no collection
+surfaces).
+
+**Leaf rows.** Filed collections render as leaf rows interleaved in tile
+order among their sibling sub-categories (canonical tie-break: category
+before collection, then id — mirroring the server). A leaf carries the
+negative of its collection id as its row id so expansion preferences and
+drag bookkeeping never collide with category ids; collapsing a category
+hides its leaves with the rest of the subtree, and a category whose only
+children are leaves still renders its expand toggle. Leaves render the
+collection icon, the shared `AccessCue`, the inherited-restriction cue
+the way a sub-category shows it, and their image count; category rows
+count filed collections in the count line (`2 sub-categories · 1
+collection · 14 images`). Personal (unfiled) collections are never
+listed — they are not part of the Browse structure. Clicking a leaf's
+label navigates to the collection on the Collections page and opens its
+member manager (a one-shot request the page consumes once the detail
+loads).
+
+**Row menus.** Overflow menus carry the structure actions. Category rows
+offer **Convert to collection** only for non-root leaf categories with
+no filed collections (eligibility is enforced server-side — the menu is
+a courtesy, not the gate), behind a confirmation that states the
+images-to-members conversion. Leaf rows offer **Manage** (member
+manager), **Move** (the Move Collection dialog — whose root destination
+reads _Convert to personal collection_ with the flag on), **Convert to
+personal collection** (direct — reversible by re-filing), **Convert to
+category** (sequence only; the confirmation lists the linked images that
+will be dropped and states that saved views and labels are lost, backed
+by `GET …/convert-to-category-impact`), and **Delete** (the confirmation
+states where homed images go — Recently deleted — and that linked
+members die with the collection, backed by `GET …/delete-impact`),
+each gated on the collection's permissions.
+
+**Guarded category delete.** Decision 24 surfaces in the delete
+confirmation: when `GET /api/categories/{id}/delete-impact` reports
+collections anywhere in the subtree, the dialog lists them by name and
+offers no delete — only Close. Otherwise it states the binned-image
+count (or the legacy uncategorized fallback) and warns about images
+linked from collections elsewhere (`linked_elsewhere`, named per the
+caller-visible/hidden-count convention). The impact preflight now runs
+whenever the recycle bin **or** collection homes is on; a failed fetch
+still degrades to count-free wording rather than blocking the delete.
+
+**Drag-and-drop.** Collection rows drag like category rows: reorder
+among siblings or refile under another category. Nothing can be dropped
+into a collection — when the row above the insertion line is a leaf the
+depth clamps to the leaf's own depth and the upward parent scan skips
+leaves — and a dragged collection can never resolve to the root (unfiled
+is personal, and that conversion is a menu/Move action, not a drag
+target). Refiles persist through `POST /api/collections/{id}/move` with
+the collection's version before the scope orders report to the
+tile-ordering coordinator, symmetric with category parent moves; a
+failed POST surfaces the error snackbar and reverts the optimistic tree.
+Collection slots in a scope's order move exactly like category slots —
+a refiled collection collapses out of its old scope and appends to the
+new one. See [drag-and-drop](drag-and-drop.md) for the drop-target
+rules and the feel-test gate.
+
 ### "Add to Collection" from the image view (#1415)
 
 **Where.** `App.tsx` (button + snackbars), `components/AddToCollectionDialog.tsx`,

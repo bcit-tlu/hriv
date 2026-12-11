@@ -40,6 +40,13 @@ const apiMocks = vi.hoisted(() => ({
   createGroup: vi.fn(),
   updateGroup: vi.fn(),
   deleteGroup: vi.fn(),
+  convertCategoryToCollection: vi.fn(),
+  convertCollectionToCategory: vi.fn(),
+}))
+
+/** Target object the Manage structure mock's collection-action buttons use. */
+const structureActionMocks = vi.hoisted(() => ({
+  convertTarget: null as { id: number; categoryId: number | null; version: number } | null,
 }))
 
 vi.mock('../src/api', async (importOriginal) => ({
@@ -196,6 +203,9 @@ function resetFixtures() {
   apiMocks.createGroup.mockResolvedValue({})
   apiMocks.updateGroup.mockResolvedValue({})
   apiMocks.deleteGroup.mockResolvedValue(undefined)
+  apiMocks.convertCategoryToCollection.mockResolvedValue({})
+  apiMocks.convertCollectionToCategory.mockResolvedValue({})
+  structureActionMocks.convertTarget = null
   browseDataFns.refreshCategories.mockResolvedValue([])
   browseDataFns.refreshUncategorizedImages.mockResolvedValue([])
   mockImage.active = true
@@ -626,9 +636,23 @@ vi.mock('../src/components/ManageCategoriesDialog', () => ({
   default: ({
     onReorderComplete,
     onDragActiveChange,
+    onConvertCategoryToCollection,
+    onConvertCollectionToCategory,
+    onDeleteCollection,
   }: {
     onReorderComplete: () => Promise<void>
     onDragActiveChange?: (active: boolean) => void
+    onConvertCategoryToCollection?: (categoryId: number) => Promise<void>
+    onConvertCollectionToCategory?: (collection: {
+      id: number
+      categoryId: number | null
+      version: number
+    }) => Promise<void>
+    onDeleteCollection?: (collection: {
+      id: number
+      categoryId: number | null
+      version: number
+    }) => Promise<void>
   }) => (
     <>
       <button type="button" onClick={() => void onReorderComplete()}>
@@ -639,6 +663,27 @@ vi.mock('../src/components/ManageCategoriesDialog', () => ({
       </button>
       <button type="button" onClick={() => onDragActiveChange?.(false)}>
         End manage drag
+      </button>
+      <button type="button" onClick={() => void onConvertCategoryToCollection?.(3)}>
+        Convert category to collection
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          structureActionMocks.convertTarget != null &&
+          void onConvertCollectionToCategory?.(structureActionMocks.convertTarget)
+        }
+      >
+        Convert collection to category
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          structureActionMocks.convertTarget != null &&
+          void onDeleteCollection?.(structureActionMocks.convertTarget)
+        }
+      >
+        Delete collection in structure
       </button>
     </>
   ),
@@ -980,6 +1025,7 @@ vi.mock('../src/components/SearchModal', () => ({
     onClose,
     onSelectImage,
     onSelectCollection,
+    onSelectCategory,
     onAddImagesToCollection,
   }: {
     open: boolean
@@ -988,6 +1034,7 @@ vi.mock('../src/components/SearchModal', () => ({
     onClose: () => void
     onSelectImage: (image: typeof mockSecondImage, categoryPath: typeof mockCategories) => void
     onSelectCollection?: (collectionId: number) => void
+    onSelectCategory?: (categoryPath: typeof mockCategories) => void
     onAddImagesToCollection?: (images: { id: number }[]) => void
   }) => (
     <>
@@ -1001,6 +1048,9 @@ vi.mock('../src/components/SearchModal', () => ({
       </button>
       <button type="button" onClick={() => onSelectCollection?.(5)}>
         Select collection 5
+      </button>
+      <button type="button" onClick={() => onSelectCategory?.(mockCategories)}>
+        Select category from search
       </button>
       <button type="button" onClick={() => onAddImagesToCollection?.([{ id: 10 }, { id: 11 }])}>
         Add selected images to collection
@@ -1070,6 +1120,7 @@ vi.mock('../src/useBrowseData', async () => {
 })
 
 const pushNavStateMock = vi.fn()
+const replaceNavStateMock = vi.fn()
 let popStateHandler:
   | ((
       page: string,
@@ -1093,7 +1144,11 @@ vi.mock('../src/useNavigationHistory', async (importOriginal) => {
     ) => {
       if (realBoardNavigation.enabled) return actual.useNavigationHistory(onPopState)
       popStateHandler = onPopState
-      return { pushNavState: pushNavStateMock, replayPopState: vi.fn() }
+      return {
+        pushNavState: pushNavStateMock,
+        replaceNavState: replaceNavStateMock,
+        replayPopState: vi.fn(),
+      }
     },
     buildNavHistoryState: (...args: Parameters<typeof actual.buildNavHistoryState>) =>
       realBoardNavigation.enabled ? actual.buildNavHistoryState(...args) : undefined,
@@ -3605,6 +3660,153 @@ describe('App collection browse context (#1529)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close collection' }))
     expect(pushNavStateMock).toHaveBeenLastCalledWith('browse', [])
     await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+  })
+
+  it('converting the open category to a collection truncates the Browse path (#2123 review)', async () => {
+    // Viewing the deep leaf (id 3) when the structure dialog converts it —
+    // the category leaves the tree, so Browse falls back to its parent.
+    mockInitialPath = mockDeepPath
+    await renderWithCollectionsEnabled()
+    await screen.findByText('Intracranial Hemorrhages ICH 1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Convert category to collection' }))
+    expect(apiMocks.convertCategoryToCollection).toHaveBeenCalledWith(3)
+
+    await waitFor(() =>
+      expect(screen.queryByText('Intracranial Hemorrhages ICH 1')).not.toBeInTheDocument(),
+    )
+    const categoryBreadcrumb = screen.getByLabelText('category breadcrumb')
+    expect(within(categoryBreadcrumb).getByText('Head Pathologies')).toBeInTheDocument()
+  })
+
+  it('converting the open collection to a category lands Browse on the parent scope (#2123 review)', async () => {
+    structureActionMocks.convertTarget = { id: 5, categoryId: 1, version: 1 }
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection tile' }))
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '5')
+    pushNavStateMock.mockClear()
+    // The harness stubs URL sync — the guard that the current entry still
+    // identifies the collection reads the real `?collection=` param.
+    window.history.replaceState(null, '', '/?cat=1&collection=5')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Convert collection to category' }))
+    expect(apiMocks.convertCollectionToCategory).toHaveBeenCalledWith(5, {})
+
+    // Replace — not push — so browser Back cannot reopen the dead
+    // `?collection=` entry (#2123 review round 2).
+    await waitFor(() => expect(replaceNavStateMock).toHaveBeenLastCalledWith('browse', [1]))
+    expect(pushNavStateMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+  })
+
+  it('deleting the open collection from the structure dialog closes its detail (#2123 review)', async () => {
+    structureActionMocks.convertTarget = { id: 5, categoryId: 1, version: 1 }
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection tile' }))
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '5')
+    pushNavStateMock.mockClear()
+    window.history.replaceState(null, '', '/?cat=1&collection=5')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete collection in structure' }))
+
+    // Opened from Browse — closing restores the Browse scope, like Close,
+    // but the dead entry is replaced rather than pushed (#2123 review round 2).
+    await waitFor(() => expect(replaceNavStateMock).toHaveBeenLastCalledWith('browse', [1]))
+    expect(pushNavStateMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+  })
+
+  it('deleting a list-opened collection replaces the entry with the Collections list (#2123 review)', async () => {
+    structureActionMocks.convertTarget = { id: 12, categoryId: null, version: 1 }
+    window.history.replaceState(null, '', '/?collection=12')
+    await renderWithCollectionsEnabled()
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '12')
+    pushNavStateMock.mockClear()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete collection in structure' }))
+
+    await waitFor(() =>
+      expect(replaceNavStateMock).toHaveBeenLastCalledWith('collections', [], null, undefined),
+    )
+    expect(pushNavStateMock).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', 'null'),
+    )
+  })
+
+  it("converting an inactive collection leaves the Search destination's entry intact (#2123 review)", async () => {
+    // Search category results navigate Browse without clearing the
+    // collection selection — the current history entry then belongs to the
+    // Search destination, and conversion must not replace it.
+    structureActionMocks.convertTarget = { id: 5, categoryId: 1, version: 1 }
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection tile' }))
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '5')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select category from search' }))
+    await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+    const searchPush = pushNavStateMock.mock.calls.at(-1)
+    pushNavStateMock.mockClear()
+    replaceNavStateMock.mockClear()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Convert collection to category' }))
+    expect(apiMocks.convertCollectionToCategory).toHaveBeenCalledWith(5, {})
+
+    await waitFor(() => expect(apiMocks.convertCollectionToCategory).toHaveBeenCalled())
+    // No history write at all — the Search destination's pushed entry is
+    // the last navigation record and stays reachable via Back.
+    expect(replaceNavStateMock).not.toHaveBeenCalled()
+    expect(pushNavStateMock).not.toHaveBeenCalled()
+    expect(searchPush?.[0]).toBe('browse')
+  })
+
+  it('resolves a Forward entry for a deleted collection to its Browse origin (#2123 review)', async () => {
+    // Back → delete → Forward: the forward entry still carries the dead
+    // `?collection=` id, so the pop must resolve to the Browse scope the
+    // detail was opened from instead of loading a not-found detail.
+    structureActionMocks.convertTarget = { id: 5, categoryId: 1, version: 1 }
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection tile' }))
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '5')
+
+    window.history.replaceState(null, '', '/?cat=1&collection=5')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete collection in structure' }))
+    await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+
+    window.history.replaceState(null, '', '/?cat=1&collection=5')
+    expect(window.location.search).toBe('?cat=1&collection=5')
+    act(() => {
+      popStateHandler!('collections', [1], null, { collectionFromBrowse: true })
+    })
+
+    // Landed on Browse at the origin scope — no dead detail selection.
+    expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('category breadcrumb')).toBeInTheDocument()
+  })
+
+  it('resolves a Forward entry for a deleted list-opened collection to the bare list (#2123 review)', async () => {
+    structureActionMocks.convertTarget = { id: 12, categoryId: null, version: 1 }
+    window.history.replaceState(null, '', '/?collection=12')
+    await renderWithCollectionsEnabled()
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '12')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete collection in structure' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', 'null'),
+    )
+
+    window.history.replaceState(null, '', '/?collection=12')
+    act(() => {
+      popStateHandler!('collections', [], null, {})
+    })
+
+    // Stays on the Collections list with no selection — the dead detail
+    // never loads.
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', 'null')
   })
 
   it('restores the Browse-root origin from ?from=browse on popstate (#1592)', async () => {

@@ -1,14 +1,45 @@
 import type { Category, CollectionSummary, ImageItem } from '../types'
 import type { TileOrderItemRef } from '../api'
-import type { FlatCategoryOption } from './categoryOptionUtils'
+import {
+  countDescendantImages,
+  countDescendantSubcategories,
+  type FlatCategoryOption,
+} from './categoryOptionUtils'
 import type { ReorderDragContext } from '../tileOrdering'
 
 export type FlatOption = FlatCategoryOption
 
-/** A category whose parent changed in a Manage Categories drop. */
+/** A category whose parent changed in a Manage structure drop. */
 export interface ParentMove {
   categoryId: number
   newParentId: number | null
+}
+
+/** A collection refiled to another category in a Manage structure drop (#2099). */
+export interface CollectionMove {
+  collectionId: number
+  newParentId: number | null
+}
+
+/**
+ * One row in the Manage structure dialog (#2099): a category node, or a
+ * collection leaf filed under it. Like the destination picker (#2098),
+ * collection rows carry the negative of their collection id as `id` so they
+ * never collide with category ids in the expansion-preference store or the
+ * drag bookkeeping. Leaves sit at `parentCategory.depth + 1`, interleaved
+ * with sibling categories in tile order (canonical tie-break category before
+ * collection, then id — mirroring `interleavedTileOrders`).
+ */
+export interface StructureRow extends FlatCategoryOption {
+  kind: 'category' | 'collection'
+  /** Set when `kind === 'collection'`. */
+  collection?: CollectionSummary
+  /** Filed collections anywhere in the subtree (categories only). */
+  descendantCollectionCount: number
+  /** Direct sub-category count — the convert-to-collection guard. */
+  directChildCount: number
+  /** Directly filed collection count — the convert-to-collection guard. */
+  directCollectionCount: number
 }
 
 /** The full interleaved tile order for one ordering scope (parent category). */
@@ -32,6 +63,133 @@ export function diffParentMoves(newCatList: FlatOption[], oldCatList: FlatOption
     .map((o) => ({ categoryId: o.id, newParentId: o.parentId }))
 }
 
+/** Collection leaves refiled to another category between the old and the
+ *  dropped list (#2099). Rows carry `-collection.id`; the move reports the
+ *  real collection id. */
+export function diffCollectionMoves(
+  newList: StructureRow[],
+  oldList: StructureRow[],
+): CollectionMove[] {
+  const oldParentById = new Map(
+    oldList.filter((o) => o.kind === 'collection').map((o) => [o.id, o.parentId]),
+  )
+  return newList
+    .filter(
+      (o) =>
+        o.kind === 'collection' &&
+        oldParentById.has(o.id) &&
+        oldParentById.get(o.id) !== o.parentId,
+    )
+    .map((o) => ({ collectionId: -o.id, newParentId: o.parentId }))
+}
+
+/** Filed collections anywhere in a category subtree — the count line's
+ *  "N collections" (epic #2091 decision 3). */
+function countDescendantCollections(node: Category): number {
+  let count = node.collections.length
+  for (const child of node.children) {
+    count += countDescendantCollections(child)
+  }
+  return count
+}
+
+/**
+ * Flatten the category tree for the Manage structure dialog (#2099),
+ * interleaving each category's filed collections as leaf rows among its
+ * sub-categories in tile order (canonical tie-break category before
+ * collection, then id — mirroring `interleavedTileOrders`). Personal
+ * (unfiled) collections are not listed. A collection leaf inherits the
+ * restriction cascade of the category chain it is filed in, exactly the way
+ * a sub-category row does.
+ */
+export function flattenStructureOptions(nodes: Category[]): StructureRow[] {
+  const result: StructureRow[] = []
+
+  const emitScope = (
+    childNodes: Category[],
+    collections: CollectionSummary[],
+    depth: number,
+    parentId: number | null,
+    ancestorProgramRestricted: boolean,
+    ancestorGroupRestricted: boolean,
+  ) => {
+    type Member =
+      | { kind: 'category'; node: Category; sortOrder: number }
+      | { kind: 'collection'; collection: CollectionSummary; sortOrder: number }
+    const memberId = (m: Member) => (m.kind === 'category' ? m.node.id : m.collection.id)
+    const members: Member[] = [
+      ...childNodes.map((node): Member => ({ kind: 'category', node, sortOrder: node.sortOrder })),
+      ...collections.map((collection): Member => ({
+        kind: 'collection',
+        collection,
+        sortOrder: collection.sortOrder,
+      })),
+    ].sort(
+      (a, b) =>
+        a.sortOrder - b.sortOrder ||
+        (a.kind === 'category' ? 0 : 1) - (b.kind === 'category' ? 0 : 1) ||
+        memberId(a) - memberId(b),
+    )
+
+    for (const member of members) {
+      if (member.kind === 'collection') {
+        const c = member.collection
+        const ownProgram = c.programIds.length > 0
+        const ownGroup = c.groupIds.length > 0
+        result.push({
+          id: -c.id,
+          label: c.name,
+          depth,
+          status: 'active',
+          parentId,
+          imageCount: c.imageCount,
+          childCount: 0,
+          programIds: c.programIds,
+          groupIds: c.groupIds,
+          inheritedProgramRestriction: !ownProgram && ancestorProgramRestricted,
+          inheritedGroupRestriction: !ownGroup && ancestorGroupRestricted,
+          kind: 'collection',
+          collection: c,
+          descendantCollectionCount: 0,
+          directChildCount: 0,
+          directCollectionCount: 0,
+        })
+        continue
+      }
+      const node = member.node
+      const hasOwnProgramRestriction = node.programIds.length > 0
+      const hasOwnGroupRestriction = node.groupIds.length > 0
+      result.push({
+        id: node.id,
+        label: node.label,
+        depth,
+        status: node.status ?? 'active',
+        parentId,
+        imageCount: countDescendantImages(node),
+        childCount: countDescendantSubcategories(node),
+        programIds: node.programIds,
+        groupIds: node.groupIds,
+        inheritedProgramRestriction: !hasOwnProgramRestriction && ancestorProgramRestricted,
+        inheritedGroupRestriction: !hasOwnGroupRestriction && ancestorGroupRestricted,
+        kind: 'category',
+        descendantCollectionCount: countDescendantCollections(node),
+        directChildCount: node.children.length,
+        directCollectionCount: node.collections.length,
+      })
+      emitScope(
+        node.children,
+        node.collections,
+        depth + 1,
+        node.id,
+        ancestorProgramRestricted || hasOwnProgramRestriction,
+        ancestorGroupRestricted || hasOwnGroupRestriction,
+      )
+    }
+  }
+  emitScope(nodes, [], 0, null, false, false)
+  return result
+}
+
 /**
  * Re-derive the flat option list's sibling ordering from the coordinator's
  * per-scope display orders, so the dialog reflects optimistic/pending order
@@ -41,38 +199,45 @@ export function diffParentMoves(newCatList: FlatOption[], oldCatList: FlatOption
  * so they do not visibly jump while the reload is in flight.
  *
  * INVARIANT: this placement rule (unknown members keep their slot, known
- * members re-ranked within slots of their own type) must stay in sync with
- * the partial-coverage branch of `interleavedTileOrders` below — the drop
- * handler diffs against what this function draws, so a divergence makes
- * untouched scopes falsely diff as changed.
+ * members re-ranked as one mixed sequence within the positions of known
+ * members) must stay in sync with the partial-coverage branch of
+ * `interleavedTileOrders` below — the drop handler diffs against what this
+ * function draws, so a divergence makes untouched scopes falsely diff as
+ * changed.
  */
-export function reorderFlatOptions(
-  options: FlatOption[],
+export function reorderFlatOptions<T extends FlatOption>(
+  options: T[],
   displayOrderFor: (parentId: number | null) => TileOrderItemRef[] | null,
-): FlatOption[] {
-  const byParent = new Map<string, FlatOption[]>()
+): T[] {
+  const byParent = new Map<string, T[]>()
   for (const opt of options) {
     const key = String(opt.parentId)
     if (!byParent.has(key)) byParent.set(key, [])
     byParent.get(key)!.push(opt)
   }
 
-  const result: FlatOption[] = []
+  const result: T[] = []
   const emit = (parentId: number | null) => {
     const siblings = byParent.get(String(parentId)) ?? []
     if (siblings.length === 0) return
     const displayOrder = displayOrderFor(parentId)
     let ordered = siblings
     if (displayOrder) {
+      // Re-rank known members as ONE mixed sequence (the INVARIANT above):
+      // categories keyed by id, collection leaves (#2099) by -collectionId —
+      // the same id space the rows use. Per-type ranking cannot express a
+      // cross-type reorder, so a collection dragged past only categories
+      // would snap back to its old visual slot.
       const rank = new Map<number, number>()
       displayOrder.forEach((ref, i) => {
         if (ref.type === 'category') rank.set(ref.id, i)
+        else if (ref.type === 'collection') rank.set(-ref.id, i)
       })
       const ranked = siblings
         .filter((s) => rank.has(s.id))
         .sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
-      let rankedIdx = 0
-      ordered = siblings.map((s) => (rank.has(s.id) ? ranked[rankedIdx++] : s))
+      let idx = 0
+      ordered = siblings.map((s) => (rank.has(s.id) ? ranked[idx++] : s))
     }
     for (const opt of ordered) {
       result.push(opt)
@@ -175,7 +340,18 @@ export function interleavedTileOrders(
   collectionsByParent: Map<string, CollectionSummary[]>,
   categorySortOrders: Map<number, number>,
   displayOrderFor?: (parentId: number | null) => TileOrderItemRef[] | null,
-  draggedCategoryId?: number,
+  draggedItem?: { type: 'category' | 'collection'; id: number },
+  /**
+   * Mixed category + collection refs per scope in the dropped list's row
+   * order (#2099). When provided, structure slots (category or collection)
+   * in the template refill from this sequence in order — cross-type
+   * reorders persist, a refiled collection leaves its old scope, and
+   * members moved in beyond the slot count append (mirroring cross-parent
+   * categories). Omitted (flag off / legacy callers): category slots
+   * refill from `newCatList` and collections pass through at their
+   * template positions unchanged.
+   */
+  newStructureRefsByParent?: Map<string, TileOrderItemRef[]>,
 ): ScopeOrder[] {
   // Group categories by parent (preserving list order)
   const groupByParent = (list: FlatOption[]) => {
@@ -192,12 +368,14 @@ export function interleavedTileOrders(
 
   // Collect all parent keys that appear in old or new categories OR have
   // images/collections (a scope all categories left still needs its
-  // remaining order).
+  // remaining order). A collection refiled into an otherwise memberless
+  // category is only visible in the new structure map (#2099).
   const allParentKeys = new Set([
     ...newByParent.keys(),
     ...oldByParent.keys(),
     ...imagesByParent.keys(),
     ...collectionsByParent.keys(),
+    ...(newStructureRefsByParent?.keys() ?? []),
   ])
 
   const scopes: ScopeOrder[] = []
@@ -274,59 +452,83 @@ export function interleavedTileOrders(
         )
       } else if (known.length > 0) {
         // Partial coverage (e.g. a cross-parent move's refresh window):
-        // re-rank each type within its own slots so a ranked category can
-        // never land in an image slot. This keeps the category subsequence
+        // re-rank structure members (categories + collections) as one mixed
+        // sequence within structure slots so cross-type order survives, and
+        // images within image slots — a ranked structure member can never
+        // land in an image slot. This keeps the structure subsequence
         // identical to what reorderFlatOptions draws (see the INVARIANT on
         // its doc comment), so an untouched scope never diffs as changed
         // merely because the coordinator's order is missing a member.
-        const rankedByType: Record<TileOrderItemRef['type'], TileOrderItemRef[]> = {
-          category: [],
-          collection: [],
-          image: [],
-        }
-        for (const ref of known) rankedByType[ref.type].push(ref)
-        for (const refs of Object.values(rankedByType)) {
-          refs.sort((a, b) => rank.get(`${a.type}:${a.id}`)! - rank.get(`${b.type}:${b.id}`)!)
-        }
-        const idx: Record<TileOrderItemRef['type'], number> = {
-          category: 0,
-          collection: 0,
-          image: 0,
-        }
-        template = oldOrder.map((ref) =>
-          rank.has(`${ref.type}:${ref.id}`) ? rankedByType[ref.type][idx[ref.type]++] : ref,
-        )
+        const rankedStructure = known
+          .filter((ref) => ref.type !== 'image')
+          .sort((a, b) => rank.get(`${a.type}:${a.id}`)! - rank.get(`${b.type}:${b.id}`)!)
+        const rankedImages = known
+          .filter((ref) => ref.type === 'image')
+          .sort((a, b) => rank.get(`${a.type}:${a.id}`)! - rank.get(`${b.type}:${b.id}`)!)
+        let structureIdx = 0
+        let imageIdx = 0
+        template = oldOrder.map((ref) => {
+          if (!rank.has(`${ref.type}:${ref.id}`)) return ref
+          return ref.type === 'image' ? rankedImages[imageIdx++] : rankedStructure[structureIdx++]
+        })
       }
     }
 
-    // Replace category slots with new categories in order; collapse/append
-    // if the count changed (cross-parent move). Images and collections pass
-    // through at their template positions.
+    // Replace structure slots with the dropped order; collapse/append if
+    // the count changed (cross-parent move). With `newStructureRefsByParent`
+    // (#2099) category and collection slots form one sequence refilled from
+    // the mixed row order — a cross-type reorder changes the output even
+    // when each per-type subsequence is unchanged. Otherwise (legacy)
+    // category slots refill from the new category list and collections pass
+    // through at their template positions. Images always pass through.
+    // A scope missing from the map drained all structure members — treat it
+    // as an empty sequence, not as legacy.
+    const newStructureRefs = newStructureRefsByParent
+      ? (newStructureRefsByParent.get(parentKey) ?? [])
+      : undefined
     const newOrder: TileOrderItemRef[] = []
     let newCatIdx = 0
+    let newStructureIdx = 0
     for (const ref of template) {
-      if (ref.type !== 'category') {
+      if (ref.type === 'image') {
         newOrder.push(ref)
-      } else if (newCatIdx < newCats.length) {
+      } else if (newStructureRefs) {
+        if (newStructureIdx < newStructureRefs.length) {
+          newOrder.push(newStructureRefs[newStructureIdx++])
+        }
+        // else: member was moved away — slot collapses
+      } else if (ref.type === 'category') {
+        if (newCatIdx < newCats.length) {
+          newOrder.push({ type: 'category', id: newCats[newCatIdx++].id })
+        }
+        // else: category was moved away — slot collapses
+      } else {
+        newOrder.push(ref)
+      }
+    }
+    if (newStructureRefs) {
+      while (newStructureIdx < newStructureRefs.length) {
+        // Moved-in members beyond the slot count append, mirroring
+        // cross-parent categories.
+        newOrder.push(newStructureRefs[newStructureIdx++])
+      }
+    } else {
+      while (newCatIdx < newCats.length) {
         newOrder.push({ type: 'category', id: newCats[newCatIdx++].id })
       }
-      // else: category was moved away — slot collapses
-    }
-    while (newCatIdx < newCats.length) {
-      newOrder.push({ type: 'category', id: newCats[newCatIdx++].id })
     }
 
     if (newOrder.length === 0 || sameRefs(template, newOrder)) continue
     const scopeOrder: ScopeOrder = { scope: parentId, order: newOrder }
-    if (draggedCategoryId !== undefined) {
+    if (draggedItem !== undefined) {
       const isDragged = (ref: TileOrderItemRef) =>
-        ref.type === 'category' && ref.id === draggedCategoryId
+        ref.type === draggedItem.type && ref.id === draggedItem.id
       const fromIndex = template.findIndex(isDragged)
       const toIndex = newOrder.findIndex(isDragged)
       if (fromIndex !== -1 || toIndex !== -1) {
         scopeOrder.dragContext = {
-          itemType: 'category',
-          itemId: draggedCategoryId,
+          itemType: draggedItem.type,
+          itemId: draggedItem.id,
           fromIndex,
           toIndex,
         }
