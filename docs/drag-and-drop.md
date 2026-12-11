@@ -23,7 +23,10 @@ The **Add to Collection** dialog remains available for adding images to
 collections. The former root-tile drag-add path is no longer available to
 students adding images to their own unfiled collections.
 
-> **Scope.** This contract is Browse-grid-specific. The collection member
+> **Scope.** This contract is Browse-grid-specific. Homed images (epic
+> #2091) never render as Browse-grid tiles — they live in their home
+> collection's member manager — so no Browse drag gesture can ever target
+> one. The collection member
 > manager (`CollectionManageDialog`, #1566) runs its own `DragDropProvider`
 > with plain `useSortable` member tiles (`cmi-` sources only) — none of the
 > near/far-half machinery applies there, though the same sensor policy and

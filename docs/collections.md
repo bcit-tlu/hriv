@@ -433,6 +433,40 @@ detach runs inside database restore: source rows are deleted before
 collections, and surviving bulk-import jobs (never exported) are detached
 so they cannot resume homing into replaced data.
 
+**Reading homed images (#2095).** A homed image belongs to its collection,
+never to a category or the Browse root (epic rule 7), and every listing
+agrees:
+
+- The category tree's per-category image arrays, the `uncategorized=true`
+  root bucket, category fallback covers and category tile-order scopes all
+  exclude homed images; a reorder naming one is rejected exactly like an
+  unknown id. Tree nodes carry direct-member counts (`child_count`,
+  `collection_count`, `image_count`) — sub-category images are never rolled
+  up, and images inside collections count on the collection, never on the
+  category.
+- `ImageOut.location` reports where an image lives: `category_path` (the
+  `›`-joined label chain of its category — or, for a homed image, of the
+  category its home collection is filed in, `null` when the collection is
+  unfiled) plus `home_collection_id`/`home_collection_name` for homed
+  images. It is resolved server-side (`resolve_image_locations`) on
+  `GET /api/images`, `GET /api/images/{id}`, collection members, collection
+  graph image nodes and the measurement review list — nobody can open an
+  image whose home they may not view, so the location never discloses
+  anything the image itself does not already imply.
+- `GET /api/images?home_collection_id=<id>` filters the Manage list to
+  images homed in that collection ("in collection X"); students still pass
+  the visibility clause, so an invisible collection simply yields no rows.
+- `CollectionSummaryOut`/`CollectionOut` split visible membership into
+  `homed_count` (homed here) and `linked_count` (linked from elsewhere) —
+  same visible-only convention as `image_count`. Each member carries
+  `homed_here` and its true `location`, so the UI can distinguish linked
+  images (#2100 designs the visual treatment).
+- `GET /api/collections/{id}/linked-elsewhere` backs the convert/delete
+  warnings: for each of the collection's homed images linked from other
+  collections, the linking collections the caller may view are named and
+  the rest are counted in `hidden_count` — a private or otherwise
+  invisible linking collection is never disclosed.
+
 ### Who can manage a collection (#1531)
 
 "Owner" below means holding a `collection_owners` row; "program instructor"
