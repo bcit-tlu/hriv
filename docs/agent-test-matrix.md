@@ -11,9 +11,9 @@ commands.
 - Frontend: from `frontend/`, `npm test -- <pattern>` — Vitest matches `<pattern>`
   as a substring of the test file path (tests live in `frontend/tests/`).
 - Storybook stories (`play` functions + axe checks): from `frontend/`,
-  `npm run test:storybook -- --run <story files>`. CI runs the whole suite with
-  `--no-file-parallelism` (see [Storybook and Chromatic](storybook-chromatic.md));
-  do the same for a full local run.
+  `npm run test:storybook -- --run <story files>`. Omit the file paths to run
+  the full suite. The script runs files serially by default (see
+  [Storybook and Chromatic](storybook-chromatic.md)).
 
 All test file names below are verified against `backend/tests/` and
 `frontend/tests/`. Run the **full** suite (`poetry run pytest` / `npm test`)
@@ -27,6 +27,8 @@ fail, in stories marked `a11y.test: 'todo'`).
 ### Changed Browse image Previous / Next (#2082)
 
 - Frontend: `npx vitest run --config vite.config.ts tests/browseImageNavigation.test.ts tests/components/ViewerEdgeNav.test.tsx tests/components/SequenceCollectionViewer.test.tsx tests/App.test.tsx`.
+- For viewport, selection rectangle and lock handoff, also run
+  `npx vitest run --config vite.config.ts tests/useShareableImageState.test.ts tests/components/CanvasOverlay.test.tsx`.
 - Check category-own versus root uncategorized ordering, missing selection and
   boundary cases, no wrap/filmstrip, keyboard exclusions, fullscreen, focus
   and fade behavior, history/URL, unsaved-canvas guard, and student-visible
@@ -176,6 +178,22 @@ fail, in stories marked `a11y.test: 'todo'`).
   `npm test -- CategoryTile CardImagePickerModal` (frontend).
 - See [category-visibility-and-programs.md](category-visibility-and-programs.md).
 
+### Changed image recycle-bin fields or capability reporting (#2105, #2111)
+
+- Backend: `poetry run pytest -o addopts='' tests/test_main.py tests/test_admin_ops.py`
+  checks constant capability reporting, archive field round-trip, and
+  legacy image rows without the fields.
+- Frontend: `npx vitest run --config vite.config.ts tests/useFeatures.test.ts`
+  checks feature response mapping and fallback.
+
+### Changed the live-image gate (#2106)
+
+- Backend: `poetry run pytest -o addopts='' tests/test_visibility.py tests/test_router_images.py tests/test_router_collections.py tests/test_board_authz.py tests/test_tiles.py`.
+- With `TEST_DATABASE_URL` set to a migrated PostgreSQL test database, run
+  `poetry run pytest -o addopts='' tests/test_recycle_bin_visibility_db.py`.
+  Check direct 404s and nested omissions for binned images across roles,
+  retained links and live-member caps, and category/Board covers.
+
 ### Changed groups (membership, ownership, category attach, dual-gate visibility)
 
 - backend: `poetry run pytest tests/test_router_groups.py tests/test_authz.py tests/test_visibility.py tests/test_categories.py tests/test_router_images.py`
@@ -300,9 +318,16 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   Browser stories: `npm run test:storybook -- --run src/components/AllBoardsDialog.stories.tsx src/components/BoardCard.stories.tsx src/components/BoardsPage.stories.tsx`.
   Include `ReorderInsideOpenBoard`: hidden save drop areas must not intercept
   member reorder inside an open Board.
+- For #2073, run
+  `npm test -- BoardsPage BoardDialog ImageViewer markerApi markerSave`.
+  Cover read-only star toggles, bulk starring of every selection, the
+  **My markers** filter, virtual Favourites and last-star dismissal, and
+  direct Board ownership for pointer drops and **Add to Board…**. Check
+  that a read-only card can save as a pointer but cannot reorder, and
+  that Undo removes the link without un-starring the Marker.
 - Browser stories: `npm run test:storybook -- --run src/components/BoardsPage.stories.tsx src/components/BoardEditDialog.stories.tsx src/components/BoardOwnersDialog.stories.tsx`
 - Cover owned/shared lists, restricted attach authority, OCC reload,
-  full membership order, failed membership-read safety, last-Board removal,
+  full membership order, failed membership-read safety, last-authoritative-link removal,
   orphan-deletion warning, thumbnail renewal and exact saved-view/back navigation.
 - Cover the Board Multi-select hint with zero picks, its disappearance on the
   first pick and return after deselecting all, and Cancel selection clearing picks.
@@ -311,9 +336,18 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   against `TEST_DATABASE_URL`, `poetry run pytest tests/test_board_writes.py -k image_marker_order`.
   Shared dnd primitives live in `src/components/boardDnd.tsx` — check
   `BoardsPage.test.tsx` still passes when touching it.
-- The new DnD provider is separate from Browse. Verify handle-based Board
-  and member reorder and cross-Board save; retain
-  Browse's [feel-test contract](drag-and-drop.md).
+- These DnD providers are separate from Browse. Verify whole-tile Board
+  and member reorder, grip-based image Marker reorder, and page-only
+  cross-Board save; retain Browse's [feel-test contract](drag-and-drop.md).
+
+### Changed Marker favourites or saved Board pointers
+
+- backend: with `TEST_DATABASE_URL` pointing to a migrated PostgreSQL test
+  database, run `poetry run pytest tests/test_board_writes.py tests/test_board_reads.py tests/test_collection_slots.py tests/test_markers_db.py`
+  for per-user isolation, Board ownership, exam hide/unhide, collection seeds,
+  reorder with hidden pointers, and prune/orphan lifecycle.
+- For archive changes, include `tests/test_admin_ops.py`. For UI changes,
+  run `npx vitest run --config vite.config.ts tests/components/MarkerFormDialog.test.tsx tests/components/ImageMarkersDrawer.test.tsx tests/components/BoardsPage.test.tsx tests/components/BoardDialog.test.tsx`.
 
 ### Changed image metadata / versioning (annotations, overlays, measurement)
 
@@ -326,6 +360,17 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - frontend: `npm test -- useProcessingJobs pollProcessingJob UploadImageModal FileDropZone`
 - skill: [`.agents/skills/testing-image-processing/SKILL.md`](../.agents/skills/testing-image-processing/SKILL.md)
 
+### Changed image uploader attribution or the Manage Images Uploaded by column
+
+- backend: `poetry run pytest tests/test_router_images.py -k uploader` checks
+  role-gated list and source-info responses. Run
+  `poetry run pytest tests/test_image_uploader_names_db.py` with
+  `TEST_DATABASE_URL` pointing to a migrated PostgreSQL test database to
+  check latest-completed-source selection and missing attribution.
+- frontend: `npx vitest run --config vite.config.ts tests/components/ManagePage.test.tsx`
+  checks that **Uploaded by** starts hidden, shows known names and `—` for
+  unknowns, and sorts when enabled.
+
 ### Changed image replacement
 
 - backend: `poetry run pytest tests/test_router_images.py tests/test_processing.py`
@@ -333,12 +378,29 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 
 ### Changed recycle bin / image deletion (epic #2084)
 
-- backend: `poetry run pytest tests/test_router_images.py tests/test_router_recycle_bin.py tests/test_recycle_bin_api_db.py tests/test_recycle_bin_visibility_db.py tests/test_visibility.py tests/test_router_collections.py tests/test_admin_ops.py`
+- backend: `poetry run pytest -o addopts='' tests/test_router_images.py tests/test_router_recycle_bin.py tests/test_recycle_bin_api_db.py tests/test_processing.py`
 - Set `TEST_DATABASE_URL` to a migrated PostgreSQL database: the
-  `*_db.py` lifecycle/visibility suites otherwise skip. They exercise soft
-  delete, bin list/restore/purge, the 404-everywhere rule, and synchronized
-  cap drop reporting.
+  lifecycle suite otherwise skips. It exercises the thumbnail-only bin
+  list, restore and purge, synchronized cap drop reporting (including
+  Private collection redaction), and permanent source/tile cleanup. For the
+  unflagged visibility and archive suites, see the #2106 and #2105 entries.
 - See [recycle-bin.md](recycle-bin.md).
+
+### Changed category deletion or its impact counts (#2108)
+
+- backend: `poetry run pytest -o addopts='' tests/test_categories.py tests/test_category_delete_bin_db.py`
+- With a migrated PostgreSQL `TEST_DATABASE_URL`, check subtree binning,
+  original-path restore fallback, and preflight counts that exclude
+  already-binned images.
+
+### Changed Recently deleted or delete confirmations (#2109)
+
+- frontend: `npx vitest run --config vite.config.ts tests/{api,useFeatures}.test.ts tests/components/{AdminPage,RecentlyDeletedSection,ManagePage,ManageCategoriesDialog,EditImageModal,BulkEditImagesModal}.test.tsx`
+- Cover tab visibility, paging and selection, restore fallback, exact-ID
+  Empty confirmation, delete-impact count fallback, and mixed-version
+  capability handling for the tab and confirmation copy.
+  The backend lifecycle suite above covers mixed restores with
+  `fallback_category_id`.
 
 ### Changed bulk import
 
@@ -488,14 +550,22 @@ ImageViewer` (from `frontend/`).
 
 - Preferences, groups, independent eyes/switches, remount/storage events:
   `npm test -- useMarkerVisibilityPrefs ImageMarkersDrawer`.
-- Live label state (#2046) and persisted viewer drawers (#2048): labels default
-  on with no save-stamp override, attention (selected/focused/hovered) labels,
-  `labelUserSet` precedence, and every label control (callout card, row menu,
-  group icons) mirroring the canvas; row presses select and focus the pin;
+- Viewer labels, provenance and starred filtering (#2072):
+  `npm test -- useMarkerVisibilityPrefs ImageMarkersDrawer ImageViewer MarkersLayer theme.test`.
+  Cover Board label preferences (including pointer memberships and the
+  500-entry cap), ignored legacy row label overrides, provenance colours, and
+  the lack of per-Marker label controls.
+  Check the starred badge and filter in both headers, canvas/list parity,
+  and reset on zero stars or external focus on a non-starred Marker.
+- Callouts and docked editing (#2076): row presses select and focus the pin;
+  check card intents and dismissal, label gating, tether placement, and
+  editing through the callout or drawer with
+  `npm test -- ImageViewer MarkersLayer markerCalloutLayout MarkerCalloutCard MarkerEditDock`.
+- Persisted viewer drawers (#2048):
   every viewer drawer's `open`+`pinned` state persists per user in `localStorage`
   across remounts, image changes and reloads (#2048, reversing #2046's
   session-scoped ruling):
-  `npm test -- useMarkerVisibilityPrefs usePinnedDrawerState useViewerPanelState MarkerEditDock MarkerCalloutCard MarkersLayer ViewerSidePanel ImageViewer`.
+  `npm test -- usePinnedDrawerState useViewerPanelState ViewerSidePanel ImageViewer`.
 - In-place Board dialog and `?marker=` focus links (#1942):
   `npm test -- BoardDialog useShareableImageState ImageViewer App.test`.
 - OSD control portal, gating, navigation, single-fetch integration and embeds:
@@ -504,7 +574,11 @@ ImageViewer` (from `frontend/`).
   the full-page button swap and dwell/shortcut/pause behaviour:
   `npm test -- markerDrawerGroups MarkerPlaybackBar ImageViewer`; stories:
   `npm run test:storybook -- --run src/components/MarkerPlaybackBar.stories.tsx`.
-- Browser stories: `npm run test:storybook -- --run src/components/ImageMarkersDrawer.stories.tsx`.
+- Heading bands and Saved-to stacks (#2079):
+  `npm test -- ViewerSidePanel ImageMarkersDrawer MarkerFormDialog ImageViewer BoardsPage BoardDialog theme.test`.
+  Cover active-tab continuity, heading contrast and disclosure, saved vs
+  plain-text destinations, and closing the stacked Board without losing edits.
+- Browser stories: `npm run test:storybook -- --run src/components/ImageMarkersDrawer.stories.tsx src/components/ViewerSidePanel.stories.tsx src/components/MarkerFormDialog.stories.tsx`.
 - Visually check open groups, label-only and collapsed Public, plus collection
   pane placement and full-page behavior. Run the full frontend/build/lint/format
   and Storybook checks listed above.

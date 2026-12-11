@@ -81,9 +81,15 @@ label?.closest('button')?.click()
 
 ### Images Tab
 
-- Table columns: ID, Name, Category, Copyright, Note, Program, Status, Modified, Actions.
-- Filter icon next to **ADD IMAGE** reveals per-column filters. The Category filter
-  matches the full path (e.g. "Architecture : Italian" — partial string like `arch` matches).
+- By default the table shows Thumbnail, Name, Category, Groups, Visibility,
+  and Modified, plus row actions. **Choose columns** includes optional fields
+  such as Description, Instructor note and **Uploaded by**.
+- As an admin or instructor, enable **Uploaded by** in **Choose columns**.
+  Check a known uploader name and `—` for an unknown uploader, then sort by
+  the header. For staff and students, verify instead that
+  `GET /api/images/` returns `uploaded_by_name: null`.
+- The **Filter by** bar shows filters for visible, filterable columns. Use
+  the Category tree to select a category or subtree.
 - Three-dot menu on any row: View / Details / Move / Delete.
 - Clicking an image name opens the **Edit Details** modal.
 

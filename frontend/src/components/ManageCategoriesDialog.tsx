@@ -181,9 +181,8 @@ interface ManageCategoriesDialogProps {
   onReorderComplete?: () => Promise<void> | void
   /** Called when a category drag starts or ends so the app can pause refreshes. */
   onDragActiveChange?: (active: boolean) => void
-  /** RECYCLE_BIN_ENABLED — delete confirmation reports the binned-image
-   *  count from the delete-impact preflight instead of the uncategorized
-   *  fallback (epic #2084, issue #2089). */
+  /** API capability for using the delete-impact count and recycle-bin copy
+   *  instead of the legacy uncategorized wording. */
   recycleBinEnabled?: boolean
 }
 

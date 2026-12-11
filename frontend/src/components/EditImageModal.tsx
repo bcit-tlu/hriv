@@ -88,8 +88,7 @@ interface EditImageModalProps {
   categories: Category[]
   programs: Program[]
   groups?: Group[]
-  /** RECYCLE_BIN_ENABLED — rewords the delete confirm to mention Recently
-   *  deleted (epic #2084). */
+  /** API capability for showing Recently deleted in the delete confirmation. */
   recycleBinEnabled?: boolean
   onAddCategory?: (
     label: string,

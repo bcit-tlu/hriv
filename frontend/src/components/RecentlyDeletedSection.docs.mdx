@@ -4,12 +4,15 @@ import * as RecentlyDeletedStories from './RecentlyDeletedSection.stories'
 <Meta of={RecentlyDeletedStories} />
 <Title />
 
-The admin recycle bin (Recently deleted tab on the Admin page), gated by the
-RECYCLE_BIN_ENABLED runtime flag. Rows support single and bulk Restore plus
+The admin recycle bin (Recently deleted tab on the Admin page). The backend
+always bins deletes; the SPA still checks the `recycle_bin` capability for
+compatibility with older backends. Rows support single and bulk Restore plus
 confirmed permanent deletion; Empty clears the whole bin behind its own
-confirmation. When a binned image's original category no longer exists,
-Restore opens a destination picker instead of failing. A null original
-location means the image was unfiled at the Browse root when deleted.
+confirmation for the exact IDs fetched when Empty is clicked. Selection
+is scoped to the current page. When a binned image's original home is gone
+or ineligible, Restore opens a destination picker. The choice applies only
+to images whose original home is unavailable. A null original location means
+the image was at the Browse root when deleted.
 
 <Primary />
 <Stories includePrimary={false} />

@@ -176,6 +176,11 @@ missed deliveries — it is not the rollout path.
   `admin_access=true` for Private access (true: 403 non-admin, 404 flag-off;
   false/omitted: no elevation), not a global bypass or separate chart value.
   See [Access levels](access-levels.md) before changing rollout values.
+  The [image recycle bin](recycle-bin.md#rollout-history) is always on
+  since #2111. There is no Helm, API, worker or Compose setting for it.
+  `GET /api/features` returns `recycle_bin: true` for the mixed-version
+  window; the SPA still checks the key before showing the tab or promising
+  restore in delete confirmations.
   Work that spans more than one release (e.g. the collections epic,
   `collections.enabled` → `COLLECTIONS_ENABLED`, see
   [collections.md](collections.md)) merges to `main` in small PRs behind a

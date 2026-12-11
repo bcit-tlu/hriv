@@ -54,25 +54,26 @@ their associated Boards: each Board name is a heading-link that opens the Board
 dialog right over the image. In the marker editor's Saved to list —
 in the viewer, on Boards & Markers, or inside another Board dialog —
 saved Board names open that Board stacked on top of the editor, and
-your unsaved edits stay put (the Board you're already inside just
-shows as plain text). Marker tiles inside the dialog jump to their saved views,
+your unsaved edits stay put when you close it. A Board you just picked and
+the Board you're already inside both show as plain text. Marker tiles inside the dialog jump to their saved views,
 and **Open Boards & Markers** reaches the full management page. The
 **Boards & Markers** button in the top bar lists your Boards too: choose one to
 open the same dialog wherever you are, or **Open Boards & Markers** for the full
 page. Your own
 Boards list first, then
 instructor-owned or program Boards; Boards shared by classmates sit under a
-collapsed **Public & Shared** section — open it to browse them, and their
+collapsed **Public & Shared** section — use its chevron to open it and browse them, and their
 markers stay off the canvas until you show them (the section's eye icon shows
 them all). That opt-in is per image and never remembered — change images or
 reload and they rest hidden again. Headings are not collapsible and
 show no counts; saved views with no visible Board sit under **Other**, and an
 open draft sits under **Unsaved**.
-Your own marker rows carry a grip handle at the left edge — drag it to reorder
-your markers on this image, then use **Undo** in the confirmation snackbar to
-revert. This per-image order is yours alone: it does not change a Board's
-member order or the My Markers list order, and it cannot move your rows past
-instructor or shared markers.
+Editable marker rows carry a grip handle at the left edge — drag it to
+reorder within the same group and source tier, then use **Undo** in the
+confirmation snackbar to revert. The order is saved with the markers on
+this image, not as a personal preference, and can affect how others who can
+see the same markers see them ordered. It does not change a Board's member
+order or the My Markers list order.
 Choosing a marker from Boards & Markers or from search always shows it on the
 canvas, even if you had hidden it, and recentres on its saved view; drawer
 **⋮ → Edit** and **Delete** also show a hidden marker on the canvas. Those
@@ -81,16 +82,26 @@ the marker rests hidden again on your next visit. Clicking
 a row in the Markers drawer or panel recentres on its saved view and selects
 the row — a hidden marker stays off the canvas and
 your visibility preferences remain untouched.
-Markers have white circular backgrounds with blue icons, staying upright and
-the same size as you zoom or rotate; label styling is unchanged.
+Markers stay upright and the same size as you zoom or rotate. Their white
+pin discs have blue icons for **My markers**, amber for **Instructor markers**,
+and slate for **Public & Shared**. Board headings use the same three colour
+families to identify their groups.
 
 The top-left pin opens the Markers drawer without hiding the image toolbar.
-Use **⋮** for Show/Hide marker, then Show/Hide label and, when allowed,
-Edit or Delete. Label actions use LabelOff (Hide) / Label (Show) icons, including
-the eye and label icons beside each group heading. A group action applies to all
-views in that Board; a Mixed group action shows all.
-These display preferences are remembered for your account — except Public &
-Shared pins, which are an opt-in per image and never saved.
+Use **⋮** to show or hide a marker and, when allowed, edit or delete it.
+Use the eye beside a Board heading to show or hide its markers, and the label
+icon to control whether their callout cards can open. If a marker appears on
+several Boards, turning labels off on any one keeps its callout closed.
+There is no label switch for an individual marker. These preferences are
+remembered for your account, except Public & Shared pin visibility, which
+is an opt-in per image and never saved.
+
+Your starred views have a filled star beside their row menu. When the list
+has a starred view, **Favourites** in the drawer or Markers tab header
+filters both the list and canvas. Your draft or a view you're editing stays
+visible. This filter is not saved: it clears if no stars remain or a link
+opens an unstarred view in the viewer.
+
 Hidden-marker titles are dimmed and identified as hidden to screen readers.
 **Pin Markers** keeps the drawer open between images, through sequence navigation
 and when opening another image page. The pin and the drawer's open state are
@@ -162,8 +173,9 @@ Cards are 234px wide with 96px thumbnails and content-fit height, and use Collec
 the scope pill lives on the Board tiles instead, so saved-view cards are shorter.
 Table shows title, category, Boards, favourite and actions. Click a Board name
 in the table to open it.
-The top-right star toggles Favourite; the move icon opens **Move/Save to…**
-(or **Add to Board…** for a starred view you can't edit). Unstarring a
+The top-right star toggles your personal Favourite, even on read-only views;
+it does not change anyone else's favourites. The move icon opens **Move/Save to…**
+(or **Add to Board…** for a starred read-only view when available). Unstarring a
 view you don't own also removes your saved links to it — a **Favourite
 removed** notice offers **Undo** to restore the star and links.
 The pencil beside the title opens Edit, with Delete and Remove from this Board
@@ -186,7 +198,8 @@ The title is larger than its smaller secondary Marker count, matching Collection
 The Collections-style scope pill sits beside **Managed by {owner names}**; its
 transfer icon opens owner management when permitted. The pencil opens Edit Board,
 where **Delete Board** sits below the fields. It requires confirmation and warns
-that Markers left without a Board will be permanently deleted. Conflicts require
+that Markers left without an original Board membership will be permanently
+deleted. Saved references on other Boards do not keep those Markers alive. Conflicts require
 Reload latest before saving or deleting. **Create Collection** is an
 outlined button just left of Close (disabled for an empty Board). There is no Board
 **⋮** menu. Reorder cards by dragging them to arrange
@@ -241,14 +254,15 @@ on the image viewer the original Share View control remains unchanged.
 
 Image, Sequence and Synchronized lists keep your own and instructor views
 prominent (including markers on instructor/admin or program-owned Boards).
-Markers that only reach you through a classmate's public or shared Board are
-listed too, tucked under the collapsed **Public & Shared** section and hidden
-from the canvas until you opt in. You can also browse them through
-**Boards & Markers → All Boards → Public & Shared**.
+Views returned from classmates' public or shared Boards are tucked under
+**Public & Shared** and hidden from the canvas until you opt in. With access
+levels enabled, a classmate's public view appears in a student's drawer only
+if the student has saved it to a Board they own. It can still be opened
+through its original Board while that Board is visible.
 
 On larger screens the image and minimap make room for the panel. On phones it
-covers the image until closed. The row **⋮** menus and the eye/label icons
-beside each group control marker/label visibility, editing and deletion. Placement still floats over the
+covers the image until closed. It uses the same row menus, Board eye and label
+controls, and **Favourites** filter as the drawer. Placement still floats over the
 image; starting a new view with Image details open switches the panel to Markers.
 Escape still cancels a draft before turning off placement, without closing the panel.
 The earlier pin instructions apply only to the legacy Synchronized-pane drawers;
@@ -279,8 +293,8 @@ Enter the viewer's full-screen mode and the pin toolbar button becomes
 It starts unstarted (`— / N`): choose **Next**, **Skip to first** or
 **Play** to move to the first stop. Each stop navigates to that saved view,
 selects its pin, and opens its callout card when its labels are on. While
-playing, a thin progress line sweeps the bottom of the bar and the next
-stop lands about five seconds after the view settles; playback stops on
+playing, a thin progress line sweeps the top of the bar and the next
+stop lands about 5.5 seconds after the view settles; playback stops on
 the last stop, where **Play** starts over. **Space** toggles Play/Pause
 and **[** / **]** step between stops.
 
@@ -288,6 +302,6 @@ Moving the canvas yourself, or arming the Ink tool, pauses playback but
 keeps the bar; the Laser pointer does not pause. Markers hidden on the
 canvas are skipped (including Public & Shared pins you have not opted in
 for this image), and a Marker listed on two Boards is a stop under each.
-Leaving full-screen closes the bar. If nothing can play, the button stays
-dimmed — its tooltip explains whether the image has no markers or they are
-all hidden.
+Leaving full-screen closes the bar. If nothing can play and the bar is
+closed, the button is dimmed — its tooltip explains whether the image
+has no markers or none are currently visible for playback.

@@ -87,11 +87,13 @@ Read rules (the same `can_view_collection`/`can_view_board` predicates in
   roles); false/omitted does not elevate. Once visible, usual admin writes
   apply. Collection ETags distinguish the opt-in.
 - Markers: flag on applies "image visible AND (owner OR ≥1 caller-visible
-  Board)" to every role (`BoardViewerContext.can_view_marker`);
-  `board_ids` lists caller-visible Boards only; the student drawer omits
-  `public`-source rows; assignment PATCHes retain links to invisible
-  Boards (they count toward the ≥1-Board rule; naming an invisible Board
-  is 404).
+  authoritative Board)" to every role (`BoardViewerContext.can_view_marker`).
+  `board_ids` lists caller-visible authoritative Boards;
+  `pointer_board_ids` is presentation only and cannot widen access.
+  The student drawer omits `public`-source rows unless the student saved
+  a pointer to an already-visible Marker on a Board they user-own.
+  Assignment PATCHes retain invisible authoritative links (naming an
+  invisible Board is 404) and cannot promote pointers.
 
 ## Backend And Frontend Enforcement
 
