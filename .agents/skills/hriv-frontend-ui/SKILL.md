@@ -58,9 +58,8 @@ frontend-facing behavior described in docs.
 
 ## Validation
 
-For recycle-bin surfaces, keep the `recycleBin` capability check through
-`App.tsx` for mixed-version compatibility only: #2111 makes
-`GET /api/features` return `recycle_bin: true` and deletes always bin.
+For recycle-bin surfaces, deletes always bin and the temporary
+`recycleBin` capability check was removed in #2112.
 The restore picker sends
 `fallback_category_id` for missing originals, and **Empty** confirms
 explicit IDs rather than sending `all: true`. See

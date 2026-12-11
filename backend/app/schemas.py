@@ -2168,10 +2168,6 @@ class FeaturesOut(BaseModel):
     # link; while on, a collection can be an image's home.
     collection_homes: bool
     # Always true; kept for one release so SPAs built before the gate's
-    # removal (which hide the Recently deleted tab unless this is true) keep
-    # rendering it. The recycle bin is now always on (#2090).
-    recycle_bin: bool = True
-    # Always true; kept for one release so SPAs built before the gate's
     # removal (which hide the counting UI unless this is true) keep rendering
     # it. Object counting is now always on (#1859).
     counting: bool = True

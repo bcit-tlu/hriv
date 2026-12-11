@@ -22,8 +22,8 @@ models, schemas, auth dependencies, migrations, or backend tests.
 ## Backend Rules
 
 - Image recycle bin: migration `0055_image_recycle_bin` adds nullable
-  deletion fields. `GET /api/features` reports `recycle_bin: true` for
-  mixed-version compatibility after #2111. On ordinary image reads
+  deletion fields. The temporary `recycle_bin` capability was removed in
+  #2112 after the mixed-version window. On ordinary image reads
   and writes use `live_images_clause()` for SQL and `image_is_live(row)`
   for loaded rows, not inline timestamp checks. The gate is unflagged
   (#2106). Share soft delete, restore, and purge logic

@@ -88,8 +88,6 @@ interface EditImageModalProps {
   categories: Category[]
   programs: Program[]
   groups?: Group[]
-  /** API capability for showing Recently deleted in the delete confirmation. */
-  recycleBinEnabled?: boolean
   onAddCategory?: (
     label: string,
     parentId: number | null,
@@ -117,7 +115,6 @@ function EditImageForm({
   categories,
   programs,
   groups,
-  recycleBinEnabled = false,
   onAddCategory,
   onEditCategory,
   onToggleVisibility,
@@ -527,12 +524,11 @@ function EditImageForm({
               {confirmDelete && (
                 <Typography
                   variant="caption"
-                  color={recycleBinEnabled ? 'text.secondary' : 'error'}
+                  color="text.secondary"
                   sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
                 >
-                  {recycleBinEnabled
-                    ? 'This moves the image to Recently deleted. An admin can restore it. Click again to confirm.'
-                    : 'This action cannot be undone. Click again to confirm.'}
+                  This moves the image to Recently deleted. An admin can restore it. Click again to
+                  confirm.
                 </Typography>
               )}
             </Box>
@@ -625,7 +621,6 @@ export default function EditImageModal({
   categories,
   programs,
   groups,
-  recycleBinEnabled = false,
   onAddCategory,
   onEditCategory,
   onToggleVisibility,
@@ -648,7 +643,6 @@ export default function EditImageModal({
           categories={categories}
           programs={programs}
           groups={groups}
-          recycleBinEnabled={recycleBinEnabled}
           onAddCategory={onAddCategory}
           onEditCategory={onEditCategory}
           onToggleVisibility={onToggleVisibility}
