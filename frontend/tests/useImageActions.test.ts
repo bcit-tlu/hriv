@@ -144,6 +144,7 @@ describe('useImageActions', () => {
         thumb: '/t/5.jpg',
         tile_sources: '/tiles/5',
         category_id: 2,
+        home_collection_id: null,
         copyright: 'CC',
         description: 'test note',
         instructor_note: 'staff note',
@@ -177,6 +178,17 @@ describe('useImageActions', () => {
       expect(result.current.browseApiImage).not.toBeNull()
       expect(result.current.browseApiImage!.id).toBe(7)
       expect(result.current.browseApiImage!.name).toBe('Browse')
+    })
+
+    it('carries the collection home through both adapters (#2122)', () => {
+      const img = makeImage({ id: 9, homeCollectionId: 12 })
+      const deps = makeDeps({ selectedImage: img })
+      const { result } = renderHook(() => useImageActions(deps))
+      expect(result.current.selectedApiImage!.home_collection_id).toBe(12)
+      act(() => {
+        result.current.setBrowseEditImage(img)
+      })
+      expect(result.current.browseApiImage!.home_collection_id).toBe(12)
     })
   })
 

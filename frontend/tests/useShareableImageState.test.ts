@@ -596,6 +596,25 @@ describe('useShareableImageState', () => {
       )
     })
 
+    it('keeps the restored category when a traversed-to image is gone (#2122)', async () => {
+      vi.mocked(fetchImage).mockRejectedValue(new Error('deleted'))
+      window.history.replaceState(null, '', '/?cat=1&image=999')
+      const cat = makeCategory({ id: 1, label: 'Anatomy' })
+      renderHook(() =>
+        useShareableImageState(
+          makeDeps({
+            categories: [cat],
+            uncategorizedLoaded: true,
+            categoriesLoading: false,
+            path: [cat],
+            enableUrlSync: true,
+          }),
+        ),
+      )
+      // The dead image param drops, but the entry keeps its category.
+      await waitFor(() => expect(window.location.search).toBe('?cat=1'))
+    })
+
     it('resolves an image id requested after mount (Back/Forward traversal, #2122)', async () => {
       vi.mocked(fetchImage).mockResolvedValue({
         id: 88,

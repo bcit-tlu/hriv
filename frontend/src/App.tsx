@@ -1244,6 +1244,12 @@ export default function App() {
           if (uncatImg) {
             setSelectedImage(uncatImg)
             setPath([])
+          } else if (selectedImageRef.current?.id === imageId) {
+            // Same image already open — adjacent entries differ only in
+            // marker/viewport (e.g. Back between two markers of one
+            // collection-held image). Clearing it would trip the
+            // marker-focus reset before resolution could restore anything;
+            // the popped viewport/overlays/marker apply below regardless.
           } else {
             // Homed image (epic #2091): neither resolver source can see it.
             // Resolve directly exactly like a mount-time share link — the

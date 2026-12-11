@@ -378,17 +378,14 @@ export function useShareableImageState(
           .catch(() => {
             if (pendingImageId.current !== id) return
             // Image doesn't exist or isn't visible to the caller — clear
-            // pending state and URL so URL sync can resume normally.
+            // pending state and let URL sync rewrite the entry from the
+            // CURRENT view state: a traversed-to entry keeps its restored
+            // category and drops only the dead image/viewer params, instead
+            // of being flattened to Browse root (devin-review on #2122).
             pendingImageId.current = null
             pendingViewport.current = undefined
             pendingOverlays.current = undefined
-            if (enableUrlSync) {
-              window.history.replaceState(
-                buildNavHistoryState('browse', [], null),
-                '',
-                window.location.pathname,
-              )
-            }
+            setResolutionNonce((n) => n + 1)
           })
       }
       // Otherwise the direct fetch is in flight (or already settled) and
@@ -507,6 +504,9 @@ export function useShareableImageState(
     collectionTypeFilter,
     boardId,
     focusedMarker,
+    // Re-run after a resolution request settles so a failed direct fetch
+    // rewrites the entry from the restored view state.
+    resolutionNonce,
   ])
 
   const handleViewportChange = useCallback((state: ViewportState) => {

@@ -2497,6 +2497,20 @@ describe('App image details drawer', () => {
     expect(shareableImageStateMock.clearPending).toHaveBeenCalled()
   })
 
+  it('keeps the open image when traversal lands on its own entry (#2122)', async () => {
+    // Marker-only hops between adjacent entries of one collection-held
+    // image must not clear-and-refetch it (that tripwires the marker-focus
+    // reset).
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    expect(screen.getByText(/Image Viewer 101/)).toBeInTheDocument()
+    act(() => {
+      popStateHandler!('browse', [], 101)
+    })
+    expect(shareableImageStateMock.requestImageResolution).not.toHaveBeenCalled()
+    expect(screen.getByText(/Image Viewer 101/)).toBeInTheDocument()
+  })
+
   it('reopens when returning to the same image after leaving it', async () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
