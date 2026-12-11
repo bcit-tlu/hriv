@@ -46,7 +46,10 @@ def upgrade() -> None:
     op.execute(
         """
         WITH RECURSIVE chain AS (
-            SELECT c.id, c.label AS path
+            -- Cast: ``categories.label`` is varchar(255) but the recursive
+            -- concatenation widens to plain varchar — Postgres rejects a
+            -- recursive CTE whose terms disagree on the column type.
+            SELECT c.id, c.label::text AS path
             FROM categories c
             WHERE c.parent_id IS NULL
             UNION ALL

@@ -42,8 +42,10 @@ async def test_upgrade_backfills_binned_homed_rows() -> None:
     ddl = [
         f"CREATE SCHEMA {schema}",
         f"SET search_path TO {schema}",
-        "CREATE TABLE categories (id INTEGER PRIMARY KEY, label TEXT, parent_id INTEGER)",
-        "CREATE TABLE collections (id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER)",
+        # varchar(255) mirrors the real column — a recursive CTE over TEXT
+        # would never catch the widening mismatch bootstrap hits in CI.
+        "CREATE TABLE categories (id INTEGER PRIMARY KEY, label VARCHAR(255), parent_id INTEGER)",
+        "CREATE TABLE collections (id INTEGER PRIMARY KEY, name VARCHAR(255), category_id INTEGER)",
         (
             "CREATE TABLE images (id INTEGER PRIMARY KEY, name TEXT, "
             "category_id INTEGER, home_collection_id INTEGER, "
