@@ -521,7 +521,10 @@ removed the rollout flag, making binning unconditional.
     category") keeps the homed images, and lands as Hidden rather than
     Private. A sequence collection can convert to a category and back;
     converting to a category drops linked members (listed in the
-    confirmation).
+    confirmation). On move-out the requester chooses whether the image
+    stays in the old home as an ordinary link (`keep_link`, #2094);
+    naming a home requires edit authority on it (not ownership), because
+    homing writes its member list.
   - **Warnings.** Converting or deleting a collection warns when its
     images are linked from other collections.
   - **Deletion.** Deleting a collection that holds images sends them to

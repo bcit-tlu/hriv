@@ -67,6 +67,16 @@ def test_terminal_item_statuses_include_skipped() -> None:
             {"completed": 1, "failed": 1},
             "cancelled",
         ),
+        # Externally imposed cancellation (database restore, epic #2091)
+        # is authoritative — a later refresh must never re-derive it back
+        # to failure/completion even when failed items exist.
+        ("cancelled", {"completed": 1}, "cancelled"),
+        ("cancelled", {"failed": 1}, "cancelled"),
+        (
+            "cancelled",
+            {"completed": 1, "failed": 1, "cancelled": 1},
+            "cancelled",
+        ),
     ],
 )
 def test_derive_supervisor_status_precedence(

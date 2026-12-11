@@ -29,6 +29,7 @@ def _make_image(version: int = 1) -> SimpleNamespace:
         thumb="/thumb.jpg",
         tile_sources="/tiles/1",
         category_id=None,
+        home_collection_id=None,
         copyright=None,
         description=None,
         active=True,

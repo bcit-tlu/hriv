@@ -36,7 +36,7 @@ from collections.abc import Iterable, Sequence
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import noload, selectinload
+from sqlalchemy.orm import raiseload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
 from .authz import can_view_collection, is_collection_owner
@@ -242,14 +242,16 @@ def visible_home_collection_ids(
 
 
 # Loading shape for the permission scan: only the relationships the gate
-# reads. ``noload(image_links)`` counters the model's ``lazy="selectin"``
+# reads. ``raiseload(image_links)`` counters the model's ``lazy="selectin"``
 # default — otherwise scanning collections would cascade-load every member
-# link and image row just to evaluate access.
+# link and image row just to evaluate access. (``raiseload`` rather than the
+# deprecated ``noload``: an accidental access fails loudly instead of
+# silently returning None.)
 _HOME_SCAN_OPTIONS = (
     selectinload(Collection.programs),
     selectinload(Collection.groups),
     selectinload(Collection.owners),
-    noload(Collection.image_links),
+    raiseload(Collection.image_links),
 )
 
 

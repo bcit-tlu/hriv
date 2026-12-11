@@ -186,6 +186,7 @@ async def test_required_mode_call_site_matrix_rejects_without_runners(tmp_path) 
             original_filename="per-file.jpg",
             stored_path=str(staged),
             category_id=None,
+            home_collection_id=None,
             copyright=None,
             description=None,
             instructor_note=None,

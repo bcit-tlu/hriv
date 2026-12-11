@@ -71,6 +71,14 @@ from ..authz import (
     can_transfer_collection,
 )
 from ..browse_state import bump_browse_revision, get_browse_revision
+from ..collection_homes import (
+    collection_delete_blocker,
+    collection_holds_images,
+    collection_holds_images_detail,
+    detach_terminal_home_writes,
+    dropped_homed_member_ids,
+    move_required_detail,
+)
 from ..collection_slots import (
     SlotPlan,
     apply_slots,
@@ -1548,6 +1556,18 @@ async def bulk_delete_collections(
     locked = await _lock_and_verify_unchanged(
         db, ctx, body.collection_ids, snapshot
     )
+    # Collection homes (epic #2091): a collection still holding images (or
+    # with writes in flight) cannot be deleted; terminal upload/import
+    # records are detached so their RESTRICT keys do not pin an emptied
+    # former destination forever.
+    for c in locked:
+        blocker = await collection_delete_blocker(db, c.id)
+        if blocker is not None:
+            raise HTTPException(
+                status_code=422,
+                detail=collection_holds_images_detail(blocker, collection_id=c.id),
+            )
+        await detach_terminal_home_writes(db, c.id)
     removed = [link.thumb for c in locked for link in c.image_links]
     for c in locked:
         await db.delete(c)
@@ -1657,6 +1677,24 @@ async def update_collection(
         and not collection.owners
     ):
         raise HTTPException(status_code=422, detail=_private_no_owners_detail())
+    # Epic #2091 decision 11: a collection that holds images can never be
+    # Private. Counts in-flight homing uploads too, so the guard cannot be
+    # raced in the seconds before the first homed image lands. Fires only on
+    # the transition — unrelated edits to an already-Private collection are
+    # unaffected.
+    if (
+        visibility == "private"
+        and collection.visibility != "private"
+        and await collection_holds_images(db, collection.id)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=collection_holds_images_detail(
+                "A collection that holds images can never be Private — "
+                "move its images out first",
+                collection_id=collection.id,
+            ),
+        )
 
     new_programs: list[Program] | None = None
     new_groups: list[Group] | None = None
@@ -1763,6 +1801,19 @@ async def delete_collection(
     affected = collection_scope_keys({collection.category_id})
     if affected:
         await bump_scopes(db, affected)
+    # Collection homes (epic #2091): a collection still holding images (or
+    # with writes in flight) cannot be deleted; terminal upload/import
+    # records are detached so their RESTRICT keys do not pin an emptied
+    # former destination forever.
+    blocker = await collection_delete_blocker(db, collection.id)
+    if blocker is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=collection_holds_images_detail(
+                blocker, collection_id=collection.id
+            ),
+        )
+    await detach_terminal_home_writes(db, collection.id)
     removed = [link.thumb for link in collection.image_links]
     await db.delete(collection)
     await bump_browse_revision(db)
@@ -1814,6 +1865,19 @@ async def replace_collection_images(
             db, ctx, collection.type, body.image_ids, retained=retained_live
         ) if plans is None else []
     )
+    # Epic #2091 decision 8: a homed member leaves only by Move Image.
+    # Compute the full kept set (submitted ids plus retained members the
+    # caller cannot view) so retention never reads as removal.
+    kept_ids = (
+        {plan.link.image_id for plan in plans}
+        if plans is not None
+        else {img.id for img in images} | {link.image_id for link in unseen}
+    )
+    dropped_homed = dropped_homed_member_ids(collection, kept_ids)
+    if dropped_homed:
+        raise HTTPException(
+            status_code=422, detail=move_required_detail(sorted(dropped_homed))
+        )
     await _bump_version_or_409(db, ctx, collection, body.version)
     removed, renders = apply_slots(collection, plans) if plans is not None else ([], [])
     if plans is None:
@@ -2027,6 +2091,21 @@ async def replace_collection_owners(
         and not owners
     ):
         raise HTTPException(status_code=422, detail=_private_no_owners_detail())
+    # Epic #2091 rule 8 / decision 11: a collection holding images must stay
+    # owned by an admin/instructor user or a program — never student-only.
+    if (
+        collection.owner_program_id is None
+        and not any(o.role in ("admin", "instructor") for o in owners)
+        and await collection_holds_images(db, collection.id)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=collection_holds_images_detail(
+                "A collection that holds images must keep an admin or "
+                "instructor owner (or an owning program)",
+                collection_id=collection.id,
+            ),
+        )
     await _bump_version_or_409(db, ctx, collection, body.version)
     collection.owners = owners
     # The owner name/chip is rendered on the Browse tile.
@@ -2069,6 +2148,20 @@ async def transfer_collection(
                 status_code=422,
                 detail="Cannot clear the program owner while the collection "
                 "has no user owners",
+            )
+        # Epic #2091 rule 8 / decision 11: clearing the program owner must
+        # not leave a collection holding images student/staff-only-owned.
+        if (
+            not any(o.role in ("admin", "instructor") for o in collection.owners)
+            and await collection_holds_images(db, collection.id)
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=collection_holds_images_detail(
+                    "A collection that holds images must keep an admin or "
+                    "instructor owner (or an owning program)",
+                    collection_id=collection.id,
+                ),
             )
         new_program = None
     else:
