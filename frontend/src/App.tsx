@@ -94,7 +94,11 @@ import {
   studentTypesAtCap,
 } from './collectionUtils'
 import type { StageAddImages } from './components/CollectionManageDialog'
-import { toCollectionPatch, useCollectionsData } from './useCollectionsData'
+import {
+  DEFAULT_COLLECTION_FILTERS,
+  toCollectionPatch,
+  useCollectionsData,
+} from './useCollectionsData'
 import {
   createCollectionWithImages,
   useEditableCollections,
@@ -2118,11 +2122,13 @@ export default function App() {
 
   // Admin page ownerless notice (epic #2091 decision 18): open the
   // Collections page pre-filtered to orphaned rows so an admin can assign
-  // owners directly.
+  // owners directly. Seed from the defaults — carrying over a prior type,
+  // search, or visibility filter could hide the very ownerless rows the
+  // notice counts.
   const handleOpenOrphanedCollections = useCallback(() => {
-    collectionsData.setFilters({ ...collectionsData.filters, mine: false, owner: 'orphaned' })
+    collectionsData.setFilters({ ...DEFAULT_COLLECTION_FILTERS, owner: 'orphaned' })
     handleTabChange('collections')
-  }, [collectionsData.filters, collectionsData.setFilters, handleTabChange])
+  }, [collectionsData.setFilters, handleTabChange])
 
   // Called only when already on browse (AppShell gates the click);
   // reloads data and resets to root.

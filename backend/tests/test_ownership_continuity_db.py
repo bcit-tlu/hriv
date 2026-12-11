@@ -11,6 +11,7 @@ notice (decision 18).
 Gated on ``TEST_DATABASE_URL`` like ``test_delete_convert_db.py``.
 """
 
+import asyncio
 import os
 from uuid import uuid4
 
@@ -23,7 +24,10 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from app.collection_homes import REASSIGN_REQUIRED
+from app.collection_homes import (
+    REASSIGN_REQUIRED,
+    collections_needing_reassign_for_users,
+)
 from app.models import (
     Collection,
     CollectionImage,
@@ -615,7 +619,7 @@ async def test_ownerless_summary_splits_holds_images_and_links_only(
         program_id = await _new_program(session)
         orphaned_holding = await _new_collection(session, None)
         await _homed_image(session, orphaned_holding)
-        orphaned_links = await _new_collection(session, None)
+        await _new_collection(session, None)  # orphaned, links only
         owned_holding = await _new_collection(session, instructor_id)
         await _homed_image(session, owned_holding)
         program_owned = await _new_collection(
@@ -648,3 +652,52 @@ async def test_ownerless_summary_empty(session_factory) -> None:
         assert summary.total == 0
         assert summary.holds_images == 0
         assert summary.links_only == 0
+
+
+async def test_concurrent_deactivations_serialize_on_collection_lock(
+    session_factory,
+) -> None:
+    """Devin Review #2120: two concurrent deactivations of the only eligible
+    co-owners must not each count the other as the replacement.
+
+    The first transaction passes the guard (the second owner is still an
+    active instructor) and deactivates its user while holding the
+    collection's FOR UPDATE locks open. The second transaction's guard
+    select blocks until the first commits, then re-reads ownership
+    post-commit — the first owner is now inactive, so the collection is
+    stranded and the write demands a transfer.
+    """
+    async with session_factory() as setup:
+        alice_id = await _new_user(setup, "instructor")
+        ben_id = await _new_user(setup, "instructor")
+        coll_id = await _new_collection(
+            setup, alice_id, extra_owner_ids=[ben_id]
+        )
+        await _homed_image(setup, coll_id)
+        await setup.commit()
+
+    first_guard_passed = asyncio.Event()
+
+    async def first() -> None:
+        async with session_factory() as s1:
+            stranded = await collections_needing_reassign_for_users(
+                s1, {alice_id}
+            )
+            assert stranded == []  # Ben is still an eligible owner here.
+            alice = await _get_user(s1, alice_id)
+            alice.active = False
+            await s1.flush()
+            first_guard_passed.set()
+            # Hold the row locks open so the second transaction must wait.
+            await asyncio.sleep(0.3)
+            await s1.commit()
+
+    async def second() -> list[Collection]:
+        async with session_factory() as s2:
+            await first_guard_passed.wait()
+            # Blocks on s1's FOR UPDATE locks until s1 commits; without the
+            # lock this would read pre-commit ownership and wrongly pass.
+            return await collections_needing_reassign_for_users(s2, {ben_id})
+
+    _, stranded_second = await asyncio.gather(first(), second())
+    assert [c.id for c in stranded_second] == [coll_id]

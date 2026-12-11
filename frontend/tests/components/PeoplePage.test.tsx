@@ -531,6 +531,72 @@ describe('PeoplePage', () => {
     })
   })
 
+  // Reversing the lifecycle choice clears the conflict — the server
+  // re-evaluates the revised request instead of demanding a target.
+  it('switching bulk status back to Active clears the transfer requirement', async () => {
+    const actor = userEvent.setup()
+    vi.mocked(bulkUpdateUserActive).mockRejectedValueOnce(REASSIGN_409).mockResolvedValue(USERS)
+    vi.mocked(fetchUsersPaged).mockResolvedValue({ items: [TRANSFER_INSTRUCTOR], total: 1 })
+    render(<PeoplePage programs={programs} groups={groups} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin User')).toBeInTheDocument()
+    })
+    const checkboxes = screen.getAllByRole('checkbox')
+    await actor.click(checkboxes[1])
+    await actor.click(screen.getByText('Bulk Status (1)'))
+    const dialog = await screen.findByRole('dialog', { name: 'Bulk Update Status' })
+
+    await actor.click(within(dialog).getByRole('combobox'))
+    await actor.click(await screen.findByRole('option', { name: 'Inactive' }))
+    await actor.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText('Histology Set')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+
+    // Flip back to Active: picker clears, Save re-enables without a target.
+    // The dialog now holds two comboboxes — the status Select is first.
+    await actor.click(within(dialog).getAllByRole('combobox')[0])
+    await actor.click(await screen.findByRole('option', { name: 'Active' }))
+    await waitFor(() => {
+      expect(within(dialog).queryByText('Histology Set')).not.toBeInTheDocument()
+    })
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled()
+
+    await actor.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(bulkUpdateUserActive).toHaveBeenCalledWith({ user_ids: [1], active: true })
+    })
+  })
+
+  it('switching the bulk role clears the transfer requirement', async () => {
+    const actor = userEvent.setup()
+    vi.mocked(bulkUpdateUserRole).mockRejectedValueOnce(REASSIGN_409).mockResolvedValue(USERS)
+    vi.mocked(fetchUsersPaged).mockResolvedValue({ items: [TRANSFER_INSTRUCTOR], total: 1 })
+    render(<PeoplePage programs={programs} groups={groups} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin User')).toBeInTheDocument()
+    })
+    const checkboxes = screen.getAllByRole('checkbox')
+    await actor.click(checkboxes[1])
+    await actor.click(screen.getByText('Bulk Role (1)'))
+    const dialog = await screen.findByRole('dialog', { name: 'Bulk Update Role' })
+
+    // Default target role is student (a demotion) → 409.
+    await actor.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText('Histology Set')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+
+    // Pick a non-demoting role: picker clears, Save re-enables.
+    // The dialog now holds two comboboxes — the role Select is first.
+    await actor.click(within(dialog).getAllByRole('combobox')[0])
+    await actor.click(await screen.findByRole('option', { name: 'instructor' }))
+    await waitFor(() => {
+      expect(within(dialog).queryByText('Histology Set')).not.toBeInTheDocument()
+    })
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
   it('cancelling a blocked delete clears the picker state', async () => {
     const actor = userEvent.setup()
     vi.mocked(deleteUser).mockRejectedValueOnce(REASSIGN_409).mockResolvedValue()

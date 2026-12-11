@@ -258,16 +258,24 @@ async def collections_needing_reassign_for_users(
     set, and no owner outside the set is an active admin or instructor
     (epic rule 8 / decision 21). Works for deletion (rows cascade away)
     and for demotion/deactivation (rows remain but no longer count).
+
+    Candidates are locked ``FOR UPDATE`` in id order so two concurrent
+    lifecycle writes cannot each count the other's departing owner as the
+    replacement: the second transaction's select waits for the first to
+    commit, then evaluates eligibility against post-commit ownership.
     """
     if not user_ids:
         return []
     candidates = (
         (
             await db.execute(
-                select(Collection).where(
+                select(Collection)
+                .where(
                     Collection.owner_program_id.is_(None),
                     Collection.owners.any(User.id.in_(user_ids)),
                 )
+                .order_by(Collection.id)
+                .with_for_update()
             )
         )
         .scalars()
@@ -291,11 +299,19 @@ async def collections_needing_reassign_for_program(
     Deleting a program SET NULLs ``owner_program_id``; a collection it owns
     that has no active admin/instructor user owner would become ownerless
     (epic decision 21).
+
+    Candidates are locked ``FOR UPDATE`` in id order — the same lock the
+    user-lifecycle guard takes — so a program delete and a concurrent
+    demotion/deactivation of the last eligible user owner serialize instead
+    of each counting the other as the remaining owner.
     """
     candidates = (
         (
             await db.execute(
-                select(Collection).where(Collection.owner_program_id == program_id)
+                select(Collection)
+                .where(Collection.owner_program_id == program_id)
+                .order_by(Collection.id)
+                .with_for_update()
             )
         )
         .scalars()

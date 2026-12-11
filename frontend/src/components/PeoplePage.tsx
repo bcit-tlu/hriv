@@ -1481,7 +1481,12 @@ export default function PeoplePage({
             <Select
               value={bulkActive ? 'active' : 'inactive'}
               disabled={bulkActiveSaving}
-              onChange={(e: SelectChangeEvent) => setBulkActive(e.target.value === 'active')}
+              onChange={(e: SelectChangeEvent) => {
+                setBulkActive(e.target.value === 'active')
+                // The conflict referred to the previously submitted status —
+                // let the server re-evaluate the revised request.
+                setBulkActiveBlock(null)
+              }}
             >
               <MenuItem value="active">Active</MenuItem>
               <MenuItem value="inactive">Inactive</MenuItem>
@@ -1545,7 +1550,12 @@ export default function PeoplePage({
           <FormControl fullWidth>
             <Select
               value={bulkRole}
-              onChange={(e: SelectChangeEvent) => setBulkRole(e.target.value)}
+              onChange={(e: SelectChangeEvent) => {
+                setBulkRole(e.target.value)
+                // The conflict referred to the previously submitted role —
+                // let the server re-evaluate the revised request.
+                setBulkRoleBlock(null)
+              }}
             >
               {ROLES.map((r) => (
                 <MenuItem key={r} value={r}>

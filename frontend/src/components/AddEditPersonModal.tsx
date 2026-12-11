@@ -153,6 +153,9 @@ function AddEditPersonForm({
 
   const handleRoleChange = (e: SelectChangeEvent) => {
     setRole(e.target.value as Role)
+    // A `reassign_required` conflict refers to the submitted role/status —
+    // changing either lets the server re-evaluate the revised request.
+    setTransferBlock(null)
   }
 
   const handleProgramChange = (e: SelectChangeEvent<number[]>) => {
@@ -350,7 +353,15 @@ function AddEditPersonForm({
           </FormHelperText>
         </FormControl>
         <FormControlLabel
-          control={<Switch checked={active} onChange={(e) => setActive(e.target.checked)} />}
+          control={
+            <Switch
+              checked={active}
+              onChange={(e) => {
+                setActive(e.target.checked)
+                setTransferBlock(null)
+              }}
+            />
+          }
           label={active ? 'Account active' : 'Account inactive'}
         />
         {transferBlock && (

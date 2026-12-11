@@ -212,6 +212,62 @@ describe('useUserProfile', () => {
 
       expect(deps.setErrorSnack).toHaveBeenCalledWith('Failed to update profile.')
     })
+
+    it('rethrows a reassign_required conflict so the form shows the transfer picker', async () => {
+      // Epic #2091 decision 21: a self-demotion that strands collections
+      // holding images must surface the ownership picker in the edit form,
+      // not collapse into a snackbar.
+      const conflict = new api.ApiError(409, 'reassign required', {
+        code: 'reassign_required',
+        message: 'choose an owner',
+        collections: [{ id: 7, name: 'Holds images', type: 'sequence' }],
+      })
+      mockUpdateUser.mockRejectedValue(conflict)
+      const deps = makeDeps()
+      const { result } = renderHook(() => useUserProfile(deps))
+
+      act(() => {
+        result.current.setEditModalOpen(true)
+      })
+
+      await act(async () => {
+        await expect(result.current.handleSaveProfile({ role: 'staff' })).rejects.toBe(conflict)
+      })
+
+      expect(deps.setErrorSnack).not.toHaveBeenCalled()
+      // The modal stays open so the operator can pick a transfer target.
+      expect(result.current.editModalOpen).toBe(true)
+    })
+
+    it('passes reassign_to_user_id through to updateUser on retry', async () => {
+      mockUpdateUser.mockResolvedValue({
+        id: 1,
+        name: 'Test User',
+        email: 'test@example.com',
+        role: 'staff',
+        program_ids: [10, 20],
+        program_names: ['Program A', 'Program B'],
+        group_ids: [],
+        group_names: [],
+        last_access: '2026-01-01T00:00:00Z',
+        metadata_extra: null,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      })
+      const onProfileSaved = vi.fn()
+      const deps = makeDeps({ onProfileSaved })
+      const { result } = renderHook(() => useUserProfile(deps))
+
+      await act(async () => {
+        await result.current.handleSaveProfile({ role: 'staff', reassign_to_user_id: 42 })
+      })
+
+      expect(mockUpdateUser).toHaveBeenCalledWith(1, {
+        role: 'staff',
+        reassign_to_user_id: 42,
+      })
+      expect(onProfileSaved).toHaveBeenCalled()
+    })
   })
 
   describe('setters', () => {
