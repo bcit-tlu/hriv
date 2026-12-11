@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.1.0](https://github.com/bcit-tlu/hriv/compare/frontend-v2.0.1...frontend-v2.1.0) (2026-12-11)
+
+
+### Features
+
+* add an opt-in Uploaded by column to Manage Images ([#2044](https://github.com/bcit-tlu/hriv/issues/2044)) ([713cee4](https://github.com/bcit-tlu/hriv/commit/713cee4b9a171d13c1e7c05b5ea72270513ec4e7))
+* add per-user marker_favourites and saved Board pointers ([#2070](https://github.com/bcit-tlu/hriv/issues/2070)) ([5f53722](https://github.com/bcit-tlu/hriv/commit/5f53722156bba0086161c486228c8bef5a0361d8))
+* **frontend:** explain why first-run marker save asks for a Board ([#2046](https://github.com/bcit-tlu/hriv/issues/2046)) ([1668856](https://github.com/bcit-tlu/hriv/commit/1668856417203fa63e817c7cd9711aaa6db91b6f))
+* **frontend:** full-screen Marker Playback with spark-line and keyboard shortcuts ([#2077](https://github.com/bcit-tlu/hriv/issues/2077)) ([e6fd56f](https://github.com/bcit-tlu/hriv/commit/e6fd56f5a7bac1b91816a5aef28f097d2d827d91))
+* **frontend:** marker provenance colours, starred-only filter and per-Board label toggles ([#2072](https://github.com/bcit-tlu/hriv/issues/2072)) ([28a174e](https://github.com/bcit-tlu/hriv/commit/28a174ec893440df1b078baca9f70dadc4653d0d))
+* **frontend:** per-user marker stars, virtual Favourites card and Add to Board flow ([#2073](https://github.com/bcit-tlu/hriv/issues/2073)) ([82f469a](https://github.com/bcit-tlu/hriv/commit/82f469a45f864c5877710dc387ce633f964b0414))
+* **frontend:** previous/next image navigation in categories ([#2083](https://github.com/bcit-tlu/hriv/issues/2083)) ([142eb35](https://github.com/bcit-tlu/hriv/commit/142eb357071a23e037d977bac33f4482fb204e56))
+* **frontend:** recently deleted admin view + soft-delete confirmations ([#2089](https://github.com/bcit-tlu/hriv/issues/2089)) ([#2109](https://github.com/bcit-tlu/hriv/issues/2109)) ([c3c499f](https://github.com/bcit-tlu/hriv/commit/c3c499f4aea140d1723260ece859553de0920b21))
+* **frontend:** rework sequence viewer furniture into persisted drawers ([#2048](https://github.com/bcit-tlu/hriv/issues/2048)) ([14e6b1c](https://github.com/bcit-tlu/hriv/commit/14e6b1c9894bd1b8f77118d9a7117688e776bb85))
+* **frontend:** streamline Save to picker when the user has no Boards ([#2043](https://github.com/bcit-tlu/hriv/issues/2043)) ([60b8e8b](https://github.com/bcit-tlu/hriv/commit/60b8e8b3e2beb6f436f7166539c50edde447960e))
+* **frontend:** zoom-gated marker callout cards with tethers and assessment peek ([#2076](https://github.com/bcit-tlu/hriv/issues/2076)) ([ad3d847](https://github.com/bcit-tlu/hriv/commit/ad3d8470e46bfae4aa67084a70eb436765b4bfb2))
+* move image-view title/description into the left info drawer ([#2053](https://github.com/bcit-tlu/hriv/issues/2053)) ([47f63fa](https://github.com/bcit-tlu/hriv/commit/47f63fa2096ce453b60ee57878786c64682dbaa8))
+* per-image marker drawer order and Board dialog member reorder ([#2056](https://github.com/bcit-tlu/hriv/issues/2056)) ([dad9a7a](https://github.com/bcit-tlu/hriv/commit/dad9a7a2919e2db0e0ef92c9376a0746604d13e6))
+
+
+### Bug Fixes
+
+* **frontend:** default new collections to Private ([#2047](https://github.com/bcit-tlu/hriv/issues/2047)) ([44d03bd](https://github.com/bcit-tlu/hriv/commit/44d03bdf1c37bf71efa38e54c89a194cb5f17c45))
+* **frontend:** drop fullscreen corner toggles below the sequence filmstrip ([#2051](https://github.com/bcit-tlu/hriv/issues/2051)) ([284977f](https://github.com/bcit-tlu/hriv/commit/284977f1f3ff316b37442a92231a4edbe220a85c))
+* **frontend:** exclude open collection from Links memberships; skip Show confirm for Private drafts ([#2052](https://github.com/bcit-tlu/hriv/issues/2052)) ([705baac](https://github.com/bcit-tlu/hriv/commit/705baac9cb16eb1b1be948bd202d2e3c116f79b2))
+* **frontend:** run Storybook tests serially in test:storybook ([#2049](https://github.com/bcit-tlu/hriv/issues/2049)) ([127bbdc](https://github.com/bcit-tlu/hriv/commit/127bbdc46941cd83b8262088ccc557d21fd99717))
+* **frontend:** unify viewer panel headings and connect the active tab ([#2079](https://github.com/bcit-tlu/hriv/issues/2079)) ([2cdce6f](https://github.com/bcit-tlu/hriv/commit/2cdce6fecc1b84847078645b73596e52e4bb0d47))
+
 ## [2.0.1](https://github.com/bcit-tlu/hriv/compare/frontend-v2.0.0...frontend-v2.0.1) (2026-12-01)
 
 
