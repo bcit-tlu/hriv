@@ -95,7 +95,8 @@ progress and cancellation checks commit on a separate session so they don't
 end that snapshot.
 
 Each exported **image** carries the recycle-bin fields `deleted_at`,
-`deleted_by_user_id` and `deleted_from_label`. Import restores those values
+`deleted_by_user_id`, `deleted_from_label`, and
+`deleted_from_home_collection_id`. Import restores those values
 and defaults missing fields in legacy archives to `null`. An imported
 image with a non-null `deleted_at` is treated as missing on ordinary
 read/write paths (#2106); the archive retains its metadata and related rows.
@@ -146,7 +147,8 @@ staff-only content. See
 [Image metadata and versioning](image-metadata-and-versioning.md#description-and-instructor-note).
 
 Exported **images** also round-trip the recycle-bin columns `deleted_at`,
-`deleted_by_user_id`, and `deleted_from_label` (#2084), so a binned image
+`deleted_by_user_id`, `deleted_from_label`, and
+`deleted_from_home_collection_id` (#2119), so a binned image
 imports back into the bin with its deletion audit intact. Dumps written
 before migration `0055_image_recycle_bin` lack the keys; their images import
 as live. See [recycle-bin](recycle-bin.md).

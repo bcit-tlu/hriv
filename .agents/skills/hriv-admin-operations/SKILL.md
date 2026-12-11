@@ -135,8 +135,8 @@ For admin UI changes, also run the relevant frontend component tests and use
 
 ## Image recycle-bin archive fields
 
-`admin_ops.py` archives `images.deleted_at`, `deleted_by_user_id` and
-`deleted_from_label`. Restore older image
+`admin_ops.py` archives `images.deleted_at`, `deleted_by_user_id`,
+`deleted_from_label`, and `deleted_from_home_collection_id`. Restore older image
 rows with missing fields as null; cover both populated and legacy rows in
 `tests/test_admin_ops.py`. Keep archive round-tripping separate from the
 unflagged live-image gate on ordinary API reads and writes (#2106).
@@ -148,8 +148,8 @@ See [Recycle bin](../../../docs/recycle-bin.md).
 Images binned by category deletion require an explicit restore destination
 because the original category is gone (#2108).
 In the SPA, admins use **Admin → Recently deleted** (#2109).
-The destination picker only redirects images whose original category is
-gone, and **Empty** purges only the IDs included in its confirmation.
+The destination picker only redirects images whose original home is gone
+or ineligible, and **Empty** purges only the IDs included in its confirmation.
 
 ## Saved-view archive additions
 

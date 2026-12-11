@@ -29,7 +29,8 @@ models, schemas, auth dependencies, migrations, or backend tests.
   (#2106). Share soft delete, restore, and purge logic
   in `recycle_bin.py` (#2107); restore increments the image version.
   Category deletion (#2108) bins live subtree images in the same
-  transaction; permanent image removal is available only via admin purge.
+  transaction unless collections in the subtree block deletion (#2119).
+  Permanent image removal is available only via admin purge.
   See [Recycle bin](../../../docs/recycle-bin.md).
 
 - Image text uses `description` and `instructor_note` (#1925). For older clients,
