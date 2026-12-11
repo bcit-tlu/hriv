@@ -42,6 +42,7 @@ from app.models import (
     Image,
     Program,
     SourceImage,
+    TileOrderRevision,
     User,
     collection_owners,
 )
@@ -50,18 +51,26 @@ from app.routers.bulk_import import (
     bulk_import_images,
 )
 from app.routers.collections import (
+    bulk_delete_collections,
+    delete_collection,
     replace_collection_images,
     replace_collection_owners,
     update_collection,
 )
 from app.routers.images import bulk_update_images, replace_image, update_image
+from app.routers.tile_order import put_tile_order
 from app.routers.upload import upload_source_image
+from app.tile_order import load_scope_members, load_scope_tiles
 from app.schemas import (
+    CollectionBulkDelete,
     CollectionImagesUpdate,
     CollectionOwnersUpdate,
     CollectionUpdate,
     ImageBulkUpdate,
     ImageUpdate,
+    TileOrderItemRef,
+    TileOrderRequest,
+    TileOrderScope,
 )
 
 DB_URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -1078,3 +1087,566 @@ async def test_replace_image_rejects_category_update_on_homed_image(
             )
         assert exc_info.value.status_code == 422
         assert exc_info.value.detail["code"] == MOVE_REQUIRED
+
+
+# ---------------------------------------------------------------------------
+# Metadata saves must not strip the home (echoed category_id: null)
+# ---------------------------------------------------------------------------
+
+
+async def test_metadata_save_with_null_category_echo_preserves_home(
+    session_factory,
+) -> None:
+    """Edit dialogs echo ``category_id: null`` on every save (a homed image
+    is unfiled). Reading that echo as "move to root" would strip the home
+    and publish the image past its home's restrictions — the echo must be
+    inert."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        img_id = await _homed_image(session, coll_id)
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        await update_image(
+            img_id,
+            ImageUpdate(name=_n("renamed"), category_id=None),
+            _request(),
+            admin,
+            session,
+        )
+
+        img = await session.get(Image, img_id)
+        assert img.home_collection_id == coll_id
+        assert img.category_id is None
+        assert await _member_ids(session, coll_id) == [img_id]
+
+
+async def test_explicit_null_home_moves_to_root(session_factory) -> None:
+    """Moving a homed image to the Browse root requires an explicit
+    ``home_collection_id: null`` — that drops the membership row."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        img_id = await _homed_image(session, coll_id)
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        await update_image(
+            img_id,
+            ImageUpdate(home_collection_id=None),
+            _request(),
+            admin,
+            session,
+        )
+
+        img = await session.get(Image, img_id)
+        assert img.home_collection_id is None
+        assert await _member_ids(session, coll_id) == []
+
+
+async def test_bulk_edit_null_category_echo_preserves_home(
+    session_factory,
+) -> None:
+    """Bulk Edit dialogs echo ``category_id: null`` the same way — the echo
+    must not unhome every image in the batch."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        img_id = await _homed_image(session, coll_id)
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        await bulk_update_images(
+            ImageBulkUpdate(
+                image_ids=[img_id], category_id=None, active=True
+            ),
+            admin,
+            session,
+        )
+
+        img = await session.get(Image, img_id)
+        assert img.home_collection_id == coll_id
+        assert await _member_ids(session, coll_id) == [img_id]
+
+
+# ---------------------------------------------------------------------------
+# Validator privacy: invisible Private destinations are indistinguishable
+# from missing ones
+# ---------------------------------------------------------------------------
+
+
+async def test_validate_home_collection_invisible_private_reads_as_missing(
+    session_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Under ACCESS_LEVELS_ENABLED a Private collection is owner-only even
+    for admins. Naming someone else's Private collection as a destination
+    must answer exactly like a collection that does not exist — the error
+    must not reveal that the id is real."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    async with session_factory() as session:
+        owner_id = await _new_user(session, "instructor")
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(
+            session, owner_id, visibility="private"
+        )
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await validate_home_collection(session, admin, coll_id)
+        assert exc_info.value.status_code == 422
+        assert exc_info.value.detail["code"] == INVALID_HOME_COLLECTION
+        assert "does not exist" in exc_info.value.detail["message"]
+
+        # Same shape for a genuinely missing id.
+        with pytest.raises(HTTPException) as missing_info:
+            await validate_home_collection(session, admin, coll_id + 99999)
+        assert missing_info.value.status_code == 422
+        assert missing_info.value.detail["code"] == INVALID_HOME_COLLECTION
+        assert "does not exist" in missing_info.value.detail["message"]
+
+
+# ---------------------------------------------------------------------------
+# Move-out slot cleanup (epic rule 6 — a sequence can slot one image twice)
+# ---------------------------------------------------------------------------
+
+
+async def test_move_out_drops_every_slot_of_the_image(session_factory) -> None:
+    """A sequence can slot the same image once per saved view. Move-out
+    with ``keep_link: false`` must remove *every* row for the pair, not
+    just one."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        img_id = await _homed_image(session, coll_id)
+        # Second slot for the same image (e.g. another saved view).
+        session.add(
+            CollectionImage(
+                collection_id=coll_id, image_id=img_id, sort_order=1
+            )
+        )
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        await update_image(
+            img_id,
+            ImageUpdate(home_collection_id=None, keep_link=False),
+            _request(),
+            admin,
+            session,
+        )
+
+        rows = await session.execute(
+            select(CollectionImage).where(
+                CollectionImage.collection_id == coll_id,
+                CollectionImage.image_id == img_id,
+            )
+        )
+        assert rows.scalars().all() == []
+
+
+async def test_move_out_keep_link_retains_every_slot(session_factory) -> None:
+    """``keep_link: true`` keeps the image as a linked member — all of its
+    slots survive the move-out."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        img_id = await _homed_image(session, coll_id)
+        session.add(
+            CollectionImage(
+                collection_id=coll_id, image_id=img_id, sort_order=1
+            )
+        )
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        await update_image(
+            img_id,
+            ImageUpdate(home_collection_id=None, keep_link=True),
+            _request(),
+            admin,
+            session,
+        )
+
+        img = await session.get(Image, img_id)
+        assert img.home_collection_id is None
+        assert await _member_ids(session, coll_id) == [img_id, img_id]
+
+
+# ---------------------------------------------------------------------------
+# Concurrency semantics: a home transition always advances the destination
+# version so member-list edits carrying a pre-move version fail their CAS
+# ---------------------------------------------------------------------------
+
+
+async def test_move_into_collection_bumps_version_even_when_already_linked(
+    session_factory,
+) -> None:
+    """The image is already a linked member of the destination. Homing it
+    reuses the existing row — but the collection version must still
+    advance, or a concurrent member-list replacement read before the move
+    would pass its optimistic-concurrency check and could drop the newly
+    homed image from its own home."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        img_id = await _new_image(session)
+        coll_id = await _new_collection(
+            session, admin_id, member_image_ids=[img_id]
+        )
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+        before = await _collection_version(session, coll_id)
+
+        await update_image(
+            img_id,
+            ImageUpdate(home_collection_id=coll_id),
+            _request(),
+            admin,
+            session,
+        )
+
+        img = await session.get(Image, img_id)
+        assert img.home_collection_id == coll_id
+        # Still exactly one row, still at its original position.
+        assert await _member_ids(session, coll_id) == [img_id]
+        assert await _collection_version(session, coll_id) > before
+
+
+# ---------------------------------------------------------------------------
+# Queued bulk imports hold their destination (no source rows exist yet)
+# ---------------------------------------------------------------------------
+
+
+async def test_private_transition_rejected_with_queued_import(
+    session_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A queued/processing import homed to the collection blocks the
+    Private transition even before the coordinator creates its first
+    source row — otherwise the import would populate a collection whose
+    level changed after validation."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        session.add(
+            BulkImportJob(
+                status="pending",
+                home_collection_id=coll_id,
+                total_count=3,
+                completed_count=0,
+                failed_count=0,
+                errors=[],
+                requested_by=admin_id,
+                file_manifest=[],
+            )
+        )
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await update_collection(
+                coll_id,
+                CollectionUpdate(visibility="private", version=1),
+                admin,
+                session,
+            )
+        assert exc_info.value.status_code == 422
+        assert exc_info.value.detail["code"] == COLLECTION_HOLDS_IMAGES
+
+
+async def test_private_transition_allowed_after_import_completes(
+    session_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A *completed* job's destination pointer is history, not a hold: once
+    every image has moved out and no writes are in flight, the collection
+    may become Private again."""
+    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        session.add(
+            BulkImportJob(
+                status="completed",
+                home_collection_id=coll_id,
+                total_count=1,
+                completed_count=1,
+                failed_count=0,
+                errors=[],
+                requested_by=admin_id,
+                file_manifest=[],
+            )
+        )
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        await update_collection(
+            coll_id,
+            CollectionUpdate(visibility="private", version=1),
+            admin,
+            session,
+        )
+
+        coll = await session.get(Collection, coll_id)
+        assert coll.visibility == "private"
+
+
+# ---------------------------------------------------------------------------
+# Deleting a former destination (terminal records detach; active work and
+# homed images block)
+# ---------------------------------------------------------------------------
+
+
+async def _completed_upload(
+    session: AsyncSession, collection_id: int, user_id: int
+) -> int:
+    """A terminal upload source row whose destination was *collection_id*
+    — the image it produced has since moved out."""
+    src = SourceImage(
+        original_filename=f"{TEST_PREFIX}done-{uuid4().hex[:8]}.png",
+        stored_path="/data/source_images/done.png",
+        status="completed",
+        home_collection_id=collection_id,
+        active=True,
+        uploaded_by=user_id,
+    )
+    session.add(src)
+    await session.flush()
+    return src.id
+
+
+async def _completed_job(
+    session: AsyncSession, collection_id: int, user_id: int
+) -> int:
+    job = BulkImportJob(
+        status="completed",
+        home_collection_id=collection_id,
+        total_count=1,
+        completed_count=1,
+        failed_count=0,
+        errors=[],
+        requested_by=user_id,
+        file_manifest=[],
+    )
+    session.add(job)
+    await session.flush()
+    return job.id
+
+
+async def test_delete_collection_detaches_terminal_upload_history(
+    session_factory,
+) -> None:
+    """After every image has moved out, the completed upload's destination
+    pointer is history. Deleting the emptied collection detaches it — the
+    source row and its file metadata survive, only the dangling reference
+    is cleared."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        src_id = await _completed_upload(session, coll_id, admin_id)
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        await delete_collection(coll_id, admin, session)
+
+        assert await session.get(Collection, coll_id) is None
+        src = await session.get(SourceImage, src_id)
+        assert src is not None
+        assert src.home_collection_id is None
+
+
+async def test_delete_collection_detaches_terminal_import_history(
+    session_factory,
+) -> None:
+    """Same detach for a completed bulk import job: job history is
+    preserved, the destination pointer is cleared."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        job_id = await _completed_job(session, coll_id, admin_id)
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        await delete_collection(coll_id, admin, session)
+
+        assert await session.get(Collection, coll_id) is None
+        job = await session.get(BulkImportJob, job_id)
+        assert job is not None
+        assert job.home_collection_id is None
+
+
+async def test_delete_collection_blocked_while_holding_images(
+    session_factory,
+) -> None:
+    """A collection that still holds images cannot be deleted — its images
+    leave only by Move Image (delete-to-bin semantics arrive with #2096)."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        await _homed_image(session, coll_id)
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await delete_collection(coll_id, admin, session)
+        assert exc_info.value.status_code == 422
+        assert exc_info.value.detail["code"] == COLLECTION_HOLDS_IMAGES
+
+        assert await session.get(Collection, coll_id) is not None
+
+
+async def test_delete_collection_blocked_by_inflight_upload(
+    session_factory,
+) -> None:
+    """An upload still processing into the collection blocks deletion —
+    the worker would otherwise populate a deleted collection."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        session.add(
+            SourceImage(
+                original_filename=f"{TEST_PREFIX}inflight-{uuid4().hex[:8]}.png",
+                stored_path="/data/source_images/inflight.png",
+                status="processing",
+                home_collection_id=coll_id,
+                active=True,
+            )
+        )
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await delete_collection(coll_id, admin, session)
+        assert exc_info.value.status_code == 422
+        assert exc_info.value.detail["code"] == COLLECTION_HOLDS_IMAGES
+
+        assert await session.get(Collection, coll_id) is not None
+
+
+async def test_delete_collection_blocked_by_queued_import(
+    session_factory,
+) -> None:
+    """A queued import homed to the collection blocks deletion even though
+    no source rows exist yet."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        session.add(
+            BulkImportJob(
+                status="pending",
+                home_collection_id=coll_id,
+                total_count=2,
+                completed_count=0,
+                failed_count=0,
+                errors=[],
+                requested_by=admin_id,
+                file_manifest=[],
+            )
+        )
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        with pytest.raises(HTTPException) as exc_info:
+            await delete_collection(coll_id, admin, session)
+        assert exc_info.value.status_code == 422
+        assert exc_info.value.detail["code"] == COLLECTION_HOLDS_IMAGES
+
+        assert await session.get(Collection, coll_id) is not None
+
+
+async def test_bulk_delete_detaches_terminal_history(session_factory) -> None:
+    """The bulk path applies the same detach: an emptied former destination
+    with upload/import history deletes cleanly."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        src_id = await _completed_upload(session, coll_id, admin_id)
+        job_id = await _completed_job(session, coll_id, admin_id)
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        await bulk_delete_collections(
+            CollectionBulkDelete(collection_ids=[coll_id]), admin, session
+        )
+
+        assert await session.get(Collection, coll_id) is None
+        src = await session.get(SourceImage, src_id)
+        job = await session.get(BulkImportJob, job_id)
+        assert src is not None and src.home_collection_id is None
+        assert job is not None and job.home_collection_id is None
+
+
+# ---------------------------------------------------------------------------
+# Tile order: homed images are not Browse-root tiles
+# ---------------------------------------------------------------------------
+
+
+async def test_root_tile_scope_excludes_homed_images(session_factory) -> None:
+    """``list_images`` defines the root as images with neither a category
+    nor a home; the tile-order loaders must use the same predicate or a
+    reorder naming only the real root tiles is rejected."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        root_id = await _new_image(session)
+        coll_id = await _new_collection(session, admin_id)
+        homed_id = await _homed_image(session, coll_id)
+        await session.commit()
+
+        _, _, image_ids = await load_scope_members(session, None)
+        assert root_id in image_ids
+        assert homed_id not in image_ids
+
+        tiles = await load_scope_tiles(session, None)
+        tile_ids = {t.id for t in tiles if t.type == "image"}
+        assert root_id in tile_ids
+        assert homed_id not in tile_ids
+
+
+async def test_reorder_root_after_moving_image_into_collection(
+    session_factory,
+) -> None:
+    """The review scenario end to end: move a root image into a collection,
+    then reorder only the remaining root tiles — the request must validate
+    (the moved image is no longer a root member)."""
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        coll_id = await _new_collection(session, admin_id)
+        moved_id = await _new_image(session)
+        staying_id = await _new_image(session)
+        await session.commit()
+        admin = await _get_user(session, admin_id)
+
+        await update_image(
+            moved_id,
+            ImageUpdate(home_collection_id=coll_id),
+            _request(),
+            admin,
+            session,
+        )
+
+        # The moved image is no longer a root-scope member, so a reorder
+        # naming exactly the remaining root tiles validates. (The shared
+        # test database can hold residue root rows from other suites, so
+        # the submitted list is derived from the loaders rather than
+        # hard-coded.)
+        cat_ids, _, image_ids = await load_scope_members(session, None)
+        assert moved_id not in image_ids
+        assert staying_id in image_ids
+        revision_row = await session.get(TileOrderRevision, 0)
+        expected = revision_row.revision if revision_row else 1
+
+        response = await put_tile_order(
+            TileOrderRequest(
+                scope=TileOrderScope(parent_category_id=None),
+                expected_revision=expected,
+                items=[
+                    *(TileOrderItemRef(type="category", id=c) for c in sorted(cat_ids)),
+                    *(TileOrderItemRef(type="image", id=i) for i in sorted(image_ids)),
+                ],
+            ),
+            admin,
+            session,
+        )
+
+        assert moved_id not in {item.id for item in response.items}
+        assert staying_id in {item.id for item in response.items}

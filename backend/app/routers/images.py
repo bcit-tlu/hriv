@@ -20,6 +20,7 @@ from ..collection_homes import (
     move_required_detail,
     validate_home_collection,
 )
+from ..collection_slots import cleanup_slot_thumbs
 from ..collection_views import (
     _ViewerContext,
     collection_summary_out,
@@ -314,9 +315,15 @@ async def bulk_update_images(
                     and target_home is not None
                     and target_home != img.home_collection_id
                 )
+                # Same echo guard as update_image: only a category write
+                # naming an actual category moves a homed image out; an
+                # echoed null leaves the home intact.
                 unhome = img.home_collection_id is not None and (
                     (home_key_present and target_home is None)
-                    or (not home_key_present and "category_id" in update_data)
+                    or (
+                        not home_key_present
+                        and update_data.get("category_id") is not None
+                    )
                 )
                 return rehome, unhome
 
@@ -371,18 +378,23 @@ async def bulk_update_images(
             if home_key_present and target_home is not None:
                 update_data.pop("category_id", None)
 
+            removed_home_thumbs: list[str | None] = []
             for img in changed_images:
                 rehome, unhome = _home_transition(img)
                 # Home transition first (epic #2091 rule 6 / decision 8):
                 # membership follows the home in the same transaction, and
                 # a homed image is never filed in a category.
                 if unhome:
-                    await drop_home_membership(db, img, keep_link=keep_link)
+                    removed_home_thumbs += await drop_home_membership(
+                        db, img, keep_link=keep_link
+                    )
                     img.home_collection_id = None
                 if rehome:
                     assert home_collection is not None
                     if img.home_collection_id is not None:
-                        await drop_home_membership(db, img, keep_link=keep_link)
+                        removed_home_thumbs += await drop_home_membership(
+                            db, img, keep_link=keep_link
+                        )
                     img.home_collection_id = home_collection.id
                     # A homed image is never filed in a category
                     # (CHECK ck_images_single_home) — homing unfiles it.
@@ -403,6 +415,7 @@ async def bulk_update_images(
             if browse_dirty:
                 await bump_browse_revision(db)
             await db.commit()
+            await cleanup_slot_thumbs(removed_home_thumbs)
             # Reload updated images
             stmt = select(Image).where(Image.id.in_(body.image_ids), live_images_clause()).order_by(Image.sort_order, Image.name)
             result = await db.execute(stmt)
@@ -464,9 +477,18 @@ async def update_image(
                 and target_home is not None
                 and target_home != img.home_collection_id
             )
+            # A ``category_id`` write moves a homed image out only when it
+            # names an actual category. Edit dialogs echo ``category_id:
+            # null`` on every save (the image is unfiled while homed), and
+            # reading that echo as "move to root" would publish the image
+            # past its home's restrictions. Moving to the Browse root
+            # requires an explicit ``home_collection_id: null``.
             unhome = img.home_collection_id is not None and (
                 (home_key_present and target_home is None)
-                or (not home_key_present and "category_id" in ordering_fields)
+                or (
+                    not home_key_present
+                    and ordering_fields.get("category_id") is not None
+                )
             )
             home_dirty = rehome or unhome
 
@@ -572,15 +594,20 @@ async def update_image(
                 # Home transition first (epic #2091 rule 6 / decision 8):
                 # membership follows the home in the same transaction, and
                 # a homed image is never filed in a category.
+                removed_home_thumbs: list[str | None] = []
                 if unhome:
-                    await drop_home_membership(db, img, keep_link=keep_link)
+                    removed_home_thumbs += await drop_home_membership(
+                        db, img, keep_link=keep_link
+                    )
                     img.home_collection_id = None
                 if rehome:
                     assert home_collection is not None
                     if img.home_collection_id is not None:
                         # Collection → collection: the old home's membership
                         # is dropped (or kept as a link) like any move-out.
-                        await drop_home_membership(db, img, keep_link=keep_link)
+                        removed_home_thumbs += await drop_home_membership(
+                            db, img, keep_link=keep_link
+                        )
                     img.home_collection_id = home_collection.id
                     img.category_id = None
                     update_data.pop("category_id", None)
@@ -591,6 +618,7 @@ async def update_image(
                 if browse_dirty:
                     await bump_browse_revision(db)
                 await db.commit()
+                await cleanup_slot_thumbs(removed_home_thumbs)
                 await db.refresh(img)
 
             response = Response(

@@ -72,8 +72,10 @@ from ..authz import (
 )
 from ..browse_state import bump_browse_revision, get_browse_revision
 from ..collection_homes import (
+    collection_delete_blocker,
     collection_holds_images,
     collection_holds_images_detail,
+    detach_terminal_home_writes,
     dropped_homed_member_ids,
     move_required_detail,
 )
@@ -1554,6 +1556,18 @@ async def bulk_delete_collections(
     locked = await _lock_and_verify_unchanged(
         db, ctx, body.collection_ids, snapshot
     )
+    # Collection homes (epic #2091): a collection still holding images (or
+    # with writes in flight) cannot be deleted; terminal upload/import
+    # records are detached so their RESTRICT keys do not pin an emptied
+    # former destination forever.
+    for c in locked:
+        blocker = await collection_delete_blocker(db, c.id)
+        if blocker is not None:
+            raise HTTPException(
+                status_code=422,
+                detail=collection_holds_images_detail(blocker, collection_id=c.id),
+            )
+        await detach_terminal_home_writes(db, c.id)
     removed = [link.thumb for c in locked for link in c.image_links]
     for c in locked:
         await db.delete(c)
@@ -1787,6 +1801,19 @@ async def delete_collection(
     affected = collection_scope_keys({collection.category_id})
     if affected:
         await bump_scopes(db, affected)
+    # Collection homes (epic #2091): a collection still holding images (or
+    # with writes in flight) cannot be deleted; terminal upload/import
+    # records are detached so their RESTRICT keys do not pin an emptied
+    # former destination forever.
+    blocker = await collection_delete_blocker(db, collection.id)
+    if blocker is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=collection_holds_images_detail(
+                blocker, collection_id=collection.id
+            ),
+        )
+    await detach_terminal_home_writes(db, collection.id)
     removed = [link.thumb for link in collection.image_links]
     await db.delete(collection)
     await bump_browse_revision(db)

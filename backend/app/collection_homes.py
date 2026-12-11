@@ -16,13 +16,20 @@ request naming a collection home is a 422 (``collection_homes_disabled``).
 """
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, update as sql_update
+from sqlalchemy import func, or_, select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .authz import can_edit_collection
+from .authz import can_edit_collection, can_view_collection
 from .database import settings
-from .models import Collection, CollectionImage, Image, SourceImage, User
+from .models import (
+    BulkImportJob,
+    Collection,
+    CollectionImage,
+    Image,
+    SourceImage,
+    User,
+)
 
 # Stable machine-readable codes the UI keys on (mirrors the
 # ``private_collection_filed`` convention in routers/collections.py).
@@ -111,11 +118,23 @@ async def validate_home_collection(
     collection = (
         await db.execute(
             select(Collection)
-            .options(selectinload(Collection.owners))
+            .options(
+                selectinload(Collection.owners),
+                selectinload(Collection.programs),
+                selectinload(Collection.groups),
+            )
             .where(Collection.id == home_collection_id)
         )
     ).scalars().one_or_none()
-    if collection is None:
+    # Existence and visibility share one response: a collection the caller
+    # may not even view (e.g. someone else's Private collection under
+    # ACCESS_LEVELS_ENABLED) must be indistinguishable from a missing one.
+    if collection is None or not can_view_collection(
+        user,
+        collection,
+        {p.id for p in user.programs},
+        {g.id for g in user.groups},
+    ):
         raise HTTPException(
             status_code=422,
             detail=invalid_home_collection_detail(
@@ -137,34 +156,39 @@ async def validate_home_collection(
 
 
 async def collection_holds_images(db: AsyncSession, collection_id: int) -> bool:
-    """True when the collection holds images now or has in-flight uploads
+    """True when the collection holds images now or has in-flight writes
     homed to it.
 
-    The in-flight half closes the race between upload validation and
-    processing completion: without it a collection could be made Private
-    (or student-only-owned) in the seconds before its first homed image
-    lands.
+    One statement, one consistent snapshot: homed images, uploads still
+    pending/processing, and queued/running bulk-import jobs whose first
+    source rows do not exist yet. The single snapshot is what closes the
+    completion race — a job that commits mid-check is either already
+    visible as an image or still visible as a processing source row; a
+    queued import is visible on its job row before any source row exists.
     """
-    homed = await db.scalar(
-        select(
-            select(Image.id)
-            .where(Image.home_collection_id == collection_id)
-            .exists()
-        )
-    )
-    if homed:
-        return True
-    inflight = await db.scalar(
-        select(
-            select(SourceImage.id)
-            .where(
-                SourceImage.home_collection_id == collection_id,
-                SourceImage.status.in_(("pending", "processing")),
+    return bool(
+        await db.scalar(
+            select(
+                or_(
+                    select(Image.id)
+                    .where(Image.home_collection_id == collection_id)
+                    .exists(),
+                    select(SourceImage.id)
+                    .where(
+                        SourceImage.home_collection_id == collection_id,
+                        SourceImage.status.in_(("pending", "processing")),
+                    )
+                    .exists(),
+                    select(BulkImportJob.id)
+                    .where(
+                        BulkImportJob.home_collection_id == collection_id,
+                        BulkImportJob.status.in_(("pending", "processing")),
+                    )
+                    .exists(),
+                )
             )
-            .exists()
         )
     )
-    return bool(inflight)
 
 
 async def ensure_home_membership(
@@ -174,8 +198,11 @@ async def ensure_home_membership(
 
     Creates the ``collection_images`` row appended to the end of the member
     order when absent; an already-linked image keeps its existing row and
-    position. Bumps the collection's ``version`` only when membership
-    actually changes.
+    position. The collection's ``version`` advances either way: a home
+    transition that reuses an existing link must still invalidate any
+    member-list replacement that read the collection before the move,
+    or that edit's optimistic-concurrency check cannot fail and the
+    newly homed image could be dropped from its own home.
     """
     link = await db.scalar(
         select(CollectionImage.id).where(
@@ -183,20 +210,19 @@ async def ensure_home_membership(
             CollectionImage.image_id == image.id,
         )
     )
-    if link is not None:
-        return
-    next_position = await db.scalar(
-        select(
-            func.coalesce(func.max(CollectionImage.sort_order) + 1, 0)
-        ).where(CollectionImage.collection_id == collection_id)
-    )
-    db.add(
-        CollectionImage(
-            collection_id=collection_id,
-            image_id=image.id,
-            sort_order=next_position,
+    if link is None:
+        next_position = await db.scalar(
+            select(
+                func.coalesce(func.max(CollectionImage.sort_order) + 1, 0)
+            ).where(CollectionImage.collection_id == collection_id)
         )
-    )
+        db.add(
+            CollectionImage(
+                collection_id=collection_id,
+                image_id=image.id,
+                sort_order=next_position,
+            )
+        )
     await db.execute(
         sql_update(Collection)
         .where(Collection.id == collection_id)
@@ -206,24 +232,111 @@ async def ensure_home_membership(
 
 async def drop_home_membership(
     db: AsyncSession, image: Image, *, keep_link: bool
-) -> None:
-    """Undo the rule-6 invariant on move-out: the homed membership row is
-    removed unless the request keeps the image as a linked member."""
+) -> list[str | None]:
+    """Undo the rule-6 invariant on move-out: every membership row the
+    image holds in its old home is removed unless the request keeps the
+    image as a linked member.
+
+    A sequence can slot the same image several times (one row per saved
+    view), so this must delete *all* rows for the pair — deleting one
+    would leave the image linked from the home it just left. Returns the
+    removed rows' thumbnail paths so the caller can clean the files up
+    after commit (``cleanup_slot_thumbs``), matching
+    ``replace_collection_images``.
+    """
     if keep_link or image.home_collection_id is None:
-        return
+        return []
     home_id = image.home_collection_id
-    link = await db.scalar(
-        select(CollectionImage).where(
-            CollectionImage.collection_id == home_id,
-            CollectionImage.image_id == image.id,
+    links = (
+        await db.execute(
+            select(CollectionImage).where(
+                CollectionImage.collection_id == home_id,
+                CollectionImage.image_id == image.id,
+            )
         )
-    )
-    if link is not None:
+    ).scalars().all()
+    removed_thumbs = [link.thumb for link in links]
+    for link in links:
         await db.delete(link)
+    if links:
+        await db.execute(
+            sql_update(Collection)
+            .where(Collection.id == home_id)
+            .values(version=Collection.version + 1)
+        )
+    return removed_thumbs
+
+
+async def collection_delete_blocker(
+    db: AsyncSession, collection_id: int
+) -> str | None:
+    """Why *collection_id* cannot be deleted right now, or ``None``.
+
+    A collection that still holds images cannot be deleted at all — its
+    images leave only by Move Image (epic decision 8), and delete-to-bin
+    semantics arrive with #2096. Active writes homed to it (an upload
+    still pending/processing, or a bulk import still queued/running)
+    block the delete too: the worker would otherwise populate a deleted
+    collection. Terminal records (completed/failed uploads, finished
+    jobs) do not block — their destination pointer is detached instead
+    (``detach_terminal_home_writes``), preserving rows, files and job
+    history.
+    """
+    if await db.scalar(
+        select(
+            select(Image.id)
+            .where(Image.home_collection_id == collection_id)
+            .exists()
+        )
+    ):
+        return (
+            "A collection that holds images cannot be deleted — move its "
+            "images to another home first (they leave only by Move Image)"
+        )
+    if await db.scalar(
+        select(
+            or_(
+                select(SourceImage.id)
+                .where(
+                    SourceImage.home_collection_id == collection_id,
+                    SourceImage.status.in_(("pending", "processing")),
+                )
+                .exists(),
+                select(BulkImportJob.id)
+                .where(
+                    BulkImportJob.home_collection_id == collection_id,
+                    BulkImportJob.status.in_(("pending", "processing")),
+                )
+                .exists(),
+            )
+        )
+    ):
+        return (
+            "Uploads or imports are still writing into this collection — "
+            "wait for them to finish before deleting it"
+        )
+    return None
+
+
+async def detach_terminal_home_writes(
+    db: AsyncSession, collection_id: int
+) -> None:
+    """NULL ``home_collection_id`` on terminal upload/import records.
+
+    Called while deleting a collection so the RESTRICT keys do not pin
+    an emptied former destination forever. Only reachable when
+    ``collection_delete_blocker`` returned ``None``, so every detached
+    row is terminal — active work still blocks the delete.
+    """
     await db.execute(
-        sql_update(Collection)
-        .where(Collection.id == home_id)
-        .values(version=Collection.version + 1)
+        sql_update(SourceImage)
+        .where(SourceImage.home_collection_id == collection_id)
+        .values(home_collection_id=None)
+    )
+    await db.execute(
+        sql_update(BulkImportJob)
+        .where(BulkImportJob.home_collection_id == collection_id)
+        .values(home_collection_id=None)
     )
 
 

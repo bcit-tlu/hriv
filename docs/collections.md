@@ -368,26 +368,35 @@ collection home answers **422** `collection_homes_disabled`.
 destination write — upload, bulk import, Move Image and Bulk Edit. The
 target must be a `sequence` collection, owned by an admin or instructor
 user or by a program, and never Private; violations are **422**
-`invalid_home_collection`. The caller must also pass
+`invalid_home_collection`. A target the caller may not even view (e.g.
+someone else's Private collection under `ACCESS_LEVELS_ENABLED`) answers
+exactly like one that does not exist — the error never reveals that the id
+is real. The caller must also pass
 `can_edit_collection` on the target (**403** otherwise) because homing
 writes its member list.
 
 **Membership invariant (epic rule 6).** Homing an image creates its
 `collection_images` row in the same transaction, appended to the end of
-the member order. Moving it out removes that row unless the request passes
-`keep_link: true` (the image stays as an ordinary linked member).
+the member order — or reuses the existing row when the image is already a
+linked member, bumping the collection `version` either way so a member-list
+edit read before the move fails its optimistic-concurrency check instead of
+dropping the newly homed image. Moving it out removes **every** slot the
+image holds in its old home (a sequence can slot one image once per saved
+view), unless the request passes `keep_link: true` (the image stays as an
+ordinary linked member with all of its slots).
 `PUT /api/collections/{id}/images` and the remove-member paths reject
 dropping a homed member — **422** `move_required` — because a homed image
 leaves only by Move Image (epic decision 8); removing a merely-linked
 member still works.
 
 **Level and ownership guards (epic decision 11).** A collection that holds
-images — or has in-flight uploads homed to it, closing the validation-to-
-processing race — can never become Private (**422**
-`collection_holds_images` on the PATCH transition), and `PUT …/owners` /
-`POST …/transfer` may not leave it student-only-owned (same 422). Type is
-already immutable on PATCH, so a sequence collection holding images can
-never become `synchronized` either.
+images — or has writes in flight homed to it (an upload still
+pending/processing, or a bulk import queued/running even before its first
+source row exists), closing the validation-to-processing race — can never
+become Private (**422** `collection_holds_images` on the PATCH transition),
+and `PUT …/owners` / `POST …/transfer` may not leave it student-only-owned
+(same 422). Type is already immutable on PATCH, so a sequence collection
+holding images can never become `synchronized` either.
 
 **Destinations.** Upload (`POST /api/source-images/upload`), bulk import
 (`POST /api/admin/bulk-import/`), Move Image (`PATCH /api/images/{id}`)
@@ -396,11 +405,29 @@ a category **or** a collection (`home_collection_id`), never both (400 on
 upload/bulk-import multipart, 422 from schema validation on the JSON
 paths). On Move/Bulk Edit an explicit `home_collection_id: null` moves a
 homed image to the Browse root, and a `category_id` write on a homed image
-moves it out to that category. Homing always unfiles the image — a homed
-image is never in a category (CHECK `ck_images_single_home`). Browse
-revision, tile-order scopes and the collection `version` bump exactly as
-for today's membership and move changes. Replace Image metadata may not
-re-file a homed image into a category (**422** `move_required`).
+moves it out to that category — but a `category_id: null` echo (edit
+dialogs send it on every save; a homed image is unfiled) is inert and never
+strips the home, so a plain metadata save cannot publish an image past its
+home's restrictions. Homing always unfiles the image — a homed image is
+never in a category (CHECK `ck_images_single_home`). Browse revision,
+tile-order scopes and the collection `version` bump exactly as for today's
+membership and move changes. Replace Image metadata may not re-file a homed
+image into a category (**422** `move_required`). Homed images are not
+Browse-root tiles: the tile-order loaders define the root scope exactly as
+`list_images` does (no category **and** no home), so a root reorder never
+deadlocks against an image that moved into a collection.
+
+**Deleting a collection with home-write history.** A collection that still
+holds images cannot be deleted at all — **422** `collection_holds_images`;
+its images leave only by Move Image, and delete-to-bin semantics arrive
+with #2096. Uploads or imports still writing into it block deletion the
+same way. Once it is empty and quiet, deletion succeeds: terminal records
+(completed/failed upload rows and finished import jobs) are detached —
+`home_collection_id` nulled, rows and file metadata preserved — so their
+RESTRICT keys do not pin an emptied former destination forever. The same
+detach runs inside database restore: source rows are deleted before
+collections, and surviving bulk-import jobs (never exported) are detached
+so they cannot resume homing into replaced data.
 
 ### Who can manage a collection (#1531)
 

@@ -7,7 +7,11 @@ after the first homed image failed. The importer now clears existing homes
 before deleting collections (lossless: the archive's homes are restored in
 the second pass after the collections import). These tests restore real
 archives over a database that already contains a collection-homed image.
-Gated on ``TEST_DATABASE_URL`` like ``test_category_delete_bin_db.py``.
+#2094 added the same RESTRICT keys on ``source_images`` and
+``bulk_import_jobs``: completed upload rows are deleted before collections,
+and surviving bulk-import jobs are detached, so a restore over finished
+collection uploads/imports completes. Gated on ``TEST_DATABASE_URL`` like
+``test_category_delete_bin_db.py``.
 """
 
 import json
@@ -26,10 +30,12 @@ from app.admin_ops import run_db_import
 from app.database import settings
 from app.models import (
     AdminTask,
+    BulkImportJob,
     Category,
     Collection,
     CollectionImage,
     Image,
+    SourceImage,
     User,
     collection_owners,
 )
@@ -89,6 +95,12 @@ async def session_factory():
             await session.execute(delete(User).where(User.name.like(f"{TEST_PREFIX}%")))
             if task_ids:
                 await session.execute(delete(AdminTask).where(AdminTask.id.in_(task_ids)))
+            # Bulk import jobs are not exported, so seeded rows survive the
+            # restore detached (home NULL, requester SET NULL) — nothing
+            # test-shaped identifies them afterward. These tests wipe the
+            # whole database on every restore, so removing them wholesale
+            # here cannot interfere with anything else.
+            await session.execute(text("DELETE FROM bulk_import_jobs"))
             await session.commit()
         await engine.dispose()
 
@@ -236,3 +248,53 @@ async def test_restore_rehomes_images_over_homed_image(
             )
         )).scalars().one_or_none()
         assert member is not None
+
+
+async def test_restore_over_completed_collection_uploads_and_imports(
+    session_factory, tmp_path, monkeypatch
+) -> None:
+    """#2094 review: the write destinations put RESTRICT keys on
+    ``source_images`` and ``bulk_import_jobs`` too. A restore over a
+    database holding a *completed* collection upload and a *completed*
+    import must still complete: source rows are deleted before collections,
+    and the surviving job row is detached from its destination."""
+    monkeypatch.setattr(settings, "collection_homes_enabled", True)
+    factory, task_ids = session_factory
+    async with factory() as session:
+        admin, collection, image = await _seed_homed_image(session)
+        suffix = uuid4().hex[:8]
+        # Completed upload whose processed image has already landed.
+        session.add(
+            SourceImage(
+                original_filename=f"{TEST_PREFIX}upload-{suffix}.png",
+                stored_path="/data/source_images/upload.png",
+                status="completed",
+                home_collection_id=collection.id,
+                image_id=image.id,
+                active=True,
+                uploaded_by=admin.id,
+            )
+        )
+        # Completed bulk import homed to the same collection. Job rows are
+        # never exported, so this row must survive the restore — detached.
+        session.add(
+            BulkImportJob(
+                status="completed",
+                home_collection_id=collection.id,
+                total_count=1,
+                completed_count=1,
+                failed_count=0,
+                errors=[],
+                requested_by=admin.id,
+                file_manifest=[],
+            )
+        )
+        await session.commit()
+
+    task = await _run_import(factory, task_ids, _archive(with_homes=True), tmp_path)
+
+    assert task.status == "completed", task.error_message
+    async with factory() as session:
+        # The surviving job is detached from its wiped destination.
+        job = (await session.execute(select(BulkImportJob))).scalars().one()
+        assert job.home_collection_id is None

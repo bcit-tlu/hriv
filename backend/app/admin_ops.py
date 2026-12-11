@@ -1765,8 +1765,18 @@ async def run_db_import(task_id: int) -> None:
                 await data_session.execute(
                     text("UPDATE images SET home_collection_id = NULL")
                 )
-                await data_session.execute(text("DELETE FROM collections"))
+                # Source rows carry the same RESTRICT FK (#2094). They are
+                # deleted wholesale below — delete them *before* collections
+                # so their reference cannot block it.
                 await data_session.execute(text("DELETE FROM source_images"))
+                # Bulk import jobs are not exported, so their rows survive
+                # the restore. Detach their destination: it must neither
+                # block the collections delete nor let a queued job resume
+                # homing into replaced data.
+                await data_session.execute(
+                    text("UPDATE bulk_import_jobs SET home_collection_id = NULL")
+                )
+                await data_session.execute(text("DELETE FROM collections"))
                 await data_session.execute(text("DELETE FROM measurement_findings"))
                 await data_session.execute(text("DELETE FROM images"))
                 await data_session.execute(text("DELETE FROM category_groups"))

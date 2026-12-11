@@ -3119,6 +3119,8 @@ async def test_delete_lock_order_scopes_then_row_then_browse() -> None:
     db.get = AsyncMock(return_value=col)
     db.delete = AsyncMock(side_effect=lambda *a: order.append("row"))
     db.commit = AsyncMock()
+    # No homed images or in-flight writes block the delete (epic #2091).
+    db.scalar = AsyncMock(return_value=None)
     await delete_collection(1, owner, db=db)
     assert order == ["scopes", "row", "browse"]
 
@@ -3129,6 +3131,8 @@ async def test_delete_unfiled_collection_skips_scope_bump() -> None:
     db.get = AsyncMock(return_value=col)
     db.delete = AsyncMock()
     db.commit = AsyncMock()
+    # No homed images or in-flight writes block the delete (epic #2091).
+    db.scalar = AsyncMock(return_value=None)
 
     await delete_collection(1, _user("admin"), db=db)
 
@@ -3581,6 +3585,10 @@ def _bulk_db(
         return pending.pop(0) if pending else first
 
     db.execute = AsyncMock(side_effect=_execute)
+    # ``collection_delete_blocker`` (epic #2091) probes for homed images and
+    # in-flight writes via ``db.scalar`` — an auto-mocked truthy would read
+    # as "cannot delete". None means no blockers.
+    db.scalar = AsyncMock(return_value=None)
     return db
 
 
