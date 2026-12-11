@@ -311,10 +311,16 @@ per level (`round((x − 16) / 24)` — rows render at `pl = 16 + depth·24`
 and the insertion line draws at the same offset), clamped between the rows
 above and below. Measuring from zero instead reads every row one level too
 deep: an outdent drop below the parent can never reach the root from the
-row surface and the child snaps back (#2123 feel-test). A dropped category
-carries its whole subtree, renders optimistically, and reverts if the
-persistence fails or the editor cancels the restriction-change
-confirmation.
+row surface and the child snaps back (#2123 feel-test). The insertion line
+is drawn from `dragover` state, but browsers fire `dragover` on a timer
+cadence rather than per pointer move, so the pointer can cross a boundary
+between the final tick and mouseup: the drop therefore **recomputes the
+target from the drop event's own coordinates** instead of reusing the
+dragover state the line was drawn from — the persisted result always
+matches the release point, never the lagging line (#2123 feel-test). A
+dropped category carries its whole subtree, renders optimistically, and
+reverts if the persistence fails or the editor cancels the
+restriction-change confirmation.
 
 With `collection_homes` on, filed collections appear as draggable leaf rows
 (epic #2091). Three rules extend the drop targeting — they are collision

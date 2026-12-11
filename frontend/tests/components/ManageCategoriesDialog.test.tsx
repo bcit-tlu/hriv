@@ -1167,6 +1167,14 @@ function fireDragOverAt(target: HTMLElement, clientX: number, clientY: number) {
   fireEvent(target, event)
 }
 
+/** The drop handler recomputes the target from the drop event's own
+ *  coordinates (#2123 feel-test), so drops must carry coordinates. */
+function fireDropAt(target: HTMLElement, clientX: number, clientY: number) {
+  const event = new MouseEvent('drop', { bubbles: true, cancelable: true, clientX, clientY })
+  Object.defineProperty(event, 'dataTransfer', { value: makeDataTransfer() })
+  fireEvent(target, event)
+}
+
 describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
   const rootCategories = () => [
     makeCategory({ id: 1, label: 'Alpha' }),
@@ -1189,7 +1197,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
     dragRow('Beta')
     // Drop below Gamma (row midpoints: 20=Alpha, 60=Beta, 100=Gamma)
     fireDragOverAt(list, 5, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 5, 300)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves, scopes] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1218,7 +1226,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
     dragRow('Gamma')
     // Drop below Beta, indented one level (24px per depth step)
     fireDragOverAt(list, 30, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 30, 300)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1233,7 +1241,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
     dragRow('Gamma')
     // Between Alpha (mid 20) and Beta (mid 60): insert after Alpha
     fireDragOverAt(list, 5, 40)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 5, 40)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves, scopes] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1265,7 +1273,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
 
     dragRow('Beta')
     fireDragOverAt(list, 5, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 5, 300)
 
     await waitFor(() => expect(onReorderComplete).toHaveBeenCalledTimes(1))
   })
@@ -1289,7 +1297,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
 
     dragRow('Beta')
     fireDragOverAt(list, 5, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 5, 300)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [, scopes] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1330,7 +1338,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
 
     dragRow('Alpha')
     fireDragOverAt(list, 5, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 5, 300)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves, scopes] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1362,7 +1370,7 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
     dragRow('Beta')
     // Below Alpha's midpoint (20) but above Beta's (60): insert after Alpha.
     fireDragOverAt(list, 18, 40)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 18, 40)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1385,11 +1393,42 @@ describe('ManageCategoriesDialog — drag-and-drop reorder', () => {
 
     dragRow('Beta')
     fireDragOverAt(list, 27, 40)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 27, 40)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
     expect(moves).toEqual([{ categoryId: 2, newParentId: null }])
+  })
+
+  it('honours the drop event coordinates over the last dragover position (#2123 feel-test)', async () => {
+    // Browsers fire dragover on a timer cadence, so the pointer can cross a
+    // boundary between the final dragover tick and mouseup. The drop must
+    // follow its own coordinates, not the stale dragover state that the
+    // indicator line was drawn from.
+    const onReorderTiles = vi.fn().mockResolvedValue(undefined)
+    renderDialog({ categories: rootCategories(), onReorderTiles })
+    const { list } = mockListGeometry()
+
+    dragRow('Beta')
+    // Line drawn for a no-op slot (after Alpha — Beta's current position)…
+    fireDragOverAt(list, 5, 40)
+    // …but the pointer is released below Gamma: the drop must land there.
+    fireDropAt(list, 5, 300)
+
+    await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
+    const [moves, scopes] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
+    expect(moves).toEqual([])
+    expect(scopes).toEqual([
+      {
+        scope: null,
+        order: [
+          { type: 'category', id: 1 },
+          { type: 'category', id: 3 },
+          { type: 'category', id: 2 },
+        ],
+        dragContext: { itemType: 'category', itemId: 2, fromIndex: 1, toIndex: 2 },
+      },
+    ])
   })
 })
 
@@ -1889,7 +1928,7 @@ describe('ManageCategoriesDialog — collection drag-and-drop', () => {
     dragLeafRow('Set A')
     // Below Beta (rows: Alpha mid 20, Set A mid 60, Beta mid 100), one indent.
     fireDragOverAt(list, 30, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 30, 300)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves, scopes, collectionMoves] = onReorderTiles.mock.calls[0] as [
@@ -1927,7 +1966,7 @@ describe('ManageCategoriesDialog — collection drag-and-drop', () => {
     dragLeafRow('Set A')
     // Below Set B (rows: Alpha mid 20, Set A mid 60, Set B mid 100).
     fireDragOverAt(list, 30, 300)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 30, 300)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves, scopes, collectionMoves] = onReorderTiles.mock.calls[0] as [
@@ -1958,7 +1997,7 @@ describe('ManageCategoriesDialog — collection drag-and-drop', () => {
     // Deep indent below the leaf: depth must clamp to the leaf's own depth,
     // filing under Alpha — a collection can never be a parent.
     fireDragOverAt(list, 60, 90)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 60, 90)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves] = onReorderTiles.mock.calls[0] as [ParentMove[], ScopeOrder[]]
@@ -1974,7 +2013,7 @@ describe('ManageCategoriesDialog — collection drag-and-drop', () => {
     // Above the first row at zero indent — unfiled = personal is a Move
     // action, not a drag target.
     fireDragOverAt(list, 0, 5)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 0, 5)
 
     await act(async () => {
       await Promise.resolve()
@@ -2055,7 +2094,7 @@ describe('ManageCategoriesDialog — collection drag-and-drop', () => {
     dragLeafRow('Set A')
     // Below Set B (last row), indented to leaf depth: 6 × 24px = 144.
     fireDragOverAt(list, 150, 320)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 150, 320)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [moves, scopes, collectionMoves] = onReorderTiles.mock.calls[0] as [
@@ -2138,7 +2177,7 @@ describe('ManageCategoriesDialog — collection drag-and-drop', () => {
     // Rows: C1(20) C2(60) C3(100) C4(140) C5(180) C6(220) Alpha(260)
     // Set A(300). Drop below C6 (mid 220), indented to leaf depth 6.
     fireDragOverAt(list, 150, 240)
-    fireEvent.drop(list, { dataTransfer: makeDataTransfer() })
+    fireDropAt(list, 150, 240)
 
     await waitFor(() => expect(onReorderTiles).toHaveBeenCalledTimes(1))
     const [, , collectionMoves] = onReorderTiles.mock.calls[0] as [

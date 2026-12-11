@@ -708,9 +708,23 @@ export default function ManageCategoriesDialog({
       try {
         setDragId(null)
         setDropTarget(null)
-        if (dragId == null || dropTarget == null || !onReorderTiles) {
+        if (dragId == null || dropTarget == null || !onReorderTiles || !listRef.current) {
           return
         }
+        // Browsers fire dragover on a timer cadence, not per pointer move —
+        // the dragover-derived indicator state can lag the pointer at
+        // mouseup (#2123 feel-test: the line showed the stale boundary
+        // while the drop landed past it). Recompute from the drop event's
+        // own coordinates so the persisted result matches the release point.
+        const resolvedTarget = computeDropTarget(
+          options,
+          collapsedDescendantIds,
+          dragId,
+          listRef.current,
+          e.clientY,
+          e.clientX,
+        )
+        if (resolvedTarget == null) return
 
         const descendantIds = getDescendantIds(options, dragId)
         const draggedIdx = options.findIndex((o) => o.id === dragId)
@@ -726,17 +740,17 @@ export default function ManageCategoriesDialog({
 
         const remaining = options.filter((o) => o.id !== dragId && !descendantIds.has(o.id))
 
-        const depthDelta = dropTarget.depth - draggedItems[0].depth
+        const depthDelta = resolvedTarget.depth - draggedItems[0].depth
         const adjustedDragged = draggedItems.map((item, idx) => ({
           ...item,
           depth: item.depth + depthDelta,
-          parentId: idx === 0 ? dropTarget.parentId : item.parentId,
+          parentId: idx === 0 ? resolvedTarget.parentId : item.parentId,
         }))
 
         let insertIdx = remaining.length
         for (let i = 0; i < remaining.length; i++) {
           const origIdx = options.findIndex((o) => o.id === remaining[i].id)
-          if (origIdx >= dropTarget.index) {
+          if (origIdx >= resolvedTarget.index) {
             insertIdx = i
             break
           }
@@ -826,6 +840,7 @@ export default function ManageCategoriesDialog({
       baseOptions,
       categories,
       uncategorizedImages,
+      collapsedDescendantIds,
       collectionHomesEnabled,
       onReorderTiles,
       onReorderComplete,
@@ -843,7 +858,7 @@ export default function ManageCategoriesDialog({
 
     const visibleElements = listItems.filter((el) => {
       const elId = Number(el.dataset.categoryId)
-      return elId !== dragId && !descendantIds.has(elId)
+      return !collapsedDescendantIds.has(elId) && elId !== dragId && !descendantIds.has(elId)
     })
 
     const visibleOptions = options.filter(
