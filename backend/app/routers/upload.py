@@ -22,6 +22,7 @@ from sqlalchemy import select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import require_role
+from ..collection_homes import validate_home_collection
 from ..database import async_session, get_db, settings
 from ..filenames import sanitize_upload_filename, storage_extension
 from ..image_validation import is_valid_image
@@ -51,6 +52,9 @@ async def upload_source_image(
     user: Annotated[User, Depends(require_role("admin", "instructor"))],
     name: Annotated[str | None, Form()] = None,
     category_id: Annotated[int | None, Form()] = None,
+    # Collection homes (epic #2091): destination collection for the
+    # processed image; mutually exclusive with ``category_id``.
+    home_collection_id: Annotated[int | None, Form()] = None,
     copyright: Annotated[str | None, Form()] = None,
     description: Annotated[str | None, Form()] = None,
     instructor_note: Annotated[str | None, Form()] = None,
@@ -80,6 +84,18 @@ async def upload_source_image(
                         detail="note and description are mutually exclusive",
                     )
                 description = note
+
+            # One home per image (epic #2091 decision 1): a category or a
+            # collection, never both.
+            if category_id is not None and home_collection_id is not None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="category_id and home_collection_id are mutually exclusive",
+                )
+            if home_collection_id is not None:
+                # Rule-8 eligibility, flag gate and edit authority — 422/403
+                # before any file bytes land on disk.
+                await validate_home_collection(db, user, home_collection_id)
 
             # Validate and normalize notes early (before writing large files to disk).
             try:
@@ -142,6 +158,7 @@ async def upload_source_image(
                 status="pending",
                 name=name,
                 category_id=category_id,
+                home_collection_id=home_collection_id,
                 copyright=copyright,
                 description=description,
                 instructor_note=instructor_note,

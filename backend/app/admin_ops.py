@@ -56,6 +56,8 @@ from .models import (
     ContentMedia,
     Group,
     Image,
+    Job,
+    JobItem,
     MeasurementFinding,
     Program,
     SourceImage,
@@ -1369,6 +1371,11 @@ async def run_db_export(task_id: int) -> None:
                         "thumb": i.thumb,
                         "tile_sources": i.tile_sources,
                         "category_id": i.category_id,
+                        # Collection homes (epic #2091): homed images
+                        # round-trip with their home. Archives written
+                        # before this key existed import as null (homed in
+                        # a category or at the Browse root).
+                        "home_collection_id": i.home_collection_id,
                         "copyright": i.copyright,
                         "description": i.description,
                         "instructor_note": i.instructor_note,
@@ -1618,6 +1625,64 @@ def _write_file(path: str, content: str) -> None:
 # ── Database Import ────────────────────────────────────────
 
 
+def _validate_image_home_rows(dump: dict) -> None:
+    """Validate collection-home rows in an import archive (epic #2091).
+
+    Archives written before ``images.home_collection_id`` existed carry no
+    such keys and validate trivially. For archives that carry them:
+
+    - the deployment must have collection homes enabled — while the flag
+      is off nothing enforces their access semantics, so importing them
+      would expose homed images as unrestricted Browse-root content;
+    - the images CHECK (``ck_images_single_home``) forbids both
+      ``category_id`` and ``home_collection_id`` on one row;
+    - the home must name a collection present in the archive;
+    - structure rule 6: a homed image is always a member of its home
+      collection, so the collection's slots must list the image.
+
+    Raises ``ValueError`` so the atomic data import rolls back with a clear
+    message instead of surfacing a bare constraint violation at flush time.
+    """
+    collections_by_id = {
+        c.get("id"): c for c in dump.get("collections", []) if isinstance(c, dict)
+    }
+    for row in dump.get("images", []):
+        home = row.get("home_collection_id")
+        if home is None:
+            continue
+        if not settings.collection_homes_enabled:
+            # While the feature is off nothing enforces collection-home
+            # access semantics: a homed image has a null category_id and
+            # would surface at the Browse root, unrestricted. Refuse the
+            # archive rather than silently mis-home restricted content.
+            raise ValueError(
+                f"Image {row.get('id')} is homed in collection {home}, but "
+                "collection homes are disabled on this deployment "
+                "(COLLECTION_HOMES_ENABLED); enable the flag before "
+                "importing this archive"
+            )
+        if row.get("category_id") is not None:
+            raise ValueError(
+                f"Image {row.get('id')} sets both category_id and "
+                "home_collection_id; an image has exactly one home"
+            )
+        collection = collections_by_id.get(home)
+        if collection is None:
+            raise ValueError(
+                f"Image {row.get('id')} is homed in collection {home}, "
+                "which is not in the archive"
+            )
+        if "slots" in collection:
+            member_ids = {s.get("image_id") for s in collection["slots"]}
+        else:
+            member_ids = set(collection.get("image_ids", []))
+        if row.get("id") not in member_ids:
+            raise ValueError(
+                f"Image {row.get('id')} is homed in collection {home} "
+                "but is not a member of it"
+            )
+
+
 async def run_db_import(task_id: int) -> None:
     """Import a previously exported JSON dump in the background.
 
@@ -1659,6 +1724,10 @@ async def run_db_import(task_id: int) -> None:
                     if key not in dump:
                         raise ValueError(f"Missing required key: {key}")
 
+                # Fail fast on invalid collection-home rows before the
+                # destructive deletes below (epic #2091).
+                _validate_image_home_rows(dump)
+
                 # Archives written before the unified access model (epic
                 # #1975) lack this marker; their rows get the section-12
                 # conversion applied once everything is loaded.
@@ -1690,8 +1759,92 @@ async def run_db_import(task_id: int) -> None:
                 await data_session.execute(text("DELETE FROM collection_programs"))
                 await data_session.execute(text("DELETE FROM collection_groups"))
                 await data_session.execute(text("DELETE FROM collection_owners"))
-                await data_session.execute(text("DELETE FROM collections"))
+                # Collection homes (epic #2091): images carry a RESTRICT FK
+                # to their home collection, so the delete below would fail
+                # while any image is homed. Clearing is lossless — the
+                # archive's homes are restored in the second pass after the
+                # collections import.
+                await data_session.execute(
+                    text("UPDATE images SET home_collection_id = NULL")
+                )
+                # Source rows carry the same RESTRICT FK (#2094). They are
+                # deleted wholesale below — delete them *before* collections
+                # so their reference cannot block it.
                 await data_session.execute(text("DELETE FROM source_images"))
+                # Bulk import jobs are not exported, so their rows survive
+                # the restore. Cancel the active ones outright: the restore
+                # replaces the content universe wholesale, so a queued or
+                # running import can never resume — its staged files and
+                # target collection no longer exist. Without the cancel the
+                # coordinator would pick the job back up and, with the
+                # destination detached, home its images at the Browse root —
+                # exposing restricted-destined content to students outside
+                # the original collection's audience.
+                active_imports = (
+                    await data_session.execute(
+                        text(
+                            "SELECT id, job_id FROM bulk_import_jobs "
+                            "WHERE status IN ('pending', 'processing')"
+                        )
+                    )
+                ).all()
+                cancelled_batch_ids = [row.id for row in active_imports]
+                supervisor_ids = [
+                    row.job_id for row in active_imports if row.job_id is not None
+                ]
+                if cancelled_batch_ids:
+                    restore_now = datetime.now(timezone.utc)
+                    # Terminalize batch, supervisor and queued items together
+                    # so the Jobs API never shows permanently-unfinished
+                    # work. Field clearing mirrors
+                    # finalize_bulk_import_abandoned (app/bulk_import_jobs.py).
+                    if supervisor_ids:
+                        await data_session.execute(
+                            update(JobItem)
+                            .where(
+                                JobItem.job_id.in_(supervisor_ids),
+                                JobItem.status.in_(("queued", "running")),
+                            )
+                            .values(
+                                status="cancelled",
+                                claim_token=None,
+                                heartbeat_at=None,
+                                lease_expires_at=None,
+                                retry_not_before=None,
+                                arq_job_id=None,
+                                started_at=None,
+                                completed_at=restore_now,
+                                updated_at=restore_now,
+                            )
+                        )
+                        await data_session.execute(
+                            update(Job)
+                            .where(Job.id.in_(supervisor_ids))
+                            .values(
+                                status="cancelled",
+                                progress=100,
+                                error_message="Cancelled by database restore",
+                                completed_at=restore_now,
+                                coordinator_token=None,
+                                coordinator_heartbeat_at=None,
+                                coordinator_lease_expires_at=None,
+                                updated_at=restore_now,
+                            )
+                        )
+                    await data_session.execute(
+                        text(
+                            "UPDATE bulk_import_jobs SET status = 'cancelled', "
+                            "updated_at = :now "
+                            "WHERE status IN ('pending', 'processing')"
+                        ),
+                        {"now": restore_now},
+                    )
+                # Detach every job's destination: it must neither block the
+                # collections delete nor point at replaced data.
+                await data_session.execute(
+                    text("UPDATE bulk_import_jobs SET home_collection_id = NULL")
+                )
+                await data_session.execute(text("DELETE FROM collections"))
                 await data_session.execute(text("DELETE FROM measurement_findings"))
                 await data_session.execute(text("DELETE FROM images"))
                 await data_session.execute(text("DELETE FROM category_groups"))
@@ -1858,6 +2011,13 @@ async def run_db_import(task_id: int) -> None:
 
                 # Import images
                 await _update_task(status_session, task, log_line="Importing images…", progress=50, check_cancelled=True)
+                # Collection homes (epic #2091): the home FK is checked at
+                # insert time, but images flush before collections exist, so
+                # homes are written in a second pass after the collections
+                # import below. ``_validate_image_home_rows`` has already
+                # checked consistency, so the UPDATEs cannot violate the FK
+                # or the single-home CHECK.
+                pending_home_links: list[tuple[int, int]] = []
                 for i in dump["images"]:
                     img = Image(
                         id=i["id"],
@@ -1880,6 +2040,11 @@ async def run_db_import(task_id: int) -> None:
                         updated_at=_parse_dt(i.get("updated_at")),
                     )
                     data_session.add(img)
+                    # Pre-collection-homes archives lack the key; those
+                    # images keep their home (a category or the Browse
+                    # root) and need no second pass.
+                    if i.get("home_collection_id") is not None:
+                        pending_home_links.append((i["id"], i["home_collection_id"]))
                 await data_session.flush()
 
                 # Drop revision rows for scopes that no longer exist after the
@@ -2034,6 +2199,19 @@ async def run_db_import(task_id: int) -> None:
                     data_session.add(collection)
                 await data_session.flush()
 
+                # Second pass for collection homes (epic #2091): attach the
+                # homed images now that their home collections exist.
+                for image_id, home_id in pending_home_links:
+                    await data_session.execute(
+                        text(
+                            "UPDATE images SET home_collection_id = :home "
+                            "WHERE id = :image_id"
+                        ),
+                        {"home": home_id, "image_id": image_id},
+                    )
+                if pending_home_links:
+                    await data_session.flush()
+
                 # Import measurement findings (after images and users:
                 # image_id and reviewed_by reference those rows)
                 await _update_task(status_session, task, log_line="Importing measurement findings…", progress=69)
@@ -2174,6 +2352,22 @@ async def run_db_import(task_id: int) -> None:
                 # old low-revision ETags get a stale 304 after the restore.
                 await bump_browse_revision(data_session)
                 await data_session.commit()
+
+                # Cancelled imports' staged files would otherwise leak on
+                # the shared volume forever (startup reconciliation skips
+                # cancelled jobs). Cleanup runs strictly post-commit — a
+                # failed restore leaves the original batch and its files
+                # usable — and the helper keeps any path the restored
+                # archive re-created in source_images.
+                if cancelled_batch_ids:
+                    from .routers.bulk_import import (
+                        _cleanup_orphaned_bulk_import_files,
+                    )
+
+                    async with get_async_session()() as cleanup_session:
+                        await _cleanup_orphaned_bulk_import_files(
+                            cleanup_session, cancelled_batch_ids
+                        )
 
                 summary = (
                     f"Imported {len(dump.get('programs', []))} programs, "

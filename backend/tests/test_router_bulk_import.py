@@ -1201,6 +1201,7 @@ def _durable_ctx(*, bulk_status="pending", sup_status="running", metadata=None):
         id=1,
         status=bulk_status,
         category_id=1,
+        home_collection_id=None,
         requested_by=1,
     )
     sup = SimpleNamespace(
@@ -1977,6 +1978,7 @@ def _track_kwargs(tmp_path, filename="a.png") -> dict:
         "original_filename": filename,
         "stored_path": str(stored),
         "category_id": 1,
+        "home_collection_id": None,
         "copyright": "CC0",
         "description": None,
         "instructor_note": None,
@@ -2000,6 +2002,7 @@ async def test_get_or_create_bulk_source_image_returns_existing(tmp_path) -> Non
         original_filename="a.png",
         stored_path=str(tmp_path / "a.png"),
         category_id=1,
+        home_collection_id=None,
         copyright="CC0",
         description=None,
         instructor_note=None,
@@ -2025,6 +2028,7 @@ async def test_get_or_create_bulk_source_image_creates_row(tmp_path) -> None:
         original_filename="a.png",
         stored_path=str(tmp_path / "a.png"),
         category_id=1,
+        home_collection_id=None,
         copyright="",
         description="Shared description",
         instructor_note="Shared staff note",

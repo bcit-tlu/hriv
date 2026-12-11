@@ -32,7 +32,7 @@ from .authz import (
     can_view_collection,
 )
 from .database import settings
-from .models import Collection, CollectionImage, Image, User
+from .models import Category, Collection, CollectionImage, Image, User
 from .schemas import (
     CollectionMemberOut,
     CollectionOut,
@@ -40,9 +40,15 @@ from .schemas import (
     CollectionPermissionsOut,
     CollectionSlotOut,
     CollectionSummaryOut,
+    ImageLocationOut,
     ImageOut,
 )
-from .visibility import get_student_excluded_category_ids, image_is_live
+from .visibility import (
+    get_student_excluded_category_ids,
+    get_student_visible_home_collection_ids,
+    image_is_live,
+    image_row_visible_to_student,
+)
 
 
 _ImageOutT = TypeVar("_ImageOutT", bound=ImageOut)
@@ -69,12 +75,108 @@ def collections_accessible_to(user: User) -> bool:
     return user.role != "student" or settings.collections_student_access
 
 
+def _category_paths_in_memory(
+    categories: Iterable[Category],
+) -> dict[int, str]:
+    """``{category_id: " › "-joined label path}`` walked in memory.
+
+    Cycle-tolerant: the API's ancestry validation normally keeps the tree
+    acyclic, but overlapping moves can commit a loop — a corrupt chain must
+    never turn unrelated image reads into 500s. A looping walk stops at the
+    loop entry instead of recursing forever.
+    """
+    by_id = {cat.id: cat for cat in categories}
+    paths: dict[int, str] = {}
+    visiting: set[int] = set()
+
+    def _walk(cat: Category) -> str:
+        if cat.id in paths:
+            return paths[cat.id]
+        if cat.id in visiting:
+            return cat.label
+        visiting.add(cat.id)
+        parent = by_id.get(cat.parent_id)
+        path = cat.label if parent is None else f"{_walk(parent)} › {cat.label}"
+        visiting.discard(cat.id)
+        paths[cat.id] = path
+        return path
+
+    for cat in by_id.values():
+        _walk(cat)
+    return paths
+
+
+async def resolve_image_locations(
+    db: AsyncSession, images: Iterable[Image], viewer: User | None = None
+) -> dict[int, ImageLocationOut]:
+    """Resolve each image's ``location`` in ≤2 queries (epic #2091/#2095).
+
+    One categories query builds every label path in memory; one batch query
+    loads the home collections actually referenced. A homed image's
+    location is its home collection's filing path plus the collection
+    itself. The home gate is part of image visibility itself (#2115), so
+    nobody can open an image whose home they may not view — with one
+    deliberate exception: the gate skips the collections-feature
+    availability check, so a student can open collection-homed course
+    content while ``collections_student_access`` is off. In that case the
+    student may not read the collection through the collections API, so the
+    collection identity (id and name) is withheld and only the filing path
+    is reported — passing ``viewer`` enables that suppression.
+    """
+    rows = list(images)
+    if not rows:
+        return {}
+    suppress_home_identity = (
+        viewer is not None
+        and viewer.role == "student"
+        and not collections_accessible_to(viewer)
+    )
+    categories = (await db.execute(select(Category))).scalars().all()
+    paths = _category_paths_in_memory(categories)
+    home_ids = {
+        img.home_collection_id for img in rows if img.home_collection_id is not None
+    }
+    homes: dict[int, Collection] = {}
+    if home_ids:
+        homes = {
+            coll.id: coll
+            for coll in (
+                await db.execute(
+                    select(Collection).where(Collection.id.in_(home_ids))
+                )
+            ).scalars().all()
+        }
+    locations: dict[int, ImageLocationOut] = {}
+    for img in rows:
+        home = homes.get(img.home_collection_id) if img.home_collection_id else None
+        if home is not None:
+            locations[img.id] = ImageLocationOut(
+                category_path=paths.get(home.category_id) if home.category_id else None,
+                home_collection_id=(
+                    None if suppress_home_identity else home.id
+                ),
+                home_collection_name=(
+                    None if suppress_home_identity else home.name
+                ),
+            )
+        else:
+            locations[img.id] = ImageLocationOut(
+                category_path=(
+                    paths.get(img.category_id) if img.category_id is not None else None
+                )
+            )
+    return locations
+
+
 class _ViewerContext:
     """Per-request visibility context for the calling user.
 
     ``excluded_category_ids`` is ``None`` for non-students (no filtering);
     for students it is the set of categories they must not see, computed
     once per request so listing many collections stays O(1) queries.
+    ``visible_home_collection_ids`` is its collection-home sibling (epic
+    #2091): the collections that admit the student as an image home —
+    likewise ``None`` for non-students.
     """
 
     def __init__(
@@ -82,6 +184,7 @@ class _ViewerContext:
         user: User,
         excluded_category_ids: set[int] | None,
         admin_access: bool = False,
+        visible_home_collection_ids: set[int] | None = None,
     ) -> None:
         self.user = user
         self.program_ids = {p.id for p in user.programs}
@@ -90,19 +193,24 @@ class _ViewerContext:
         # The explicit admin view-all opt-in (#1984): admits Private items
         # on this request only — already role/flag-authorized upstream.
         self.admin_access = admin_access
+        self.visible_home_collection_ids = visible_home_collection_ids
 
     @classmethod
     async def build(
         cls, db: AsyncSession, user: User, admin_access: bool = False
     ) -> "_ViewerContext":
         excluded: set[int] | None = None
+        visible_homes: set[int] | None = None
         if user.role == "student":
+            program_ids = {p.id for p in user.programs}
+            group_ids = {g.id for g in user.groups}
             excluded = await get_student_excluded_category_ids(
-                db,
-                {p.id for p in user.programs},
-                {g.id for g in user.groups},
+                db, program_ids, group_ids
             )
-        return cls(user, excluded, admin_access)
+            visible_homes = await get_student_visible_home_collection_ids(
+                db, user, program_ids, group_ids, excluded
+            )
+        return cls(user, excluded, admin_access, visible_homes)
 
     def can_view(self, collection: Collection) -> bool:
         """Both gates AND: the collection's own visibility gate plus the
@@ -135,16 +243,17 @@ class _ViewerContext:
 
     def can_view_image(self, img: Image) -> bool:
         """Same gate as ``GET /api/images/{id}``: non-students see every
-        image; students need it active and its category not excluded. A
-        binned image (``deleted_at`` set) is invisible to every role.
+        image; students pass the shared home rule (``visibility``
+        ``image_row_visible_to_student``): active, and the image's home —
+        category, collection, or Browse root — must admit them. A binned
+        image (``deleted_at`` set) is invisible to every role.
         """
         if not image_is_live(img):
             return False
         if self.excluded_category_ids is None:
             return True
-        return bool(img.active) and (
-            img.category_id is None
-            or img.category_id not in self.excluded_category_ids
+        return image_row_visible_to_student(
+            img, self.excluded_category_ids, self.visible_home_collection_ids or set()
         )
 
     def visible_images(self, collection: Collection) -> list[Image]:
@@ -243,6 +352,9 @@ def _summary_fields(
             images[0] if images else None,
         )
     )
+    homed_count = sum(
+        1 for img in images if img.home_collection_id == collection.id
+    )
     return {
         "id": collection.id,
         "name": collection.name,
@@ -254,6 +366,9 @@ def _summary_fields(
         "owners": _owners_out(collection),
         "student_curated": is_student_curated(collection),
         "image_count": len(images),
+        # Visible-only, exactly like ``image_count`` (epic #2091/#2095).
+        "homed_count": homed_count,
+        "linked_count": len(images) - homed_count,
         "cover_thumb": cover.thumb if cover is not None else None,
         "cover_image_id": (
             collection.cover_image_id
@@ -285,8 +400,11 @@ def collection_summary_out(
     )
 
 
-def collection_out(ctx: _ViewerContext, collection: Collection) -> CollectionOut:
+async def collection_out(
+    ctx: _ViewerContext, collection: Collection, db: AsyncSession
+) -> CollectionOut:
     images = ctx.visible_images(collection)
+    locations = await resolve_image_locations(db, images, ctx.user)
     members = [
         image_out(
             img,
@@ -295,6 +413,9 @@ def collection_out(ctx: _ViewerContext, collection: Collection) -> CollectionOut
         )
         for img in images
     ]
+    for member, img in zip(members, images):
+        member.homed_here = img.home_collection_id == collection.id
+        member.location = locations.get(img.id)
     if settings.markers_enabled:
         links = [
             link for link in collection.image_links

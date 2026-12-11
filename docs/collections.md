@@ -355,6 +355,114 @@ referenced image, including inactive ones. Omitted members survive a student's
 `PUT …/images` (see **Image list** below), so a hidden image is never removed
 by someone who cannot see it.
 
+### Collection homes (epic #2091, `COLLECTION_HOMES_ENABLED`)
+
+A collection can **hold** images: an image whose home is a collection
+(`images.home_collection_id`) belongs to it the way a filed image belongs
+to its category. Homes are write-side gated by the
+`COLLECTION_HOMES_ENABLED` runtime flag — with it off, any request naming a
+collection home answers **422** `collection_homes_disabled`.
+
+**Which collections can be homes (epic rule 8).** One validator
+(`app/collection_homes.py: validate_home_collection`) is shared by every
+destination write — upload, bulk import, Move Image and Bulk Edit. The
+target must be a `sequence` collection, owned by an admin or instructor
+user or by a program, and never Private; violations are **422**
+`invalid_home_collection`. A target the caller may not even view (e.g.
+someone else's Private collection under `ACCESS_LEVELS_ENABLED`) answers
+exactly like one that does not exist — the error never reveals that the id
+is real. The caller must also pass
+`can_edit_collection` on the target (**403** otherwise) because homing
+writes its member list.
+
+**Membership invariant (epic rule 6).** Homing an image creates its
+`collection_images` row in the same transaction, appended to the end of
+the member order — or reuses the existing row when the image is already a
+linked member, bumping the collection `version` either way so a member-list
+edit read before the move fails its optimistic-concurrency check instead of
+dropping the newly homed image. Moving it out removes **every** slot the
+image holds in its old home (a sequence can slot one image once per saved
+view), unless the request passes `keep_link: true` (the image stays as an
+ordinary linked member with all of its slots).
+`PUT /api/collections/{id}/images` and the remove-member paths reject
+dropping a homed member — **422** `move_required` — because a homed image
+leaves only by Move Image (epic decision 8); removing a merely-linked
+member still works.
+
+**Level and ownership guards (epic decision 11).** A collection that holds
+images — or has writes in flight homed to it (an upload still
+pending/processing, or a bulk import queued/running even before its first
+source row exists), closing the validation-to-processing race — can never
+become Private (**422** `collection_holds_images` on the PATCH transition),
+and `PUT …/owners` / `POST …/transfer` may not leave it student-only-owned
+(same 422). Type is already immutable on PATCH, so a sequence collection
+holding images can never become `synchronized` either.
+
+**Destinations.** Upload (`POST /api/source-images/upload`), bulk import
+(`POST /api/admin/bulk-import/`), Move Image (`PATCH /api/images/{id}`)
+and Bulk Edit (`PATCH /api/images/bulk`) each accept a destination that is
+a category **or** a collection (`home_collection_id`), never both (400 on
+upload/bulk-import multipart, 422 from schema validation on the JSON
+paths). On Move/Bulk Edit an explicit `home_collection_id: null` moves a
+homed image to the Browse root, and a `category_id` write on a homed image
+moves it out to that category — but a `category_id: null` echo (edit
+dialogs send it on every save; a homed image is unfiled) is inert and never
+strips the home, so a plain metadata save cannot publish an image past its
+home's restrictions. Homing always unfiles the image — a homed image is
+never in a category (CHECK `ck_images_single_home`). Browse revision,
+tile-order scopes and the collection `version` bump exactly as for today's
+membership and move changes. Replace Image metadata may not re-file a homed
+image into a category (**422** `move_required`). Homed images are not
+Browse-root tiles: the tile-order loaders define the root scope exactly as
+`list_images` does (no category **and** no home), so a root reorder never
+deadlocks against an image that moved into a collection.
+
+**Deleting a collection with home-write history.** A collection that still
+holds images cannot be deleted at all — **422** `collection_holds_images`;
+its images leave only by Move Image, and delete-to-bin semantics arrive
+with #2096. Uploads or imports still writing into it block deletion the
+same way. Once it is empty and quiet, deletion succeeds: terminal records
+(completed/failed upload rows and finished import jobs) are detached —
+`home_collection_id` nulled, rows and file metadata preserved — so their
+RESTRICT keys do not pin an emptied former destination forever. The same
+detach runs inside database restore: source rows are deleted before
+collections, and surviving bulk-import jobs (never exported) are detached
+so they cannot resume homing into replaced data.
+
+**Reading homed images (#2095).** A homed image belongs to its collection,
+never to a category or the Browse root (epic rule 7), and every listing
+agrees:
+
+- The category tree's per-category image arrays, the `uncategorized=true`
+  root bucket, category fallback covers and category tile-order scopes all
+  exclude homed images; a reorder naming one is rejected exactly like an
+  unknown id. Tree nodes carry direct-member counts (`child_count`,
+  `collection_count`, `image_count`) — sub-category images are never rolled
+  up, and images inside collections count on the collection, never on the
+  category.
+- `ImageOut.location` reports where an image lives: `category_path` (the
+  `›`-joined label chain of its category — or, for a homed image, of the
+  category its home collection is filed in, `null` when the collection is
+  unfiled) plus `home_collection_id`/`home_collection_name` for homed
+  images. It is resolved server-side (`resolve_image_locations`) on
+  `GET /api/images`, `GET /api/images/{id}`, collection members, collection
+  graph image nodes and the measurement review list — nobody can open an
+  image whose home they may not view, so the location never discloses
+  anything the image itself does not already imply.
+- `GET /api/images?home_collection_id=<id>` filters the Manage list to
+  images homed in that collection ("in collection X"); students still pass
+  the visibility clause, so an invisible collection simply yields no rows.
+- `CollectionSummaryOut`/`CollectionOut` split visible membership into
+  `homed_count` (homed here) and `linked_count` (linked from elsewhere) —
+  same visible-only convention as `image_count`. Each member carries
+  `homed_here` and its true `location`, so the UI can distinguish linked
+  images (#2100 designs the visual treatment).
+- `GET /api/collections/{id}/linked-elsewhere` backs the convert/delete
+  warnings: for each of the collection's homed images linked from other
+  collections, the linking collections the caller may view are named and
+  the rest are counted in `hidden_count` — a private or otherwise
+  invisible linking collection is never disclosed.
+
 ### Who can manage a collection (#1531)
 
 "Owner" below means holding a `collection_owners` row; "program instructor"
