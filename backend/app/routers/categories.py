@@ -8,6 +8,7 @@ import logging
 from opentelemetry import metrics
 from sqlalchemy import and_, func, select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from ..auth import get_current_user, require_role
 from ..auth_events import actor_log_fields
@@ -18,12 +19,23 @@ from ..authz import (
 from ..collection_views import (
     _ViewerContext,
     _category_paths_in_memory,
+    collection_out,
     collection_summary_out,
     collections_accessible_to,
     image_out,
+    linked_elsewhere_entries,
 )
+from ..conversions import convert_category_to_collection
 from ..database import get_db, settings
-from ..models import Category, Collection, Group, Image, Program, User
+from ..models import (
+    Category,
+    Collection,
+    CollectionImage,
+    Group,
+    Image,
+    Program,
+    User,
+)
 from ..recycle_bin import soft_delete_images
 from ..schemas import (
     CategoryCreate,
@@ -32,6 +44,8 @@ from ..schemas import (
     CategoryOut,
     CategoryTree,
     CategoryWarning,
+    CollectionOut,
+    CollectionRefOut,
     ImageLocationOut,
 )
 from ..browse_state import bump_browse_revision, get_browse_revision
@@ -834,12 +848,13 @@ def _subtree_category_ids(root_id: int):
 @router.get("/{category_id}/delete-impact", response_model=CategoryDeleteImpactOut)
 async def category_delete_impact(
     category_id: int,
-    _user: Annotated[User, Depends(require_role("admin", "instructor"))],
+    user: Annotated[User, Depends(require_role("admin", "instructor"))],
     db: AsyncSession = Depends(get_db),
 ) -> CategoryDeleteImpactOut:
-    """Preflight counts for the delete confirmation (#2088): sub-categories,
-    live images (which bin or reparent to root), and filed collections
-    (which become unfiled). Unflagged — the confirmation needs it either way.
+    """Preflight for the delete confirmation (#2088, #2096): sub-categories,
+    live images (which bin), the collections blocking the delete (epic
+    decision 24 — the delete is a 409 while any exist), and the
+    linked-elsewhere warning lookup for the images that would be binned.
     """
     cat = await db.get(Category, category_id)
     if not cat:
@@ -848,21 +863,68 @@ async def category_delete_impact(
     subcategory_count = (
         await db.scalar(select(func.count()).select_from(subtree))
     ) - 1
-    image_count = await db.scalar(
-        select(func.count())
-        .select_from(Image)
-        .where(Image.category_id.in_(select(subtree.c.id)), live_images_clause())
+    image_ids = list(
+        (
+            await db.execute(
+                select(Image.id).where(
+                    Image.category_id.in_(select(subtree.c.id)),
+                    live_images_clause(),
+                )
+            )
+        ).scalars()
     )
-    collection_count = await db.scalar(
-        select(func.count())
-        .select_from(Collection)
-        .where(Collection.category_id.in_(select(subtree.c.id)))
-    )
+    blocking = (
+        await db.execute(
+            select(Collection)
+            .where(Collection.category_id.in_(select(subtree.c.id)))
+            .order_by(Collection.name, Collection.id)
+        )
+    ).scalars().all()
+    ctx = await _ViewerContext.build(db, user)
     return CategoryDeleteImpactOut(
         subcategory_count=subcategory_count,
-        image_count=image_count or 0,
-        collection_count=collection_count or 0,
+        image_count=len(image_ids),
+        collection_count=len(blocking),
+        collections=[
+            CollectionRefOut(id=c.id, name=c.name) for c in blocking
+        ],
+        linked_elsewhere=await linked_elsewhere_entries(db, ctx, image_ids),
     )
+
+
+@router.post(
+    "/{category_id}/convert-to-collection", response_model=CollectionOut
+)
+async def convert_category_to_collection_endpoint(
+    category_id: int,
+    user: Annotated[User, Depends(require_role("admin", "instructor"))],
+    db: AsyncSession = Depends(get_db),
+):
+    """Convert a leaf category into a sequence collection holding its
+    images (epic #2091, #2096).
+
+    One transaction: the new collection files in the category's parent at
+    the category's tile position, carries the category's name, cover pin,
+    program/group restrictions (as Restricted targets) and Hidden state,
+    and homes the category's images in tile order; the emptied category is
+    deleted. Effective student access is unchanged — the parent chain half
+    of the dual gate is identical and the category's own restrictions
+    re-apply as the collection's targets. 422 ``category_not_convertible``
+    for root-level categories, sub-categories, or filed collections.
+    """
+    cat = await db.get(Category, category_id)
+    if not cat:
+        raise HTTPException(status_code=404, detail="Category not found")
+    collection = await convert_category_to_collection(db, cat, user)
+    await bump_browse_revision(db)
+    await db.commit()
+    collection_id = collection.id
+    ctx = await _ViewerContext.build(db, user)
+    collection = await db.get(
+        Collection, collection_id, populate_existing=True,
+        options=[selectinload(Collection.image_links).selectinload(CollectionImage.image)],
+    )
+    return await collection_out(ctx, collection, db)
 
 
 @router.delete("/{category_id}", status_code=204)
@@ -877,19 +939,45 @@ async def delete_category(
         raise HTTPException(status_code=404, detail="Category not found")
     category_id_value = cat.id
     category_label = cat.label
+    # Epic #2091 decision 24: a category cannot be deleted while it or any
+    # sub-category contains a collection (any type, whether or not it holds
+    # images). The 409 names the blocking collections so the UI can list
+    # them; convert or remove them first.
+    subtree_ids = _subtree_category_ids(cat.id)
+    blocking = (
+        await db.execute(
+            select(Collection.id, Collection.name)
+            .where(Collection.category_id.in_(select(subtree_ids.c.id)))
+            .order_by(Collection.name, Collection.id)
+        )
+    ).all()
+    if blocking:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "category_has_collections",
+                "message": (
+                    "A category cannot be deleted while it or any of its "
+                    "sub-categories contains a collection — convert or "
+                    "remove the collections first"
+                ),
+                "collections": [
+                    {"id": row.id, "name": row.name} for row in blocking
+                ],
+            },
+        )
     # Deleting a category removes its tile from the parent scope. Images in
     # the subtree are binned first (same transaction), so the root gains no
     # tiles from them and needs no extra invalidation beyond the scope bump.
-    # Collections become unfiled via SET NULL either way, but are not
-    # root-scope members. Bump both scopes first (revision-then-rows lock
-    # order), then delete the row, then bump the browse revision last so
-    # the row lock precedes browse_state as in PATCH /categories — the
-    # binning must therefore not bump browse itself.
+    # Bump both scopes first (revision-then-rows lock order), then delete
+    # the row, then bump the browse revision last so the row lock precedes
+    # browse_state as in PATCH /categories — the binning must therefore not
+    # bump browse itself.
     await bump_scopes(
         db, {scope_key_for(cat.parent_id), scope_key_for(None)}
     )
     images_binned = 0
-    subtree = _subtree_category_ids(cat.id)
+    subtree = subtree_ids
     # Lock the rows in id order before binning them. A concurrent move
     # out of the subtree (PATCH /images) updates the same row, so it
     # either commits first — READ COMMITTED then revalidates the newest

@@ -30,6 +30,7 @@ from .models import (
     SourceImage,
     User,
 )
+from .visibility import live_images_clause
 
 # Stable machine-readable codes the UI keys on (mirrors the
 # ``private_collection_filed`` convention in routers/collections.py).
@@ -272,27 +273,15 @@ async def collection_delete_blocker(
 ) -> str | None:
     """Why *collection_id* cannot be deleted right now, or ``None``.
 
-    A collection that still holds images cannot be deleted at all — its
-    images leave only by Move Image (epic decision 8), and delete-to-bin
-    semantics arrive with #2096. Active writes homed to it (an upload
-    still pending/processing, or a bulk import still queued/running)
-    block the delete too: the worker would otherwise populate a deleted
-    collection. Terminal records (completed/failed uploads, finished
-    jobs) do not block — their destination pointer is detached instead
-    (``detach_terminal_home_writes``), preserving rows, files and job
-    history.
+    Only in-flight writes block: an upload still pending/processing or a
+    bulk import still queued/running would otherwise populate a deleted
+    collection. Images the collection already holds do not block — since
+    #2096 they are soft-deleted into the recycle bin in the same
+    transaction as the delete. Terminal records (completed/failed uploads,
+    finished jobs) do not block either — their destination pointer is
+    detached instead (``detach_terminal_home_writes``), preserving rows,
+    files and job history.
     """
-    if await db.scalar(
-        select(
-            select(Image.id)
-            .where(Image.home_collection_id == collection_id)
-            .exists()
-        )
-    ):
-        return (
-            "A collection that holds images cannot be deleted — move its "
-            "images to another home first (they leave only by Move Image)"
-        )
     if await db.scalar(
         select(
             or_(
@@ -316,6 +305,34 @@ async def collection_delete_blocker(
             "wait for them to finish before deleting it"
         )
     return None
+
+
+async def homed_live_images_for_delete(
+    db: AsyncSession, collection_id: int
+) -> list[Image]:
+    """The live images homed in *collection_id*, locked FOR UPDATE in id
+    order, ready to bin inside the delete transaction (#2096).
+
+    The lock serializes against a concurrent Move Image out of the
+    collection: the mover either commits first — READ COMMITTED then
+    re-reads the newest ``home_collection_id`` and the row drops out of
+    this selection — or blocks on the row lock and runs after the binning,
+    at which point its target validation fails because the collection is
+    being deleted.
+    """
+    return list(
+        (
+            await db.execute(
+                select(Image)
+                .where(
+                    Image.home_collection_id == collection_id,
+                    live_images_clause(),
+                )
+                .order_by(Image.id)
+                .with_for_update()
+            )
+        ).scalars()
+    )
 
 
 async def detach_terminal_home_writes(

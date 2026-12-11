@@ -38,10 +38,12 @@ from .schemas import (
     CollectionOut,
     CollectionOwnerOut,
     CollectionPermissionsOut,
+    CollectionRefOut,
     CollectionSlotOut,
     CollectionSummaryOut,
     ImageLocationOut,
     ImageOut,
+    LinkedElsewhereImageOut,
 )
 from .visibility import (
     get_student_excluded_category_ids,
@@ -166,6 +168,64 @@ async def resolve_image_locations(
                 )
             )
     return locations
+
+
+async def linked_elsewhere_entries(
+    db: AsyncSession,
+    ctx: "_ViewerContext",
+    image_ids: Iterable[int],
+    exclude_collection_id: int | None = None,
+) -> list[LinkedElsewhereImageOut]:
+    """Visibility-aware lookup of which collections link the given images.
+
+    Backs the convert/delete warnings (epic #2091 decision 13). Linking
+    collections the caller may view are named; the rest are counted in
+    ``hidden_count`` so a private/unfiled collection is never disclosed.
+    Images the caller cannot open are omitted entirely. Duplicate slot rows
+    for the same pair count once either way.
+    ``exclude_collection_id`` skips links in the collection being warned
+    about itself.
+    """
+    ids = list(dict.fromkeys(image_ids))
+    if not ids:
+        return []
+    clauses = [CollectionImage.image_id.in_(ids)]
+    if exclude_collection_id is not None:
+        clauses.append(CollectionImage.collection_id != exclude_collection_id)
+    rows = (
+        await db.execute(
+            select(Image, Collection)
+            .join(CollectionImage, CollectionImage.image_id == Image.id)
+            .join(Collection, CollectionImage.collection_id == Collection.id)
+            .where(*clauses)
+            .order_by(Image.name, Image.id, Collection.name, Collection.id)
+        )
+    ).all()
+    entries: dict[int, LinkedElsewhereImageOut] = {}
+    named: dict[int, set[int]] = {}
+    hidden: dict[int, set[int]] = {}
+    for image, linking in rows:
+        if not ctx.can_view_image(image):
+            continue
+        entry = entries.get(image.id)
+        if entry is None:
+            entry = LinkedElsewhereImageOut(
+                image_id=image.id, image_name=image.name
+            )
+            entries[image.id] = entry
+            named[image.id] = set()
+            hidden[image.id] = set()
+        if ctx.can_view(linking):
+            if linking.id not in named[image.id]:
+                named[image.id].add(linking.id)
+                entry.collections.append(
+                    CollectionRefOut(id=linking.id, name=linking.name)
+                )
+        else:
+            hidden[image.id].add(linking.id)
+    for image_id, entry in entries.items():
+        entry.hidden_count = len(hidden[image_id])
+    return list(entries.values())
 
 
 class _ViewerContext:
