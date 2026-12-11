@@ -355,6 +355,53 @@ referenced image, including inactive ones. Omitted members survive a student's
 `PUT …/images` (see **Image list** below), so a hidden image is never removed
 by someone who cannot see it.
 
+### Collection homes (epic #2091, `COLLECTION_HOMES_ENABLED`)
+
+A collection can **hold** images: an image whose home is a collection
+(`images.home_collection_id`) belongs to it the way a filed image belongs
+to its category. Homes are write-side gated by the
+`COLLECTION_HOMES_ENABLED` runtime flag — with it off, any request naming a
+collection home answers **422** `collection_homes_disabled`.
+
+**Which collections can be homes (epic rule 8).** One validator
+(`app/collection_homes.py: validate_home_collection`) is shared by every
+destination write — upload, bulk import, Move Image and Bulk Edit. The
+target must be a `sequence` collection, owned by an admin or instructor
+user or by a program, and never Private; violations are **422**
+`invalid_home_collection`. The caller must also pass
+`can_edit_collection` on the target (**403** otherwise) because homing
+writes its member list.
+
+**Membership invariant (epic rule 6).** Homing an image creates its
+`collection_images` row in the same transaction, appended to the end of
+the member order. Moving it out removes that row unless the request passes
+`keep_link: true` (the image stays as an ordinary linked member).
+`PUT /api/collections/{id}/images` and the remove-member paths reject
+dropping a homed member — **422** `move_required` — because a homed image
+leaves only by Move Image (epic decision 8); removing a merely-linked
+member still works.
+
+**Level and ownership guards (epic decision 11).** A collection that holds
+images — or has in-flight uploads homed to it, closing the validation-to-
+processing race — can never become Private (**422**
+`collection_holds_images` on the PATCH transition), and `PUT …/owners` /
+`POST …/transfer` may not leave it student-only-owned (same 422). Type is
+already immutable on PATCH, so a sequence collection holding images can
+never become `synchronized` either.
+
+**Destinations.** Upload (`POST /api/source-images/upload`), bulk import
+(`POST /api/admin/bulk-import/`), Move Image (`PATCH /api/images/{id}`)
+and Bulk Edit (`PATCH /api/images/bulk`) each accept a destination that is
+a category **or** a collection (`home_collection_id`), never both (400 on
+upload/bulk-import multipart, 422 from schema validation on the JSON
+paths). On Move/Bulk Edit an explicit `home_collection_id: null` moves a
+homed image to the Browse root, and a `category_id` write on a homed image
+moves it out to that category. Homing always unfiles the image — a homed
+image is never in a category (CHECK `ck_images_single_home`). Browse
+revision, tile-order scopes and the collection `version` bump exactly as
+for today's membership and move changes. Replace Image metadata may not
+re-file a homed image into a category (**422** `move_required`).
+
 ### Who can manage a collection (#1531)
 
 "Owner" below means holding a `collection_owners` row; "program instructor"

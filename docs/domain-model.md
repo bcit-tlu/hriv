@@ -204,8 +204,9 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   `RESTRICT`, indexed — epic #2091: the image's home when its home is a
   collection; mutually exclusive with `category_id` via CHECK
   `ck_images_single_home`, both null = the Browse root; a homed image is
-  always also a member of its home collection, and nothing writes the
-  column until the epic's destination sub-issue #2094); `copyright`; `description` (public, all roles);
+  always also a member of its home collection; written by the destination
+  write paths in sub-issue #2094 — upload, bulk import, Move Image and
+  Bulk Edit); `copyright`; `description` (public, all roles);
   `instructor_note` (admin/instructor/staff only — scrubbed from student
   payloads); `active` (boolean — inactive
   images are hidden from students); `metadata_` (JSONB, DB column `metadata` —
@@ -251,8 +252,12 @@ the schema** — change the model _and_ generate a migration in the same PR (see
 - **Purpose:** original uploaded file before tiling/processing.
 - **Key fields:** `original_filename`; `stored_path`; `status` (`pending` /
   `processing` / `completed` / `failed`); `progress`; `error_message`;
-  `status_message`; `name`; `category_id` (`SET NULL`); `copyright`;
-  `description`; `instructor_note`;
+  `status_message`; `name`; `category_id` (`SET NULL`);
+  `home_collection_id` (nullable FK collections, `RESTRICT`, indexed —
+  epic #2091: the collection the processed image is homed in; mutually
+  exclusive with `category_id` via CHECK `ck_source_images_single_home`;
+  persisted so a failed job retried later keeps its destination);
+  `copyright`; `description`; `instructor_note`;
   `active`; `image_id` (FK to Image, `SET NULL` — linked after processing);
   `file_size` (BigInteger); `uploaded_by` (FK to User, `SET NULL` — audit only,
   resolved at processing time rather than snapshotting role/synthetic metadata);
@@ -273,7 +278,11 @@ the schema** — change the model _and_ generate a migration in the same PR (see
 
 - **Purpose:** tracks multi-file upload/import operations.
 - **Key fields:** `status` (`pending` / `processing` / `completed` / `failed`);
-  `category_id` (nullable FK, `SET NULL`); `total_count`; `completed_count`;
+  `category_id` (nullable FK, `SET NULL`); `home_collection_id` (nullable FK
+  collections, `RESTRICT` — epic #2091: batch-level home destination, copied
+  onto each `SourceImage` the coordinator creates; CHECK
+  `ck_bulk_import_jobs_single_home` keeps it exclusive with `category_id`);
+  `total_count`; `completed_count`;
   `failed_count`; `errors` (JSONB array); `file_manifest` (JSONB staged
   `[filename, stored_path]` pairs persisted at creation for orphan cleanup);
   `job_id` (nullable FK to Job, `SET NULL` — durable supervisor link for

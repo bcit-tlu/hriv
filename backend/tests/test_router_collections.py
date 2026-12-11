@@ -212,6 +212,9 @@ def _write_db(
     """
     db = AsyncMock()
     db.add = MagicMock()
+    # The decision-11 guards' "holds images" EXISTS probes (#2094) — no
+    # write-flow test seeds homed images, so both read empty.
+    db.scalar = AsyncMock(return_value=None)
     category_by_id = {category.id: category for category in categories or []}
 
     async def _get(entity, entity_id, **kwargs):
