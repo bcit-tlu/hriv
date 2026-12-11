@@ -94,7 +94,11 @@ import {
   studentTypesAtCap,
 } from './collectionUtils'
 import type { StageAddImages } from './components/CollectionManageDialog'
-import { toCollectionPatch, useCollectionsData } from './useCollectionsData'
+import {
+  DEFAULT_COLLECTION_FILTERS,
+  toCollectionPatch,
+  useCollectionsData,
+} from './useCollectionsData'
 import {
   createCollectionWithImages,
   useEditableCollections,
@@ -1472,13 +1476,16 @@ export default function App() {
   )
 
   const handleDeleteProgram = useCallback(
-    async (id: number) => {
+    async (id: number, reassignToUserId?: number) => {
       try {
-        await deleteProgram(id)
+        await deleteProgram(id, reassignToUserId)
         await loadPrograms()
       } catch (err) {
         console.error('Failed to delete program', err)
-        setErrorSnack(userMessage(err, 'Failed to delete program.'))
+        // Rethrown: ProgramManagementModal renders the failure inline —
+        // a 409 `reassign_required` (epic #2091 decision 21) keeps its
+        // confirm dialog open with the ownership-transfer picker.
+        throw err
       }
     },
     [loadPrograms],
@@ -2112,6 +2119,22 @@ export default function App() {
       collectionsData.filters.type,
     ],
   )
+
+  // Admin page ownerless notice (epic #2091 decision 18): open the
+  // Collections page pre-filtered to orphaned rows so an admin can assign
+  // owners directly. Seed from the defaults — carrying over a prior type,
+  // search, or visibility filter could hide the very ownerless rows the
+  // notice counts. `adminAccess` is not a narrowing facet: it is the
+  // admin's explicit opt-in to see Private rows (which the ownerless
+  // summary counts), so it carries over — never granted, never revoked.
+  const handleOpenOrphanedCollections = useCallback(() => {
+    collectionsData.setFilters({
+      ...DEFAULT_COLLECTION_FILTERS,
+      owner: 'orphaned',
+      adminAccess: collectionsData.filters.adminAccess,
+    })
+    handleTabChange('collections')
+  }, [collectionsData.filters.adminAccess, collectionsData.setFilters, handleTabChange])
 
   // Called only when already on browse (AppShell gates the click);
   // reloads data and resets to root.
@@ -2892,7 +2915,10 @@ export default function App() {
           ) : page === 'guide' && canEditContent ? (
             <GuidePage docRequest={guideDocRequest} />
           ) : page === 'admin' && canManageUsers ? (
-            <AdminPage recycleBinEnabled={features?.recycleBin === true} />
+            <AdminPage
+              recycleBinEnabled={features?.recycleBin === true}
+              onOpenOrphanedCollections={handleOpenOrphanedCollections}
+            />
           ) : page === 'measurement' && canEditContent ? (
             <MeasurementReviewPage
               onOpenImage={handleOpenGraphImage}

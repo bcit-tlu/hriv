@@ -1,13 +1,59 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ProgramManagementModal from '../../src/components/ProgramManagementModal'
 import type { Program } from '../../src/types'
+
+vi.mock('../../src/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/api')>()
+  return {
+    ...actual,
+    fetchUsersPaged: vi.fn(),
+  }
+})
+
+import { fetchUsersPaged, ApiError } from '../../src/api'
+import type { ApiUser } from '../../src/api'
 
 const programs: Program[] = [
   { id: 1, name: 'Medical Lab', oidc_group: 'mlab-group', created_at: '', updated_at: '' },
   { id: 2, name: 'Dental Hygiene', oidc_group: null, created_at: '', updated_at: '' },
 ]
+
+const TRANSFER_INSTRUCTOR: ApiUser = {
+  id: 5,
+  name: 'Transfer Instructor',
+  email: 'transfer@example.ca',
+  role: 'instructor',
+  active: true,
+  program_ids: [],
+  program_names: [],
+  group_ids: [],
+  group_names: [],
+  last_access: null,
+  metadata_extra: null,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+}
+
+const REASSIGN_409 = new ApiError(409, 'These collections hold images', {
+  code: 'reassign_required',
+  message: 'These collections hold images',
+  collections: [{ id: 7, name: 'Histology Set', type: 'sequence' }],
+})
+
+function renderModal(onDelete: (id: number, reassignToUserId?: number) => Promise<void> | void) {
+  return render(
+    <ProgramManagementModal
+      open
+      onClose={vi.fn()}
+      programs={programs}
+      onAdd={vi.fn()}
+      onEdit={vi.fn()}
+      onDelete={onDelete}
+    />,
+  )
+}
 
 describe('ProgramManagementModal', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -97,23 +143,78 @@ describe('ProgramManagementModal', () => {
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
   })
 
-  it('calls onDelete when clicking delete icon', async () => {
+  it('confirms before deleting and calls onDelete', async () => {
     const user = userEvent.setup()
-    const onDelete = vi.fn()
-    render(
-      <ProgramManagementModal
-        open
-        onClose={vi.fn()}
-        programs={programs}
-        onAdd={vi.fn()}
-        onEdit={vi.fn()}
-        onDelete={onDelete}
-      />,
-    )
+    const onDelete = vi.fn().mockResolvedValue(undefined)
+    renderModal(onDelete)
 
     const deleteButtons = screen.getAllByLabelText('delete program')
     await user.click(deleteButtons[0])
-    expect(onDelete).toHaveBeenCalledWith(1)
+    // No direct delete — a confirm step opens first (epic #2091 decision 21
+    // needs a place for the ownership-transfer retry).
+    expect(onDelete).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Program' })
+    expect(within(dialog).getByText(/This action cannot be undone/)).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Delete Program' }))
+    await waitFor(() => {
+      expect(onDelete).toHaveBeenCalledWith(1, undefined)
+    })
+  })
+
+  it('cancelling the delete confirm never calls onDelete', async () => {
+    const user = userEvent.setup()
+    const onDelete = vi.fn().mockResolvedValue(undefined)
+    renderModal(onDelete)
+
+    await user.click(screen.getAllByLabelText('delete program')[0])
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Program' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Delete Program' })).not.toBeInTheDocument()
+    })
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('reassign_required 409 keeps the dialog open with the transfer picker and retries with the target', async () => {
+    const user = userEvent.setup()
+    const onDelete = vi.fn().mockRejectedValueOnce(REASSIGN_409).mockResolvedValue(undefined)
+    vi.mocked(fetchUsersPaged).mockResolvedValue({ items: [TRANSFER_INSTRUCTOR], total: 1 })
+    renderModal(onDelete)
+
+    await user.click(screen.getAllByLabelText('delete program')[0])
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Program' })
+    await user.click(within(dialog).getByRole('button', { name: 'Delete Program' }))
+
+    // Dialog stays open; the picker lists the stranded collection and the
+    // confirm button requires a target.
+    expect(await within(dialog).findByText('Histology Set')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Delete Program' })).toBeDisabled()
+
+    await user.click(await within(dialog).findByRole('combobox'))
+    await user.click(await screen.findByRole('option', { name: /Transfer Instructor/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Delete Program' }))
+
+    await waitFor(() => {
+      expect(onDelete).toHaveBeenCalledWith(1, TRANSFER_INSTRUCTOR.id)
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Delete Program' })).not.toBeInTheDocument()
+    })
+  })
+
+  it('shows delete errors inline and keeps the dialog open', async () => {
+    const user = userEvent.setup()
+    const onDelete = vi.fn().mockRejectedValue(new ApiError(500, 'boom'))
+    renderModal(onDelete)
+
+    await user.click(screen.getAllByLabelText('delete program')[0])
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Program' })
+    await user.click(within(dialog).getByRole('button', { name: 'Delete Program' }))
+
+    expect(await within(dialog).findByText('Failed to delete program.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Delete Program' })).toBeInTheDocument()
   })
 
   it('enters edit mode and saves edited program name', async () => {

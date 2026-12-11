@@ -926,6 +926,10 @@ class UserUpdate(BaseModel):
     password: str | None = Field(default=None, min_length=8)
     must_change_password: bool | None = None
     metadata_extra: dict | None = None
+    # Epic #2091 decision 21: required when the edit would strand a
+    # collection that holds images (demoting or deactivating its last
+    # eligible owner); the router 409s ``reassign_required`` otherwise.
+    reassign_to_user_id: int | None = None
 
     _validate_name = field_validator("name", mode="before")(normalize_optional_nonblank_value)
     _validate_email = field_validator("email", mode="before")(normalize_optional_nonblank_value)
@@ -939,15 +943,18 @@ class UserBulkUpdate(BaseModel):
 class UserBulkRoleUpdate(BaseModel):
     user_ids: list[int]
     role: str
+    reassign_to_user_id: int | None = None
 
 
 class UserBulkActiveUpdate(BaseModel):
     user_ids: list[int]
     active: bool
+    reassign_to_user_id: int | None = None
 
 
 class UserBulkDelete(BaseModel):
     user_ids: list[int]
+    reassign_to_user_id: int | None = None
 
 
 # ── Image Bulk Operations ────────────────────────────────
@@ -1119,6 +1126,16 @@ class CollectionOwnerOut(BaseModel):
     program_id: int | None = None
     name: str
     role: str | None = None
+
+
+class OwnerlessCollectionsSummaryOut(BaseModel):
+    """Ownerless (orphaned) collections split for the Admin page notice
+    (epic #2091 decision 18, #2097): no user-owner rows and no owning
+    program, split by whether the collection holds images."""
+
+    total: int
+    holds_images: int
+    links_only: int
 
 
 class CollectionPermissionsOut(BaseModel):

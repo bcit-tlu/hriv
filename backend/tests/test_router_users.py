@@ -910,9 +910,14 @@ async def test_bulk_update_role_not_found() -> None:
 async def test_bulk_update_active_success() -> None:
     users = [_make_user(id=1, active=True), _make_user(id=2, email="two@example.com", active=True)]
 
-    async def mock_execute(_stmt):
+    async def mock_execute(stmt):
+        # The ownership-continuity candidates scan (epic #2091 decision 21)
+        # selects Collection rows — empty here, so no strand guard fires.
+        entity = getattr(stmt, "column_descriptions", [{}])[0].get("entity")
         mock_result = MagicMock()
-        mock_result.scalars.return_value.unique.return_value.all.return_value = users
+        mock_result.scalars.return_value.unique.return_value.all.return_value = (
+            users if entity is User else []
+        )
         return mock_result
 
     db = AsyncMock()
@@ -957,8 +962,10 @@ def _execute_for_delete(
     users: list, collections: list | None = None, creator_linked: list | None = None
 ):
     """Dispatch ``db.execute`` by selected entity — the user fetch first,
-    then the owner-linked and creator-linked queries inside
-    ``_delete_sole_owned_collections`` (#1531, #1698), in that order."""
+    then the queries inside ``_delete_sole_owned_collections`` (#1531,
+    #1698) in order: the ownership-continuity candidates scan (epic #2091
+    decision 21 — empty here, so no strand guard fires), the owner-linked
+    query, then the creator-linked one."""
     collection_queries = 0
 
     async def mock_execute(stmt):
@@ -968,7 +975,12 @@ def _execute_for_delete(
             rows = users
         else:
             collection_queries += 1
-            rows = (collections or []) if collection_queries == 1 else (creator_linked or [])
+            if collection_queries == 1:
+                rows = []
+            elif collection_queries == 2:
+                rows = collections or []
+            else:
+                rows = creator_linked or []
         mock_result = MagicMock()
         mock_result.scalars.return_value.unique.return_value.all.return_value = rows
         mock_result.scalars.return_value.all.return_value = rows

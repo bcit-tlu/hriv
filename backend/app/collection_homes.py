@@ -38,6 +38,7 @@ COLLECTION_HOMES_DISABLED = "collection_homes_disabled"
 INVALID_HOME_COLLECTION = "invalid_home_collection"
 MOVE_REQUIRED = "move_required"
 COLLECTION_HOLDS_IMAGES = "collection_holds_images"
+REASSIGN_REQUIRED = "reassign_required"
 
 
 def collection_homes_disabled_detail() -> dict:
@@ -190,6 +191,156 @@ async def collection_holds_images(db: AsyncSession, collection_id: int) -> bool:
             )
         )
     )
+
+
+def reassign_required_detail(collections: list[Collection]) -> dict:
+    """409 detail for epic decision 21: the request would strand collections
+    that hold images. The caller must retry with ``reassign_to_user_id``
+    naming an active admin or instructor who takes ownership in the same
+    transaction."""
+    return {
+        "code": REASSIGN_REQUIRED,
+        "message": (
+            "These collections hold images and would be left without an "
+            "eligible owner — choose an active admin or instructor to take "
+            "ownership (reassign_to_user_id)"
+        ),
+        "collections": [
+            {"id": c.id, "name": c.name, "type": c.type}
+            for c in sorted(collections, key=lambda c: (c.name.casefold(), c.id))
+        ],
+    }
+
+
+async def resolve_reassign_target(
+    db: AsyncSession, reassign_to_user_id: int, departing_user_ids: set[int]
+) -> User:
+    """Validate a ``reassign_to_user_id`` target (epic decision 21).
+
+    The target must exist, be active, be an admin or instructor, and not be
+    one of the users the request removes or makes ineligible.
+    """
+    target = await db.get(User, reassign_to_user_id)
+    if target is None:
+        raise HTTPException(
+            422, f"Invalid reassign_to_user_id: {reassign_to_user_id}"
+        )
+    if target.id in departing_user_ids:
+        raise HTTPException(
+            422,
+            "reassign_to_user_id cannot be one of the users being removed",
+        )
+    if target.role not in ("admin", "instructor"):
+        raise HTTPException(
+            422, "reassign_to_user_id must be an admin or instructor"
+        )
+    if not target.active:
+        raise HTTPException(422, "reassign_to_user_id must be an active user")
+    return target
+
+
+def _has_eligible_owner(collection: Collection, excluding: set[int]) -> bool:
+    """True when the collection keeps an active admin/instructor user owner
+    outside *excluding* (epic rule 8's ownership prong)."""
+    return any(
+        o.role in ("admin", "instructor") and o.active and o.id not in excluding
+        for o in collection.owners
+    )
+
+
+async def collections_needing_reassign_for_users(
+    db: AsyncSession, user_ids: set[int]
+) -> list[Collection]:
+    """Holding collections whose last eligible ownership leaves with *user_ids*.
+
+    A collection is stranded when it holds images (or has in-flight homed
+    writes), has no owning program, at least one owner is in the departing
+    set, and no owner outside the set is an active admin or instructor
+    (epic rule 8 / decision 21). Works for deletion (rows cascade away)
+    and for demotion/deactivation (rows remain but no longer count).
+
+    Candidates are locked ``FOR UPDATE`` in id order so two concurrent
+    lifecycle writes cannot each count the other's departing owner as the
+    replacement: the second transaction's select waits for the first to
+    commit, then evaluates eligibility against post-commit ownership.
+    """
+    if not user_ids:
+        return []
+    candidates = (
+        (
+            await db.execute(
+                select(Collection)
+                .where(
+                    Collection.owner_program_id.is_(None),
+                    Collection.owners.any(User.id.in_(user_ids)),
+                )
+                .order_by(Collection.id)
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .unique()
+        .all()
+    )
+    stranded: list[Collection] = []
+    for collection in candidates:
+        if _has_eligible_owner(collection, user_ids):
+            continue
+        if await collection_holds_images(db, collection.id):
+            stranded.append(collection)
+    return stranded
+
+
+async def collections_needing_reassign_for_program(
+    db: AsyncSession, program_id: int
+) -> list[Collection]:
+    """Holding collections stranded when *program_id* stops owning them.
+
+    Deleting a program SET NULLs ``owner_program_id``; a collection it owns
+    that has no active admin/instructor user owner would become ownerless
+    (epic decision 21).
+
+    Candidates are locked ``FOR UPDATE`` in id order — the same lock the
+    user-lifecycle guard takes — so a program delete and a concurrent
+    demotion/deactivation of the last eligible user owner serialize instead
+    of each counting the other as the remaining owner.
+    """
+    candidates = (
+        (
+            await db.execute(
+                select(Collection)
+                .where(Collection.owner_program_id == program_id)
+                .order_by(Collection.id)
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .unique()
+        .all()
+    )
+    stranded: list[Collection] = []
+    for collection in candidates:
+        if _has_eligible_owner(collection, set()):
+            continue
+        if await collection_holds_images(db, collection.id):
+            stranded.append(collection)
+    return stranded
+
+
+async def apply_reassignment(
+    db: AsyncSession, collections: list[Collection], target: User
+) -> None:
+    """Add *target* as a co-owner of each stranded collection.
+
+    Ownership moves in the same transaction as the delete/demotion; a
+    departing user's own rows still cascade away with them. ``version``
+    advances like ``PUT …/owners`` so a member/scope write validated
+    against the old version fails its concurrency check.
+    """
+    for collection in collections:
+        if all(o.id != target.id for o in collection.owners):
+            collection.owners.append(target)
+        collection.version += 1
 
 
 async def ensure_home_membership(

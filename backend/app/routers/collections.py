@@ -115,6 +115,7 @@ from ..models import (
     Image,
     Program,
     User,
+    collection_owners,
 )
 from ..conversions import convert_collection_to_category
 from ..recycle_bin import soft_delete_images
@@ -146,6 +147,7 @@ from ..schemas import (
     ImageLocationOut,
     LinkedElsewhereImageOut,
     LinkedElsewhereOut,
+    OwnerlessCollectionsSummaryOut,
 )
 from ..tile_order import bump_scopes, collection_scope_keys, lock_scope_revision
 from ..visibility import (
@@ -821,6 +823,62 @@ async def list_collection_owners(
             "user" if o.user_id is not None else "program",
             o.user_id if o.user_id is not None else o.program_id,
         ),
+    )
+
+
+@router.get("/ownerless-summary", response_model=OwnerlessCollectionsSummaryOut)
+async def ownerless_collections_summary(
+    user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Ownerless collections split into "holds images" and "links only"
+    (epic #2091 decision 18, #2097).
+
+    Ownerless = no user-owner rows AND no owning program — the same set the
+    admin-only ``orphaned=true`` list filter shows. Backs the Admin page
+    notice so orphaned collections that hold images are surfaced before
+    link-only ones. Counts live homed images only (binning NULLs
+    ``home_collection_id``); a collection with only in-flight homed writes
+    reads as links-only until they land.
+    """
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Only admins may view the ownerless collection summary",
+        )
+    ownerless_ids = (
+        (
+            await db.execute(
+                select(Collection.id).where(
+                    Collection.owner_program_id.is_(None),
+                    ~select(collection_owners.c.user_id)
+                    .where(collection_owners.c.collection_id == Collection.id)
+                    .exists(),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    holds_images = 0
+    if ownerless_ids:
+        holds_images = len(
+            set(
+                (
+                    await db.execute(
+                        select(Image.home_collection_id)
+                        .where(Image.home_collection_id.in_(ownerless_ids))
+                        .distinct()
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        )
+    return OwnerlessCollectionsSummaryOut(
+        total=len(ownerless_ids),
+        holds_images=holds_images,
+        links_only=len(ownerless_ids) - holds_images,
     )
 
 

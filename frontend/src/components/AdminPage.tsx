@@ -60,6 +60,7 @@ import {
   uploadTaskFile,
   fetchAdminTask,
   fetchAdminTasks,
+  fetchOwnerlessCollectionsSummary,
   cancelAdminTask,
   downloadAdminTaskResult,
   userMessage,
@@ -72,6 +73,7 @@ import type {
   ExportArchive,
   FilesImportArchive,
   FilesImportArchiveRetentionPolicy,
+  OwnerlessCollectionsSummary,
   RebuildTilesCapability,
 } from '../api'
 import { useAuth } from '../useAuth'
@@ -173,6 +175,9 @@ interface AdminTabPanelProps {
 interface AdminPageProps {
   /** Recycle bin capability from the API; retained for mixed-version deployments. */
   recycleBinEnabled?: boolean
+  /** Opens the Collections page pre-filtered to ownerless (orphaned) rows —
+   *  the "Review" action on the ownerless notice (epic #2091 decision 18). */
+  onOpenOrphanedCollections?: () => void
 }
 
 function AdminTabPanel({ children, value, currentValue }: AdminTabPanelProps) {
@@ -190,10 +195,31 @@ function AdminTabPanel({ children, value, currentValue }: AdminTabPanelProps) {
   )
 }
 
-export default function AdminPage({ recycleBinEnabled = false }: AdminPageProps) {
+export default function AdminPage({
+  recycleBinEnabled = false,
+  onOpenOrphanedCollections,
+}: AdminPageProps) {
   const { logout } = useAuth()
   const fileRef = useRef<HTMLInputElement>(null)
   const filesRef = useRef<HTMLInputElement>(null)
+
+  // Epic #2091 decision 18: surface ownerless collections so orphaned rows
+  // that hold images get an owner before they become invisible to curation.
+  // Admin-only endpoint; a failure just hides the notice.
+  const [ownerlessSummary, setOwnerlessSummary] = useState<OwnerlessCollectionsSummary | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    fetchOwnerlessCollectionsSummary()
+      .then((summary) => {
+        if (!cancelled) setOwnerlessSummary(summary)
+      })
+      .catch(() => {
+        if (!cancelled) setOwnerlessSummary(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // Active background tasks being polled
   const [activeTasks, setActiveTasks] = useState<AdminTask[]>([])
@@ -1055,6 +1081,26 @@ export default function AdminPage({ recycleBinEnabled = false }: AdminPageProps)
             </Box>
           </Alert>
         ))}
+
+      {ownerlessSummary != null && ownerlessSummary.total > 0 && (
+        <Alert
+          severity={ownerlessSummary.holds_images > 0 ? 'warning' : 'info'}
+          sx={{ mb: 2 }}
+          action={
+            onOpenOrphanedCollections ? (
+              <Button color="inherit" size="small" onClick={onOpenOrphanedCollections}>
+                Review
+              </Button>
+            ) : undefined
+          }
+        >
+          {ownerlessSummary.total}{' '}
+          {ownerlessSummary.total === 1 ? 'collection has' : 'collections have'} no owner —{' '}
+          {ownerlessSummary.holds_images} {ownerlessSummary.holds_images === 1 ? 'holds' : 'hold'}{' '}
+          images, {ownerlessSummary.links_only} link{ownerlessSummary.links_only === 1 ? '' : 's'}{' '}
+          only. Assign owners from the Collections page.
+        </Alert>
+      )}
 
       <Tabs value={activeTab} onChange={handleBackupsTabChange} aria-label="Admin sections">
         <Tab

@@ -309,6 +309,50 @@ export function attachedCategoriesFromError(err: unknown): AttachedCategory[] | 
   return null
 }
 
+/**
+ * Epic #2091 decision 21: the 409 a user/program delete, demotion, or
+ * deactivation returns when it would strand collections that hold images.
+ * The request must be retried with `reassign_to_user_id` naming an active
+ * admin/instructor who takes ownership in the same transaction.
+ */
+export interface ReassignRequiredCollection {
+  id: number
+  name: string
+  type: string
+}
+
+export interface ReassignRequiredDetail {
+  code: 'reassign_required'
+  message: string
+  collections: ReassignRequiredCollection[]
+}
+
+function isReassignRequiredCollection(value: unknown): value is ReassignRequiredCollection {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'number' &&
+    typeof value.name === 'string' &&
+    typeof value.type === 'string'
+  )
+}
+
+export function isReassignRequiredDetail(value: unknown): value is ReassignRequiredDetail {
+  return (
+    isRecord(value) &&
+    value.code === 'reassign_required' &&
+    typeof value.message === 'string' &&
+    Array.isArray(value.collections) &&
+    value.collections.every(isReassignRequiredCollection)
+  )
+}
+
+export function reassignRequiredFromError(err: unknown): ReassignRequiredCollection[] | null {
+  if (err instanceof ApiError && err.status === 409 && isReassignRequiredDetail(err.data)) {
+    return err.data.collections
+  }
+  return null
+}
+
 function parseError(text: string): { message: string; data?: unknown } {
   let message = text
   let data: unknown = undefined
@@ -945,6 +989,21 @@ export function fetchCollections(
   return request(`/collections${qs ? `?${qs}` : ''}`, { cache: 'no-store', ...init })
 }
 
+/**
+ * Epic #2091 decision 18 / #2097: ownerless (orphaned) collections split
+ * into "holds images" vs "links only" — backs the Admin page notice.
+ * Admin-only on the server (403 otherwise).
+ */
+export interface OwnerlessCollectionsSummary {
+  total: number
+  holds_images: number
+  links_only: number
+}
+
+export function fetchOwnerlessCollectionsSummary(): Promise<OwnerlessCollectionsSummary> {
+  return request('/collections/ownerless-summary')
+}
+
 export interface PaginatedCollections {
   items: ApiCollectionSummary[]
   /** Total matching collections before pagination (from the X-Total-Count header). */
@@ -1484,6 +1543,9 @@ export function updateUser(
     password?: string | null
     must_change_password?: boolean
     program_ids?: number[]
+    /** Epic #2091 decision 21 — ownership target when the edit strands
+     *  collections that hold images (409 `reassign_required` without it). */
+    reassign_to_user_id?: number
   },
 ): Promise<ApiUser> {
   return request(`/users/${id}`, {
@@ -1492,8 +1554,9 @@ export function updateUser(
   })
 }
 
-export function deleteUser(id: number): Promise<void> {
-  return request(`/users/${id}`, { method: 'DELETE' })
+export function deleteUser(id: number, reassignToUserId?: number): Promise<void> {
+  const qs = reassignToUserId != null ? `?reassign_to_user_id=${reassignToUserId}` : ''
+  return request(`/users/${id}${qs}`, { method: 'DELETE' })
 }
 
 export interface PasswordSetupLink {
@@ -1520,7 +1583,7 @@ export function bulkUpdateUserProgram(
 }
 
 export function bulkUpdateUserRole(
-  body: { user_ids: number[]; role: string },
+  body: { user_ids: number[]; role: string; reassign_to_user_id?: number },
   init?: RequestInit,
 ): Promise<ApiUser[]> {
   return request('/users/bulk/role', {
@@ -1531,7 +1594,7 @@ export function bulkUpdateUserRole(
 }
 
 export function bulkUpdateUserActive(
-  body: { user_ids: number[]; active: boolean },
+  body: { user_ids: number[]; active: boolean; reassign_to_user_id?: number },
   init?: RequestInit,
 ): Promise<ApiUser[]> {
   return request('/users/bulk/active', {
@@ -1541,7 +1604,10 @@ export function bulkUpdateUserActive(
   })
 }
 
-export function bulkDeleteUsers(body: { user_ids: number[] }): Promise<void> {
+export function bulkDeleteUsers(body: {
+  user_ids: number[]
+  reassign_to_user_id?: number
+}): Promise<void> {
   return request('/users/bulk', {
     method: 'DELETE',
     body: JSON.stringify(body),
@@ -1574,8 +1640,9 @@ export function updateProgram(
   })
 }
 
-export function deleteProgram(id: number): Promise<void> {
-  return request(`/programs/${id}`, { method: 'DELETE' })
+export function deleteProgram(id: number, reassignToUserId?: number): Promise<void> {
+  const qs = reassignToUserId != null ? `?reassign_to_user_id=${reassignToUserId}` : ''
+  return request(`/programs/${id}${qs}`, { method: 'DELETE' })
 }
 
 // ── Groups ──────────────────────────────────────────────
