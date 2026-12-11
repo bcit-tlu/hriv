@@ -529,7 +529,13 @@ tiles tie on `sort_order`.
   keeps its homed images and **lands as Hidden** (`hidden: true`) — never
   Private, which decision 11 forbids for holding collections. The hide is
   sticky in both directions: re-filing never auto-unhides, filing never
-  widens — widening is always a separate curatorial act.
+  widens — widening is always a separate curatorial act. Ownership is
+  untouched by unfiling: owners — including student/staff co-owners —
+  keep their owner access through the Hidden gate exactly as before, so
+  unfiling a co-owned collection out of a restricting category widens
+  nothing for them (they already opened it as owners) while strictly
+  narrowing everyone else's access. Removing a co-owner who should lose
+  access is an explicit separate step.
 
 ### Who can manage a collection (#1531)
 
