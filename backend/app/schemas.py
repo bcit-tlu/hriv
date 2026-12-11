@@ -569,6 +569,14 @@ class CategoryTree(CategoryOut):
     # ``COLLECTIONS_ENABLED`` flag is on; unfiled collections are not Browse
     # tiles and are listed separately through the unfiled queue.
     collections: list["CollectionSummaryOut"] = []
+    # Direct-member counts (#2095) so the UI can say "2 sub-categories,
+    # 1 collection, 14 images" without walking the arrays. Direct members
+    # only — sub-category images are never rolled up, and images inside
+    # collections are counted on the collection, never here (epic rule 7:
+    # a homed image belongs to its collection, not to any category).
+    child_count: int = 0
+    collection_count: int = 0
+    image_count: int = 0
 
 
 # ── Image ─────────────────────────────────────────────────
@@ -654,6 +662,22 @@ class ImageUpdate(BaseModel):
         return self
 
 
+class ImageLocationOut(BaseModel):
+    """Where an image lives (epic #2091, #2095) — resolved server-side so
+    clients never rebuild it from the tree.
+
+    ``category_path`` is the ``›``-joined label chain of the image's
+    category, or — for a homed image — of the category its home collection
+    is filed in (``None`` when the home collection is unfiled, or when a
+    non-homed image sits at the Browse root). ``home_collection_id`` /
+    ``home_collection_name`` are set only for homed images.
+    """
+
+    category_path: str | None = None
+    home_collection_id: int | None = None
+    home_collection_name: str | None = None
+
+
 class ImageOut(ImageBase):
     id: int
     version: int = 1
@@ -665,6 +689,9 @@ class ImageOut(ImageBase):
     # flows (#2094), never through ImageCreate/ImageUpdate. Always present,
     # null until a collection homes the image.
     home_collection_id: int | None = None
+    # Resolved server-side where images are listed/opened (#2095); ``None``
+    # only on payloads that never wire the resolver.
+    location: ImageLocationOut | None = None
 
     model_config = {"from_attributes": True, "populate_by_name": True}
 
@@ -1115,6 +1142,13 @@ class CollectionSummaryOut(BaseModel):
     # agrees.
     student_curated: bool = False
     image_count: int = 0
+    # Epic #2091: visible-member split by home. ``homed_count`` counts
+    # caller-visible members homed in this collection; ``linked_count``
+    # the caller-visible members linked from elsewhere (their home is a
+    # category, the Browse root, or another collection). Same visible-only
+    # convention as ``image_count`` — students never learn hidden totals.
+    homed_count: int = 0
+    linked_count: int = 0
     cover_thumb: str | None = None
     # Pinned cover member (``collections.cover_image_id``) when it resolves
     # to an image visible to the caller; ``None`` means the tile uses the
@@ -1177,6 +1211,11 @@ class CollectionSlotOut(BaseModel):
 
 class CollectionMemberOut(ImageOut):
     slot: CollectionSlotOut | None = None
+    # Epic #2091: whether this member is homed in the collection being
+    # serialized (vs linked from elsewhere). Linked members carry their
+    # true ``location`` so the UI can mark them (#2100 designs the visual
+    # treatment).
+    homed_here: bool = False
 
     @model_serializer(mode="wrap")
     def _without_empty_slot(self, handler):
@@ -1231,6 +1270,9 @@ class CollectionGraphImageOut(BaseModel):
     name: str
     collection_ids: list[int]
     category_id: int | None = None
+    # Epic #2091: a homed image's location is its home collection's filing
+    # path plus the collection itself — never a bare ``category_id=None``.
+    location: ImageLocationOut | None = None
 
 
 class CollectionGraphCategoryOut(BaseModel):
@@ -1242,6 +1284,26 @@ class CollectionGraphCategoryOut(BaseModel):
     label: str
     path: str
     image_count: int
+
+
+class LinkedElsewhereImageOut(BaseModel):
+    """One homed image linked from at least one other collection (#2095).
+
+    Backs the convert/delete linked-elsewhere warnings (epic #2091).
+    ``collections`` names only the linking collections the caller may
+    view; ``hidden_count`` counts the rest without revealing them.
+    """
+
+    image_id: int
+    image_name: str
+    collections: list[CollectionRefOut] = []
+    hidden_count: int = 0
+
+
+class LinkedElsewhereOut(BaseModel):
+    """``GET /api/collections/{id}/linked-elsewhere`` payload."""
+
+    images: list[LinkedElsewhereImageOut] = []
 
 
 class CollectionsGraphOut(BaseModel):
@@ -1683,6 +1745,10 @@ class MeasurementFindingOut(BaseModel):
     image_height: int | None
     status: str
     source: str
+    # Epic #2091: the image's true location — ``category_path`` covers the
+    # home collection's filing for homed images, whose ``category_id`` is
+    # always null.
+    location: ImageLocationOut | None = None
     proposed_scale: float | None
     proposed_unit: str
     objective: str | None
