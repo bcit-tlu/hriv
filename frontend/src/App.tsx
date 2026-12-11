@@ -649,6 +649,15 @@ export default function App() {
   // visible set, Cards/Table one server-paged result (#1631).
   const [collectionsListView, setCollectionsListView] = useState<CollectionsView>('cards')
 
+  // Ids whose first detail read must carry the admin-access opt-in (#2102
+  // review): rows opened from the Admin page's ownerless list were listed
+  // with `admin_access`, so a Private orphan would otherwise 404 on open
+  // while the fleet Admin-view toggle is off. The hook re-gates per read
+  // (flag + admin role), and a held detail self-elevates afterwards.
+  const [elevatedCollectionIds, setElevatedCollectionIds] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  )
+
   // Collections data (#1414). The list fetch runs only while the tab is
   // active; the `move`/`loadCollection` actions are mounted unconditionally
   // so filed Browse collection moves (#1529) keep list/detail state in sync.
@@ -663,6 +672,7 @@ export default function App() {
     backgroundRefresh: page === 'collections' && selectedCollectionId == null,
     accessLevelsEnabled: features?.accessLevels === true,
     listMode: collectionsListView === 'graph' ? 'full' : 'paged',
+    elevatedCollectionIds,
   })
 
   // The My collections drawer exists only before collection homes (#2102):
@@ -682,7 +692,11 @@ export default function App() {
     collections: myCollectionsShelf,
     reload: reloadMyCollectionsShelf,
     error: myCollectionsError,
-  } = useMyCollectionsShelf(myCollectionsFeedEnabled, collectionHomesEnabled ? undefined : 8)
+  } = useMyCollectionsShelf(
+    myCollectionsFeedEnabled,
+    collectionHomesEnabled ? undefined : 8,
+    currentUser?.id ?? null,
+  )
   // Drawer-originated collection opens keep the caller's origin: from Browse
   // or the image viewer Close returns to the Browse scope; from a
   // Collections page it returns to the Collections list (#1529, #1608).
@@ -2247,9 +2261,17 @@ export default function App() {
   }, [clearImage, pushNavState, loadCategories, loadUncategorizedImages, runCanvasNavigation])
 
   const handleOpenCollection = useCallback(
-    (id: number, opts?: { fromBrowse?: boolean }) => {
+    (id: number, opts?: { fromBrowse?: boolean; adminAccess?: boolean }) => {
       runCanvasNavigation(() => {
         const fromBrowse = opts?.fromBrowse === true
+        if (opts?.adminAccess === true) {
+          setElevatedCollectionIds((prev) => {
+            if (prev.has(id)) return prev
+            const next = new Set(prev)
+            next.add(id)
+            return next
+          })
+        }
         setPage('collections')
         setSelectedCollectionId(id)
         setSelectedCollectionItemId(null)

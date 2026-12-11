@@ -57,9 +57,10 @@ vi.mock('../../src/api', async () => {
 // recorded so the ownerless-row reassign wiring stays assertable (#2102).
 type OwnersDialogHarness = {
   open: boolean
-  collection: { id: number; name: string } | null
+  collection: { id: number; name: string; version?: number } | null
   onSaveOwners: (id: number, userIds: number[]) => Promise<void>
   onTransfer: (id: number, programId: number | null) => Promise<void>
+  onReloadConflict?: () => Promise<void>
 }
 const ownersDialogProps: { current: OwnersDialogHarness | null } = { current: null }
 vi.mock('../../src/components/CollectionOwnersDialog', () => ({
@@ -395,7 +396,12 @@ describe('AdminPage', () => {
   // inline ownerless list with per-row open/reassign instead of the
   // Collections-page deep link.
   describe('ownerless collections list (#2102)', () => {
-    const orphan = makeApiCollectionSummary({ id: 11, name: 'Orphaned set', owners: [] })
+    const orphan = makeApiCollectionSummary({
+      id: 11,
+      name: 'Orphaned set',
+      owners: [],
+      version: 3,
+    })
 
     const findOwnerlessNotice = async () => {
       const alerts = await screen.findAllByRole('alert')
@@ -431,7 +437,7 @@ describe('AdminPage', () => {
       expect(within(row).getByRole('button', { name: 'Reassign…' })).toBeInTheDocument()
 
       await user.click(row)
-      expect(onOpenCollection).toHaveBeenCalledWith(11)
+      expect(onOpenCollection).toHaveBeenCalledWith(11, { adminAccess: false })
 
       await user.click(within(notice).getByRole('button', { name: 'Hide' }))
       expect(screen.queryByTestId('ownerless-collections-list')).not.toBeInTheDocument()
@@ -441,19 +447,30 @@ describe('AdminPage', () => {
       const user = userEvent.setup()
       mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 0, links_only: 1 })
       mockFetchCollections.mockResolvedValue([orphan])
-      render(<AdminPage collectionHomesEnabled accessLevelsEnabled />)
+      const onOpenCollection = vi.fn()
+      render(
+        <AdminPage
+          collectionHomesEnabled
+          accessLevelsEnabled
+          onOpenCollection={onOpenCollection}
+        />,
+      )
 
-      await openList(user)
+      const list = await openList(user)
       await waitFor(() =>
         expect(mockFetchCollections).toHaveBeenCalledWith({ orphaned: true, admin_access: true }),
       )
+      // Rows listed via the opt-in must carry it into their first detail
+      // read, or a Private orphan 404s on open while fleet Admin view is off.
+      const row = await within(list).findByRole('button', { name: /Orphaned set/ })
+      await user.click(row)
+      expect(onOpenCollection).toHaveBeenCalledWith(11, { adminAccess: true })
     })
 
-    it('reassigns user owners with a freshly resolved version and reloads the list', async () => {
+    it('reassigns user owners against the snapshot version and reloads the list', async () => {
       const user = userEvent.setup()
       mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 1, links_only: 0 })
       mockFetchCollections.mockResolvedValue([orphan])
-      mockFetchCollection.mockResolvedValue(makeApiCollection({ id: 11, version: 3 }))
       mockReplaceCollectionOwners.mockResolvedValue(makeApiCollection({ id: 11 }))
       const onOpenCollection = vi.fn()
       render(<AdminPage collectionHomesEnabled onOpenCollection={onOpenCollection} />)
@@ -471,7 +488,10 @@ describe('AdminPage', () => {
       await act(async () => {
         await ownersDialogProps.current?.onSaveOwners(11, [5])
       })
-      expect(mockFetchCollection).toHaveBeenCalledWith(11, false)
+      // No fresh detail read at save time — the write carries the list
+      // snapshot's version, so a concurrent reassignment 409s instead of
+      // being silently overwritten.
+      expect(mockFetchCollection).not.toHaveBeenCalled()
       expect(mockReplaceCollectionOwners).toHaveBeenCalledWith(
         11,
         { user_ids: [5], version: 3 },
@@ -481,11 +501,10 @@ describe('AdminPage', () => {
       expect(mockFetchOwnerlessSummary).toHaveBeenCalledTimes(2)
     })
 
-    it('transfers program ownership with a freshly resolved version', async () => {
+    it('transfers program ownership against the snapshot version', async () => {
       const user = userEvent.setup()
       mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 1, links_only: 0 })
       mockFetchCollections.mockResolvedValue([orphan])
-      mockFetchCollection.mockResolvedValue(makeApiCollection({ id: 11, version: 3 }))
       mockTransferCollection.mockResolvedValue(makeApiCollection({ id: 11 }))
       render(<AdminPage collectionHomesEnabled onOpenCollection={vi.fn()} />)
 
@@ -497,7 +516,34 @@ describe('AdminPage', () => {
       await act(async () => {
         await ownersDialogProps.current?.onTransfer(11, 42)
       })
+      expect(mockFetchCollection).not.toHaveBeenCalled()
       expect(mockTransferCollection).toHaveBeenCalledWith(11, { program_id: 42, version: 3 }, false)
+    })
+
+    it('refreshes the dialog snapshot on a conflict reload', async () => {
+      const user = userEvent.setup()
+      mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 1, links_only: 0 })
+      mockFetchCollections.mockResolvedValue([orphan])
+      mockFetchCollection.mockResolvedValue(
+        makeApiCollection({
+          id: 11,
+          version: 4,
+          owners: [{ user_id: 9, name: 'Lin', role: 'instructor' }],
+        }),
+      )
+      render(<AdminPage collectionHomesEnabled onOpenCollection={vi.fn()} />)
+
+      const list = await openList(user)
+      const row = await within(list).findByRole('button', { name: /Orphaned set/ })
+      await user.click(within(row).getByRole('button', { name: 'Reassign…' }))
+      await screen.findByTestId('collection-owners-dialog')
+      expect(ownersDialogProps.current?.collection?.version).toBe(3)
+
+      await act(async () => {
+        await ownersDialogProps.current?.onReloadConflict?.()
+      })
+      expect(mockFetchCollection).toHaveBeenCalledWith(11, false)
+      expect(ownersDialogProps.current?.collection?.version).toBe(4)
     })
 
     it('surfaces a list load failure inside the inline region', async () => {

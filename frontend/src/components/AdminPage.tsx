@@ -82,7 +82,11 @@ import type {
 } from '../api'
 import { useAuth } from '../useAuth'
 import { emitEvent } from '../observability'
-import { apiCollectionSummaryToSummary, COLLECTION_TYPE_LABELS } from '../collectionUtils'
+import {
+  apiCollectionSummaryToSummary,
+  apiCollectionToCollection,
+  COLLECTION_TYPE_LABELS,
+} from '../collectionUtils'
 import type { CollectionSummary, Program } from '../types'
 import ConfirmImportDialog, { type ConfirmImportKind } from './ConfirmImportDialog'
 import CollectionOwnersDialog from './CollectionOwnersDialog'
@@ -199,7 +203,7 @@ interface AdminPageProps {
   onOpenOrphanedCollections?: () => void
   /** Opens one ownerless collection's detail — the row's Open action
    *  under collection homes (#2102). */
-  onOpenCollection?: (collectionId: number) => void
+  onOpenCollection?: (collectionId: number, opts?: { adminAccess?: boolean }) => void
 }
 
 function AdminTabPanel({ children, value, currentValue }: AdminTabPanelProps) {
@@ -264,35 +268,46 @@ export default function AdminPage({
     loadOwnerlessRows()
   }, [collectionHomesEnabled, ownerlessListOpen, loadOwnerlessRows])
 
-  // The dialog stages owner changes against a version — resolve it from a
-  // fresh detail read at save time; a stale version 409s and the dialog
-  // surfaces the conflict message.
+  // The dialog writes against the version captured in the list snapshot —
+  // the same optimistic-concurrency contract as the board owners dialog. A
+  // concurrent write 409s server-side and the dialog's reload-conflict
+  // surface refetches the row, so a reassignment can never silently
+  // overwrite ownership another admin landed first.
   const handleReassignSaveOwners = useCallback(
     async (id: number, userIds: number[]) => {
-      const detail = await fetchCollection(id, ownerlessAdminAccess)
+      if (reassignTarget == null || reassignTarget.id !== id) return
       await replaceCollectionOwners(
         id,
-        { user_ids: userIds, version: detail.version },
+        { user_ids: userIds, version: reassignTarget.version },
         ownerlessAdminAccess,
       )
       loadOwnerlessRows()
       loadOwnerlessSummary()
     },
-    [ownerlessAdminAccess, loadOwnerlessRows, loadOwnerlessSummary],
+    [reassignTarget, ownerlessAdminAccess, loadOwnerlessRows, loadOwnerlessSummary],
   )
   const handleReassignTransfer = useCallback(
     async (id: number, programId: number | null) => {
-      const detail = await fetchCollection(id, ownerlessAdminAccess)
+      if (reassignTarget == null || reassignTarget.id !== id) return
       await transferCollection(
         id,
-        { program_id: programId, version: detail.version },
+        { program_id: programId, version: reassignTarget.version },
         ownerlessAdminAccess,
       )
       loadOwnerlessRows()
       loadOwnerlessSummary()
     },
-    [ownerlessAdminAccess, loadOwnerlessRows, loadOwnerlessSummary],
+    [reassignTarget, ownerlessAdminAccess, loadOwnerlessRows, loadOwnerlessSummary],
   )
+  // Reload-conflict surface: refetch the row so the dialog reseeds with the
+  // ownership that won the race (keyed remount picks up the fresh owners).
+  const handleReassignReload = useCallback(async () => {
+    if (reassignTarget == null) return
+    const fresh = apiCollectionToCollection(
+      await fetchCollection(reassignTarget.id, ownerlessAdminAccess),
+    )
+    setReassignTarget(fresh)
+  }, [reassignTarget, ownerlessAdminAccess])
 
   // Active background tasks being polled
   const [activeTasks, setActiveTasks] = useState<AdminTask[]>([])
@@ -1206,7 +1221,9 @@ export default function AdminPage({
                     <ListItemButton
                       key={c.id}
                       divider
-                      onClick={() => onOpenCollection?.(c.id)}
+                      onClick={() =>
+                        onOpenCollection?.(c.id, { adminAccess: ownerlessAdminAccess })
+                      }
                       sx={{ alignItems: 'flex-start' }}
                     >
                       <ListItemText
@@ -2103,14 +2120,19 @@ export default function AdminPage({
 
       {/* Ownerless-row reassignment (#2102) — the owners dialog doubles as
           the reassign surface: picking user owners or a program owner ends
-          the row's orphan state. */}
+          the row's orphan state. Keyed by version so a conflict reload
+          remounts with the winning ownership. */}
       <CollectionOwnersDialog
+        key={
+          reassignTarget != null ? `${reassignTarget.id}:${reassignTarget.version}` : 'ownerless'
+        }
         open={reassignTarget != null}
         onClose={() => setReassignTarget(null)}
         collection={reassignTarget}
         programs={programs}
         onSaveOwners={handleReassignSaveOwners}
         onTransfer={handleReassignTransfer}
+        onReloadConflict={handleReassignReload}
       />
     </Box>
   )

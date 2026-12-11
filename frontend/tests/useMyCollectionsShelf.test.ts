@@ -123,6 +123,36 @@ describe('useMyCollectionsShelf', () => {
     )
   })
 
+  it('never renders rows fetched for a previous account (#2102 review)', async () => {
+    const first = makeApiCollectionSummary({ id: 1, name: 'Ada private set' })
+    const second = makeApiCollectionSummary({ id: 2, name: 'Ben set' })
+    let resolveSecond: ((rows: (typeof first)[]) => void) | undefined
+    fetchCollections.mockResolvedValueOnce([first]).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSecond = resolve
+        }),
+    )
+    const { result, rerender } = renderHook(
+      ({ userId }: { userId: number }) => useMyCollectionsShelf(true, undefined, userId),
+      { initialProps: { userId: 1 } },
+    )
+    await waitFor(() =>
+      expect(result.current.collections).toEqual([apiCollectionSummaryToSummary(first)]),
+    )
+
+    // Logout/login is state-only in this SPA — the old account's rows must
+    // be masked immediately, not linger while the new feed is in flight.
+    act(() => rerender({ userId: 2 }))
+    expect(result.current.collections).toBeNull()
+    expect(result.current.error).toBe(false)
+    await waitFor(() => expect(fetchCollections).toHaveBeenCalledTimes(2))
+    act(() => resolveSecond?.([second]))
+    await waitFor(() =>
+      expect(result.current.collections).toEqual([apiCollectionSummaryToSummary(second)]),
+    )
+  })
+
   it('reload() refetches without blanking the current rows', async () => {
     const first = makeApiCollectionSummary({ id: 1 })
     const second = makeApiCollectionSummary({ id: 2 })
