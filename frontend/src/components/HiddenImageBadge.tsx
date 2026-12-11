@@ -68,7 +68,8 @@ export function HiddenImageOverlay() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        bgcolor: alpha(theme.palette.common.black, 0.4),
+        // Dark enough to read as "hidden" at a glance, light enough to study the image.
+        bgcolor: alpha(theme.palette.common.black, 0.6),
         color: 'common.white',
         pointerEvents: 'none',
       })}
