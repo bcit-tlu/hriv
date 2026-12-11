@@ -3133,6 +3133,83 @@ describe('App collections deep links (#1414)', () => {
     expect(await screen.findByRole('button', { name: 'My collections' })).toBeInTheDocument()
   })
 
+  it('replaces the drawer with the unpaged page feed under collection homes (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: true,
+      collection_homes: true,
+    })
+    apiMocks.fetchCollections.mockResolvedValue([makeApiCollectionSummary()])
+
+    await renderWithCollectionsEnabled()
+    // Browse neither fetches the owned feed nor shows the drawer Fab under
+    // collection homes — the feed exists for the My Collections page only.
+    expect(apiMocks.fetchCollections).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'My collections' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab collections' }))
+    expect(screen.getByTestId('collections-page')).toBeInTheDocument()
+    await waitFor(() => expect(collectionsPageProps.current?.myCollections).toHaveLength(1))
+    // The page feed is the full owned set — never the drawer's eight-card slice.
+    expect(apiMocks.fetchCollections).toHaveBeenCalledWith({ mine: true, limit: undefined })
+    expect(apiMocks.fetchCollections).not.toHaveBeenCalledWith({ mine: true, limit: 8 })
+    expect(screen.queryByRole('button', { name: 'My collections' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('my-collections-frame')).not.toBeInTheDocument()
+    expect(collectionsPageProps.current?.collectionHomesEnabled).toBe(true)
+  })
+
+  // The `?page=my-collections` spelling itself is covered at the writer
+  // level — this harness replaces useNavigationHistory/useShareableImageState
+  // with URL-free mocks, so no `?page=` is ever written here. See
+  // useNavigationHistory.test.ts / useShareableImageState.test.ts (#2102).
+
+  it('opens the My Collections page from a ?page=my-collections deep link (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    window.history.replaceState(null, '', '/?page=my-collections')
+
+    render(<App />)
+    expect(await screen.findByTestId('collections-page')).toBeInTheDocument()
+  })
+
+  it('opens the legacy manage deep link as the table view under collection homes (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    window.history.replaceState(null, '', '/?page=manage-collections')
+
+    render(<App />)
+    expect(await screen.findByTestId('collections-page')).toBeInTheDocument()
+    expect(collectionsPageProps.current?.initialView).toBe('table')
+  })
+
+  it('routes the card Manage affordance to the detail with the one-shot manage intent (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    apiMocks.fetchCollections.mockResolvedValue([makeApiCollectionSummary({ id: 12 })])
+
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab collections' }))
+    await screen.findByTestId('collections-page')
+
+    const onManageCollection = collectionsPageProps.current?.onManageCollection as
+      ((id: number) => void) | undefined
+    expect(typeof onManageCollection).toBe('function')
+    act(() => onManageCollection!(12))
+    await waitFor(() =>
+      expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '12'),
+    )
+    expect(collectionsPageProps.current?.manageRequestId).toBe(12)
+  })
+
   it('shows the drawer on an open collection detail (#1608)', async () => {
     apiMocks.fetchFeatures.mockResolvedValue({
       collections: true,

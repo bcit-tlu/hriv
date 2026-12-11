@@ -731,6 +731,47 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('radio', { name: /^Public/ })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     })
+
+    // Epic #2091 decision 12 verbs (#2102) — filing mode becomes "move to a
+    // course category" once collection homes replace filing vocabulary.
+    it('titles filing mode with the decision-12 verb under collection homes (#2102)', () => {
+      renderDialog(
+        {
+          collection: makeCollection({
+            name: 'Colleague set',
+            categoryId: 10,
+            visibility: 'public',
+            permissions: {
+              canEdit: false,
+              canDelete: false,
+              canTransfer: false,
+              canHide: true,
+            },
+          }),
+          categories: [makeCategory({ id: 10, label: 'Histology' })],
+          collectionHomesEnabled: true,
+        },
+        makeAuth('instructor'),
+      )
+      expect(screen.getByText('Move to a course category')).toBeInTheDocument()
+      expect(screen.queryByText('File Collection')).not.toBeInTheDocument()
+    })
+
+    it('labels the unfiled root as the personal conversion under collection homes (#2102)', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: makeCollection({ categoryId: 10, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+        collectionHomesEnabled: true,
+      })
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      expect(
+        await screen.findByRole('option', { name: 'Convert to personal collection' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('option', { name: /None\. Access in Collections/ }),
+      ).not.toBeInTheDocument()
+    })
   })
 
   describe('role gating', () => {

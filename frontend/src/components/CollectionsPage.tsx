@@ -7,8 +7,11 @@ import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import CircularProgress from '@mui/material/CircularProgress'
 import IconButton from '@mui/material/IconButton'
+import InputAdornment from '@mui/material/InputAdornment'
 import Link from '@mui/material/Link'
+import MenuItem from '@mui/material/MenuItem'
 import TablePagination from '@mui/material/TablePagination'
+import TextField from '@mui/material/TextField'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Tooltip from '@mui/material/Tooltip'
@@ -17,6 +20,7 @@ import AddIcon from '@mui/icons-material/Add'
 import CollectionsIcon from '@mui/icons-material/Collections'
 import EditIcon from '@mui/icons-material/Edit'
 import HubIcon from '@mui/icons-material/Hub'
+import SearchIcon from '@mui/icons-material/Search'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 import TableRowsIcon from '@mui/icons-material/TableRows'
 import ViewColumnIcon from '@mui/icons-material/ViewColumn'
@@ -259,6 +263,17 @@ export interface CollectionsPageProps {
   /** `collection_homes` flag (epic #2091, #2101) — upload-into-collection,
    *  linked-member badges, homed-member Move/Delete. Off: unchanged. */
   collectionHomesEnabled?: boolean
+  /** The caller's owned collections (`mine`, unpaged) — the My Collections
+   *  sections feed (#2102). Supplied only when `collectionHomesEnabled`;
+   *  null until loaded. */
+  myCollections?: CollectionSummary[] | null
+  /** The sections feed failed to load (#2102) — shown in place of the
+   *  sections so a fetch error never reads as "no collections yet". */
+  myCollectionsError?: boolean
+  /** Opens a collection's member manager (#2102): navigates to the
+   *  collection and raises the one-shot manage intent (#2099) so the Manage
+   *  dialog opens once the detail loads. */
+  onManageCollection?: (collectionId: number) => void
   /**
    * "Upload images" affordance (#2101): opens the upload modal with the
    *  collection pre-set as the destination. Invoked only when the open
@@ -807,6 +822,9 @@ export default function CollectionsPage({
   onMoveCollectionToCategory,
   onRequestCollectionImageSearch,
   collectionHomesEnabled = false,
+  myCollections = null,
+  myCollectionsError = false,
+  onManageCollection,
   onRequestCollectionUpload,
   categories,
   onAddCategory,
@@ -993,6 +1011,11 @@ export default function CollectionsPage({
 
   const isAdmin = currentUser?.role === 'admin'
   const showOwnerFilter = currentUser != null && currentUser.role !== 'student'
+  const isStudent = currentUser?.role === 'student'
+  // Epic #2091 (#2102): with collection homes this page is My Collections —
+  // the cards view becomes the personal/course sections, and Table/Graph
+  // (the old fleet surfaces) become staff-only.
+  const homesMode = collectionHomesEnabled === true
   // Sequence filmstrip visibility — per-user furniture preference, shared
   // by the header toggle and the viewer, and persisted like the drawers.
   const sequenceThumbnails = usePinnedDrawerState(
@@ -1006,11 +1029,16 @@ export default function CollectionsPage({
   const [viewPrefs, setViewPrefs] = useCollectionsViewPreference(currentUser?.id ?? null, {
     initialView,
   })
+  // Under collection homes (#2102) the cards view is the My Collections
+  // sections and Table/Graph are staff-only — a student never leaves the
+  // sections even if a persisted pref or a legacy `?page=manage-collections`
+  // seed says otherwise.
+  const effectiveView: CollectionsView = homesMode && isStudent ? 'cards' : viewPrefs.view
   // The shell fills the viewport for the graph view, so it needs the
   // current view reported upward (the pref itself is per-user state).
   useEffect(() => {
-    onViewChange?.(viewPrefs.view)
-  }, [onViewChange, viewPrefs.view])
+    onViewChange?.(effectiveView)
+  }, [onViewChange, effectiveView])
   // The Name field types into local state and commits to `filters.q` after
   // a short debounce (#1631) — Cards/Table apply it server-side while the
   // graph only highlights. Clear all / chip deletes commit immediately.
@@ -1066,7 +1094,7 @@ export default function CollectionsPage({
   // Filters, sort and view changes swap the listed set — the selection
   // clears so a stale off-page row cannot ride a later bulk call. Page and
   // page-size changes intentionally do not clear it.
-  const selectionScope = `${JSON.stringify(filters)}|${sort.key}|${sort.direction}|${viewPrefs.view}`
+  const selectionScope = `${JSON.stringify(filters)}|${sort.key}|${sort.direction}|${effectiveView}`
   const [selectionScopeApplied, setSelectionScopeApplied] = useState(selectionScope)
   if (selectionScopeApplied !== selectionScope) {
     setSelectionScopeApplied(selectionScope)
@@ -1144,7 +1172,7 @@ export default function CollectionsPage({
   const fetchedGraph = useRef<{ order: number; collections: typeof collections } | null>(null)
   useEffect(() => {
     if (selectedCollectionId != null) return
-    if (listMode !== 'full' || viewPrefs.view !== 'graph') return
+    if (listMode !== 'full' || effectiveView !== 'graph') return
     const f = fetchedGraph.current
     if (f != null && f.order === viewPrefs.order && f.collections === collections) return
     const mine = { order: viewPrefs.order, collections }
@@ -1175,7 +1203,7 @@ export default function CollectionsPage({
     }
   }, [
     listMode,
-    viewPrefs.view,
+    effectiveView,
     viewPrefs.order,
     collections,
     selectedCollectionId,
@@ -1257,6 +1285,16 @@ export default function CollectionsPage({
       return
     }
 
+    if (homesMode) {
+      // The App-owned `mine` feed already lists exactly this set — reuse it
+      // instead of issuing a duplicate request (#2102).
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- derive caps from the feed
+      setTypesAtLimit(
+        myCollections != null ? studentTypesAtCap(myCollections, currentUser) : new Set(),
+      )
+      return
+    }
+
     let cancelled = false
     void fetchCollections({ mine: true })
       .then((rows) => {
@@ -1273,7 +1311,7 @@ export default function CollectionsPage({
     return () => {
       cancelled = true
     }
-  }, [collections, currentUser])
+  }, [collections, currentUser, homesMode, myCollections])
 
   const openCreate = () => {
     // Supersede any Edit fetch still in flight so it cannot replace this form.
@@ -1433,7 +1471,6 @@ export default function CollectionsPage({
   // the same hook/storage convention as the Manage tables (#1577).
   // Curators get the Visibility (hide) switch by default; students never
   // see hidden collections, so the column is not offered to them at all.
-  const isStudent = currentUser?.role === 'student'
   const {
     visibleColumns,
     toggleColumn,
@@ -1458,6 +1495,71 @@ export default function CollectionsPage({
       .map((key) => byKey.get(key))
       .filter((o): o is ColumnVisibilityOption<CollectionsTableColumn> => o != null)
   }, [columnOrder, isStudent])
+
+  // ── My Collections sections (#2102, homes mode) ──────────────────
+  // The cards view under collection homes lists the caller's own
+  // collections split into personal (unfiled) and course (filed) sections.
+  // The feed is the unpaged `mine` list owned by App — small under the
+  // student caps and personal by construction — so search and sort run
+  // client-side rather than through the fleet facets.
+  const [mineSearch, setMineSearch] = useState('')
+  const [mineSort, setMineSort] = useState<'updated' | 'name' | 'created' | 'images'>('updated')
+  const mineRows = useMemo(() => myCollections ?? [], [myCollections])
+  const visibleMineRows = useMemo(() => {
+    const needle = mineSearch.trim().toLowerCase()
+    const rows =
+      needle === ''
+        ? mineRows
+        : mineRows.filter(
+            (c) =>
+              c.name.toLowerCase().includes(needle) ||
+              (c.description ?? '').toLowerCase().includes(needle),
+          )
+    const sorted = [...rows]
+    if (mineSort === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name))
+    else if (mineSort === 'created') sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    else if (mineSort === 'images') sorted.sort((a, b) => b.imageCount - a.imageCount)
+    else sorted.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    return sorted
+  }, [mineRows, mineSearch, mineSort])
+  const personalRows = useMemo(
+    () => visibleMineRows.filter((c) => c.categoryId == null),
+    [visibleMineRows],
+  )
+  const courseRows = useMemo(
+    () => visibleMineRows.filter((c) => c.categoryId != null),
+    [visibleMineRows],
+  )
+  const renderMineCard = (c: CollectionSummary) => {
+    const seg = c.categoryId != null ? categoryPaths.get(c.categoryId) : undefined
+    const catPath = seg ? [...seg.ancestors, seg.category] : []
+    return (
+      <Box key={c.id} sx={{ width: 300, maxWidth: '100%' }}>
+        <CollectionCard
+          collection={c}
+          onOpen={(col) => onOpenCollection(col.id)}
+          onEdit={(col) => void openEdit(col)}
+          onPickCoverImage={onPickCoverImage}
+          onManage={onManageCollection != null ? (col) => onManageCollection(col.id) : undefined}
+          onMove={canFileCollections ? onMoveCollection : undefined}
+          programs={programs}
+          inheritedProgramIds={narrowProgramIds(catPath)}
+          groups={groups}
+          inheritedGroupIds={narrowGroupIds(catPath)}
+          categoryHidden={getCategoryHiddenStateFromPath(catPath).hidden}
+          currentUser={currentUser}
+          adminAccess={filters.adminAccess || collectionAccess(c)}
+        />
+        {/* A course collection shows its category path so nothing the
+            caller owns is unreachable from here (#2102). */}
+        {catPath.length > 0 && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+            {catPath.map((cat) => cat.label).join(' › ')}
+          </Typography>
+        )}
+      </Box>
+    )
+  }
   const viewerFlexSx = {
     display: { md: 'flex' },
     flexDirection: { md: 'column' },
@@ -1467,7 +1569,7 @@ export default function CollectionsPage({
   const hasLoadedViewerDetail =
     selectedCollectionId != null && detail != null && detailError == null
   // The list graph fills the page like the detail viewers (#1630 feedback).
-  const graphViewActive = selectedCollectionId == null && viewPrefs.view === 'graph'
+  const graphViewActive = selectedCollectionId == null && effectiveView === 'graph'
 
   let body: ReactNode
   if (selectedCollectionId != null) {
@@ -1613,7 +1715,7 @@ export default function CollectionsPage({
       )
     }
     const searchHelper =
-      viewPrefs.view === 'graph'
+      effectiveView === 'graph'
         ? 'Highlights matches in the graph; nodes are not removed.'
         : 'Filters by name, description and owner.'
     const hasActiveFilters =
@@ -1664,38 +1766,46 @@ export default function CollectionsPage({
           }}
         >
           <Typography variant="h5" component="h1">
-            Collections
+            {homesMode ? 'My collections' : 'Collections'}
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-            {/* View toggle — Cards / Table / Graph (#1629); available to
-                every role. The view is intentionally not persisted — the
-                page always loads on Cards while Table/Graph are being
-                evaluated (#1629 follow-up). */}
-            <ToggleButtonGroup
-              size="small"
-              exclusive
-              value={viewPrefs.view}
-              onChange={(_, v: CollectionsView | null) => {
-                if (v) setViewPrefs((p) => ({ ...p, view: v }))
-              }}
-              aria-label="Collections view"
-              data-testid="collections-view-toggle"
-              sx={graphToggleSx}
-            >
-              <ToggleButton value="cards" aria-label="Cards view" sx={viewToggleSx}>
-                <ViewModuleIcon fontSize="small" />
-                Cards
-              </ToggleButton>
-              <ToggleButton value="table" aria-label="Table view" sx={viewToggleSx}>
-                <TableRowsIcon fontSize="small" />
-                Table
-              </ToggleButton>
-              <ToggleButton value="graph" aria-label="Graph view" sx={viewToggleSx}>
-                <HubIcon fontSize="small" />
-                Graph
-              </ToggleButton>
-            </ToggleButtonGroup>
-            {viewPrefs.view === 'table' && selectedIds.size > 0 && (
+            {/* View toggle — Cards / Table / Graph (#1629); under collection
+                homes (#2102) Cards becomes the My Collections sections
+                ("Mine") and the fleet surfaces (Table/Graph) are staff-only,
+                so students see no toggle at all. The view is intentionally
+                not persisted — the page always loads on Cards while
+                Table/Graph are being evaluated (#1629 follow-up). */}
+            {(!homesMode || !isStudent) && (
+              <ToggleButtonGroup
+                size="small"
+                exclusive
+                value={viewPrefs.view}
+                onChange={(_, v: CollectionsView | null) => {
+                  if (v) setViewPrefs((p) => ({ ...p, view: v }))
+                }}
+                aria-label="Collections view"
+                data-testid="collections-view-toggle"
+                sx={graphToggleSx}
+              >
+                <ToggleButton
+                  value="cards"
+                  aria-label={homesMode ? 'Mine view' : 'Cards view'}
+                  sx={viewToggleSx}
+                >
+                  <ViewModuleIcon fontSize="small" />
+                  {homesMode ? 'Mine' : 'Cards'}
+                </ToggleButton>
+                <ToggleButton value="table" aria-label="Table view" sx={viewToggleSx}>
+                  <TableRowsIcon fontSize="small" />
+                  Table
+                </ToggleButton>
+                <ToggleButton value="graph" aria-label="Graph view" sx={viewToggleSx}>
+                  <HubIcon fontSize="small" />
+                  Graph
+                </ToggleButton>
+              </ToggleButtonGroup>
+            )}
+            {effectiveView === 'table' && selectedIds.size > 0 && (
               <Button
                 variant="contained"
                 color="secondary"
@@ -1724,400 +1834,539 @@ export default function CollectionsPage({
         {/* Shared filter bar (#1629): the popover facets feed all three
             views — in Cards/Table every facet is a server-side request
             parameter (#1631); the graph keeps the full set and uses Name,
-            Visibility, Scope and Category for highlight only. */}
-        <FilterBar
-          clearAction={
-            hasActiveFilters ? (
-              <Button
-                size="small"
-                color="secondary"
-                onClick={clearAllFilters}
-                sx={{
-                  minWidth: 0,
-                  px: 0,
-                  fontWeight: 600,
-                  textTransform: 'none',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                Clear all
-              </Button>
-            ) : undefined
-          }
-          summary={
-            hasActiveFilters ? (
-              <>
-                {filters.type !== 'all' && (
-                  <Chip
-                    data-testid="filter-chip"
-                    label={`Type: ${COLLECTION_TYPE_LABELS[filters.type]}`}
-                    size="small"
-                    onDelete={() => onFiltersChange({ ...filters, type: 'all' })}
-                  />
-                )}
-                {(filters.mine || filters.owner !== 'any') && (
-                  <Chip
-                    data-testid="filter-chip"
-                    label={
-                      typeof filters.owner === 'object' && filters.owner.kind === 'user' ? (
-                        <>
-                          Owner: <UserName name={filters.owner.name} role={filters.owner.role} />
-                        </>
-                      ) : (
-                        `Owner: ${ownerSummaryLabel}`
-                      )
-                    }
-                    size="small"
-                    onDelete={() => onFiltersChange({ ...filters, mine: false, owner: 'any' })}
-                  />
-                )}
-                {filters.q.trim() !== '' && (
-                  <Chip
-                    data-testid="filter-chip"
-                    label={`Name: ${filters.q}`}
-                    size="small"
-                    onDelete={() => {
-                      setSearchText('')
-                      commitSearch('', true)
-                    }}
-                    sx={{
-                      bgcolor: (theme) =>
-                        theme.palette.mode === 'dark'
-                          ? 'rgba(165, 36, 56, 0.22)'
-                          : 'rgba(165, 36, 56, 0.08)',
-                      color: 'secondary.main',
-                      border: '1px solid',
-                      borderColor: 'secondary.main',
-                      '& .MuiChip-deleteIcon': { color: 'secondary.main' },
-                    }}
-                  />
-                )}
-                {filters.categoryIds.map((id) => {
-                  const seg = categoryPaths.get(id)
-                  const label = seg
-                    ? [...seg.ancestors, seg.category].map((cat) => cat.label).join(':')
-                    : `Category ${id}`
-                  return (
+            Visibility, Scope and Category for highlight only. Under
+            collection homes (#2102) the cards view is the My Collections
+            sections — structurally scoped to the caller's own collections —
+            so the fleet facets only apply to Table/Graph. */}
+        {!(homesMode && effectiveView === 'cards') && (
+          <FilterBar
+            clearAction={
+              hasActiveFilters ? (
+                <Button
+                  size="small"
+                  color="secondary"
+                  onClick={clearAllFilters}
+                  sx={{
+                    minWidth: 0,
+                    px: 0,
+                    fontWeight: 600,
+                    textTransform: 'none',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Clear all
+                </Button>
+              ) : undefined
+            }
+            summary={
+              hasActiveFilters ? (
+                <>
+                  {filters.type !== 'all' && (
                     <Chip
-                      key={`category:${id}`}
                       data-testid="filter-chip"
-                      label={`Category: ${label}`}
+                      label={`Type: ${COLLECTION_TYPE_LABELS[filters.type]}`}
+                      size="small"
+                      onDelete={() => onFiltersChange({ ...filters, type: 'all' })}
+                    />
+                  )}
+                  {(filters.mine || filters.owner !== 'any') && (
+                    <Chip
+                      data-testid="filter-chip"
+                      label={
+                        typeof filters.owner === 'object' && filters.owner.kind === 'user' ? (
+                          <>
+                            Owner: <UserName name={filters.owner.name} role={filters.owner.role} />
+                          </>
+                        ) : (
+                          `Owner: ${ownerSummaryLabel}`
+                        )
+                      }
+                      size="small"
+                      onDelete={() => onFiltersChange({ ...filters, mine: false, owner: 'any' })}
+                    />
+                  )}
+                  {filters.q.trim() !== '' && (
+                    <Chip
+                      data-testid="filter-chip"
+                      label={`Name: ${filters.q}`}
+                      size="small"
+                      onDelete={() => {
+                        setSearchText('')
+                        commitSearch('', true)
+                      }}
+                      sx={{
+                        bgcolor: (theme) =>
+                          theme.palette.mode === 'dark'
+                            ? 'rgba(165, 36, 56, 0.22)'
+                            : 'rgba(165, 36, 56, 0.08)',
+                        color: 'secondary.main',
+                        border: '1px solid',
+                        borderColor: 'secondary.main',
+                        '& .MuiChip-deleteIcon': { color: 'secondary.main' },
+                      }}
+                    />
+                  )}
+                  {filters.categoryIds.map((id) => {
+                    const seg = categoryPaths.get(id)
+                    const label = seg
+                      ? [...seg.ancestors, seg.category].map((cat) => cat.label).join(':')
+                      : `Category ${id}`
+                    return (
+                      <Chip
+                        key={`category:${id}`}
+                        data-testid="filter-chip"
+                        label={`Category: ${label}`}
+                        size="small"
+                        onDelete={() =>
+                          onFiltersChange({
+                            ...filters,
+                            categoryIds: filters.categoryIds.filter((c) => c !== id),
+                          })
+                        }
+                      />
+                    )
+                  })}
+                  {filters.visibility.map((v) => (
+                    <Chip
+                      key={`vis:${v}`}
+                      data-testid="filter-chip"
+                      label={`Visibility: ${ACCESS_LEVEL_LABELS[v]}`}
                       size="small"
                       onDelete={() =>
                         onFiltersChange({
                           ...filters,
-                          categoryIds: filters.categoryIds.filter((c) => c !== id),
+                          visibility: filters.visibility.filter((c) => c !== v),
                         })
                       }
                     />
-                  )
-                })}
-                {filters.visibility.map((v) => (
-                  <Chip
-                    key={`vis:${v}`}
-                    data-testid="filter-chip"
-                    label={`Visibility: ${ACCESS_LEVEL_LABELS[v]}`}
-                    size="small"
-                    onDelete={() =>
-                      onFiltersChange({
-                        ...filters,
-                        visibility: filters.visibility.filter((c) => c !== v),
-                      })
-                    }
-                  />
-                ))}
-                {filters.hidden != null && (
-                  <Chip
-                    key="hidden"
-                    data-testid="filter-chip"
-                    label={`Hidden: ${filters.hidden ? 'Hidden only' : 'Shown only'}`}
-                    size="small"
-                    onDelete={() => onFiltersChange({ ...filters, hidden: null })}
-                  />
-                )}
-                {filters.scope.map((s) => (
-                  <Chip
-                    key={`scope:${s}`}
-                    data-testid="filter-chip"
-                    label={`Scope: ${COLLECTION_SCOPE_LABELS[s]}`}
-                    size="small"
-                    onDelete={() =>
-                      onFiltersChange({
-                        ...filters,
-                        scope: filters.scope.filter((c) => c !== s),
-                      })
-                    }
-                  />
-                ))}
-              </>
-            ) : undefined
-          }
-          actions={
-            // Always rendered so the bar keeps the same height in every
-            // view — hidden-but-space-reserving outside table view.
-            <Button
-              size="small"
-              startIcon={<ViewColumnIcon fontSize="small" />}
-              aria-label="Choose columns"
-              aria-hidden={viewPrefs.view !== 'table'}
-              tabIndex={viewPrefs.view === 'table' ? undefined : -1}
-              sx={viewPrefs.view === 'table' ? undefined : { visibility: 'hidden' }}
-              onClick={() => setColumnDialogOpen(true)}
-            >
-              Choose columns
-            </Button>
-          }
-        >
-          <FilterPopoverButton label="Name" activeCount={filters.q.trim() !== '' ? 1 : 0}>
-            <FilterTextPanel
-              value={searchText}
-              onChange={(value) => {
-                setSearchText(value)
-                // An emptied box commits at once — no 300 ms window where
-                // the cleared search still filters server-side.
-                commitSearch(value, value === '')
-              }}
-              placeholder="Filter by name, description or owner"
-              ariaLabel="Filter collections by name"
-              helperText={searchHelper}
-            />
-          </FilterPopoverButton>
-          <FilterPopoverButton label="Type" activeCount={filters.type === 'all' ? 0 : 1}>
-            <FilterOptionPanel
-              multiple={false}
-              options={(['sequence', 'synchronized'] as const).map((t) => ({
-                value: t,
-                label: COLLECTION_TYPE_LABELS[t],
-              }))}
-              selectedValues={filters.type === 'all' ? [] : [filters.type]}
-              onChange={(values) =>
-                onFiltersChange({
-                  ...filters,
-                  type: (values[0] as CollectionType | undefined) ?? 'all',
-                })
-              }
-            />
-          </FilterPopoverButton>
-          <FilterPopoverButton
-            label="Owner"
-            activeCount={filters.mine || filters.owner !== 'any' ? 1 : 0}
-            panelWidth={280}
+                  ))}
+                  {filters.hidden != null && (
+                    <Chip
+                      key="hidden"
+                      data-testid="filter-chip"
+                      label={`Hidden: ${filters.hidden ? 'Hidden only' : 'Shown only'}`}
+                      size="small"
+                      onDelete={() => onFiltersChange({ ...filters, hidden: null })}
+                    />
+                  )}
+                  {filters.scope.map((s) => (
+                    <Chip
+                      key={`scope:${s}`}
+                      data-testid="filter-chip"
+                      label={`Scope: ${COLLECTION_SCOPE_LABELS[s]}`}
+                      size="small"
+                      onDelete={() =>
+                        onFiltersChange({
+                          ...filters,
+                          scope: filters.scope.filter((c) => c !== s),
+                        })
+                      }
+                    />
+                  ))}
+                </>
+              ) : undefined
+            }
+            actions={
+              // Always rendered so the bar keeps the same height in every
+              // view — hidden-but-space-reserving outside table view.
+              <Button
+                size="small"
+                startIcon={<ViewColumnIcon fontSize="small" />}
+                aria-label="Choose columns"
+                aria-hidden={effectiveView !== 'table'}
+                tabIndex={effectiveView === 'table' ? undefined : -1}
+                sx={effectiveView === 'table' ? undefined : { visibility: 'hidden' }}
+                onClick={() => setColumnDialogOpen(true)}
+              >
+                Choose columns
+              </Button>
+            }
           >
-            <FilterOptionPanel
-              multiple={false}
-              options={ownerFacetOptions.map((o) => ({
-                value: o.value,
-                label: o.label,
-                labelNode: o.labelNode,
-              }))}
-              selectedValues={ownerSelected}
-              onChange={(values) => {
-                const choice = ownerFacetOptions.find((o) => o.value === values[0])
-                if (choice == null) {
-                  onFiltersChange({ ...filters, mine: false, owner: 'any' })
-                } else if (choice.filter === 'mine') {
-                  onFiltersChange({ ...filters, mine: true, owner: 'any' })
-                } else {
-                  onFiltersChange({ ...filters, mine: false, owner: choice.filter })
+            <FilterPopoverButton label="Name" activeCount={filters.q.trim() !== '' ? 1 : 0}>
+              <FilterTextPanel
+                value={searchText}
+                onChange={(value) => {
+                  setSearchText(value)
+                  // An emptied box commits at once — no 300 ms window where
+                  // the cleared search still filters server-side.
+                  commitSearch(value, value === '')
+                }}
+                placeholder="Filter by name, description or owner"
+                ariaLabel="Filter collections by name"
+                helperText={searchHelper}
+              />
+            </FilterPopoverButton>
+            <FilterPopoverButton label="Type" activeCount={filters.type === 'all' ? 0 : 1}>
+              <FilterOptionPanel
+                multiple={false}
+                options={(['sequence', 'synchronized'] as const).map((t) => ({
+                  value: t,
+                  label: COLLECTION_TYPE_LABELS[t],
+                }))}
+                selectedValues={filters.type === 'all' ? [] : [filters.type]}
+                onChange={(values) =>
+                  onFiltersChange({
+                    ...filters,
+                    type: (values[0] as CollectionType | undefined) ?? 'all',
+                  })
                 }
-              }}
-              searchPlaceholder={ownerFacetOptions.length > 6 ? 'Search owners' : undefined}
-            />
-          </FilterPopoverButton>
-          <FilterPopoverButton label="Visibility" activeCount={filters.visibility.length}>
-            <FilterOptionPanel
-              options={(['private', 'public', 'restricted'] as const).map((v) => ({
-                value: v,
-                label: ACCESS_LEVEL_LABELS[v],
-              }))}
-              selectedValues={[...filters.visibility]}
-              onChange={(values) =>
-                // Sorted so the hook's cache keys stay stable regardless of
-                // click order.
-                onFiltersChange({
-                  ...filters,
-                  visibility: (values as CollectionVisibility[]).sort(),
-                })
-              }
-            />
-          </FilterPopoverButton>
-          {/* The Hidden facet is its own filter (#1982) — hidden is a
+              />
+            </FilterPopoverButton>
+            <FilterPopoverButton
+              label="Owner"
+              activeCount={filters.mine || filters.owner !== 'any' ? 1 : 0}
+              panelWidth={280}
+            >
+              <FilterOptionPanel
+                multiple={false}
+                options={ownerFacetOptions.map((o) => ({
+                  value: o.value,
+                  label: o.label,
+                  labelNode: o.labelNode,
+                }))}
+                selectedValues={ownerSelected}
+                onChange={(values) => {
+                  const choice = ownerFacetOptions.find((o) => o.value === values[0])
+                  if (choice == null) {
+                    onFiltersChange({ ...filters, mine: false, owner: 'any' })
+                  } else if (choice.filter === 'mine') {
+                    onFiltersChange({ ...filters, mine: true, owner: 'any' })
+                  } else {
+                    onFiltersChange({ ...filters, mine: false, owner: choice.filter })
+                  }
+                }}
+                searchPlaceholder={ownerFacetOptions.length > 6 ? 'Search owners' : undefined}
+              />
+            </FilterPopoverButton>
+            <FilterPopoverButton label="Visibility" activeCount={filters.visibility.length}>
+              <FilterOptionPanel
+                options={(['private', 'public', 'restricted'] as const).map((v) => ({
+                  value: v,
+                  label: ACCESS_LEVEL_LABELS[v],
+                }))}
+                selectedValues={[...filters.visibility]}
+                onChange={(values) =>
+                  // Sorted so the hook's cache keys stay stable regardless of
+                  // click order.
+                  onFiltersChange({
+                    ...filters,
+                    visibility: (values as CollectionVisibility[]).sort(),
+                  })
+                }
+              />
+            </FilterPopoverButton>
+            {/* The Hidden facet is its own filter (#1982) — hidden is a
               curatorial flag, not a visibility value, and the API reads it
               as the `hidden` query param rather than part of `visibility`. */}
-          <FilterPopoverButton label="Hidden" activeCount={filters.hidden != null ? 1 : 0}>
-            <FilterOptionPanel
-              multiple={false}
-              options={[
-                { value: 'hidden', label: 'Hidden only' },
-                { value: 'shown', label: 'Shown only' },
-              ]}
-              selectedValues={filters.hidden == null ? [] : [filters.hidden ? 'hidden' : 'shown']}
-              onChange={(values) =>
-                onFiltersChange({
-                  ...filters,
-                  hidden: values[0] === 'hidden' ? true : values[0] === 'shown' ? false : null,
-                })
-              }
-            />
-          </FilterPopoverButton>
-          {/* Scope splits the student-curated marker from every other
+            <FilterPopoverButton label="Hidden" activeCount={filters.hidden != null ? 1 : 0}>
+              <FilterOptionPanel
+                multiple={false}
+                options={[
+                  { value: 'hidden', label: 'Hidden only' },
+                  { value: 'shown', label: 'Shown only' },
+                ]}
+                selectedValues={filters.hidden == null ? [] : [filters.hidden ? 'hidden' : 'shown']}
+                onChange={(values) =>
+                  onFiltersChange({
+                    ...filters,
+                    hidden: values[0] === 'hidden' ? true : values[0] === 'shown' ? false : null,
+                  })
+                }
+              />
+            </FilterPopoverButton>
+            {/* Scope splits the student-curated marker from every other
               curator kind — the rows that carry the scope-cluster badge
               vs the ones that don't. */}
-          <FilterPopoverButton label="Scope" activeCount={filters.scope.length}>
-            <FilterOptionPanel
-              options={(['student', 'instructor_admin'] as const).map((s) => ({
-                value: s,
-                label: COLLECTION_SCOPE_LABELS[s],
-              }))}
-              selectedValues={[...filters.scope]}
-              onChange={(values) =>
-                // Sorted so the hook's cache keys stay stable regardless of
-                // click order.
-                onFiltersChange({
-                  ...filters,
-                  scope: (values as CollectionScopeKind[]).sort(),
-                })
-              }
-            />
-          </FilterPopoverButton>
-          <FilterPopoverButton
-            label="Category"
-            activeCount={filters.categoryIds.length}
-            panelWidth={300}
-          >
-            <Box sx={{ maxHeight: 320, overflow: 'auto' }}>
-              <CategoryFilterTreePanel
-                categories={categories}
-                selectedIds={new Set(filters.categoryIds)}
-                onToggle={setCategoryFacet}
+            <FilterPopoverButton label="Scope" activeCount={filters.scope.length}>
+              <FilterOptionPanel
+                options={(['student', 'instructor_admin'] as const).map((s) => ({
+                  value: s,
+                  label: COLLECTION_SCOPE_LABELS[s],
+                }))}
+                selectedValues={[...filters.scope]}
+                onChange={(values) =>
+                  // Sorted so the hook's cache keys stay stable regardless of
+                  // click order.
+                  onFiltersChange({
+                    ...filters,
+                    scope: (values as CollectionScopeKind[]).sort(),
+                  })
+                }
               />
-            </Box>
-          </FilterPopoverButton>
-          {accessLevelsEnabled === true && currentUser?.role === 'admin' && (
-            <Chip
-              size="small"
-              sx={{ px: 0.5 }}
-              label="Admin view"
-              title="Admin view-all — collections owned privately by others become visible"
-              variant={filters.adminAccess ? 'filled' : 'outlined'}
-              color={filters.adminAccess ? 'primary' : 'default'}
-              aria-pressed={filters.adminAccess}
-              onClick={() => onFiltersChange({ ...filters, adminAccess: !filters.adminAccess })}
-            />
-          )}
-        </FilterBar>
+            </FilterPopoverButton>
+            <FilterPopoverButton
+              label="Category"
+              activeCount={filters.categoryIds.length}
+              panelWidth={300}
+            >
+              <Box sx={{ maxHeight: 320, overflow: 'auto' }}>
+                <CategoryFilterTreePanel
+                  categories={categories}
+                  selectedIds={new Set(filters.categoryIds)}
+                  onToggle={setCategoryFacet}
+                />
+              </Box>
+            </FilterPopoverButton>
+            {accessLevelsEnabled === true && currentUser?.role === 'admin' && (
+              <Chip
+                size="small"
+                sx={{ px: 0.5 }}
+                label="Admin view"
+                title="Admin view-all — collections owned privately by others become visible"
+                variant={filters.adminAccess ? 'filled' : 'outlined'}
+                color={filters.adminAccess ? 'primary' : 'default'}
+                aria-pressed={filters.adminAccess}
+                onClick={() => onFiltersChange({ ...filters, adminAccess: !filters.adminAccess })}
+              />
+            )}
+          </FilterBar>
+        )}
 
-        {error ? (
+        {/* A fleet-list error matters only where the fleet list is the
+            content — in the My Collections sections (#2102) the feed comes
+            from `myCollections` and reports its own error. */}
+        {error && !(homesMode && effectiveView === 'cards') ? (
           <Alert severity="error">{error}</Alert>
         ) : (
           <>
-            {collections.length === 0 && (loading || total > 0) && viewPrefs.view !== 'graph' ? (
-              <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}>
-                <CircularProgress aria-label="Loading collections" />
-              </Box>
-            ) : collections.length === 0 && viewPrefs.view !== 'graph' ? (
-              <Box
-                data-testid="collections-empty"
-                sx={{ textAlign: 'center', color: 'text.secondary', mt: 8 }}
-              >
-                <CollectionsIcon sx={{ fontSize: 56, opacity: 0.5 }} />
-                <Typography variant="h6" sx={{ mt: 1 }}>
-                  {hasActiveFilters ? 'No matching collections' : 'No collections yet'}
-                </Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  {hasActiveFilters ? (
-                    'No collections match the current filters.'
-                  ) : (
-                    <>
-                      <Link
-                        component="button"
-                        variant="body2"
-                        underline="hover"
-                        onClick={openCreate}
-                        sx={{ verticalAlign: 'baseline' }}
+            {homesMode && effectiveView === 'cards' ? (
+              <>
+                {/* My Collections sections (#2102): the caller's own
+                    collections in personal/course sections; search and sort
+                    run client-side over the unpaged feed. */}
+                <Box
+                  sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, mb: 2 }}
+                >
+                  <TextField
+                    size="small"
+                    value={mineSearch}
+                    onChange={(e) => setMineSearch(e.target.value)}
+                    placeholder="Search my collections"
+                    slotProps={{
+                      htmlInput: { 'aria-label': 'Search my collections' },
+                      input: {
+                        startAdornment: (
+                          <InputAdornment position="start">
+                            <SearchIcon fontSize="small" />
+                          </InputAdornment>
+                        ),
+                      },
+                    }}
+                    sx={{ minWidth: 220 }}
+                  />
+                  <TextField
+                    select
+                    size="small"
+                    value={mineSort}
+                    onChange={(e) => setMineSort(e.target.value as typeof mineSort)}
+                    slotProps={{
+                      select: {
+                        SelectDisplayProps: {
+                          'aria-label': 'Sort my collections',
+                        } as object,
+                      },
+                    }}
+                    sx={{ minWidth: 170 }}
+                  >
+                    <MenuItem value="updated">Recently updated</MenuItem>
+                    <MenuItem value="name">Name (A–Z)</MenuItem>
+                    <MenuItem value="created">Newest first</MenuItem>
+                    <MenuItem value="images">Most images</MenuItem>
+                  </TextField>
+                </Box>
+                {myCollections == null ? (
+                  <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}>
+                    <CircularProgress aria-label="Loading collections" />
+                  </Box>
+                ) : myCollectionsError ? (
+                  <Alert severity="error">
+                    Your collections could not be loaded. Try reloading the page.
+                  </Alert>
+                ) : visibleMineRows.length === 0 ? (
+                  <Box
+                    data-testid="collections-empty"
+                    sx={{ textAlign: 'center', color: 'text.secondary', mt: 8 }}
+                  >
+                    <CollectionsIcon sx={{ fontSize: 56, opacity: 0.5 }} />
+                    <Typography variant="h6" sx={{ mt: 1 }}>
+                      {mineSearch.trim() !== '' ? 'No matching collections' : 'No collections yet'}
+                    </Typography>
+                    <Typography variant="body2" sx={{ mt: 0.5 }}>
+                      {mineSearch.trim() !== '' ? (
+                        'No collections match your search.'
+                      ) : (
+                        <>
+                          <Link
+                            component="button"
+                            variant="body2"
+                            underline="hover"
+                            onClick={openCreate}
+                            sx={{ verticalAlign: 'baseline' }}
+                          >
+                            Create a collection
+                          </Link>{' '}
+                          to group images for side-by-side comparison or a guided sequence.
+                        </>
+                      )}
+                    </Typography>
+                  </Box>
+                ) : isStudent ? (
+                  // Students see one flat grid — filing is curatorial, so
+                  // everything they own is effectively personal (#2102).
+                  <Box
+                    data-testid="my-collections-grid"
+                    sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}
+                  >
+                    {visibleMineRows.map(renderMineCard)}
+                  </Box>
+                ) : (
+                  <>
+                    <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+                      Personal collections
+                    </Typography>
+                    {personalRows.length === 0 ? (
+                      <Typography color="text.secondary" sx={{ mb: 2 }}>
+                        No personal collections yet.
+                      </Typography>
+                    ) : (
+                      <Box
+                        data-testid="my-collections-personal-grid"
+                        sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2 }}
                       >
-                        Create a collection
-                      </Link>{' '}
-                      to group images for side-by-side comparison or a guided sequence.
-                    </>
-                  )}
-                </Typography>
-              </Box>
-            ) : null}
-            {viewPrefs.view === 'cards' && collections.length > 0 && (
-              <Box
-                data-testid="collections-grid"
-                sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}
-              >
-                {collections.map((c) => {
-                  const seg = c.categoryId != null ? categoryPaths.get(c.categoryId) : undefined
-                  const catPath = seg ? [...seg.ancestors, seg.category] : []
-                  return (
-                    <Box key={c.id} sx={{ width: 300, maxWidth: '100%' }}>
-                      <CollectionCard
-                        collection={c}
-                        onOpen={(col) => onOpenCollection(col.id)}
-                        onEdit={(col) => void openEdit(col)}
-                        onPickCoverImage={onPickCoverImage}
-                        onMove={canFileCollections ? onMoveCollection : undefined}
-                        programs={programs}
-                        inheritedProgramIds={narrowProgramIds(catPath)}
-                        groups={groups}
-                        inheritedGroupIds={narrowGroupIds(catPath)}
-                        categoryHidden={getCategoryHiddenStateFromPath(catPath).hidden}
-                        currentUser={currentUser}
-                        adminAccess={filters.adminAccess || collectionAccess(c)}
-                      />
-                    </Box>
-                  )
-                })}
-              </Box>
-            )}
-            {/* Cards/Table share the server-side page controls (#1631):
+                        {personalRows.map(renderMineCard)}
+                      </Box>
+                    )}
+                    <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
+                      Course collections
+                    </Typography>
+                    {courseRows.length === 0 ? (
+                      <Typography color="text.secondary">
+                        No course collections you own yet.
+                      </Typography>
+                    ) : (
+                      <Box
+                        data-testid="my-collections-courses-grid"
+                        sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}
+                      >
+                        {courseRows.map(renderMineCard)}
+                      </Box>
+                    )}
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                {collections.length === 0 && (loading || total > 0) && effectiveView !== 'graph' ? (
+                  <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}>
+                    <CircularProgress aria-label="Loading collections" />
+                  </Box>
+                ) : collections.length === 0 && effectiveView !== 'graph' ? (
+                  <Box
+                    data-testid="collections-empty"
+                    sx={{ textAlign: 'center', color: 'text.secondary', mt: 8 }}
+                  >
+                    <CollectionsIcon sx={{ fontSize: 56, opacity: 0.5 }} />
+                    <Typography variant="h6" sx={{ mt: 1 }}>
+                      {hasActiveFilters ? 'No matching collections' : 'No collections yet'}
+                    </Typography>
+                    <Typography variant="body2" sx={{ mt: 0.5 }}>
+                      {hasActiveFilters ? (
+                        'No collections match the current filters.'
+                      ) : (
+                        <>
+                          <Link
+                            component="button"
+                            variant="body2"
+                            underline="hover"
+                            onClick={openCreate}
+                            sx={{ verticalAlign: 'baseline' }}
+                          >
+                            Create a collection
+                          </Link>{' '}
+                          to group images for side-by-side comparison or a guided sequence.
+                        </>
+                      )}
+                    </Typography>
+                  </Box>
+                ) : null}
+                {effectiveView === 'cards' && collections.length > 0 && (
+                  <Box
+                    data-testid="collections-grid"
+                    sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}
+                  >
+                    {collections.map((c) => {
+                      const seg = c.categoryId != null ? categoryPaths.get(c.categoryId) : undefined
+                      const catPath = seg ? [...seg.ancestors, seg.category] : []
+                      return (
+                        <Box key={c.id} sx={{ width: 300, maxWidth: '100%' }}>
+                          <CollectionCard
+                            collection={c}
+                            onOpen={(col) => onOpenCollection(col.id)}
+                            onEdit={(col) => void openEdit(col)}
+                            onPickCoverImage={onPickCoverImage}
+                            onMove={canFileCollections ? onMoveCollection : undefined}
+                            programs={programs}
+                            inheritedProgramIds={narrowProgramIds(catPath)}
+                            groups={groups}
+                            inheritedGroupIds={narrowGroupIds(catPath)}
+                            categoryHidden={getCategoryHiddenStateFromPath(catPath).hidden}
+                            currentUser={currentUser}
+                            adminAccess={filters.adminAccess || collectionAccess(c)}
+                          />
+                        </Box>
+                      )
+                    })}
+                  </Box>
+                )}
+                {/* Cards/Table share the server-side page controls (#1631):
                 the table renders its own footer; Cards gets the same
                 TablePagination under the grid. It stays mounted while a
                 page reloads so the footer doesn't blink between pages. */}
-            {viewPrefs.view === 'cards' && (collections.length > 0 || loading || total > 0) && (
-              <TablePagination
-                component="div"
-                count={total}
-                page={page}
-                onPageChange={(_, p) => onPageChange(p)}
-                rowsPerPage={pageSize}
-                onRowsPerPageChange={(e) => onPageSizeChange(Number.parseInt(e.target.value, 10))}
-                rowsPerPageOptions={[...ROWS_PER_PAGE_OPTIONS]}
-              />
-            )}
-            {viewPrefs.view === 'table' && (collections.length > 0 || total > 0) && (
-              // Stay mounted (hidden) while an empty page waits for the
-              // hook's step-back reload so the table doesn't flash away.
-              <Box sx={{ display: collections.length > 0 ? undefined : 'none' }}>
-                <CollectionsTable
-                  collections={collections}
-                  categoryPaths={categoryPaths}
-                  currentUser={currentUser}
-                  onOpenCollection={onOpenCollection}
-                  renewCoverThumb={renewCoverThumb}
-                  columns={orderedVisibleColumns}
-                  programs={programs}
-                  groups={groups}
-                  onNavigateCategory={onNavigateCategory}
-                  onEdit={(c) => void openEdit(c)}
-                  onManageOwners={setTransferTarget}
-                  onToggleHidden={handleToggleHidden}
-                  onError={onViewerError}
-                  selected={selectedIds}
-                  onSelectedChange={onBulkUpdate || onBulkDelete ? mergeSelected : undefined}
-                  sortKey={sort.key}
-                  sortDir={sort.direction}
-                  onSortChange={(key, direction) => onSortChange({ key, direction })}
-                  page={page}
-                  rowsPerPage={pageSize}
-                  total={total}
-                  onPageChange={onPageChange}
-                  onRowsPerPageChange={onPageSizeChange}
-                />
-              </Box>
+                {effectiveView === 'cards' && (collections.length > 0 || loading || total > 0) && (
+                  <TablePagination
+                    component="div"
+                    count={total}
+                    page={page}
+                    onPageChange={(_, p) => onPageChange(p)}
+                    rowsPerPage={pageSize}
+                    onRowsPerPageChange={(e) =>
+                      onPageSizeChange(Number.parseInt(e.target.value, 10))
+                    }
+                    rowsPerPageOptions={[...ROWS_PER_PAGE_OPTIONS]}
+                  />
+                )}
+                {effectiveView === 'table' && (collections.length > 0 || total > 0) && (
+                  // Stay mounted (hidden) while an empty page waits for the
+                  // hook's step-back reload so the table doesn't flash away.
+                  <Box sx={{ display: collections.length > 0 ? undefined : 'none' }}>
+                    <CollectionsTable
+                      collections={collections}
+                      categoryPaths={categoryPaths}
+                      currentUser={currentUser}
+                      onOpenCollection={onOpenCollection}
+                      renewCoverThumb={renewCoverThumb}
+                      columns={orderedVisibleColumns}
+                      programs={programs}
+                      groups={groups}
+                      onNavigateCategory={onNavigateCategory}
+                      onEdit={(c) => void openEdit(c)}
+                      onManageOwners={setTransferTarget}
+                      onToggleHidden={handleToggleHidden}
+                      onError={onViewerError}
+                      selected={selectedIds}
+                      onSelectedChange={onBulkUpdate || onBulkDelete ? mergeSelected : undefined}
+                      sortKey={sort.key}
+                      sortDir={sort.direction}
+                      onSortChange={(key, direction) => onSortChange({ key, direction })}
+                      page={page}
+                      rowsPerPage={pageSize}
+                      total={total}
+                      onPageChange={onPageChange}
+                      onRowsPerPageChange={onPageSizeChange}
+                    />
+                  </Box>
+                )}
+              </>
             )}
             {/* Graph state (positions, zoom, selection) survives view
                 switches and collection round-trips: the canvas stays mounted
@@ -2131,7 +2380,7 @@ export default function CollectionsPage({
             <Box
               data-testid="collections-graph-section"
               sx={{
-                display: viewPrefs.view === 'graph' ? 'flex' : 'none',
+                display: effectiveView === 'graph' ? 'flex' : 'none',
                 flexDirection: 'column',
                 flex: '1 1 0',
                 minHeight: 0,

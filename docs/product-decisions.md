@@ -547,6 +547,20 @@ removed the rollout flag, making binning unconditional.
     the right of Search. Homed images carry no mark; only linked images
     are distinguished — the link icon already means "this pane is
     synchronized".
+  - **My Collections page shape (#2102, settled at implementation start
+    2026-12-12).** The drawer's owned feed becomes the page's primary
+    content: Personal / Course sections with category-path captions,
+    client-side search/sort, and a per-card Manage-images affordance —
+    not the fleet facets. Non-students keep the full fleet Table (all
+    facets, bulk actions) and the fleet Graph one toggle away; students
+    get only the flat owned grid, with create caps computed from the
+    feed. Ownerless triage moves to the Admin page as an inline list
+    with per-row open/reassign (not a deep link into the pre-filtered
+    fleet table). Student collections stay reachable via the fleet
+    table's Owner facet on the same page. URLs spell the page
+    `?page=my-collections` while the internal page id stays
+    `collections`; both spellings deep-link, and telemetry keeps the
+    internal id.
   - **Linked-member mark (#2100, picked 2026-12-11).** Linked members carry
     a small circular badge with the `Share` glyph pinned to the tile's
     top-left corner — the share metaphor for "shown here, lives elsewhere".

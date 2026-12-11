@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getNavigationItems } from '../src/navigation'
+import { collectionsPageUrlParam, getNavigationItems, parsePageParam } from '../src/navigation'
 import type { NavigationItem } from '../src/navigation'
 
 const ALL_IDS = [
@@ -193,5 +193,37 @@ describe('getNavigationItems', () => {
         collectionsEnabled: false,
       }).map((i) => i.id),
     ).toEqual(['home'])
+  })
+
+  it('omits the Collections tab for every role under collection homes (#2102)', () => {
+    const roles = [
+      { canEditContent: true, canManageUsers: true, canViewPeople: true },
+      { canEditContent: true, canManageUsers: false, canViewPeople: false },
+      { canEditContent: false, canManageUsers: false, canViewPeople: true },
+      { canEditContent: false, canManageUsers: false, canViewPeople: false },
+    ]
+    for (const caps of roles) {
+      const ids = getNavigationItems({
+        ...caps,
+        collectionsEnabled: true,
+        collectionHomesEnabled: true,
+      }).map((i) => i.id)
+      // The surface still exists — it is reached from the app-bar icon, not the tabs.
+      expect(ids).not.toContain('collections')
+      expect(ids[0]).toBe('home')
+    }
+  })
+})
+
+describe('collections page URL aliasing (#2102)', () => {
+  it('spells the written param my-collections only when collection homes are on', () => {
+    expect(collectionsPageUrlParam(false)).toBe('collections')
+    expect(collectionsPageUrlParam(true)).toBe('my-collections')
+  })
+
+  it('parses both spellings back to the internal page id', () => {
+    expect(parsePageParam('collections')).toBe('collections')
+    expect(parsePageParam('my-collections')).toBe('collections')
+    expect(parsePageParam('browse')).toBe('browse')
   })
 })

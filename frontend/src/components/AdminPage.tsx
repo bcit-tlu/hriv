@@ -39,6 +39,8 @@ import {
   cancelJob,
   deleteFilesImportArchive,
   fetchBackupSnapshotManifest,
+  fetchCollection,
+  fetchCollections,
   fetchFilesImportArchiveRetention,
   fetchFilesImportArchives,
   fetchJobItems,
@@ -46,6 +48,7 @@ import {
   listExportArchives,
   listJobs,
   purgeExportArchive,
+  replaceCollectionOwners,
   retryFailedJobItems,
   retryJobItem,
   startDbExport,
@@ -57,6 +60,7 @@ import {
   startRebuildTiles,
   rerunFilesImportArchive,
   startFileRestore,
+  transferCollection,
   uploadTaskFile,
   fetchAdminTask,
   fetchAdminTasks,
@@ -78,7 +82,10 @@ import type {
 } from '../api'
 import { useAuth } from '../useAuth'
 import { emitEvent } from '../observability'
+import { apiCollectionSummaryToSummary, COLLECTION_TYPE_LABELS } from '../collectionUtils'
+import type { CollectionSummary, Program } from '../types'
 import ConfirmImportDialog, { type ConfirmImportKind } from './ConfirmImportDialog'
+import CollectionOwnersDialog from './CollectionOwnersDialog'
 import RebuildJobsPanel from './RebuildJobsPanel'
 import RecentlyDeletedSection from './RecentlyDeletedSection'
 
@@ -176,11 +183,23 @@ interface AdminPageProps {
   /** Recycle bin capability from the API; retained for mixed-version deployments. */
   recycleBinEnabled?: boolean
   /** COLLECTION_HOMES_ENABLED (#2098) — the restore picker offers collection
-   *  destinations and the missing-original copy speaks of "location". */
+   *  destinations and the missing-original copy speaks of "location".
+   *  Under #2102 it also swaps the ownerless notice's Review deep-link for
+   *  an inline list with per-row open/reassign actions. */
   collectionHomesEnabled?: boolean
+  /** `accessLevels` flag (#1985) — gates the `admin_access` opt-in on the
+   *  ownerless list fetch so Private ownerless rows are counted and listed
+   *  consistently (the server 404s the param while the flag is off). */
+  accessLevelsEnabled?: boolean
+  /** All programs — the reassign dialog's program-mode options. */
+  programs?: Program[]
   /** Opens the Collections page pre-filtered to ownerless (orphaned) rows —
-   *  the "Review" action on the ownerless notice (epic #2091 decision 18). */
+   *  the "Review" action on the ownerless notice (epic #2091 decision 18).
+   *  Pre-homes surface only; superseded by the inline list under #2102. */
   onOpenOrphanedCollections?: () => void
+  /** Opens one ownerless collection's detail — the row's Open action
+   *  under collection homes (#2102). */
+  onOpenCollection?: (collectionId: number) => void
 }
 
 function AdminTabPanel({ children, value, currentValue }: AdminTabPanelProps) {
@@ -201,7 +220,10 @@ function AdminTabPanel({ children, value, currentValue }: AdminTabPanelProps) {
 export default function AdminPage({
   recycleBinEnabled = false,
   collectionHomesEnabled = false,
+  accessLevelsEnabled = false,
+  programs,
   onOpenOrphanedCollections,
+  onOpenCollection,
 }: AdminPageProps) {
   const { logout } = useAuth()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -211,19 +233,64 @@ export default function AdminPage({
   // that hold images get an owner before they become invisible to curation.
   // Admin-only endpoint; a failure just hides the notice.
   const [ownerlessSummary, setOwnerlessSummary] = useState<OwnerlessCollectionsSummary | null>(null)
-  useEffect(() => {
-    let cancelled = false
+  const loadOwnerlessSummary = useCallback(() => {
     fetchOwnerlessCollectionsSummary()
-      .then((summary) => {
-        if (!cancelled) setOwnerlessSummary(summary)
-      })
-      .catch(() => {
-        if (!cancelled) setOwnerlessSummary(null)
-      })
-    return () => {
-      cancelled = true
-    }
+      .then((summary) => setOwnerlessSummary(summary))
+      .catch(() => setOwnerlessSummary(null))
   }, [])
+  useEffect(() => {
+    loadOwnerlessSummary()
+  }, [loadOwnerlessSummary])
+
+  // #2102: under collection homes the notice's Review deep-link becomes an
+  // inline ownerless list with per-row open/reassign actions — the deep
+  // link's pre-filtered fleet table is a staff surface there, not somewhere
+  // an admin should be sent to do ownerless triage.
+  const [ownerlessListOpen, setOwnerlessListOpen] = useState(false)
+  const [ownerlessRows, setOwnerlessRows] = useState<CollectionSummary[] | null>(null)
+  const [ownerlessRowsError, setOwnerlessRowsError] = useState(false)
+  const [reassignTarget, setReassignTarget] = useState<CollectionSummary | null>(null)
+  const ownerlessAdminAccess = accessLevelsEnabled === true
+  const loadOwnerlessRows = useCallback(() => {
+    setOwnerlessRowsError(false)
+    fetchCollections({ orphaned: true, admin_access: ownerlessAdminAccess })
+      .then((rows) => setOwnerlessRows((rows ?? []).map(apiCollectionSummaryToSummary)))
+      .catch(() => setOwnerlessRowsError(true))
+  }, [ownerlessAdminAccess])
+  useEffect(() => {
+    if (!collectionHomesEnabled || !ownerlessListOpen) return
+    loadOwnerlessRows()
+  }, [collectionHomesEnabled, ownerlessListOpen, loadOwnerlessRows])
+
+  // The dialog stages owner changes against a version — resolve it from a
+  // fresh detail read at save time; a stale version 409s and the dialog
+  // surfaces the conflict message.
+  const handleReassignSaveOwners = useCallback(
+    async (id: number, userIds: number[]) => {
+      const detail = await fetchCollection(id, ownerlessAdminAccess)
+      await replaceCollectionOwners(
+        id,
+        { user_ids: userIds, version: detail.version },
+        ownerlessAdminAccess,
+      )
+      loadOwnerlessRows()
+      loadOwnerlessSummary()
+    },
+    [ownerlessAdminAccess, loadOwnerlessRows, loadOwnerlessSummary],
+  )
+  const handleReassignTransfer = useCallback(
+    async (id: number, programId: number | null) => {
+      const detail = await fetchCollection(id, ownerlessAdminAccess)
+      await transferCollection(
+        id,
+        { program_id: programId, version: detail.version },
+        ownerlessAdminAccess,
+      )
+      loadOwnerlessRows()
+      loadOwnerlessSummary()
+    },
+    [ownerlessAdminAccess, loadOwnerlessRows, loadOwnerlessSummary],
+  )
 
   // Active background tasks being polled
   const [activeTasks, setActiveTasks] = useState<AdminTask[]>([])
@@ -1087,23 +1154,82 @@ export default function AdminPage({
         ))}
 
       {ownerlessSummary != null && ownerlessSummary.total > 0 && (
-        <Alert
-          severity={ownerlessSummary.holds_images > 0 ? 'warning' : 'info'}
-          sx={{ mb: 2 }}
-          action={
-            onOpenOrphanedCollections ? (
-              <Button color="inherit" size="small" onClick={onOpenOrphanedCollections}>
-                Review
-              </Button>
-            ) : undefined
-          }
-        >
-          {ownerlessSummary.total}{' '}
-          {ownerlessSummary.total === 1 ? 'collection has' : 'collections have'} no owner —{' '}
-          {ownerlessSummary.holds_images} {ownerlessSummary.holds_images === 1 ? 'holds' : 'hold'}{' '}
-          images, {ownerlessSummary.links_only} link{ownerlessSummary.links_only === 1 ? '' : 's'}{' '}
-          only. Assign owners from the Collections page.
-        </Alert>
+        <>
+          <Alert
+            severity={ownerlessSummary.holds_images > 0 ? 'warning' : 'info'}
+            sx={{ mb: ownerlessListOpen ? 1 : 2 }}
+            action={
+              collectionHomesEnabled ? (
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={() => setOwnerlessListOpen((open) => !open)}
+                  aria-expanded={ownerlessListOpen}
+                >
+                  {ownerlessListOpen ? 'Hide' : 'Review'}
+                </Button>
+              ) : onOpenOrphanedCollections ? (
+                <Button color="inherit" size="small" onClick={onOpenOrphanedCollections}>
+                  Review
+                </Button>
+              ) : undefined
+            }
+          >
+            {ownerlessSummary.total}{' '}
+            {ownerlessSummary.total === 1 ? 'collection has' : 'collections have'} no owner —{' '}
+            {ownerlessSummary.holds_images} {ownerlessSummary.holds_images === 1 ? 'holds' : 'hold'}{' '}
+            images, {ownerlessSummary.links_only} link
+            {ownerlessSummary.links_only === 1 ? '' : 's'} only.{' '}
+            {collectionHomesEnabled
+              ? 'Review opens the list here — reassign an owner per row.'
+              : 'Assign owners from the Collections page.'}
+          </Alert>
+          {collectionHomesEnabled && ownerlessListOpen && (
+            <Box sx={{ mb: 2 }} data-testid="ownerless-collections-list">
+              {ownerlessRowsError ? (
+                <Alert severity="error">
+                  The ownerless collections could not be loaded. Close and reopen the list to retry.
+                </Alert>
+              ) : ownerlessRows == null ? (
+                <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
+                  <CircularProgress aria-label="Loading ownerless collections" />
+                </Box>
+              ) : ownerlessRows.length === 0 ? (
+                <Typography color="text.secondary">
+                  No ownerless collections are visible without the admin view-all opt-in.
+                </Typography>
+              ) : (
+                <List dense disablePadding>
+                  {ownerlessRows.map((c) => (
+                    <ListItemButton
+                      key={c.id}
+                      divider
+                      onClick={() => onOpenCollection?.(c.id)}
+                      sx={{ alignItems: 'flex-start' }}
+                    >
+                      <ListItemText
+                        primary={c.name}
+                        secondary={`${COLLECTION_TYPE_LABELS[c.type]} · ${c.imageCount} ${
+                          c.imageCount === 1 ? 'image' : 'images'
+                        }`}
+                      />
+                      <Button
+                        size="small"
+                        sx={{ ml: 1, flexShrink: 0 }}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setReassignTarget(c)
+                        }}
+                      >
+                        Reassign…
+                      </Button>
+                    </ListItemButton>
+                  ))}
+                </List>
+              )}
+            </Box>
+          )}
+        </>
       )}
 
       <Tabs value={activeTab} onChange={handleBackupsTabChange} aria-label="Admin sections">
@@ -1971,6 +2097,18 @@ export default function AdminPage({
         file={pendingImport?.file ?? null}
         onCancel={handleCancelImport}
         onConfirm={handleConfirmImport}
+      />
+
+      {/* Ownerless-row reassignment (#2102) — the owners dialog doubles as
+          the reassign surface: picking user owners or a program owner ends
+          the row's orphan state. */}
+      <CollectionOwnersDialog
+        open={reassignTarget != null}
+        onClose={() => setReassignTarget(null)}
+        collection={reassignTarget}
+        programs={programs}
+        onSaveOwners={handleReassignSaveOwners}
+        onTransfer={handleReassignTransfer}
       />
     </Box>
   )

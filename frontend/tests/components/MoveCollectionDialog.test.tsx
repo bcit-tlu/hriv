@@ -190,8 +190,46 @@ describe('MoveCollectionDialog', () => {
 
     await user.selectOptions(screen.getByTestId('category-picker'), 'root')
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'This collection holds 2 images — converting hides it, including from students, until it is filed into a category again. The images stay inside it.',
+      'This collection holds 2 images — converting hides it, including from students, until it is moved to a course category again. The images stay inside it.',
     )
+  })
+
+  // Epic #2091 decision 12 verbs (#2102): the dialog speaks of course
+  // categories and personal collections once collection homes are on.
+  it('uses the decision-12 title and body copy with collection homes on', () => {
+    render(
+      <MoveCollectionDialog
+        open
+        onClose={vi.fn()}
+        onMove={vi.fn()}
+        collection={collection}
+        categories={[]}
+        collectionHomesEnabled
+      />,
+    )
+
+    expect(screen.getByText('Move to a course category')).toBeInTheDocument()
+    expect(screen.queryByText('Move Collection')).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/Choose a course category for “Epithelia”\. Personal collections/),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps the legacy title and body copy with collection homes off', () => {
+    render(
+      <MoveCollectionDialog
+        open
+        onClose={vi.fn()}
+        onMove={vi.fn()}
+        collection={collection}
+        categories={[]}
+      />,
+    )
+
+    expect(screen.getByText('Move Collection')).toBeInTheDocument()
+    expect(
+      screen.getByText(/File “Epithelia” into a Browse category\. Collections that/),
+    ).toBeInTheDocument()
   })
 
   it('does not warn when filing a public collection', () => {

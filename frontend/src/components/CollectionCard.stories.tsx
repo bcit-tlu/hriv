@@ -157,9 +157,16 @@ export const Curatorial: Story = {
     }),
     onMove: fn(),
     onPickCoverImage: fn(),
+    onManage: fn(),
   },
   parameters: {
     a11y: { test: 'todo' },
+    docs: {
+      description: {
+        story:
+          'Full curatorial action set: Move, cover picker, and the Manage-images affordance (#2102) — the last opens the member manager via the parent’s one-shot manage intent (#2099).',
+      },
+    },
   },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
@@ -170,6 +177,8 @@ export const Curatorial: Story = {
     await expect(args.onMove).toHaveBeenCalledWith(args.collection)
     await userEvent.click(canvas.getByRole('button', { name: 'Set Filed into Browse cover image' }))
     await expect(args.onPickCoverImage).toHaveBeenCalledWith(args.collection)
+    await userEvent.click(canvas.getByRole('button', { name: 'Manage Filed into Browse images' }))
+    await expect(args.onManage).toHaveBeenCalledWith(args.collection)
     await expect(args.onOpen).not.toHaveBeenCalled()
   },
 }
