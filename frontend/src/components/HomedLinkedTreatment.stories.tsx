@@ -8,10 +8,11 @@ import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
+import Link from '@mui/material/Link'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
-import ShortcutIcon from '@mui/icons-material/Shortcut'
+import ShareIcon from '@mui/icons-material/Share'
 import type { ImageItem } from '../types'
 import RenewingThumbnail from './RenewingThumbnail'
 
@@ -59,19 +60,19 @@ const MEMBERS: { image: ImageItem; linkedHome: string | null }[] = [
 
 const isLinked = (m: (typeof MEMBERS)[number]) => m.linkedHome != null
 
-/** The corner badge (treatment A/C) — the OS shortcut-arrow metaphor: this
- *  tile points at an image whose home is elsewhere. Top-left keeps clear of
- *  the filmstrip's bottom-right position chip and the manage tile's
- *  top-right remove control. */
-function LinkedBadge() {
+/** The corner badge (treatment A/C) — the share glyph marks a tile whose
+ *  image is shared into this collection while living elsewhere. `mirrored`
+ *  (manage dialog) aligns it with the top-right remove control — same
+ *  height, opposite corner. */
+function LinkedBadge({ mirrored = false }: { mirrored?: boolean }) {
   return (
     <Box
       component="span"
       aria-hidden
       sx={{
         position: 'absolute',
-        top: 2,
-        left: 2,
+        top: mirrored ? -8 : 2,
+        left: mirrored ? 0 : 2,
         width: 18,
         height: 18,
         borderRadius: '50%',
@@ -84,7 +85,7 @@ function LinkedBadge() {
         '& svg': { fontSize: 12 },
       }}
     >
-      <ShortcutIcon />
+      <ShareIcon />
     </Box>
   )
 }
@@ -107,13 +108,13 @@ function DashedFrame() {
   )
 }
 
-function TileMark({ treatment }: { treatment: Treatment }) {
-  if (treatment === 'glyph-badge') return <LinkedBadge />
+function TileMark({ treatment, mirrored = false }: { treatment: Treatment; mirrored?: boolean }) {
+  if (treatment === 'glyph-badge') return <LinkedBadge mirrored={mirrored} />
   if (treatment === 'dashed-frame') return <DashedFrame />
   return (
     <>
       <DashedFrame />
-      <LinkedBadge />
+      <LinkedBadge mirrored={mirrored} />
     </>
   )
 }
@@ -232,8 +233,11 @@ function ManageGridMock({ treatment }: { treatment: Treatment }) {
                     display: 'block',
                   }}
                 />
-                {linked && <TileMark treatment={treatment} />}
+                {linked && treatment !== 'glyph-badge' && <DashedFrame />}
               </Box>
+              {/* Badge sits in the outer tile box so it mirrors the remove
+                  control exactly — same height, opposite corner. */}
+              {linked && treatment !== 'dashed-frame' && <LinkedBadge mirrored />}
               <IconButton
                 aria-label={
                   linked ? `Remove ${m.image.name} from this collection` : `Remove ${m.image.name}`
@@ -284,11 +288,32 @@ function ManageGridMock({ treatment }: { treatment: Treatment }) {
 }
 
 /** Image-details rows as they would appear in the viewer drawer — Location
- *  (the one home) and Also in (other collections linking the image). */
+ *  (the one home) and Also in (other collections linking the image, each a
+ *  link that opens it). */
 function DetailsMock() {
-  const rows: [string, string][] = [
+  const mockLink = (label: string) => (
+    <Link
+      key={label}
+      href="#"
+      underline="hover"
+      variant="body2"
+      onClick={(e) => e.preventDefault()}
+    >
+      {label}
+    </Link>
+  )
+  const rows: [string, React.ReactNode][] = [
     ['Location:', 'Collection: Epithelium'],
-    ['Also in:', 'Stain comparison, Exam review 2026 (+1 more)'],
+    [
+      'Also in:',
+      <>
+        {['Stain comparison', 'Exam review 2026'].flatMap((label, i) => [
+          i > 0 ? ', ' : '',
+          mockLink(label),
+        ])}
+        {' (+1 more)'}
+      </>,
+    ],
     ['Copyright:', '© 2026 BCIT'],
     ['Programs:', 'Histology'],
     ['Created:', 'September 1, 2026'],
@@ -318,8 +343,8 @@ function DetailsMock() {
       </Box>
       <Divider sx={{ my: 1 }} />
       <Typography variant="caption" color="text.secondary">
-        "Also in" names the collections the caller may open, with a count for the rest. Students see
-        neither row.
+        "Also in" links open the collections the caller may open, with a count for the rest.
+        Students see neither row.
       </Typography>
     </Box>
   )
@@ -328,13 +353,18 @@ function DetailsMock() {
 /** Manage-images table with the Category column as Location and the
  *  Collections column as Also in (the home excluded). */
 function TableMock() {
-  const rows: [string, string, string][] = [
-    ['Type I — early', 'Collection: Epithelium', 'Stain comparison, Exam review 2026'],
-    ['Cartilage — trachea', 'Histology › Cartilage', 'Epithelium'],
-    ['Bone — compact', 'Collection: Bone types', 'Epithelium, Exam review 2026'],
-    ['Skin — thick', 'Histology › Skin', 'Epithelium'],
-    ['Loose fibrous CT', 'Histology › Connective tissue', '—'],
-    ['Blood — smear', 'Browse root', '—'],
+  const mockLink = (label: string) => (
+    <Link key={label} href="#" underline="hover" onClick={(e) => e.preventDefault()}>
+      {label}
+    </Link>
+  )
+  const rows: [string, string, string[]][] = [
+    ['Type I — early', 'Collection: Epithelium', ['Stain comparison', 'Exam review 2026']],
+    ['Cartilage — trachea', 'Histology › Cartilage', ['Epithelium']],
+    ['Bone — compact', 'Collection: Bone types', ['Epithelium', 'Exam review 2026']],
+    ['Skin — thick', 'Histology › Skin', ['Epithelium']],
+    ['Loose fibrous CT', 'Histology › Connective tissue', []],
+    ['Blood — smear', 'Browse root', []],
   ]
   return (
     <Box sx={{ width: 640 }}>
@@ -351,7 +381,11 @@ function TableMock() {
             <TableRow key={name}>
               <TableCell>{name}</TableCell>
               <TableCell>{location}</TableCell>
-              <TableCell>{alsoIn}</TableCell>
+              <TableCell>
+                {alsoIn.length === 0
+                  ? '—'
+                  : alsoIn.flatMap((label, i) => [i > 0 ? ', ' : '', mockLink(label)])}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -435,7 +469,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const AGlyphBadgeFilmstrip: Story = {
-  name: 'A — Shortcut badge · filmstrip',
+  name: 'A — Share badge · filmstrip',
   render: () => (
     <Box data-testid="mock">
       <FilmstripMock treatment="glyph-badge" />
@@ -462,7 +496,7 @@ export const CBadgeAndFrameFilmstrip: Story = {
 }
 
 export const AGlyphBadgeManage: Story = {
-  name: 'A — Shortcut badge · manage dialog',
+  name: 'A — Share badge · manage dialog',
   render: () => <ManageGridMock treatment="glyph-badge" />,
 }
 
