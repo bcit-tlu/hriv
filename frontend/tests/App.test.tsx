@@ -2673,7 +2673,7 @@ describe('App program and group management', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Modal delete program' }))
-    await waitFor(() => expect(deleteProgram).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(deleteProgram).toHaveBeenCalledWith(1, undefined))
 
     await waitFor(() => expect(browseDataFns.loadPrograms).toHaveBeenCalledTimes(basePrograms + 3))
   })

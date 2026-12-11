@@ -1,0 +1,35 @@
+import { Meta, Primary, Controls, Stories } from '@storybook/blocks'
+import * as OwnershipTransferPickerStories from './OwnershipTransferPicker.stories'
+
+<Meta of={OwnershipTransferPickerStories} />
+
+# OwnershipTransferPicker
+
+Epic #2091 decision 21: when deleting a user or program — or demoting /
+deactivating users — would leave collections that **hold images** without an
+eligible owner, the request is a 409 (`reassign_required`) listing the
+affected collections. The dialog that initiated the request stays open and
+shows this picker: the stranded collections plus a required single-select of
+the **active admin or instructor** who takes ownership when the request is
+retried with `reassign_to_user_id`. Ownership moves in the same transaction
+as the delete/demotion.
+
+The candidate list is fetched once on mount (the unpaginated people
+directory) and filtered client-side: active admins/instructors only,
+excluding the users the request removes or makes ineligible. The backend
+re-validates the same rules (422 on an ineligible target), so the filtering
+is a UX convenience, not a security gate.
+
+Used by the People delete dialogs (single and bulk), the bulk role/status
+dialogs, the Edit Person form, and the program-delete confirmation in
+`ProgramManagementModal`.
+
+<Primary />
+
+## Props
+
+<Controls />
+
+## All states
+
+<Stories />

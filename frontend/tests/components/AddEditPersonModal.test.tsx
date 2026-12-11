@@ -1,10 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AddEditPersonModal from '../../src/components/AddEditPersonModal'
 import type { Program } from '../../src/types'
 import { ApiError } from '../../src/api'
 import type { ApiUser } from '../../src/api'
+
+vi.mock('../../src/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/api')>()
+  return {
+    ...actual,
+    fetchUsersPaged: vi.fn(),
+  }
+})
+
+import { fetchUsersPaged } from '../../src/api'
 
 const programs: Program[] = [
   { id: 1, name: 'Medical Lab', oidc_group: null, created_at: '', updated_at: '' },
@@ -548,5 +558,55 @@ describe('AddEditPersonModal', () => {
         active: false,
       }),
     )
+  })
+
+  // Epic #2091 decision 21 — a demotion/deactivation that strands
+  // collections holding images 409s; the form keeps the picker and retries
+  // with reassign_to_user_id.
+  it('reassign_required 409 keeps the form open with the transfer picker and retries with the target', async () => {
+    const actor = userEvent.setup()
+    const transferInstructor: ApiUser = {
+      ...existingUser,
+      id: 9,
+      name: 'Transfer Instructor',
+      email: 'transfer@example.ca',
+      role: 'instructor',
+      active: true,
+    }
+    const reassign409 = new ApiError(409, 'These collections hold images', {
+      code: 'reassign_required',
+      message: 'These collections hold images',
+      collections: [{ id: 7, name: 'Histology Set', type: 'sequence' }],
+    })
+    const onSave = vi.fn().mockRejectedValueOnce(reassign409).mockResolvedValue(undefined)
+    vi.mocked(fetchUsersPaged).mockResolvedValue({ items: [transferInstructor], total: 1 })
+    render(
+      <AddEditPersonModal
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        programs={programs}
+        user={{ ...existingUser, role: 'instructor' }}
+      />,
+    )
+    const dialog = screen.getByRole('dialog')
+
+    // Demote instructor → student and save → 409.
+    await actor.click(screen.getByLabelText('Account active'))
+    await actor.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText('Histology Set')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.queryByText('Failed to save. Please try again.')).not.toBeInTheDocument()
+
+    await actor.click(
+      await within(dialog).findByRole('combobox', { name: /transfer ownership to/i }),
+    )
+    await actor.click(await screen.findByRole('option', { name: /Transfer Instructor/ }))
+    await actor.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledTimes(2)
+    })
+    expect(onSave.mock.calls[1][0]).toHaveProperty('reassign_to_user_id', 9)
   })
 })

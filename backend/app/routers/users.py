@@ -13,6 +13,12 @@ from ..authz import ADMIN_PROGRAM_NAME
 from ..browse_state import bump_browse_revision
 from ..board_memberships import bump_board_membership_versions
 from ..board_views import load_memberships
+from ..collection_homes import (
+    apply_reassignment,
+    collections_needing_reassign_for_users,
+    reassign_required_detail,
+    resolve_reassign_target,
+)
 from ..board_writes import (
     cleanup_thumbnails, delete_orphans, lock_boards, lock_markers,
     prune_invalid_pointers, thumbnail_target, touch_markers,
@@ -46,7 +52,7 @@ VALID_ROLES = {"admin", "instructor", "staff", "student"}
 
 
 async def _delete_sole_owned_collections(
-    db: AsyncSession, departing_ids: set[int]
+    db: AsyncSession, departing_ids: set[int], reassign_target: User | None = None
 ) -> bool:
     """Apply the multi-owner user-deletion rule (#1531): a collection dies
     when every owner row belongs to a departing user AND it has no program
@@ -55,16 +61,32 @@ async def _delete_sole_owned_collections(
     owners. ``collections.user_id`` is creator-only audit (SET NULL), so it
     plays no part in this decision.
 
+    Epic #2091 decision 21: a collection that holds images is never
+    deleted or orphaned by this rule. When the departing users are its
+    last eligible ownership the request must carry ``reassign_to_user_id``
+    — ownership moves to the target in the same transaction and the
+    collection survives. Without a target the whole delete is a 409
+    (``reassign_required``) listing the affected collections. Link-only
+    sole-owned collections are deleted as before.
+
     Runs *before* the user rows are deleted (the ``collection_owners`` FK
     cascade would otherwise erase the owner rows first and hide which
     collections were sole-owned). Returns True when any collection was
-    affected — filed or unfiled, it dies, loses an owner row, or loses its
-    creator audit link (``user_id`` SET NULL flips ``student_curated`` on
-    a surviving collection), and each changes its list row / Browse tile,
-    so the caller must invalidate the ETag (#1531, #1619).
+    affected — filed or unfiled, it dies, loses an owner row, gains the
+    reassign target, or loses its creator audit link (``user_id`` SET NULL
+    flips ``student_curated`` on a surviving collection), and each changes
+    its list row / Browse tile, so the caller must invalidate the ETag
+    (#1531, #1619).
     """
     if not departing_ids:
         return False
+    stranded = await collections_needing_reassign_for_users(db, departing_ids)
+    if stranded:
+        if reassign_target is None:
+            raise HTTPException(
+                status_code=409, detail=reassign_required_detail(stranded)
+            )
+        await apply_reassignment(db, stranded, reassign_target)
     affected = (
         (
             await db.execute(
@@ -348,6 +370,26 @@ async def bulk_update_role(
     users = result.scalars().unique().all()
     if len(users) != len(set(body.user_ids)):
         raise HTTPException(status_code=404, detail="One or more users not found")
+    # Epic #2091 decision 21: demoting a user out of admin/instructor ends
+    # their eligibility to own a collection that holds images — when they
+    # are its last eligible owner the request must reassign ownership in
+    # the same transaction (409 ``reassign_required`` without a target).
+    if body.role not in ("admin", "instructor"):
+        demoted = {u.id for u in users if u.role in ("admin", "instructor")}
+        reassign_target = None
+        if body.reassign_to_user_id is not None:
+            reassign_target = await resolve_reassign_target(
+                db, body.reassign_to_user_id, demoted
+            )
+        stranded = await collections_needing_reassign_for_users(db, demoted)
+        if stranded:
+            if reassign_target is None:
+                raise HTTPException(
+                    status_code=409, detail=reassign_required_detail(stranded)
+                )
+            await apply_reassignment(db, stranded, reassign_target)
+    elif body.reassign_to_user_id is not None:
+        await resolve_reassign_target(db, body.reassign_to_user_id, set())
     # Role feeds ``student_curated`` and ``owners[].role`` on collection
     # payloads — a change must invalidate the list ETag like an owner
     # rename does (#1619).
@@ -377,8 +419,32 @@ async def bulk_update_active(
     users = result.scalars().unique().all()
     if len(users) != len(set(body.user_ids)):
         raise HTTPException(status_code=404, detail="One or more users not found")
+    reassign_target = None
+    if body.reassign_to_user_id is not None:
+        reassign_target = await resolve_reassign_target(
+            db, body.reassign_to_user_id, set(body.user_ids) if not body.active else set()
+        )
+    reassigned = False
+    if not body.active:
+        # Epic #2091 decision 21: deactivating a user ends their ability to
+        # manage collections they own — when they are the last eligible
+        # owner of a collection that holds images the request must reassign
+        # ownership in the same transaction (409 ``reassign_required``).
+        deactivated = {u.id for u in users if u.active}
+        stranded = await collections_needing_reassign_for_users(db, deactivated)
+        if stranded:
+            if reassign_target is None:
+                raise HTTPException(
+                    status_code=409, detail=reassign_required_detail(stranded)
+                )
+            await apply_reassignment(db, stranded, reassign_target)
+            reassigned = True
     for user in users:
         user.active = body.active
+    if reassigned:
+        # The owner chip on Browse tiles changed even though `active` rows
+        # alone would not invalidate the list.
+        await bump_browse_revision(db)
     await db.commit()
     stmt = select(User).where(User.id.in_(body.user_ids))
     result = await db.execute(stmt)
@@ -392,7 +458,14 @@ async def bulk_delete_users(
     _user: Annotated[User, Depends(_admin)],
     db: AsyncSession = Depends(get_db),
 ):
-    """Bulk-delete multiple users."""
+    """Bulk-delete multiple users.
+
+    Epic #2091 decision 21: when any departing user is the last eligible
+    owner of a collection that holds images, the request must carry
+    ``reassign_to_user_id`` (one target for every affected collection);
+    ownership moves in the same transaction. Missing target → the whole
+    request is a 409 (``reassign_required``) listing those collections.
+    """
     if _user.id in body.user_ids:
         raise HTTPException(status_code=400, detail="Cannot delete your own account")
     stmt = select(User).where(User.id.in_(body.user_ids))
@@ -400,8 +473,13 @@ async def bulk_delete_users(
     users = result.scalars().unique().all()
     if len(users) != len(set(body.user_ids)):
         raise HTTPException(status_code=404, detail="One or more users not found")
+    reassign_target = None
+    if body.reassign_to_user_id is not None:
+        reassign_target = await resolve_reassign_target(
+            db, body.reassign_to_user_id, set(body.user_ids)
+        )
     collections_affected = await _delete_sole_owned_collections(
-        db, set(body.user_ids)
+        db, set(body.user_ids), reassign_target
     )
     thumbnail_targets = await _delete_sole_owned_markers_and_boards(db, set(body.user_ids))
     for user in users:
@@ -484,6 +562,7 @@ async def update_user(
     update_data = body.model_dump(exclude_unset=True)
     if "role" in update_data and update_data["role"] not in VALID_ROLES:
         raise HTTPException(422, f"Invalid role: {update_data['role']}")
+    reassign_to_user_id = update_data.pop("reassign_to_user_id", None)
     program_ids = update_data.pop("program_ids", None)
     if "metadata_extra" in update_data:
         update_data["metadata_"] = update_data.pop("metadata_extra")
@@ -513,11 +592,39 @@ async def update_user(
     # setattr so the list/tree ETags can be invalidated (#1527, #1619).
     name_changed = "name" in update_data and update_data["name"] != user.name
     role_changed = update_data.get("role") is not None and update_data["role"] != user.role
+    # Epic #2091 decision 21: this edit ends the user's ownership
+    # eligibility when it demotes them out of admin/instructor or
+    # deactivates them. When they are the last eligible owner of a
+    # collection that holds images the request must reassign ownership in
+    # the same transaction (409 ``reassign_required`` without a target).
+    # A user already ineligible before the edit does not re-trigger the
+    # guard — the operation did not strand the collection.
+    reassign_target = None
+    if reassign_to_user_id is not None:
+        reassign_target = await resolve_reassign_target(
+            db, reassign_to_user_id, {user_id}
+        )
+    demoted = (
+        update_data.get("role") is not None
+        and user.role in ("admin", "instructor")
+        and update_data["role"] not in ("admin", "instructor")
+    )
+    deactivated = update_data.get("active") is False and user.active
+    reassigned = False
+    if demoted or deactivated:
+        stranded = await collections_needing_reassign_for_users(db, {user_id})
+        if stranded:
+            if reassign_target is None:
+                raise HTTPException(
+                    status_code=409, detail=reassign_required_detail(stranded)
+                )
+            await apply_reassignment(db, stranded, reassign_target)
+            reassigned = True
     for key, value in update_data.items():
         setattr(user, key, value)
     if program_ids is not None:
         await _set_user_programs(db, user, program_ids)
-    if name_changed or role_changed:
+    if name_changed or role_changed or reassigned:
         await bump_browse_revision(db)
     await db.commit()
     await db.refresh(user)
@@ -529,13 +636,28 @@ async def delete_user(
     user_id: int,
     _user: Annotated[User, Depends(_admin)],
     db: AsyncSession = Depends(get_db),
+    reassign_to_user_id: Annotated[int | None, Query()] = None,
 ):
+    """Delete one user.
+
+    Epic #2091 decision 21: when the user is the last eligible owner of a
+    collection that holds images, ``reassign_to_user_id`` is required and
+    ownership moves in the same transaction; without it the delete is a
+    409 (``reassign_required``) listing the affected collections.
+    """
     if _user.id == user_id:
         raise HTTPException(status_code=400, detail="Cannot delete your own account")
     user = await db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    collections_affected = await _delete_sole_owned_collections(db, {user_id})
+    reassign_target = None
+    if reassign_to_user_id is not None:
+        reassign_target = await resolve_reassign_target(
+            db, reassign_to_user_id, {user_id}
+        )
+    collections_affected = await _delete_sole_owned_collections(
+        db, {user_id}, reassign_target
+    )
     thumbnail_targets = await _delete_sole_owned_markers_and_boards(db, {user_id})
     await db.delete(user)
     if collections_affected:

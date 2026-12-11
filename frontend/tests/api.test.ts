@@ -144,6 +144,7 @@ import {
   type ApiCategoryTree,
   type ApiImage,
   attachedCategoriesFromError,
+  reassignRequiredFromError,
   type ApiUser,
   type ApiProgram,
   type ApiSourceImage,
@@ -350,6 +351,39 @@ describe('userMessage', () => {
       attachedCategoriesFromError(new ApiError(409, 'Group is attached to one or more categories')),
     ).toBeNull()
     expect(attachedCategoriesFromError(new TypeError('nope'))).toBeNull()
+  })
+
+  it('extracts affected collections from reassign_required 409 details', () => {
+    const err = new ApiError(409, 'These collections hold images', {
+      code: 'reassign_required',
+      message: 'These collections hold images',
+      collections: [
+        { id: 1, name: 'Histology Set', type: 'sequence' },
+        { id: 2, name: 'Gross Anatomy', type: 'synchronized' },
+      ],
+    })
+
+    expect(reassignRequiredFromError(err)).toEqual([
+      { id: 1, name: 'Histology Set', type: 'sequence' },
+      { id: 2, name: 'Gross Anatomy', type: 'synchronized' },
+    ])
+  })
+
+  it('returns null for non-structured or wrong-status reassign errors', () => {
+    expect(reassignRequiredFromError(new ApiError(409, 'plain conflict'))).toBeNull()
+    // Only a 409 carries the retry contract — a 422 validation error with a
+    // lookalike payload must not arm the picker.
+    expect(
+      reassignRequiredFromError(
+        new ApiError(422, 'x', { code: 'reassign_required', message: 'x', collections: [] }),
+      ),
+    ).toBeNull()
+    expect(
+      reassignRequiredFromError(
+        new ApiError(409, 'x', { code: 'other_code', message: 'x', collections: [] }),
+      ),
+    ).toBeNull()
+    expect(reassignRequiredFromError(new TypeError('nope'))).toBeNull()
   })
 
   it('returns detail for short 4xx errors', () => {

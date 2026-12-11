@@ -1472,13 +1472,16 @@ export default function App() {
   )
 
   const handleDeleteProgram = useCallback(
-    async (id: number) => {
+    async (id: number, reassignToUserId?: number) => {
       try {
-        await deleteProgram(id)
+        await deleteProgram(id, reassignToUserId)
         await loadPrograms()
       } catch (err) {
         console.error('Failed to delete program', err)
-        setErrorSnack(userMessage(err, 'Failed to delete program.'))
+        // Rethrown: ProgramManagementModal renders the failure inline —
+        // a 409 `reassign_required` (epic #2091 decision 21) keeps its
+        // confirm dialog open with the ownership-transfer picker.
+        throw err
       }
     },
     [loadPrograms],
@@ -2112,6 +2115,14 @@ export default function App() {
       collectionsData.filters.type,
     ],
   )
+
+  // Admin page ownerless notice (epic #2091 decision 18): open the
+  // Collections page pre-filtered to orphaned rows so an admin can assign
+  // owners directly.
+  const handleOpenOrphanedCollections = useCallback(() => {
+    collectionsData.setFilters({ ...collectionsData.filters, mine: false, owner: 'orphaned' })
+    handleTabChange('collections')
+  }, [collectionsData.filters, collectionsData.setFilters, handleTabChange])
 
   // Called only when already on browse (AppShell gates the click);
   // reloads data and resets to root.
@@ -2892,7 +2903,10 @@ export default function App() {
           ) : page === 'guide' && canEditContent ? (
             <GuidePage docRequest={guideDocRequest} />
           ) : page === 'admin' && canManageUsers ? (
-            <AdminPage recycleBinEnabled={features?.recycleBin === true} />
+            <AdminPage
+              recycleBinEnabled={features?.recycleBin === true}
+              onOpenOrphanedCollections={handleOpenOrphanedCollections}
+            />
           ) : page === 'measurement' && canEditContent ? (
             <MeasurementReviewPage
               onOpenImage={handleOpenGraphImage}

@@ -7,6 +7,7 @@ vi.mock('../../src/api', async (importOriginal) => {
   return {
     ...actual,
     fetchUsers: vi.fn(),
+    fetchUsersPaged: vi.fn(),
     createUser: vi.fn(),
     mintPasswordSetupLink: vi.fn(),
     updateUser: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('../../src/api', async (importOriginal) => {
 
 import {
   fetchUsers,
+  fetchUsersPaged,
   createUser,
   mintPasswordSetupLink,
   updateUser,
@@ -367,8 +369,187 @@ describe('PeoplePage', () => {
     await user.click(confirmBtn)
 
     await waitFor(() => {
-      expect(deleteUser).toHaveBeenCalledWith(1)
+      expect(deleteUser).toHaveBeenCalledWith(1, undefined)
     })
+  })
+
+  // Epic #2091 decision 21 — the ownership-transfer retry flow. The 409
+  // keeps the dialog open with the affected collections and a required
+  // picker; the retry carries reassign_to_user_id.
+  const TRANSFER_INSTRUCTOR: ApiUser = {
+    id: 5,
+    name: 'Transfer Instructor',
+    email: 'transfer@example.ca',
+    role: 'instructor',
+    active: true,
+    program_ids: [],
+    program_names: [],
+    group_ids: [],
+    group_names: [],
+    last_access: null,
+    metadata_extra: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  }
+  const REASSIGN_409 = new ApiError(409, 'These collections hold images', {
+    code: 'reassign_required',
+    message: 'These collections hold images',
+    collections: [{ id: 7, name: 'Histology Set', type: 'sequence' }],
+  })
+
+  async function pickTransferTarget(actor: ReturnType<typeof userEvent.setup>) {
+    await actor.click(await screen.findByRole('combobox', { name: /transfer ownership to/i }))
+    await actor.click(await screen.findByRole('option', { name: /Transfer Instructor/ }))
+  }
+
+  it('single delete blocked by reassign_required shows the picker and retries with the target', async () => {
+    const actor = userEvent.setup()
+    vi.mocked(deleteUser).mockRejectedValueOnce(REASSIGN_409).mockResolvedValue()
+    vi.mocked(fetchUsersPaged).mockResolvedValue({
+      items: [TRANSFER_INSTRUCTOR, USERS[1]],
+      total: 2,
+    })
+    render(<PeoplePage programs={programs} groups={groups} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin User')).toBeInTheDocument()
+    })
+    await actor.click(screen.getAllByRole('button', { name: /delete/i })[0])
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Person' })
+
+    // First confirm → 409: dialog stays open, picker renders the collection.
+    await actor.click(within(dialog).getByRole('button', { name: 'Delete', exact: true }))
+    expect(await within(dialog).findByText('Histology Set')).toBeInTheDocument()
+    // The student is excluded — only active admins/instructors qualify.
+    expect(within(dialog).getByRole('button', { name: 'Delete', exact: true })).toBeDisabled()
+
+    await pickTransferTarget(actor)
+    await actor.click(within(dialog).getByRole('button', { name: 'Delete', exact: true }))
+
+    await waitFor(() => {
+      expect(deleteUser).toHaveBeenCalledWith(1, TRANSFER_INSTRUCTOR.id)
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Delete Person' })).not.toBeInTheDocument()
+    })
+  })
+
+  it('bulk delete blocked by reassign_required retries with reassign_to_user_id', async () => {
+    const actor = userEvent.setup()
+    vi.mocked(bulkDeleteUsers).mockRejectedValueOnce(REASSIGN_409).mockResolvedValue()
+    vi.mocked(fetchUsersPaged).mockResolvedValue({ items: [TRANSFER_INSTRUCTOR], total: 1 })
+    render(<PeoplePage programs={programs} groups={groups} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin User')).toBeInTheDocument()
+    })
+    const checkboxes = screen.getAllByRole('checkbox')
+    await actor.click(checkboxes[1])
+    await actor.click(screen.getByText('Delete (1)'))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Users' })
+
+    await actor.click(within(dialog).getByRole('button', { name: /delete 1 user/i }))
+    expect(await within(dialog).findByText('Histology Set')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: /delete 1 user/i })).toBeDisabled()
+
+    await pickTransferTarget(actor)
+    await actor.click(within(dialog).getByRole('button', { name: /delete 1 user/i }))
+
+    await waitFor(() => {
+      expect(bulkDeleteUsers).toHaveBeenCalledWith({
+        user_ids: [1],
+        reassign_to_user_id: TRANSFER_INSTRUCTOR.id,
+      })
+    })
+  })
+
+  it('bulk role demotion blocked by reassign_required retries with reassign_to_user_id', async () => {
+    const actor = userEvent.setup()
+    vi.mocked(bulkUpdateUserRole).mockRejectedValueOnce(REASSIGN_409).mockResolvedValue(USERS)
+    vi.mocked(fetchUsersPaged).mockResolvedValue({ items: [TRANSFER_INSTRUCTOR], total: 1 })
+    render(<PeoplePage programs={programs} groups={groups} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin User')).toBeInTheDocument()
+    })
+    const checkboxes = screen.getAllByRole('checkbox')
+    await actor.click(checkboxes[1])
+    await actor.click(screen.getByText('Bulk Role (1)'))
+    const dialog = await screen.findByRole('dialog', { name: 'Bulk Update Role' })
+
+    await actor.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText('Histology Set')).toBeInTheDocument()
+    // No snackbar error — the dialog itself carries the retry UX.
+    expect(screen.queryByText('Failed to update roles. Please try again.')).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+
+    await pickTransferTarget(actor)
+    await actor.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(bulkUpdateUserRole).toHaveBeenCalledWith(
+        {
+          user_ids: [1],
+          role: 'student',
+          reassign_to_user_id: TRANSFER_INSTRUCTOR.id,
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
+    })
+  })
+
+  it('bulk deactivate blocked by reassign_required retries with reassign_to_user_id', async () => {
+    const actor = userEvent.setup()
+    vi.mocked(bulkUpdateUserActive).mockRejectedValueOnce(REASSIGN_409).mockResolvedValue(USERS)
+    vi.mocked(fetchUsersPaged).mockResolvedValue({ items: [TRANSFER_INSTRUCTOR], total: 1 })
+    render(<PeoplePage programs={programs} groups={groups} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin User')).toBeInTheDocument()
+    })
+    const checkboxes = screen.getAllByRole('checkbox')
+    await actor.click(checkboxes[1])
+    await actor.click(screen.getByText('Bulk Status (1)'))
+    const dialog = await screen.findByRole('dialog', { name: 'Bulk Update Status' })
+
+    // Flip to Inactive, then save.
+    await actor.click(within(dialog).getByRole('combobox'))
+    await actor.click(await screen.findByRole('option', { name: 'Inactive' }))
+    await actor.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText('Histology Set')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
+
+    await pickTransferTarget(actor)
+    await actor.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(bulkUpdateUserActive).toHaveBeenCalledWith({
+        user_ids: [1],
+        active: false,
+        reassign_to_user_id: TRANSFER_INSTRUCTOR.id,
+      })
+    })
+  })
+
+  it('cancelling a blocked delete clears the picker state', async () => {
+    const actor = userEvent.setup()
+    vi.mocked(deleteUser).mockRejectedValueOnce(REASSIGN_409).mockResolvedValue()
+    vi.mocked(fetchUsersPaged).mockResolvedValue({ items: [TRANSFER_INSTRUCTOR], total: 1 })
+    render(<PeoplePage programs={programs} groups={groups} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin User')).toBeInTheDocument()
+    })
+    await actor.click(screen.getAllByRole('button', { name: /delete/i })[0])
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Person' })
+    await actor.click(within(dialog).getByRole('button', { name: 'Delete', exact: true }))
+    expect(await within(dialog).findByText('Histology Set')).toBeInTheDocument()
+
+    await actor.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Delete Person' })).not.toBeInTheDocument()
+    })
+    expect(deleteUser).toHaveBeenCalledTimes(1)
   })
 
   it('shows bulk action buttons when users are selected', async () => {
