@@ -136,7 +136,13 @@ async def test_downgrade_restores_surviving_homes() -> None:
         f"CREATE SCHEMA {schema}",
         f"SET search_path TO {schema}",
         "CREATE TABLE categories (id INTEGER PRIMARY KEY, label VARCHAR(255), parent_id INTEGER)",
-        "CREATE TABLE collections (id INTEGER PRIMARY KEY, name VARCHAR(255), category_id INTEGER)",
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT)",
+        (
+            "CREATE TABLE collections (id INTEGER PRIMARY KEY, "
+            "name VARCHAR(255), category_id INTEGER, type TEXT, "
+            "visibility TEXT, owner_program_id INTEGER)"
+        ),
+        "CREATE TABLE collection_owners (collection_id INTEGER, user_id INTEGER)",
         (
             "CREATE TABLE images (id INTEGER PRIMARY KEY, name TEXT, "
             "category_id INTEGER, home_collection_id INTEGER, "
@@ -150,12 +156,33 @@ async def test_downgrade_restores_surviving_homes() -> None:
             await conn.execute(sa.text(
                 "INSERT INTO categories VALUES (1, 'Root', NULL)"
             ))
-            for row in [(10, "Blood films", 1), (11, "Loose", None)]:
+            await conn.execute(sa.text(
+                "INSERT INTO users VALUES (900, 'instructor'), (901, 'student')"
+            ))
+            # 10 filed + instructor-owned (eligible), 11 unfiled + instructor-
+            # owned (deleted before downgrade), 12 student-owned (ineligible).
+            for row in [(10, "Blood films", 1), (11, "Loose", None), (12, "Study set", None)]:
                 await conn.execute(
-                    sa.text("INSERT INTO collections VALUES (:i, :n, :c)"),
+                    sa.text(
+                        "INSERT INTO collections (id, name, category_id, type, "
+                        "visibility, owner_program_id) "
+                        "VALUES (:i, :n, :c, 'sequence', 'public', NULL)"
+                    ),
                     {"i": row[0], "n": row[1], "c": row[2]},
                 )
-            for row in [(101, 10), (103, 11)]:
+            await conn.execute(
+                sa.text("INSERT INTO collection_owners VALUES (:c, :u)"),
+                {"c": 10, "u": 900},
+            )
+            await conn.execute(
+                sa.text("INSERT INTO collection_owners VALUES (:c, :u)"),
+                {"c": 11, "u": 900},
+            )
+            await conn.execute(
+                sa.text("INSERT INTO collection_owners VALUES (:c, :u)"),
+                {"c": 12, "u": 901},
+            )
+            for row in [(101, 10), (103, 11), (105, 12)]:
                 await conn.execute(
                     sa.text(
                         "INSERT INTO images (id, name, category_id, "
@@ -193,10 +220,14 @@ async def test_downgrade_restores_surviving_homes() -> None:
                 "FROM images ORDER BY id"
             ))).all()
             assert {r[0]: r[1:] for r in rows} == {
-                # Surviving home: pointer restored, synthesized label cleared.
+                # Surviving eligible home: pointer restored, label cleared.
                 101: (10, None),
                 # Deleted home: nothing to restore; label survives.
                 103: (None, "Loose"),
+                # Surviving but student-owned (ineligible) home: pointer NOT
+                # restored — the label stays so the legacy restore asks for
+                # a destination.
+                105: (None, "Study set"),
             }
             assert (await conn.execute(sa.text(
                 "SELECT count(*) FROM information_schema.columns "

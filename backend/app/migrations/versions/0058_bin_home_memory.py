@@ -81,11 +81,15 @@ def upgrade() -> None:
 def downgrade() -> None:
     """Downgrade schema."""
     # Reverse the upgrade's data move before dropping the column: rows whose
-    # remembered home collection still exists get the live RESTRICT key back
-    # (pre-upgrade binning kept it), and the synthesized display label is
-    # cleared so the pre-#2096 bin code does not mistake them for orphaned
-    # category images. Rows whose collection was deleted in between keep
-    # their label — there is nothing to restore.
+    # remembered home collection still exists AND is still an eligible home
+    # get the live RESTRICT key back (pre-upgrade binning kept it), and the
+    # synthesized display label is cleared so the pre-#2096 bin code does not
+    # mistake them for orphaned category images. Rows whose collection was
+    # deleted in between — or became ineligible (a collection can turn
+    # student-owned once its last image is binned, since the tombstone no
+    # longer counts as a holding) — keep their label, so the legacy restore
+    # still asks for a destination instead of re-homing into them. The
+    # eligibility predicate mirrors home_eligibility_error (epic rule 8).
     op.execute(
         """
         UPDATE images
@@ -97,6 +101,17 @@ def downgrade() -> None:
           AND EXISTS(
               SELECT 1 FROM collections c
               WHERE c.id = images.deleted_from_home_collection_id
+                AND c.type = 'sequence'
+                AND c.visibility <> 'private'
+                AND (
+                    c.owner_program_id IS NOT NULL
+                    OR EXISTS(
+                        SELECT 1 FROM collection_owners co
+                        JOIN users u ON u.id = co.user_id
+                        WHERE co.collection_id = c.id
+                          AND u.role IN ('admin', 'instructor')
+                    )
+                )
           )
         """
     )
