@@ -36,8 +36,11 @@ A fourth nullable column arrives with delete-to-bin for collections
   common case, since deleting a collection bins the images it holds — and
   Restore then asks for a destination.
 
-Admin database export/import round-trips all three columns; legacy exports
-without them import as live images.
+Admin database export/import round-trips all four columns; legacy exports
+without them import as live, never-homed images. The migration backfills
+rows binned before the column existed: their live `home_collection_id`
+moves into the tombstone (freeing the collection for deletion) and the
+display label is rebuilt as "<category path> › <collection name>".
 
 ## Authorization rules
 

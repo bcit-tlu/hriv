@@ -1388,6 +1388,10 @@ async def run_db_export(task_id: int) -> None:
                         "deleted_at": dt(i.deleted_at),
                         "deleted_by_user_id": i.deleted_by_user_id,
                         "deleted_from_label": i.deleted_from_label,
+                        # #2096: the binned image's original home collection
+                        # (no FK — the collection may be deleted). Archives
+                        # predating the key import as null.
+                        "deleted_from_home_collection_id": i.deleted_from_home_collection_id,
                         "created_at": dt(i.created_at),
                         "updated_at": dt(i.updated_at),
                     }
@@ -2036,6 +2040,12 @@ async def run_db_import(task_id: int) -> None:
                         deleted_at=_parse_dt(i.get("deleted_at")),
                         deleted_by_user_id=i.get("deleted_by_user_id"),
                         deleted_from_label=i.get("deleted_from_label"),
+                        # Pre-#2096 archives lack the key — import as null.
+                        # The tombstone is no FK, so no second pass is
+                        # needed even when the collection outlasts the bin.
+                        deleted_from_home_collection_id=i.get(
+                            "deleted_from_home_collection_id"
+                        ),
                         created_at=_parse_dt(i.get("created_at")),
                         updated_at=_parse_dt(i.get("updated_at")),
                     )

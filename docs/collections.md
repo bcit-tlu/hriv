@@ -479,7 +479,13 @@ agrees:
 both directions — epic decisions 12/23/24 — each in one transaction that
 preserves effective student access exactly (the filing parent is unchanged
 and the program/group restrictions carry across, so both halves of the
-dual gate evaluate identically before and after):
+dual gate evaluate identically before and after). Both endpoints ship
+behind the epic rollout switches: with collection homes disabled they
+answer **422 `collection_homes_disabled`**, and the category-side endpoint
+additionally requires the collections feature itself (404 while it is
+off). In either direction the sibling scope is resequenced contiguously
+so the converted tile keeps its exact Browse index even when sibling
+tiles tie on `sort_order`.
 
 - **Category → collection** — `POST /api/categories/{id}/convert-to-collection`
   (admin/instructor). The leaf category becomes a `sequence` collection
@@ -491,21 +497,30 @@ dual gate evaluate identically before and after):
   decision 24's escape hatch for the category-delete 409. Rejections
   (**422 `category_not_convertible`**): root-level categories (a course
   collection must be filed), categories with sub-categories, categories
-  holding collections.
+  holding collections, and categories targeted by in-flight uploads or
+  bulk imports (their SET NULL destination would otherwise publish at the
+  unrestricted Browse root); terminal write records are detached.
 - **Collection → category** — `POST /api/collections/{id}/convert-to-category`
   (admin/instructor, edit authority on the collection). The sequence
   collection becomes a category under the category it is filed in; its
   homed images move into the new category in member order, and its cover
   pin becomes the category's `metadata.card_image_id`. **Linked members
   are not moved** — their membership rows go with the deleted collection
-  and are reported in `dropped_members`; member saved views and labels are
-  discarded (`discarded_saved_views` / `discarded_labels`). A personal
-  (unfiled) collection must name `parent_category_id` in the request body;
-  explicit null (a root-level category) is rejected for Restricted or
-  Hidden collections, whose carried restrictions need ancestor context.
-  In-flight writes homed to the collection block the conversion exactly as
-  they block deletion (**422 `collection_holds_images`**); terminal
-  upload/import records are detached. Preflight:
+  and are reported in `dropped_members` (live images only — recycled
+  identities are bin data and never named); member saved views and labels
+  are discarded (`discarded_saved_views` / `discarded_labels`), and the
+  discarded slots' rendered thumbnails are cleaned up after commit. A
+  personal (unfiled) collection must name `parent_category_id` in the
+  request body; explicit null (a root-level category) is rejected for
+  Restricted or Hidden collections, whose carried restrictions need
+  ancestor context. In-flight writes homed to the collection block the
+  conversion exactly as they block deletion (**422
+  `collection_holds_images`**); terminal upload/import records are
+  detached. Further rejections (**422 `collection_not_convertible`**):
+  sibling-label collisions (category labels must be unique within the
+  parent scope, matching `POST /api/categories`), and Hidden/Restricted
+  collections with a student or staff co-owner, whose owner-only access
+  has no equivalent on a category. Preflight:
   `GET /api/collections/{id}/convert-to-category-impact`
   (`{ linked_members, saved_view_count, label_count, linked_elsewhere }`).
 - **Course ↔ personal** — unfiling a collection that holds images

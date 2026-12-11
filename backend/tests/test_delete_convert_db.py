@@ -59,6 +59,7 @@ from app.routers.collections import (
 )
 from app.routers.images import delete_image
 from app.routers.recycle_bin import restore_recycle_bin_images
+from app.tile_order import load_scope_tiles
 from app.schemas import (
     CollectionBulkDelete,
     CollectionBulkUpdate,
@@ -79,6 +80,7 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(autouse=True)
 def _collection_homes_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "collections_enabled", True)
     monkeypatch.setattr(settings, "collection_homes_enabled", True)
 
 
@@ -504,7 +506,6 @@ async def test_restore_ineligible_home_reads_as_orphaned(session_factory) -> Non
         await session.commit()
 
         # Demote: student-only ownership fails epic rule 8.
-        coll = await _get_collection(session, coll_id)
         await session.execute(
             collection_owners.delete().where(
                 collection_owners.c.collection_id == coll_id
@@ -586,7 +587,9 @@ async def test_convert_category_to_collection_preserves_everything(
         assert coll.name == cat_label == out.name
         assert coll.type == "sequence"
         assert coll.category_id == parent
-        assert coll.sort_order == 3
+        # Conversion resequences the parent scope contiguously (#2096 review):
+        # the sole tile lands at index 0 rather than copying the sparse 3.
+        assert coll.sort_order == 0
         assert coll.hidden is True
         assert coll.visibility == "restricted"
         assert [p.id for p in coll.programs] == [prog.id]
@@ -752,7 +755,8 @@ async def test_convert_collection_to_category_moves_homed_in_member_order(
         cat = await session.get(Category, result.category.id)
         assert cat.label == coll.name
         assert cat.parent_id == parent
-        assert cat.sort_order == 4
+        # Sole tile in a resequenced scope — index 0, not the sparse 4.
+        assert cat.sort_order == 0
         assert cat.status == "hidden"
         assert [p.id for p in cat.programs] == [prog.id]
         assert (cat.metadata_ or {}).get("card_image_id") == img2
@@ -1261,3 +1265,349 @@ async def test_conversion_student_access_unchanged(session_factory) -> None:
         )
         assert after_refile == (False, False)  # still hidden (sticky)
         assert not (after_refile[1] and not before[1])  # never widened
+
+
+# ---------------------------------------------------------------------------
+# Review-round regression tests
+# ---------------------------------------------------------------------------
+
+
+async def test_convert_collection_rejects_duplicate_sibling_label(
+    session_factory,
+) -> None:
+    """A sibling category already carrying the collection's name blocks the
+    conversion (category creation assumes unique sibling labels); the
+    collection and its members stay intact."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+        coll_id = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        img_id = await _homed_image(session, coll_id)
+        coll_name = (await _get_collection(session, coll_id)).name
+        # Sibling category with the same label under the same parent.
+        session.add(
+            Category(label=coll_name, parent_id=parent, sort_order=0, metadata_={})
+        )
+        await session.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            await convert_collection_to_category_endpoint(
+                coll_id, ConvertToCategoryRequest(), instructor, session
+            )
+        assert exc.value.status_code == 422
+        assert exc.value.detail["code"] == "collection_not_convertible"
+        await session.rollback()
+
+        assert await session.scalar(
+            select(Collection.id).where(Collection.id == coll_id)
+        ) == coll_id
+        assert await session.scalar(
+            select(Image.home_collection_id).where(Image.id == img_id)
+        ) == coll_id
+
+
+async def test_convert_collection_rejects_student_coowner(session_factory) -> None:
+    """Hidden/Restricted collections with a student or staff co-owner cannot
+    convert — categories have no owner exception, so the co-owner would be
+    locked out. Public collections convert fine either way."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        student_id = await _new_user(session, "student")
+        parent = await _new_category(session)
+        hidden_id = await _new_collection(
+            session, instructor.id, hidden=True, category_id=parent
+        )
+        await session.execute(
+            collection_owners.insert(),
+            [{"collection_id": hidden_id, "user_id": student_id}],
+        )
+        public_id = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await session.execute(
+            collection_owners.insert(),
+            [{"collection_id": public_id, "user_id": student_id}],
+        )
+        await session.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            await convert_collection_to_category_endpoint(
+                hidden_id, ConvertToCategoryRequest(), instructor, session
+            )
+        assert exc.value.status_code == 422
+        assert exc.value.detail["code"] == "collection_not_convertible"
+        assert "owner" in exc.value.detail["message"].lower()
+        await session.rollback()
+
+        # Public co-owned collections convert — the owner exception is
+        # irrelevant when everyone passes the gate anyway. (The rollback
+        # expired every instance — reload the caller before reuse.)
+        await session.refresh(instructor)
+        out = await convert_collection_to_category_endpoint(
+            public_id, ConvertToCategoryRequest(), instructor, session
+        )
+        await session.commit()
+        assert await session.get(Collection, public_id) is None
+        assert await session.get(Category, out.category.id) is not None
+
+
+async def test_convert_category_blocked_by_inflight_upload(session_factory) -> None:
+    """A pending/processing upload or import naming the category blocks the
+    conversion — the category's deletion would SET NULL the write's
+    destination and publish at the unrestricted Browse root."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+        leaf = await _new_category(session, parent_id=parent)
+        pending = SourceImage(
+            original_filename=_n("upload") + ".tif",
+            stored_path=f"/tmp/{_n('stored')}",
+            status="pending",
+            category_id=leaf,
+        )
+        session.add(pending)
+        await session.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            await convert_category_to_collection_endpoint(leaf, instructor, session)
+        assert exc.value.status_code == 422
+        assert exc.value.detail["code"] == "category_not_convertible"
+        await session.rollback()
+        # The category survives.
+        assert await session.get(Category, leaf) is not None
+
+        # Terminal writes do not block. The rollback expired every instance
+        # — reload the caller before reuse.
+        pending.status = "completed"
+        await session.commit()
+        await session.refresh(instructor)
+        out = await convert_category_to_collection_endpoint(leaf, instructor, session)
+        await session.commit()
+        assert await session.get(Category, leaf) is None
+        assert out.name == (await _get_collection(session, out.id)).name
+
+
+async def test_convert_preflight_omits_binned_members(session_factory) -> None:
+    """A binned linked member is never named in the preflight or the
+    conversion report — recycled image identities are admin-only bin data."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        admin = await _get_user(session, await _new_user(session, "admin"))
+        parent = await _new_category(session)
+        coll_id = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        homed_id = await _homed_image(session, coll_id, member_order=0)
+        linked_id = await _new_image(session, category_id=parent)
+        await _link(session, coll_id, linked_id, 1)
+        await session.commit()
+
+        # Bin the linked member first.
+        await delete_image(linked_id, admin, False, session)
+        await session.commit()
+
+        preflight = await convert_to_category_impact(coll_id, instructor, session)
+        assert preflight.linked_members == []
+
+        result = await convert_collection_to_category_endpoint(
+            coll_id, ConvertToCategoryRequest(), instructor, session
+        )
+        await session.commit()
+        assert result.dropped_members == []
+        img = await session.get(Image, homed_id)
+        assert img.category_id == result.category.id
+
+
+async def test_convert_category_preserves_tied_position(session_factory) -> None:
+    """With sibling tiles tied at sort_order 0, the replacement collection
+    keeps the converted category's exact Browse index (tie-breaks by entity
+    type then id would otherwise move it behind the remaining category)."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+        first = await _new_category(session, parent_id=parent)  # sort_order 0
+        second = await _new_category(session, parent_id=parent)  # sort_order 0
+        control_coll = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await session.commit()
+        # Canonical Browse order before conversion: first, second, then
+        # the control collection (categories tie-break before collections).
+        before = await load_scope_tiles(session, parent)
+        before_keys = [(t.type, t.id) for t in before]
+        assert before_keys == [
+            ("category", first),
+            ("category", second),
+            ("collection", control_coll),
+        ]
+
+        out = await convert_category_to_collection_endpoint(first, instructor, session)
+        await session.commit()
+
+        after = await load_scope_tiles(session, parent)
+        after_keys = [(t.type, t.id) for t in after]
+        expected = [
+            ("collection", out.id) if key == ("category", first) else key
+            for key in before_keys
+        ]
+        assert after_keys == expected
+        # Positions are contiguous and unique afterwards.
+        positions = [t.sort_order for t in after]
+        assert positions == list(range(len(positions)))
+
+
+async def test_convert_collection_preserves_tied_position(session_factory) -> None:
+    """The reverse direction substitutes the new category exactly where the
+    collection tile sat."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+        sibling_cat = await _new_category(session, parent_id=parent)
+        coll_id = await _new_collection(
+            session, instructor.id, category_id=parent  # sort_order 0
+        )
+        await _homed_image(session, coll_id)
+        await session.commit()
+        before = await load_scope_tiles(session, parent)
+        before_keys = [(t.type, t.id) for t in before]
+        # Categories sort before collections at a tie.
+        assert before_keys.index(("category", sibling_cat)) < before_keys.index(
+            ("collection", coll_id)
+        )
+
+        result = await convert_collection_to_category_endpoint(
+            coll_id, ConvertToCategoryRequest(), instructor, session
+        )
+        await session.commit()
+
+        after = await load_scope_tiles(session, parent)
+        after_keys = [(t.type, t.id) for t in after]
+        expected = [
+            ("category", result.category.id)
+            if key == ("collection", coll_id)
+            else key
+            for key in before_keys
+        ]
+        assert after_keys == expected
+        positions = [t.sort_order for t in after]
+        assert positions == list(range(len(positions)))
+
+
+async def test_convert_personal_collection_appends_at_end(session_factory) -> None:
+    """A personal collection has no tile to substitute — the new category
+    lands at the end of the target scope."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+        existing = await _new_category(session, parent_id=parent)
+        coll_id = await _new_collection(session, instructor.id)  # unfiled
+        await _homed_image(session, coll_id)
+        await session.commit()
+
+        result = await convert_collection_to_category_endpoint(
+            coll_id,
+            ConvertToCategoryRequest(parent_category_id=parent),
+            instructor,
+            session,
+        )
+        await session.commit()
+
+        tiles = await load_scope_tiles(session, parent)
+        keys = [(t.type, t.id) for t in tiles]
+        assert keys.index(("category", existing)) < keys.index(
+            ("category", result.category.id)
+        )
+
+
+async def test_convert_result_carries_slot_thumbs(session_factory) -> None:
+    """Discarded membership rows hand their rendered thumbnails to the
+    endpoint for post-commit cleanup (otherwise the files orphan)."""
+    from app.conversions import convert_collection_to_category
+
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+        coll_id = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        img_id = await _homed_image(session, coll_id, member_order=0)
+        session.add(
+            CollectionImage(
+                collection_id=coll_id,
+                image_id=img_id,
+                sort_order=1,
+                viewport_state={"x": 1},
+                thumb="/collection-slots/fake-slot-thumb.jpeg",
+            )
+        )
+        await session.commit()
+        coll = await _get_collection(session, coll_id)
+
+        result = await convert_collection_to_category(
+            session, coll, instructor, parent_given=False, parent_category_id=None
+        )
+        await session.commit()
+        assert "/collection-slots/fake-slot-thumb.jpeg" in result.slot_thumbs
+
+
+async def test_conversions_require_enabled_flags(
+    session_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both conversion directions and the preflight sit behind the rollout
+    switches — with homes off they answer 422 collection_homes_disabled,
+    and with collections off the category-side endpoint 404s; nothing is
+    mutated."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+        leaf = await _new_category(session, parent_id=parent)
+        coll_id = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await session.commit()
+
+        monkeypatch.setattr(settings, "collection_homes_enabled", False)
+        with pytest.raises(HTTPException) as exc:
+            await convert_category_to_collection_endpoint(leaf, instructor, session)
+        assert exc.value.status_code == 422
+        assert exc.value.detail["code"] == "collection_homes_disabled"
+        with pytest.raises(HTTPException) as exc:
+            await convert_collection_to_category_endpoint(
+                coll_id, ConvertToCategoryRequest(), instructor, session
+            )
+        assert exc.value.status_code == 422
+        assert exc.value.detail["code"] == "collection_homes_disabled"
+        with pytest.raises(HTTPException) as exc:
+            await convert_to_category_impact(coll_id, instructor, session)
+        assert exc.value.status_code == 422
+        assert exc.value.detail["code"] == "collection_homes_disabled"
+
+        monkeypatch.setattr(settings, "collection_homes_enabled", True)
+        monkeypatch.setattr(settings, "collections_enabled", False)
+        with pytest.raises(HTTPException) as exc:
+            await convert_category_to_collection_endpoint(leaf, instructor, session)
+        assert exc.value.status_code == 404
+
+        await session.rollback()
+        assert await session.get(Category, leaf) is not None
+        assert await session.get(Collection, coll_id) is not None

@@ -35,6 +35,44 @@ def upgrade() -> None:
         "images",
         sa.Column("deleted_from_home_collection_id", sa.Integer(), nullable=True),
     )
+    # Rows binned before this column existed kept the live RESTRICT key:
+    # binning a homed image set deleted_at but left home_collection_id
+    # pointing at the collection, so the collection could never be deleted
+    # afterwards. Move the pointer into the tombstone, NULL the live key,
+    # and rebuild the display label as "<filing path> › <collection name>"
+    # (the path separator mirrors recycle_bin.CATEGORY_PATH_SEPARATOR).
+    # Pre-upgrade binning never wrote a label for a homed image (its
+    # category_id is NULL), so overwriting is safe.
+    op.execute(
+        """
+        WITH RECURSIVE chain AS (
+            SELECT c.id, c.label AS path
+            FROM categories c
+            WHERE c.parent_id IS NULL
+            UNION ALL
+            SELECT c.id, chain.path || ' › ' || c.label
+            FROM categories c
+            JOIN chain ON c.parent_id = chain.id
+        )
+        UPDATE images
+        SET deleted_from_home_collection_id = home_collection_id,
+            home_collection_id = NULL,
+            deleted_from_label = COALESCE(
+                (
+                    SELECT chain.path || ' › ' || col.name
+                    FROM collections col
+                    JOIN chain ON chain.id = col.category_id
+                    WHERE col.id = images.home_collection_id
+                ),
+                (
+                    SELECT col.name
+                    FROM collections col
+                    WHERE col.id = images.home_collection_id
+                )
+            )
+        WHERE deleted_at IS NOT NULL AND home_collection_id IS NOT NULL
+        """
+    )
 
 
 def downgrade() -> None:

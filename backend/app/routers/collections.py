@@ -73,6 +73,7 @@ from ..authz import (
 from ..browse_state import bump_browse_revision, get_browse_revision
 from ..collection_homes import (
     collection_delete_blocker,
+    collection_homes_disabled_detail,
     collection_holds_images,
     collection_holds_images_detail,
     detach_terminal_home_writes,
@@ -1978,6 +1979,10 @@ async def convert_to_category_impact(
     views and labels would be discarded, and the linked-elsewhere warning
     lookup for the homed images.
     """
+    if not settings.collection_homes_enabled:
+        raise HTTPException(
+            status_code=422, detail=collection_homes_disabled_detail()
+        )
     ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     if not can_edit_collection(user, collection):
         raise HTTPException(
@@ -1988,6 +1993,11 @@ async def convert_to_category_impact(
     label_count = 0
     homed_ids: list[int] = []
     for link in collection.image_links:
+        if link.image is not None and link.image.deleted_at is not None:
+            # A binned image's name/id is admin-only bin data — it must not
+            # surface in the preflight (its row still dies with the
+            # collection, silently).
+            continue
         if link.viewport_state:
             saved_view_count += 1
         if link.label:
@@ -2037,6 +2047,10 @@ async def convert_collection_to_category_endpoint(
     student access is unchanged: the ancestor chain is identical and the
     collection's own targets re-apply as the category's restrictions.
     """
+    if not settings.collection_homes_enabled:
+        raise HTTPException(
+            status_code=422, detail=collection_homes_disabled_detail()
+        )
     collection = await db.get(Collection, collection_id)
     ctx = await _ViewerContext.build(db, user, admin_access)
     if collection is None or not ctx.can_view(collection):
@@ -2054,6 +2068,7 @@ async def convert_collection_to_category_endpoint(
     )
     await bump_browse_revision(db)
     await db.commit()
+    await cleanup_slot_thumbs(result.slot_thumbs)
     category = await db.get(Category, result.category.id, populate_existing=True)
     # The conversion already resolved the carried cover pin — attach it the
     # way ``_attach_card_fields`` would (the helper is router-private to

@@ -21,7 +21,7 @@ the endpoint; the durable multi-row choreography lives here.
 import dataclasses
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .collection_homes import (
@@ -30,12 +30,14 @@ from .collection_homes import (
     detach_terminal_home_writes,
 )
 from .models import (
+    BulkImportJob,
     Category,
     Collection,
     CollectionImage,
     Group,
     Image,
     Program,
+    SourceImage,
     User,
     category_groups,
     category_programs,
@@ -43,7 +45,13 @@ from .models import (
     collection_owners,
     collection_programs,
 )
-from .tile_order import bump_scopes, collection_scope_keys, scope_key_for
+from .tile_order import (
+    apply_positions,
+    bump_scopes,
+    collection_scope_keys,
+    load_scope_tiles,
+    scope_key_for,
+)
 from .visibility import live_images_clause
 
 
@@ -129,6 +137,41 @@ def ensure_category_convertible_detail(message: str, category_id: int) -> HTTPEx
     )
 
 
+async def _category_write_blocker(db: AsyncSession, category_id: int) -> str | None:
+    """Why *category_id* cannot be converted right now, or ``None``.
+
+    Mirror of ``collection_delete_blocker`` for the category side: an
+    upload still pending/processing or a bulk import queued/running names
+    the category as its destination, and conversion deletes the category —
+    the write's ``SET NULL`` would then publish its images at the
+    unrestricted Browse root, discarding the restrictions the conversion
+    carries into the collection.
+    """
+    if await db.scalar(
+        select(
+            or_(
+                select(SourceImage.id)
+                .where(
+                    SourceImage.category_id == category_id,
+                    SourceImage.status.in_(("pending", "processing")),
+                )
+                .exists(),
+                select(BulkImportJob.id)
+                .where(
+                    BulkImportJob.category_id == category_id,
+                    BulkImportJob.status.in_(("pending", "processing")),
+                )
+                .exists(),
+            )
+        )
+    ):
+        return (
+            "Uploads or imports are still writing into this category — "
+            "wait for them to finish before converting it"
+        )
+    return None
+
+
 async def convert_category_to_collection(
     db: AsyncSession, cat: Category, user: User
 ) -> Collection:
@@ -165,6 +208,9 @@ async def convert_category_to_collection(
             "Only a category holding no collections can be converted",
             cat.id,
         )
+    blocker = await _category_write_blocker(db, cat.id)
+    if blocker is not None:
+        raise ensure_category_convertible_detail(blocker, cat.id)
     # The parent scope's tile composition changes (category tile out,
     # collection tile in at the same position) — revision-then-rows lock
     # order, matching the entity write endpoints.
@@ -236,6 +282,21 @@ async def convert_category_to_collection(
     pin = (cat.metadata_ or {}).get("card_image_id")
     if isinstance(pin, int) and pin in member_ids:
         collection.cover_image_id = pin
+    # Substitute the collection tile at the category's index in the parent
+    # scope and persist contiguous positions: copying sort_order alone
+    # misplaces the tile whenever siblings tie (Browse tie-breaks by entity
+    # type then id, so the replacement would sort after same-order
+    # categories it previously preceded).
+    tiles = await load_scope_tiles(db, cat.parent_id)
+    ordered: list[tuple[str, int]] = []
+    for tile in tiles:
+        if (tile.type, tile.id) == ("collection", collection.id):
+            continue  # placed by substitution, not its raw sort_order
+        if (tile.type, tile.id) == ("category", cat.id):
+            ordered.append(("collection", collection.id))
+        else:
+            ordered.append((tile.type, tile.id))
+    await apply_positions(db, ordered)
     await db.delete(cat)
     return collection
 
@@ -248,6 +309,9 @@ class ConvertToCategoryResult:
     discarded_labels: int
     cover_image_id: int | None = None
     cover_thumb: str | None = None
+    # Rendered thumbnails of the discarded membership rows — the endpoint
+    # unlinks them after commit, exactly as collection deletion does.
+    slot_thumbs: list[str | None] = dataclasses.field(default_factory=list)
 
 
 async def convert_collection_to_category(
@@ -321,6 +385,52 @@ async def convert_collection_to_category(
             f"Invalid category ID: {parent_id}",
             collection_id=collection.id,
         )
+    # Categories enforce unique sibling labels (create/update 409) and the
+    # duplicate lookup assumes at most one match — converting a collection
+    # whose name collides would make later creates raise 500. Reject first.
+    sibling_clash = await db.scalar(
+        select(
+            select(Category.id)
+            .where(
+                Category.label == collection.name,
+                Category.parent_id == parent_id
+                if parent_id is not None
+                else Category.parent_id.is_(None),
+            )
+            .exists()
+        )
+    )
+    if sibling_clash:
+        raise _not_convertible(
+            COLLECTION_NOT_CONVERTIBLE,
+            "A category with this name already exists at this level — "
+            "rename the collection or the sibling category first",
+            collection_id=collection.id,
+        )
+    # Categories have no owner exception: a student/staff co-owner opens a
+    # Hidden or Restricted collection through ownership alone, and that
+    # access cannot carry across. Reject rather than silently lock them
+    # out — removing the co-owner first is the explicit remedy.
+    if restricted_or_hidden:
+        non_curator_owner = await db.scalar(
+            select(
+                select(User.id)
+                .join(collection_owners, collection_owners.c.user_id == User.id)
+                .where(
+                    collection_owners.c.collection_id == collection.id,
+                    User.role.in_(("student", "staff")),
+                )
+                .exists()
+            )
+        )
+        if non_curator_owner:
+            raise _not_convertible(
+                COLLECTION_NOT_CONVERTIBLE,
+                "A student or staff co-owner would lose their owner access "
+                "— categories have no owner exception; remove the co-owner "
+                "before converting",
+                collection_id=collection.id,
+            )
     # Both scopes' tile compositions change: the collection tile leaves the
     # source scope (when filed) and the new category tile joins the target.
     await bump_scopes(
@@ -410,27 +520,56 @@ async def convert_collection_to_category(
 
     # Everything else on the member rows dies with the collection:
     # linked members (reported), and every row's saved view and label.
+    # Binned rows are excluded — a recycled image's name/id is admin-only
+    # bin data and must not surface in the conversion report.
     all_links = (
         await db.execute(
             select(CollectionImage, Image)
             .join(Image, Image.id == CollectionImage.image_id)
-            .where(CollectionImage.collection_id == collection.id)
+            .where(
+                CollectionImage.collection_id == collection.id,
+                live_images_clause(),
+            )
         )
     ).all()
     dropped: dict[int, dict] = {}
     discarded_views = 0
     discarded_labels = 0
+    slot_thumbs: list[str | None] = []
     for link, image in all_links:
         if link.viewport_state:
             discarded_views += 1
         if link.label:
             discarded_labels += 1
+        slot_thumbs.append(link.thumb)
         # ``homed`` was captured before the move loop re-pointed the rows —
         # anything else is a linked member whose row dies here.
         if image.id not in homed:
             dropped.setdefault(
                 image.id, {"image_id": image.id, "image_name": image.name}
             )
+    # Substitute the new category tile where the collection tile sat (or
+    # append it when converting a personal collection) and persist
+    # contiguous positions — copying sort_order alone misplaces the tile
+    # when siblings tie, because Browse tie-breaks by entity type then id.
+    if collection.category_id is not None:
+        tiles = await load_scope_tiles(db, collection.category_id)
+        ordered = [
+            ("category", category.id)
+            if (tile.type, tile.id) == ("collection", collection.id)
+            else (tile.type, tile.id)
+            for tile in tiles
+            if (tile.type, tile.id) != ("category", category.id)
+        ]
+    else:
+        tiles = await load_scope_tiles(db, parent_id)
+        ordered = [
+            (tile.type, tile.id)
+            for tile in tiles
+            if (tile.type, tile.id) != ("category", category.id)
+        ]
+        ordered.append(("category", category.id))
+    await apply_positions(db, ordered)
     await detach_terminal_home_writes(db, collection.id)
     await db.delete(collection)
     return ConvertToCategoryResult(
@@ -440,4 +579,5 @@ async def convert_collection_to_category(
         discarded_labels=discarded_labels,
         cover_image_id=cover_image_id,
         cover_thumb=cover_thumb,
+        slot_thumbs=slot_thumbs,
     )

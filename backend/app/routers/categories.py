@@ -16,6 +16,7 @@ from ..authz import (
     can_attach_group_to_category,
     can_attach_program_to_category,
 )
+from ..collection_homes import collection_homes_disabled_detail
 from ..collection_views import (
     _ViewerContext,
     _category_paths_in_memory,
@@ -912,6 +913,15 @@ async def convert_category_to_collection_endpoint(
     re-apply as the collection's targets. 422 ``category_not_convertible``
     for root-level categories, sub-categories, or filed collections.
     """
+    # Conversion creates a collection — while either rollout switch is off
+    # the replacement tile could not render in Browse at all, so the action
+    # is part of the flagged surface (chart value collectionHomes.enabled).
+    if not settings.collections_enabled:
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not settings.collection_homes_enabled:
+        raise HTTPException(
+            status_code=422, detail=collection_homes_disabled_detail()
+        )
     cat = await db.get(Category, category_id)
     if not cat:
         raise HTTPException(status_code=404, detail="Category not found")
