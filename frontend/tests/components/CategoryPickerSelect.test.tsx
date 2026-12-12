@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('../../src/api', async (importOriginal) => {
@@ -63,6 +63,78 @@ describe('CategoryPickerSelect — LockIcon', () => {
     const categories = [makeCategory({ id: 1, label: 'Test' })]
     render(<CategoryPickerSelect categories={categories} value={null} onChange={vi.fn()} />)
     expect(screen.getByText('None (top level)')).toBeInTheDocument()
+  })
+
+  // blankRootRow (#2102): the root row is a blank, greyed-out, disabled row
+  // anchoring the top-level add affordance — NOT a filing destination — while
+  // the collapsed select names the unfiled state in muted text.
+  it('renders the root row blank and disabled when blankRootRow is set — not selectable', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const categories = [makeCategory({ id: 1, label: 'Test' })]
+    render(
+      <CategoryPickerSelect
+        categories={categories}
+        value={{ kind: 'category', id: 1 }}
+        onChange={onChange}
+        rootLabel="No category"
+        blankRootRow
+      />,
+    )
+    await user.click(screen.getAllByRole('combobox', { hidden: true })[0])
+    // No selectable unfile destination; the only root row is inert.
+    expect(screen.queryByRole('option', { name: 'No category' })).not.toBeInTheDocument()
+    const blank = within(screen.getByRole('listbox'))
+      .getAllByRole('option')
+      .find((o) => o.getAttribute('aria-disabled') === 'true')
+    expect(blank).toBeDefined()
+    expect(blank!).not.toHaveTextContent(/\S/)
+    // Inertness is enforced by the browser, not the handler: Mui-disabled
+    // carries pointer-events:none (real agents never deliver the click) and
+    // tabindex -1 keeps arrow/Tab focus off the row.
+    expect(blank!).toHaveClass('Mui-disabled')
+    expect(blank!).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('shows the root label muted in the collapsed select when blankRootRow is set', () => {
+    const categories = [makeCategory({ id: 1, label: 'Test' })]
+    render(
+      <CategoryPickerSelect
+        categories={categories}
+        value={null}
+        onChange={vi.fn()}
+        rootLabel="No category"
+        blankRootRow
+      />,
+    )
+    const combo = screen.getAllByRole('combobox', { hidden: true })[0]
+    expect(combo).toHaveTextContent('No category')
+    expect(combo.querySelector('em')).toBeNull()
+  })
+
+  it('keeps the root add-child affordance clickable on the disabled blank row', async () => {
+    const user = userEvent.setup()
+    const categories = [makeCategory({ id: 1, label: 'Test' })]
+    render(
+      <CategoryPickerSelect
+        categories={categories}
+        value={null}
+        onChange={vi.fn()}
+        rootLabel="No category"
+        blankRootRow
+        onAddCategory={vi.fn().mockResolvedValue(2)}
+      />,
+    )
+    await user.click(screen.getAllByRole('combobox', { hidden: true })[0])
+    const blank = within(screen.getByRole('listbox'))
+      .getAllByRole('option')
+      .find((o) => o.getAttribute('aria-disabled') === 'true')
+    expect(blank).toBeDefined()
+    const addButton = within(blank as HTMLElement).getByRole('button', {
+      name: 'Add child category',
+    })
+    await user.click(addButton)
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
   it('displays placeholder text when provided and value is null', () => {

@@ -267,14 +267,17 @@ top-level category such as **Featured**.
 - Tiles keep a fixed width and can be dragged to reorder them among the
   images and categories in the same folder; the order is shared for every
   viewer.
-- Admins and instructors can **file** a collection into a category or choose
-  **Convert to personal collection** to unfile it, using the card's **Move** action (the
-  folder icon in the cover's top-right corner), the **Category** picker in
-  the collection's edit dialog, or by dragging a filed tile
-  onto a category tile's _Move here_ zone. Filing is curatorial, not
-  ownership-bound — any admin/instructor can file any collection.
-  Unfiling a collection that holds images lands it as **Hidden** — it
-  stays hidden if you file it again until you explicitly show it.
+- Admins and instructors can **file** a collection into a category using the
+  card's **Move** action (the folder icon in the cover's top-right corner),
+  the **Category** picker in the collection's edit dialog, or by dragging a
+  filed tile onto a category tile's _Move here_ zone. Those surfaces only
+  file between course categories — to **unfile** a collection, use
+  **Convert to personal collection** in the manage-structure dialog; it
+  leaves Browse and stays available on the **My collections** page. Filing
+  is curatorial, not ownership-bound — any admin/instructor can file any
+  collection. Unfiling a collection that holds images lands it as
+  **Hidden** — it stays hidden if you file it again until you explicitly
+  show it.
 - A **Private** collection is never a Browse tile — filing one shows a
   warning that only its owners can see it and it cannot be filed in a
   category. To file it, first give it a non-private level in the editor.

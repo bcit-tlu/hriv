@@ -32,9 +32,9 @@ interface MoveCollectionDialogProps {
   onToggleVisibility?: (categoryId: number) => Promise<void>
   programs?: Program[]
   groups?: Group[]
-  /** `collection_homes` flag (#2099): an unfiled collection is a personal
-   *  collection under the epic semantics, so the root destination reads as
-   *  the conversion it performs. */
+  /** `collection_homes` flag (#2099): course-category terminology and a
+   *  blank, non-selectable root row (#2102) — unfiling lives in the
+   *  manage-structure dialog, not here. */
   collectionHomesEnabled?: boolean
 }
 
@@ -90,8 +90,8 @@ export default function MoveCollectionDialog({
           <Typography variant="body2" color="text.secondary">
             {collectionHomesEnabled ? (
               <>
-                Choose a course category for &ldquo;{collection.name}&rdquo;. Personal collections
-                don&apos;t appear on Browse.
+                Choose a course category for &ldquo;{collection.name}&rdquo;. Collections without a
+                category don&apos;t appear on Browse.
               </>
             ) : (
               <>
@@ -106,11 +106,8 @@ export default function MoveCollectionDialog({
           value={categoryDestination(newCategoryId)}
           onChange={(d) => setNewCategoryId(destinationToCategoryId(d))}
           label="Destination"
-          rootLabel={
-            collectionHomesEnabled
-              ? 'Convert to personal collection'
-              : 'None. Access in Collections.'
-          }
+          rootLabel={collectionHomesEnabled ? 'No category' : 'None. Access in Collections.'}
+          blankRootRow={collectionHomesEnabled}
           onAddCategory={onAddCategory}
           onEditCategory={onEditCategory}
           onToggleVisibility={onToggleVisibility}
@@ -120,18 +117,6 @@ export default function MoveCollectionDialog({
         {newCategoryId != null && collection?.visibility === 'private' && (
           <Alert severity="warning">{privateFilingWarning()}</Alert>
         )}
-        {/* Unfiling a holder lands it Hidden until refiled (#2101, epic
-            #2091 decision 12) — warn when the root pick is a conversion. */}
-        {collectionHomesEnabled &&
-          newCategoryId == null &&
-          collection?.categoryId != null &&
-          (collection?.homedCount ?? 0) > 0 && (
-            <Alert severity="warning">
-              This collection holds {collection!.homedCount} image
-              {collection!.homedCount === 1 ? '' : 's'} — converting hides it, including from
-              students, until it is moved to a course category again. The images stay inside it.
-            </Alert>
-          )}
       </DialogContent>
       <DialogActions>
         <Button size="small" onClick={onClose} disabled={saving}>

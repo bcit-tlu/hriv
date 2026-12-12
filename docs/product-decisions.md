@@ -526,6 +526,16 @@ removed the rollout flag, making binning unconditional.
     stays in the old home as an ordinary link (`keep_link`, #2094);
     naming a home requires edit authority on it (not ownership), because
     homing writes its member list.
+  - **Picker presentation (#2102, operator refinement of decision 12).** In
+    the filing pickers (Edit/Move collection dialogs) the root row is
+    blank, greyed out, and non-selectable — it only anchors the top-level
+    add-category button. Unfiling is deliberately not offered there: it is
+    a structural operation reached through the manage-structure dialog
+    (which keeps the decision-12 conversion verbs). The picker's unfiled
+    state is named neutrally — "No category" — because personal
+    collections exist only behind the Collections app-bar icon and should
+    not be named as a species in course-category surfaces. A dedicated
+    move/conversion surface is a possible future follow-up.
   - **Warnings.** Converting or deleting a collection warns when its
     images are linked from other collections.
   - **Deletion.** Deleting a collection that holds images sends them to

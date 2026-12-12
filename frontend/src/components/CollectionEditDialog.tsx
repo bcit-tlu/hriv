@@ -600,11 +600,8 @@ export default function CollectionEditDialog({
               value={categoryId == null ? null : categoryDestination(categoryId)}
               onChange={(d) => setCategoryId(destinationToCategoryId(d))}
               includeRoot={isEdit}
-              rootLabel={
-                collectionHomesEnabled
-                  ? 'Convert to personal collection'
-                  : 'None. Access in Collections.'
-              }
+              rootLabel={collectionHomesEnabled ? 'No category' : 'None. Access in Collections.'}
+              blankRootRow={collectionHomesEnabled}
               placeholder={isEdit ? undefined : 'Select a category'}
               disabled={visibility === 'private'}
               onAddCategory={onAddCategory}

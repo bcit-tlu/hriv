@@ -1792,10 +1792,12 @@ offer **Convert to collection** only for non-root leaf categories with
 no filed collections (eligibility is enforced server-side — the menu is
 a courtesy, not the gate), behind a confirmation that states the
 images-to-members conversion. Leaf rows offer **Manage** (member
-manager), **Move** (the Move Collection dialog — whose root destination
-reads _Convert to personal collection_ with the flag on), **Convert to
-personal collection** (direct — reversible by re-filing), **Convert to
-category** (sequence only; the confirmation lists the linked images that
+manager), **Move** (the Move Collection dialog — which files between
+course categories only; its root row is blank, greyed out, and
+non-selectable with the flag on, since unfiling is structural),
+**Convert to personal collection** (direct — reversible by re-filing),
+**Convert to category** (sequence only; the confirmation lists the
+linked images that
 will be dropped and states that saved views and labels are lost, backed
 by `GET …/convert-to-category-impact`), and **Delete** (the confirmation
 states where homed images go — Recently deleted — and that linked
@@ -1903,9 +1905,10 @@ the bulk-delete confirmation gains the same note when the selection
 includes homed images. Convert-to-personal is now confirm-first for
 holder collections: the confirmation warns that the collection "becomes
 hidden — including from students — until you file it into a category
-again" (decision 12) and notes that links elsewhere are unaffected; the
-Move Collection dialog shows the same warning inline when its root
-destination is chosen for a holder. The shelf edit-dialog delete
+again" (decision 12) and notes that links elsewhere are unaffected. (The
+Move Collection dialog no longer unfiles — its root row is blank and
+non-selectable since #2102 — so the warning lives only on the conversion
+confirmation.) The shelf edit-dialog delete
 preflights `GET …/delete-impact` on arming and its caption covers homed
 images (they go to Recently deleted), linked members (removed), and
 links elsewhere — replacing the legacy "images it references are not

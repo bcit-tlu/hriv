@@ -1208,8 +1208,9 @@ tile order among their sibling categories:
   leaf categories with no filed collections; its confirmation states that
   the images become members of a new sequence collection filed where the
   category was, carrying its name, cover, restrictions and visibility.
-- **Collection row menu:** Manage, Move (the Move dialog's root destination
-  reads _Convert to personal collection_ with the flag on), **Convert to
+- **Collection row menu:** Manage, Move (with the flag on the Move dialog
+  files between course categories only — its root row is blank, greyed out,
+  and non-selectable; unfiling is structural), **Convert to
   personal collection** (no confirmation — reversible), **Convert to
   category** (sequence only; confirmation lists the linked images that will
   be dropped and states that saved views and labels are lost), and Delete
@@ -1526,8 +1527,12 @@ committed on Save) in the edit modals.
   reassign surface, resolving the write version from a fresh detail read —
   instead of deep-linking into the pre-filtered fleet table.
 - **Given** the move/edit dialogs under the flag, **Then** filing verbs
-  read "Move to a course category" / "Convert to personal collection"
-  (epic decision 12); flag off they keep the legacy wording.
+  read "Move to a course category" (epic decision 12), and the category
+  picker offers only real course categories — the root row is blank,
+  greyed out, and non-selectable, the unfiled state reads "No category"
+  in muted text, and unfiling is reached through the manage-structure
+  dialog's **Convert to personal collection** verb instead; flag off the
+  dialogs keep the legacy wording and a selectable labelled root.
 
 ### People page filtering (`PeoplePage.tsx`)
 

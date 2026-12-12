@@ -30,6 +30,14 @@ The caller's own **unfiled** home-capable collections that already hold
 images appear in a separate "Personal" group at the bottom of the menu
 (fetched once per mount — conversion to a home is rare mid-session).
 
+With `blankRootRow` on (the collection filing dialogs under collection
+homes — epic #2091/#2102), the root row renders **blank, greyed out, and
+non-selectable**: unfiling is a structural operation that lives in the
+manage-structure dialog, so the picker offers only real categories. The
+row exists purely to anchor the top-level add-child button; the collapsed
+select still names the unfiled state (e.g. "No category") in muted text
+when the current value is root.
+
 <Primary />
 
 ## Props

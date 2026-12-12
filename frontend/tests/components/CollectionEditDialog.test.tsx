@@ -757,7 +757,7 @@ describe('CollectionEditDialog', () => {
       expect(screen.queryByText('File Collection')).not.toBeInTheDocument()
     })
 
-    it('labels the unfiled root as the personal conversion under collection homes (#2102)', async () => {
+    it('offers no unfile entry under collection homes — the blank root row is not selectable (#2102)', async () => {
       const user = userEvent.setup()
       renderDialog({
         collection: makeCollection({ categoryId: 10, visibility: 'public' }),
@@ -765,12 +765,24 @@ describe('CollectionEditDialog', () => {
         collectionHomesEnabled: true,
       })
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
-      expect(
-        await screen.findByRole('option', { name: 'Convert to personal collection' }),
-      ).toBeInTheDocument()
+      // Unfiling lives in the manage-structure dialog: no destination entry
+      // here, only the blank disabled row anchoring the add button.
+      expect(screen.queryByRole('option', { name: 'No category' })).not.toBeInTheDocument()
       expect(
         screen.queryByRole('option', { name: /None\. Access in Collections/ }),
       ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('listbox').querySelector('li[role="option"][aria-disabled="true"]'),
+      ).not.toBeNull()
+    })
+
+    it('names the unfiled state "No category" in the collapsed picker under collection homes (#2102)', () => {
+      renderDialog({
+        collection: makeCollection({ categoryId: null, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+        collectionHomesEnabled: true,
+      })
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('No category')
     })
   })
 
