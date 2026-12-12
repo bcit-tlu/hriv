@@ -18,6 +18,7 @@ import { isImageFile, isZipFile, isAcceptedFile } from '../fileUtils'
 import { emitEvent, type TelemetryFileType } from '../observability'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import { categoryDestination, type PickerDestination } from './categoryOptionUtils'
+import HideShowButton from './HideShowButton'
 import ImageMetadataFields from './ImageMetadataFields'
 import type { ImageMetadataValues } from './ImageMetadataFields'
 import type { Category, Group, Program } from '../types'
@@ -402,6 +403,12 @@ export default function UploadImageModal({
 
   const singleFile = files.length === 1 && !bulk ? files[0] : null
   const selectedBytes = singleFile?.size ?? files.reduce((total, file) => total + file.size, 0)
+  // A category destination inside a hidden category hides the upload too —
+  // the header control reports the locked state like EditImageModal does.
+  const destCategoryHidden =
+    destination.kind === 'category'
+      ? isCategoryHiddenInTree(categories, destination.categoryId)
+      : false
 
   return (
     <Dialog
@@ -411,7 +418,24 @@ export default function UploadImageModal({
       fullWidth
       TransitionProps={{ onExited: handleReset }}
     >
-      <DialogTitle>Add Images</DialogTitle>
+      {/* The actions sit beside the title, not inside the h2 — a button in
+          the heading would leak into the dialog's accessible name. */}
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
+        <DialogTitle sx={{ flex: 1, minWidth: 0 }}>Add Images</DialogTitle>
+        <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, ml: 'auto' }}>
+          {/* Visibility rides this header button (#2028 convention) — it
+              replaced the inline switch (#2102 follow-up). */}
+          {destCategoryHidden ? (
+            <HideShowButton noun="Image" hidden disabled disabledLabel="Hidden by Category" />
+          ) : (
+            <HideShowButton
+              noun={bulk ? 'Images' : 'Image'}
+              hidden={!metadata.active}
+              onToggle={(nextHidden) => setMetadata((prev) => ({ ...prev, active: !nextHidden }))}
+            />
+          )}
+        </Box>
+      </Box>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
         <input
           ref={fileInputRef}
@@ -512,29 +536,25 @@ export default function UploadImageModal({
           />
         )}
 
-        <Box>
-          <CategoryPickerSelect
-            categories={categories}
-            value={destination}
-            onChange={(d) => setDestination(d ?? { kind: 'root' })}
-            includeCollections={collectionHomesEnabled}
-            onAddCategory={onAddCategory}
-            onEditCategory={onEditCategory}
-            onToggleVisibility={onToggleVisibility}
-            programs={programs}
-            groups={groups}
-          />
-        </Box>
-        <ImageMetadataFields
-          values={metadata}
-          onChange={setMetadata}
-          idPrefix="upload"
-          categoryHidden={
-            destination.kind === 'category'
-              ? isCategoryHiddenInTree(categories, destination.categoryId)
-              : false
-          }
-        />
+        <ImageMetadataFields values={metadata} onChange={setMetadata} idPrefix="upload" />
+        {/* The destination picker follows the metadata fields (#2102
+            follow-up). Opened from a collection's Upload affordance the
+            destination is fixed to that collection — no picker renders. */}
+        {initialCollectionId == null && (
+          <Box>
+            <CategoryPickerSelect
+              categories={categories}
+              value={destination}
+              onChange={(d) => setDestination(d ?? { kind: 'root' })}
+              includeCollections={collectionHomesEnabled}
+              onAddCategory={onAddCategory}
+              onEditCategory={onEditCategory}
+              onToggleVisibility={onToggleVisibility}
+              programs={programs}
+              groups={groups}
+            />
+          </Box>
+        )}
         {uploading && uploadProgress !== null && (
           <Box sx={{ width: '100%' }}>
             <LinearProgress

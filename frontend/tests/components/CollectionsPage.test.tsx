@@ -834,23 +834,48 @@ describe('CollectionsPage', () => {
       categories: [anatomy],
     }
 
-    it('renders personal and course sections with the category path, and no fleet facets', async () => {
+    it('renders the My Collections / Course Collections tabs with the category path, and no fleet facets', async () => {
       renderPage(homesProps)
 
-      expect(screen.getByRole('heading', { level: 1, name: 'My collections' })).toBeInTheDocument()
-      expect(screen.getByRole('heading', { level: 2, name: 'Personal collections' }))
-      expect(screen.getByRole('heading', { level: 2, name: 'Course collections' }))
+      expect(screen.getByRole('heading', { level: 1, name: 'Collections' })).toBeInTheDocument()
+      const tabs = screen.getByTestId('my-collections-tabs')
+      const myTab = within(tabs).getByRole('tab', { name: 'My Collections' })
+      const courseTab = within(tabs).getByRole('tab', { name: 'Course Collections' })
+      expect(myTab).toHaveAttribute('aria-selected', 'true')
+      expect(courseTab).toHaveAttribute('aria-selected', 'false')
+
+      // My Collections is the default tab — the personal grid.
       const personalGrid = screen.getByTestId('my-collections-personal-grid')
       expect(within(personalGrid).getByText('My revision set')).toBeInTheDocument()
-      const courseGrid = screen.getByTestId('my-collections-courses-grid')
+      expect(screen.queryByTestId('my-collections-courses-grid')).not.toBeInTheDocument()
+
+      // Course Collections carries filed tiles captioned with the category path.
+      fireEvent.click(courseTab)
+      const courseGrid = await screen.findByTestId('my-collections-courses-grid')
       expect(within(courseGrid).getByText('Lab 2 practical')).toBeInTheDocument()
       expect(within(courseGrid).getByText('Anatomy')).toBeInTheDocument()
+      expect(screen.queryByTestId('my-collections-personal-grid')).not.toBeInTheDocument()
       // The fleet surfaces stay out of the sections: no facet bar, no fleet grid.
       expect(screen.queryByTestId('collections-grid')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Choose columns' })).not.toBeInTheDocument()
     })
 
-    it('keeps Table/Graph staff-only: the student sees a flat grid and no toggle', async () => {
+    it('drops the move action on My Collections tiles but keeps it on Course Collections tiles', async () => {
+      renderPage({ ...homesProps, onMoveCollection: vi.fn() })
+
+      // Personal tiles have no move affordance — filing a personal
+      // collection happens in its Edit dialog (#2102 follow-up).
+      expect(
+        screen.queryByRole('button', { name: 'Move My revision set to a category' }),
+      ).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Course Collections' }))
+      expect(
+        await screen.findByRole('button', { name: 'Move Lab 2 practical to a category' }),
+      ).toBeInTheDocument()
+    })
+
+    it('keeps Table/Graph staff-only: the student sees a flat grid, no tabs and no toggle', async () => {
       const own = makeCollectionSummary({
         id: 5,
         name: 'Student set',
@@ -866,6 +891,7 @@ describe('CollectionsPage', () => {
       })
 
       expect(await screen.findByTestId('my-collections-grid')).toBeInTheDocument()
+      expect(screen.queryByTestId('my-collections-tabs')).not.toBeInTheDocument()
       expect(screen.queryByTestId('collections-view-toggle')).not.toBeInTheDocument()
       expect(screen.queryByTestId('collections-table')).not.toBeInTheDocument()
     })
@@ -877,17 +903,30 @@ describe('CollectionsPage', () => {
         total: 1,
       })
 
-      // The toggle's Cards entry reads "Mine" under homes.
+      // The toggle keeps only the fleet entries under homes — the tabs
+      // replace its Mine/Cards entry (#2102 follow-up).
       const toggle = screen.getByTestId('collections-view-toggle')
-      expect(within(toggle).getByRole('button', { name: 'Mine view' })).toBeInTheDocument()
+      expect(within(toggle).queryByRole('button', { name: 'Mine view' })).not.toBeInTheDocument()
+      expect(within(toggle).queryByRole('button', { name: 'Cards view' })).not.toBeInTheDocument()
+      expect(within(toggle).getByRole('button', { name: 'Table view' })).toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
       expect(await screen.findByTestId('collections-table')).toBeInTheDocument()
-      // Staff keep the fleet facets on the table.
+      // Staff keep the fleet facets on the table; the tab strip stays
+      // visible with nothing selected.
       expect(screen.getByRole('button', { name: 'Choose columns' })).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'My Collections' })).toHaveAttribute(
+        'aria-selected',
+        'false',
+      )
 
-      fireEvent.click(screen.getByRole('button', { name: 'Mine view' }))
+      // Picking a tab returns to the sections.
+      fireEvent.click(screen.getByRole('tab', { name: 'My Collections' }))
       expect(await screen.findByTestId('my-collections-personal-grid')).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'My Collections' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
     })
 
     it('searches and sorts the sections client-side without touching the fleet filters', async () => {

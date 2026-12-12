@@ -300,15 +300,18 @@ export default function CollectionEditDialog({
 
   // The audience radio writes `visibility` only — `hidden` rides the header
   // button (#2028), and the Private radio is unreachable while it is set.
-  // Picking Private on create clears the filing rather than 422ing on a
-  // filed Private create; widening again restores the Browse scope the
-  // dialog was opened from (the pre-#1986 default), never a stale pick —
-  // the create picker offers no 'None' to clear with.
+  // Picking Private clears the filing rather than 422ing on a filed Private
+  // write: on create the pick is cleared on the way in (the create picker
+  // offers no 'None' to clear with), and on a filed edit under collection
+  // homes the pick IS the unfile verb — staged until Save (#2102 follow-up).
+  // Widening again restores the record's own filing on edit, or the Browse
+  // scope the dialog was opened from on create (the pre-#1986 default) —
+  // never a stale pick.
   const applyAudience = (next: CollectionVisibility) => {
     setVisibility(next)
-    if (!isEdit) {
-      if (next === 'private') setCategoryId(null)
-      else if (categoryId === null) setCategoryId(defaultCategoryId)
+    if (next === 'private') setCategoryId(null)
+    else if (categoryId === null) {
+      setCategoryId(isEdit ? (baseline?.categoryId ?? null) : defaultCategoryId)
     }
   }
 
@@ -588,31 +591,9 @@ export default function CollectionEditDialog({
           onChange={(e) => setDescription(e.target.value)}
         />
 
-        {/* Category filing renders below Type (#1567) and only for roles the
-            move endpoint allows (#1566). The picker's inline add/rename/hide
-            affordances match the shared move dialog's. A Private collection
-            is never in Browse (epic #1975 §5): the picker disables while the
-            level is Private — on create the pick is cleared on the way in. */}
-        {canFile && (
-          <Box sx={{ mt: 2 }}>
-            <CategoryPickerSelect
-              categories={categories}
-              value={categoryId == null ? null : categoryDestination(categoryId)}
-              onChange={(d) => setCategoryId(destinationToCategoryId(d))}
-              includeRoot={isEdit}
-              rootLabel={collectionHomesEnabled ? 'No category' : 'None. Access in Collections.'}
-              blankRootRow={collectionHomesEnabled}
-              placeholder={isEdit ? undefined : 'Select a category'}
-              disabled={visibility === 'private'}
-              onAddCategory={onAddCategory}
-              onEditCategory={onEditCategory}
-              onToggleVisibility={onToggleVisibility}
-              programs={programs}
-              groups={groups}
-            />
-          </Box>
-        )}
-
+        {/* Visible to sits directly beneath the description (#2102
+            follow-up) — the audience decides whether a filing control even
+            appears below it. */}
         <Box sx={{ mt: 2 }}>
           <AccessLevelField
             item="collection"
@@ -624,10 +605,15 @@ export default function CollectionEditDialog({
             accessLevelsEnabled={accessLevelsEnabled === true}
             canChangeScope={canEditMeta && canChangeScope}
             hasCoOwners={(collection?.owners.length ?? 0) > 1}
-            // On edit a filed collection can't go Private until it's
-            // unfiled; on create the pick is cleared instead (the create
-            // picker offers no 'None' to un-pick with).
+            // Legacy contract (homes off): on edit a filed collection can't
+            // go Private until it's unfiled; on create the pick is cleared
+            // instead. Under collection homes the pick itself is the staged
+            // unfile (#2102 follow-up) — keyed on the baseline filing so the
+            // consequence caption survives the staged clear.
             filed={isEdit && categoryId != null}
+            unfileOnPrivate={
+              collectionHomesEnabled === true && isEdit && (baseline?.categoryId ?? null) != null
+            }
             // Epic #2091 decision 11: a holder can never be Private — even
             // unfiled (unfiling a holder lands Hidden, not Private-eligible).
             holdsImages={(collection?.homedCount ?? 0) > 0}
@@ -642,6 +628,31 @@ export default function CollectionEditDialog({
             currentGroupIds={currentGroupIds}
           />
         </Box>
+
+        {/* Category filing follows the audience and renders only for roles
+            the move endpoint allows (#1566). The picker's inline
+            add/rename/hide affordances match the shared move dialog's. A
+            Private collection is never in Browse (epic #1975 §5), so the
+            picker does not render while the audience is Private — picking
+            Private clears the staged filing on the way in. */}
+        {canFile && visibility !== 'private' && (
+          <Box sx={{ mt: 2 }}>
+            <CategoryPickerSelect
+              categories={categories}
+              value={categoryId == null ? null : categoryDestination(categoryId)}
+              onChange={(d) => setCategoryId(destinationToCategoryId(d))}
+              includeRoot={isEdit}
+              rootLabel={collectionHomesEnabled ? 'No category' : 'None. Access in Collections.'}
+              blankRootRow={collectionHomesEnabled}
+              placeholder={isEdit ? undefined : 'Select a category'}
+              onAddCategory={onAddCategory}
+              onEditCategory={onEditCategory}
+              onToggleVisibility={onToggleVisibility}
+              programs={programs}
+              groups={groups}
+            />
+          </Box>
+        )}
 
         {error && (
           <Alert

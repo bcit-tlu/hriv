@@ -1452,7 +1452,8 @@ committed on Save) in the edit modals.
 - **Given** the member manager of a sequence collection, **Then** the
   header reads "N images live here · M images are linked from elsewhere"
   and — when the caller may upload — shows an **Upload images** button
-  that opens the upload modal pre-set to file into this collection; the
+  that opens the upload modal fixed to file into this collection (no
+  destination picker renders — #2102 pre-merge refinement); the
   sequence viewer header carries the same button. Synchronized
   collections never surface it.
 - **Given** a homed member in the member manager, **Then** it has no
@@ -1498,29 +1499,34 @@ committed on Save) in the edit modals.
   drawer, and the `?page=collections` URL spelling behave exactly as
   before.
 - **Given** the flag on, **Then** the Collections tab is gone from the app
-  bar and the compact drawer, a **My collections** icon button sits in the
+  bar and the compact drawer, a **Collections** icon button sits in the
   app-bar cluster immediately right of **Search**, and the drawer chrome
   (the bottom-left Fab, the footer-dock sheet, the reserved trigger
   clearance) never renders on any page.
-- **Given** the page open under the flag, **Then** the title reads "My
-  collections", the written URL spells `?page=my-collections` while the
+- **Given** the page open under the flag, **Then** the title reads
+  "Collections", the written URL spells `?page=my-collections` while the
   internal page id stays `collections` (both spellings deep-link to the
   page; telemetry keeps reporting `collections`), and clicking the app-bar
   icon while already on the page resets it to the list — the old tab's
   re-click contract.
-- **Given** the Mine view under the flag, **Then** the content is the
-  caller's owned collections — unfiled rows in a **Personal collections**
-  section, filed rows in a **Course collections** section whose cards
-  carry a category-path caption — with client-side search and sort, a
-  per-card Manage-images affordance that opens the member manager on the
-  detail, and no FilterBar; a feed failure renders an explicit error
-  alert rather than the empty state.
+- **Given** the sections view under the flag, **Then** the content is the
+  caller's owned collections organized under **My Collections** /
+  **Course Collections** tabs (#2102 pre-merge refinement — the tab strip
+  replaces the view toggle's Mine/Cards entry): the My Collections tab
+  holds unfiled rows whose tiles carry no move affordance (filing happens
+  in the Edit dialog), the Course Collections tab holds filed rows whose
+  cards carry a category-path caption — with client-side search and sort
+  across both, a per-card Manage-images affordance that opens the member
+  manager on the detail, and no FilterBar; a feed failure renders an
+  explicit error alert rather than the empty state.
 - **Given** a student under the flag, **Then** the sections collapse to
-  one flat grid, the view toggle is hidden entirely, and the per-type
-  create caps are computed from the owned feed.
+  one flat grid with no tabs, the view toggle is hidden entirely, and the
+  per-type create caps are computed from the owned feed.
 - **Given** any other role under the flag, **Then** the fleet Table and
-  Graph views stay one toggle away (Cards relabelled **Mine**), and a
-  fleet-list failure in those views never blanks the Mine sections.
+  Graph views stay one toggle away (the staff-only toggle beside the tab
+  strip), the strip stays visible with nothing selected while a fleet
+  view is up, and a fleet-list failure in those views never blanks the
+  sections.
 - **Given** the Admin page ownerless notice under the flag, **Then**
   **Review** toggles an inline list of ownerless collections with per-row
   **Open** and **Reassign…** actions — the owners dialog doubles as the
@@ -1533,6 +1539,21 @@ committed on Save) in the edit modals.
   in muted text, and unfiling is reached through the manage-structure
   dialog's **Convert to personal collection** verb instead; flag off the
   dialogs keep the legacy wording and a selectable labelled root.
+- **Given** the New/Edit Collection dialog (#2102 pre-merge refinement),
+  **Then** Visible to sits beneath the description and the category
+  picker renders only while the audience is non-Private — picking Private
+  hides the picker, and on a filed edit under the flag the pick itself is
+  the staged unfile (the option carries no "only you" descriptor; its
+  caption reads "Collection will move from this category to the My
+  Collections page"), with the original filing restored if the audience
+  is re-widened before Save.
+- **Given** the Add/Edit Images dialogs (#2102 pre-merge refinement),
+  **Then** fields order drop zone → name → description → copyright →
+  instructor note → category picker → measurement settings → metadata;
+  visibility rides a Hide/Show button in the dialog header (the Edit
+  Image convention) instead of a switch in the form, and the Add Images
+  dialog renders no category picker when it was opened from a collection
+  — the destination is fixed to that collection.
 
 ### People page filtering (`PeoplePage.tsx`)
 

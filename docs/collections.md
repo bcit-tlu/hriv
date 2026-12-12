@@ -1083,8 +1083,9 @@ table — the former **Manage → Collections** page merged into it; see
 `?page=manage-collections` links open the Collections page on Table (the URL
 is rewritten to `?page=collections`).
 
-Under `collection_homes` (#2102) the tab is removed: the page opens from a
-**My collections** icon button in the app-bar cluster immediately right of
+Under `collection_homes` (#2102) the tab is removed: the page — titled
+**Collections** — opens from a **Collections** icon button in the app-bar
+cluster immediately right of
 Search (and from the same spot in the compact drawer). The internal page id
 stays `collections` everywhere — history state, popstate handling, and
 telemetry — but the written URL spells `?page=my-collections`
@@ -1096,9 +1097,12 @@ page is already active, preserving the tab's re-click reset contract.
 
 **Views (#1629).** A right-aligned `ToggleButtonGroup` next to **New
 collection** switches between three views; each button shows its icon plus
-a text label (**Cards**, **Table**, **Graph** — under `collection_homes`
-(#2102) the Cards button is relabelled **Mine**, and the toggle is hidden
-from students entirely). The view itself is
+a text label (**Cards**, **Table**, **Graph**). Under `collection_homes`
+(#2102, pre-merge refinement) the toggle's Cards entry is retired: the
+owner-centric sections become the page's primary surface, organized under
+**My Collections** / **Course Collections** tabs, and the toggle shrinks
+to the staff-only fleet entries (**Table**, **Graph**) beside the tab
+strip — hidden from students entirely. The view itself is
 **intentionally not persisted** — while Table/Graph are being evaluated
 the page always loads on Cards (`useCollectionsViewPreference` stores only
 `{ order, sharedOnly }` under `hrivpref:collections-view:user:<id>` and
@@ -1108,17 +1112,20 @@ and the page remounts on tab switches so it comes back as Cards).
 Invalid stored values fall back to defaults:
 
 - **Cards** — the existing `CollectionCard` grid. Under `collection_homes`
-  (#2102) this view is relabelled **Mine** and becomes the owner-centric My
-  Collections sections: the caller's owned collections (the unpaged `mine`
-  feed, supplied by `App` via `useMyCollectionsShelf`) split into **Personal
-  collections** (unfiled) and **Course collections** (filed — each card
-  captioned with its category path), with client-side search and sort over
-  the feed, a per-card **Manage images** affordance wired through the
-  one-shot manage intent (#2099), and no FilterBar. Students see one flat
-  grid with no view toggle at all, and their per-type create caps derive
-  from the same feed rather than a separate fetch. The feed surfaces load
-  failures as an explicit error alert (never the misleading empty state),
-  and a fleet-list failure in Table/Graph does not blank the sections.
+  (#2102) this view becomes the owner-centric sections surface: the
+  caller's owned collections (the unpaged `mine` feed, supplied by `App`
+  via `useMyCollectionsShelf`) organized under the **My Collections** tab
+  (unfiled — tiles carry no move affordance; filing happens in the Edit
+  dialog) and the **Course Collections** tab (filed — each card captioned
+  with its category path), with client-side search and sort over the
+  feed, a per-card **Manage images** affordance wired through the
+  one-shot manage intent (#2099), and no FilterBar. The tab strip stays
+  visible with nothing selected while a fleet view is up; picking a tab
+  returns to the sections. Students see one flat grid with no tabs and no
+  view toggle at all, and their per-type create caps derive from the same
+  feed rather than a separate fetch. The feed surfaces load failures as
+  an explicit error alert (never the misleading empty state), and a
+  fleet-list failure in Table/Graph does not blank the sections.
 - **Table** — `components/CollectionsTable.tsx`: a dense sortable, paged
   table (cover via `RenewingThumbnail`, plain-text name, type chip, category
   breadcrumb or "Unfiled", image count, owner with a "You" chip, relative
@@ -1423,13 +1430,23 @@ curatorial): a changed filing turns into a move call after the PATCH. The
 title-row **Hide Collection** / **Show Collection** link is back (#2028) —
 `hidden` rides the header `HideShowButton` while the **Visible to** radio
 carries only audiences, and hide authority shows as the enabled button
-(`can_hide` on edit; the curator roles on create). The same rules shape
-both controls: the button reports the inherited state disabled as "Hidden
-by Category" when the filing category is hidden (the Edit Image contract),
-and a **Private** collection is never in Browse (epic #1975 §5), so the
-**Private** option disables on a filed edit with the "remove it from the
-category" caption while the picker itself locks whenever the audience is
-Private — on create the pick is cleared on the way in.
+(`can_hide` on edit; the curator roles on create). Visible to sits beneath
+the description, and the picker depends on the audience (#2102 pre-merge
+refinement): it renders only while the audience is non-Private — picking
+Private hides the picker and clears the filing, and widening again
+restores the record's own filing (edit) or the Browse scope the dialog
+opened from (create). The same rules shape both controls: the button
+reports the inherited state disabled as "Hidden by Category" when the
+filing category is hidden (the Edit Image contract), and a **Private**
+collection is never in Browse (epic #1975 §5). On a filed edit under
+`collection_homes` the **Private** pick itself IS the unfile (#2102
+operator refinement) — the option stays enabled with no "only you"
+descriptor, captioned "Collection will move from this category to the My
+Collections page", and Save chains the hide-first shield, the unfile move,
+and the visibility PATCH (#1982). With the homes flag off the legacy
+contract holds: the **Private** option disables on a filed edit with the
+"remove it from the category" caption — on create the pick is cleared on
+the way in.
 
 **Delete.** Lives inside `CollectionEditDialog` only (#1554 — the
 `EditImageModal` convention; there is no card or detail-header delete):
@@ -1867,9 +1884,10 @@ members never join the staged-removal selection.
 
 **Upload into a collection.** A sequence collection's viewer header also
 carries **Upload images**. Both affordances open `UploadImageModal` with
-its destination picker pre-set to `{kind: 'collection'}` (the
-`collectionId` prop wins over `categoryId` seeding), so uploaded images
-become homed members directly. Synchronized collections and collections
+its destination fixed to `{kind: 'collection'}` (the `collectionId` prop
+wins over `categoryId` seeding) — and with the destination fixed the
+modal renders no category picker at all (#2102 pre-merge refinement) — so
+uploaded images become homed members directly. Synchronized collections and collections
 that cannot hold images never surface the button — uploads there would
 not land as members. Uploads only exist as members once background
 processing finishes: the job tracker carries the destination collection

@@ -3,14 +3,14 @@
 Collections gather a handful of images into a named set — for example, the
 four views of one specimen, or a sequence that tells a story over time.
 
-Open **My collections** from the app bar — the icon immediately right of
+Open **Collections** from the app bar — the icon immediately right of
 **Search** — to see the collections you own or co-own, filed and unfiled,
 both types together. Everyone who is signed in,
 including students, can open the page; admins, instructors, staff and students
 can all create their own collections (staff see every collection and, like
 students, edit the ones they own or co-own; with access levels enabled,
 Private collections are visible only to user owners by default). (If
-your HRIV instance doesn't show the My collections icon yet, the feature
+your HRIV instance doesn't show the Collections icon yet, the feature
 hasn't been switched on there — ask your administrator.)
 
 With access levels enabled, admins can enable **Admin view**
@@ -258,7 +258,7 @@ collection.
 
 Collections appear on **Browse** only after a curator files them into a
 category. An unfiled collection is not a Browse tile; it remains available on
-the **My collections** page (in the **Personal collections** section) and in
+the **Collections** page (in the **My Collections** tab) and in
 the collection-management views. Open a filed tile to
 view the collection; its breadcrumb shows the filed location and links back
 into Browse. To feature a collection near the top of Browse, file it into a
@@ -272,8 +272,9 @@ top-level category such as **Featured**.
   the **Category** picker in the collection's edit dialog, or by dragging a
   filed tile onto a category tile's _Move here_ zone. Those surfaces only
   file between course categories — to **unfile** a collection, use
-  **Convert to personal collection** in the manage-structure dialog; it
-  leaves Browse and stays available on the **My collections** page. Filing
+  **Convert to personal collection** in the manage-structure dialog, or
+  pick **Private** in the collection's Visible to editor; either way it
+  leaves Browse and stays available on the **Collections** page. Filing
   is curatorial, not ownership-bound — any admin/instructor can file any
   collection. Unfiling a collection that holds images lands it as
   **Hidden** — it stays hidden if you file it again until you explicitly
@@ -316,12 +317,12 @@ collection, and owners can't hide or unhide their own collections.
 
 ## Find a collection
 
-The **My collections** view lists everything you own or co-own in two
-sections — **Personal collections** (unfiled) and **Course collections**
+The **Collections** page lists everything you own or co-own under two
+tabs — **My Collections** (unfiled) and **Course Collections**
 (filed in a course category, each card captioned with its category path) —
 with a **Search my collections** box and a sort picker above them that
-narrow and reorder the sections as you type. Students see a single flat
-grid instead of the two sections.
+narrow and reorder the tabs as you type. Students see a single flat
+grid instead of the two tabs.
 
 Other roles can switch the page to its **Table** or **Graph** view to work
 with every collection they can see. There, use the filter bar above the
@@ -421,7 +422,7 @@ orphaned-collections notice on the **Admin** page.
 
 ## Collections table
 
-Switch the **My collections** page to its **Table** view to list every
+Switch the **Collections** page to its **Table** view to list every
 collection you can see — both types together — in sortable columns (all
 except Cover, Programs and Groups; sorting and paging are server-side, so
 a column click re-orders the whole list, not just the page shown). The

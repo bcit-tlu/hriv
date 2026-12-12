@@ -540,13 +540,13 @@ export default function AppShell(props: AppShellProps) {
               </IconButton>
             </Tooltip>
             {collectionsEnabled && collectionHomesEnabled && (
-              // My Collections sits to the right of Search (epic #2091
+              // Collections sits to the right of Search (epic #2091
               // decision 16). Unlike Boards & Markers it always navigates —
               // the page it opens is the only collections surface. The
               // internal page id stays 'collections' (#2102 URL aliasing).
-              <Tooltip title="My collections">
+              <Tooltip title="Collections">
                 <IconButton
-                  aria-label="My collections"
+                  aria-label="Collections"
                   onClick={() => onTabChange('collections')}
                   sx={{ color: 'inherit', ...appBarIconButtonSx }}
                 >

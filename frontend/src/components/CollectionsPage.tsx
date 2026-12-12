@@ -10,7 +10,9 @@ import IconButton from '@mui/material/IconButton'
 import InputAdornment from '@mui/material/InputAdornment'
 import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
+import Tab from '@mui/material/Tab'
 import TablePagination from '@mui/material/TablePagination'
+import Tabs from '@mui/material/Tabs'
 import TextField from '@mui/material/TextField'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
@@ -1012,9 +1014,10 @@ export default function CollectionsPage({
   const isAdmin = currentUser?.role === 'admin'
   const showOwnerFilter = currentUser != null && currentUser.role !== 'student'
   const isStudent = currentUser?.role === 'student'
-  // Epic #2091 (#2102): with collection homes this page is My Collections —
-  // the cards view becomes the personal/course sections, and Table/Graph
-  // (the old fleet surfaces) become staff-only.
+  // Epic #2091 (#2102): with collection homes the cards view becomes the
+  // caller's own collections — split into the My Collections / Course
+  // Collections tabs — and Table/Graph (the old fleet surfaces) become
+  // staff-only.
   const homesMode = collectionHomesEnabled === true
   // Sequence filmstrip visibility — per-user furniture preference, shared
   // by the header toggle and the viewer, and persisted like the drawers.
@@ -1497,12 +1500,15 @@ export default function CollectionsPage({
 
   // ── My Collections sections (#2102, homes mode) ──────────────────
   // The cards view under collection homes lists the caller's own
-  // collections split into personal (unfiled) and course (filed) sections.
+  // collections split into personal (unfiled) and course (filed) tabs.
   // The feed is the unpaged `mine` list owned by App — small under the
   // student caps and personal by construction — so search and sort run
   // client-side rather than through the fleet facets.
   const [mineSearch, setMineSearch] = useState('')
   const [mineSort, setMineSort] = useState<'updated' | 'name' | 'created' | 'images'>('updated')
+  // The personal/course split is a tab strip (#2102 follow-up) rather than
+  // stacked sections — in-memory only, defaulting to My Collections.
+  const [mineTab, setMineTab] = useState<'my' | 'course'>('my')
   const mineRows = useMemo(() => myCollections ?? [], [myCollections])
   const visibleMineRows = useMemo(() => {
     const needle = mineSearch.trim().toLowerCase()
@@ -1540,7 +1546,10 @@ export default function CollectionsPage({
           onEdit={(col) => void openEdit(col)}
           onPickCoverImage={onPickCoverImage}
           onManage={onManageCollection != null ? (col) => onManageCollection(col.id) : undefined}
-          onMove={canFileCollections ? onMoveCollection : undefined}
+          // My Collections tiles carry no move action (#2102 follow-up) —
+          // filing a personal collection happens in its Edit dialog. Course
+          // tiles keep the refile verb.
+          onMove={canFileCollections && c.categoryId != null ? onMoveCollection : undefined}
           programs={programs}
           inheritedProgramIds={narrowProgramIds(catPath)}
           groups={groups}
@@ -1748,6 +1757,42 @@ export default function CollectionsPage({
           ? ''
           : describeCollectionOwner(filters.owner)
 
+    // Cards / Table / Graph view toggle (#1629). Under collection homes
+    // (#2102) the cards view is the tabbed My Collections sections and the
+    // toggle loses its Cards entry — the tab strip is the way back from
+    // the staff-only fleet surfaces, so the toggle renders beside the tabs
+    // instead of in the header row. The view is intentionally not
+    // persisted — the page always loads on Cards while Table/Graph are
+    // being evaluated (#1629 follow-up).
+    const viewToggle = (
+      <ToggleButtonGroup
+        size="small"
+        exclusive
+        value={viewPrefs.view}
+        onChange={(_, v: CollectionsView | null) => {
+          if (v) setViewPrefs((p) => ({ ...p, view: v }))
+        }}
+        aria-label="Collections view"
+        data-testid="collections-view-toggle"
+        sx={graphToggleSx}
+      >
+        {!homesMode && (
+          <ToggleButton value="cards" aria-label="Cards view" sx={viewToggleSx}>
+            <ViewModuleIcon fontSize="small" />
+            Cards
+          </ToggleButton>
+        )}
+        <ToggleButton value="table" aria-label="Table view" sx={viewToggleSx}>
+          <TableRowsIcon fontSize="small" />
+          Table
+        </ToggleButton>
+        <ToggleButton value="graph" aria-label="Graph view" sx={viewToggleSx}>
+          <HubIcon fontSize="small" />
+          Graph
+        </ToggleButton>
+      </ToggleButtonGroup>
+    )
+
     body = (
       <>
         <Box
@@ -1765,45 +1810,12 @@ export default function CollectionsPage({
           }}
         >
           <Typography variant="h5" component="h1">
-            {homesMode ? 'My collections' : 'Collections'}
+            Collections
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-            {/* View toggle — Cards / Table / Graph (#1629); under collection
-                homes (#2102) Cards becomes the My Collections sections
-                ("Mine") and the fleet surfaces (Table/Graph) are staff-only,
-                so students see no toggle at all. The view is intentionally
-                not persisted — the page always loads on Cards while
-                Table/Graph are being evaluated (#1629 follow-up). */}
-            {(!homesMode || !isStudent) && (
-              <ToggleButtonGroup
-                size="small"
-                exclusive
-                value={viewPrefs.view}
-                onChange={(_, v: CollectionsView | null) => {
-                  if (v) setViewPrefs((p) => ({ ...p, view: v }))
-                }}
-                aria-label="Collections view"
-                data-testid="collections-view-toggle"
-                sx={graphToggleSx}
-              >
-                <ToggleButton
-                  value="cards"
-                  aria-label={homesMode ? 'Mine view' : 'Cards view'}
-                  sx={viewToggleSx}
-                >
-                  <ViewModuleIcon fontSize="small" />
-                  {homesMode ? 'Mine' : 'Cards'}
-                </ToggleButton>
-                <ToggleButton value="table" aria-label="Table view" sx={viewToggleSx}>
-                  <TableRowsIcon fontSize="small" />
-                  Table
-                </ToggleButton>
-                <ToggleButton value="graph" aria-label="Graph view" sx={viewToggleSx}>
-                  <HubIcon fontSize="small" />
-                  Graph
-                </ToggleButton>
-              </ToggleButtonGroup>
-            )}
+            {/* Under collection homes (#2102) the toggle lives beside the
+                tab strip below; the legacy layout keeps it in the header. */}
+            {!homesMode && viewToggle}
             {effectiveView === 'table' && selectedIds.size > 0 && (
               <Button
                 variant="contained"
@@ -1829,6 +1841,41 @@ export default function CollectionsPage({
             </Tooltip>
           </Box>
         </Box>
+
+        {/* My Collections / Course Collections tab strip (#2102 follow-up):
+            the primary organization of the sections under collection homes,
+            replacing the view toggle's Mine entry. The strip stays visible
+            on the Table/Graph fleet surfaces — no tab is selected there,
+            and picking one returns to the cards sections. Students keep
+            their flat grid with no strip. */}
+        {homesMode && !isStudent && (
+          <Box
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1,
+              mb: 2,
+              flexShrink: 0,
+            }}
+          >
+            <Tabs
+              value={effectiveView === 'cards' ? mineTab : false}
+              onChange={(_, v: 'my' | 'course') => {
+                setMineTab(v)
+                // Picking a tab from a fleet surface returns to the sections.
+                if (effectiveView !== 'cards') setViewPrefs((p) => ({ ...p, view: 'cards' }))
+              }}
+              aria-label="Collection sections"
+              data-testid="my-collections-tabs"
+            >
+              <Tab value="my" label="My Collections" />
+              <Tab value="course" label="Course Collections" />
+            </Tabs>
+            {viewToggle}
+          </Box>
+        )}
 
         {/* Shared filter bar (#1629): the popover facets feed all three
             views — in Cards/Table every facet is a server-side request
@@ -2218,39 +2265,29 @@ export default function CollectionsPage({
                   >
                     {visibleMineRows.map(renderMineCard)}
                   </Box>
+                ) : mineTab === 'my' ? (
+                  // My Collections tab — the personal (unfiled) grid.
+                  personalRows.length === 0 ? (
+                    <Typography color="text.secondary">No personal collections yet.</Typography>
+                  ) : (
+                    <Box
+                      data-testid="my-collections-personal-grid"
+                      sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}
+                    >
+                      {personalRows.map(renderMineCard)}
+                    </Box>
+                  )
+                ) : // Course Collections tab — the filed grid, each card
+                // captioned with its category path.
+                courseRows.length === 0 ? (
+                  <Typography color="text.secondary">No course collections you own yet.</Typography>
                 ) : (
-                  <>
-                    <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-                      Personal collections
-                    </Typography>
-                    {personalRows.length === 0 ? (
-                      <Typography color="text.secondary" sx={{ mb: 2 }}>
-                        No personal collections yet.
-                      </Typography>
-                    ) : (
-                      <Box
-                        data-testid="my-collections-personal-grid"
-                        sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2 }}
-                      >
-                        {personalRows.map(renderMineCard)}
-                      </Box>
-                    )}
-                    <Typography variant="h6" component="h2" sx={{ mb: 1 }}>
-                      Course collections
-                    </Typography>
-                    {courseRows.length === 0 ? (
-                      <Typography color="text.secondary">
-                        No course collections you own yet.
-                      </Typography>
-                    ) : (
-                      <Box
-                        data-testid="my-collections-courses-grid"
-                        sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}
-                      >
-                        {courseRows.map(renderMineCard)}
-                      </Box>
-                    )}
-                  </>
+                  <Box
+                    data-testid="my-collections-courses-grid"
+                    sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}
+                  >
+                    {courseRows.map(renderMineCard)}
+                  </Box>
                 )}
               </>
             ) : (

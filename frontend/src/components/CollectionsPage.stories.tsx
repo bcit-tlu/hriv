@@ -419,22 +419,22 @@ export const MyCollections: Story = {
     docs: {
       description: {
         story:
-          'Collection homes (#2102): Cards becomes the My Collections view — the caller’s owned set in Personal and Course sections (course cards carry their category path), with client-side search/sort and a Manage-images affordance on each card. Table/Graph stay one toggle away for staff; students get the flat grid with no toggle.',
+          'Collection homes (#2102): the Collections page organises the caller’s owned set under My Collections / Course Collections tabs (course cards carry their category path), with client-side search/sort and a Manage-images affordance on each card. Table/Graph stay one toggle away for staff; students get the flat grid with no tabs or toggle.',
       },
     },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('heading', { name: 'My collections' })).toBeInTheDocument()
-    await expect(
-      canvas.getByRole('heading', { level: 2, name: 'Personal collections' }),
-    ).toBeInTheDocument()
-    await expect(
-      canvas.getByRole('heading', { level: 2, name: 'Course collections' }),
-    ).toBeInTheDocument()
+    await expect(canvas.getByRole('heading', { name: 'Collections' })).toBeInTheDocument()
+    const tabs = canvas.getByTestId('my-collections-tabs')
+    await expect(within(tabs).getByRole('tab', { name: 'My Collections' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     await expect(canvas.getByTestId('my-collections-personal-grid')).toHaveTextContent(
       'Revision set',
     )
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Course Collections' }))
     await expect(canvas.getByTestId('my-collections-courses-grid')).toHaveTextContent(
       'Lab 3 slides',
     )

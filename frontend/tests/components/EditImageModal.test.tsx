@@ -240,15 +240,15 @@ describe('EditImageModal – form fields and save', () => {
     ).toBeInTheDocument()
   })
 
-  it('orders Name, Description, Category, Instructor note, Copyright', () => {
+  it('orders Name, Description, Copyright, Instructor note, Category (#2102 follow-up)', () => {
     renderModal()
 
     const fields = [
       screen.getByRole('textbox', { name: 'Name' }),
       screen.getByRole('textbox', { name: 'Description' }),
-      screen.getByRole('combobox', { name: 'Category' }),
-      screen.getByRole('textbox', { name: 'Instructor note' }),
       screen.getByRole('textbox', { name: 'Copyright' }),
+      screen.getByRole('textbox', { name: 'Instructor note' }),
+      screen.getByRole('combobox', { name: 'Category' }),
     ]
     fields.slice(1).forEach((field, i) => {
       expect(fields[i].compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(

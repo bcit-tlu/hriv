@@ -53,9 +53,17 @@ Use the `role` control to see how the visibility options and pickers change per 
 ## Examples
 
 Admins and instructors must select a category when creating a collection — unless the
-audience is the Private default (Private collections are never filed).
+audience is the Private default (Private collections are never filed). Visible to sits
+beneath the description, and the category picker renders only while the audience is
+non-Private (#2102 pre-merge refinement): picking Private hides the picker and clears the
+filing — on a filed edit under collection homes the pick itself is the staged unfile (see
+Private Unfiles On Save) — and widening again restores the original filing.
 In edit mode, **View Collection** navigates immediately when the form is clean
 and asks for confirmation before discarding dirty changes.
+
+### Private unfiles on save
+
+<Canvas of={CollectionEditDialogStories.PrivateUnfilesOnSave} />
 
 ### Editing
 

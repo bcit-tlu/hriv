@@ -536,6 +536,16 @@ removed the rollout flag, making binning unconditional.
     collections exist only behind the Collections app-bar icon and should
     not be named as a species in course-category surfaces. A dedicated
     move/conversion surface is a possible future follow-up.
+  - **Private pick unfiles (#2102, operator refinement pre-merge).** The
+    Edit Collection dialog gains one carve-out to "unfiling is not offered
+    in pickers": on a filed edit, picking **Private** in Visible to IS the
+    unfile — staged until Save, using the hide-first/unfile/visibility
+    chain (#1982), and re-widening the audience before Save restores the
+    original category. The Private option there drops its "only you" /
+    "only owners" descriptor and carries the consequence caption
+    ("Collection will move from this category to the My Collections
+    page") instead. The picker itself still offers no unfile verb; the
+    manage-structure conversion verbs are unchanged.
   - **Warnings.** Converting or deleting a collection warns when its
     images are linked from other collections.
   - **Deletion.** Deleting a collection that holds images sends them to
@@ -571,6 +581,20 @@ removed the rollout flag, making binning unconditional.
     `?page=my-collections` while the internal page id stays
     `collections`; both spellings deep-link, and telemetry keeps the
     internal id.
+  - **Collections page refinements (#2102, operator pass pre-merge
+    2026-12).** The page and its app-bar icon are named **Collections**;
+    the owned feed organizes under **My Collections** / **Course
+    Collections** tabs (the toggle's Mine/Cards entry is retired —
+    Table/Graph stay as the staff-only fleet toggle beside the tabs),
+    and My Collections tiles carry no move affordance (filing happens in
+    the Edit dialog). The New/Edit Collection dialog puts Visible to
+    beneath the description and renders the category picker only for a
+    non-Private audience. The Add/Edit Images dialogs order fields
+    dropzone → name → description → copyright → instructor note →
+    [category picker] → measurement → metadata, move visibility to a
+    Hide/Show button in the dialog header (the Edit Image convention),
+    and render no category picker when the upload was opened from a
+    collection (the destination is fixed to it).
   - **Linked-member mark (#2100, picked 2026-12-11).** Linked members carry
     a small circular badge with the `Share` glyph pinned to the tile's
     top-left corner — the share metaphor for "shown here, lives elsewhere".
