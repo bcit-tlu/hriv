@@ -444,7 +444,10 @@ export default function CategoryPickerSelect({
                         size="small"
                         onMouseDown={(e) => e.stopPropagation()}
                         onClick={(e) => handleAddClick(e, null)}
-                        sx={{ p: 0.5, pointerEvents: 'auto' }}
+                        // The row is inert but the button is not: re-enable
+                        // pointer events AND the normal action color so it
+                        // reads as operable, not disabled.
+                        sx={{ p: 0.5, pointerEvents: 'auto', color: 'action.active' }}
                       >
                         <AddIcon fontSize="small" />
                       </IconButton>
