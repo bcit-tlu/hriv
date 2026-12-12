@@ -42,6 +42,9 @@ import MyCollectionsDrawer, {
 } from './components/MyCollectionsDrawer'
 import ReorderSnackbar from './components/ReorderSnackbar'
 import ManageCategoriesDialog from './components/ManageCategoriesDialog'
+import CollectionDuplicatesReportDialog, {
+  type AbsorbConversionInfo,
+} from './components/CollectionDuplicatesReportDialog'
 import MeasurementReviewPage from './components/MeasurementReviewPage'
 import AdminPage from './components/AdminPage'
 import AppShell from './components/AppShell'
@@ -2349,6 +2352,27 @@ export default function App() {
     [categories, refreshCategories, setErrorSnack],
   )
 
+  // One-category duplicates report (#2103): the dialog self-fetches; each
+  // conversion re-files the collection where the absorbed category sat and
+  // deletes the category, so both scopes' revisions are stale and a Browse
+  // path pointing at the removed category falls back to its parent —
+  // mirrors the convert-to-collection truncation above.
+  const [duplicatesReportOpen, setDuplicatesReportOpen] = useState(false)
+  const handleDuplicatesConverted = useCallback(
+    async (info: AbsorbConversionInfo) => {
+      tileOrderingCoordinator.invalidateRevision(info.categoryParentId)
+      if (info.previousFilingId !== info.categoryParentId) {
+        tileOrderingCoordinator.invalidateRevision(info.previousFilingId)
+      }
+      setPath((prev) => {
+        const idx = prev.findIndex((seg) => seg.id === info.categoryId)
+        return idx >= 0 ? prev.slice(0, idx) : prev
+      })
+      await refreshCategories()
+    },
+    [refreshCategories],
+  )
+
   const handleConvertCollectionToPersonal = useCallback(
     async (collection: CollectionSummary) => {
       try {
@@ -4196,6 +4220,16 @@ export default function App() {
           canEditContent ? handleConvertCollectionToCategory : undefined
         }
         onDeleteCollection={canEditContent ? handleDeleteCollectionFromStructure : undefined}
+        onOpenDuplicatesReport={
+          canEditContent && collectionsEnabled ? () => setDuplicatesReportOpen(true) : undefined
+        }
+      />
+
+      {/* One-category duplicates report (#2103) */}
+      <CollectionDuplicatesReportDialog
+        open={duplicatesReportOpen}
+        onClose={() => setDuplicatesReportOpen(false)}
+        onConverted={handleDuplicatesConverted}
       />
 
       {/* Move category dialog */}

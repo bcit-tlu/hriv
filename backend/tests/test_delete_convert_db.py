@@ -30,6 +30,8 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+import app.conversions as conversions_mod
+
 from app.database import settings
 from app.models import (
     BrowseState,
@@ -51,9 +53,11 @@ from app.routers.categories import (
     delete_category,
 )
 from app.routers.collections import (
+    absorb_category_endpoint,
     bulk_delete_collections,
     bulk_update_collections,
     collection_delete_impact,
+    collection_duplicates_report,
     convert_collection_to_category_endpoint,
     convert_to_category_impact,
     delete_collection,
@@ -63,6 +67,7 @@ from app.routers.images import delete_image
 from app.routers.recycle_bin import restore_recycle_bin_images
 from app.tile_order import load_scope_tiles
 from app.schemas import (
+    AbsorbCategoryRequest,
     CollectionBulkDelete,
     CollectionBulkUpdate,
     CollectionMove,
@@ -1540,7 +1545,7 @@ async def test_convert_personal_collection_appends_at_end(session_factory) -> No
 async def test_convert_result_carries_slot_thumbs(session_factory) -> None:
     """Discarded membership rows hand their rendered thumbnails to the
     endpoint for post-commit cleanup (otherwise the files orphan)."""
-    from app.conversions import convert_collection_to_category
+    convert_collection_to_category = conversions_mod.convert_collection_to_category
 
     async with session_factory() as session:
         instructor = await _get_user(
@@ -1684,3 +1689,720 @@ async def test_convert_personal_to_root_locks_root_scope(session_factory) -> Non
         assert browse_after > (browse_before or 0)
         cat = await session.get(Category, result.category.id)
         assert cat.parent_id is None
+
+
+# ---------------------------------------------------------------------------
+# One-category duplicates report + absorb (issue §12, decision 15)
+# ---------------------------------------------------------------------------
+
+
+async def test_duplicates_report_classification(session_factory) -> None:
+    """Exact copies, each disqualifying difference, and the absent cases."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+
+        # 1. Exact copy: identical live image sets, leaf category, no
+        # filed collections, parented.
+        cat_exact = await _new_category(session, parent_id=parent)
+        img_e1 = await _new_image(session, category_id=cat_exact)
+        img_e2 = await _new_image(session, category_id=cat_exact)
+        coll_exact = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_exact, img_e1, 0)
+        await _link(session, coll_exact, img_e2, 1)
+        # A second slot of the same image does not break exactness.
+        await _link(session, coll_exact, img_e1, 2)
+
+        # 2. Subset: the category has an image the collection lacks.
+        cat_sub = await _new_category(session, parent_id=parent)
+        img_s1 = await _new_image(session, category_id=cat_sub)
+        await _new_image(session, category_id=cat_sub)  # never a member
+        coll_sub = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_sub, img_s1, 0)
+
+        # 3. Category with a sub-category.
+        cat_kids = await _new_category(session, parent_id=parent)
+        await _new_category(session, parent_id=cat_kids)
+        img_k = await _new_image(session, category_id=cat_kids)
+        coll_kids = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_kids, img_k, 0)
+
+        # 4. Category holding a collection.
+        cat_holds = await _new_category(session, parent_id=parent)
+        img_h = await _new_image(session, category_id=cat_holds)
+        coll_holds = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_holds, img_h, 0)
+        await _new_collection(session, instructor.id, category_id=cat_holds)
+
+        # 5. Root-level category: no parent to re-file into.
+        cat_root = await _new_category(session)
+        img_r = await _new_image(session, category_id=cat_root)
+        coll_root = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_root, img_r, 0)
+
+        # Absent: cross-category collection (members homed in two
+        # categories).
+        coll_cross = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_cross, img_e1, 0)
+        await _link(session, coll_cross, img_s1, 1)
+
+        # Absent: all of a category's images plus one homed in the
+        # collection itself — a "superset" is cross-home, so it can never
+        # appear as a one-category candidate.
+        coll_super = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_super, img_e1, 0)
+        await _link(session, coll_super, img_e2, 1)
+        await _homed_image(session, coll_super, member_order=2)
+
+        # Absent: a personal (unfiled) collection duplicating exactly.
+        coll_personal = await _new_collection(session, instructor.id)
+        await _link(session, coll_personal, img_r, 0)
+
+        # Absent: a synchronized collection duplicating exactly.
+        coll_sync = await _new_collection(
+            session, instructor.id, type_="synchronized", category_id=parent
+        )
+        await _link(session, coll_sync, img_r, 0)
+
+        # Absent: a memberless collection has no home category at all.
+        await _new_collection(session, instructor.id, category_id=parent)
+        await session.commit()
+
+        rows = await collection_duplicates_report(instructor, session)
+        mine = {r.collection.id: r for r in rows if r.collection.id in {
+            coll_exact, coll_sub, coll_kids, coll_holds, coll_root,
+            coll_cross, coll_super, coll_personal, coll_sync,
+        }}
+
+        exact = mine[coll_exact]
+        assert exact.exact_copy is True
+        assert exact.member_count == 2  # distinct images, not slots
+        assert exact.category_image_count == 2
+        assert exact.extra_in_category == 0
+        assert exact.category.id == cat_exact
+        assert exact.collection.category_id == parent
+
+        subset = mine[coll_sub]
+        assert subset.exact_copy is False
+        assert subset.extra_in_category == 1
+
+        kids = mine[coll_kids]
+        assert kids.exact_copy is False
+        assert kids.subcategory_count == 1
+
+        holds = mine[coll_holds]
+        assert holds.exact_copy is False
+        assert holds.category_collection_count == 1
+
+        rootless = mine[coll_root]
+        assert rootless.exact_copy is False
+        assert rootless.category.parent_id is None
+
+        for absent in (coll_cross, coll_super, coll_personal, coll_sync):
+            assert absent not in mine
+
+
+async def test_absorb_category_preserves_access_and_member_state(
+    session_factory,
+) -> None:
+    """Order, saved views, labels, restrictions and student access survive;
+    the collection re-files where the category sat."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        prog = Program(name=_n("prog"))
+        session.add(prog)
+        student_in_id = await _new_user(session, "student")
+        student_out_id = await _new_user(session, "student")
+        await session.flush()
+        await session.execute(
+            user_programs.insert(),
+            [{"user_id": student_in_id, "program_id": prog.id}],
+        )
+        parent = await _new_category(session)
+        sibling_cat = await _new_category(session, parent_id=parent, sort_order=0)
+        cat_id = await _new_category(session, parent_id=parent, sort_order=1)
+        img1 = await _new_image(session, category_id=cat_id, sort_order=0)
+        img2 = await _new_image(session, category_id=cat_id, sort_order=1)
+        # Filed beside the category — the refile gate requires it so the
+        # absorb can never widen the tile's audience.
+        coll_id = await _new_collection(session, instructor.id, category_id=parent)
+        await _link(session, coll_id, img1, 3)
+        await _link(session, coll_id, img2, 7)
+        session.add(
+            CollectionImage(
+                collection_id=coll_id,
+                image_id=img1,
+                sort_order=9,
+                viewport_state={"x": 1},
+                label="view label",
+            )
+        )
+        await session.execute(
+            text(
+                "INSERT INTO category_programs (category_id, program_id) "
+                "VALUES (:cid, :pid)"
+            ),
+            {"cid": cat_id, "pid": prog.id},
+        )
+        await session.commit()
+
+        student_in = await _get_user(session, student_in_id)
+        student_out = await _get_user(session, student_out_id)
+        before = {
+            img: (
+                await _student_can_open(session, student_in, img),
+                await _student_can_open(session, student_out, img),
+            )
+            for img in (img1, img2)
+        }
+        assert before == {img1: (True, False), img2: (True, False)}
+
+        out = await absorb_category_endpoint(
+            coll_id,
+            AbsorbCategoryRequest(category_id=cat_id),
+            instructor,
+            session,
+        )
+        await session.commit()
+        assert out.id == coll_id
+
+        assert await session.get(Category, cat_id) is None
+        coll = await _get_collection(session, coll_id)
+        assert coll.category_id == parent  # re-filed where the category sat
+        assert coll.visibility == "restricted"  # adopted from the category
+        assert coll.hidden is False
+        coll_prog_ids = set(
+            (
+                await session.execute(
+                    select(collection_programs.c.program_id).where(
+                        collection_programs.c.collection_id == coll_id
+                    )
+                )
+            ).scalars()
+        )
+        assert coll_prog_ids == {prog.id}
+
+        # Images re-homed; every membership row — order, saved view, label —
+        # untouched.
+        for img_id, order in ((img1, 3), (img2, 7)):
+            img = await session.get(Image, img_id)
+            assert img is not None
+            assert img.category_id is None
+            assert img.home_collection_id == coll_id
+            assert await session.scalar(
+                select(CollectionImage.id).where(
+                    CollectionImage.collection_id == coll_id,
+                    CollectionImage.image_id == img_id,
+                    CollectionImage.sort_order == order,
+                )
+            ) is not None
+        saved_row = (
+            await session.execute(
+                select(CollectionImage).where(
+                    CollectionImage.collection_id == coll_id,
+                    CollectionImage.image_id == img1,
+                    CollectionImage.sort_order == 9,
+                )
+            )
+        ).scalars().one()
+        assert saved_row.viewport_state == {"x": 1}
+        assert saved_row.label == "view label"
+
+        # Effective student access is exactly preserved.
+        student_in = await _get_user(session, student_in_id)
+        student_out = await _get_user(session, student_out_id)
+        for img in (img1, img2):
+            assert await _student_can_open(session, student_in, img)
+            assert not await _student_can_open(session, student_out, img)
+
+        # The collection tile sits where the category tile sat — the
+        # substitution drops its own earlier entry in the same scope.
+        tiles = await load_scope_tiles(session, parent)
+        assert [(t.type, t.id) for t in tiles] == [
+            ("category", sibling_cat),
+            ("collection", coll_id),
+        ]
+
+
+async def test_absorb_category_carries_hidden_narrowing(session_factory) -> None:
+    """Hidden state follows the category when carrying it narrows — a
+    visible collection absorbing a hidden category hides. The reverse
+    (unhiding) widens the tile's audience, so the scope gate rejects it."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+
+        hidden_cat = await _new_category(
+            session, parent_id=parent, status="hidden"
+        )
+        img_h = await _new_image(session, category_id=hidden_cat)
+        coll_visible = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_visible, img_h, 0)
+
+        active_cat = await _new_category(session, parent_id=parent)
+        img_a = await _new_image(session, category_id=active_cat)
+        coll_hidden = await _new_collection(
+            session, instructor.id, category_id=parent, hidden=True
+        )
+        await _link(session, coll_hidden, img_a, 0)
+
+        # Already identical gates carry fine — a hidden collection whose
+        # category is also hidden keeps both.
+        twin_hidden_cat = await _new_category(
+            session, parent_id=parent, status="hidden"
+        )
+        img_t = await _new_image(session, category_id=twin_hidden_cat)
+        coll_twin_hidden = await _new_collection(
+            session, instructor.id, category_id=parent, hidden=True
+        )
+        await _link(session, coll_twin_hidden, img_t, 0)
+        await session.commit()
+
+        await absorb_category_endpoint(
+            coll_visible,
+            AbsorbCategoryRequest(category_id=hidden_cat),
+            instructor,
+            session,
+        )
+        await absorb_category_endpoint(
+            coll_twin_hidden,
+            AbsorbCategoryRequest(category_id=twin_hidden_cat),
+            instructor,
+            session,
+        )
+        with pytest.raises(HTTPException) as excinfo:
+            await absorb_category_endpoint(
+                coll_hidden,
+                AbsorbCategoryRequest(category_id=active_cat),
+                instructor,
+                session,
+            )
+        assert excinfo.value.status_code == 422
+        assert "audience" in excinfo.value.detail["message"]
+        await session.commit()
+
+        assert (await _get_collection(session, coll_visible)).hidden is True
+        assert (await _get_collection(session, coll_twin_hidden)).hidden is True
+        assert (await _get_collection(session, coll_hidden)).hidden is True
+
+
+async def test_absorb_category_cover_pin(session_factory) -> None:
+    """The category's cover pin is adopted only when the collection has
+    no cover of its own."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+
+        cat_pin = await _new_category(session, parent_id=parent)
+        img_p1 = await _new_image(session, category_id=cat_pin)
+        img_p2 = await _new_image(session, category_id=cat_pin)
+        cat = await session.get(Category, cat_pin)
+        assert cat is not None
+        cat.metadata_ = {"card_image_id": img_p2}
+        coll_no_cover = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_no_cover, img_p1, 0)
+        await _link(session, coll_no_cover, img_p2, 1)
+
+        cat_own = await _new_category(session, parent_id=parent)
+        img_o1 = await _new_image(session, category_id=cat_own)
+        cat2 = await session.get(Category, cat_own)
+        assert cat2 is not None
+        cat2.metadata_ = {"card_image_id": img_o1}
+        coll_own_cover = await _new_collection(
+            session, instructor.id, category_id=parent, cover_image_id=img_o1
+        )
+        await _link(session, coll_own_cover, img_o1, 0)
+        await session.commit()
+
+        await absorb_category_endpoint(
+            coll_no_cover,
+            AbsorbCategoryRequest(category_id=cat_pin),
+            instructor,
+            session,
+        )
+        await absorb_category_endpoint(
+            coll_own_cover,
+            AbsorbCategoryRequest(category_id=cat_own),
+            instructor,
+            session,
+        )
+        await session.commit()
+
+        assert (
+            await _get_collection(session, coll_no_cover)
+        ).cover_image_id == img_p2
+        assert (
+            await _get_collection(session, coll_own_cover)
+        ).cover_image_id == img_o1
+
+
+async def test_absorb_category_rejections(session_factory) -> None:
+    """Every non-exact shape is a 422 ``collection_not_exact_copy``."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+
+        async def expect_422(
+            coll_id: int, cat_id: int, fragment: str
+        ) -> None:
+            with pytest.raises(HTTPException) as excinfo:
+                await absorb_category_endpoint(
+                    coll_id,
+                    AbsorbCategoryRequest(category_id=cat_id),
+                    instructor,
+                    session,
+                )
+            assert excinfo.value.status_code == 422
+            assert (
+                excinfo.value.detail["code"] == "collection_not_exact_copy"
+            )
+            assert fragment in excinfo.value.detail["message"]
+
+        # Synchronized collections cannot hold images as a home-absorbing
+        # sequence does.
+        cat_sync = await _new_category(session, parent_id=parent)
+        img_sy = await _new_image(session, category_id=cat_sync)
+        coll_sync = await _new_collection(
+            session, instructor.id, type_="synchronized", category_id=parent
+        )
+        await _link(session, coll_sync, img_sy, 0)
+        await session.commit()
+        await expect_422(coll_sync, cat_sync, "Only sequence collections")
+
+        # Personal (unfiled) collections have no course surface.
+        cat_pers = await _new_category(session, parent_id=parent)
+        img_pe = await _new_image(session, category_id=cat_pers)
+        coll_pers = await _new_collection(session, instructor.id)
+        await _link(session, coll_pers, img_pe, 0)
+        await session.commit()
+        await expect_422(coll_pers, cat_pers, "course collection")
+
+        # Set mismatch: the category has an extra image.
+        cat_sub = await _new_category(session, parent_id=parent)
+        img_su = await _new_image(session, category_id=cat_sub)
+        await _new_image(session, category_id=cat_sub)
+        coll_sub = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_sub, img_su, 0)
+        await session.commit()
+        await expect_422(coll_sub, cat_sub, "differ")
+
+        # Sub-categories.
+        cat_kids = await _new_category(session, parent_id=parent)
+        await _new_category(session, parent_id=cat_kids)
+        img_ki = await _new_image(session, category_id=cat_kids)
+        coll_kids = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_kids, img_ki, 0)
+        await session.commit()
+        await expect_422(coll_kids, cat_kids, "sub-categories")
+
+        # A collection filed in the category.
+        cat_holds = await _new_category(session, parent_id=parent)
+        img_ho = await _new_image(session, category_id=cat_holds)
+        coll_holds = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_holds, img_ho, 0)
+        await _new_collection(session, instructor.id, category_id=cat_holds)
+        await session.commit()
+        await expect_422(coll_holds, cat_holds, "holds a collection")
+
+        # Root-level category.
+        cat_root = await _new_category(session)
+        img_ro = await _new_image(session, category_id=cat_root)
+        coll_root = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_root, img_ro, 0)
+        await session.commit()
+        await expect_422(coll_root, cat_root, "root-level")
+
+        # In-flight write into the category.
+        cat_busy = await _new_category(session, parent_id=parent)
+        img_bu = await _new_image(session, category_id=cat_busy)
+        coll_busy = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_busy, img_bu, 0)
+        session.add(
+            SourceImage(
+                original_filename=f"{_n('src')}.tif",
+                stored_path=f"/tmp/{_n('src')}.tif",
+                status="pending",
+                category_id=cat_busy,
+            )
+        )
+        await session.commit()
+        await expect_422(coll_busy, cat_busy, "still writing")
+
+        # The members are homed elsewhere — the named category is not
+        # their home.
+        cat_other = await _new_category(session, parent_id=parent)
+        cat_real = await _new_category(session, parent_id=parent)
+        img_re = await _new_image(session, category_id=cat_real)
+        coll_real = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_real, img_re, 0)
+        await session.commit()
+        await expect_422(coll_real, cat_other, "differ")
+
+        # Nothing to absorb: the collection has no live members.
+        cat_empty = await _new_category(session, parent_id=parent)
+        coll_empty = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await session.commit()
+        await expect_422(coll_empty, cat_empty, "no live images")
+
+        # A category nobody duplicates is a 404.
+        with pytest.raises(HTTPException) as excinfo:
+            await absorb_category_endpoint(
+                coll_real,
+                AbsorbCategoryRequest(category_id=99999999),
+                instructor,
+                session,
+            )
+        assert excinfo.value.status_code == 404
+
+
+async def test_absorb_category_widening_guards(session_factory) -> None:
+    """Non-widening guards: filing must be beside the category, user
+    owners must all be curators, and the collection's own gate must be
+    open or identical to the category's."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        student_id = await _new_user(session, "student")
+        prog = Program(name=_n("prog"))
+        session.add(prog)
+        parent = await _new_category(session)
+        elsewhere = await _new_category(session)
+
+        async def exact_pair(**coll_kwargs) -> tuple[int, int]:
+            cat_id = await _new_category(session, parent_id=parent)
+            img_id = await _new_image(session, category_id=cat_id)
+            coll_id = await _new_collection(
+                session, instructor.id, category_id=parent, **coll_kwargs
+            )
+            await _link(session, coll_id, img_id, 0)
+            await session.commit()
+            return coll_id, cat_id
+
+        async def expect_422(coll_id: int, cat_id: int, fragment: str) -> None:
+            with pytest.raises(HTTPException) as excinfo:
+                await absorb_category_endpoint(
+                    coll_id,
+                    AbsorbCategoryRequest(category_id=cat_id),
+                    instructor,
+                    session,
+                )
+            assert excinfo.value.status_code == 422
+            assert fragment in excinfo.value.detail["message"]
+
+        # Filed outside the category's parent — the refile could widen.
+        cat_far = await _new_category(session, parent_id=parent)
+        img_far = await _new_image(session, category_id=cat_far)
+        coll_far = await _new_collection(
+            session, instructor.id, category_id=elsewhere
+        )
+        await _link(session, coll_far, img_far, 0)
+        await session.commit()
+        await expect_422(coll_far, cat_far, "beside the category")
+
+        # A student co-owner would gain bin authority over course images
+        # (and owner-bypass of a carried Hidden/Restricted gate).
+        coll_owned, cat_owned = await exact_pair()
+        await session.execute(
+            collection_owners.insert(),
+            [{"collection_id": coll_owned, "user_id": student_id}],
+        )
+        await session.commit()
+        await expect_422(coll_owned, cat_owned, "student or staff owners")
+
+        # An own gate narrower than the category's would widen on carry.
+        coll_restr, cat_restr = await exact_pair()
+        await session.execute(
+            collection_programs.insert(),
+            [{"collection_id": coll_restr, "program_id": prog.id}],
+        )
+        await session.commit()
+        await expect_422(coll_restr, cat_restr, "audience")
+
+        # An own gate identical to the category's carries fine (no-op).
+        coll_same, cat_same = await exact_pair()
+        await session.execute(
+            collection_programs.insert(),
+            [{"collection_id": coll_same, "program_id": prog.id}],
+        )
+        await session.execute(
+            text(
+                "INSERT INTO category_programs (category_id, program_id) "
+                "VALUES (:cid, :pid)"
+            ),
+            {"cid": cat_same, "pid": prog.id},
+        )
+        await session.commit()
+        out = await absorb_category_endpoint(
+            coll_same,
+            AbsorbCategoryRequest(category_id=cat_same),
+            instructor,
+            session,
+        )
+        await session.commit()
+        assert out.id == coll_same
+        assert await session.get(Category, cat_same) is None
+
+
+async def test_absorb_category_member_drift_conflict(
+    session_factory, monkeypatch
+) -> None:
+    """A member removal committed after the exactness reads is caught by
+    the closing drift check — the absorb answers 409 rather than re-home
+    an image the collection no longer lists."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+        cat_id = await _new_category(session, parent_id=parent)
+        img1 = await _new_image(session, category_id=cat_id)
+        img2 = await _new_image(session, category_id=cat_id)
+        coll_id = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_id, img1, 0)
+        await _link(session, coll_id, img2, 1)
+        await session.commit()
+
+    async with session_factory() as session:
+        instructor2 = await _get_user(session, instructor.id)
+        drifted = False
+        real_execute = session.execute
+
+        async def spy_execute(statement, *args, **kwargs):
+            result = await real_execute(statement, *args, **kwargs)
+            # Fire right after the exactness member read completes — the
+            # exact window the closing drift check guards, before any
+            # write lock is held: simulate the concurrent owner edit
+            # (member removal + version bump) in a separate transaction.
+            nonlocal drifted
+            if not drifted and "collection_images" in str(statement).lower():
+                drifted = True
+                async with session_factory() as other:
+                    await other.execute(
+                        text(
+                            "DELETE FROM collection_images "
+                            "WHERE collection_id = :cid AND image_id = :iid"
+                        ),
+                        {"cid": coll_id, "iid": img2},
+                    )
+                    await other.execute(
+                        text(
+                            "UPDATE collections SET version = version + 1 "
+                            "WHERE id = :cid"
+                        ),
+                        {"cid": coll_id},
+                    )
+                    await other.commit()
+            return result
+
+        monkeypatch.setattr(session, "execute", spy_execute)
+        with pytest.raises(HTTPException) as excinfo:
+            await absorb_category_endpoint(
+                coll_id,
+                AbsorbCategoryRequest(category_id=cat_id),
+                instructor2,
+                session,
+            )
+        assert excinfo.value.status_code == 409
+        assert drifted
+        await session.rollback()
+
+    # Nothing moved: the category, both images and both memberships are
+    # untouched.
+    async with session_factory() as session:
+        assert await session.get(Category, cat_id) is not None
+        img2_row = await session.get(Image, img2)
+        assert img2_row is not None
+        assert img2_row.category_id == cat_id
+        assert img2_row.home_collection_id is None
+
+
+async def test_absorb_locks_folder_revision_before_category(
+    session_factory, monkeypatch
+) -> None:
+    """Lock-ordering guard: absorb must take the folder revision before
+    the category row — the reverse order deadlocks against a concurrent
+    tile reorder (which takes the revision first)."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+        cat_id = await _new_category(session, parent_id=parent)
+        img_id = await _new_image(session, category_id=cat_id)
+        coll_id = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_id, img_id, 0)
+        await session.commit()
+
+        order: list[str] = []
+        real_bump = conversions_mod.bump_scopes
+
+        async def spy_bump(db, keys):
+            order.append("revision")
+            return await real_bump(db, keys)
+
+        monkeypatch.setattr(conversions_mod, "bump_scopes", spy_bump)
+        real_get = AsyncSession.get
+
+        async def spy_get(self, entity, ident, **kwargs):
+            if entity is Category and kwargs.get("with_for_update"):
+                order.append("category")
+            return await real_get(self, entity, ident, **kwargs)
+
+        monkeypatch.setattr(AsyncSession, "get", spy_get)
+
+        out = await absorb_category_endpoint(
+            coll_id,
+            AbsorbCategoryRequest(category_id=cat_id),
+            instructor,
+            session,
+        )
+        await session.commit()
+        assert out.id == coll_id
+        assert order == ["revision", "category"]

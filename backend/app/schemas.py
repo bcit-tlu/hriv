@@ -1390,6 +1390,57 @@ class ConvertToCategoryImpactOut(BaseModel):
     linked_elsewhere: list[LinkedElsewhereImageOut] = []
 
 
+class DuplicatesReportCollectionOut(BaseModel):
+    """The collection half of a duplicates-report row (#2103)."""
+
+    id: int
+    name: str
+    # Where the collection is filed now — never null in the report (only
+    # course collections are candidates).
+    category_id: int
+
+
+class DuplicatesReportCategoryOut(BaseModel):
+    """The mirrored category half of a duplicates-report row (#2103)."""
+
+    id: int
+    label: str
+    # Null when the category sits at the Browse root — absorb needs the
+    # parent to re-file the collection, so such rows are never exact copies.
+    parent_id: int | None
+
+
+class DuplicatesReportRowOut(BaseModel):
+    """One row of ``GET /api/collections/duplicates-report`` (#2103, epic
+    #2091 decision 15): a sequence course collection whose live members are
+    all homed in the same category.
+
+    ``exact_copy`` is true only when the distinct member set equals the
+    category's live direct images and the category has no sub-categories,
+    no filed collections and a parent — the cases
+    ``POST …/absorb-category`` accepts. Otherwise the difference fields
+    describe why not. Members are always a subset of the category's images
+    (every member is homed there), so the only set difference direction is
+    ``extra_in_category``.
+    """
+
+    collection: DuplicatesReportCollectionOut
+    category: DuplicatesReportCategoryOut
+    member_count: int
+    category_image_count: int
+    exact_copy: bool
+    extra_in_category: int
+    subcategory_count: int
+    category_collection_count: int
+
+
+class AbsorbCategoryRequest(BaseModel):
+    """``POST /api/collections/{id}/absorb-category`` body: the category
+    the collection absorbs — the one its members are all homed in."""
+
+    category_id: int
+
+
 class CollectionDeleteImpactOut(BaseModel):
     """Preflight for the delete-collection confirmation (#2096): how many
     images the collection holds (they move to the recycle bin), how many

@@ -47,6 +47,29 @@ image count. Clicking a collection's name opens its member manager.
   images become the members of a new collection filed in the same spot,
   keeping the name, cover and restrictions.
 
+## Turning a category into a collection
+
+Some collections end up duplicating the category their images live in —
+the same set of images in both places, one as a Browse folder and one as
+a collection. The **One-category duplicates…** button at the bottom of
+the **Manage structure** window opens a report of these pairs: every
+collection whose members all live in a single category.
+
+- A pair where the collection is an **exact copy** of the category —
+  the same images, and the category has no sub-categories or other
+  collections — offers **Convert**. Converting moves the images into the
+  collection (keeping their order, saved views and labels), carries the
+  category's restrictions and Hidden state onto the collection, files
+  the collection where the category sat, and deletes the emptied
+  category. Students see exactly the same images before and after.
+  Convert refuses — saying what to adjust first — when converting could
+  widen access: the collection must sit beside the category, have no
+  student or staff owners, and have an audience that is open or already
+  matches the category's.
+- Every other pair describes what differs — extra images in the
+  category, sub-categories, or other collections the category holds —
+  so you can tidy it by hand first. Nothing is converted automatically.
+
 ## Move a category (make it a sub-category)
 
 - Click the **move arrow** on a category tile on the **Home** page, then

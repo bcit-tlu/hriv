@@ -87,6 +87,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
   const onConvertCollectionToPersonal = overrides.onConvertCollectionToPersonal ?? undefined
   const onConvertCollectionToCategory = overrides.onConvertCollectionToCategory ?? undefined
   const onDeleteCollection = overrides.onDeleteCollection ?? undefined
+  const onOpenDuplicatesReport = overrides.onOpenDuplicatesReport ?? undefined
   return {
     onClose,
     onAddCategory,
@@ -99,6 +100,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
     onConvertCollectionToPersonal,
     onConvertCollectionToCategory,
     onDeleteCollection,
+    onOpenDuplicatesReport,
     ...render(
       <ManageCategoriesDialog
         open={overrides.open ?? true}
@@ -123,6 +125,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
         onConvertCollectionToPersonal={onConvertCollectionToPersonal}
         onConvertCollectionToCategory={onConvertCollectionToCategory}
         onDeleteCollection={onDeleteCollection}
+        onOpenDuplicatesReport={onOpenDuplicatesReport}
       />,
     ),
   }
@@ -137,6 +140,20 @@ describe('ManageCategoriesDialog — basics', () => {
     renderDialog()
     expect(screen.getByText('Manage structure')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+  })
+
+  it('opens the one-category duplicates report from the actions row (#2103)', async () => {
+    const onOpenDuplicatesReport = vi.fn()
+    renderDialog({ collectionHomesEnabled: true, onOpenDuplicatesReport })
+    await userEvent.click(screen.getByRole('button', { name: 'One-category duplicates…' }))
+    expect(onOpenDuplicatesReport).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides the duplicates report entry without the handler or the homes flag', () => {
+    renderDialog({ collectionHomesEnabled: true })
+    expect(screen.queryByRole('button', { name: 'One-category duplicates…' })).toBeNull()
+    renderDialog({ onOpenDuplicatesReport: vi.fn() })
+    expect(screen.queryByRole('button', { name: 'One-category duplicates…' })).toBeNull()
   })
 
   it('uses the medium full-width dialog so long category labels have more room before wrapping', () => {
