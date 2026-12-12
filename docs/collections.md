@@ -1446,7 +1446,15 @@ Collections page", and Save chains the hide-first shield, the unfile move,
 and the visibility PATCH (#1982). With the homes flag off the legacy
 contract holds: the **Private** option disables on a filed edit with the
 "remove it from the category" caption — on create the pick is cleared on
-the way in.
+the way in. Under `collection_homes` the create picker opens on the
+standard selectable root row — **None (top-level) category**, with its
+add-child button on the right as in the image pickers — instead of the
+legacy "+ New top-level category" row, and the collapsed select names the
+unfiled default with that label rather than a "Select a category"
+placeholder (#2102 operator refinement); a Public/Restricted create still
+requires a real category, so picking None leaves Create disabled. The
+shared picker default label was standardized to "None (top-level)
+category" across the image and collection pickers in the same pass.
 
 **Delete.** Lives inside `CollectionEditDialog` only (#1554 — the
 `EditImageModal` convention; there is no card or detail-header delete):

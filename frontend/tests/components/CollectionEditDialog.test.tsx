@@ -915,6 +915,59 @@ describe('CollectionEditDialog', () => {
       })
       expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('No category')
     })
+
+    it('create mode under collection homes renders the standard selectable root row (#2102)', async () => {
+      const user = userEvent.setup()
+      renderDialog(
+        {
+          accessLevelsEnabled: true,
+          collectionHomesEnabled: true,
+          categories: [makeCategory({ id: 10, label: 'Histology' })],
+          onAddCategory: vi.fn(),
+        },
+        makeAuth('instructor'),
+      )
+      // A curator create defaults to Private — the picker renders only
+      // after the audience widens.
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      const combo = screen.getByRole('combobox', { name: 'Category' })
+      // No placeholder under homes: the collapsed select names the unfiled
+      // default with the shared picker label.
+      expect(combo).toHaveTextContent('None (top-level) category')
+      await user.click(combo)
+      // The standard root row — selectable, first, its add-child button on
+      // the right; the legacy '+ New top-level category' row is gone.
+      const rootRow = screen.getByRole('option', { name: /None \(top-level\) category/ })
+      expect(rootRow).not.toHaveAttribute('aria-disabled', 'true')
+      expect(within(rootRow).getByRole('button', { name: 'Add child category' })).toBeVisible()
+      expect(
+        screen.queryByRole('option', { name: 'New top-level category' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('re-picking None in create returns to the unfiled default and re-blocks a public create (#2102)', async () => {
+      const user = userEvent.setup()
+      renderDialog(
+        {
+          accessLevelsEnabled: true,
+          collectionHomesEnabled: true,
+          categories: [makeCategory({ id: 10, label: 'Histology' })],
+        },
+        makeAuth('instructor'),
+      )
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      await user.type(screen.getByLabelText('Collection name'), 'Lab collection')
+      const combo = screen.getByRole('combobox', { name: 'Category' })
+      // Public filing is required — the unfiled default keeps Create disabled.
+      expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+      await user.click(combo)
+      await user.click(await screen.findByRole('option', { name: /Histology/ }))
+      expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
+      await user.click(combo)
+      await user.click(await screen.findByRole('option', { name: /None \(top-level\) category/ }))
+      expect(combo).toHaveTextContent('None (top-level) category')
+      expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+    })
   })
 
   describe('role gating', () => {

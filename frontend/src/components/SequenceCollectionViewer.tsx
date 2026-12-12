@@ -441,9 +441,11 @@ export default function SequenceCollectionViewer({
     [current, failedIds, images, onError, selectMember],
   )
 
-  // Graph View normally lives in the viewer panel's Links tab — these
-  // early returns mount no panel, so the alerts carry the action to keep
-  // the graph reachable when nothing can be displayed.
+  // Graph View normally lives in the viewer panel's Links tab — the
+  // early returns mount no panel, so alerts for collections that DO hold
+  // images carry the action to keep the graph reachable when nothing can
+  // be displayed. An empty collection has no graph to reach — its notice
+  // renders no action (#2102 follow-up).
   const graphAction = onOpenGraph ? (
     <Button
       size="small"
@@ -462,7 +464,7 @@ export default function SequenceCollectionViewer({
         severity="info"
         sx={{ mt: 3 }}
         data-testid="sequence-viewer-empty"
-        action={graphAction}
+        action={collection.memberCount > 0 ? graphAction : undefined}
       >
         {collection.memberCount > 0
           ? 'All images in this collection are currently restricted.'

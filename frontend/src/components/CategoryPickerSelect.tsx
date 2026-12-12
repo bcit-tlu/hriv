@@ -127,7 +127,7 @@ export default function CategoryPickerSelect({
   label = 'Category',
   excludeCategoryId,
   includeRoot = true,
-  rootLabel = 'None (top level)',
+  rootLabel = 'None (top-level) category',
   blankRootRow = false,
   placeholder,
   disabled = false,

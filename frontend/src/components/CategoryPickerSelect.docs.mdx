@@ -36,7 +36,11 @@ non-selectable**: unfiling is a structural operation that lives in the
 manage-structure dialog, so the picker offers only real categories. The
 row exists purely to anchor the top-level add-child button; the collapsed
 select still names the unfiled state (e.g. "No category") in muted text
-when the current value is root.
+when the current value is root. The New Collection dialog is the one
+carve-out (#2102 follow-up): there is nothing to unfile in create mode,
+so its picker renders the standard selectable root row — the shared
+"None (top-level) category" label with the add-child button on the
+right — and no placeholder.
 
 <Primary />
 

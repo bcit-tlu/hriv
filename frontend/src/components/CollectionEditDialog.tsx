@@ -653,14 +653,28 @@ export default function CollectionEditDialog({
             Private clears the staged filing on the way in. */}
         {canFile && visibility !== 'private' && (
           <Box sx={{ mt: 2 }}>
+            {/* Under homes the create picker renders the standard root row
+                (#2102 follow-up): selectable, the shared 'None (top-level)
+                category' label, add-child button on the right — matching the
+                image dialogs instead of the legacy '+ New top-level
+                category' row. Edit keeps the blank non-selectable anchor row
+                (unfiling is structural); the flag-off layout is unchanged. */}
             <CategoryPickerSelect
               categories={categories}
               value={categoryId == null ? null : categoryDestination(categoryId)}
               onChange={(d) => setCategoryId(destinationToCategoryId(d))}
-              includeRoot={isEdit}
-              rootLabel={collectionHomesEnabled ? 'No category' : 'None. Access in Collections.'}
-              blankRootRow={collectionHomesEnabled}
-              placeholder={isEdit ? undefined : 'Select a category'}
+              includeRoot={isEdit || collectionHomesEnabled === true}
+              rootLabel={
+                collectionHomesEnabled === true
+                  ? isEdit
+                    ? 'No category'
+                    : 'None (top-level) category'
+                  : 'None. Access in Collections.'
+              }
+              blankRootRow={collectionHomesEnabled === true && isEdit}
+              placeholder={
+                isEdit || collectionHomesEnabled === true ? undefined : 'Select a category'
+              }
               onAddCategory={onAddCategory}
               onEditCategory={onEditCategory}
               onToggleVisibility={onToggleVisibility}

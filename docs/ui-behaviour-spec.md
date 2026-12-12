@@ -809,7 +809,9 @@ returned by the API (UX only — the backend re-checks).
   unfiled one locks the **Category** picker, #1982.)
 - **Given** a collection filing picker, **Then** its null option reads
   **None. Access in Collections.** in Move, Edit, and Bulk Edit;
-  the shared picker default remains **None (top level)**. The Move dialog says:
+  the shared picker default reads **None (top-level) category** (#2102
+  follow-up — standardized across the image and collection pickers). The
+  Move dialog says:
   “File “<name>” into a Browse category. Collections that aren't filed don't
   appear on Browse.”
 - **Given** a private selection is filed in Bulk Edit, **Then** the warning
@@ -893,9 +895,11 @@ image name}` accessible name, including for multiple saved views of one image;
   the image's edit-details dialog) and the right-aligned **Open** action
   (launch icon → the normal `?image={id}` view). A panel left open
   keeps showing the current member's details as the sequence steps. When
-  no member can render (empty or all failed/restricted), the empty-state
-  alert carries the **Graph View** action instead so the collection graph
-  stays reachable.
+  no member can render but the collection does hold images (all failed or
+  all restricted), the empty-state alert carries the **Graph View** action
+  instead so the collection graph stays reachable; a truly empty
+  collection's notice renders no action — there is no graph to reach
+  (#2102 follow-up).
 - **Given** the sequence viewer is in OSD full-page mode, **Then** an
   independent filmstrip bands the frame's top edge to edge — always
   visible regardless of the Show/Hide thumbnails preference — with the
@@ -1546,7 +1550,13 @@ committed on Save) in the edit modals.
   the staged unfile (the option carries no "only you" descriptor; its
   caption reads "Collection will move from this category to the My
   Collections page"), with the original filing restored if the audience
-  is re-widened before Save.
+  is re-widened before Save. Under the flag the New dialog's picker opens
+  on the standard selectable root row — **None (top-level) category**,
+  its add-child button on the right like the image pickers — instead of
+  the legacy "+ New top-level category" row, and the collapsed select
+  names the unfiled default with that label rather than a "Select a
+  category" placeholder; a Public/Restricted create still requires a real
+  category, so picking None keeps Create disabled.
 - **Given** the Add/Edit Images dialogs (#2102 pre-merge refinement),
   **Then** fields order drop zone → name → description → copyright →
   instructor note → category picker → measurement settings → metadata;

@@ -546,6 +546,18 @@ removed the rollout flag, making binning unconditional.
     ("Collection will move from this category to the My Collections
     page") instead. The picker itself still offers no unfile verb; the
     manage-structure conversion verbs are unchanged.
+  - **New Collection picker root row (#2102, operator refinement).** The
+    create dialog's picker opens on the standard selectable root row —
+    "None (top-level) category" with its add-child button on the right —
+    matching the image pickers instead of the legacy "+ New top-level
+    category" row, and the collapsed select names the unfiled default
+    with that label (no "Select a category" placeholder). A Public or
+    Restricted create still requires a real category, so the None row is
+    a truthful display of the unfiled default rather than a submittable
+    choice. The shared picker default label was standardized to "None
+    (top-level) category" across the image and collection pickers in the
+    same pass; Edit/Move filing pickers keep the blank non-selectable
+    anchor row.
   - **Warnings.** Converting or deleting a collection warns when its
     images are linked from other collections.
   - **Deletion.** Deleting a collection that holds images sends them to

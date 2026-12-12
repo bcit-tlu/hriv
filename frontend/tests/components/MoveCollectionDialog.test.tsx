@@ -12,7 +12,7 @@ vi.mock('../../src/components/CategoryPickerSelect', () => ({
     value,
     onChange,
     label,
-    rootLabel = 'None (top level)',
+    rootLabel = 'None (top-level) category',
     blankRootRow = false,
   }: {
     value: { kind: string; categoryId?: number } | null
