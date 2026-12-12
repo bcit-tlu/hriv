@@ -574,6 +574,20 @@ removed the rollout flag, making binning unconditional.
   - **No automatic conversion.** Existing one-category collections are not
     converted automatically; a report lists them with a one-step
     conversion an instructor confirms.
+  - **Duplicates report shape (#2103, settled at implementation).** The
+    report lives behind the **One-category duplicates…** button in the
+    Manage structure dialog and lists every filed sequence collection
+    whose members all share one home category. Only an **exact copy** —
+    same image set, and the category has no sub-categories or other
+    collections — gets the one-step Convert; every other pair just
+    describes what differs. Conversion absorbs the category _into_ the
+    collection (member order, saved views and labels survive because the
+    membership rows are never rewritten), carries the category's
+    restrictions and Hidden state without widening, refiles the
+    collection where the category sat, and deletes the emptied category.
+    Both endpoints are role-scoped (admin/instructor), matching the other
+    conversions — the fleet-wide report is curatorial cleanup data, and
+    the absorb touches only globally-curatorial operations.
   - **Surfaces.** The Collections tab is removed; the My Collections
     drawer becomes a My Collections page opened from an app-bar icon to
     the right of Search. Homed images carry no mark; only linked images

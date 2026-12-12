@@ -21,7 +21,7 @@ the endpoint; the durable multi-row choreography lives here.
 import dataclasses
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .collection_homes import (
@@ -588,3 +588,369 @@ async def convert_collection_to_category(
         cover_thumb=cover_thumb,
         slot_thumbs=slot_thumbs,
     )
+
+
+# ---------------------------------------------------------------------------
+# One-category duplicates report + absorb (epic #2091 decision 15, #2103)
+# ---------------------------------------------------------------------------
+
+COLLECTION_NOT_EXACT_COPY = "collection_not_exact_copy"
+
+
+def _not_exact_copy(
+    message: str, collection_id: int, category_id: int
+) -> HTTPException:
+    return _not_convertible(
+        COLLECTION_NOT_EXACT_COPY,
+        message,
+        collection_id=collection_id,
+        category_id=category_id,
+    )
+
+
+@dataclasses.dataclass
+class DuplicatesReportRow:
+    """One candidate pair: a sequence course collection whose live members
+    are all homed in the same category."""
+
+    collection_id: int
+    collection_name: str
+    filing_category_id: int
+    category_id: int
+    category_label: str
+    category_parent_id: int | None
+    member_count: int
+    category_image_count: int
+    exact_copy: bool
+    extra_in_category: int
+    subcategory_count: int
+    category_collection_count: int
+
+
+async def duplicates_report(db: AsyncSession) -> list[DuplicatesReportRow]:
+    """Sequence course collections whose members all share one home
+    category, classified for the one-step conversion report (#2103).
+
+    A collection is a candidate when every live member image is homed in
+    the same category. Since a member homed in a category *is* one of the
+    category's direct images, the member set is always a subset — the only
+    set difference direction is "category has images not in the
+    collection". ``exact_copy`` requires set equality plus the absorb
+    preconditions: no sub-categories, no filed collections, and a parent
+    to re-file the collection into. Rows sort by collection name then id.
+    """
+    member_groups = (
+        await db.execute(
+            select(
+                CollectionImage.collection_id,
+                Image.category_id,
+                func.count(func.distinct(Image.id)),
+            )
+            .join(Image, Image.id == CollectionImage.image_id)
+            .where(live_images_clause())
+            .group_by(CollectionImage.collection_id, Image.category_id)
+        )
+    ).all()
+    homes: dict[int, list[tuple[int | None, int]]] = {}
+    for collection_id, category_id, count in member_groups:
+        homes.setdefault(collection_id, []).append((category_id, count))
+    # Exactly one home and it is a category — a second home (another
+    # category, the collection itself, or the Browse root) makes the
+    # collection cross-category and it is simply absent from the report.
+    candidates = {
+        collection_id: (entries[0][0], entries[0][1])
+        for collection_id, entries in homes.items()
+        if len(entries) == 1 and entries[0][0] is not None
+    }
+    if not candidates:
+        return []
+    collections = {
+        c.id: c
+        for c in (
+            await db.execute(
+                select(Collection).where(
+                    Collection.id.in_(list(candidates)),
+                    Collection.type == "sequence",
+                    Collection.category_id.isnot(None),
+                )
+            )
+        ).scalars()
+    }
+    cat_ids = {cat_id for cat_id, _ in candidates.values()}
+    categories = {
+        c.id: c
+        for c in (
+            await db.execute(select(Category).where(Category.id.in_(cat_ids)))
+        ).scalars()
+    }
+    cat_image_counts: dict[int, int] = dict.fromkeys(cat_ids, 0)
+    for cat_id, count in (
+        await db.execute(
+            select(Image.category_id, func.count())
+            .where(Image.category_id.in_(cat_ids), live_images_clause())
+            .group_by(Image.category_id)
+        )
+    ).all():
+        cat_image_counts[cat_id] = count
+    subcategory_counts: dict[int, int] = dict.fromkeys(cat_ids, 0)
+    for parent_id, count in (
+        await db.execute(
+            select(Category.parent_id, func.count())
+            .where(Category.parent_id.in_(cat_ids))
+            .group_by(Category.parent_id)
+        )
+    ).all():
+        subcategory_counts[parent_id] = count
+    category_collection_counts: dict[int, int] = dict.fromkeys(cat_ids, 0)
+    for filing_id, count in (
+        await db.execute(
+            select(Collection.category_id, func.count())
+            .where(Collection.category_id.in_(cat_ids))
+            .group_by(Collection.category_id)
+        )
+    ).all():
+        category_collection_counts[filing_id] = count
+    rows: list[DuplicatesReportRow] = []
+    for collection_id, (cat_id, member_count) in candidates.items():
+        collection = collections.get(collection_id)
+        category = categories.get(cat_id)
+        if collection is None or category is None:
+            continue
+        if collection.category_id is None:
+            continue  # the query excludes unfiled collections; narrow the type
+        image_count = cat_image_counts[cat_id]
+        subcategories = subcategory_counts[cat_id]
+        filed_collections = category_collection_counts[cat_id]
+        exact = (
+            member_count == image_count
+            and member_count > 0
+            and subcategories == 0
+            and filed_collections == 0
+            and category.parent_id is not None
+        )
+        rows.append(
+            DuplicatesReportRow(
+                collection_id=collection.id,
+                collection_name=collection.name,
+                filing_category_id=collection.category_id,
+                category_id=category.id,
+                category_label=category.label,
+                category_parent_id=category.parent_id,
+                member_count=member_count,
+                category_image_count=image_count,
+                exact_copy=exact,
+                extra_in_category=image_count - member_count,
+                subcategory_count=subcategories,
+                category_collection_count=filed_collections,
+            )
+        )
+    rows.sort(key=lambda r: (r.collection_name.casefold(), r.collection_id))
+    return rows
+
+
+async def absorb_category_into_collection(
+    db: AsyncSession, collection: Collection, cat: Category
+) -> None:
+    """Absorb leaf category *cat* into the sequence collection that
+    duplicates it (#2103, epic #2091 decision 15).
+
+    One transaction (the endpoint commits): the category's live images are
+    re-homed into the collection — the existing membership rows are
+    untouched, so member order, saved views and labels survive — the
+    collection adopts the category's program/group restrictions (as
+    Restricted targets) and Hidden state, and re-files into the category's
+    parent at the category's tile position; the emptied category is
+    deleted.
+
+    Because every member was homed in the category, student access before
+    the absorb is exactly the category chain (the linking-collection half
+    of the cascade never granted anything beyond it). Afterwards access is
+    the collection chain — identical by construction, since the filing
+    parent and the own-gate targets/hidden now equal the category's.
+    Nothing the operation touches exceeds global curatorial authority:
+    filing moves, visibility/hidden writes and category deletion are all
+    admin/instructor-wide in their own right, so no ownership check
+    applies (mirroring convert-category-to-collection).
+
+    422 ``collection_not_exact_copy`` unless the pair is an exact copy in
+    the report sense: sequence type, filed, the distinct live member set
+    equal to the category's live direct images, and the category a leaf
+    with no filed collections and a parent.
+    """
+    if collection.type != "sequence":
+        raise _not_exact_copy(
+            "Only sequence collections can absorb a category",
+            collection.id,
+            cat.id,
+        )
+    if collection.category_id is None:
+        raise _not_exact_copy(
+            "Only a course collection (filed in a category) can absorb a "
+            "category",
+            collection.id,
+            cat.id,
+        )
+    if cat.parent_id is None:
+        raise _not_exact_copy(
+            "A root-level category cannot be absorbed — the collection "
+            "needs the category's parent to file into",
+            collection.id,
+            cat.id,
+        )
+    if await db.scalar(
+        select(select(Category.id).where(Category.parent_id == cat.id).exists())
+    ):
+        raise _not_exact_copy(
+            "The category has sub-categories — it is not an exact copy",
+            collection.id,
+            cat.id,
+        )
+    if await db.scalar(
+        select(
+            select(Collection.id).where(Collection.category_id == cat.id).exists()
+        )
+    ):
+        raise _not_exact_copy(
+            "The category holds a collection — it is not an exact copy",
+            collection.id,
+            cat.id,
+        )
+    blocker = await _category_write_blocker(db, cat.id)
+    if blocker is not None:
+        raise _not_exact_copy(blocker, collection.id, cat.id)
+    member_ids = set(
+        (
+            await db.execute(
+                select(CollectionImage.image_id)
+                .join(Image, Image.id == CollectionImage.image_id)
+                .where(
+                    CollectionImage.collection_id == collection.id,
+                    live_images_clause(),
+                )
+                .distinct()
+            )
+        ).scalars()
+    )
+    cat_image_ids = set(
+        (
+            await db.execute(
+                select(Image.id).where(
+                    Image.category_id == cat.id, live_images_clause()
+                )
+            )
+        ).scalars()
+    )
+    if not member_ids:
+        raise _not_exact_copy(
+            "The collection has no live images homed in this category",
+            collection.id,
+            cat.id,
+        )
+    if member_ids != cat_image_ids:
+        raise _not_exact_copy(
+            "The category's images and the collection's members differ — "
+            "it is not an exact copy",
+            collection.id,
+            cat.id,
+        )
+    # Both scopes' tile compositions change: the category tile leaves the
+    # parent scope (replaced by the collection tile at the same position)
+    # and the collection tile leaves its old filing scope.
+    await bump_scopes(
+        db,
+        collection_scope_keys({collection.category_id})
+        | {scope_key_for(cat.parent_id)},
+    )
+    # Adopt the category's own restrictions without widening: the
+    # collection's targets become exactly the category's, and Hidden state
+    # carries across — the resulting chain equals the category's old chain.
+    programs, groups = await _category_targets(db, cat.id)
+    await db.execute(
+        delete(collection_programs).where(
+            collection_programs.c.collection_id == collection.id
+        )
+    )
+    await db.execute(
+        delete(collection_groups).where(
+            collection_groups.c.collection_id == collection.id
+        )
+    )
+    if programs:
+        await db.execute(
+            collection_programs.insert(),
+            [
+                {"collection_id": collection.id, "program_id": p.id}
+                for p in programs
+            ],
+        )
+    if groups:
+        await db.execute(
+            collection_groups.insert(),
+            [
+                {"collection_id": collection.id, "group_id": g.id}
+                for g in groups
+            ],
+        )
+    collection.visibility = "restricted" if programs or groups else "public"
+    collection.hidden = cat.status == "hidden"
+    collection.version += 1
+    old_scope = collection.category_id
+    collection.category_id = cat.parent_id
+    # Re-home the category's live images. The membership rows already exist
+    # (every category image is a member), so order, saved views and labels
+    # are preserved by not touching them. Locked in id order — the same
+    # serialization ``homed_live_images_for_delete`` relies on.
+    images = list(
+        (
+            await db.execute(
+                select(Image)
+                .where(Image.category_id == cat.id, live_images_clause())
+                .order_by(Image.id)
+                .with_for_update()
+            )
+        ).scalars()
+    )
+    for img in images:
+        img.category_id = None
+        img.home_collection_id = collection.id
+        img.version += 1
+    # Carry the cover pin only when the collection has none of its own — a
+    # dangling pin would silently fall back to the first member, but the
+    # collection's existing cover wins.
+    pin = (cat.metadata_ or {}).get("card_image_id")
+    if (
+        collection.cover_image_id is None
+        and isinstance(pin, int)
+        and pin in member_ids
+    ):
+        collection.cover_image_id = pin
+    await db.flush()
+    # Substitute the collection tile at the category's index in the parent
+    # scope and persist contiguous positions (copying sort_order alone
+    # misplaces the tile when siblings tie — Browse tie-breaks by entity
+    # type then id). The collection's own entry, when it already sat in
+    # this scope, is dropped in favour of the substitution.
+    tiles = await load_scope_tiles(db, cat.parent_id)
+    ordered: list[tuple[str, int]] = []
+    for tile in tiles:
+        if (tile.type, tile.id) == ("collection", collection.id):
+            continue
+        if (tile.type, tile.id) == ("category", cat.id):
+            ordered.append(("collection", collection.id))
+        else:
+            ordered.append((tile.type, tile.id))
+    await apply_positions(db, ordered)
+    # The old filing scope loses the collection tile; rewrite it contiguous
+    # to close the gap. When the collection already sat in the parent scope
+    # the substitution above handled everything.
+    if old_scope != cat.parent_id:
+        old_tiles = await load_scope_tiles(db, old_scope)
+        await apply_positions(
+            db,
+            [
+                (tile.type, tile.id)
+                for tile in old_tiles
+                if (tile.type, tile.id) != ("collection", collection.id)
+            ],
+        )
+    await db.delete(cat)
