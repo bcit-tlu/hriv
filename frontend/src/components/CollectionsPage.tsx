@@ -863,8 +863,9 @@ export default function CollectionsPage({
         body.home_collection_id = null
       }
       if (keepLink) body.keep_link = true
-      await updateImage(image.id, body)
+      const moved = await updateImage(image.id, body)
       if (detail != null) await loadCollection(detail.id)
+      return moved
     },
     [detail, loadCollection],
   )

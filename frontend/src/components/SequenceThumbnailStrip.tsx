@@ -9,6 +9,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import type { Collection, ImageItem } from '../types'
 import type { ApiImage } from '../api'
 import { memberKey, renewSlotThumbnail } from '../collectionMembers'
+import HiddenImageBadge, { HIDDEN_IMAGE_BADGE_LABEL } from './HiddenImageBadge'
 import RenewingThumbnail from './RenewingThumbnail'
 import LinkedMemberBadge from './LinkedMemberBadge'
 
@@ -19,18 +20,26 @@ import LinkedMemberBadge from './LinkedMemberBadge'
  * (top/left/right edges have no padding), which cropped the active-image
  * highlight (#1561).
  */
+// The ring is an inset ::after layer, not an outline: a hidden image's
+// greyscale `filter` paints the thumb above its parent's outline.
 const stripThumbRing = (isCurrent: boolean) =>
   ({
-    outline: isCurrent ? '4px solid' : '1px solid',
-    outlineColor: isCurrent ? 'primary.main' : 'divider',
-    outlineOffset: isCurrent ? -4 : -1,
-    // Keyboard focus needs its own cue — the selection outline overrides the
-    // UA focus ring, so focus-visible swaps to a distinct info ring (the
-    // selection cue returns on blur).
-    '&:focus-visible': {
-      outline: '4px solid',
-      outlineColor: 'info.main',
-      outlineOffset: -4,
+    outline: 'none',
+    '&::after': {
+      content: '""',
+      position: 'absolute',
+      inset: 0,
+      zIndex: 1,
+      borderRadius: 1,
+      pointerEvents: 'none',
+      border: isCurrent ? '2px solid' : '1px solid',
+      borderColor: isCurrent ? 'primary.main' : 'divider',
+    },
+    // Keyboard focus needs its own cue — focus-visible swaps the selection
+    // ring for a distinct info ring (the selection cue returns on blur).
+    '&:focus-visible::after': {
+      border: '4px solid',
+      borderColor: 'info.main',
     },
   }) as const
 
@@ -145,6 +154,8 @@ export default function SequenceThumbnailStrip({
           {images.map((img, index) => {
             const isCurrent = memberKey(img) === memberKey(current)
             const isFailed = failedIds.has(memberKey(img))
+            const isHiddenImage = !img.active
+            const label = markersEnabled ? img.slot?.label || img.name : img.name
             return (
               <Box
                 key={memberKey(img)}
@@ -152,7 +163,7 @@ export default function SequenceThumbnailStrip({
                 type="button"
                 onClick={() => onSelect(img)}
                 disabled={isFailed}
-                aria-label={`Go to ${markersEnabled ? img.slot?.label || img.name : img.name}`}
+                aria-label={`Go to ${label}${isHiddenImage ? ` (${HIDDEN_IMAGE_BADGE_LABEL.toLowerCase()})` : ''}`}
                 aria-current={isCurrent ? 'true' : undefined}
                 sx={{
                   ...stripThumbRing(isCurrent),
@@ -180,11 +191,17 @@ export default function SequenceThumbnailStrip({
                   alt={markersEnabled && img.slot?.label ? '' : img.name}
                   onImageRenewed={onImageRenewed}
                   draggable={false}
-                  sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1 }}
+                  sx={{
+                    width: 72,
+                    height: 72,
+                    objectFit: 'cover',
+                    borderRadius: 1,
+                    ...(isHiddenImage ? { filter: 'grayscale(100%)' } : {}),
+                  }}
                 />
-                {/* Linked-member marker (#2100/#2101): a small Share-glyph
-                    disc inside the thumb's top-left — clear of the
-                    bottom-right position chip. Homed members are unmarked. */}
+                {isHiddenImage && (
+                  <HiddenImageBadge sx={{ position: 'absolute', left: 3, top: 3 }} />
+                )}
                 {homesEnabled && img.homeCollectionId !== collectionId && (
                   <LinkedMemberBadge
                     homeLabel={
@@ -195,11 +212,10 @@ export default function SequenceThumbnailStrip({
                         : null)
                     }
                     size={18}
-                    sx={{ top: 3, left: 3 }}
+                    sx={{ top: 3, ...(isHiddenImage ? { right: 3 } : { left: 3 }) }}
                   />
                 )}
-                {/* 1-based sequence position — an unobtrusive corner chip
-                    the thumb's bottom edge keeps legible on any image. */}
+                {/* 1-based sequence position. */}
                 <Box
                   component="span"
                   aria-hidden
@@ -207,15 +223,19 @@ export default function SequenceThumbnailStrip({
                     position: 'absolute',
                     right: 3,
                     bottom: 3,
-                    minWidth: 14,
-                    px: 0.25,
-                    borderRadius: 0.5,
+                    minWidth: 18,
+                    height: 18,
+                    px: 0.5,
+                    boxSizing: 'border-box',
+                    borderRadius: 9,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    bgcolor: 'primary.main',
+                    color: 'primary.contrastText',
                     fontSize: 10,
-                    fontWeight: 'medium',
-                    lineHeight: '14px',
-                    textAlign: 'center',
-                    color: 'common.white',
-                    bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.55),
+                    fontWeight: 600,
+                    boxShadow: 1,
                   }}
                 >
                   {index + 1}

@@ -423,6 +423,18 @@ describe('SequenceCollectionViewer', () => {
     expect(screen.queryByTestId('linked-member-badge')).toBeNull()
   })
 
+  it('keeps hidden and linked filmstrip badges in separate corners', () => {
+    renderViewer({
+      collection: seqCollection({
+        images: [makeImage({ id: 101, name: 'Slice 2', active: false, homeCollectionId: null })],
+      }),
+      homesEnabled: true,
+    })
+    const thumb = screen.getByRole('button', { name: 'Go to Slice 2 (hidden from students)' })
+    expect(within(thumb).getByTestId('hidden-image-badge')).toBeInTheDocument()
+    expect(within(thumb).getByTestId('linked-member-badge')).toHaveStyle({ right: '3px' })
+  })
+
   it('renders the first image and position when no item is selected', () => {
     renderViewer()
     expect(screen.getByTestId('image-viewer')).toHaveAttribute('data-image-id', '100')
@@ -931,6 +943,39 @@ describe('SequenceCollectionViewer', () => {
     expect(screen.getByTestId('sequence-thumbnail-strip')).toHaveStyle({
       filter: 'grayscale(1)',
     })
+  })
+
+  it('marks a hidden image in the filmstrip', () => {
+    renderViewer({
+      collection: seqCollection({
+        images: [
+          makeImage({ id: 100, name: 'Slice 1' }),
+          makeImage({ id: 101, name: 'Slice 2', active: false }),
+        ],
+      }),
+    })
+    const hiddenThumb = screen.getByRole('button', {
+      name: 'Go to Slice 2 (hidden from students)',
+    })
+    expect(within(hiddenThumb).getByTestId('hidden-image-badge')).toBeInTheDocument()
+    expect(within(hiddenThumb).getByRole('img', { name: 'Slice 2' })).toHaveStyle({
+      filter: 'grayscale(1)',
+    })
+    const visibleThumb = screen.getByRole('button', { name: 'Go to Slice 1' })
+    expect(within(visibleThumb).queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
+  })
+
+  it('overlays the viewer only while the current image is hidden', () => {
+    const collection = seqCollection({
+      images: [
+        makeImage({ id: 100, name: 'Slice 1' }),
+        makeImage({ id: 101, name: 'Slice 2', active: false }),
+      ],
+    })
+    const { props, rerender } = renderViewer({ collection, itemId: 100 })
+    expect(screen.queryByTestId('hidden-image-overlay')).not.toBeInTheDocument()
+    rerender(<SequenceCollectionViewer {...props} itemId={101} />)
+    expect(screen.getByTestId('hidden-image-overlay')).toBeInTheDocument()
   })
 
   describe('filmstrip edge arrows (#1995)', () => {

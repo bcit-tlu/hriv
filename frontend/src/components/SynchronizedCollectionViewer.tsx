@@ -25,6 +25,7 @@ import { userMessage, type ApiImage } from '../api'
 import type { Collection, CollectionMember as ImageItem, SlotViewport } from '../types'
 import ImageViewer from './ImageViewer'
 import RenewingThumbnail from './RenewingThumbnail'
+import HiddenImageBadge, { HiddenImageOverlay } from './HiddenImageBadge'
 import ImageCaptionRow from './ImageCaptionRow'
 import ViewportDialog from './ViewportDialog'
 import {
@@ -508,12 +509,21 @@ export default function SynchronizedCollectionViewer({
                   </Button>
                 }
               >
-                <ListItemAvatar>
+                <ListItemAvatar sx={{ position: 'relative' }}>
                   <RenewingThumbnail
                     image={img}
                     alt=""
-                    sx={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 1 }}
+                    sx={{
+                      width: 48,
+                      height: 48,
+                      objectFit: 'cover',
+                      borderRadius: 1,
+                      ...(img.active ? {} : { filter: 'grayscale(100%)' }),
+                    }}
                   />
+                  {!img.active && (
+                    <HiddenImageBadge size={18} sx={{ position: 'absolute', left: 2, top: 2 }} />
+                  )}
                 </ListItemAvatar>
                 <ListItemText primary={`${index + 1}. ${img.name}`} />
               </ListItem>
@@ -740,6 +750,9 @@ export default function SynchronizedCollectionViewer({
                       }
                       viewportOverlay={
                         <>
+                          {/* Before the drawer so an open drawer covers it;
+                              clicks pass through to the canvas. */}
+                          {!image.active && <HiddenImageOverlay />}
                           <CollectionImageDetailsDrawer />
                           <ViewportDialog
                             open={noteDialogImageId === memberKey(image)}
@@ -765,7 +778,6 @@ export default function SynchronizedCollectionViewer({
                 <ImageCaptionRow
                   key={`caption-${memberKey(image)}`}
                   name={markersEnabled ? image.slot?.label || image.name : image.name}
-                  active={image.active}
                   description={image.description}
                   noteDialogOpen={noteDialogImageId === memberKey(image)}
                   onShowNote={() => setNoteDialogImageId(memberKey(image))}

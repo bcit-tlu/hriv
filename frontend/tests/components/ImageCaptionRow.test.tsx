@@ -41,13 +41,6 @@ describe('ImageCaptionRow', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Slice A' })).toBeInTheDocument()
   })
 
-  it('appends an inactive marker', () => {
-    render(<ImageCaptionRow name="Slice A" active={false} onShowNote={vi.fn()} />)
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Slice A (inactive)' }),
-    ).toBeInTheDocument()
-  })
-
   it('shows a visible "Description:" label and the flattened note', () => {
     render(
       <ImageCaptionRow name="Slice A" description={'Line one.\nLine two.'} onShowNote={vi.fn()} />,

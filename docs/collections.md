@@ -2122,8 +2122,9 @@ filmstrip, item selection, or navigation behavior.
 
 **Thumbnail strip.** `SequenceThumbnailStrip` renders `RenewingThumbnail`
 buttons _above_ the viewer
-(#1564), each carrying its 1-based sequence position as a small
-translucent chip at the thumbnail's bottom-right corner, with the `n of N`
+(#1564), each carrying its 1-based sequence position at the thumbnail's
+bottom-right corner — an 18px primary-colour pill, a smaller copy of the
+Manage dialog's position badge — with the `n of N`
 live-region position readout right-aligned on
 the strip's edge. The detail header's text-only **Show/Hide thumbnails**
 toggle (far right of the owner-line row) removes
@@ -2136,11 +2137,11 @@ the image container below the band (`viewportTopInset`, measured live) and
 `SequenceInfoDrawer`, and open side panel all sit below the strip rather
 than overlapping it (#2051).
 The
-current item is marked `aria-current` and framed by a 3 px primary ring —
-an `outline` pulled inside the thumbnail box with a negative
-`outline-offset` (an outward outline was clipped asymmetrically by the
-strip's `overflow-x` scroll port, which cropped the highlight before
-#1561). `onTileSourceRenewed` and the
+current item is marked `aria-current` and framed by a 2 px primary ring —
+an inset `::after` border layer inside the thumbnail box (an outward
+outline was clipped asymmetrically by the strip's `overflow-x` scroll port,
+which cropped the highlight before #1561; an inset outline vanished under a
+hidden image's greyscale `filter`, #2054). `onTileSourceRenewed` and the
 thumbnails' renewal callback flow through `onImageRenewed` →
 `useCollectionsData.renewCollectionImage`, which swaps the refreshed
 `ApiImage` into `detail` so short-lived tile/thumb tokens keep working.
@@ -2166,9 +2167,9 @@ Manage dialog swaps the filmstrip grid for a **position map** that mirrors
 `SynchronizedCollectionViewer`'s pane layout: two members sit side by side,
 three or four fill a 2×2 grid (three leave a dashed **Empty** fourth cell).
 Each 200×130 slot carries a numbered position badge (1–4, the viewer's
-pane order) and the member's caption. Slots are local `useDraggable` +
-`useDroppable` pairs (`cmi-` sources, `cms-` targets) in the dialog's own
-`DragDropProvider`; dropping a member on another **swaps** the two
+pane order; bottom-right, like the sequence filmstrip's chip) and the
+member's caption. Slots are local `useDraggable` + `useDroppable` pairs
+(`cmi-` sources, `cms-` targets) in the dialog's own `DragDropProvider`; dropping a member on another **swaps** the two
 positions, so the rest of the map never shifts. Removal, Multi-select and
 Choose images work as below (a removal closes the gap; an addition takes
 the next empty position), and Done commits the slot order as the same
@@ -2211,6 +2212,41 @@ confirmation. Staged additions dedupe by image id and enforce the
 four-image synchronized cap, reporting already/full outcomes through
 `onError`.
 
+**Hidden images (#2054).** A member whose image is hidden (`active=false`)
+renders a greyscale thumbnail plus `HiddenImageBadge` — an eye-off disc
+labelled "Hidden from students" — in the sequence filmstrip, the
+synchronized fallback list and both Manage dialog layouts. A hidden
+synchronized pane, and the sequence viewer while its current image is
+hidden, instead get `HiddenImageOverlay` — a dim scrim with a centred 64px
+eye-off (first in `viewportOverlay`, so drawers and edge arrows paint above
+it; `pointer-events: none` keeps the canvas interactive). The badge, not the greyscale, is
+the cue: a hidden collection already desaturates its whole filmstrip.
+Students never receive inactive members, so only non-students see it. Where
+a parent `aria-label` masks the badge's name (filmstrip thumbnails, Manage
+tile faces), the label gains a "(hidden from students)" suffix.
+When a hidden member is also linked, its linked-member badge moves clear of
+the hidden badge in both the filmstrip and Manage dialog.
+
+**Hide toggle (#2054).** Callers with hide authority (`canEditContent`:
+admin/instructor — the same rule `PATCH /api/images/{id}` enforces) get a
+28px eye chip in the bottom-left corner of a dark scrim over each Manage
+tile's thumb that appears on hover or keyboard focus. Both layouts share the
+corners: the 28px hidden badge top-left, the 28px ✕ (or the Multi-select
+checkbox) top-right, the eye bottom-left, and the position number (pane
+order, or sequence order on sequence tiles) bottom-right. Sequence tiles are
+120×120 squares. The eye stays out of the thumb's centre so a drag started
+there reaches the drag handle. The scrim is `pointer-events: none` so the slot still drags, and it
+unmounts on the drag source and drop target mid-drag. Unlike the rest of
+the dialog it is not staged: `active` is an image field, not membership, so a click PATCHes
+`{ active }` with the member's `version` immediately — optimistic in the
+draft, rolled back with an `onError` message on failure (including a 409
+version conflict) — and hands the response to `onImageRenewed`, which
+refreshes the open detail and the Browse tree. Hiding applies to the image
+everywhere, not just this collection. The toggle is disabled while its
+request is in flight, absent in Multi-select mode (like the ✕), and
+locked with a "Hidden by Category" tooltip when the image's category is
+hidden (`isCategoryHiddenInTree` over the `categories` prop).
+
 ### Synchronized collection viewer (#1417)
 
 **Where.** `components/SynchronizedCollectionViewer.tsx`, mounted by
@@ -2226,7 +2262,7 @@ render as panes — a side-by-side row for two, a 2×2 grid for three or four
 (#1561) — each a read-only `ImageViewer` with the same prop set as the
 sequence viewer (`canEditContent={false}`; stored annotations, locked
 overlays and measurement metadata pass through from `metadataExtra`). A
-caption under each pane shows the member name (plus an _inactive_ marker),
+caption under each pane shows the member name,
 then — when the image has a description — a **Description:** label plus the
 text clamped to one line, followed for staff by a lock-marked **Instructor
 note:** cell when set, either "…more" opening the description/instructor-note

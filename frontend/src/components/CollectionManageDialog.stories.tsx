@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { AuthContext, type AuthContextValue } from '../authContextValue'
 import type { Collection, ImageItem } from '../types'
 import CollectionManageDialog from './CollectionManageDialog'
 
@@ -134,6 +135,90 @@ export const Synchronized: Story = {
     await expect(await body.findByTestId('manage-position-map')).toBeInTheDocument()
     await expect(body.getAllByTestId(/^manage-slot-/)).toHaveLength(4)
     await expect(body.getByText('Empty')).toBeInTheDocument()
+  },
+}
+
+/** Hidden members: greyscale thumb plus the eye-off badge, in both the
+    member grid and the synchronized position map. */
+export const HiddenMembers: Story = {
+  name: 'Hidden members',
+  args: {
+    collection: makeCollection(
+      MANY.images.map((img) => (img.id === 102 ? { ...img, active: false } : img)),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const tile = await body.findByTestId('manage-tile-102')
+    await expect(within(tile).getByTestId('hidden-image-badge')).toBeInTheDocument()
+  },
+}
+
+export const HiddenSynchronizedMember: Story = {
+  name: 'Hidden synchronized member',
+  args: {
+    collection: makeCollection(
+      [makeImage(201, 'H&E'), { ...makeImage(202, 'Masson trichrome'), active: false }],
+      2,
+      'synchronized',
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const slot = await body.findByTestId('manage-slot-2')
+    await expect(within(slot).getByTestId('hidden-image-badge')).toBeInTheDocument()
+  },
+}
+
+/** Instructors get a big hide/show eye centred in a dark overlay that
+    appears when a tile is hovered — sequence tiles and position slots alike. */
+const INSTRUCTOR = {
+  currentUser: { id: 7, name: 'Ada Lovelace', role: 'instructor' },
+  canEditContent: true,
+} as AuthContextValue
+
+const withInstructor: NonNullable<Story['decorators']> = [
+  (Story) => (
+    <AuthContext.Provider value={INSTRUCTOR}>
+      <Story />
+    </AuthContext.Provider>
+  ),
+]
+
+export const InstructorHideControls: Story = {
+  name: 'Instructor hide controls',
+  decorators: withInstructor,
+  args: {
+    collection: makeCollection(
+      MANY.images.map((img) => (img.id === 102 ? { ...img, active: false } : img)),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(
+      await body.findByRole('button', { name: 'Hide Skull — frontal' }),
+    ).toBeInTheDocument()
+    await expect(body.getByRole('button', { name: 'Show Skull — lateral' })).toBeInTheDocument()
+  },
+}
+
+export const InstructorHideControlsSynchronized: Story = {
+  name: 'Instructor hide controls (synchronized)',
+  decorators: withInstructor,
+  args: {
+    collection: makeCollection(
+      [makeImage(201, 'H&E'), { ...makeImage(202, 'Masson trichrome'), active: false }],
+      2,
+      'synchronized',
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const slot = await body.findByTestId('manage-slot-1')
+    await expect(within(slot).getByRole('button', { name: 'Hide H&E' })).toBeInTheDocument()
+    await expect(
+      within(body.getByTestId('manage-slot-2')).getByTestId('hidden-image-badge'),
+    ).toBeInTheDocument()
   },
 }
 

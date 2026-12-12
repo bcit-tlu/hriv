@@ -6,8 +6,6 @@ import ClampedContent from './ClampedContent'
 export interface ImageCaptionRowProps {
   /** Image name, rendered as an h2. */
   name: string
-  /** false appends an ' (inactive)' marker to the title. */
-  active?: boolean
   /** The image's description; whitespace-only text renders nothing. */
   description?: string | null
   /** Whether the caller's description dialog is open (aria-expanded on "…more"). */
@@ -30,7 +28,6 @@ export interface ImageCaptionRowProps {
  */
 export default function ImageCaptionRow({
   name,
-  active = true,
   description,
   noteDialogOpen = false,
   onShowNote,
@@ -62,7 +59,6 @@ export default function ImageCaptionRow({
         }
       >
         {name}
-        {!active ? ' (inactive)' : ''}
       </Typography>
       {descriptionText !== '' && (
         <Box
