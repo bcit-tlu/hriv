@@ -2668,7 +2668,14 @@ export default function App() {
           canEditContent && values.categoryId !== (baseline?.categoryId ?? null)
             ? values.categoryId
             : undefined
-        if (pendingMove === null && values.visibility === 'private') {
+        // A program-owned-only collection can never be Private — the final
+        // PATCH rejects it — so the hide/unfile prequel must not run; skip
+        // straight to the PATCH and surface the real error (#2126 review).
+        if (
+          pendingMove === null &&
+          values.visibility === 'private' &&
+          (baseline ?? collEditing).owners.some((owner) => owner.kind === 'user')
+        ) {
           // Shield the ungated window: a category gate only ever withholds a
           // collection from students, and `hidden` withholds it from the same
           // population, so hide BEFORE unfile — no intermediate state is

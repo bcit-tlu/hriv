@@ -578,6 +578,65 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByText(/move its images out first to make it Private/)).toBeInTheDocument()
     })
 
+    it('keeps Private disabled on a filed program-only collection under collection homes (#2126 review)', () => {
+      // A program-owned-only collection can never be Private — the combined
+      // unfile action would hide + unfile it before the final PATCH rejects.
+      renderDialog({
+        accessLevelsEnabled: true,
+        collectionHomesEnabled: true,
+        collection: makeCollection({
+          name: 'Lab 2',
+          categoryId: 10,
+          visibility: 'public',
+          owners: [{ kind: 'program', programId: 1, name: 'Program A' }],
+        }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+      expect(screen.getByText(/remove it from the category to make it Private/)).toBeInTheDocument()
+      expect(screen.queryByText(/My Collections page/)).not.toBeInTheDocument()
+    })
+
+    it('keeps the legacy filed lockout for a student owner under collection homes (#2126 review)', () => {
+      // Students get no move handler — a staged unfile could never run, so
+      // the combined action stays locked out.
+      renderDialog(
+        {
+          accessLevelsEnabled: true,
+          collectionHomesEnabled: true,
+          collection: makeCollection({
+            name: 'Lab 2',
+            categoryId: 10,
+            visibility: 'public',
+            owners: [{ kind: 'user', userId: 7, name: 'Test User', role: 'student' }],
+          }),
+          categories: [makeCategory({ id: 10, label: 'Histology' })],
+        },
+        makeAuth('student'),
+      )
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+      expect(screen.getByText(/remove it from the category to make it Private/)).toBeInTheDocument()
+    })
+
+    it('keeps an explicit unfile when the audience flips between non-Private levels (homes off, #2126 review)', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        accessLevelsEnabled: true,
+        collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+
+      const picker = screen.getByRole('combobox', { name: 'Category' })
+      await user.click(picker)
+      await user.click(await screen.findByRole('option', { name: /None. Access in Collections./ }))
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent(/None/)
+
+      // Flipping Public → Restricted must not silently refile — the None
+      // pick was deliberate, not a staged Private unfile.
+      await user.click(screen.getByRole('radio', { name: /^Restricted/ }))
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent(/None/)
+    })
+
     it('does not warn when a public collection is filed', () => {
       renderDialog({
         collection: makeCollection({ categoryId: 10, visibility: 'public' }),

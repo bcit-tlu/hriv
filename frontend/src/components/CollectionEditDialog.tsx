@@ -310,7 +310,14 @@ export default function CollectionEditDialog({
   const applyAudience = (next: CollectionVisibility) => {
     setVisibility(next)
     if (next === 'private') setCategoryId(null)
-    else if (categoryId === null) {
+    // Restore the Browse scope on create, or the record's own filing when
+    // leaving the staged-Private unfile under collection homes. Otherwise a
+    // null pick is deliberate (the legacy picker's selectable None) and an
+    // audience flip must not undo it (#2126 review).
+    else if (
+      categoryId === null &&
+      (!isEdit || (collectionHomesEnabled === true && visibility === 'private'))
+    ) {
       setCategoryId(isEdit ? (baseline?.categoryId ?? null) : defaultCategoryId)
     }
   }
@@ -609,10 +616,19 @@ export default function CollectionEditDialog({
             // go Private until it's unfiled; on create the pick is cleared
             // instead. Under collection homes the pick itself is the staged
             // unfile (#2102 follow-up) — keyed on the baseline filing so the
-            // consequence caption survives the staged clear.
+            // consequence caption survives the staged clear. The combined
+            // action is curators-only (students/staff get no move handler,
+            // so their staged unfile could never run — #2126 review) and
+            // needs a user owner: a program-owned-only collection can never
+            // be Private, and the chain would otherwise hide + unfile it
+            // before the final PATCH rejects (#2126 review).
             filed={isEdit && categoryId != null}
             unfileOnPrivate={
-              collectionHomesEnabled === true && isEdit && (baseline?.categoryId ?? null) != null
+              collectionHomesEnabled === true &&
+              canFile &&
+              isEdit &&
+              (collection?.owners ?? []).some((owner) => owner.kind === 'user') &&
+              (baseline?.categoryId ?? null) != null
             }
             // Epic #2091 decision 11: a holder can never be Private — even
             // unfiled (unfiling a holder lands Hidden, not Private-eligible).
