@@ -782,8 +782,24 @@ async def absorb_category_into_collection(
     the category's (adopting the category's restrictions then strictly
     narrows or is a no-op).
     """
-    # Lock the category row up front: every read below then reflects a
-    # state no concurrent category edit can change mid-transaction, and a
+    # Lock order matters: tile-order writes (``put_tile_order``, category
+    # moves) take the folder revision row before touching category rows,
+    # so absorb must take the revision before the category row — the
+    # reverse order deadlocks against a concurrent reorder of the same
+    # folder. The parent scope is read from the unlocked row the endpoint
+    # loaded; after the category row lock lands below, a parent change is
+    # rejected rather than continuing under the wrong scope lock.
+    if cat.parent_id is None:
+        raise _not_exact_copy(
+            "A root-level category cannot be absorbed — the collection "
+            "needs the category's parent to file into",
+            collection.id,
+            cat.id,
+        )
+    parent_id = cat.parent_id
+    await bump_scopes(db, {scope_key_for(parent_id)})
+    # Lock the category row: every read below then reflects a state no
+    # concurrent category edit can change mid-transaction, and a
     # concurrent hide/update serializes behind the absorb instead of
     # being silently lost when the emptied row is deleted.
     locked_cat = await db.get(
@@ -791,6 +807,13 @@ async def absorb_category_into_collection(
     )
     assert locked_cat is not None  # the endpoint 404s a missing category
     cat = locked_cat
+    if cat.parent_id != parent_id:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The category moved while absorbing — retry the conversion"
+            ),
+        )
     if collection.type != "sequence":
         raise _not_exact_copy(
             "Only sequence collections can absorb a category",
@@ -801,13 +824,6 @@ async def absorb_category_into_collection(
         raise _not_exact_copy(
             "Only a course collection (filed in a category) can absorb a "
             "category",
-            collection.id,
-            cat.id,
-        )
-    if cat.parent_id is None:
-        raise _not_exact_copy(
-            "A root-level category cannot be absorbed — the collection "
-            "needs the category's parent to file into",
             collection.id,
             cat.id,
         )
@@ -950,9 +966,8 @@ async def absorb_category_into_collection(
             collection.id,
             cat.id,
         )
-    # The parent scope's tile composition changes: the category tile is
-    # replaced by the collection tile at the same position.
-    await bump_scopes(db, {scope_key_for(cat.parent_id)})
+    # The parent scope revision was locked and bumped before the category
+    # row (lock-ordering against tile-order writes).
     # Adopt the category's own restrictions without widening: the
     # collection's targets become exactly the category's, and Hidden state
     # carries across — the resulting chain equals the category's old

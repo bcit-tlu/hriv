@@ -30,6 +30,8 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+import app.conversions as conversions_mod
+
 from app.database import settings
 from app.models import (
     BrowseState,
@@ -2290,8 +2292,6 @@ async def test_absorb_category_member_drift_conflict(
     """A member removal committed after the exactness reads is caught by
     the closing drift check — the absorb answers 409 rather than re-home
     an image the collection no longer lists."""
-    import app.conversions as conversions_mod
-
     async with session_factory() as session:
         instructor = await _get_user(
             session, await _new_user(session, "instructor")
@@ -2307,39 +2307,39 @@ async def test_absorb_category_member_drift_conflict(
         await _link(session, coll_id, img2, 1)
         await session.commit()
 
-    real_bump_scopes = conversions_mod.bump_scopes
-    drifted = False
-
-    async def removing_bump_scopes(db, keys):
-        # bump_scopes runs after the exactness reads but before any write
-        # — the exact window the drift check guards. Simulate the
-        # concurrent owner edit: remove a member and advance the
-        # collection version in a separate transaction.
-        nonlocal drifted
-        if not drifted:
-            drifted = True
-            async with session_factory() as other:
-                await other.execute(
-                    text(
-                        "DELETE FROM collection_images "
-                        "WHERE collection_id = :cid AND image_id = :iid"
-                    ),
-                    {"cid": coll_id, "iid": img2},
-                )
-                await other.execute(
-                    text(
-                        "UPDATE collections SET version = version + 1 "
-                        "WHERE id = :cid"
-                    ),
-                    {"cid": coll_id},
-                )
-                await other.commit()
-        return await real_bump_scopes(db, keys)
-
-    monkeypatch.setattr(conversions_mod, "bump_scopes", removing_bump_scopes)
-
     async with session_factory() as session:
         instructor2 = await _get_user(session, instructor.id)
+        drifted = False
+        real_execute = session.execute
+
+        async def spy_execute(statement, *args, **kwargs):
+            result = await real_execute(statement, *args, **kwargs)
+            # Fire right after the exactness member read completes — the
+            # exact window the closing drift check guards, before any
+            # write lock is held: simulate the concurrent owner edit
+            # (member removal + version bump) in a separate transaction.
+            nonlocal drifted
+            if not drifted and "collection_images" in str(statement).lower():
+                drifted = True
+                async with session_factory() as other:
+                    await other.execute(
+                        text(
+                            "DELETE FROM collection_images "
+                            "WHERE collection_id = :cid AND image_id = :iid"
+                        ),
+                        {"cid": coll_id, "iid": img2},
+                    )
+                    await other.execute(
+                        text(
+                            "UPDATE collections SET version = version + 1 "
+                            "WHERE id = :cid"
+                        ),
+                        {"cid": coll_id},
+                    )
+                    await other.commit()
+            return result
+
+        monkeypatch.setattr(session, "execute", spy_execute)
         with pytest.raises(HTTPException) as excinfo:
             await absorb_category_endpoint(
                 coll_id,
@@ -2348,6 +2348,7 @@ async def test_absorb_category_member_drift_conflict(
                 session,
             )
         assert excinfo.value.status_code == 409
+        assert drifted
         await session.rollback()
 
     # Nothing moved: the category, both images and both memberships are
@@ -2358,3 +2359,50 @@ async def test_absorb_category_member_drift_conflict(
         assert img2_row is not None
         assert img2_row.category_id == cat_id
         assert img2_row.home_collection_id is None
+
+
+async def test_absorb_locks_folder_revision_before_category(
+    session_factory, monkeypatch
+) -> None:
+    """Lock-ordering guard: absorb must take the folder revision before
+    the category row — the reverse order deadlocks against a concurrent
+    tile reorder (which takes the revision first)."""
+    async with session_factory() as session:
+        instructor = await _get_user(
+            session, await _new_user(session, "instructor")
+        )
+        parent = await _new_category(session)
+        cat_id = await _new_category(session, parent_id=parent)
+        img_id = await _new_image(session, category_id=cat_id)
+        coll_id = await _new_collection(
+            session, instructor.id, category_id=parent
+        )
+        await _link(session, coll_id, img_id, 0)
+        await session.commit()
+
+        order: list[str] = []
+        real_bump = conversions_mod.bump_scopes
+
+        async def spy_bump(db, keys):
+            order.append("revision")
+            return await real_bump(db, keys)
+
+        monkeypatch.setattr(conversions_mod, "bump_scopes", spy_bump)
+        real_get = AsyncSession.get
+
+        async def spy_get(self, entity, ident, **kwargs):
+            if entity is Category and kwargs.get("with_for_update"):
+                order.append("category")
+            return await real_get(self, entity, ident, **kwargs)
+
+        monkeypatch.setattr(AsyncSession, "get", spy_get)
+
+        out = await absorb_category_endpoint(
+            coll_id,
+            AbsorbCategoryRequest(category_id=cat_id),
+            instructor,
+            session,
+        )
+        await session.commit()
+        assert out.id == coll_id
+        assert order == ["revision", "category"]
