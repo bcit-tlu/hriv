@@ -21,7 +21,7 @@ the endpoint; the durable multi-row choreography lives here.
 import dataclasses
 
 from fastapi import HTTPException
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .collection_homes import (
@@ -773,10 +773,24 @@ async def absorb_category_into_collection(
     applies (mirroring convert-category-to-collection).
 
     422 ``collection_not_exact_copy`` unless the pair is an exact copy in
-    the report sense: sequence type, filed, the distinct live member set
-    equal to the category's live direct images, and the category a leaf
-    with no filed collections and a parent.
+    the report sense — sequence type, filed beside the category, the
+    distinct live member set equal to the category's live direct images,
+    and the category a leaf with no filed collections and a parent — and
+    the absorb can run without widening anyone's access: every user owner
+    a curator (homing course images hands owners bin authority over
+    them), and the collection's own gate either open or already equal to
+    the category's (adopting the category's restrictions then strictly
+    narrows or is a no-op).
     """
+    # Lock the category row up front: every read below then reflects a
+    # state no concurrent category edit can change mid-transaction, and a
+    # concurrent hide/update serializes behind the absorb instead of
+    # being silently lost when the emptied row is deleted.
+    locked_cat = await db.get(
+        Category, cat.id, populate_existing=True, with_for_update=True
+    )
+    assert locked_cat is not None  # the endpoint 404s a missing category
+    cat = locked_cat
     if collection.type != "sequence":
         raise _not_exact_copy(
             "Only sequence collections can absorb a category",
@@ -818,6 +832,89 @@ async def absorb_category_into_collection(
     blocker = await _category_write_blocker(db, cat.id)
     if blocker is not None:
         raise _not_exact_copy(blocker, collection.id, cat.id)
+    # Ownership gate: homing course images into the collection hands its
+    # owners bin authority over them (deleting a collection recycles its
+    # homed members), and a student co-owner would bypass a carried
+    # Hidden/Restricted gate through ownership alone. Restrict absorb to
+    # collections whose user owners are all curators.
+    if await db.scalar(
+        select(
+            select(User.id)
+            .join(collection_owners, collection_owners.c.user_id == User.id)
+            .where(
+                collection_owners.c.collection_id == collection.id,
+                User.role.in_(("student", "staff")),
+            )
+            .exists()
+        )
+    ):
+        raise _not_exact_copy(
+            "A collection with student or staff owners cannot absorb a "
+            "category — homing course images in it would hand them "
+            "recycle-bin and owner-bypass access; remove those owners "
+            "first",
+            collection.id,
+            cat.id,
+        )
+    # Refile gate: the collection must sit beside the category so taking
+    # the category's place cannot expose the tile to students the old
+    # filing excluded. (Filing inside the mirrored category is already
+    # excluded above — the category would hold a collection.)
+    if collection.category_id != cat.parent_id:
+        raise _not_exact_copy(
+            "The collection is filed outside the category's parent — "
+            "re-file it beside the category first so the absorb cannot "
+            "widen its audience",
+            collection.id,
+            cat.id,
+        )
+    # Scope gate: adopting the category's restrictions must not widen the
+    # collection's audience. That is guaranteed when the collection's own
+    # gate is open (carrying strictly narrows) or already equals the
+    # category's gate (the carry is a no-op).
+    programs, groups = await _category_targets(db, cat.id)
+    cat_program_ids = {p.id for p in programs}
+    cat_group_ids = {g.id for g in groups}
+    cat_hidden = cat.status == "hidden"
+    own_program_ids = set(
+        (
+            await db.execute(
+                select(collection_programs.c.program_id).where(
+                    collection_programs.c.collection_id == collection.id
+                )
+            )
+        ).scalars()
+    )
+    own_group_ids = set(
+        (
+            await db.execute(
+                select(collection_groups.c.group_id).where(
+                    collection_groups.c.collection_id == collection.id
+                )
+            )
+        ).scalars()
+    )
+    own_open = not own_program_ids and not own_group_ids and not collection.hidden
+    own_matches_cat = (
+        own_program_ids == cat_program_ids
+        and own_group_ids == cat_group_ids
+        and collection.hidden == cat_hidden
+    )
+    if not (own_open or own_matches_cat):
+        raise _not_exact_copy(
+            "The collection's own audience differs from the category's — "
+            "set it to match (or open it) first so absorbing cannot widen "
+            "it",
+            collection.id,
+            cat.id,
+        )
+    # Capture the committed version before the exactness reads — the
+    # closing conditional bump below doubles as the drift check against
+    # any concurrent member edit committed after this point.
+    base_version = await db.scalar(
+        select(Collection.version).where(Collection.id == collection.id)
+    )
+    assert base_version is not None
     member_ids = set(
         (
             await db.execute(
@@ -853,18 +950,14 @@ async def absorb_category_into_collection(
             collection.id,
             cat.id,
         )
-    # Both scopes' tile compositions change: the category tile leaves the
-    # parent scope (replaced by the collection tile at the same position)
-    # and the collection tile leaves its old filing scope.
-    await bump_scopes(
-        db,
-        collection_scope_keys({collection.category_id})
-        | {scope_key_for(cat.parent_id)},
-    )
+    # The parent scope's tile composition changes: the category tile is
+    # replaced by the collection tile at the same position.
+    await bump_scopes(db, {scope_key_for(cat.parent_id)})
     # Adopt the category's own restrictions without widening: the
     # collection's targets become exactly the category's, and Hidden state
-    # carries across — the resulting chain equals the category's old chain.
-    programs, groups = await _category_targets(db, cat.id)
+    # carries across — the resulting chain equals the category's old
+    # chain. (Targets were loaded by the scope gate above; the category
+    # row lock taken at the top keeps them stable for this transaction.)
     await db.execute(
         delete(collection_programs).where(
             collection_programs.c.collection_id == collection.id
@@ -893,8 +986,9 @@ async def absorb_category_into_collection(
         )
     collection.visibility = "restricted" if programs or groups else "public"
     collection.hidden = cat.status == "hidden"
-    collection.version += 1
-    old_scope = collection.category_id
+    # The refile gate above guarantees the collection already sits in the
+    # category's parent scope, so the substitution below is the whole
+    # move — no second scope rewrite is needed.
     collection.category_id = cat.parent_id
     # Re-home the category's live images. The membership rows already exist
     # (every category image is a member), so order, saved views and labels
@@ -940,17 +1034,26 @@ async def absorb_category_into_collection(
         else:
             ordered.append((tile.type, tile.id))
     await apply_positions(db, ordered)
-    # The old filing scope loses the collection tile; rewrite it contiguous
-    # to close the gap. When the collection already sat in the parent scope
-    # the substitution above handled everything.
-    if old_scope != cat.parent_id:
-        old_tiles = await load_scope_tiles(db, old_scope)
-        await apply_positions(
-            db,
-            [
-                (tile.type, tile.id)
-                for tile in old_tiles
-                if (tile.type, tile.id) != ("collection", collection.id)
-            ],
+    # The version bump doubles as the drift check: the conditional update
+    # only lands when no committed write has advanced the collection since
+    # the exactness reads, and the row lock it takes then serializes any
+    # late member-write into its own optimistic-concurrency failure after
+    # this transaction commits.
+    result = await db.execute(
+        update(Collection)
+        .where(
+            Collection.id == collection.id,
+            Collection.version == base_version,
         )
+        .values(version=base_version + 1)
+    )
+    if result.rowcount != 1:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The collection changed while absorbing — retry the "
+                "conversion"
+            ),
+        )
+    collection.version = base_version + 1
     await db.delete(cat)

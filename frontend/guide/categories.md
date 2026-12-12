@@ -62,6 +62,10 @@ collection whose members all live in a single category.
   category's restrictions and Hidden state onto the collection, files
   the collection where the category sat, and deletes the emptied
   category. Students see exactly the same images before and after.
+  Convert refuses — saying what to adjust first — when converting could
+  widen access: the collection must sit beside the category, have no
+  student or staff owners, and have an audience that is open or already
+  matches the category's.
 - Every other pair describes what differs — extra images in the
   category, sub-categories, or other collections the category holds —
   so you can tidy it by hand first. Nothing is converted automatically.

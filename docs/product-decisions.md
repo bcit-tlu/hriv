@@ -587,7 +587,13 @@ removed the rollout flag, making binning unconditional.
     collection where the category sat, and deletes the emptied category.
     Both endpoints are role-scoped (admin/instructor), matching the other
     conversions — the fleet-wide report is curatorial cleanup data, and
-    the absorb touches only globally-curatorial operations.
+    the absorb touches only globally-curatorial operations. Non-widening
+    guards keep role-only authority safe: absorb 422s unless the
+    collection is filed beside the category, has no student/staff user
+    owners (homing course images would hand them recycle-bin authority,
+    and a student co-owner would bypass a carried Hidden/Restricted
+    gate), and its own audience is open or already identical to the
+    category's; a concurrent member edit mid-validation answers 409.
   - **Surfaces.** The Collections tab is removed; the My Collections
     drawer becomes a My Collections page opened from an app-bar icon to
     the right of Search. Homed images carry no mark; only linked images

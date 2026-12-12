@@ -2218,7 +2218,11 @@ async def absorb_category_endpoint(
 
     422 ``collection_not_exact_copy`` when the pair is not an exact copy
     (wrong type, unfiled, set mismatch, or the category has
-    sub-categories, filed collections, in-flight writes, or no parent).
+    sub-categories, filed collections, in-flight writes, or no parent) or
+    the absorb could widen access (the collection is filed outside the
+    category's parent, has student/staff owners, or its own audience
+    differs from the category's). 409 when the collection changed while
+    the conversion was being validated.
     """
     if not settings.collections_enabled:
         raise HTTPException(status_code=404, detail="Not Found")

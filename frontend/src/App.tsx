@@ -4220,7 +4220,9 @@ export default function App() {
           canEditContent ? handleConvertCollectionToCategory : undefined
         }
         onDeleteCollection={canEditContent ? handleDeleteCollectionFromStructure : undefined}
-        onOpenDuplicatesReport={canEditContent ? () => setDuplicatesReportOpen(true) : undefined}
+        onOpenDuplicatesReport={
+          canEditContent && collectionsEnabled ? () => setDuplicatesReportOpen(true) : undefined
+        }
       />
 
       {/* One-category duplicates report (#2103) */}
