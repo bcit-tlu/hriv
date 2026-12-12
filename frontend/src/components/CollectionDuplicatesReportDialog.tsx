@@ -68,21 +68,31 @@ export default function CollectionDuplicatesReportDialog({
 }: CollectionDuplicatesReportDialogProps) {
   const [rows, setRows] = useState<DuplicatesReportRow[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadToken, setReloadToken] = useState(0)
   const [pendingConvert, setPendingConvert] = useState<DuplicatesReportRow | null>(null)
   const [converting, setConverting] = useState(false)
   const [convertError, setConvertError] = useState<string | null>(null)
 
-  const load = useCallback(() => {
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    /* eslint-disable react-hooks/set-state-in-effect -- loading reset at effect start is the standard fetch pattern here */
     setRows(null)
     setLoadError(null)
+    /* eslint-enable react-hooks/set-state-in-effect */
     fetchCollectionDuplicatesReport()
-      .then(setRows)
-      .catch((err) => setLoadError(userMessage(err, 'Failed to load the report.')))
-  }, [])
+      .then((report) => {
+        if (!cancelled) setRows(report)
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(userMessage(err, 'Failed to load the report.'))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, reloadToken])
 
-  useEffect(() => {
-    if (open) load()
-  }, [open, load])
+  const retryLoad = useCallback(() => setReloadToken((t) => t + 1), [])
 
   const handleConfirmConvert = useCallback(async () => {
     if (pendingConvert == null) return
@@ -126,7 +136,7 @@ export default function CollectionDuplicatesReportDialog({
           {loadError != null && (
             <>
               <DialogContentText color="error">{loadError}</DialogContentText>
-              <Button size="small" onClick={load}>
+              <Button size="small" onClick={retryLoad}>
                 Retry
               </Button>
             </>
