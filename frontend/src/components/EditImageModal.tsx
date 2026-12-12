@@ -454,11 +454,19 @@ function EditImageForm({
           slotProps={{ htmlInput: { maxLength: MAX_NOTE_LENGTH } }}
           helperText={`${description.length}/${MAX_NOTE_LENGTH}`}
         />
-        {/* Category sits between the two notes so they aren't filled in by mistake. */}
+        <TextField
+          label="Copyright"
+          fullWidth
+          variant="outlined"
+          value={copyright}
+          onChange={(e) => setCopyright(e.target.value)}
+        />
+        <InstructorNoteField value={instructorNote} onChange={setInstructorNote} />
+        {/* The destination follows the notes (#2102 follow-up). Homed
+            images move only via Move Image (epic #2091 decision 8) —
+            offering a destination here would build a save/replace request
+            the server rejects wholesale. Surface the constraint instead. */}
         {image?.home_collection_id != null ? (
-          // Homed images move only via Move Image (epic #2091 decision 8) —
-          // offering a destination here would build a save/replace request
-          // the server rejects wholesale. Surface the constraint instead.
           <Typography variant="body2" color="text.secondary">
             This image is held by a collection. To move it, use ⋮ → Move in the Images table.
           </Typography>
@@ -476,14 +484,6 @@ function EditImageForm({
             />
           </Box>
         )}
-        <InstructorNoteField value={instructorNote} onChange={setInstructorNote} />
-        <TextField
-          label="Copyright"
-          fullWidth
-          variant="outlined"
-          value={copyright}
-          onChange={(e) => setCopyright(e.target.value)}
-        />
         <Typography variant="subtitle2" sx={{ mt: 1 }}>
           Measurement Settings
         </Typography>

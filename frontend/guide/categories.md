@@ -35,8 +35,9 @@ image count. Clicking a collection's name opens its member manager.
 
 - Drag a collection to reorder it among its siblings or nest it under a
   different category. A collection is always a leaf: nothing can go inside
-  one, and dragging it to the top level is not possible — use its **Move**
-  action and choose _Convert to personal collection_ to unfile it instead.
+  one, and dragging it to the top level is not possible — use the row menu's
+  **Convert to personal collection** to unfile it instead (the **Move**
+  action only files between course categories).
 - A collection row's **⋮** menu offers **Manage**, **Move**, **Convert to
   personal collection**, **Convert to category** (sequence collections —
   linked images are dropped and saved views and labels are lost, so read

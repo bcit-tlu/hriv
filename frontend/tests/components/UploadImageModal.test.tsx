@@ -129,6 +129,62 @@ describe('UploadImageModal', () => {
     expect(screen.getByTestId('category-picker')).toBeInTheDocument()
   })
 
+  it('orders fields dropzone → name → description → copyright → instructor note → picker (#2102 follow-up)', () => {
+    render(
+      <UploadImageModal
+        open
+        onClose={vi.fn()}
+        onUploaded={vi.fn()}
+        categories={categories}
+        programs={programs}
+      />,
+    )
+    const dropZone = screen.getByText(/Drag and drop images/)
+    const name = screen.getByLabelText('Name')
+    const description = screen.getByRole('textbox', { name: 'Description' })
+    const copyright = screen.getByRole('textbox', { name: 'Copyright' })
+    const note = screen.getByRole('textbox', { name: 'Instructor note' })
+    const picker = screen.getByTestId('category-picker')
+    const chain = [dropZone, name, description, copyright, note, picker]
+    for (let i = 0; i < chain.length - 1; i += 1) {
+      expect(
+        chain[i].compareDocumentPosition(chain[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    }
+  })
+
+  it('toggles visibility with the Hide/Show header button (#2102 follow-up)', async () => {
+    vi.mocked(uploadSourceImage).mockResolvedValue({ id: 123 } as never)
+
+    const user = userEvent.setup()
+    render(
+      <UploadImageModal
+        open
+        onClose={vi.fn()}
+        onUploaded={vi.fn()}
+        categories={categories}
+        programs={programs}
+      />,
+    )
+
+    // New uploads default to active — the header button offers Hide.
+    const hideButton = screen.getByRole('button', { name: 'Hide Image from students' })
+    expect(hideButton).toHaveTextContent('Hide Image')
+    await user.click(hideButton)
+    expect(screen.getByRole('button', { name: 'Show Image to students' })).toHaveTextContent(
+      'Show Image',
+    )
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File(['image-data'], 'slide.png', { type: 'image/png' })
+    fireEvent.change(fileInput, { target: { files: [file] } })
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+
+    await waitFor(() => expect(uploadSourceImage).toHaveBeenCalledTimes(1))
+    // active rides position 6
+    expect(vi.mocked(uploadSourceImage).mock.calls[0][6]).toBe(false)
+  })
+
   it('renders combined helper text', () => {
     render(
       <UploadImageModal
@@ -572,7 +628,7 @@ describe('UploadImageModal', () => {
       expect(args[8]).toBe(42)
     })
 
-    it('pre-selects the collection destination from the collectionId prop (#2101)', async () => {
+    it('pre-selects the collection destination from the collectionId prop and renders no picker (#2101, #2102 follow-up)', async () => {
       vi.mocked(uploadSourceImage).mockResolvedValue({ id: 123 } as never)
 
       const user = userEvent.setup()
@@ -588,7 +644,9 @@ describe('UploadImageModal', () => {
         />,
       )
 
-      expect(screen.getByTestId('category-picker')).toHaveValue('col:42')
+      // Opened from a collection's Upload affordance the destination is
+      // fixed to it — no picker renders.
+      expect(screen.queryByTestId('category-picker')).not.toBeInTheDocument()
 
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
       const file = new File(['image-data'], 'slide.png', { type: 'image/png' })

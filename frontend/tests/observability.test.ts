@@ -414,6 +414,22 @@ describe('observability', () => {
     setItemSpy.mockRestore()
   })
 
+  it('maps the my-collections URL spelling to the internal collections page id (#2102)', async () => {
+    window.history.replaceState({}, '', '/?page=my-collections')
+    const { emitSessionStartedOnce } = await import('../src/observability')
+
+    emitSessionStartedOnce()
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(fetch).toHaveBeenCalledOnce()
+    const request = vi.mocked(fetch).mock.calls[0]?.[1]
+    const parsed = JSON.parse(String(request?.body))
+    expect(parsed.events[0]).toMatchObject({
+      event: 'application.session_started',
+      page: 'collections',
+    })
+  })
+
   it('reports user-visible API failures as sanitized frontend errors', async () => {
     const { initObservability } = await import('../src/observability')
 

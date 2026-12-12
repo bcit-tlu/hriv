@@ -218,6 +218,42 @@ export const CollectionHomes: Story = {
   },
 }
 
+// Epic #2091/#2102: the collection filing picker under collection homes —
+// the root row is blank, greyed out, and NOT selectable (unfiling lives in
+// the manage-structure dialog); it only anchors the top-level add button.
+// The collapsed select names the unfiled state "No category" in muted text.
+export const BlankRootRow: Story = {
+  args: {
+    blankRootRow: true,
+    rootLabel: 'No category',
+    onAddCategory: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body)
+    const combo = await canvas.findByRole('combobox')
+    await waitFor(() => expect(combo).toBeVisible())
+    await expect(combo).toHaveTextContent('No category')
+    await userEvent.click(combo)
+    const listbox = await canvas.findByRole('listbox')
+    await waitFor(() => expect(listbox).toBeVisible())
+    // No selectable unfile destination — the blank root row is disabled.
+    await expect(within(listbox).queryByRole('option', { name: 'No category' })).toBeNull()
+    const blank = within(listbox)
+      .getAllByRole('option')
+      .find((o) => o.getAttribute('aria-disabled') === 'true')
+    await expect(blank).toBeDefined()
+    await expect(within(blank as HTMLElement).getByRole('button')).toBeVisible()
+    // Close before the axe scan: rows nest focusable add buttons inside
+    // focusable options (pre-existing picker pattern), which trips
+    // nested-interactive while the menu is open. The baseline is the
+    // collapsed picker naming the unfiled state in muted text.
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(within(canvasElement.ownerDocument.body).queryByRole('listbox')).toBeNull(),
+    )
+  },
+}
+
 export const RestrictedAndHidden: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement.ownerDocument.body)

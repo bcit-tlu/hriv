@@ -894,6 +894,41 @@ describe('useCollectionsData', () => {
     expect(updateCollectionMock).toHaveBeenLastCalledWith(1, { name: 'New', version: 2 }, true)
   })
 
+  it('elevates the first detail read for ids named in elevatedCollectionIds (#2102 review)', async () => {
+    const admin = makeUser({ role: 'admin' })
+    fetchCollectionsMock.mockResolvedValue([])
+    fetchCollectionMock.mockResolvedValue(makeApiCollection({ id: 1, version: 1 }))
+    const { result } = renderData(
+      { selectedCollectionId: 1, accessLevelsEnabled: true, elevatedCollectionIds: new Set([1]) },
+      admin,
+    )
+    await waitFor(() => expect(result.current.detail?.id).toBe(1))
+    // The fleet opt-in filter stays off — elevation comes from the id set
+    // (rows opened from the Admin ownerless list were listed with
+    // admin_access, so a Private orphan would otherwise 404 on open).
+    expect(fetchCollectionsMock).toHaveBeenLastCalledWith({})
+    expect(fetchCollectionMock).toHaveBeenLastCalledWith(1, true)
+  })
+
+  it('never elevates elevatedCollectionIds for non-admins or when the rollout flag is off', async () => {
+    fetchCollectionsMock.mockResolvedValue([])
+    fetchCollectionMock.mockResolvedValue(makeApiCollection({ id: 1, version: 1 }))
+    const instructor = renderData(
+      { selectedCollectionId: 1, accessLevelsEnabled: true, elevatedCollectionIds: new Set([1]) },
+      makeUser({ role: 'instructor' }),
+    )
+    await waitFor(() => expect(instructor.result.current.detail?.id).toBe(1))
+    expect(fetchCollectionMock).toHaveBeenLastCalledWith(1, false)
+
+    fetchCollectionMock.mockClear()
+    const adminFlagOff = renderData(
+      { selectedCollectionId: 1, accessLevelsEnabled: false, elevatedCollectionIds: new Set([1]) },
+      makeUser({ role: 'admin' }),
+    )
+    await waitFor(() => expect(adminFlagOff.result.current.detail?.id).toBe(1))
+    expect(fetchCollectionMock).toHaveBeenLastCalledWith(1, false)
+  })
+
   it('never sends admin_access for non-admin users even when the filter is set', async () => {
     fetchCollectionsMock.mockResolvedValue([])
     const { result } = renderData({ accessLevelsEnabled: true }, makeUser({ role: 'instructor' }))

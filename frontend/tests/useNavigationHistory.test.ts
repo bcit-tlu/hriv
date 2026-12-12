@@ -224,6 +224,39 @@ describe('useNavigationHistory', () => {
       expect(url).toBe(`${window.location.pathname}?page=collections`)
     })
 
+    it('spells the written param my-collections via urlPageParam while state keeps the internal id (#2102)', () => {
+      const onPopState = vi.fn()
+      const { result } = renderHook(() =>
+        useNavigationHistory(onPopState, true, (page) =>
+          page === 'collections' ? 'my-collections' : page,
+        ),
+      )
+
+      act(() => {
+        result.current.pushNavState('collections')
+      })
+
+      const [state, , url] = pushStateSpy.mock.calls[0]
+      expect(url).toBe(`${window.location.pathname}?page=my-collections`)
+      expect((state as NavHistoryState).page).toBe('collections')
+    })
+
+    it('leaves other page spellings untouched when urlPageParam maps only collections (#2102)', () => {
+      const onPopState = vi.fn()
+      const { result } = renderHook(() =>
+        useNavigationHistory(onPopState, true, (page) =>
+          page === 'collections' ? 'my-collections' : page,
+        ),
+      )
+
+      act(() => {
+        result.current.pushNavState('manage')
+      })
+
+      const [, , url] = pushStateSpy.mock.calls[0]
+      expect(url).toContain('page=manage')
+    })
+
     it('builds a clean pathname when browse with no cat/image', () => {
       const onPopState = vi.fn()
       const { result } = renderHook(() => useNavigationHistory(onPopState))

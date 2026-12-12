@@ -66,6 +66,16 @@ export interface AccessLevelFieldProps {
   /** A filed collection cannot be Private — the option stays visible but
    *  disabled with the reason (epic #1975 §5). */
   filed?: boolean
+  /**
+   * Collection-homes unfiling verb (#2102 operator refinement): on the
+   * collection editor, picking Private on a filed collection IS the unfile
+   * — the option stays enabled, drops its "only you"/"only owners"
+   * descriptor, and carries the consequence caption instead of the legacy
+   * disabled reason. The staged save unfiles before PATCHing private
+   * (#1982 chain). Pass only when the baseline record is filed; it outranks
+   * `filed` but never `holdsImages` (a holder can never be Private).
+   */
+  unfileOnPrivate?: boolean
   /** A collection that holds images can never be Private (epic #2091
    *  decision 11) — the option stays visible but disabled with the reason.
    *  Takes precedence over `filed`: unfiling alone doesn't lift it. */
@@ -128,6 +138,7 @@ export default function AccessLevelField({
   canChangeScope = true,
   hasCoOwners = false,
   filed = false,
+  unfileOnPrivate = false,
   holdsImages = false,
   disabled = false,
   programs = [],
@@ -156,13 +167,18 @@ export default function AccessLevelField({
             offered: !curatorPrivateDenied,
             // `hidden` greys Private — the other half of the mutual
             // exclusion that keeps private × hidden unreachable (#2028).
-            disabled: disabled || filed || holdsImages || !canChangeScope || hidden,
+            // `unfileOnPrivate` lifts the filed lockout: the pick itself is
+            // the staged unfile (#2102 follow-up).
+            disabled:
+              disabled || (filed && !unfileOnPrivate) || holdsImages || !canChangeScope || hidden,
             reason:
               !disabled && canChangeScope && holdsImages
                 ? `This ${noun} holds images — move its images out first to make it Private.`
-                : !disabled && canChangeScope && filed
-                  ? `This ${noun} is categorized — remove it from the category to make it Private.`
-                  : null,
+                : !disabled && canChangeScope && unfileOnPrivate
+                  ? 'Collection will move from this category to the My Collections page'
+                  : !disabled && canChangeScope && filed
+                    ? `This ${noun} is categorized — remove it from the category to make it Private.`
+                    : null,
           },
         ]),
     {
@@ -265,8 +281,13 @@ export default function AccessLevelField({
                         </Box>
                         )
                       </Box>
-                    )}{' '}
-                    — {audienceDescriptions[option.audience]}
+                    )}
+                    {/* The unfile verb drops the audience descriptor — the
+                        consequence caption below says what the pick does
+                        instead (#2102 follow-up). */}
+                    {option.audience === 'private' && unfileOnPrivate
+                      ? null
+                      : ` — ${audienceDescriptions[option.audience]}`}
                   </Typography>
                   {option.reason && (
                     <Typography variant="caption" color="text.secondary" display="block">

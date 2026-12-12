@@ -526,6 +526,38 @@ removed the rollout flag, making binning unconditional.
     stays in the old home as an ordinary link (`keep_link`, #2094);
     naming a home requires edit authority on it (not ownership), because
     homing writes its member list.
+  - **Picker presentation (#2102, operator refinement of decision 12).** In
+    the filing pickers (Edit/Move collection dialogs) the root row is
+    blank, greyed out, and non-selectable — it only anchors the top-level
+    add-category button. Unfiling is deliberately not offered there: it is
+    a structural operation reached through the manage-structure dialog
+    (which keeps the decision-12 conversion verbs). The picker's unfiled
+    state is named neutrally — "No category" — because personal
+    collections exist only behind the Collections app-bar icon and should
+    not be named as a species in course-category surfaces. A dedicated
+    move/conversion surface is a possible future follow-up.
+  - **Private pick unfiles (#2102, operator refinement pre-merge).** The
+    Edit Collection dialog gains one carve-out to "unfiling is not offered
+    in pickers": on a filed edit, picking **Private** in Visible to IS the
+    unfile — staged until Save, using the hide-first/unfile/visibility
+    chain (#1982), and re-widening the audience before Save restores the
+    original category. The Private option there drops its "only you" /
+    "only owners" descriptor and carries the consequence caption
+    ("Collection will move from this category to the My Collections
+    page") instead. The picker itself still offers no unfile verb; the
+    manage-structure conversion verbs are unchanged.
+  - **New Collection picker root row (#2102, operator refinement).** The
+    create dialog's picker opens on the standard selectable root row —
+    "None (top-level) category" with its add-child button on the right —
+    matching the image pickers instead of the legacy "+ New top-level
+    category" row, and the collapsed select names the unfiled default
+    with that label (no "Select a category" placeholder). A Public or
+    Restricted create still requires a real category, so the None row is
+    a truthful display of the unfiled default rather than a submittable
+    choice. The shared picker default label was standardized to "None
+    (top-level) category" across the image and collection pickers in the
+    same pass; Edit/Move filing pickers keep the blank non-selectable
+    anchor row.
   - **Warnings.** Converting or deleting a collection warns when its
     images are linked from other collections.
   - **Deletion.** Deleting a collection that holds images sends them to
@@ -547,6 +579,34 @@ removed the rollout flag, making binning unconditional.
     the right of Search. Homed images carry no mark; only linked images
     are distinguished — the link icon already means "this pane is
     synchronized".
+  - **My Collections page shape (#2102, settled at implementation start
+    2026-12-12).** The drawer's owned feed becomes the page's primary
+    content: Personal / Course sections with category-path captions,
+    client-side search/sort, and a per-card Manage-images affordance —
+    not the fleet facets. Non-students keep the full fleet Table (all
+    facets, bulk actions) and the fleet Graph one toggle away; students
+    get only the flat owned grid, with create caps computed from the
+    feed. Ownerless triage moves to the Admin page as an inline list
+    with per-row open/reassign (not a deep link into the pre-filtered
+    fleet table). Student collections stay reachable via the fleet
+    table's Owner facet on the same page. URLs spell the page
+    `?page=my-collections` while the internal page id stays
+    `collections`; both spellings deep-link, and telemetry keeps the
+    internal id.
+  - **Collections page refinements (#2102, operator pass pre-merge
+    2026-12).** The page and its app-bar icon are named **Collections**;
+    the owned feed organizes under **My Collections** / **Course
+    Collections** tabs (the toggle's Mine/Cards entry is retired —
+    Table/Graph stay as the staff-only fleet toggle beside the tabs),
+    and My Collections tiles carry no move affordance (filing happens in
+    the Edit dialog). The New/Edit Collection dialog puts Visible to
+    beneath the description and renders the category picker only for a
+    non-Private audience. The Add/Edit Images dialogs order fields
+    dropzone → name → description → copyright → instructor note →
+    [category picker] → measurement → metadata, move visibility to a
+    Hide/Show button in the dialog header (the Edit Image convention),
+    and render no category picker when the upload was opened from a
+    collection (the destination is fixed to it).
   - **Linked-member mark (#2100, picked 2026-12-11).** Linked members carry
     a small circular badge with the `Share` glyph pinned to the tile's
     top-left corner — the share metaphor for "shown here, lives elsewhere".
