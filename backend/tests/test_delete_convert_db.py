@@ -1545,7 +1545,7 @@ async def test_convert_personal_collection_appends_at_end(session_factory) -> No
 async def test_convert_result_carries_slot_thumbs(session_factory) -> None:
     """Discarded membership rows hand their rendered thumbnails to the
     endpoint for post-commit cleanup (otherwise the files orphan)."""
-    from app.conversions import convert_collection_to_category
+    convert_collection_to_category = conversions_mod.convert_collection_to_category
 
     async with session_factory() as session:
         instructor = await _get_user(
