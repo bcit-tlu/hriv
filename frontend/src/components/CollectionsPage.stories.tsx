@@ -222,6 +222,10 @@ interface StoryArgs {
   /** Seed for the shared Type filter (was the sub-page before #1629). */
   typeFilter?: 'all' | 'sequence' | 'synchronized'
   categories?: Category[]
+  /** #2102 — collection homes mode: Cards becomes the My Collections sections. */
+  collectionHomes?: boolean
+  /** The caller's owned collections — the My Collections feed (#2102). */
+  myCollections?: CollectionSummary[]
   collections: CollectionSummary[]
   loading: boolean
   error: string | null
@@ -310,6 +314,9 @@ function CollectionsPageExample(args: StoryArgs) {
           categories={args.categories ?? []}
           onNavigateCategory={() => undefined}
           onToggleHidden={async () => undefined}
+          collectionHomesEnabled={args.collectionHomes === true}
+          myCollections={args.collectionHomes === true ? (args.myCollections ?? null) : undefined}
+          onManageCollection={args.collectionHomes === true ? fn() : undefined}
         />
       </Box>
     </AuthContext.Provider>
@@ -386,6 +393,54 @@ export const Filtered: Story = {
     await expect(cards).toHaveLength(1)
     await expect(cards[0]).toHaveTextContent('Skull comparison')
     await expect(canvas.getAllByRole('button', { name: /^Edit / })).not.toHaveLength(0)
+  },
+}
+
+export const MyCollections: Story = {
+  name: 'My Collections (collection homes)',
+  args: {
+    role: 'instructor',
+    collectionHomes: true,
+    categories: browseTree,
+    myCollections: [
+      makeSummary({ id: 11, name: 'Revision set', categoryId: null }),
+      makeSummary({
+        id: 12,
+        name: 'Lab 3 slides',
+        type: 'sequence',
+        visibility: 'public',
+        categoryId: 30,
+        imageCount: 3,
+      }),
+    ],
+  },
+  parameters: {
+    a11y: { test: 'todo' },
+    docs: {
+      description: {
+        story:
+          'Collection homes (#2102): Cards becomes the My Collections view — the caller’s owned set in Personal and Course sections (course cards carry their category path), with client-side search/sort and a Manage-images affordance on each card. Table/Graph stay one toggle away for staff; students get the flat grid with no toggle.',
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('heading', { name: 'My collections' })).toBeInTheDocument()
+    await expect(
+      canvas.getByRole('heading', { level: 2, name: 'Personal collections' }),
+    ).toBeInTheDocument()
+    await expect(
+      canvas.getByRole('heading', { level: 2, name: 'Course collections' }),
+    ).toBeInTheDocument()
+    await expect(canvas.getByTestId('my-collections-personal-grid')).toHaveTextContent(
+      'Revision set',
+    )
+    await expect(canvas.getByTestId('my-collections-courses-grid')).toHaveTextContent(
+      'Lab 3 slides',
+    )
+    await expect(
+      canvas.getByRole('button', { name: 'Manage Lab 3 slides images' }),
+    ).toBeInTheDocument()
   },
 }
 

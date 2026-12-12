@@ -731,6 +731,59 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('radio', { name: /^Public/ })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     })
+
+    // Epic #2091 decision 12 verbs (#2102) — filing mode becomes "move to a
+    // course category" once collection homes replace filing vocabulary.
+    it('titles filing mode with the decision-12 verb under collection homes (#2102)', () => {
+      renderDialog(
+        {
+          collection: makeCollection({
+            name: 'Colleague set',
+            categoryId: 10,
+            visibility: 'public',
+            permissions: {
+              canEdit: false,
+              canDelete: false,
+              canTransfer: false,
+              canHide: true,
+            },
+          }),
+          categories: [makeCategory({ id: 10, label: 'Histology' })],
+          collectionHomesEnabled: true,
+        },
+        makeAuth('instructor'),
+      )
+      expect(screen.getByText('Move to a course category')).toBeInTheDocument()
+      expect(screen.queryByText('File Collection')).not.toBeInTheDocument()
+    })
+
+    it('offers no unfile entry under collection homes — the blank root row is not selectable (#2102)', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: makeCollection({ categoryId: 10, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+        collectionHomesEnabled: true,
+      })
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      // Unfiling lives in the manage-structure dialog: no destination entry
+      // here, only the blank disabled row anchoring the add button.
+      expect(screen.queryByRole('option', { name: 'No category' })).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('option', { name: /None\. Access in Collections/ }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('listbox').querySelector('li[role="option"][aria-disabled="true"]'),
+      ).not.toBeNull()
+    })
+
+    it('names the unfiled state "No category" in the collapsed picker under collection homes (#2102)', () => {
+      renderDialog({
+        collection: makeCollection({ categoryId: null, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+        collectionHomesEnabled: true,
+      })
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('No category')
+    })
   })
 
   describe('role gating', () => {

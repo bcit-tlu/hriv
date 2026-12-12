@@ -84,6 +84,12 @@ interface CategoryPickerSelectProps {
   includeCollections?: boolean
   /** Text for the null/root filing option. */
   rootLabel?: string
+  /** Renders the root row visually blank and NON-selectable (#2102): a
+   *  presentation-only spacer anchoring the top-level add-child affordance,
+   *  not a filing destination. rootLabel no longer appears in the dropdown —
+   *  it only names the unfiled state in the collapsed select (muted, not
+   *  italic) when the current value is root. */
+  blankRootRow?: boolean
   /** Text shown in the collapsed select when value is null. Works with both includeRoot={true} (e.g. BulkEditImagesModal — placeholder shows initially, root option still available in dropdown) and includeRoot={false} (null means "no selection" only). */
   placeholder?: string
   /** Disables the select — e.g. a Private collection is never filed (#1982). */
@@ -122,6 +128,7 @@ export default function CategoryPickerSelect({
   excludeCategoryId,
   includeRoot = true,
   rootLabel = 'None (top level)',
+  blankRootRow = false,
   placeholder,
   disabled = false,
   includeCollections = false,
@@ -394,7 +401,15 @@ export default function CategoryPickerSelect({
               if (placeholder) return <em>{placeholder}</em>
               return ''
             }
-            if (selected === ROOT_VALUE) return <em>{rootLabel}</em>
+            if (selected === ROOT_VALUE) {
+              return blankRootRow ? (
+                <Box component="span" sx={{ color: 'text.secondary' }}>
+                  {rootLabel}
+                </Box>
+              ) : (
+                <em>{rootLabel}</em>
+              )
+            }
             if (selected.startsWith('col:')) {
               return collectionLabelById.get(Number(selected.slice(4))) ?? selected
             }
@@ -404,34 +419,70 @@ export default function CategoryPickerSelect({
             return opt?.label ?? selected
           }}
         >
-          {includeRoot && (
-            <MenuItem value={ROOT_VALUE}>
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  width: '100%',
-                }}
-              >
-                <ListItemText>
-                  <em>{rootLabel}</em>
-                </ListItemText>
-                {onAddCategory && (
-                  <Tooltip title="Add child category">
-                    <IconButton
-                      size="small"
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => handleAddClick(e, null)}
-                      sx={{ ml: 1, p: 0.5 }}
-                    >
-                      <AddIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-              </Box>
-            </MenuItem>
-          )}
+          {includeRoot &&
+            (blankRootRow ? (
+              // Blank root row (#2102): greyed-out and NON-selectable — it
+              // is NOT a filing destination (unfiling lives in the manage-
+              // structure dialog), it only anchors the top-level add-child
+              // affordance. A MUI Select coerces every child into an option,
+              // so `disabled` is the framework-native way to make the row
+              // inert (skipped by arrow navigation, click-proof); the button
+              // re-enables pointer events for itself. The collapsed select
+              // still names the unfiled state via rootLabel (muted).
+              <MenuItem value={ROOT_VALUE} disabled>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'flex-end',
+                    width: '100%',
+                  }}
+                >
+                  {onAddCategory && (
+                    <Tooltip title="Add child category">
+                      <IconButton
+                        size="small"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => handleAddClick(e, null)}
+                        // The row is inert but the button is not: re-enable
+                        // pointer events AND the normal action color so it
+                        // reads as operable, not disabled.
+                        sx={{ p: 0.5, pointerEvents: 'auto', color: 'action.active' }}
+                      >
+                        <AddIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </Box>
+              </MenuItem>
+            ) : (
+              <MenuItem value={ROOT_VALUE}>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                  }}
+                >
+                  <ListItemText>
+                    <em>{rootLabel}</em>
+                  </ListItemText>
+                  {onAddCategory && (
+                    <Tooltip title="Add child category">
+                      <IconButton
+                        size="small"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => handleAddClick(e, null)}
+                        sx={{ ml: 1, p: 0.5 }}
+                      >
+                        <AddIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </Box>
+              </MenuItem>
+            ))}
           {!includeRoot && onAddCategory && (
             <MenuItem
               value={ADD_ROOT_VALUE}

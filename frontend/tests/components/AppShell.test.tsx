@@ -77,6 +77,43 @@ describe('AppShell', () => {
     rerender(<AppShell {...props} markersEnabled={false} />)
     expect(screen.queryByRole('button', { name: 'Boards & Markers' })).not.toBeInTheDocument()
   })
+  describe('collection homes (#2102)', () => {
+    it('replaces the Collections tab with a My collections app-bar icon', () => {
+      const props = makeProps({ collectionHomesEnabled: true })
+      render(<AppShell {...props} />)
+      expect(screen.queryByRole('tab', { name: 'Collections' })).not.toBeInTheDocument()
+      const icon = screen.getByRole('button', { name: 'My collections' })
+      fireEvent.click(icon)
+      expect(props.onTabChange).toHaveBeenCalledWith('collections')
+    })
+
+    it('sits the My collections icon immediately right of Search', () => {
+      render(<AppShell {...makeProps({ collectionHomesEnabled: true, markersEnabled: true })} />)
+      const search = screen.getByRole('button', { name: 'Search' })
+      const mine = screen.getByRole('button', { name: 'My collections' })
+      const boards = screen.getByRole('button', { name: 'Boards & Markers' })
+      expect(search.compareDocumentPosition(mine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(mine.compareDocumentPosition(boards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('keeps the tab and no icon when the flag is off', () => {
+      render(<AppShell {...makeProps()} />)
+      expect(screen.getByRole('tab', { name: 'Collections' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'My collections' })).not.toBeInTheDocument()
+    })
+
+    it('selects no tab while on the My Collections page', () => {
+      render(<AppShell {...makeProps({ page: 'collections', collectionHomesEnabled: true })} />)
+      expect(screen.queryAllByRole('tab', { selected: true })).toHaveLength(0)
+    })
+
+    it('hides the icon when collections are disabled entirely', () => {
+      render(
+        <AppShell {...makeProps({ collectionsEnabled: false, collectionHomesEnabled: true })} />,
+      )
+      expect(screen.queryByRole('button', { name: 'My collections' })).not.toBeInTheDocument()
+    })
+  })
   describe('password menu', () => {
     it.each([
       [true, false, true],

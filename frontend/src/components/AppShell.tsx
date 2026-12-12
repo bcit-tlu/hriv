@@ -87,6 +87,10 @@ export interface AppShellProps {
   canViewPeople: boolean
   /** Deployment flag (`GET /api/features`); hides the Collections tab when off. */
   collectionsEnabled: boolean
+  /** `collection_homes` flag (epic #2091, #2102): the Collections tab is
+   *  replaced by a My Collections app-bar icon opening the My Collections
+   *  page. Off: tab and no icon, as before. */
+  collectionHomesEnabled?: boolean
   markersEnabled?: boolean
   /** Opens the AppBar Boards popover from the Boards & Markers button;
    *  without it (or on the Boards page) the button navigates to the page. */
@@ -144,6 +148,7 @@ export default function AppShell(props: AppShellProps) {
     canManageUsers,
     canViewPeople,
     collectionsEnabled,
+    collectionHomesEnabled = false,
     markersEnabled = false,
     onBoardsMenu,
     currentUser,
@@ -176,11 +181,14 @@ export default function AppShell(props: AppShellProps) {
   // Collapse the nav tabs into a hamburger menu when the viewport is too
   // narrow to show them inline. Guarded by tab count so the universal tabs
   // (Home + Collections when enabled — the whole student layout) stay inline
-  // instead of hiding behind a lone hamburger.
+  // instead of hiding behind a lone hamburger. Under collection homes the
+  // Collections tab is gone and students reach collections from the app-bar
+  // icon, so only Home remains.
   const isCompactViewport = useMediaQuery(theme.breakpoints.down('md'))
+  const collectionsTabVisible = collectionsEnabled && !collectionHomesEnabled
   const navTabCount =
     1 +
-    (collectionsEnabled ? 1 : 0) +
+    (collectionsTabVisible ? 1 : 0) +
     (canEditContent ? 2 : 0) +
     (canViewPeople ? 1 : 0) +
     (canManageUsers ? 1 : 0)
@@ -278,6 +286,7 @@ export default function AppShell(props: AppShellProps) {
       canManageUsers,
       canViewPeople,
       collectionsEnabled,
+      collectionHomesEnabled,
     })) {
       const section = sections.get(item.section) ?? []
       section.push(makeItem(item))
@@ -358,8 +367,17 @@ export default function AppShell(props: AppShellProps) {
             <Box sx={{ flexGrow: 1 }} />
           ) : (
             <Tabs
-              // 'guide' has no AppBar tab — it opens via the notification menu.
-              value={page === 'guide' || page === 'measurement' || page === 'boards' ? false : page}
+              // 'guide' has no AppBar tab — it opens via the notification menu;
+              // 'boards' opens from its app-bar icon. Under collection homes
+              // 'collections' is the My Collections page, also icon-opened.
+              value={
+                page === 'guide' ||
+                page === 'measurement' ||
+                page === 'boards' ||
+                (page === 'collections' && collectionHomesEnabled)
+                  ? false
+                  : page
+              }
               onChange={(_, v: Page) => {
                 if (
                   v === 'browse' ||
@@ -388,9 +406,10 @@ export default function AppShell(props: AppShellProps) {
                   }
                 }}
               />
-              {collectionsEnabled && (
+              {collectionsTabVisible && (
                 // A real tab since #1629 — the Sequence/Synchronized sub-menu
-                // became the page's Type filter facet.
+                // became the page's Type filter facet. Removed once
+                // collection homes replace it with the app-bar icon (#2102).
                 <Tab
                   label="Collections"
                   value="collections"
@@ -407,7 +426,10 @@ export default function AppShell(props: AppShellProps) {
               {canEditContent && (
                 <Tab
                   label="Manage"
-                  value={false}
+                  // Menu trigger, not navigation — a sentinel string so the
+                  // tab is never selected when Tabs intentionally uses
+                  // `false` (no page selected, e.g. boards/My Collections).
+                  value="manage-menu"
                   onClick={(e) => setManageMenuAnchor(e.currentTarget)}
                 />
               )}
@@ -517,6 +539,21 @@ export default function AppShell(props: AppShellProps) {
                 <SearchIcon />
               </IconButton>
             </Tooltip>
+            {collectionsEnabled && collectionHomesEnabled && (
+              // My Collections sits to the right of Search (epic #2091
+              // decision 16). Unlike Boards & Markers it always navigates —
+              // the page it opens is the only collections surface. The
+              // internal page id stays 'collections' (#2102 URL aliasing).
+              <Tooltip title="My collections">
+                <IconButton
+                  aria-label="My collections"
+                  onClick={() => onTabChange('collections')}
+                  sx={{ color: 'inherit', ...appBarIconButtonSx }}
+                >
+                  <CollectionsIcon />
+                </IconButton>
+              </Tooltip>
+            )}
             {markersEnabled && (
               <Tooltip title="Boards & Markers">
                 <IconButton

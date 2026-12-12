@@ -41,8 +41,9 @@ one child issue at a time on `main`.
   `collections` tables regardless of the flag (they exist in the schema
   either way).
 - **`GET /api/features`** (`main.py`, unauthenticated, `FeaturesOut`) returns
-  the Collections booleans `collections`, `collections_home_shelf` and
-  `collections_student_access`, among other deployment flags. The Home shelf
+  the Collections booleans `collections`, `collections_home_shelf`,
+  `collections_student_access` and — for epic #2091 — `collection_homes`,
+  among other deployment flags. The Home shelf
   value is effective only when both the Collections and shelf settings are
   enabled. These are UX hints, not secrets or authorization checks.
 - **Frontend.** `useFeatures()` fetches `/api/features` once per mount
@@ -55,7 +56,12 @@ one child issue at a time on `main`.
   `?collection={id}` / `?page=collections` / the retired
   `?page=manage-collections` to browse (`effectivePage` reports
   `browse` to telemetry). When `true`, behaviour is exactly as described in
-  the sections below.
+  the sections below. When `collection_homes` is also on (#2102),
+  `getNavigationItems` additionally drops the tab itself
+  (`hiddenUnderCollectionHomes`) — the page opens from a **My collections**
+  app-bar icon right of Search instead — and the My-collections bottom
+  drawer is suppressed everywhere, its owned feed becoming the page's
+  content.
 - **Deployment.** Helm value `collections.enabled` (default `false`) renders
   `COLLECTIONS_ENABLED` and `collections.homeShelf` (default `false`) renders
   `COLLECTIONS_HOME_SHELF` on the backend API pod (`charts/backend`). The
@@ -175,8 +181,11 @@ not on Browse. Filed collections appear in their category node in
 category's tile order with images and sub-categories. The Browse root
 tile-order scope contains categories and images only.
 
-Separately, when `COLLECTIONS_HOME_SHELF` and `COLLECTIONS_ENABLED` are on,
-Browse root and category scopes, the image viewer, and the Collections pages
+Separately, when `COLLECTIONS_HOME_SHELF` and `COLLECTIONS_ENABLED` are on
+— and `COLLECTION_HOMES_ENABLED` is **off**; under collection homes (#2102)
+the drawer never renders and its feed becomes the unpaged My Collections
+page content — Browse root and category scopes, the image viewer, and the
+Collections pages
 (both type lists and an open collection detail) show a collapsed
 **My collections** button at the bottom-left for any role with a visible owned
 collection (#1608). Opening it shows
@@ -471,7 +480,13 @@ else **422**. Ownerless collections that predate the guard (or arise from
 rows that only link images, which never block) are reported by
 `GET /api/collections/ownerless-summary` (admin only, unflagged) as
 `{total, holds_images, links_only}`; the Admin page surfaces the count with
-a Review shortcut to the Collections table's orphaned filter, and the
+a Review shortcut — under `collection_homes` (#2102) it toggles an inline
+list of the ownerless rows with per-row **Open** and **Reassign…** actions
+(the owners dialog doubles as the reassign surface, resolving the write
+`version` from a fresh detail read at save time; the list fetch passes
+`admin_access` when access levels are on so Private ownerless rows stay
+visible), otherwise it deep-links to the Collections table's orphaned
+filter — and the
 frontend's guarded dialogs catch the 409 inline with an ownership-transfer
 picker before retrying.
 
@@ -1068,9 +1083,22 @@ table — the former **Manage → Collections** page merged into it; see
 `?page=manage-collections` links open the Collections page on Table (the URL
 is rewritten to `?page=collections`).
 
+Under `collection_homes` (#2102) the tab is removed: the page opens from a
+**My collections** icon button in the app-bar cluster immediately right of
+Search (and from the same spot in the compact drawer). The internal page id
+stays `collections` everywhere — history state, popstate handling, and
+telemetry — but the written URL spells `?page=my-collections`
+(`collectionsPageUrlParam` / `parsePageParam` in `navigation.ts`); both
+spellings deep-link to the same page, and the legacy manage redirect's
+rewritten URL is canonicalized to the homes spelling by the continuous URL
+sync. The app-bar icon re-invokes `onTabChange('collections')` when the
+page is already active, preserving the tab's re-click reset contract.
+
 **Views (#1629).** A right-aligned `ToggleButtonGroup` next to **New
 collection** switches between three views; each button shows its icon plus
-a text label (**Cards**, **Table**, **Graph**). The view itself is
+a text label (**Cards**, **Table**, **Graph** — under `collection_homes`
+(#2102) the Cards button is relabelled **Mine**, and the toggle is hidden
+from students entirely). The view itself is
 **intentionally not persisted** — while Table/Graph are being evaluated
 the page always loads on Cards (`useCollectionsViewPreference` stores only
 `{ order, sharedOnly }` under `hrivpref:collections-view:user:<id>` and
@@ -1079,7 +1107,18 @@ state still works — opening/closing a collection keeps the current view,
 and the page remounts on tab switches so it comes back as Cards).
 Invalid stored values fall back to defaults:
 
-- **Cards** — the existing `CollectionCard` grid.
+- **Cards** — the existing `CollectionCard` grid. Under `collection_homes`
+  (#2102) this view is relabelled **Mine** and becomes the owner-centric My
+  Collections sections: the caller's owned collections (the unpaged `mine`
+  feed, supplied by `App` via `useMyCollectionsShelf`) split into **Personal
+  collections** (unfiled) and **Course collections** (filed — each card
+  captioned with its category path), with client-side search and sort over
+  the feed, a per-card **Manage images** affordance wired through the
+  one-shot manage intent (#2099), and no FilterBar. Students see one flat
+  grid with no view toggle at all, and their per-type create caps derive
+  from the same feed rather than a separate fetch. The feed surfaces load
+  failures as an explicit error alert (never the misleading empty state),
+  and a fleet-list failure in Table/Graph does not blank the sections.
 - **Table** — `components/CollectionsTable.tsx`: a dense sortable, paged
   table (cover via `RenewingThumbnail`, plain-text name, type chip, category
   breadcrumb or "Unfiled", image count, owner with a "You" chip, relative
@@ -1753,10 +1792,12 @@ offer **Convert to collection** only for non-root leaf categories with
 no filed collections (eligibility is enforced server-side — the menu is
 a courtesy, not the gate), behind a confirmation that states the
 images-to-members conversion. Leaf rows offer **Manage** (member
-manager), **Move** (the Move Collection dialog — whose root destination
-reads _Convert to personal collection_ with the flag on), **Convert to
-personal collection** (direct — reversible by re-filing), **Convert to
-category** (sequence only; the confirmation lists the linked images that
+manager), **Move** (the Move Collection dialog — which files between
+course categories only; its root row is blank, greyed out, and
+non-selectable with the flag on, since unfiling is structural),
+**Convert to personal collection** (direct — reversible by re-filing),
+**Convert to category** (sequence only; the confirmation lists the
+linked images that
 will be dropped and states that saved views and labels are lost, backed
 by `GET …/convert-to-category-impact`), and **Delete** (the confirmation
 states where homed images go — Recently deleted — and that linked
@@ -1864,9 +1905,10 @@ the bulk-delete confirmation gains the same note when the selection
 includes homed images. Convert-to-personal is now confirm-first for
 holder collections: the confirmation warns that the collection "becomes
 hidden — including from students — until you file it into a category
-again" (decision 12) and notes that links elsewhere are unaffected; the
-Move Collection dialog shows the same warning inline when its root
-destination is chosen for a holder. The shelf edit-dialog delete
+again" (decision 12) and notes that links elsewhere are unaffected. (The
+Move Collection dialog no longer unfiles — its root row is blank and
+non-selectable since #2102 — so the warning lives only on the conversion
+confirmation.) The shelf edit-dialog delete
 preflights `GET …/delete-impact` on arming and its caption covers homed
 images (they go to Recently deleted), linked members (removed), and
 links elsewhere — replacing the legacy "images it references are not

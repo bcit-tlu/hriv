@@ -105,6 +105,13 @@ export function useNavigationHistory(
     traversal?: NavigationTraversal,
   ) => boolean | void,
   enableHistorySync = true,
+  /**
+   * Maps the internal page id to its written `?page=` spelling (#2102):
+   * the collections surface is spelled `my-collections` once collection
+   * homes replace the tab with the app-bar icon. `history.state.page`
+   * always keeps the internal id, so popstate handling is unchanged.
+   */
+  urlPageParam?: (page: string) => string,
 ) {
   const callbackRef = useRef(onPopState)
   const currentIndexRef = useRef(historyIndexOf(window.history.state) ?? 0)
@@ -292,7 +299,7 @@ export function useNavigationHistory(
           }
         }
       } else if (page !== 'browse') {
-        params.set('page', page)
+        params.set('page', urlPageParam ? urlPageParam(page) : page)
       } else {
         if (catIds.length > 0) params.set('cat', catIds.join(','))
         if (imageId != null) params.set('image', String(imageId))
@@ -311,7 +318,7 @@ export function useNavigationHistory(
       currentEntryRef.current = { state, url }
       pendingLegacyEntryRef.current = false
     },
-    [enableHistorySync],
+    [enableHistorySync, urlPageParam],
   )
 
   const pushNavState = useCallback(

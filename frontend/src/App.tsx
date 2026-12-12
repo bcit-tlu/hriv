@@ -168,6 +168,7 @@ import { getInheritedRestrictionSx } from './restrictionStyles'
 import { getSurfaceVariant, getVisibilityColors } from './theme'
 import { useNavigationHistory, buildNavHistoryState } from './useNavigationHistory'
 import { parseShareableUrlParams, useShareableImageState } from './useShareableImageState'
+import { collectionsPageUrlParam, parsePageParam } from './navigation'
 import BoardDialog from './components/BoardDialog'
 import BoardsPopover from './components/BoardsPopover'
 import BoardsPage from './components/BoardsPage'
@@ -191,6 +192,10 @@ import { logDrag } from './dndInstrumentation'
 const EMPTY_COLLECTION_TYPES: ReadonlySet<CollectionType> = new Set()
 /** Retired `?page=` value — Manage → Collections merged into the Collections Table view. */
 const LEGACY_MANAGE_COLLECTIONS_PAGE = 'manage-collections'
+
+/** Stable empty-set identity for the admin-access open intent (#2102) — a
+ *  fresh `new Set()` per render would retrigger the detail fetch effect. */
+const NO_ELEVATED_COLLECTION_IDS: ReadonlySet<number> = new Set()
 
 function listFailedSourceImages() {
   return listSourceImages({ status: 'failed', limit: MAX_REHYDRATED_FAILURES })
@@ -249,6 +254,11 @@ export default function App() {
   const collectionsEnabled =
     features?.collections === true &&
     (currentUser?.role !== 'student' || features?.collectionsStudentAccess === true)
+  // Epic #2091 (#2102): with collection homes the Collections tab and the
+  // My collections drawer become the My Collections page opened from the
+  // app bar. `?page=` spells it `my-collections`, but the internal page id
+  // stays `collections` everywhere (history state, popstate, telemetry).
+  const collectionHomesEnabled = features?.collectionHomes === true
 
   // `?collection={id}` implies the Collections page (deep link, #1414);
   // `&item={image_id}` is the sequence viewer position (#1416).
@@ -326,7 +336,11 @@ export default function App() {
   }
   const [page, setPage] = useState<Page>(() => {
     if (parseCollectionIdParam(window.location.search) != null) return 'collections'
-    const p = new URLSearchParams(window.location.search).get('page')
+    const raw = new URLSearchParams(window.location.search).get('page')
+    // `my-collections` is the collection-homes spelling of the collections
+    // surface (#2102) — both spellings parse to the one internal page id,
+    // so deep links keep working whichever overlay they were copied from.
+    const p = raw == null ? null : parsePageParam(raw)
     // Manage → Collections merged into the Collections Table view.
     if (p === LEGACY_MANAGE_COLLECTIONS_PAGE) return 'collections'
     if (
@@ -639,6 +653,22 @@ export default function App() {
   // visible set, Cards/Table one server-paged result (#1631).
   const [collectionsListView, setCollectionsListView] = useState<CollectionsView>('cards')
 
+  // Ids whose first detail read must carry the admin-access opt-in (#2102
+  // review): rows opened from the Admin page's ownerless list were listed
+  // with `admin_access`, so a Private orphan would otherwise 404 on open
+  // while the fleet Admin-view toggle is off. The hook re-gates per read
+  // (flag + admin role), and a held detail self-elevates afterwards. The
+  // set is scoped to the signed-in user — an opt-in one admin made never
+  // rides the next session on a shared browser.
+  const [elevatedCollectionIntent, setElevatedCollectionIntent] = useState<{
+    userId: number | null
+    ids: ReadonlySet<number>
+  }>({ userId: null, ids: NO_ELEVATED_COLLECTION_IDS })
+  const elevatedCollectionIds =
+    elevatedCollectionIntent.userId === (currentUser?.id ?? null)
+      ? elevatedCollectionIntent.ids
+      : NO_ELEVATED_COLLECTION_IDS
+
   // Collections data (#1414). The list fetch runs only while the tab is
   // active; the `move`/`loadCollection` actions are mounted unconditionally
   // so filed Browse collection moves (#1529) keep list/detail state in sync.
@@ -653,15 +683,31 @@ export default function App() {
     backgroundRefresh: page === 'collections' && selectedCollectionId == null,
     accessLevelsEnabled: features?.accessLevels === true,
     listMode: collectionsListView === 'graph' ? 'full' : 'paged',
+    elevatedCollectionIds,
   })
 
-  const myCollectionsShelfEnabled =
+  // The My collections drawer exists only before collection homes (#2102):
+  // with homes on, the owned-collections feed instead serves the My
+  // Collections page sections — uncapped, since the page lists everything
+  // the caller owns rather than the drawer's eight-card slice.
+  const myCollectionsDrawerEnabled =
+    !collectionHomesEnabled &&
     collectionsEnabled &&
     features?.collectionsHomeShelf === true &&
     currentUser != null &&
     (page === 'browse' || page === 'collections')
-  const { collections: myCollectionsShelf, reload: reloadMyCollectionsShelf } =
-    useMyCollectionsShelf(myCollectionsShelfEnabled)
+  const myCollectionsFeedEnabled =
+    myCollectionsDrawerEnabled ||
+    (collectionHomesEnabled && collectionsEnabled && currentUser != null && page === 'collections')
+  const {
+    collections: myCollectionsShelf,
+    reload: reloadMyCollectionsShelf,
+    error: myCollectionsError,
+  } = useMyCollectionsShelf(
+    myCollectionsFeedEnabled,
+    collectionHomesEnabled ? undefined : 8,
+    currentUser?.id ?? null,
+  )
   // Drawer-originated collection opens keep the caller's origin: from Browse
   // or the image viewer Close returns to the Browse scope; from a
   // Collections page it returns to the Collections list (#1529, #1608).
@@ -676,11 +722,11 @@ export default function App() {
     previousPageRef.current = page
     if (
       previousPage !== page &&
-      myCollectionsShelfEnabled &&
+      myCollectionsDrawerEnabled &&
       (previousPage === 'browse' || previousPage === 'collections')
     )
       reloadMyCollectionsShelf()
-  }, [page, myCollectionsShelfEnabled, reloadMyCollectionsShelf])
+  }, [page, myCollectionsDrawerEnabled, reloadMyCollectionsShelf])
 
   // Collections Table bulk edit (#1578): the API applies the diff
   // atomically; a category move also invalidates every affected tile-order
@@ -740,7 +786,7 @@ export default function App() {
     setPinned: setMyCollectionsDrawerPinned,
   } = useMyCollectionsDrawerState(currentUser?.id != null ? String(currentUser.id) : 'anonymous')
   const myCollectionsDrawerVisible =
-    myCollectionsShelfEnabled && myCollectionsShelf != null && myCollectionsShelf.length > 0
+    myCollectionsDrawerEnabled && myCollectionsShelf != null && myCollectionsShelf.length > 0
   // Old Manage → Collections links open the Collections page on its Table
   // view; cleared once the user leaves Collections so later visits open on
   // Cards as usual.
@@ -756,6 +802,8 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     if (params.get('page') !== LEGACY_MANAGE_COLLECTIONS_PAGE) return
+    // The continuous URL sync re-spells this `my-collections` once the
+    // collection-homes flag arrives (#2102) — the internal id is what matters here.
     params.set('page', 'collections')
     window.history.replaceState(
       window.history.state,
@@ -1066,6 +1114,7 @@ export default function App() {
     uncategorizedImages,
     uncategorizedLoaded,
     page,
+    collectionHomesEnabled,
     path,
     collectionId: selectedCollectionId,
     collectionItemId: selectedCollectionItemId,
@@ -1325,6 +1374,12 @@ export default function App() {
     [setViewportState, setOverlays, refreshCategories, clearPending, requestImageResolution],
   )
 
+  // Stable across renders so writeNavState (and everything built on it)
+  // keeps its identity; the spelling flips once when the flags arrive.
+  const urlPageParam = useCallback(
+    (p: string) => (p === 'collections' ? collectionsPageUrlParam(collectionHomesEnabled) : p),
+    [collectionHomesEnabled],
+  )
   const { pushNavState, replaceNavState, replayPopState } = useNavigationHistory(
     (page, catIds, imageId, traversal) =>
       handlePopState(
@@ -1334,6 +1389,8 @@ export default function App() {
         traversal ? { historyIndex: traversal.toIndex } : undefined,
         traversal?.collectionFromBrowse,
       ),
+    true,
+    urlPageParam,
   )
 
   // User profile popover + edit modal state — extracted to useUserProfile hook
@@ -2215,9 +2272,19 @@ export default function App() {
   }, [clearImage, pushNavState, loadCategories, loadUncategorizedImages, runCanvasNavigation])
 
   const handleOpenCollection = useCallback(
-    (id: number, opts?: { fromBrowse?: boolean }) => {
+    (id: number, opts?: { fromBrowse?: boolean; adminAccess?: boolean }) => {
       runCanvasNavigation(() => {
         const fromBrowse = opts?.fromBrowse === true
+        if (opts?.adminAccess === true) {
+          const uid = currentUser?.id ?? null
+          setElevatedCollectionIntent((prev) => {
+            if (prev.userId === uid && prev.ids.has(id)) return prev
+            const base = prev.userId === uid ? prev.ids : NO_ELEVATED_COLLECTION_IDS
+            const next = new Set(base)
+            next.add(id)
+            return { userId: uid, ids: next }
+          })
+        }
         setPage('collections')
         setSelectedCollectionId(id)
         setSelectedCollectionItemId(null)
@@ -2237,7 +2304,7 @@ export default function App() {
         )
       })
     },
-    [clearImage, path, pushNavState, runCanvasNavigation],
+    [clearImage, path, pushNavState, runCanvasNavigation, currentUser],
   )
 
   // ── Manage structure collection actions (#2099) ──────────
@@ -3036,6 +3103,7 @@ export default function App() {
       canManageUsers={canManageUsers}
       canViewPeople={canViewPeople}
       collectionsEnabled={collectionsEnabled}
+      collectionHomesEnabled={collectionHomesEnabled}
       markersEnabled={features?.markers === true}
       onBoardsMenu={setBoardsMenuAnchor}
       currentUser={currentUser}
@@ -3077,7 +3145,7 @@ export default function App() {
       backendVersion={backendVersion}
       backupVersion={backupVersion}
       onReportIssue={() => setReportIssueOpen(true)}
-      stickyFooter={myCollectionsShelfEnabled}
+      stickyFooter={myCollectionsDrawerEnabled}
       footerDockSlot={
         myCollectionsDrawerVisible ? (
           <MyCollectionsDrawer
@@ -3190,7 +3258,10 @@ export default function App() {
             <AdminPage
               recycleBinEnabled={features?.recycleBin === true}
               collectionHomesEnabled={features?.collectionHomes === true}
+              accessLevelsEnabled={features?.accessLevels === true}
+              programs={programs}
               onOpenOrphanedCollections={handleOpenOrphanedCollections}
+              onOpenCollection={handleOpenCollection}
             />
           ) : page === 'measurement' && canEditContent ? (
             <MeasurementReviewPage
@@ -3235,7 +3306,14 @@ export default function App() {
               selectedCollectionSlotId={features?.markers ? selectedCollectionSlotId : null}
               onSelectCollectionItem={handleSelectCollectionItem}
               onEditImage={canEditContent ? setBrowseEditImage : undefined}
-              onReorderImages={collectionsData.reorderImages}
+              onReorderImages={async (id, imageIds, members) => {
+                const updated = await collectionsData.reorderImages(id, imageIds, members)
+                // Member adds/removals change the count shown on the owned
+                // feed's cards (the My Collections sections under homes,
+                // the drawer otherwise) — keep it in step.
+                reloadMyCollectionsShelf()
+                return updated
+              }}
               onCollectionImageRenewed={handleCollectionImageRenewed}
               onViewerError={setErrorSnack}
               canAnnotateImages={canEditContent}
@@ -3274,6 +3352,9 @@ export default function App() {
               onMoveCollectionToCategory={canEditContent ? moveCollectionTo : undefined}
               onRequestCollectionImageSearch={requestCollectionImageSearch}
               collectionHomesEnabled={features?.collectionHomes === true}
+              myCollections={collectionHomesEnabled ? myCollectionsShelf : undefined}
+              myCollectionsError={collectionHomesEnabled ? myCollectionsError : undefined}
+              onManageCollection={handleCollectionManageNavigate}
               onRequestCollectionUpload={(col) => {
                 setUploadCollectionId(col.id)
                 setUploadOpen(true)

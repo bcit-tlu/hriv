@@ -811,6 +811,157 @@ describe('CollectionsPage', () => {
     })
   })
 
+  describe('My Collections sections (#2102, collection homes)', () => {
+    const personal = makeCollectionSummary({
+      id: 1,
+      name: 'My revision set',
+      type: 'sequence',
+      categoryId: null,
+      owners: [{ kind: 'user', userId: 3, name: 'Instructor', role: 'instructor' }],
+    })
+    const course = makeCollectionSummary({
+      id: 2,
+      name: 'Lab 2 practical',
+      type: 'synchronized',
+      categoryId: 10,
+      owners: [{ kind: 'user', userId: 3, name: 'Instructor', role: 'instructor' }],
+    })
+    const anatomy = makeCategory({ id: 10, label: 'Anatomy' })
+    const homesProps: Partial<CollectionsPageProps> = {
+      currentUser: INSTRUCTOR,
+      collectionHomesEnabled: true,
+      myCollections: [personal, course],
+      categories: [anatomy],
+    }
+
+    it('renders personal and course sections with the category path, and no fleet facets', async () => {
+      renderPage(homesProps)
+
+      expect(screen.getByRole('heading', { level: 1, name: 'My collections' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 2, name: 'Personal collections' }))
+      expect(screen.getByRole('heading', { level: 2, name: 'Course collections' }))
+      const personalGrid = screen.getByTestId('my-collections-personal-grid')
+      expect(within(personalGrid).getByText('My revision set')).toBeInTheDocument()
+      const courseGrid = screen.getByTestId('my-collections-courses-grid')
+      expect(within(courseGrid).getByText('Lab 2 practical')).toBeInTheDocument()
+      expect(within(courseGrid).getByText('Anatomy')).toBeInTheDocument()
+      // The fleet surfaces stay out of the sections: no facet bar, no fleet grid.
+      expect(screen.queryByTestId('collections-grid')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Choose columns' })).not.toBeInTheDocument()
+    })
+
+    it('keeps Table/Graph staff-only: the student sees a flat grid and no toggle', async () => {
+      const own = makeCollectionSummary({
+        id: 5,
+        name: 'Student set',
+        categoryId: null,
+        owners: [{ kind: 'user', userId: 2, name: 'Student', role: 'student' }],
+      })
+      renderPage({
+        ...homesProps,
+        currentUser: STUDENT,
+        myCollections: [own],
+        // Even a legacy table seed cannot leave the sections.
+        initialView: 'table',
+      })
+
+      expect(await screen.findByTestId('my-collections-grid')).toBeInTheDocument()
+      expect(screen.queryByTestId('collections-view-toggle')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('collections-table')).not.toBeInTheDocument()
+    })
+
+    it('lets staff switch between the sections and the fleet surfaces', async () => {
+      renderPage({
+        ...homesProps,
+        collections: [makeCollectionSummary({ id: 9, name: 'Fleet row' })],
+        total: 1,
+      })
+
+      // The toggle's Cards entry reads "Mine" under homes.
+      const toggle = screen.getByTestId('collections-view-toggle')
+      expect(within(toggle).getByRole('button', { name: 'Mine view' })).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
+      expect(await screen.findByTestId('collections-table')).toBeInTheDocument()
+      // Staff keep the fleet facets on the table.
+      expect(screen.getByRole('button', { name: 'Choose columns' })).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Mine view' }))
+      expect(await screen.findByTestId('my-collections-personal-grid')).toBeInTheDocument()
+    })
+
+    it('searches and sorts the sections client-side without touching the fleet filters', async () => {
+      const onFiltersChange = vi.fn()
+      const user = userEvent.setup()
+      renderPage({ ...homesProps, onFiltersChange })
+
+      await user.type(screen.getByRole('textbox', { name: 'Search my collections' }), 'revision')
+      expect(await screen.findByText('My revision set')).toBeInTheDocument()
+      expect(screen.queryByText('Lab 2 practical')).not.toBeInTheDocument()
+      expect(onFiltersChange).not.toHaveBeenCalled()
+
+      await user.clear(screen.getByRole('textbox', { name: 'Search my collections' }))
+      await user.click(screen.getByRole('combobox', { name: 'Sort my collections' }))
+      await user.click(await screen.findByRole('option', { name: 'Name (A–Z)' }))
+      const personalGrid = screen.getByTestId('my-collections-personal-grid')
+      expect(within(personalGrid).getByText('My revision set')).toBeInTheDocument()
+    })
+
+    it('opens the member manager through the card Manage affordance', async () => {
+      const onManageCollection = vi.fn()
+      renderPage({ ...homesProps, onManageCollection })
+
+      await userEvent.click(screen.getByRole('button', { name: 'Manage My revision set images' }))
+      expect(onManageCollection).toHaveBeenCalledWith(1)
+    })
+
+    it('surfaces a feed error instead of a misleading empty state', async () => {
+      renderPage({ ...homesProps, myCollections: [], myCollectionsError: true })
+
+      expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument()
+      expect(screen.queryByTestId('collections-empty')).not.toBeInTheDocument()
+    })
+
+    it('never lets a fleet-list error blank the sections', async () => {
+      renderPage({ ...homesProps, error: 'fleet fetch failed' })
+
+      expect(await screen.findByTestId('my-collections-personal-grid')).toBeInTheDocument()
+      expect(screen.queryByText('fleet fetch failed')).not.toBeInTheDocument()
+    })
+
+    it('shows the loading spinner until the feed arrives', () => {
+      renderPage({ ...homesProps, myCollections: null })
+      expect(screen.getByLabelText('Loading collections')).toBeInTheDocument()
+    })
+
+    it('shows the create empty state when the caller owns nothing', async () => {
+      renderPage({ ...homesProps, myCollections: [] })
+      const empty = await screen.findByTestId('collections-empty')
+      expect(empty).toHaveTextContent('No collections yet')
+      expect(within(empty).getByRole('button', { name: 'Create a collection' }))
+    })
+
+    it('computes the student caps from the feed without a duplicate mine fetch', async () => {
+      const owned = Array.from({ length: 20 }, (_, i) =>
+        makeCollectionSummary({
+          id: 100 + i,
+          name: `Set ${i}`,
+          type: i < 10 ? 'sequence' : 'synchronized',
+          categoryId: null,
+          owners: [{ kind: 'user', userId: 2, name: 'Student', role: 'student' }],
+        }),
+      )
+      renderPage({ ...homesProps, currentUser: STUDENT, myCollections: owned })
+
+      expect(await screen.findByTestId('my-collections-grid')).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'New collection' })).toBeDisabled(),
+      )
+      // The caps effect reuses the App-owned feed — no duplicate request.
+      expect(fetchCollectionsMock).not.toHaveBeenCalled()
+    })
+  })
+
   describe('merged table (Manage → Collections)', () => {
     it('opens on Table when initialView is table', async () => {
       renderPage({ initialView: 'table', collections: [makeCollectionSummary({ id: 1 })] })

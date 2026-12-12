@@ -689,10 +689,19 @@ vi.mock('../src/components/ManageCategoriesDialog', () => ({
   ),
 }))
 vi.mock('../src/components/AdminPage', () => ({
-  default: ({ onOpenOrphanedCollections }: { onOpenOrphanedCollections?: () => void }) => (
+  default: ({
+    onOpenOrphanedCollections,
+    onOpenCollection,
+  }: {
+    onOpenOrphanedCollections?: () => void
+    onOpenCollection?: (id: number, opts?: { adminAccess?: boolean }) => void
+  }) => (
     <div data-testid="admin-page">
       <button type="button" onClick={onOpenOrphanedCollections}>
         Review ownerless collections
+      </button>
+      <button type="button" onClick={() => onOpenCollection?.(11, { adminAccess: true })}>
+        Open orphan with opt-in
       </button>
     </div>
   ),
@@ -3131,6 +3140,123 @@ describe('App collections deep links (#1414)', () => {
 
     expect(screen.getByTestId('collections-page')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'My collections' })).toBeInTheDocument()
+  })
+
+  it('replaces the drawer with the unpaged page feed under collection homes (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: true,
+      collection_homes: true,
+    })
+    apiMocks.fetchCollections.mockResolvedValue([makeApiCollectionSummary()])
+
+    await renderWithCollectionsEnabled()
+    // Browse neither fetches the owned feed nor shows the drawer Fab under
+    // collection homes — the feed exists for the My Collections page only.
+    expect(apiMocks.fetchCollections).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'My collections' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab collections' }))
+    expect(screen.getByTestId('collections-page')).toBeInTheDocument()
+    await waitFor(() => expect(collectionsPageProps.current?.myCollections).toHaveLength(1))
+    // The page feed is the full owned set — never the drawer's eight-card slice.
+    expect(apiMocks.fetchCollections).toHaveBeenCalledWith({ mine: true, limit: undefined })
+    expect(apiMocks.fetchCollections).not.toHaveBeenCalledWith({ mine: true, limit: 8 })
+    expect(screen.queryByRole('button', { name: 'My collections' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('my-collections-frame')).not.toBeInTheDocument()
+    expect(collectionsPageProps.current?.collectionHomesEnabled).toBe(true)
+  })
+
+  // The `?page=my-collections` spelling itself is covered at the writer
+  // level — this harness replaces useNavigationHistory/useShareableImageState
+  // with URL-free mocks, so no `?page=` is ever written here. See
+  // useNavigationHistory.test.ts / useShareableImageState.test.ts (#2102).
+
+  it('opens the My Collections page from a ?page=my-collections deep link (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    window.history.replaceState(null, '', '/?page=my-collections')
+
+    render(<App />)
+    expect(await screen.findByTestId('collections-page')).toBeInTheDocument()
+  })
+
+  it('opens the legacy manage deep link as the table view under collection homes (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    window.history.replaceState(null, '', '/?page=manage-collections')
+
+    render(<App />)
+    expect(await screen.findByTestId('collections-page')).toBeInTheDocument()
+    expect(collectionsPageProps.current?.initialView).toBe('table')
+  })
+
+  it('routes the card Manage affordance to the detail with the one-shot manage intent (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    apiMocks.fetchCollections.mockResolvedValue([makeApiCollectionSummary({ id: 12 })])
+
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab collections' }))
+    await screen.findByTestId('collections-page')
+
+    const onManageCollection = collectionsPageProps.current?.onManageCollection as
+      ((id: number) => void) | undefined
+    expect(typeof onManageCollection).toBe('function')
+    act(() => onManageCollection!(12))
+    await waitFor(() =>
+      expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '12'),
+    )
+    expect(collectionsPageProps.current?.manageRequestId).toBe(12)
+  })
+
+  it('scopes the ownerless admin-access open intent to the signing-in admin (#2102 review)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+      access_levels: true,
+    })
+    apiMocks.fetchCollections.mockResolvedValue([])
+    apiMocks.fetchCollection.mockResolvedValue(makeApiCollection({ id: 11 }))
+    authState = {
+      ...authState,
+      currentUser: { ...mockCurrentUser, id: 1, role: 'admin' },
+      canManageUsers: true,
+    }
+    collectionsDataMocks.useRealHook = true
+
+    const { rerender } = render(<App />)
+    await waitFor(() =>
+      expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab admin' }))
+    await screen.findByTestId('admin-page')
+    fireEvent.click(screen.getByRole('button', { name: 'Open orphan with opt-in' }))
+    await waitFor(() => expect(apiMocks.fetchCollection).toHaveBeenLastCalledWith(11, true))
+
+    // A different admin signs in on the same browser: navigation resets to
+    // Browse, but the intent set must be scoped to the first session — an
+    // opt-in admin A made never rides admin B's reopen of the same private
+    // record.
+    authState = { ...authState, currentUser: { ...mockCurrentUser, id: 2, role: 'admin' } }
+    rerender(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab collections' }))
+    await screen.findByTestId('collections-page')
+    apiMocks.fetchCollection.mockClear()
+    act(() => {
+      ;(collectionsPageProps.current?.onOpenCollection as (id: number) => void)(11)
+    })
+    await waitFor(() => expect(apiMocks.fetchCollection).toHaveBeenLastCalledWith(11, false))
   })
 
   it('shows the drawer on an open collection detail (#1608)', async () => {

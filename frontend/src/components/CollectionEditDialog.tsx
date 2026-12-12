@@ -456,7 +456,15 @@ export default function CollectionEditDialog({
           the heading would leak into the dialog's accessible name. */}
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
         <DialogTitle sx={{ flex: 1, minWidth: 0 }}>
-          {isEdit ? (canEditMeta ? 'Edit Collection' : 'File Collection') : 'New Collection'}
+          {/* "File Collection" is the curator-without-edit-rights case — the
+              epic #2091 decision-12 verb under collection homes (#2102). */}
+          {isEdit
+            ? canEditMeta
+              ? 'Edit Collection'
+              : collectionHomesEnabled
+                ? 'Move to a course category'
+                : 'File Collection'
+            : 'New Collection'}
         </DialogTitle>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, ml: 'auto' }}>
           {/* Hidden rides this header button (#2028) — the "Visible to" group
@@ -592,7 +600,8 @@ export default function CollectionEditDialog({
               value={categoryId == null ? null : categoryDestination(categoryId)}
               onChange={(d) => setCategoryId(destinationToCategoryId(d))}
               includeRoot={isEdit}
-              rootLabel="None. Access in Collections."
+              rootLabel={collectionHomesEnabled ? 'No category' : 'None. Access in Collections.'}
+              blankRootRow={collectionHomesEnabled}
               placeholder={isEdit ? undefined : 'Select a category'}
               disabled={visibility === 'private'}
               onAddCategory={onAddCategory}

@@ -1208,8 +1208,9 @@ tile order among their sibling categories:
   leaf categories with no filed collections; its confirmation states that
   the images become members of a new sequence collection filed where the
   category was, carrying its name, cover, restrictions and visibility.
-- **Collection row menu:** Manage, Move (the Move dialog's root destination
-  reads _Convert to personal collection_ with the flag on), **Convert to
+- **Collection row menu:** Manage, Move (with the flag on the Move dialog
+  files between course categories only — its root row is blank, greyed out,
+  and non-selectable; unfiling is structural), **Convert to
   personal collection** (no confirmation — reversible), **Convert to
   category** (sequence only; confirmation lists the linked images that will
   be dropped and states that saved views and labels are lost), and Delete
@@ -1490,6 +1491,48 @@ committed on Save) in the edit modals.
   unfiled personal homes) — a picked collection re-homes every selected
   image there (`collection_id`), while a picked category or the Browse
   root keeps the per-image fallback semantics (`fallback_category_id`).
+
+### My Collections page (#2102, `collection_homes` flag)
+
+- **Given** the flag off, **Then** the Collections tab, the My collections
+  drawer, and the `?page=collections` URL spelling behave exactly as
+  before.
+- **Given** the flag on, **Then** the Collections tab is gone from the app
+  bar and the compact drawer, a **My collections** icon button sits in the
+  app-bar cluster immediately right of **Search**, and the drawer chrome
+  (the bottom-left Fab, the footer-dock sheet, the reserved trigger
+  clearance) never renders on any page.
+- **Given** the page open under the flag, **Then** the title reads "My
+  collections", the written URL spells `?page=my-collections` while the
+  internal page id stays `collections` (both spellings deep-link to the
+  page; telemetry keeps reporting `collections`), and clicking the app-bar
+  icon while already on the page resets it to the list — the old tab's
+  re-click contract.
+- **Given** the Mine view under the flag, **Then** the content is the
+  caller's owned collections — unfiled rows in a **Personal collections**
+  section, filed rows in a **Course collections** section whose cards
+  carry a category-path caption — with client-side search and sort, a
+  per-card Manage-images affordance that opens the member manager on the
+  detail, and no FilterBar; a feed failure renders an explicit error
+  alert rather than the empty state.
+- **Given** a student under the flag, **Then** the sections collapse to
+  one flat grid, the view toggle is hidden entirely, and the per-type
+  create caps are computed from the owned feed.
+- **Given** any other role under the flag, **Then** the fleet Table and
+  Graph views stay one toggle away (Cards relabelled **Mine**), and a
+  fleet-list failure in those views never blanks the Mine sections.
+- **Given** the Admin page ownerless notice under the flag, **Then**
+  **Review** toggles an inline list of ownerless collections with per-row
+  **Open** and **Reassign…** actions — the owners dialog doubles as the
+  reassign surface, resolving the write version from a fresh detail read —
+  instead of deep-linking into the pre-filtered fleet table.
+- **Given** the move/edit dialogs under the flag, **Then** filing verbs
+  read "Move to a course category" (epic decision 12), and the category
+  picker offers only real course categories — the root row is blank,
+  greyed out, and non-selectable, the unfiled state reads "No category"
+  in muted text, and unfiling is reached through the manage-structure
+  dialog's **Convert to personal collection** verb instead; flag off the
+  dialogs keep the legacy wording and a selectable labelled root.
 
 ### People page filtering (`PeoplePage.tsx`)
 

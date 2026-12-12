@@ -202,8 +202,35 @@ describe('CollectionCard', () => {
   it('hides actions when no handlers are supplied even if permitted', () => {
     render(<CollectionCard collection={makeCollectionSummary()} onOpen={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Manage/ })).not.toBeInTheDocument()
     // Delete lives only inside the edit dialog (#1554), never on the card.
     expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the manage-images affordance only when the API grants edit (#2102)', () => {
+    const onManage = vi.fn()
+    const collection = makeCollectionSummary({
+      permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: false },
+    })
+    const onOpen = vi.fn()
+    render(<CollectionCard collection={collection} onOpen={onOpen} onManage={onManage} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Skull comparison images' }))
+    expect(onManage).toHaveBeenCalledWith(collection)
+    // Like the edit pencil, the button must not also open the collection.
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('hides the manage-images affordance without the edit permission or handler (#2102)', () => {
+    render(
+      <CollectionCard
+        collection={makeCollectionSummary({
+          permissions: { canEdit: false, canDelete: false, canTransfer: false, canHide: false },
+        })}
+        onOpen={vi.fn()}
+        onManage={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: /^Manage .* images$/ })).not.toBeInTheDocument()
   })
 
   it('never renders an owners affordance — transfer lives on the detail view and manage table', () => {

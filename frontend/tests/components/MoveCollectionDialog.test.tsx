@@ -13,11 +13,13 @@ vi.mock('../../src/components/CategoryPickerSelect', () => ({
     onChange,
     label,
     rootLabel = 'None (top level)',
+    blankRootRow = false,
   }: {
     value: { kind: string; categoryId?: number } | null
     onChange: (v: { kind: string; categoryId?: number } | null) => void
     label: string
     rootLabel?: string
+    blankRootRow?: boolean
   }) => {
     const encoded =
       value == null ? '' : value.kind === 'category' ? `cat:${value.categoryId}` : 'root'
@@ -38,7 +40,8 @@ vi.mock('../../src/components/CategoryPickerSelect', () => ({
           )
         }}
       >
-        <option value="root">{rootLabel}</option>
+        {/* blankRootRow (#2102): no selectable root destination. */}
+        {!blankRootRow && <option value="root">{rootLabel}</option>}
         <option value="cat:10">Category 10</option>
       </select>
     )
@@ -133,7 +136,7 @@ describe('MoveCollectionDialog', () => {
     expect(screen.getByRole('option', { name: 'None. Access in Collections.' })).toBeInTheDocument()
   })
 
-  it('rewords the null destination as the personal conversion with collection homes on (#2099)', () => {
+  it('offers no unfile destination with collection homes on — the blank root row is not selectable (#2102)', () => {
     render(
       <MoveCollectionDialog
         open
@@ -145,9 +148,7 @@ describe('MoveCollectionDialog', () => {
       />,
     )
 
-    expect(
-      screen.getByRole('option', { name: 'Convert to personal collection' }),
-    ).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'No category' })).not.toBeInTheDocument()
     expect(
       screen.queryByRole('option', { name: 'None. Access in Collections.' }),
     ).not.toBeInTheDocument()
@@ -172,26 +173,47 @@ describe('MoveCollectionDialog', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('warns when the conversion destination hides a holder until refiled (#2101)', async () => {
-    const user = userEvent.setup()
+  // The unfiling holder warning from #2101 was removed in #2102: the root
+  // row is no longer selectable here, so the dialog cannot unfile — that
+  // conversion lives in the manage-structure dialog.
+
+  // Epic #2091 decision 12 verbs (#2102): the dialog speaks of course
+  // categories once collection homes are on; unfiling is neutral absence
+  // language ("No category"), never personal-collection naming.
+  it('uses the decision-12 title and body copy with collection homes on', () => {
     render(
       <MoveCollectionDialog
         open
         onClose={vi.fn()}
         onMove={vi.fn()}
-        collection={{ ...collection, homedCount: 2 }}
+        collection={collection}
         categories={[]}
         collectionHomesEnabled
       />,
     )
 
-    // Filed destination — no conversion warning.
-    expect(screen.queryByText(/converting hides it/)).not.toBeInTheDocument()
+    expect(screen.getByText('Move to a course category')).toBeInTheDocument()
+    expect(screen.queryByText('Move Collection')).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/Choose a course category for “Epithelia”\. Collections without a/),
+    ).toBeInTheDocument()
+  })
 
-    await user.selectOptions(screen.getByTestId('category-picker'), 'root')
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'This collection holds 2 images — converting hides it, including from students, until it is filed into a category again. The images stay inside it.',
+  it('keeps the legacy title and body copy with collection homes off', () => {
+    render(
+      <MoveCollectionDialog
+        open
+        onClose={vi.fn()}
+        onMove={vi.fn()}
+        collection={collection}
+        categories={[]}
+      />,
     )
+
+    expect(screen.getByText('Move Collection')).toBeInTheDocument()
+    expect(
+      screen.getByText(/File “Epithelia” into a Browse category\. Collections that/),
+    ).toBeInTheDocument()
   })
 
   it('does not warn when filing a public collection', () => {
