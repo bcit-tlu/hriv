@@ -1062,6 +1062,39 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
       expect(screen.getAllByTestId('hidden-image-badge')).toHaveLength(2)
     })
 
+    it('a keep-link move into a hidden category locks the eye', async () => {
+      const user = userEvent.setup()
+      const spy = vi.spyOn(api, 'updateImage')
+      renderDialog(
+        {
+          collection: twoSlotCollection(),
+          collectionHomesEnabled: true,
+          categories: [makeCategory({ id: 10, status: 'hidden' })],
+          onMoveImage: vi
+            .fn()
+            .mockResolvedValue({ ...patchedImage(100, true, 2), category_id: 10 }),
+        },
+        'instructor',
+      )
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-1')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Move image…' }))
+      await confirmMove({ kind: 'category', categoryId: 10 }, true)
+
+      for (const key of [1, 2]) {
+        const tile = screen.getByTestId(`manage-tile-${key}`)
+        expect(
+          within(tile).getByRole('button', { name: 'Slice 1 is hidden by its category' }),
+        ).toBeDisabled()
+      }
+      expect(screen.queryByRole('button', { name: 'Hide Slice 1' })).not.toBeInTheDocument()
+      expect(spy).not.toHaveBeenCalled()
+    })
+
     it('confirming the unchanged home is a no-op — the tile stays', async () => {
       const user = userEvent.setup()
       const onMoveImage = vi.fn().mockResolvedValue(undefined)

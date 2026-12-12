@@ -1340,13 +1340,19 @@ export default function CollectionManageDialog({
       // Reflect the write in the draft, keyed on the IMAGE rather than the
       // clicked slot — a move acts on every slot the image occupies. With
       // keep-link the image stays as an ordinary linked member (the badge
-      // appears) and takes the move's bumped version: the reload merge skips
-      // unchanged keys, so a later If-Match hide would 409. Otherwise it leaves.
+      // appears) and takes the move's category and bumped version: the reload
+      // merge skips unchanged keys, so the eye would miss a hidden destination
+      // category and a later If-Match hide would 409. Otherwise it leaves.
       updateDraft(
         keepLink
           ? draftRef.current.map((img) =>
               img.id === movingImage.id
-                ? { ...img, homeCollectionId: null, version: moved.version }
+                ? {
+                    ...img,
+                    homeCollectionId: null,
+                    categoryId: moved.category_id,
+                    version: moved.version,
+                  }
                 : img,
             )
           : draftRef.current.filter((img) => img.id !== movingImage.id),
