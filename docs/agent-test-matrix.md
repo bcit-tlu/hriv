@@ -452,6 +452,13 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 - backend: `poetry run pytest tests/test_router_announcements.py tests/test_announcements_helpers.py`
 - frontend: `npm test -- announcement Announcement NoticesShelf LoginScreen AdminPage App`
 
+### Changed the theme picker / profile popover Preferences
+
+- frontend: `npm test -- PreferencesDialog AppShell ColorModeToggle ThemeContext`
+- stories: `npm run test:storybook -- --run PreferencesDialog ColorModeToggle`
+- Check desktop and compact viewports, and the signed-out login screen (the
+  cycling `ColorModeToggle` still lives there; the app bar has no toggle).
+
 ### Changed maintenance mode / middleware / rate limiting
 
 - backend: `poetry run pytest tests/test_maintenance.py tests/test_maintenance_middleware.py tests/test_middleware.py tests/test_rate_limit.py`

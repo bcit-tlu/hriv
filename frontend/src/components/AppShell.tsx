@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -44,17 +43,14 @@ import SchoolIcon from '@mui/icons-material/School'
 import GroupsIcon from '@mui/icons-material/Groups'
 import PeopleIcon from '@mui/icons-material/People'
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings'
-import LightModeIcon from '@mui/icons-material/LightMode'
-import DarkModeIcon from '@mui/icons-material/DarkMode'
-import BrightnessAutoIcon from '@mui/icons-material/BrightnessAuto'
 import ManageAccountsIcon from '@mui/icons-material/ManageAccounts'
 import StraightenIcon from '@mui/icons-material/Straighten'
 import LogoutIcon from '@mui/icons-material/Logout'
 import LockIcon from '@mui/icons-material/Lock'
-import ColorModeToggle from './ColorModeToggle'
+import TuneIcon from '@mui/icons-material/Tune'
+import PreferencesDialog from './PreferencesDialog'
 import FooterBar from './FooterBar'
 import type { Role } from '../types'
-import { useColorMode } from '../useColorMode'
 import { getNavigationItems, type NavigationIcon } from '../navigation'
 import {
   appBarAvatarSx,
@@ -177,6 +173,7 @@ export default function AppShell(props: AppShellProps) {
   } = props
   const [manageMenuAnchor, setManageMenuAnchor] = useState<HTMLElement | null>(null)
   const [navDrawerOpen, setNavDrawerOpen] = useState(false)
+  const [preferencesOpen, setPreferencesOpen] = useState(false)
   const theme = useTheme()
   // Collapse the nav tabs into a hamburger menu when the viewport is too
   // narrow to show them inline. Guarded by tab count so the universal tabs
@@ -215,17 +212,6 @@ export default function AppShell(props: AppShellProps) {
   }, [collapseNav])
   const contentBg = page === 'people' || page === 'admin' ? getSurfaceVariant(mode) : undefined
   const groupColors = getGroupChipColors(mode)
-  const { preference: themePreference, toggleMode } = useColorMode()
-  const themeIcon = useMemo(() => {
-    if (themePreference === 'light') return <LightModeIcon fontSize="small" />
-    if (themePreference === 'dark') return <DarkModeIcon fontSize="small" />
-    return <BrightnessAutoIcon fontSize="small" />
-  }, [themePreference])
-  const themeLabel = useMemo(() => {
-    if (themePreference === 'light') return 'Theme: Light'
-    if (themePreference === 'dark') return 'Theme: Dark'
-    return 'Theme: Auto'
-  }, [themePreference])
 
   // The compact navigation menu consumes the shared navigation model so its
   // labels, order, icons, and role visibility stay aligned with future
@@ -527,9 +513,6 @@ export default function AppShell(props: AppShellProps) {
             </Drawer>
           )}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: appBarClusterGap }}>
-            {!collapseNav && (
-              <ColorModeToggle iconButtonSx={{ color: 'inherit', ...appBarIconButtonSx }} />
-            )}
             <Tooltip title="Search">
               <IconButton
                 onClick={onSearchOpen}
@@ -658,12 +641,12 @@ export default function AppShell(props: AppShellProps) {
                   )}
                   <Divider sx={{ mt: 1.5, mx: -2 }} />
                   <MenuList sx={{ mx: -2, py: 0 }}>
-                    {collapseNav && (
-                      <MenuItem sx={{ py: 1.25 }} onClick={() => toggleMode()}>
-                        <ListItemIcon sx={{ minWidth: 0, mr: 1.25 }}>{themeIcon}</ListItemIcon>
-                        <ListItemText>{themeLabel}</ListItemText>
-                      </MenuItem>
-                    )}
+                    <MenuItem sx={{ py: 1.25 }} onClick={() => setPreferencesOpen(true)}>
+                      <ListItemIcon sx={{ minWidth: 0, mr: 1.25 }}>
+                        <TuneIcon fontSize="small" />
+                      </ListItemIcon>
+                      <ListItemText>Preferences</ListItemText>
+                    </MenuItem>
                     {canManageUsers && (
                       <MenuItem sx={{ py: 1.25 }} onClick={() => openEditProfile()}>
                         <ListItemIcon sx={{ minWidth: 0, mr: 1.25 }}>
@@ -704,6 +687,15 @@ export default function AppShell(props: AppShellProps) {
                   </MenuList>
                 </CardContent>
               </Card>
+              {/* Rendered inside the popover like AboutMenuItems' dialog, so the
+                  popover must stay open until it closes. */}
+              <PreferencesDialog
+                open={preferencesOpen}
+                onClose={() => {
+                  setPreferencesOpen(false)
+                  setProfileOpen(false)
+                }}
+              />
             </Popover>
           </Box>
         </Toolbar>

@@ -1,0 +1,55 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as PreferencesDialogStories from './PreferencesDialog.stories'
+
+<Meta of={PreferencesDialogStories} />
+
+<Title />
+
+<Subtitle>
+  Per-user preferences dialog opened from the profile popover — currently the theme picker (moved
+  out of the app bar).
+</Subtitle>
+
+## When to use
+
+Render `PreferencesDialog` from the profile popover's **Preferences** entry so users can choose a
+Light, Dark, or System colour mode. The dialog is rendered inside the popover (same pattern as the
+About dialog), so the popover stays mounted until the dialog closes; `onClose` should close both.
+
+## Interactive example
+
+<Primary />
+
+<Controls of={PreferencesDialogStories.Basic} />
+
+## Guidance
+
+- Selections apply immediately via `setPreference`; there is no Save step.
+- **System** clears the persisted preference and follows the OS
+  `prefers-color-scheme`; a caption under the picker names the resolved mode.
+- Keep one compact section per preference so the dialog scales as more
+  preferences are added.
+
+## Dark preference
+
+<Canvas of={PreferencesDialogStories.DarkPreference} />
+
+## System preference
+
+<Canvas of={PreferencesDialogStories.SystemPreference} />
+
+## Pick dark
+
+<Canvas of={PreferencesDialogStories.PickDark} />
+
+## Stories
+
+<Stories includePrimary={false} />
