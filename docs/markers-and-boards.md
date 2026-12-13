@@ -41,7 +41,7 @@ Marker or see at least one of its Boards. Non-students can view all
 Markers. The read API enforces these rules; the thumbnail generator itself
 does not perform authorization or create endpoints.
 
-With `ACCESS_LEVELS_ENABLED` (epic #1975 §5/§7) both sentences tighten:
+Under the unified access model (epic #1975 §5/§7) both sentences tighten:
 a Private Board is visible only to its user owners — for every role,
 admins included by default (an admin may opt in with `admin_access=true`), and
 program ownership never grants Private access — and the Marker's
@@ -77,8 +77,8 @@ full model lives in [Access levels](access-levels.md):
   `hidden` are curator-only (admin/instructor) — a student or staff caller
   gets **403** on `restricted` and on supplying `hidden` at all, even as a
   no-op. Boards keep accepting `private` from every role without the
-  curator-to-Private collection write gate. `ACCESS_LEVELS_ENABLED` does
-  affect Board reads and writes: Private requires user ownership for every
+  curator-to-Private collection write gate. On Board reads and writes,
+  Private requires user ownership for every
   role, and writes cannot leave a Private Board without user owners (422).
   Program ownership alone is insufficient; see the ownership endpoints below.
 - `restricted` with no `program_ids` and no `group_ids` is **422** on
@@ -168,9 +168,9 @@ because it lives outside those middleware path prefixes. Flag-off returns
 | `GET /api/markers`             | Visible Markers, with owners, permissions, source tag and only their visible `board_ids`                |
 | `GET /api/images/{id}/markers` | Drawer items tagged `mine`, `instructor`, or `public`, once each                                        |
 
-Admins, instructors and staff see all Boards, including private Boards —
-with `ACCESS_LEVELS_ENABLED`, a private Board is visible only to its user
-owners for every role (admins included unless using `admin_access=true`; program ownership never grants
+Admins, instructors and staff see all non-private Boards — a private
+Board is visible only to its user owners for every role (admins included
+unless using `admin_access=true`; program ownership never grants
 Private access). Students see Boards they own/co-own, public Boards, and
 restricted Boards passing **both** the program and group gates; empty
 restrictions on a dimension mean unrestricted. An invisible or nonexistent
@@ -180,19 +180,18 @@ Markers require an **active image for students only**, matching image reads.
 Students also pass the image category's inherited program/group/hidden-subtree gates,
 even when they own the Marker or it is on a public Board. With that image
 gate satisfied, students need ownership of the Marker or a visible Board
-containing it; non-students need no further gate — **with
-`ACCESS_LEVELS_ENABLED` the same owner-or-visible-Board rule applies to
+containing it; **the same owner-or-visible-Board rule applies to
 every role**, so a Marker reachable only through another owner's private
 Board is 404 for admins too unless they explicitly use `admin_access=true`
 to admit that Private Board on the request. False/omitted does not elevate;
-true returns 404 while the flag is off and 403 for non-admins with the flag
-on (see [Access levels](access-levels.md)). This owner exception
+true returns 403 for non-admins
+(see [Access levels](access-levels.md)). This owner exception
 permits an owner to retain access even if all its Boards are private to
 someone else. `board_ids` lists only authoritative Boards visible on that request: it omits
 invisible Private Boards, but includes another owner's Private Board when
 an admin's `admin_access=true` opt-in makes it visible.
-The drawer returns 404 for an invisible or nonexistent image, and with the
-flag on a student's drawer omits `public`-source rows unless the student
+The drawer returns 404 for an invisible or nonexistent image, and a
+student's drawer omits `public`-source rows unless the student
 saved a pointer on a Board they own. A visible public Marker stays readable
 through its authoritative Board detail even without a pointer.
 
@@ -343,7 +342,7 @@ marker_id)` in `marker_favourites`, re-verified after locking the Board and
   scope, keeps the author's provenance (`instructor` / `public`), and
   automatically disappears from Board details, `marker_count`, `cover_thumb`,
   and lists whenever the authoritative Board is hidden (e.g. during an exam),
-  reappearing once unhidden. Under `ACCESS_LEVELS_ENABLED`, a `public`-source
+  reappearing once unhidden. A `public`-source
   Marker explicitly linked via pointer to a student's own Board is included in
   that student's image drawer.
 - **Lifecycle & unstar cleanup:** Removing a pointer via
@@ -360,7 +359,7 @@ marker_id)` in `marker_favourites`, re-verified after locking the Board and
 
 A Marker editor's assignment PATCH replaces **only visible-and-editable
 Board links**. Links on Boards the caller cannot edit retain their order
-unchanged, even if omitted — and with `ACCESS_LEVELS_ENABLED` links on
+unchanged, even if omitted — and links on
 Boards the caller cannot _see_ (another owner's private Board) are retained
 exactly the same way, so rebuilding assignments from caller-visible
 `board_ids` never drops a membership the caller could not have named.
@@ -437,8 +436,7 @@ may be retained/narrowed like Collections. Leaving restricted clears scope.
 Board owners PUT uses Collections' transfer authority and active-user
 validation; an empty owner set requires an owning program. Program transfer
 clears user owners; clearing program ownership requires user owners to remain.
-Under `ACCESS_LEVELS_ENABLED` a Private Board additionally must keep a user
-owner — program ownership never grants Private access, so PATCHes to
+A Private Board additionally must keep a user owner — program ownership never grants Private access, so PATCHes to
 `visibility='private'`, owners PUTs and program transfers that would leave
 no user owner are **422** `private_no_owners` (a Private Board must take a
 non-Private level before it can be program-transferred).
@@ -867,8 +865,8 @@ Boards (navigable), Favourite and Actions columns. View choice
 is local to the page mount and starts on Cards.
 **All Boards** opens a large dialog listing every Board
 returned by the backend for the signed-in user, including editable owned Boards
-already in the chip row (`AllBoardsDialog`, #1978). With `ACCESS_LEVELS_ENABLED`,
-default reads exclude others' Private Boards for every role; admins see them only
+already in the chip row (`AllBoardsDialog`, #1978).
+Default reads exclude others' Private Boards for every role; admins see them only
 through the **Include others' Private items** opt-in. It uses the page's filter
 bar — Title, Scope, Hidden (Hidden only / Shown only), Owner (including **My markers**) and Favourites —
 plus a **Show** facet with two options: **Public & Shared** narrows to

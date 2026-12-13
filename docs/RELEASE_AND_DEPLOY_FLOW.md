@@ -166,16 +166,18 @@ missed deliveries — it is not the rollout path.
   Markers and Boards similarly use `markers.enabled` →
   `MARKERS_ENABLED` (default false); see
   [Markers and Boards](markers-and-boards.md).
-  Unified access levels use `accessLevels.enabled` → `ACCESS_LEVELS_ENABLED`
-  (backend/Helm default false; Compose default true), exposed as `access_levels`
-  by `/api/features` and mapped to SPA `accessLevels`. It gates curator Private
-  collection writes, owners-only Private collection/Board reads (admins
-  included), Private user-owner guards and the associated Marker read/drawer
-  rules. Flag-off keeps legacy non-student reads; hide/scope/level validation
-  remains unflagged. It also enables the per-request admin opt-in
-  `admin_access=true` for Private access (true: 403 non-admin, 404 flag-off;
-  false/omitted: no elevation), not a global bypass or separate chart value.
-  See [Access levels](access-levels.md) before changing rollout values.
+  Unified access levels shipped behind `accessLevels.enabled` →
+  `ACCESS_LEVELS_ENABLED`; #1986 removed the flag and made the behaviour
+  unconditional (curator Private writes, owners-only Private reads,
+  Private user-owner guards, the associated Marker rules, and the
+  per-request admin opt-in `admin_access=true` — 403 for non-admins,
+  false/omitted: no elevation). `/api/features` keeps `access_levels`
+  pinned `true` for one release and the SPA keeps its capability check —
+  older SPAs see flag-on UI against this backend and a newer SPA against
+  an older API keeps flag-off UI; the key and the frontend reads drop
+  together in a later release. Deployment overlays should drop their
+  `accessLevels:` blocks once they run this build.
+  See [Access levels](access-levels.md).
   The [image recycle bin](recycle-bin.md#rollout-history) is always on
   since #2111. There is no Helm, API, worker or Compose setting for it.
   The temporary `recycle_bin` API capability and SPA check were removed

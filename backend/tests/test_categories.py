@@ -1567,10 +1567,10 @@ async def test_load_tree_student_collection_visibility(
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
-async def test_load_tree_flag_on_private_collections_owners_only(
+async def test_load_tree_private_collections_owners_only(
     monkeypatch: pytest.MonkeyPatch, role: str,
 ) -> None:
-    """Epic #1975 §5: with ``ACCESS_LEVELS_ENABLED`` a Private collection
+    """Epic #1975 §5: a Private collection
     is owners-only in the Browse embed for every role, admins included —
     the embed honours the gate even though a filed Private row cannot
     exist in the DB."""
@@ -1579,9 +1579,6 @@ async def test_load_tree_flag_on_private_collections_owners_only(
     )
     monkeypatch.setattr(
         categories_router.settings, "collections_student_access", True
-    )
-    monkeypatch.setattr(
-        categories_router.settings, "access_levels_enabled", True
     )
     cats = [_make_category(1, "Alpha")]
     colls = [
@@ -1596,7 +1593,7 @@ async def test_load_tree_flag_on_private_collections_owners_only(
     assert [c.id for c in tree[0].collections] == [11, 12]
 
 
-async def test_load_tree_flag_on_private_collection_owner_sees(
+async def test_load_tree_private_collection_owner_sees(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The owner still sees their own Private row in the embed."""
@@ -1605,9 +1602,6 @@ async def test_load_tree_flag_on_private_collection_owner_sees(
     )
     monkeypatch.setattr(
         categories_router.settings, "collections_student_access", True
-    )
-    monkeypatch.setattr(
-        categories_router.settings, "access_levels_enabled", True
     )
     cats = [_make_category(1, "Alpha")]
     colls = [

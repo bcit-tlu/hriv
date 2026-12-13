@@ -2230,10 +2230,11 @@ class FeaturesOut(BaseModel):
     # gate's removal (which hide the My collections Browse shelf unless
     # this is true) keep rendering it. The shelf is now always on (#2104).
     collections_home_shelf: bool = True
-    # Unified access levels (epic #1975): while off, Private keeps its
-    # legacy meaning (staff can see it) and curators cannot set a
-    # collection to Private.
-    access_levels: bool
+    # Always true; kept for one release so SPAs built before the gate's
+    # removal (which hide owners-only Private, curator Private and the
+    # admin view-all opt-in unless this is true) keep rendering them.
+    # Unified access levels are now always on (epic #1975 closes, #1986).
+    access_levels: bool = True
     # Tracks `collections`; kept for one release so SPAs built before the
     # gate's removal (which hide the My Collections page and collection
     # image homes unless this is true) keep rendering them. Collection
