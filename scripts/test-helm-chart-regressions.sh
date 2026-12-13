@@ -538,18 +538,16 @@ assert_contains "$backend_default_markers_enabled" 'value: "false"' \
 backend_default_access_levels_enabled="$(grep -F -A1 'name: ACCESS_LEVELS_ENABLED' <<<"$backend_mode_default_deployment")"
 assert_contains "$backend_default_access_levels_enabled" 'value: "false"' \
   "backend deployment should default access levels to disabled"
-backend_default_collection_homes_enabled="$(grep -F -A1 'name: COLLECTION_HOMES_ENABLED' <<<"$backend_mode_default_deployment")"
-assert_contains "$backend_default_collection_homes_enabled" 'value: "false"' \
-  "backend deployment should default collection homes to disabled"
+assert_not_contains "$backend_mode_default_deployment" 'name: COLLECTION_HOMES_ENABLED' \
+  "backend deployment should not render COLLECTION_HOMES_ENABLED (flag removed in #2104)"
 backend_default_collections_enabled="$(grep -F -A1 'name: COLLECTIONS_ENABLED' <<<"$backend_mode_default_deployment")"
 assert_contains "$backend_default_collections_enabled" 'value: "false"' \
   "backend deployment should default collections to disabled"
-backend_default_home_shelf="$(grep -F -A1 'name: COLLECTIONS_HOME_SHELF' <<<"$backend_mode_default_deployment")"
 backend_default_student_access="$(grep -F -A1 'name: COLLECTIONS_STUDENT_ACCESS' <<<"$backend_mode_default_deployment")"
 assert_contains "$backend_default_student_access" 'value: "true"' \
   "backend deployment should default student collections access to enabled"
-assert_contains "$backend_default_home_shelf" 'value: "false"' \
-  "backend deployment should default COLLECTIONS_HOME_SHELF to false"
+assert_not_contains "$backend_mode_default_deployment" 'name: COLLECTIONS_HOME_SHELF' \
+  "backend deployment should not render COLLECTIONS_HOME_SHELF (flag removed in #2104)"
 assert_contains "$backend_mode_default_deployment" 'name: WORKER_MAX_JOBS' \
   "backend deployment should render WORKER_MAX_JOBS for the in-process fallback concurrency"
 assert_not_contains "$backend_mode_default_deployment" 'name: WORKER_TOTAL_SLOTS' \
@@ -609,9 +607,7 @@ backend_required_manifest="$(helm template test charts/backend \
   --set collections.enabled=true \
   --set markers.enabled=true \
   --set accessLevels.enabled=true \
-  --set collectionHomes.enabled=true \
   --set collections.studentAccess=false \
-  --set collections.homeShelf=true \
   --set redis.enabled=true \
   --set redis.worker.enabled=true \
   --set redis.worker.totalSlots=8 \
@@ -634,17 +630,11 @@ assert_contains "$backend_required_markers_enabled" 'value: "true"' \
 backend_required_access_levels_enabled="$(grep -F -A1 'name: ACCESS_LEVELS_ENABLED' <<<"$backend_required_api")"
 assert_contains "$backend_required_access_levels_enabled" 'value: "true"' \
   "backend deployment should render ACCESS_LEVELS_ENABLED=true when accessLevels.enabled is set"
-backend_required_collection_homes_enabled="$(grep -F -A1 'name: COLLECTION_HOMES_ENABLED' <<<"$backend_required_api")"
-assert_contains "$backend_required_collection_homes_enabled" 'value: "true"' \
-  "backend deployment should render COLLECTION_HOMES_ENABLED=true when collectionHomes.enabled is set"
 assert_contains "$backend_required_collections_enabled" 'value: "true"' \
   "backend deployment should render COLLECTIONS_ENABLED=true when collections.enabled is set"
-backend_required_home_shelf="$(grep -F -A1 'name: COLLECTIONS_HOME_SHELF' <<<"$backend_required_api")"
 backend_required_student_access="$(grep -F -A1 'name: COLLECTIONS_STUDENT_ACCESS' <<<"$backend_required_api")"
 assert_contains "$backend_required_student_access" 'value: "false"' \
   "backend deployment should permit disabling student collections access"
-assert_contains "$backend_required_home_shelf" 'value: "true"' \
-  "backend deployment should render COLLECTIONS_HOME_SHELF=true when collections.homeShelf is set"
 assert_contains "$backend_required_api" 'name: REBUILD_PARALLELISM' \
   "backend deployment should render the durable rebuild execution window"
 backend_required_rebuild_parallelism="$(grep -F -A1 'name: REBUILD_PARALLELISM' <<<"$backend_required_api")"
@@ -670,9 +660,6 @@ assert_contains "$backend_required_worker" 'value: "required"' \
   "worker deployment should render TASK_EXECUTION_MODE=required"
 assert_contains "$backend_required_worker" 'name: REBUILD_PARALLEL_ENABLED' \
   "worker deployment should render the durable rebuild feature flag"
-backend_required_worker_collection_homes="$(grep -F -A1 'name: COLLECTION_HOMES_ENABLED' <<<"$backend_required_worker")"
-assert_contains "$backend_required_worker_collection_homes" 'value: "true"' \
-  "worker deployment should render COLLECTION_HOMES_ENABLED=true when collectionHomes.enabled is set"
 assert_contains "$backend_required_worker" 'name: REBUILD_CHILD_TIMEOUT_SECONDS' \
   "worker deployment should render the durable rebuild child timeout"
 assert_contains "$backend_required_worker" 'name: REBUILD_LEASE_SECONDS' \

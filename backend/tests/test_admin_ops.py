@@ -2073,7 +2073,6 @@ async def test_run_db_import_restores_collection_home(tmp_path, monkeypatch) -> 
     collections import; dumps without the key need no second pass. The
     cleanup clears existing homes before deleting collections — the
     RESTRICT FK would otherwise block the delete."""
-    monkeypatch.setattr(settings, "collection_homes_enabled", True)
     dump = {
         "users": [{"id": 1, "name": "U", "email": "u@e.com"}],
         "categories": [{"id": 1, "label": "root", "parent_id": None}],
@@ -2113,39 +2112,10 @@ async def test_run_db_import_restores_collection_home(tmp_path, monkeypatch) -> 
     assert clear_idx < delete_idx
 
 
-async def test_run_db_import_rejects_homes_while_flag_off(tmp_path) -> None:
-    """While COLLECTION_HOMES_ENABLED is off, importing an archive with
-    homed images would surface them as unrestricted Browse-root content —
-    the import refuses the archive instead (epic #2091)."""
-    dump = {
-        "users": [{"id": 1, "name": "U", "email": "u@e.com"}],
-        "categories": [{"id": 1, "label": "root", "parent_id": None}],
-        "images": [
-            {"id": 1, "name": "a", "thumb": "/t", "tile_sources": "/ts",
-             "home_collection_id": 7},
-        ],
-        "collections": [
-            {"id": 7, "name": "Epithelium", "type": "sequence",
-             "visibility": "public", "slots": [{"image_id": 1}]},
-        ],
-    }
-    input_file = tmp_path / "dump.json"
-    input_file.write_text(json.dumps(dump))
-    task = _make_import_task(str(input_file))
-    mock_session, factory = _make_import_session(task)
-
-    with patch("app.admin_ops.get_async_session", return_value=factory):
-        await run_db_import(1)
-
-    assert task.status == "failed"
-    assert "collection homes are disabled" in (task.error_message or "")
-
-
 async def test_run_db_import_rejects_image_with_two_homes(tmp_path, monkeypatch) -> None:
     """An image row setting both ``category_id`` and ``home_collection_id``
     violates the single-home CHECK and fails the import before any delete
     runs (epic #2091)."""
-    monkeypatch.setattr(settings, "collection_homes_enabled", True)
     dump = {
         "users": [{"id": 1, "name": "U", "email": "u@e.com"}],
         "categories": [{"id": 1, "label": "root", "parent_id": None}],
@@ -2172,7 +2142,6 @@ async def test_run_db_import_rejects_image_with_two_homes(tmp_path, monkeypatch)
 
 async def test_run_db_import_rejects_missing_home_collection(tmp_path, monkeypatch) -> None:
     """A home naming a collection absent from the archive fails the import."""
-    monkeypatch.setattr(settings, "collection_homes_enabled", True)
     dump = {
         "users": [{"id": 1, "name": "U", "email": "u@e.com"}],
         "categories": [{"id": 1, "label": "root", "parent_id": None}],
@@ -2195,7 +2164,6 @@ async def test_run_db_import_rejects_missing_home_collection(tmp_path, monkeypat
 
 async def test_run_db_import_rejects_non_member_home(tmp_path, monkeypatch) -> None:
     """Rule 6: a homed image must be a member of its home collection."""
-    monkeypatch.setattr(settings, "collection_homes_enabled", True)
     dump = {
         "users": [{"id": 1, "name": "U", "email": "u@e.com"}],
         "categories": [{"id": 1, "label": "root", "parent_id": None}],
@@ -2223,7 +2191,6 @@ async def test_run_db_import_rejects_non_member_home(tmp_path, monkeypatch) -> N
 def test_validate_image_home_rows_accepts_legacy_image_ids(monkeypatch) -> None:
     """Legacy archives list members as ``image_ids`` rather than ``slots``;
     membership validation accepts either shape."""
-    monkeypatch.setattr(settings, "collection_homes_enabled", True)
     dump = {
         "images": [{"id": 1, "home_collection_id": 7}],
         "collections": [{"id": 7, "image_ids": [1, 2]}],

@@ -639,10 +639,12 @@ removed the rollout flag, making binning unconditional.
     can never be homes, so every member is linked). Students see none of
     it. "Also in" lists render linked collection names as links that open
     them, with a count for the rest.
-  - **Rollout** ships behind the chart-level `COLLECTION_HOMES_ENABLED`
-    flag (default off, enabled on `latest` first), removed by the closing
-    issue (#2104). Production keeps collections on and student access to
-    collections off until the epic is validated.
+  - **Rollout** shipped behind the chart-level `COLLECTION_HOMES_ENABLED`
+    flag (default off, enabled on `latest` first), enabled on `stable`
+    once the product owner signed off, and removed by the closing
+    issue (#2104) — the `/api/features` `collection_homes` key keeps
+    reporting `true` for one release as a compat constant. Production
+    keeps student access to collections off until a separate decision.
 
 ## Delivery
 

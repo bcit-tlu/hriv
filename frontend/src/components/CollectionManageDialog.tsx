@@ -99,7 +99,7 @@ export interface CollectionManageDialogProps {
   /** Admin "view all" opt-in (#1985) — rides member-thumbnail renews on
    *  elevated private collections. */
   adminAccess?: boolean
-  /** COLLECTION_HOMES_ENABLED (epic #2091, #2101) — linked-member badges,
+  /** Collection homes (epic #2091, #2101) — linked-member badges,
    *  homed-member Move/Delete, the upload affordance and the counts line.
    *  Off: the dialog behaves exactly as before. */
   collectionHomesEnabled?: boolean
@@ -510,7 +510,7 @@ interface SortableMemberTileProps {
   onRemove: (image: ImageItem) => void
   onToggleSelect: (image: ImageItem) => void
   onImageRenewed: (image: ApiImage) => void
-  /** COLLECTION_HOMES_ENABLED (#2101) — drives the linked badge and the
+  /** Collection homes (#2101) — drives the linked badge and the
    *  homed-member Move/Delete corner menu. */
   homesEnabled?: boolean
   /** The image's home is this collection — no Remove; Move/Delete instead. */

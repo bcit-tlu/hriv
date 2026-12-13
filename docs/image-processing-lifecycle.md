@@ -30,8 +30,8 @@ Upload and bulk import accept a destination that is a category **or** a
 collection (`home_collection_id`), never both — 400 when the multipart
 form carries both. The destination is validated before any file bytes land
 on disk (`validate_home_collection` in `app/collection_homes.py`: epic
-rule-8 eligibility, the `COLLECTION_HOMES_ENABLED` flag gate, and the
-caller's edit authority on the target collection), then persisted as
+rule-8 eligibility and the caller's edit authority on the target
+collection), then persisted as
 `SourceImage.home_collection_id` — and, for batches, as
 `BulkImportJob.home_collection_id` copied onto every per-file
 `SourceImage` the coordinator creates.

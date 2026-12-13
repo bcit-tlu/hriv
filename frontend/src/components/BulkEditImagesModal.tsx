@@ -33,7 +33,7 @@ interface BulkEditImagesModalProps {
   onDelete: () => Promise<void>
   categories: Category[]
   selectedCount: number
-  /** COLLECTION_HOMES_ENABLED (#2098) — collections appear as destinations. */
+  /** Collection homes (#2098) — collections appear as destinations. */
   collectionHomesEnabled?: boolean
   /** How many selected images live in a collection (#2101) — the delete
    *  confirmation names the blast radius when non-zero. */

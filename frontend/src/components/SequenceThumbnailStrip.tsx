@@ -64,7 +64,7 @@ export interface SequenceThumbnailStripProps {
   position: string
   /** Full-page variant — a translucent bar over the fullscreen viewport. */
   overlay?: boolean
-  /** COLLECTION_HOMES_ENABLED + non-student viewer (#2101) — linked members
+  /** Collection homes + non-student viewer (#2101) — linked members
    *  carry the design-A Share-glyph badge inside the thumb's top-left. */
   homesEnabled?: boolean
 }

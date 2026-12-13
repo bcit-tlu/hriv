@@ -73,7 +73,6 @@ from ..authz import (
 from ..browse_state import bump_browse_revision, get_browse_revision
 from ..collection_homes import (
     collection_delete_blocker,
-    collection_homes_disabled_detail,
     collection_holds_images,
     collection_holds_images_detail,
     detach_terminal_home_writes,
@@ -906,10 +905,6 @@ async def collection_duplicates_report(
     """
     if not settings.collections_enabled:
         raise HTTPException(status_code=404, detail="Not Found")
-    if not settings.collection_homes_enabled:
-        raise HTTPException(
-            status_code=422, detail=collection_homes_disabled_detail()
-        )
     return [
         DuplicatesReportRowOut(
             collection=DuplicatesReportCollectionOut(
@@ -2088,10 +2083,6 @@ async def convert_to_category_impact(
     views and labels would be discarded, and the linked-elsewhere warning
     lookup for the homed images.
     """
-    if not settings.collection_homes_enabled:
-        raise HTTPException(
-            status_code=422, detail=collection_homes_disabled_detail()
-        )
     ctx, collection = await get_visible_collection_or_404(db, user, collection_id, admin_access)
     if not can_edit_collection(user, collection):
         raise HTTPException(
@@ -2156,10 +2147,6 @@ async def convert_collection_to_category_endpoint(
     student access is unchanged: the ancestor chain is identical and the
     collection's own targets re-apply as the category's restrictions.
     """
-    if not settings.collection_homes_enabled:
-        raise HTTPException(
-            status_code=422, detail=collection_homes_disabled_detail()
-        )
     collection = await db.get(Collection, collection_id)
     ctx = await _ViewerContext.build(db, user, admin_access)
     if collection is None or not ctx.can_view(collection):
@@ -2226,10 +2213,6 @@ async def absorb_category_endpoint(
     """
     if not settings.collections_enabled:
         raise HTTPException(status_code=404, detail="Not Found")
-    if not settings.collection_homes_enabled:
-        raise HTTPException(
-            status_code=422, detail=collection_homes_disabled_detail()
-        )
     ctx, collection = await get_visible_collection_or_404(
         db, user, collection_id, admin_access
     )

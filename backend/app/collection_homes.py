@@ -10,9 +10,6 @@ The read side ("may this viewer open this image") lives in
   only by Move (decision 8);
 - the level/ownership guards (decision 11): a collection that holds images
   can never become Private or student-only-owned.
-
-All behaviour is behind ``COLLECTION_HOMES_ENABLED``; with the flag off any
-request naming a collection home is a 422 (``collection_homes_disabled``).
 """
 
 from fastapi import HTTPException
@@ -21,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from .authz import can_edit_collection, can_view_collection
-from .database import settings
 from .models import (
     BulkImportJob,
     Collection,
@@ -34,19 +30,10 @@ from .visibility import live_images_clause
 
 # Stable machine-readable codes the UI keys on (mirrors the
 # ``private_collection_filed`` convention in routers/collections.py).
-COLLECTION_HOMES_DISABLED = "collection_homes_disabled"
 INVALID_HOME_COLLECTION = "invalid_home_collection"
 MOVE_REQUIRED = "move_required"
 COLLECTION_HOLDS_IMAGES = "collection_holds_images"
 REASSIGN_REQUIRED = "reassign_required"
-
-
-def collection_homes_disabled_detail() -> dict:
-    """422 detail when a request names a collection home while the flag is off."""
-    return {
-        "code": COLLECTION_HOMES_DISABLED,
-        "message": "Collection homes are not enabled on this deployment",
-    }
 
 
 def invalid_home_collection_detail(message: str, collection_id: int) -> dict:
@@ -108,15 +95,10 @@ async def validate_home_collection(
 ) -> Collection:
     """Resolve and validate a collection as a home destination for *user*.
 
-    422 ``collection_homes_disabled`` while the flag is off; 422
-    ``invalid_home_collection`` when the collection is missing or fails
+    422 ``invalid_home_collection`` when the collection is missing or fails
     epic rule 8; 403 when the caller may not edit it (homing writes its
     member list, so edit authority is the right bar).
     """
-    if not settings.collection_homes_enabled:
-        raise HTTPException(
-            status_code=422, detail=collection_homes_disabled_detail()
-        )
     collection = (
         await db.execute(
             select(Collection)
