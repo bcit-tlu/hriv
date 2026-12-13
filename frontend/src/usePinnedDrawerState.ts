@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react'
 
 interface DrawerState {
   userScope: string
+  fallbackScope: string | null
   /** The sync flag the state was loaded under — stored prefs apply once
    *  sync turns on (feature flags can arrive after the first render). */
   synced: boolean
@@ -60,15 +61,22 @@ export function usePinnedDrawerState(
   drawer: string,
   enableStorageSync = true,
   defaultOpen = false,
+  fallbackDrawer?: string,
 ) {
   const userScope = `hrivpref:${drawer}:pinned:user:${user}`
   const storageKey = `hrivpref:${drawer}:state:user:${user}`
+  const fallbackScope = fallbackDrawer ? `hrivpref:${fallbackDrawer}:pinned:user:${user}` : null
+  const fallbackStorageKey = fallbackDrawer ? `hrivpref:${fallbackDrawer}:state:user:${user}` : null
   const initialState = (): DrawerState => {
-    const stored = enableStorageSync ? loadState(storageKey, userScope) : null
+    const stored = enableStorageSync
+      ? (loadState(storageKey, userScope) ??
+        (fallbackStorageKey && fallbackScope ? loadState(fallbackStorageKey, fallbackScope) : null))
+      : null
     // A pinned drawer is pinned open — the two flags never disagree.
     const pinned = stored?.pinned ?? false
     return {
       userScope,
+      fallbackScope,
       synced: enableStorageSync,
       pinned,
       open: stored != null ? stored.open || stored.pinned : defaultOpen,
@@ -76,7 +84,11 @@ export function usePinnedDrawerState(
   }
   const [state, setState] = useState<DrawerState>(initialState)
 
-  if (state.userScope !== userScope || (enableStorageSync && !state.synced)) {
+  if (
+    state.userScope !== userScope ||
+    state.fallbackScope !== fallbackScope ||
+    (enableStorageSync && !state.synced)
+  ) {
     setState(initialState())
   } else if (!enableStorageSync && state.synced) {
     setState({ ...state, synced: false })

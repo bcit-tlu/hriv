@@ -166,6 +166,7 @@ export default function SequenceCollectionViewer({
     'image-info-drawer',
     true,
     true,
+    'sequence-info-drawer',
   )
   const [shareCopied, setShareCopied] = useState(false)
   useEffect(() => {

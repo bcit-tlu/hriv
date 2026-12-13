@@ -476,6 +476,7 @@ export default function App() {
     'image-info-drawer',
     page === 'browse' && selectedImage != null,
     true,
+    'sequence-info-drawer',
   )
   const imageInfoTriggerRef = useRef<HTMLButtonElement>(null)
   const imageInfoDrawerId = useId()

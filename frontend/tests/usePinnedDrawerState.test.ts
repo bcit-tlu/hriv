@@ -90,6 +90,29 @@ describe('usePinnedDrawerState', () => {
     expect(result.current.open).toBe(false)
   })
 
+  it('falls back to a legacy drawer key when the primary key is absent and writes to the primary key', () => {
+    localStorage.setItem(
+      key('sequence-info-drawer', '9'),
+      JSON.stringify({ open: false, pinned: false }),
+    )
+    const first = renderHook(() =>
+      usePinnedDrawerState('9', 'image-info-drawer', true, true, 'sequence-info-drawer'),
+    )
+    expect(first.result.current.open).toBe(false)
+    expect(localStorage.getItem(key('image-info-drawer', '9'))).toBeNull()
+    act(() => first.result.current.setOpen(true))
+    expect(JSON.parse(localStorage.getItem(key('image-info-drawer', '9'))!)).toEqual({
+      open: true,
+      pinned: false,
+    })
+    first.unmount()
+    expect(
+      renderHook(() =>
+        usePinnedDrawerState('9', 'image-info-drawer', true, true, 'sequence-info-drawer'),
+      ).result.current.open,
+    ).toBe(true)
+  })
+
   it('keeps sync-off state in memory while sync-on scopes share storage', () => {
     const { result, rerender, unmount } = renderHook(
       ({ user, sync }) => usePinnedDrawerState(user, 'markers-drawer', sync),

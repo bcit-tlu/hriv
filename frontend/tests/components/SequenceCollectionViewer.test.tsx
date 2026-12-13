@@ -1075,6 +1075,29 @@ describe('info drawer', () => {
     })
   })
 
+  it('preserves legacy sequence drawer and panel preferences when shared keys are absent', () => {
+    localStorage.setItem(
+      'hrivpref:sequence-info-drawer:state:user:anonymous',
+      JSON.stringify({ open: false, pinned: false }),
+    )
+    localStorage.setItem(
+      'hrivpref:sequence-viewer-panel:state:user:0',
+      JSON.stringify({ open: true, pinned: false }),
+    )
+    localStorage.setItem(
+      'hrivpref:sequence-viewer-panel:user:0',
+      JSON.stringify({ tab: 'details' }),
+    )
+
+    renderViewer({ collection: noted(), markersEnabled: true })
+    const viewer = screen.getByTestId('image-viewer')
+    expect(within(viewer).getByRole('button', { name: 'Open image info' })).toBeInTheDocument()
+    expect(within(viewer).getByRole('button', { name: 'Show image details' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
   it('renders the image name as a level-2 heading', () => {
     renderViewer({ collection: noted() })
     expect(screen.getByRole('heading', { level: 2, name: 'Slice A' })).toBeInTheDocument()

@@ -30,11 +30,17 @@ function storedTab(key: string): ViewerPanelTab | null {
   }
 }
 
-function loadTab(key: string | null): ViewerPanelTab {
+function loadTab(key: string | null, fallbackKey: string | null = null): ViewerPanelTab {
   if (!key) return 'markers'
   // Fresh storage wins over this tab's in-memory copy — another browser tab
   // may have saved a newer choice since this viewer last mounted.
-  return storedTab(key) ?? sessionTabs.get(key) ?? 'markers'
+  const primary = storedTab(key) ?? sessionTabs.get(key)
+  if (primary) return primary
+  if (fallbackKey) {
+    const fallback = storedTab(fallbackKey) ?? sessionTabs.get(fallbackKey)
+    if (fallback) return fallback
+  }
+  return 'markers'
 }
 
 export function resetViewerPanelPrefsForTests() {
@@ -45,15 +51,26 @@ export function useViewerPanelState(
   userId: number | undefined,
   enableStorageSync = true,
   drawerName = 'viewer-panel',
+  fallbackDrawerName: string | undefined = drawerName === 'viewer-panel'
+    ? 'sequence-viewer-panel'
+    : undefined,
 ) {
   const key = enableStorageSync && userId != null ? `hrivpref:${drawerName}:user:${userId}` : null
+  const fallbackKey =
+    enableStorageSync && userId != null && fallbackDrawerName
+      ? `hrivpref:${fallbackDrawerName}:user:${userId}`
+      : null
   const { open, setOpen } = usePinnedDrawerState(
     String(userId ?? 'session'),
     drawerName,
     enableStorageSync,
+    false,
+    fallbackDrawerName,
   )
-  const [state, setState] = useState(() => ({ key, tab: loadTab(key) }))
-  if (state.key !== key) setState({ key, tab: loadTab(key) })
+  const [state, setState] = useState(() => ({ key, fallbackKey, tab: loadTab(key, fallbackKey) }))
+  if (state.key !== key || state.fallbackKey !== fallbackKey) {
+    setState({ key, fallbackKey, tab: loadTab(key, fallbackKey) })
+  }
   const setTab = useCallback(
     (tab: ViewerPanelTab) => {
       setState((value) => ({ ...value, tab }))

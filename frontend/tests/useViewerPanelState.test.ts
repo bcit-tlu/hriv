@@ -127,6 +127,46 @@ it('keeps a custom drawer name on its own storage keys', () => {
   expect(localStorage.getItem(stateKey)).toBeNull()
 })
 
+it('falls back to legacy sequence panel state and tab when shared keys are absent', () => {
+  localStorage.setItem(
+    `hrivpref:sequence-viewer-panel:state:user:${userId}`,
+    JSON.stringify({ open: true, pinned: false }),
+  )
+  localStorage.setItem(
+    `hrivpref:sequence-viewer-panel:user:${userId}`,
+    JSON.stringify({ tab: 'details' }),
+  )
+  const first = renderHook(() => useViewerPanelState(userId))
+  expect(first.result.current).toMatchObject({ open: true, tab: 'details' })
+  // Changing preferences writes to the shared keys, which then take precedence.
+  act(() => {
+    first.result.current.setOpen(false)
+    first.result.current.setTab('markers')
+  })
+  first.unmount()
+  expect(renderHook(() => useViewerPanelState(userId)).result.current).toMatchObject({
+    open: false,
+    tab: 'markers',
+  })
+})
+
+it('prefers existing shared panel preferences over legacy sequence keys', () => {
+  localStorage.setItem(
+    `hrivpref:sequence-viewer-panel:state:user:${userId}`,
+    JSON.stringify({ open: true, pinned: false }),
+  )
+  localStorage.setItem(
+    `hrivpref:sequence-viewer-panel:user:${userId}`,
+    JSON.stringify({ tab: 'details' }),
+  )
+  localStorage.setItem(stateKey, JSON.stringify({ open: false, pinned: false }))
+  localStorage.setItem(key, JSON.stringify({ tab: 'links' }))
+  expect(renderHook(() => useViewerPanelState(userId)).result.current).toMatchObject({
+    open: false,
+    tab: 'links',
+  })
+})
+
 it.each([undefined, 9])(
   'does not read or write storage when synchronization is disabled, user=%s',
   (user) => {
