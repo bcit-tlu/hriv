@@ -2310,6 +2310,7 @@ describe('App breadcrumbs', () => {
 
   it('reloads the image info preference after returning from collections', async () => {
     render(<App />)
+    await screen.findByRole('button', { name: 'Shell tab collections' })
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
     expect(screen.getByRole('button', { name: 'Close image info' })).toBeInTheDocument()
 
