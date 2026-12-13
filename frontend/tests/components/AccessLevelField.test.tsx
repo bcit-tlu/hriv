@@ -161,6 +161,64 @@ describe('AccessLevelField — offered options', () => {
     expect(screen.getByText(/move its images out first to make it Private/)).toBeVisible()
     expect(screen.queryByText(/remove it from the category/)).toBeNull()
   })
+
+  it('offers Private enabled with the unfile consequence caption when unfileOnPrivate is set (#2102 follow-up)', () => {
+    render(
+      <AccessLevelField
+        item="collection"
+        audience="public"
+        hidden={false}
+        onAudienceChange={vi.fn()}
+        role="admin"
+        filed
+        unfileOnPrivate
+      />,
+    )
+    expect(audienceRadio(/^Private/)).toBeEnabled()
+    expect(
+      screen.getByText('Collection will move from this category to the My Collections page'),
+    ).toBeVisible()
+    // The audience descriptor is dropped — the caption carries the meaning.
+    expect(screen.queryByText(/only you/)).toBeNull()
+    expect(screen.queryByText(/remove it from the category/)).toBeNull()
+  })
+
+  it('keeps a filed holder locked out of Private even with unfileOnPrivate (decision 11)', () => {
+    render(
+      <AccessLevelField
+        item="collection"
+        audience="public"
+        hidden={false}
+        onAudienceChange={vi.fn()}
+        role="admin"
+        filed
+        unfileOnPrivate
+        holdsImages
+      />,
+    )
+    expect(audienceRadio(/^Private/)).toBeDisabled()
+    expect(screen.getByText(/move its images out first to make it Private/)).toBeVisible()
+    expect(screen.queryByText(/My Collections page/)).toBeNull()
+  })
+
+  it('drops the co-owner descriptor too when unfileOnPrivate is set', () => {
+    render(
+      <AccessLevelField
+        item="collection"
+        audience="public"
+        hidden={false}
+        onAudienceChange={vi.fn()}
+        role="admin"
+        filed
+        unfileOnPrivate
+        hasCoOwners
+      />,
+    )
+    expect(screen.queryByText(/only owners/)).toBeNull()
+    expect(
+      screen.getByText('Collection will move from this category to the My Collections page'),
+    ).toBeVisible()
+  })
 })
 
 describe('AccessLevelField — authority rules', () => {

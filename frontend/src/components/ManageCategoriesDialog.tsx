@@ -268,6 +268,8 @@ interface ManageCategoriesDialogProps {
   onConvertCollectionToPersonal?: (collection: CollectionSummary) => Promise<void>
   onConvertCollectionToCategory?: (collection: CollectionSummary) => Promise<void>
   onDeleteCollection?: (collection: CollectionSummary) => Promise<void>
+  /** Open the one-category duplicates report (#2103). */
+  onOpenDuplicatesReport?: () => void
 }
 
 export default function ManageCategoriesDialog({
@@ -293,6 +295,7 @@ export default function ManageCategoriesDialog({
   onConvertCollectionToPersonal,
   onConvertCollectionToCategory,
   onDeleteCollection,
+  onOpenDuplicatesReport,
 }: ManageCategoriesDialogProps) {
   const { mode } = useColorMode()
   const visColors = getVisibilityColors(mode)
@@ -1296,6 +1299,11 @@ export default function ManageCategoriesDialog({
           </List>
         </DialogContent>
         <DialogActions>
+          {collectionHomesEnabled && onOpenDuplicatesReport != null && (
+            <Button size="small" sx={{ mr: 'auto' }} onClick={onOpenDuplicatesReport}>
+              One-category duplicates…
+            </Button>
+          )}
           <Button size="small" onClick={onClose}>
             Close
           </Button>

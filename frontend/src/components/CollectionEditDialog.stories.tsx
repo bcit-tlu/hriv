@@ -122,6 +122,8 @@ interface StoryArgs {
   defaultType?: CollectionType
   typesAtLimit?: CollectionType[]
   categories?: Category[]
+  accessLevelsEnabled?: boolean
+  collectionHomesEnabled?: boolean
   onSave: (...args: unknown[]) => Promise<void>
   onClose: () => void
   onViewCollection?: () => void
@@ -133,6 +135,8 @@ function CollectionEditDialogExample({
   defaultType,
   typesAtLimit,
   categories: categoryList = [],
+  accessLevelsEnabled,
+  collectionHomesEnabled,
   onSave,
   onClose,
   onViewCollection,
@@ -147,6 +151,8 @@ function CollectionEditDialogExample({
         defaultType={defaultType}
         typesAtLimit={new Set(typesAtLimit)}
         categories={categoryList}
+        accessLevelsEnabled={accessLevelsEnabled}
+        collectionHomesEnabled={collectionHomesEnabled}
         programs={programs}
         groups={groups}
         onViewCollection={onViewCollection}
@@ -163,7 +169,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Create/edit dialog for a collection: name, description, type (create only), visibility, and — for `restricted` — the program/group pickers reused from the category dialogs. Students and staff never see the Restricted option.',
+          'Create/edit dialog for a collection: name, description, type (create only), visibility, and — for `restricted` — the program/group pickers reused from the category dialogs. "Visible to" sits beneath the description; the category picker only renders for a non-Private audience. Students and staff never see the Restricted option.',
       },
     },
     chromatic: { delay: 300 },
@@ -229,8 +235,10 @@ export const EditingWithViewCollection: Story = {
   },
 }
 
-/** A filed collection can't go Private until it's unfiled (#1982): the
- *  Private option stays visible but disabled, with the reason spelled out. */
+/** Legacy contract (collection homes off): a filed collection can't go
+ *  Private until it's unfiled (#1982) — the Private option stays visible
+ *  but disabled, with the reason spelled out. Under collection homes the
+ *  pick itself is the unfile — see PrivateUnfilesOnSave. */
 export const PrivateFilingWarning: Story = {
   args: {
     collection: { ...existing, categoryId: 1, visibility: 'private' },
@@ -244,6 +252,33 @@ export const PrivateFilingWarning: Story = {
       ),
     ).toBeInTheDocument()
     await expect(body.getByRole('radio', { name: /Private — only you/ })).toBeDisabled()
+  },
+}
+
+/** Collection-homes contract (#2102 operator refinement): on a filed edit,
+ *  picking Private IS the unfile — the option stays enabled, drops its
+ *  "only you" descriptor, spells out the consequence, and the category
+ *  picker disappears until the audience is widened again. */
+export const PrivateUnfilesOnSave: Story = {
+  name: 'Private Unfiles On Save',
+  args: {
+    collection: { ...existing, categoryId: 1, visibility: 'restricted' },
+    categories,
+    // The Private pick exists for curators only under access levels.
+    accessLevelsEnabled: true,
+    collectionHomesEnabled: true,
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(body.getByRole('combobox', { name: 'Category' })).toBeInTheDocument()
+    const privateRadio = body.getByRole('radio', { name: /^Private/ })
+    await expect(privateRadio).toBeEnabled()
+    await expect(
+      body.getByText('Collection will move from this category to the My Collections page'),
+    ).toBeInTheDocument()
+    await expect(body.queryByText(/only you/)).not.toBeInTheDocument()
+    await userEvent.click(privateRadio)
+    await expect(body.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
   },
 }
 

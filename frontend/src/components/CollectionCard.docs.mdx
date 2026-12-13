@@ -15,14 +15,16 @@ import * as CollectionCardStories from './CollectionCard.stories'
 
 <Subtitle>
   Collections-page card: cover thumbnail, name, image count and visibility chip — with the type icon
-  left of the title, Move/Set-cover actions top-right, and an Edit pencil beside the title.
+  left of the title, Manage-images/Move/Set-cover actions top-right, and an Edit pencil beside the
+  title.
 </Subtitle>
 
 ## When to use
 
 Use `CollectionCard` inside the collections-page grids (`CollectionsPage`) and the Browse tile
 grid to represent one `CollectionSummary`. Clicking the card body opens the collection
-(`?collection={id}`); the overlay icons call `onPickCoverImage` (member cover picker —
+(`?collection={id}`); the overlay icons call `onManage` (the member manager, via the parent's
+one-shot manage intent — #2102/#2099), `onPickCoverImage` (member cover picker —
 `CollectionCoverPickerModal`) and `onMove`, and the title-row pencil calls
 `onEdit`. There is no card-level delete — Delete Collection lives inside the edit dialog (#1554),
 and owners/transfer management lives on the detail header and manage table, not the card.
@@ -57,11 +59,14 @@ and owners/transfer management lives on the detail header and manage table, not 
   marker: the eye-off glyph is reserved for the collection's own hidden flag (the `ImageTile`/
   `CategoryTile` convention — inherited state is desaturation alone). The Browse tile grid and the
   collections-page grid both derive it from the filed category's ancestor path.
-- Action icons are a UX gate only: Edit and Set-cover render when `permissions.canEdit` **and**
-  their handler (`onEdit` / `onPickCoverImage`) is supplied, and Move whenever
+- Action icons are a UX gate only: Edit, Set-cover and Manage-images render when
+  `permissions.canEdit` **and** their handler (`onEdit` / `onPickCoverImage` / `onManage`) is
+  supplied, and Move whenever
   `onMove` is supplied (filing is curatorial — the caller role-gates to admin/instructor). The
   backend re-checks authority on
-  every call. Overlay clicks stop propagation so they never open the card.
+  every call. Overlay clicks stop propagation so they never open the card. Manage-images is wired
+  only on the My Collections sections (#2102): it navigates to the collection and raises the
+  one-shot manage intent (#2099) so `CollectionManageDialog` opens once the detail loads.
 - Set `titleHeadingLevel` when the card appears under a section heading; its default is `h6`.
 - `density="compact"` shrinks the tile (aspect-ratio cover, subtitle title) for the My-collections
   drawer; `density="minimal"` goes further and drops every metadata row under the title — image

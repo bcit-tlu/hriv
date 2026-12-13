@@ -348,6 +348,14 @@ export interface UseCollectionsDataOptions {
    */
   accessLevelsEnabled?: boolean
   /**
+   * Ids whose detail read must carry the admin-access opt-in even with the
+   * fleet Admin-view toggle off (#2102 review): rows opened from the Admin
+   * page's ownerless list were listed with `admin_access`, so a Private
+   * orphan otherwise 404s on first open. Re-gated per read against the
+   * deployment flag and the admin role.
+   */
+  elevatedCollectionIds?: ReadonlySet<number>
+  /**
    * `'paged'` (Cards/Table) requests one page of rows per key with the
    * search/visibility/scope/category facets and sort attached; `'full'` (Graph)
    * requests the whole visible set with only type/mine/owner (#1631).
@@ -366,6 +374,7 @@ export function useCollectionsData({
   backgroundRefresh,
   accessLevelsEnabled = false,
   listMode = 'paged',
+  elevatedCollectionIds,
 }: UseCollectionsDataOptions) {
   const [collectionsByKey, setCollectionsByKey] = useState<Record<string, CachedCollectionRows>>({})
   const [loading, setLoading] = useState(false)
@@ -785,7 +794,10 @@ export function useCollectionsData({
       selectedCollectionId,
       followupAdminAccess(
         detailRef.current?.id === selectedCollectionId ? detailRef.current : null,
-      ),
+      ) ||
+        (accessLevelsEnabled === true &&
+          currentUser.role === 'admin' &&
+          elevatedCollectionIds?.has(selectedCollectionId) === true),
     )
       .then((api) => {
         if (cancelled) return
@@ -806,7 +818,14 @@ export function useCollectionsData({
     return () => {
       cancelled = true
     }
-  }, [enabled, currentUser, followupAdminAccess, selectedCollectionId])
+  }, [
+    enabled,
+    currentUser,
+    followupAdminAccess,
+    selectedCollectionId,
+    accessLevelsEnabled,
+    elevatedCollectionIds,
+  ])
 
   const loadCollection = useCallback(
     async (id: number): Promise<Collection> => {

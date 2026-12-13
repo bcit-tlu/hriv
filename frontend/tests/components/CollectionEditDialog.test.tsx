@@ -149,7 +149,7 @@ describe('CollectionEditDialog', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('keeps a Private create unfiled — picker disabled, null categoryId (#1981)', async () => {
+    it('keeps a Private create unfiled — the picker never renders, null categoryId (#1981)', async () => {
       const user = userEvent.setup()
       const { onSave } = renderDialog({
         accessLevelsEnabled: true,
@@ -157,20 +157,39 @@ describe('CollectionEditDialog', () => {
       })
       // Picking a category first, then switching to Private, must not let a
       // filing slip through — the API would reject private_collection_filed.
-      // The flagged create defaults to Private, so widen the audience before
-      // the picker unlocks, then flip back.
+      // The flagged create defaults to Private, so widen the audience to
+      // reveal the picker, then flip back: the picker leaves the dialog
+      // entirely rather than disabling (#2102 follow-up).
+      expect(screen.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
       await user.click(screen.getByRole('radio', { name: /^Public/ }))
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       await user.click(screen.getByRole('option', { name: /^Histology/ }))
       await user.click(screen.getByRole('radio', { name: /^Private/ }))
-      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      )
+      expect(screen.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
       await user.type(screen.getByLabelText('Collection name'), 'Mine only')
       await user.click(screen.getByRole('button', { name: 'Create' }))
       await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
       expect(onSave.mock.calls[0][0]).toMatchObject({ visibility: 'private', categoryId: null })
+    })
+
+    it('renders Visible to beneath the description and above the category picker (#2102 follow-up)', () => {
+      renderDialog(
+        {
+          categories: [makeCategory({ id: 10, label: 'Histology' })],
+        },
+        makeAuth('instructor'),
+      )
+      // The instructor flag-off create defaults to Public+hidden, so the
+      // picker is on screen; the order is Description → Visible to → picker.
+      const description = screen.getByLabelText('Description')
+      const visibleTo = screen.getByText('Visible to')
+      const picker = screen.getByRole('combobox', { name: 'Category' })
+      expect(
+        description.compareDocumentPosition(visibleTo) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      expect(
+        visibleTo.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
     })
 
     it('seeds the type radio from defaultType (#1554 type pages)', () => {
@@ -484,26 +503,138 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
     })
 
-    it('disables the category picker while the level is Private (#1982)', async () => {
+    it('does not render the category picker while the level is Private (#2102 follow-up)', async () => {
       const user = userEvent.setup()
       renderDialog({
         collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'private' }),
         categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
 
-      // A filed Private is a legacy state: the picker locks until the level
-      // moves off Private — pick Public, then the category can be removed.
-      // (MUI Select marks a disabled combobox via aria-disabled, not the
-      // disabled attribute.)
-      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      )
+      // A filed Private is a legacy state: no picker renders until the
+      // audience moves off Private — pick Public and it appears.
+      expect(screen.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
       await user.click(screen.getByRole('radio', { name: /^Public/ }))
-      expect(screen.getByRole('combobox', { name: 'Category' })).not.toHaveAttribute(
-        'aria-disabled',
-        'true',
+      expect(screen.getByRole('combobox', { name: 'Category' })).toBeInTheDocument()
+    })
+
+    it('offers Private on a filed collection as the staged unfile verb under collection homes (#2102 follow-up)', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      renderDialog({
+        onSave,
+        accessLevelsEnabled: true,
+        collectionHomesEnabled: true,
+        collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+
+      // The option is enabled, drops the "only you" descriptor, and carries
+      // the consequence caption in place of the legacy disabled reason.
+      const privateRadio = screen.getByRole('radio', { name: /^Private/ })
+      expect(privateRadio).toBeEnabled()
+      expect(
+        screen.getByText('Collection will move from this category to the My Collections page'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(/only you/)).not.toBeInTheDocument()
+      expect(
+        screen.queryByText(/remove it from the category to make it Private/),
+      ).not.toBeInTheDocument()
+
+      // Picking it hides the picker and stages the unfile — committed on
+      // Save (the caller's chain unfiles before the visibility PATCH).
+      await user.click(privateRadio)
+      expect(screen.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+      expect(onSave.mock.calls[0][0]).toMatchObject({ visibility: 'private', categoryId: null })
+    })
+
+    it('restores the original filing when the audience re-widens before Save', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        accessLevelsEnabled: true,
+        collectionHomesEnabled: true,
+        collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+      await user.click(screen.getByRole('radio', { name: /^Private/ }))
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Histology')
+    })
+
+    it('keeps Private disabled on a filed holder under collection homes (decision 11)', () => {
+      renderDialog({
+        accessLevelsEnabled: true,
+        collectionHomesEnabled: true,
+        collection: makeCollection({
+          name: 'Lab 2',
+          categoryId: 10,
+          visibility: 'public',
+          homedCount: 2,
+        }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+      expect(screen.getByText(/move its images out first to make it Private/)).toBeInTheDocument()
+    })
+
+    it('keeps Private disabled on a filed program-only collection under collection homes (#2126 review)', () => {
+      // A program-owned-only collection can never be Private — the combined
+      // unfile action would hide + unfile it before the final PATCH rejects.
+      renderDialog({
+        accessLevelsEnabled: true,
+        collectionHomesEnabled: true,
+        collection: makeCollection({
+          name: 'Lab 2',
+          categoryId: 10,
+          visibility: 'public',
+          owners: [{ kind: 'program', programId: 1, name: 'Program A' }],
+        }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+      expect(screen.getByText(/remove it from the category to make it Private/)).toBeInTheDocument()
+      expect(screen.queryByText(/My Collections page/)).not.toBeInTheDocument()
+    })
+
+    it('keeps the legacy filed lockout for a student owner under collection homes (#2126 review)', () => {
+      // Students get no move handler — a staged unfile could never run, so
+      // the combined action stays locked out.
+      renderDialog(
+        {
+          accessLevelsEnabled: true,
+          collectionHomesEnabled: true,
+          collection: makeCollection({
+            name: 'Lab 2',
+            categoryId: 10,
+            visibility: 'public',
+            owners: [{ kind: 'user', userId: 7, name: 'Test User', role: 'student' }],
+          }),
+          categories: [makeCategory({ id: 10, label: 'Histology' })],
+        },
+        makeAuth('student'),
       )
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+      expect(screen.getByText(/remove it from the category to make it Private/)).toBeInTheDocument()
+    })
+
+    it('keeps an explicit unfile when the audience flips between non-Private levels (homes off, #2126 review)', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        accessLevelsEnabled: true,
+        collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+
+      const picker = screen.getByRole('combobox', { name: 'Category' })
+      await user.click(picker)
+      await user.click(await screen.findByRole('option', { name: /None. Access in Collections./ }))
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent(/None/)
+
+      // Flipping Public → Restricted must not silently refile — the None
+      // pick was deliberate, not a staged Private unfile.
+      await user.click(screen.getByRole('radio', { name: /^Restricted/ }))
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent(/None/)
     })
 
     it('does not warn when a public collection is filed', () => {
@@ -730,6 +861,112 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('button', { name: /hide \w+ from students/i })).toBeEnabled()
       expect(screen.getByRole('radio', { name: /^Public/ })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    })
+
+    // Epic #2091 decision 12 verbs (#2102) — filing mode becomes "move to a
+    // course category" once collection homes replace filing vocabulary.
+    it('titles filing mode with the decision-12 verb under collection homes (#2102)', () => {
+      renderDialog(
+        {
+          collection: makeCollection({
+            name: 'Colleague set',
+            categoryId: 10,
+            visibility: 'public',
+            permissions: {
+              canEdit: false,
+              canDelete: false,
+              canTransfer: false,
+              canHide: true,
+            },
+          }),
+          categories: [makeCategory({ id: 10, label: 'Histology' })],
+          collectionHomesEnabled: true,
+        },
+        makeAuth('instructor'),
+      )
+      expect(screen.getByText('Move to a course category')).toBeInTheDocument()
+      expect(screen.queryByText('File Collection')).not.toBeInTheDocument()
+    })
+
+    it('offers no unfile entry under collection homes — the blank root row is not selectable (#2102)', async () => {
+      const user = userEvent.setup()
+      renderDialog({
+        collection: makeCollection({ categoryId: 10, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+        collectionHomesEnabled: true,
+      })
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      // Unfiling lives in the manage-structure dialog: no destination entry
+      // here, only the blank disabled row anchoring the add button.
+      expect(screen.queryByRole('option', { name: 'No category' })).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('option', { name: /None\. Access in Collections/ }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('listbox').querySelector('li[role="option"][aria-disabled="true"]'),
+      ).not.toBeNull()
+    })
+
+    it('names the unfiled state "No category" in the collapsed picker under collection homes (#2102)', () => {
+      renderDialog({
+        collection: makeCollection({ categoryId: null, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+        collectionHomesEnabled: true,
+      })
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('No category')
+    })
+
+    it('create mode under collection homes renders the standard selectable root row (#2102)', async () => {
+      const user = userEvent.setup()
+      renderDialog(
+        {
+          accessLevelsEnabled: true,
+          collectionHomesEnabled: true,
+          categories: [makeCategory({ id: 10, label: 'Histology' })],
+          onAddCategory: vi.fn(),
+        },
+        makeAuth('instructor'),
+      )
+      // A curator create defaults to Private — the picker renders only
+      // after the audience widens.
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      const combo = screen.getByRole('combobox', { name: 'Category' })
+      // No placeholder under homes: the collapsed select names the unfiled
+      // default with the shared picker label.
+      expect(combo).toHaveTextContent('None (top-level) category')
+      await user.click(combo)
+      // The standard root row — selectable, first, its add-child button on
+      // the right; the legacy '+ New top-level category' row is gone.
+      const rootRow = screen.getByRole('option', { name: /None \(top-level\) category/ })
+      expect(rootRow).not.toHaveAttribute('aria-disabled', 'true')
+      expect(within(rootRow).getByRole('button', { name: 'Add child category' })).toBeVisible()
+      expect(
+        screen.queryByRole('option', { name: 'New top-level category' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('re-picking None in create returns to the unfiled default and re-blocks a public create (#2102)', async () => {
+      const user = userEvent.setup()
+      renderDialog(
+        {
+          accessLevelsEnabled: true,
+          collectionHomesEnabled: true,
+          categories: [makeCategory({ id: 10, label: 'Histology' })],
+        },
+        makeAuth('instructor'),
+      )
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      await user.type(screen.getByLabelText('Collection name'), 'Lab collection')
+      const combo = screen.getByRole('combobox', { name: 'Category' })
+      // Public filing is required — the unfiled default keeps Create disabled.
+      expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+      await user.click(combo)
+      await user.click(await screen.findByRole('option', { name: /Histology/ }))
+      expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
+      await user.click(combo)
+      await user.click(await screen.findByRole('option', { name: /None \(top-level\) category/ }))
+      expect(combo).toHaveTextContent('None (top-level) category')
+      expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
     })
   })
 

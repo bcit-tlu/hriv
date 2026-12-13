@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import type { ViewportState, OverlayRect } from './components/imageViewerUtils'
 import { MAX_SHARE_OVERLAYS } from './components/imageViewerUtils'
 import { buildNavHistoryState } from './useNavigationHistory'
+import { collectionsPageUrlParam } from './navigation'
 import { emitEvent } from './observability'
 import { findImageInTree, resolveCategoryPathByLeaf } from './treeUtils'
 import { fetchImage } from './api'
@@ -187,6 +188,9 @@ export interface UseShareableImageStateDeps {
   uncategorizedLoaded: boolean
   /** Active page — changes trigger URL sync (non-browse pages write `?page=`). */
   page: string
+  /** `collection_homes` flag (#2102): the collections surface's `?page=`
+   *  spelling becomes `my-collections` (the internal id stays `collections`). */
+  collectionHomesEnabled?: boolean
   /** Written as `?board=` only while `page === 'boards'`. */
   boardId?: number | null
   /**
@@ -282,6 +286,7 @@ export function useShareableImageState(
     uncategorizedImages,
     uncategorizedLoaded,
     page,
+    collectionHomesEnabled = false,
     boardId = null,
     focusedMarker = null,
     path,
@@ -438,7 +443,10 @@ export function useShareableImageState(
       if (collectionSlotId != null) params.set('slot', String(collectionSlotId))
       if (collectionItemId != null) params.set('item', String(collectionItemId))
     } else if (page !== 'browse') {
-      params.set('page', page)
+      params.set(
+        'page',
+        page === 'collections' ? collectionsPageUrlParam(collectionHomesEnabled === true) : page,
+      )
       if (page === 'boards' && boardId != null) {
         params.set('board', String(boardId))
       }
@@ -493,6 +501,7 @@ export function useShareableImageState(
   }, [
     enableUrlSync,
     page,
+    collectionHomesEnabled,
     path,
     selectedImage,
     viewportState,

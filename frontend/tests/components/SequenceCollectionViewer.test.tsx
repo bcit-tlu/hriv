@@ -903,9 +903,19 @@ describe('SequenceCollectionViewer', () => {
     expect(screen.getByTestId('sequence-viewer-unavailable')).toBeInTheDocument()
   })
 
-  it('keeps Graph View reachable on the alert states (no panel mounts)', () => {
+  it('omits Graph View on the empty notice — an empty collection has no graph (#2102)', () => {
     const onOpenGraph = vi.fn()
     renderViewer({ collection: seqCollection({ images: [] }), onOpenGraph })
+    expect(
+      within(screen.getByTestId('sequence-viewer-empty')).queryByRole('button', {
+        name: 'Graph View',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('keeps Graph View reachable on the restricted alert (no panel mounts)', () => {
+    const onOpenGraph = vi.fn()
+    renderViewer({ collection: seqCollection({ images: [], memberCount: 3 }), onOpenGraph })
     fireEvent.click(
       within(screen.getByTestId('sequence-viewer-empty')).getByRole('button', {
         name: 'Graph View',

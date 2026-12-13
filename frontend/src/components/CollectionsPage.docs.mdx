@@ -17,13 +17,16 @@ import * as CollectionsPageStories from './CollectionsPage.stories'
   The unified Collections page — one tab with Cards, Table, and Graph views; a FilterBar of popover
   facets (Name / Type / Owner / Visibility) replaces the old Sequence/Synchronized sub-pages and the
   old chip/search row: create/edit/delete flows, and the detail view — the sequence viewer for
-  sequence collections and the synchronized viewer for synchronized collections.
+  sequence collections and the synchronized viewer for synchronized collections. Under the
+  `collection_homes` flag (#2102) the page becomes **Collections**: the app-bar icon replaces the
+  tab and the owner-centric sections organize under My Collections / Course Collections tabs.
 </Subtitle>
 
 ## When to use
 
 `App` renders `CollectionsPage` when the active page is `collections`
-(`?page=collections`, `?page=collections&type=sequence|synchronized`, or `?collection={id}`).
+(`?page=collections` — spelled `?page=my-collections` once collection homes are on, with both
+spellings parsing back — `?page=collections&type=sequence|synchronized`, or `?collection={id}`).
 The unified page offers three views — Cards, Table, and a Graph powered by the collections
 graph endpoint — switched by the toolbar toggle; the view choice is intentionally not persisted
 (the page always loads on Cards while Table/Graph are evaluated). `?type=` seeds the
@@ -40,6 +43,19 @@ with deterministic fixtures.
 
 ## Implementation guidance
 
+- **Collections (collection homes, #2102).** With `collectionHomesEnabled` the page title reads
+  **Collections** and the owner-centric sections replace the fleet grid: the caller's owned
+  collections (the unpaged `mine` feed supplied as `myCollections`) organized under **My
+  Collections** (unfiled — tiles carry no move affordance; filing happens in the Edit dialog)
+  and **Course Collections** (filed — each card carries its category path caption) tabs. The
+  tab strip replaces the toggle's Mine/Cards entry; it stays visible with nothing selected
+  while a fleet view is up, and picking a tab returns to the sections. Search and sort run
+  client-side over the feed; the FilterBar and its facets stay with the fleet surfaces.
+  Table/Graph remain available to non-students via the staff-only toggle beside the tabs;
+  students always land on the flat sections grid with no tabs and no toggle at all, and their
+  per-type create caps are derived from the same feed. Each section card adds a Manage-images
+  affordance wired through `onManageCollection` → the one-shot manage intent (#2099). A feed
+  error renders an explicit alert (`myCollectionsError`) rather than the empty state.
 - **Filters.** A shared `FilterBar` (the Manage-page pattern) sits above all three views with
   popover facets: **Name** (debounced 300 ms into `filters.q` — a server-side substring filter
   over name/description/owner in Cards/Table, dims non-matching graph nodes), **Type**
@@ -116,6 +132,10 @@ with deterministic fixtures.
   not-found alert with a way back to the list.
 
 ## Examples
+
+### My Collections (collection homes)
+
+<Canvas of={CollectionsPageStories.MyCollections} />
 
 ### Filtered
 

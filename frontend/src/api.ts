@@ -1433,6 +1433,48 @@ export function convertCollectionToCategory(
 }
 
 /**
+ * One row of the one-category duplicates report (#2103, epic #2091
+ * decision 15): a sequence course collection whose members are all homed
+ * in the same category. `exact_copy` rows can be converted in one step;
+ * the count fields describe what differs otherwise.
+ */
+export interface DuplicatesReportRow {
+  collection: { id: number; name: string; category_id: number }
+  category: { id: number; label: string; parent_id: number | null }
+  member_count: number
+  category_image_count: number
+  exact_copy: boolean
+  extra_in_category: number
+  subcategory_count: number
+  category_collection_count: number
+}
+
+/**
+ * The one-category duplicates report (admin/instructor): candidate
+ * collections sorted by name. Nothing is converted automatically.
+ */
+export function fetchCollectionDuplicatesReport(): Promise<DuplicatesReportRow[]> {
+  return request('/collections/duplicates-report')
+}
+
+/**
+ * Absorb the category a collection exactly duplicates (#2103): the images
+ * re-home into the collection (member order, saved views and labels are
+ * kept), the collection adopts the category's restrictions/Hidden state
+ * and re-files where the category sat, and the emptied category is
+ * removed. 422 `collection_not_exact_copy` when the pair is not exact.
+ */
+export function absorbCategoryIntoCollection(
+  id: number,
+  categoryId: number,
+): Promise<ApiCollection> {
+  return request(`/collections/${id}/absorb-category`, {
+    method: 'POST',
+    body: JSON.stringify({ category_id: categoryId }),
+  })
+}
+
+/**
  * File a collection into a Browse category (#1527): `category_id: null`
  * unfiles it from Browse. Admin/instructor-only — filing is
  * curatorial like moving images/categories, independent of ownership.

@@ -2032,7 +2032,7 @@ describe('ManagePage — collection home destinations (epic #2091/#2098)', () =>
     const dialog = await screen.findByRole('dialog', { name: 'Move Image' })
     await user.click(within(dialog).getByRole('combobox'))
     const listbox = await screen.findByRole('listbox')
-    await user.click(within(listbox).getByRole('option', { name: /None \(top level\)/ }))
+    await user.click(within(listbox).getByRole('option', { name: /None \(top-level\) category/ }))
     await user.click(within(dialog).getByRole('button', { name: 'Move' }))
 
     await waitFor(() => {
@@ -2090,7 +2090,7 @@ describe('ManagePage — collection home destinations (epic #2091/#2098)', () =>
     const dialog = await screen.findByRole('dialog', { name: 'Bulk Edit Images' })
     await user.click(within(dialog).getByRole('combobox'))
     const listbox = await screen.findByRole('listbox')
-    await user.click(within(listbox).getByRole('option', { name: /None \(top level\)/ }))
+    await user.click(within(listbox).getByRole('option', { name: /None \(top-level\) category/ }))
     await user.click(within(dialog).getByRole('button', { name: /save changes/i }))
 
     await waitFor(() => {

@@ -705,6 +705,26 @@ describe('useShareableImageState', () => {
       expect(url).toBe('/?page=collections')
     })
 
+    it('spells the list URL my-collections under collection homes while history state keeps the internal id (#2102)', () => {
+      renderHook(() =>
+        useShareableImageState(
+          makeDeps({ page: 'collections', collectionId: null, collectionHomesEnabled: true }),
+        ),
+      )
+      const call = replaceStateSpy.mock.calls[replaceStateSpy.mock.calls.length - 1]
+      const url = call[2] as string
+      expect(url).toBe('/?page=my-collections')
+      expect((call[0] as { page?: string }).page).toBe('collections')
+    })
+
+    it('keeps the collections spelling for other pages under collection homes (#2102)', () => {
+      renderHook(() =>
+        useShareableImageState(makeDeps({ page: 'manage', collectionHomesEnabled: true })),
+      )
+      const url = replaceStateSpy.mock.calls[replaceStateSpy.mock.calls.length - 1][2] as string
+      expect(url).toContain('page=manage')
+    })
+
     it('does not leak ?collection= into a browse URL', () => {
       renderHook(() => useShareableImageState(makeDeps({ page: 'browse', collectionId: 12 })))
       const url = replaceStateSpy.mock.calls[replaceStateSpy.mock.calls.length - 1][2] as string

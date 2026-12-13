@@ -54,6 +54,12 @@ curatorial flag over whichever audience is stored, and it rides each dialog's
   in `text.disabled` (the disabled radio alone reads too close to active); the
   not-an-owner caption appears on `canChangeScope={false}`; a filed collection
   keeps the Private option's reason caption.
+- **`unfileOnPrivate` turns the pick into the unfile verb** (#2102 operator
+  refinement): on a filed collection edit under collection homes the Private
+  option stays enabled, drops its "only you / only owners" descriptor, and
+  carries the consequence caption ("Collection will move from this category to
+  the My Collections page") — the staged save unfiles before PATCHing private
+  (#1982 chain). It outranks `filed` but never `holdsImages`.
 - `accessLevelsEnabled={false}` drops the Private option entirely for curators on
   collections (the flag-off rule); Boards and categories ignore it.
 - `children` renders after the picks — the category dialogs pass their

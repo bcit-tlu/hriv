@@ -117,9 +117,14 @@ from ..models import (
     User,
     collection_owners,
 )
-from ..conversions import convert_collection_to_category
+from ..conversions import (
+    absorb_category_into_collection,
+    convert_collection_to_category,
+    duplicates_report,
+)
 from ..recycle_bin import soft_delete_images
 from ..schemas import (
+    AbsorbCategoryRequest,
     CategoryOut,
     CollectionBulkDelete,
     CollectionBulkUpdate,
@@ -144,6 +149,9 @@ from ..schemas import (
     ConvertToCategoryOut,
     ConvertToCategoryRequest,
     DroppedLinkedMemberOut,
+    DuplicatesReportCategoryOut,
+    DuplicatesReportCollectionOut,
+    DuplicatesReportRowOut,
     ImageLocationOut,
     LinkedElsewhereImageOut,
     LinkedElsewhereOut,
@@ -880,6 +888,49 @@ async def ownerless_collections_summary(
         holds_images=holds_images,
         links_only=len(ownerless_ids) - holds_images,
     )
+
+
+@router.get("/duplicates-report", response_model=list[DuplicatesReportRowOut])
+async def collection_duplicates_report(
+    user: Annotated[User, Depends(require_role("admin", "instructor"))],
+    db: AsyncSession = Depends(get_db),
+) -> list[DuplicatesReportRowOut]:
+    """One-category duplicates report (#2103, epic #2091 decision 15):
+    sequence course collections whose live members are all homed in the
+    same category, each classified as an exact copy (convertible in one
+    step via ``POST …/{id}/absorb-category``) or described by what
+    differs. Nothing is converted automatically.
+
+    The fleet-wide list is curator-facing cleanup data, so it is role-
+    scoped like the conversion endpoints rather than ownership-scoped.
+    """
+    if not settings.collections_enabled:
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not settings.collection_homes_enabled:
+        raise HTTPException(
+            status_code=422, detail=collection_homes_disabled_detail()
+        )
+    return [
+        DuplicatesReportRowOut(
+            collection=DuplicatesReportCollectionOut(
+                id=row.collection_id,
+                name=row.collection_name,
+                category_id=row.filing_category_id,
+            ),
+            category=DuplicatesReportCategoryOut(
+                id=row.category_id,
+                label=row.category_label,
+                parent_id=row.category_parent_id,
+            ),
+            member_count=row.member_count,
+            category_image_count=row.category_image_count,
+            exact_copy=row.exact_copy,
+            extra_in_category=row.extra_in_category,
+            subcategory_count=row.subcategory_count,
+            category_collection_count=row.category_collection_count,
+        )
+        for row in await duplicates_report(db)
+    ]
 
 
 @router.get("/{collection_id}", response_model=CollectionOut)
@@ -2141,6 +2192,64 @@ async def convert_collection_to_category_endpoint(
         discarded_saved_views=result.discarded_saved_views,
         discarded_labels=result.discarded_labels,
     )
+
+
+@router.post(
+    "/{collection_id}/absorb-category", response_model=CollectionOut
+)
+async def absorb_category_endpoint(
+    collection_id: int,
+    body: AbsorbCategoryRequest,
+    user: Annotated[User, Depends(require_role("admin", "instructor"))],
+    db: AsyncSession = Depends(get_db),
+    admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+) -> CollectionOut:
+    """Absorb the category this collection exactly duplicates (#2103, epic
+    #2091 decision 15) — the report's one-step conversion.
+
+    One transaction: the category's live images re-home into the
+    collection (member order, saved views and labels are preserved — the
+    membership rows are untouched), the collection adopts the category's
+    program/group restrictions and Hidden state and re-files into the
+    category's parent at the category's tile position, and the emptied
+    category is deleted. Effective student access is unchanged: before the
+    absorb it equals the category chain (the cascade never granted more),
+    and afterwards the collection chain is identical by construction.
+
+    422 ``collection_not_exact_copy`` when the pair is not an exact copy
+    (wrong type, unfiled, set mismatch, or the category has
+    sub-categories, filed collections, in-flight writes, or no parent) or
+    the absorb could widen access (the collection is filed outside the
+    category's parent, has student/staff owners, or its own audience
+    differs from the category's). 409 when the collection changed while
+    the conversion was being validated.
+    """
+    if not settings.collections_enabled:
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not settings.collection_homes_enabled:
+        raise HTTPException(
+            status_code=422, detail=collection_homes_disabled_detail()
+        )
+    ctx, collection = await get_visible_collection_or_404(
+        db, user, collection_id, admin_access
+    )
+    cat = await db.get(Category, body.category_id)
+    if cat is None:
+        raise HTTPException(status_code=404, detail="Category not found")
+    await absorb_category_into_collection(db, collection, cat)
+    await bump_browse_revision(db)
+    await db.commit()
+    collection = await db.get(
+        Collection,
+        collection_id,
+        populate_existing=True,
+        options=[
+            selectinload(Collection.image_links).selectinload(
+                CollectionImage.image
+            )
+        ],
+    )
+    return await collection_out(ctx, collection, db)
 
 
 @router.put("/{collection_id}/images", response_model=CollectionOut)

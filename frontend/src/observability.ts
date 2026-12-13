@@ -243,7 +243,10 @@ function currentPage(): FrontendPage {
   if (!isBrowser()) return 'unknown'
   const params = new URLSearchParams(window.location.search)
   if (params.has('collection')) return 'collections'
-  const page = params.get('page')
+  // `my-collections` is the collection-homes spelling of the one
+  // collections surface (#2102) — telemetry keeps the internal page id.
+  const rawPage = params.get('page')
+  const page = rawPage === 'my-collections' ? 'collections' : rawPage
   if (
     page === 'browse' ||
     page === 'collections' ||

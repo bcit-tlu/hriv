@@ -212,7 +212,7 @@ describe('BulkEditImagesModal – move destinations (epic #2091/#2098)', () => {
 
     await user.click(screen.getByRole('combobox'))
     const listbox = await screen.findByRole('listbox')
-    await user.click(within(listbox).getByRole('option', { name: /None \(top level\)/ }))
+    await user.click(within(listbox).getByRole('option', { name: /None \(top-level\) category/ }))
     await user.click(screen.getByRole('button', { name: /save changes/i }))
 
     await waitFor(() =>
