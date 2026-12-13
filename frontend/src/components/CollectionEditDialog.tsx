@@ -91,6 +91,12 @@ export interface CollectionEditDialogProps {
   /** Collection types at the student's create limit. */
   typesAtLimit?: ReadonlySet<CollectionType>
   /**
+   * `accessLevels` deployment flag (#1981): curators may choose Private
+   * only while it is on. Threaded from the App-level `useFeatures` — the
+   * dialog never refetches it.
+   */
+  accessLevelsEnabled?: boolean
+  /**
    * `collection_homes` deployment flag (epic #2091): the delete confirmation
    * preflights member impact — homed images move to Recently deleted, which
    * the legacy "images are not deleted" caption gets wrong for holders.
@@ -150,7 +156,8 @@ export default function CollectionEditDialog({
   defaultType = 'sequence',
   defaultCategoryId = null,
   typesAtLimit,
-  collectionHomesEnabled = false,
+  accessLevelsEnabled,
+  collectionHomesEnabled,
   programs = EMPTY_PROGRAMS,
   groups = EMPTY_GROUPS,
   onSave,
@@ -167,6 +174,9 @@ export default function CollectionEditDialog({
   // Filing into a category is curatorial (admin/instructor), matching the
   // move endpoint's authority — owners of other roles get no picker (#1566).
   const canFile = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
+  // A curator may choose Private only while the access-levels flag is on
+  // (#1981); students/staff always may. `accessLevelsEnabled` is threaded
+  // from the App-level features — the dialog never refetches it.
   // Metadata writes are owner-scoped (#1567): a curator opening the dialog
   // only to refile/hide gets the picker and the hide option, not the fields
   // a PATCH would 403 on.
@@ -212,11 +222,14 @@ export default function CollectionEditDialog({
           : 'sequence'
         : defaultType)
     setType(initialType)
-    // Create default (#2047): Private — a wider audience is a deliberate
-    // pick. Widening restores `defaultCategoryId` via `applyAudience`.
-    setVisibility(source?.visibility ?? 'private')
-    setCategoryId(source ? source.categoryId : null)
-    setHidden(source?.hidden ?? false)
+    // Create default: Private — a wider audience is a deliberate pick. The
+    // exception is a curator while the access-levels flag is off, whose
+    // Private writes the API still rejects (#1981): that create keeps the
+    // older Hidden default — `visibility='public'` with `hidden` set.
+    const hiddenDefault = source == null && canFile && accessLevelsEnabled !== true
+    setVisibility(source?.visibility ?? (hiddenDefault ? 'public' : 'private'))
+    setCategoryId(source ? source.categoryId : hiddenDefault ? defaultCategoryId : null)
+    setHidden(source?.hidden ?? hiddenDefault)
     setSelectedProgramIds(new Set(source?.programIds ?? []))
     setSelectedGroupIds(new Set(source?.groupIds ?? []))
     setVersion(source?.version ?? null)
@@ -596,6 +609,7 @@ export default function CollectionEditDialog({
             onAudienceChange={applyAudience}
             role={currentUser?.role}
             userId={currentUser?.id}
+            accessLevelsEnabled={accessLevelsEnabled === true}
             canChangeScope={canEditMeta && canChangeScope}
             hasCoOwners={(collection?.owners.length ?? 0) > 1}
             // Legacy contract (homes off): on edit a filed collection can't

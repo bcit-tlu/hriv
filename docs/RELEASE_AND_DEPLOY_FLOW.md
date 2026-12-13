@@ -172,8 +172,10 @@ missed deliveries — it is not the rollout path.
   Private user-owner guards, the associated Marker rules, and the
   per-request admin opt-in `admin_access=true` — 403 for non-admins,
   false/omitted: no elevation). `/api/features` keeps `access_levels`
-  pinned `true` for one release so older SPAs keep flag-on UI; the key
-  is dropped in a later release. Deployment overlays should drop their
+  pinned `true` for one release and the SPA keeps its capability check —
+  older SPAs see flag-on UI against this backend and a newer SPA against
+  an older API keeps flag-off UI; the key and the frontend reads drop
+  together in a later release. Deployment overlays should drop their
   `accessLevels:` blocks once they run this build.
   See [Access levels](access-levels.md).
   The [image recycle bin](recycle-bin.md#rollout-history) is always on

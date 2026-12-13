@@ -72,7 +72,8 @@ fail, in stories marked `a11y.test: 'todo'`).
   demotion, stored-field filters, the sort ladder and per-user ETags.
 - Features mapping and client scope: `npx vitest run --config vite.config.ts tests/useFeatures.test.ts tests/useCollectionsData.test.ts tests/components/CollectionEditDialog.test.tsx`.
   `access_levels` in `/api/features` is a pinned `true` compat key (#1986
-  removed the runtime flag); the SPA no longer reads it.
+  removed the runtime flag); the SPA keeps reading it until the key
+  drops in a later release (#2112 precedent).
 - Chart wiring: `bash scripts/test-helm-chart-regressions.sh` — the chart
   must not render `ACCESS_LEVELS_ENABLED` (removed in #1986); see
   [Access levels](access-levels.md). PostgreSQL persistence tests need

@@ -268,7 +268,10 @@ removed the flag — the curator-to-Private collection write rule, the
 owners-only Private read gate, and the `admin_access` opt-in are
 unconditional. `GET /api/features` keeps `access_levels: true` for one
 release so an older SPA still sees flag-on UI during a mixed-version
-deploy; the key is dropped in a later release.
+deploy, and the SPA keeps reading the key so a newer SPA against an
+older API reporting `access_levels: false` keeps flag-off UI — the key
+and the frontend reads are dropped together in a later release (#2112
+precedent).
 
 ## Frontend Visible to field (#1982, split in #2028)
 

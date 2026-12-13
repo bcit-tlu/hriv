@@ -2504,6 +2504,7 @@ describe('CollectionsPage', () => {
         ],
         onUpdate,
         onMoveCollectionToCategory,
+        accessLevelsEnabled: true,
       })
       await user.click(screen.getByRole('button', { name: 'Edit collection' }))
       const nameField = await screen.findByRole('textbox', { name: 'Collection name' })
@@ -2578,6 +2579,7 @@ describe('CollectionsPage', () => {
         categories: [makeCategory({ id: 10, label: 'Histology' })],
         onUpdate,
         onMoveCollectionToCategory,
+        accessLevelsEnabled: true,
       })
       await user.click(screen.getByRole('button', { name: 'Edit collection' }))
       // Legacy mode (homes off): None frees the filed lockout, so Private is
@@ -2745,20 +2747,22 @@ describe('CollectionsPage', () => {
   describe('admin view-all opt-in (#1985)', () => {
     const chip = () => screen.queryByRole('button', { name: 'Admin view' })
 
-    it('shows the opt-in chip to an admin', () => {
-      renderPage({ currentUser: ADMIN })
+    it('shows the opt-in chip to an admin only when the flag is on', () => {
+      renderPage({ currentUser: ADMIN, accessLevelsEnabled: true })
       expect(chip()).toBeInTheDocument()
     })
 
-    it('hides the opt-in chip for non-admins', () => {
-      renderPage({ currentUser: INSTRUCTOR })
+    it('hides the opt-in chip for non-admins and with the flag off', () => {
+      renderPage({ currentUser: INSTRUCTOR, accessLevelsEnabled: true })
+      expect(chip()).not.toBeInTheDocument()
+      renderPage({ currentUser: ADMIN, accessLevelsEnabled: false })
       expect(chip()).not.toBeInTheDocument()
     })
 
     it('toggles adminAccess through onFiltersChange', async () => {
       const user = userEvent.setup()
       const onFiltersChange = vi.fn()
-      renderPage({ currentUser: ADMIN, onFiltersChange })
+      renderPage({ currentUser: ADMIN, accessLevelsEnabled: true, onFiltersChange })
       await user.click(chip()!)
       expect(onFiltersChange).toHaveBeenCalledWith(expect.objectContaining({ adminAccess: true }))
     })
@@ -2766,6 +2770,7 @@ describe('CollectionsPage', () => {
     it('banners an opened Private collection the admin does not own', () => {
       renderPage({
         currentUser: ADMIN,
+        accessLevelsEnabled: true,
         selectedCollectionId: 9,
         detail: makeCollection({
           id: 9,
@@ -2781,6 +2786,7 @@ describe('CollectionsPage', () => {
     it('shows no banner on a Private collection the admin owns', () => {
       renderPage({
         currentUser: ADMIN,
+        accessLevelsEnabled: true,
         selectedCollectionId: 9,
         detail: makeCollection({
           id: 9,
@@ -2796,6 +2802,7 @@ describe('CollectionsPage', () => {
     it('flags the graph fetch when the admin opt-in is on', async () => {
       renderPage({
         currentUser: ADMIN,
+        accessLevelsEnabled: true,
         collections: [makeCollectionSummary({ id: 1 })],
         filters: { ...DEFAULT_COLLECTION_FILTERS, adminAccess: true },
       })

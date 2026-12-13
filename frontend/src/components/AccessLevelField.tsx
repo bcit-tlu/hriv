@@ -51,6 +51,11 @@ export interface AccessLevelFieldProps {
   /** Viewer's user id — drives the instructor managed-group chip rule. */
   userId?: number
   /**
+   * `features.accessLevels` — a curator is not offered Private on a
+   * collection until the flag is on (#1981). Boards and categories ignore it.
+   */
+  accessLevelsEnabled?: boolean
+  /**
    * Scope authority (`can_change_scope` on edit, always true on create).
    * Without it every audience option is disabled — showing or hiding rides
    * `hidden` alone via the header button, not this control (#1981, #2028).
@@ -129,6 +134,7 @@ export default function AccessLevelField({
   onAudienceChange,
   role = null,
   userId,
+  accessLevelsEnabled = true,
   canChangeScope = true,
   hasCoOwners = false,
   filed = false,
@@ -150,6 +156,7 @@ export default function AccessLevelField({
 }: AccessLevelFieldProps) {
   const noun = ITEM_NOUNS[item]
   const isCurator = role === 'admin' || role === 'instructor'
+  const curatorPrivateDenied = item === 'collection' && isCurator && accessLevelsEnabled !== true
 
   const options: AudienceOption[] = [
     ...(item === 'category'
@@ -157,7 +164,7 @@ export default function AccessLevelField({
       : [
           {
             audience: 'private' as CollectionVisibility,
-            offered: true,
+            offered: !curatorPrivateDenied,
             // `hidden` greys Private — the other half of the mutual
             // exclusion that keeps private × hidden unreachable (#2028).
             // `unfileOnPrivate` lifts the filed lockout: the pick itself is

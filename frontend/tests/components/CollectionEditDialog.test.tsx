@@ -88,6 +88,7 @@ function renderDialog(
         collection={props.collection}
         defaultType={props.defaultType}
         typesAtLimit={props.typesAtLimit}
+        accessLevelsEnabled={props.accessLevelsEnabled}
         collectionHomesEnabled={props.collectionHomesEnabled}
         programs={props.programs ?? PROGRAMS}
         groups={props.groups ?? GROUPS}
@@ -119,10 +120,14 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByText('New Collection')).toBeInTheDocument()
       expect(screen.getByRole('radio', { name: /Sequence/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /Synchronized/ })).not.toBeChecked()
-      // Create defaults to Private for every role (#2047) — Hidden rides
-      // the header Hide/Show control, not the audience radio (#2028).
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
+      // A curator's flag-off create still defaults to hidden (#1982) —
+      // reported by the header Show button now that hidden rides the
+      // Hide/Show control, not the audience radio (#2028). Private is the
+      // flag-gated choice, not offered at all to a curator while
+      // accessLevels is off.
+      expect(screen.getByRole('button', { name: /show \w+ to students/i })).toBeInTheDocument()
       expect(screen.queryByRole('radio', { name: /^Hidden/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('radio', { name: /^Private/ })).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
     })
 
@@ -132,8 +137,8 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
     })
 
-    it('defaults a curator create to Private — public is a deliberate pick', () => {
-      renderDialog()
+    it('defaults a flagged curator create to Private — public is a deliberate pick', () => {
+      renderDialog({ accessLevelsEnabled: true })
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
       // Private × hidden is unreachable (#2028): the Hide button greys while
@@ -147,6 +152,7 @@ describe('CollectionEditDialog', () => {
     it('keeps a Private create unfiled — the picker never renders, null categoryId (#1981)', async () => {
       const user = userEvent.setup()
       const { onSave } = renderDialog({
+        accessLevelsEnabled: true,
         categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
       // Picking a category first, then switching to Private, must not let a
@@ -166,17 +172,15 @@ describe('CollectionEditDialog', () => {
       expect(onSave.mock.calls[0][0]).toMatchObject({ visibility: 'private', categoryId: null })
     })
 
-    it('renders Visible to beneath the description and above the category picker (#2102 follow-up)', async () => {
-      const user = userEvent.setup()
+    it('renders Visible to beneath the description and above the category picker (#2102 follow-up)', () => {
       renderDialog(
         {
           categories: [makeCategory({ id: 10, label: 'Histology' })],
         },
         makeAuth('instructor'),
       )
-      // The create default is Private (unfiled) — widen to Public so the
-      // picker mounts; the order is Description → Visible to → picker.
-      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      // The instructor flag-off create defaults to Public+hidden, so the
+      // picker is on screen; the order is Description → Visible to → picker.
       const description = screen.getByLabelText('Description')
       const visibleTo = screen.getByText('Visible to')
       const picker = screen.getByRole('combobox', { name: 'Category' })
@@ -247,8 +251,6 @@ describe('CollectionEditDialog', () => {
       renderDialog({ categories: [], onAddCategory: vi.fn() }, makeAuth('instructor'))
       const createButton = screen.getByRole('button', { name: 'Create' })
       expect(createButton).toBeDisabled()
-
-      await user.click(screen.getByRole('radio', { name: /^Public/ }))
 
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       await user.click(screen.getByRole('option', { name: 'New top-level category' }))
@@ -479,6 +481,7 @@ describe('CollectionEditDialog', () => {
       // Private is only offered to a curator while the flag is on (#1981) —
       // off, the option isn't rendered for a filed Public collection at all.
       renderDialog({
+        accessLevelsEnabled: true,
         collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'public' }),
         categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
@@ -519,6 +522,7 @@ describe('CollectionEditDialog', () => {
       const onSave = vi.fn().mockResolvedValue(undefined)
       renderDialog({
         onSave,
+        accessLevelsEnabled: true,
         collectionHomesEnabled: true,
         collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'public' }),
         categories: [makeCategory({ id: 10, label: 'Histology' })],
@@ -548,6 +552,7 @@ describe('CollectionEditDialog', () => {
     it('restores the original filing when the audience re-widens before Save', async () => {
       const user = userEvent.setup()
       renderDialog({
+        accessLevelsEnabled: true,
         collectionHomesEnabled: true,
         collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'public' }),
         categories: [makeCategory({ id: 10, label: 'Histology' })],
@@ -559,6 +564,7 @@ describe('CollectionEditDialog', () => {
 
     it('keeps Private disabled on a filed holder under collection homes (decision 11)', () => {
       renderDialog({
+        accessLevelsEnabled: true,
         collectionHomesEnabled: true,
         collection: makeCollection({
           name: 'Lab 2',
@@ -576,6 +582,7 @@ describe('CollectionEditDialog', () => {
       // A program-owned-only collection can never be Private — the combined
       // unfile action would hide + unfile it before the final PATCH rejects.
       renderDialog({
+        accessLevelsEnabled: true,
         collectionHomesEnabled: true,
         collection: makeCollection({
           name: 'Lab 2',
@@ -595,6 +602,7 @@ describe('CollectionEditDialog', () => {
       // the combined action stays locked out.
       renderDialog(
         {
+          accessLevelsEnabled: true,
           collectionHomesEnabled: true,
           collection: makeCollection({
             name: 'Lab 2',
@@ -613,6 +621,7 @@ describe('CollectionEditDialog', () => {
     it('keeps an explicit unfile when the audience flips between non-Private levels (homes off, #2126 review)', async () => {
       const user = userEvent.setup()
       renderDialog({
+        accessLevelsEnabled: true,
         collection: makeCollection({ name: 'Lab 2', categoryId: 10, visibility: 'public' }),
         categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
@@ -644,8 +653,6 @@ describe('CollectionEditDialog', () => {
         makeAuth('instructor'),
       )
       await user.type(screen.getByLabelText('Collection name'), 'Lab collection')
-      // A filed create needs a non-Private audience first.
-      await user.click(screen.getByRole('radio', { name: /^Public/ }))
       expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent(
         'Select a category',
       )
@@ -751,6 +758,7 @@ describe('CollectionEditDialog', () => {
       const onSave = vi.fn().mockResolvedValue(undefined)
       renderDialog({
         onSave,
+        accessLevelsEnabled: true,
         collection: makeCollection({
           name: 'Mine',
           visibility: 'public',
@@ -912,6 +920,7 @@ describe('CollectionEditDialog', () => {
       const user = userEvent.setup()
       renderDialog(
         {
+          accessLevelsEnabled: true,
           collectionHomesEnabled: true,
           categories: [makeCategory({ id: 10, label: 'Histology' })],
           onAddCategory: vi.fn(),
@@ -940,6 +949,7 @@ describe('CollectionEditDialog', () => {
       const user = userEvent.setup()
       renderDialog(
         {
+          accessLevelsEnabled: true,
           collectionHomesEnabled: true,
           categories: [makeCategory({ id: 10, label: 'Histology' })],
         },
@@ -988,9 +998,9 @@ describe('CollectionEditDialog', () => {
         categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
       await user.type(screen.getByLabelText('Collection name'), 'Scoped')
-      await user.click(screen.getByRole('radio', { name: /^Restricted/ }))
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       await user.click(await screen.findByRole('option', { name: /Histology/ }))
+      await user.click(screen.getByRole('radio', { name: /^Restricted/ }))
       expect(
         screen.getByText('Select at least one program or group, or choose Public instead.'),
       ).toBeInTheDocument()
@@ -1031,9 +1041,9 @@ describe('CollectionEditDialog', () => {
         makeAuth('instructor', { id: 7, program_ids: [1] }),
       )
       await user.type(screen.getByLabelText('Collection name'), 'Scoped')
-      await user.click(screen.getByRole('radio', { name: /^Restricted/ }))
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       await user.click(await screen.findByRole('option', { name: /Histology/ }))
+      await user.click(screen.getByRole('radio', { name: /^Restricted/ }))
 
       const chipA = screen.getByText('Program A').closest('.MuiChip-root')!
       const chipB = screen.getByText('Program B').closest('.MuiChip-root')!
@@ -1320,6 +1330,7 @@ describe('CollectionEditDialog', () => {
   it('disables Private with an explanation when the collection holds images (#2101)', () => {
     renderDialog({
       collection: makeCollection({ name: 'Holder', visibility: 'public', homedCount: 2 }),
+      accessLevelsEnabled: true,
       collectionHomesEnabled: true,
     })
 
@@ -1330,6 +1341,7 @@ describe('CollectionEditDialog', () => {
   it('leaves Private available when the collection holds no images', () => {
     renderDialog({
       collection: makeCollection({ name: 'Linker', visibility: 'public', homedCount: 0 }),
+      accessLevelsEnabled: true,
       collectionHomesEnabled: true,
     })
 

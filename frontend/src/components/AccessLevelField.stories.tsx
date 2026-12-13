@@ -60,6 +60,7 @@ const meta = {
     audience: 'public',
     hidden: false,
     role: 'instructor',
+    accessLevelsEnabled: true,
     onAudienceChange: () => {},
   },
   argTypes: {
@@ -163,6 +164,23 @@ export const StudentCollection: Story = {
     await expect(canvas.getByRole('radio', { name: /Public/ })).toBeInTheDocument()
     await expect(canvas.queryByRole('radio', { name: /Hidden/ })).not.toBeInTheDocument()
     await expect(canvas.queryByRole('radio', { name: /Restricted/ })).not.toBeInTheDocument()
+  },
+}
+
+export const CuratorFlagOff: Story = {
+  name: 'Curator, access-levels flag off — no Private',
+  args: { role: 'instructor', accessLevelsEnabled: false },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Curators are not offered Private on collections while `features.accessLevels` is off — a curator-created Private collection would be owner-visible only once the flag flips (#1981).',
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByRole('radio', { name: /Private/ })).not.toBeInTheDocument()
   },
 }
 

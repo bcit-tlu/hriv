@@ -3224,6 +3224,7 @@ describe('App collections deep links (#1414)', () => {
       collections: true,
       collections_home_shelf: false,
       collection_homes: true,
+      access_levels: true,
     })
     apiMocks.fetchCollections.mockResolvedValue([])
     apiMocks.fetchCollection.mockResolvedValue(makeApiCollection({ id: 11 }))

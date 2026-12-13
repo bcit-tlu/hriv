@@ -122,6 +122,7 @@ interface StoryArgs {
   defaultType?: CollectionType
   typesAtLimit?: CollectionType[]
   categories?: Category[]
+  accessLevelsEnabled?: boolean
   collectionHomesEnabled?: boolean
   onSave: (...args: unknown[]) => Promise<void>
   onClose: () => void
@@ -134,6 +135,7 @@ function CollectionEditDialogExample({
   defaultType,
   typesAtLimit,
   categories: categoryList = [],
+  accessLevelsEnabled,
   collectionHomesEnabled,
   onSave,
   onClose,
@@ -149,6 +151,7 @@ function CollectionEditDialogExample({
         defaultType={defaultType}
         typesAtLimit={new Set(typesAtLimit)}
         categories={categoryList}
+        accessLevelsEnabled={accessLevelsEnabled}
         collectionHomesEnabled={collectionHomesEnabled}
         programs={programs}
         groups={groups}
@@ -217,9 +220,6 @@ export const InstructorCreateWithCategory: Story = {
   args: { role: 'instructor', categories },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    // Create defaults to Private (unfiled) — widening the audience
-    // reveals the Category picker.
-    await userEvent.click(body.getByRole('radio', { name: /^Public/ }))
     await expect(body.getByRole('combobox', { name: 'Category' })).toBeInTheDocument()
     await expect(body.getByRole('button', { name: 'Create' })).toBeDisabled()
   },
@@ -264,6 +264,8 @@ export const PrivateUnfilesOnSave: Story = {
   args: {
     collection: { ...existing, categoryId: 1, visibility: 'restricted' },
     categories,
+    // The Private pick exists for curators only under access levels.
+    accessLevelsEnabled: true,
     collectionHomesEnabled: true,
   },
   play: async ({ canvasElement }) => {

@@ -100,7 +100,9 @@ do not apply the overview filter state to discovery or assignment pickers.
 
 Access levels are unconditional (#1986 removed the rollout flag;
 `GET /api/features` keeps `access_levels: true` for one release as a
-compat key and the SPA no longer reads it). Owners-only Private reads
+compat key and the SPA still reads it — an older API reporting
+`access_levels: false` keeps flag-off UI until the key drops).
+Owners-only Private reads
 apply to every role,
 including admins by default; `admin_access=true` is an explicit per-request
 admin opt-in wired to the Collections and Boards & Markers filter bars as

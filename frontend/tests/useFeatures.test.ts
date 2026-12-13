@@ -17,6 +17,7 @@ describe('useFeatures', () => {
     expect(result.current).toBeNull()
     await waitFor(() =>
       expect(result.current).toEqual({
+        accessLevels: false,
         markers: false,
         collections: true,
         collectionsStudentAccess: true,
@@ -32,6 +33,7 @@ describe('useFeatures', () => {
     const { result } = renderHook(() => useFeatures())
     await waitFor(() =>
       expect(result.current).toEqual({
+        accessLevels: false,
         markers: false,
         collections: false,
         collectionsStudentAccess: true,
@@ -46,6 +48,7 @@ describe('useFeatures', () => {
     const { result } = renderHook(() => useFeatures())
     await waitFor(() =>
       expect(result.current).toEqual({
+        accessLevels: false,
         markers: false,
         collections: false,
         collectionsStudentAccess: true,
@@ -71,6 +74,16 @@ describe('useFeatures', () => {
       const { result } = renderHook(() => useFeatures())
       await waitFor(() => expect(result.current?.markers).toBe(value === true))
       expect(DEFAULT_FEATURES.markers).toBe(false)
+    },
+  )
+
+  it.each([true, false, undefined, 'true'])(
+    'only enables access levels for boolean true (%s)',
+    async (value) => {
+      fetchFeatures.mockResolvedValue({ access_levels: value })
+      const { result } = renderHook(() => useFeatures())
+      await waitFor(() => expect(result.current?.accessLevels).toBe(value === true))
+      expect(DEFAULT_FEATURES.accessLevels).toBe(false)
     },
   )
 
