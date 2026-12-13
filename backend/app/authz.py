@@ -170,16 +170,14 @@ def can_view_collection(
     collection whose scope is empty on *both* dimensions admits no
     student; epic #1975 §6). ``private`` collections are owner-only.
 
-    Owners-only Private (epic #1975 §5, behind ``ACCESS_LEVELS_ENABLED``):
-    with the flag on, a ``private`` item is visible to its user owners —
-    sole or co-owners — for *every* role, admins included; the only
-    exception is the explicit admin opt-in (epic §8, #1984):
-    ``admin_access=True`` admits a Private item to an admin who passed the
-    ``admin_access`` query parameter. Program ownership never grants
-    Private access (epic decision 2). With the flag off the gate is
-    identical to the legacy rules below.
+    Owners-only Private (epic #1975 §5): a ``private`` item is visible to
+    its user owners — sole or co-owners — for *every* role, admins
+    included; the only exception is the explicit admin opt-in (epic §8,
+    #1984): ``admin_access=True`` admits a Private item to an admin who
+    passed the ``admin_access`` query parameter. Program ownership never
+    grants Private access (epic decision 2).
     """
-    if settings.access_levels_enabled and collection.visibility == "private":
+    if collection.visibility == "private":
         return is_collection_owner(user, collection) or (
             admin_access and user.role == "admin"
         )

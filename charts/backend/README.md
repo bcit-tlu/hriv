@@ -230,24 +230,22 @@ See [Markers and Boards](../../docs/markers-and-boards.md).
 
 ## Collections feature flag (`collections.enabled`)
 
-The independent access-level rollout flag is `accessLevels.enabled` (default
-`false`), rendered as `ACCESS_LEVELS_ENABLED` on the API pod.
-`GET /api/features` exposes `access_levels`, mapped by the SPA to
-`accessLevels`. The flag allows admin/instructor collection writes to Private
-and makes Private collections/Boards readable only by user owners for every
-role by default, including admins (program ownership is insufficient).
-With the flag on, admins may explicitly pass `admin_access=true` on supported
-collection/Board/Marker and image-membership requests to admit others' Private
-items; true is 403 for non-admins and 404 with the flag off. False/omitted is
-not elevated. This per-request opt-in is not a separate Helm setting. It also applies
-the Marker owner-or-visible-Board read rule to every role and omits
-`public`-source rows from student drawers. Flagged Private writes cannot leave
-an empty user-owner set (422; collections use `private_no_owners` except owner
-replacement without an owning program, which hits a plain-string orphan guard
-first; Boards return a string explanation). Board hiding, level validation,
-stored-field filters and sorting remain active with the flag off.
-Local Compose defaults it to true. See [Access levels](../../docs/access-levels.md)
-before enabling it; this is not a switch that disables the whole access model.
+The access-level rollout flag was removed in #1986 — the behaviour it
+gated is now unconditional: admin/instructor collection writes to Private
+are allowed, and Private collections/Boards are readable only by user
+owners for every role by default, including admins (program ownership is
+insufficient). Admins may explicitly pass `admin_access=true` on supported
+collection/Board/Marker and image-membership requests to admit others'
+Private items; true is 403 for non-admins, false/omitted is not elevated.
+This per-request opt-in is not a separate Helm setting. The same gate
+applies the Marker owner-or-visible-Board read rule to every role and
+omits `public`-source rows from student drawers. Private writes cannot
+leave an empty user-owner set (422; collections use `private_no_owners`
+except owner replacement without an owning program, which hits a
+plain-string orphan guard first; Boards return a string explanation).
+`GET /api/features` keeps `access_levels` pinned `true` for one release so
+older SPAs keep their capability check; the key is dropped in a later
+release. See [Access levels](../../docs/access-levels.md).
 
 `collections.enabled` renders `COLLECTIONS_ENABLED` on the API pod and
 defaults to `false`. The collections epic

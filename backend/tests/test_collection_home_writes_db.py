@@ -878,7 +878,6 @@ async def test_private_transition_rejected_while_holding_images(
     session_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A collection that holds images can never become Private."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
         admin_id = await _new_user(session, "admin")
         coll_id = await _new_collection(session, admin_id)
@@ -902,7 +901,6 @@ async def test_private_transition_rejected_with_inflight_upload(
 ) -> None:
     """The guard counts in-flight homing uploads, closing the race before
     the first homed image lands."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
         admin_id = await _new_user(session, "admin")
         coll_id = await _new_collection(session, admin_id)
@@ -933,7 +931,6 @@ async def test_private_transition_allowed_without_images(
     session_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A collection holding nothing may still become Private."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
         admin_id = await _new_user(session, "admin")
         coll_id = await _new_collection(session, admin_id)
@@ -1120,11 +1117,10 @@ async def test_bulk_edit_null_category_echo_preserves_home(
 async def test_validate_home_collection_invisible_private_reads_as_missing(
     session_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Under ACCESS_LEVELS_ENABLED a Private collection is owner-only even
+    """A Private collection is owner-only even
     for admins. Naming someone else's Private collection as a destination
     must answer exactly like a collection that does not exist — the error
     must not reveal that the id is real."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
         owner_id = await _new_user(session, "instructor")
         admin_id = await _new_user(session, "admin")
@@ -1266,7 +1262,6 @@ async def test_private_transition_rejected_with_queued_import(
     Private transition even before the coordinator creates its first
     source row — otherwise the import would populate a collection whose
     level changed after validation."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
         admin_id = await _new_user(session, "admin")
         coll_id = await _new_collection(session, admin_id)
@@ -1302,7 +1297,6 @@ async def test_private_transition_allowed_after_import_completes(
     """A *completed* job's destination pointer is history, not a hold: once
     every image has moved out and no writes are in flight, the collection
     may become Private again."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
         admin_id = await _new_user(session, "admin")
         coll_id = await _new_collection(session, admin_id)

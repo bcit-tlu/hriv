@@ -363,16 +363,11 @@ def _list_etag(user: User, browse_revision: int, query_fragment: str) -> str:
     The viewer fragment covers id, role, program and group membership for
     every role — not just students — because ``permissions.can_transfer``
     depends on instructor program membership and ``mine``/owner permissions
-    depend on the user id (#1619). ``ACCESS_LEVELS_ENABLED`` is folded in
-    too: flipping it re-scopes Private rows, so a cached list must never
-    304 across the flag flip.
+    depend on the user id (#1619).
     """
     programs = ",".join(str(i) for i in sorted({p.id for p in user.programs}))
     groups = ",".join(str(i) for i in sorted({g.id for g in user.groups}))
-    viewer = (
-        f"{user.id}|{user.role}|{programs}|{groups}"
-        f"|al{int(settings.access_levels_enabled)}"
-    )
+    viewer = f"{user.id}|{user.role}|{programs}|{groups}"
     digest = hashlib.sha256(f"{viewer}\n{query_fragment}".encode()).hexdigest()[:32]
     return f'W/"collections-{browse_revision}-{digest}"'
 
@@ -1293,8 +1288,7 @@ async def _bump_version_or_409(
     *expected_version* via ``UPDATE … WHERE version = :expected``; if no row
     matches, another client wrote first and the caller receives 409 with the
     current ``CollectionOut`` in ``detail`` (same shape as a fresh GET), or
-    404 if that client deleted it — or made it Private, under
-    ``ACCESS_LEVELS_ENABLED`` — meanwhile.
+    404 if that client deleted it — or made it Private — meanwhile.
     """
     if collection.version == expected_version:
         cas = await db.execute(
@@ -1334,9 +1328,8 @@ async def create_collection(
 ):
     """Create a collection owned by the caller.
 
-    Levels by role (epic #1975 §3): students and staff may create Private or
-    Public collections; ``restricted`` and ``hidden`` stay curator-only. A
-    curator may set ``private`` only while ``ACCESS_LEVELS_ENABLED`` is on
+    Levels by role (epic #1975 §3): every role may create Private or
+    Public collections; ``restricted`` and ``hidden`` stay curator-only
     (#1981). With ``visibility`` omitted a curator's collection is created
     Hidden (``hidden=true``, public audience); every other new collection
     is Private.
@@ -1367,15 +1360,6 @@ async def create_collection(
         hidden = True if body.hidden is None else body.hidden
     if visibility == "restricted":
         _require_restricted_authority(user)
-    if (
-        visibility == "private"
-        and is_curator
-        and not settings.access_levels_enabled
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Private collections require ACCESS_LEVELS_ENABLED",
-        )
     if visibility == "private" and hidden:
         raise HTTPException(status_code=422, detail=_private_hidden_detail())
     if is_curator:
@@ -1589,7 +1573,7 @@ async def bulk_update_collections(
     for c in collections:
         if not ctx.can_view(c):
             # Same 404 gate as the single-row writes and the bulk DELETE:
-            # a non-owner's Private collection (ACCESS_LEVELS_ENABLED) is
+            # a non-owner's Private collection is
             # indistinguishable from a missing one — including the detail
             # text, so bulk ids cannot be probed for existence — and the
             # response below can never disclose it.
@@ -1832,17 +1816,6 @@ async def update_collection(
 
     visibility = body.visibility or collection.visibility
     hidden = body.hidden if body.hidden is not None else collection.hidden
-    # A curator may set a collection to ``private`` only while the
-    # access-levels flag is on (#1981); students/staff always may.
-    if (
-        body.visibility == "private"
-        and user.role in ("admin", "instructor")
-        and not settings.access_levels_enabled
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Private collections require ACCESS_LEVELS_ENABLED",
-        )
     # A Private item is never hidden (epic #1975 §4): hiding a private
     # collection must also supply the audience the hide keeps.
     if visibility == "private" and hidden:
@@ -1857,11 +1830,7 @@ async def update_collection(
     # A Private item keeps at least one user owner (epic #1975 §3):
     # program ownership never grants Private access, so a program-only
     # collection going Private would strand the row for everyone.
-    if (
-        settings.access_levels_enabled
-        and visibility == "private"
-        and not collection.owners
-    ):
+    if visibility == "private" and not collection.owners:
         raise HTTPException(status_code=422, detail=_private_no_owners_detail())
     # Epic #2091 decision 11: a collection that holds images can never be
     # Private. Counts in-flight homing uploads too, so the guard cannot be
@@ -2409,7 +2378,7 @@ async def move_collection(
     ctx = await _ViewerContext.build(db, user, admin_access)
     if collection is None or not ctx.can_view(collection):
         # Curatorial filing is global, but the visibility gate precedes it
-        # (epic #1975 §5): with ACCESS_LEVELS_ENABLED a non-owner's Private
+        # (epic #1975 §5): a non-owner's Private
         # collection is 404 here like everywhere else — and the response
         # payload below can never disclose it.
         raise HTTPException(status_code=404, detail="Collection not found")
@@ -2516,11 +2485,7 @@ async def replace_collection_owners(
     # A Private item keeps at least one user owner (epic #1975 §3) — the
     # program owner alone never grants Private access, so emptying the
     # user-owner set here would strand the row.
-    if (
-        settings.access_levels_enabled
-        and collection.visibility == "private"
-        and not owners
-    ):
+    if collection.visibility == "private" and not owners:
         raise HTTPException(status_code=422, detail=_private_no_owners_detail())
     # Epic #2091 rule 8 / decision 11: a collection holding images must stay
     # owned by an admin/instructor user or a program — never student-only.
@@ -2599,10 +2564,7 @@ async def transfer_collection(
         # Transfer removes every user owner — a Private item keeps at
         # least one (epic #1975 §3), so a program transfer requires a
         # non-Private level.
-        if (
-            settings.access_levels_enabled
-            and collection.visibility == "private"
-        ):
+        if collection.visibility == "private":
             raise HTTPException(
                 status_code=422, detail=_private_no_owners_detail()
             )

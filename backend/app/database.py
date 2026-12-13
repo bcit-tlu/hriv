@@ -69,14 +69,6 @@ class Settings(BaseSettings):
     markers_enabled: bool = False
     collections_student_access: bool = True
 
-    # Unified access levels (epic #1975): runtime flag behind which the
-    # epic's access *changes* ship — owners-only Private, curators setting a
-    # collection to Private, and the Marker/admin rules of later issues.
-    # The schema, Board ``hidden`` flag, Restricted target rule, and filters
-    # ship unflagged. Helm value ``accessLevels.enabled``; surfaced on
-    # ``GET /api/features`` as ``access_levels``.
-    access_levels_enabled: bool = False
-
     # Announcements stream (epic #1832): dark-launch flag for the new
     # /api/announcements surface and the Announcements UI. The legacy
 

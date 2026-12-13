@@ -35,13 +35,10 @@ specified in detail.
   derived into `access_level`. The rulings behind the write rules (epic
   #1975 / #1981):
   - **Levels by role:** Hidden and Restricted are curator-only; Private
-    and Public are open to every role. A curator may set a _collection_ to
-    Private only with `ACCESS_LEVELS_ENABLED` (Boards accept `private`
-    from every role). The unified Visible to field omits Private for curators
-    while the flag is off (an existing Private value stays visible).
+    and Public are open to every role (curator-to-Private shipped behind
+    the rollout flag until #1986 removed it).
     The create dialog's default audience is Private for every role —
-    going public is a deliberate pick (#1986 QA) — except a curator while
-    the flag is off, whose create still defaults to Hidden; an API create
+    going public is a deliberate pick (#1986 QA); an API create
     that omits `visibility` likewise lands Hidden for a curator. Private
     on create clears the category pick so the new collection stays
     unfiled; widening the audience again restores the Browse scope the
@@ -78,8 +75,8 @@ specified in detail.
     Hidden instead of silently opening them to every student.
   - **List filters read stored fields** (`visibility`, `hidden`), never
     the derived level; `sort=visibility` orders by the derived level.
-  - **Private means user owners only (epic decision 2, #1983):** with
-    `ACCESS_LEVELS_ENABLED` a Private collection or Board is visible by default only
+  - **Private means user owners only (epic decision 2, #1983):** a
+    Private collection or Board is visible by default only
     to its user-owner rows — program ownership never grants Private
     access, and non-owners of every role get 404, never 403. An admin can
     explicitly opt in with `admin_access=true` to admit others' Private items

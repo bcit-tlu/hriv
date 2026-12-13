@@ -491,11 +491,9 @@ async def test_student_filters_slots_and_board_seeds(world):
     assert denied.status_code == 404
 
 
-async def test_flag_on_private_board_sources_are_404_for_non_owners(world, monkeypatch):
-    """Epic #1975 §5/§7: with ``ACCESS_LEVELS_ENABLED`` seeding from
-    another owner's private Board — or from a Marker visible only through
-    it — is 404 for admins too."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
+async def test_private_board_sources_are_404_for_non_owners(world):
+    """Epic #1975 §5/§7: seeding from another owner's private Board —
+    or from a Marker visible only through it — is 404 for admins too."""
     # The world caller is the admin.
     filing = {"category_id": world.category.id, "visibility": "public"}
     denied = await world.client.post("/api/collections", json={
