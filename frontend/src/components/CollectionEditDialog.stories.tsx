@@ -217,6 +217,9 @@ export const InstructorCreateWithCategory: Story = {
   args: { role: 'instructor', categories },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
+    // Create defaults to Private (unfiled) — widening the audience
+    // reveals the Category picker.
+    await userEvent.click(body.getByRole('radio', { name: /^Public/ }))
     await expect(body.getByRole('combobox', { name: 'Category' })).toBeInTheDocument()
     await expect(body.getByRole('button', { name: 'Create' })).toBeDisabled()
   },
