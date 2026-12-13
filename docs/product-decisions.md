@@ -427,6 +427,8 @@ specified in detail.
   tab's newer choice is never clobbered. This reverses the earlier
   session-scoped ruling — remembering furniture is the preference, not a
   surprise (#2046, sequence-viewer drawer redesign).
+  The standalone image and sequence collection viewers share the left info
+  drawer's open state and the right panel's open state and selected tab.
 
 ## Telemetry
 

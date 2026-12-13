@@ -2069,10 +2069,9 @@ authorization is needed.
 
 **Viewer panel.** `ImageViewer` mounts the tabbed `ViewerSidePanel` when
 `sidePanelEnabled` — the same right-anchored drawer the marked-image
-viewer uses, namespaced here as `sequence-viewer-panel` so its persisted
-open state is independent (every viewer drawer's open
-state now persists per user in localStorage — an open drawer stays open
-across member switches, remounts and reloads until intentionally closed).
+viewer uses, sharing its persisted open state and selected tab per user.
+An open drawer stays open across image and collection navigation, member
+switches, remounts and reloads until intentionally closed.
 Tabs: **Markers** (only when the markers flag is on), **Links**, **Image
 details**. Links stacks left-aligned (#2051): **Share View** (`copyViewLink`
 on the current `?item=` URL, with an inline toast inside `viewer.container`
@@ -2113,13 +2112,14 @@ while open. When closed the card rests translated fully off the
 viewport's left edge; opening slides it in under the icon, closing slides
 it back out past the icon. The staff-only instructor note never shows
 here — the viewer is shared on projectors — only in the image details.
-Its open state persists per user (`sequence-info-drawer`, default open on
-a fresh stack); Escape or the icon closes it. The slide is a
+Its open state persists per user, shared with the standalone image view
+(`image-info-drawer`, default open on a fresh stack); Escape or the icon
+closes it. The slide is a
 `translateX` transition bounded by the viewer container; a remount that
 finds it already open (image step, page load) shows it instantly. Canvas
 edit mode disables the icon and closes the card on entry. The standalone
 image view mounts the same component for the image's own name and
-description (`image-info-drawer`).
+description with the same preference.
 
 **Viewport fit.** At MUI `md` and up, the regular image viewer and loaded
 sequence/synchronized collection detail fill the window, with only the OSD
