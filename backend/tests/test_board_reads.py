@@ -269,14 +269,21 @@ async def test_board_list_visibility_and_image_gate(world, role):
     assert response.status_code == 200, response.text
     ids = {row["id"] for row in response.json()}
     expected = set(world.boards.values())
+    # Private is owners-only for every role (epic #1975 §5): ``private``
+    # is ``other``'s, ``mine`` the student's, ``private_instructor`` the
+    # instructor's — a plain (non-opted-in) list never shows them.
+    expected -= {world.boards["private"]}
+    if role != "student":
+        expected -= {world.boards["mine"]}
+    if role != "instructor":
+        expected -= {world.boards["private_instructor"]}
     if role == "student":
         # ``empty_scope`` is Restricted with no scope target: epic #1975
         # §6 admits no student — the read-path backstop.
         expected -= {
             world.boards[key]
             for key in (
-                "private", "wrong_program", "wrong_group",
-                "private_instructor", "empty_scope", "hidden_board",
+                "wrong_program", "wrong_group", "empty_scope", "hidden_board",
             )
         }
     assert ids == expected
@@ -336,18 +343,22 @@ async def test_invisible_board_404_and_visible_detail_order(world):
 
 async def test_drawer_source_precedence_and_visible_board_ids(world):
     rows = by_title(await world.client.get(f"/api/images/{world.images['visible']}/markers"))
+    # A student's drawer carries only own + instructor-curated Markers
+    # (epic #1975 §7): ``public`` is another user's Marker on a public
+    # Board — still reachable through All Boards, but not the drawer.
     assert {key: row["source"] for key, row in rows.items()} == {
         "mine": "mine", "owner_only": "mine", "instructor": "instructor",
-        "program": "instructor", "public": "public",
+        "program": "instructor",
     }
     assert rows["mine"]["board_ids"] == sorted([world.boards["public"], world.boards["instructor"]])
     assert rows["owner_only"]["board_ids"] == []
-    assert rows["public"]["board_ids"] == [world.boards["public"]]
     assert len({row["id"] for row in rows.values()}) == len(rows)
     world.caller["role"] = "staff"
     rows = by_title(await world.client.get(f"/api/images/{world.images['visible']}/markers"))
     assert "private" not in rows and "restricted" not in rows
-    assert rows["public"]["source"] == "instructor"
+    # ``private_instructor`` is invisible to staff, so its instructor
+    # ownership no longer upgrades the drawer's source label.
+    assert rows["public"]["source"] == "public"
     assert "owner_only" not in rows
 
 
@@ -614,7 +625,9 @@ async def test_marker_filters_and_unlabelled_items(world):
     assert by_title(await world.client.get(f"/api/markers?image_id={world.images['inactive']}")) == {}
     world.caller["role"] = "staff"
     rows = by_title(await world.client.get("/api/markers"))
-    assert rows["private"]["source"] is None
+    # ``private`` sits only on ``other``'s Private Board — unreachable
+    # for staff now that Private is owners-only for every role.
+    assert "private" not in rows
     assert rows["mine"]["favourite"] is False
     assert by_title(await world.client.get("/api/markers?favourite=true")) == {}
 

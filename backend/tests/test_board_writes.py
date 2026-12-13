@@ -345,7 +345,7 @@ async def test_assignment_validation_last_board_and_preservation(world):
     result = await world.client.delete(f"/api/boards/{board['id']}/markers/{item['id']}", headers={"If-Match": str(board["version"])})
     assert result.status_code == 422
     world.caller["role"] = "admin"
-    result = await world.client.patch(path, json={"version": 1, "board_assignments": [
+    result = await world.client.patch(path + "?admin_access=true", json={"version": 1, "board_assignments": [
         {"board_id": world.boards["student"]},
         {"board_id": world.boards["private"], "sort_order": 77},
     ]})
@@ -1092,12 +1092,12 @@ async def test_board_patch_private_needs_audience_to_hide(world):
     assert result.status_code == 403, result.text
     world.caller["role"] = "admin"
     result = await world.client.patch(
-        f"/api/boards/{board['id']}",
+        f"/api/boards/{board['id']}?admin_access=true",
         json={"version": board["version"], "hidden": True},
     )
     assert result.status_code == 422, result.text
     result = await world.client.patch(
-        f"/api/boards/{board['id']}",
+        f"/api/boards/{board['id']}?admin_access=true",
         json={
             "version": board["version"], "hidden": True,
             "visibility": "public",
