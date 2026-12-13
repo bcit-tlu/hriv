@@ -19,7 +19,6 @@ describe('useFeatures', () => {
       expect(result.current).toEqual({
         accessLevels: false,
         markers: false,
-        recycleBin: false,
         collections: true,
         collectionsStudentAccess: true,
         collectionsHomeShelf: true,
@@ -36,7 +35,6 @@ describe('useFeatures', () => {
       expect(result.current).toEqual({
         accessLevels: false,
         markers: false,
-        recycleBin: false,
         collections: false,
         collectionsStudentAccess: true,
         collectionsHomeShelf: false,
@@ -52,7 +50,6 @@ describe('useFeatures', () => {
       expect(result.current).toEqual({
         accessLevels: false,
         markers: false,
-        recycleBin: false,
         collections: false,
         collectionsStudentAccess: true,
         collectionsHomeShelf: false,
@@ -87,16 +84,6 @@ describe('useFeatures', () => {
       const { result } = renderHook(() => useFeatures())
       await waitFor(() => expect(result.current?.accessLevels).toBe(value === true))
       expect(DEFAULT_FEATURES.accessLevels).toBe(false)
-    },
-  )
-
-  it.each([true, false, undefined, 'true'])(
-    'only enables the recycle bin for boolean true (%s)',
-    async (value) => {
-      fetchFeatures.mockResolvedValue({ recycle_bin: value })
-      const { result } = renderHook(() => useFeatures())
-      await waitFor(() => expect(result.current?.recycleBin).toBe(value === true))
-      expect(DEFAULT_FEATURES.recycleBin).toBe(false)
     },
   )
 

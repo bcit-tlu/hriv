@@ -47,6 +47,16 @@ const mockFetchConvertImpact = vi.mocked(api.fetchConvertToCategoryImpact)
 beforeEach(() => {
   localStorage.clear()
   resetCategoryTreeExpansionPreferencesForTests()
+  // The delete confirmation always fires the delete-impact preflight; a
+  // bare automock returns undefined and crashes on `.then` in tests that
+  // do not care about the count.
+  mockFetchDeleteImpact.mockResolvedValue({
+    subcategory_count: 0,
+    image_count: 0,
+    collection_count: 0,
+    collections: [],
+    linked_elsewhere: [],
+  })
 })
 
 // The dialog reads per-scope display orders from the module-singleton
@@ -117,7 +127,6 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
         onDragActiveChange={onDragActiveChange}
         programs={overrides.programs ?? programs}
         groups={overrides.groups ?? []}
-        recycleBinEnabled={overrides.recycleBinEnabled}
         collectionHomesEnabled={overrides.collectionHomesEnabled}
         onCollectionManage={onCollectionManage}
         onRequestMoveCollection={onRequestMoveCollection}
@@ -451,25 +460,7 @@ describe('ManageCategoriesDialog — delete category', () => {
     ).toBeInTheDocument()
   })
 
-  it('keeps the uncategorized fallback wording when the recycle bin is off', async () => {
-    const user = userEvent.setup()
-    const categories = [makeCategory({ id: 1, label: 'Tissues' })]
-    renderDialog({ categories })
-
-    const deleteButtons = screen
-      .getAllByRole('button')
-      .filter((btn) => btn.querySelector('svg[data-testid="DeleteIcon"]'))
-    await user.click(deleteButtons[0])
-
-    expect(
-      screen.getByText(
-        'All images in this category will become uncategorized (they will not be deleted).',
-      ),
-    ).toBeInTheDocument()
-    expect(mockFetchDeleteImpact).not.toHaveBeenCalled()
-  })
-
-  it('reports the binned-image count from the delete-impact preflight when the bin is on (#2089)', async () => {
+  it('reports the binned-image count from the delete-impact preflight (#2089)', async () => {
     mockFetchDeleteImpact.mockResolvedValue({
       subcategory_count: 0,
       image_count: 7,
@@ -479,7 +470,7 @@ describe('ManageCategoriesDialog — delete category', () => {
     })
     const user = userEvent.setup()
     const categories = [makeCategory({ id: 1, label: 'Tissues' })]
-    renderDialog({ categories, recycleBinEnabled: true })
+    renderDialog({ categories })
 
     const deleteButtons = screen
       .getAllByRole('button')
@@ -499,7 +490,7 @@ describe('ManageCategoriesDialog — delete category', () => {
     mockFetchDeleteImpact.mockRejectedValue(new Error('nope'))
     const user = userEvent.setup()
     const categories = [makeCategory({ id: 1, label: 'Tissues' })]
-    renderDialog({ categories, recycleBinEnabled: true })
+    renderDialog({ categories })
 
     const deleteButtons = screen
       .getAllByRole('button')
@@ -1939,13 +1930,15 @@ describe('ManageCategoriesDialog — delete-category collections guard', () => {
     renderDialog({
       categories: [makeCategory({ id: 1, label: 'Tissues' })],
       collectionHomesEnabled: true,
-      recycleBinEnabled: true,
     })
 
     await clickRowDelete(user)
 
     expect(
       await screen.findByText(/also linked in other collections \(Other collection\)/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/the links remain and the images reappear there if restored/),
     ).toBeInTheDocument()
   })
 })
@@ -2362,32 +2355,35 @@ describe('ManageCategoriesDialog — destructive confirmation preflights (#2123 
     await waitFor(() => expect(onDeleteCollection).toHaveBeenCalledTimes(1))
   })
 
-  it('keeps the category Delete disabled while the impact preflight is in flight', async () => {
-    let resolveImpact!: (value: unknown) => void
-    mockFetchDeleteImpact.mockReturnValue(
-      new Promise((resolve) => {
-        resolveImpact = resolve
-      }) as ReturnType<typeof api.fetchCategoryDeleteImpact>,
-    )
-    renderDialog({
-      categories: [makeCategory({ id: 1, label: 'Alpha' })],
-      collectionHomesEnabled: true,
-    })
-
-    const row = screen.getByText('Alpha').closest('li')!
-    await userEvent.click(row.querySelector('svg[data-testid="DeleteIcon"]')!.closest('button')!)
-    const deleteButton = screen.getByRole('button', { name: 'Delete' })
-    expect(deleteButton).toBeDisabled()
-
-    await act(async () => {
-      resolveImpact({
-        subcategory_count: 0,
-        image_count: 0,
-        collection_count: 0,
-        collections: [],
-        linked_elsewhere: [],
+  it.each([true, false])(
+    'keeps category Delete disabled during preflight (homes: %s)',
+    async (homes) => {
+      let resolveImpact!: (value: unknown) => void
+      mockFetchDeleteImpact.mockReturnValue(
+        new Promise((resolve) => {
+          resolveImpact = resolve
+        }) as ReturnType<typeof api.fetchCategoryDeleteImpact>,
+      )
+      renderDialog({
+        categories: [makeCategory({ id: 1, label: 'Alpha' })],
+        collectionHomesEnabled: homes,
       })
-    })
-    await waitFor(() => expect(deleteButton).toBeEnabled())
-  })
+
+      const row = screen.getByText('Alpha').closest('li')!
+      await userEvent.click(row.querySelector('svg[data-testid="DeleteIcon"]')!.closest('button')!)
+      const deleteButton = screen.getByRole('button', { name: 'Delete' })
+      expect(deleteButton).toBeDisabled()
+
+      await act(async () => {
+        resolveImpact({
+          subcategory_count: 0,
+          image_count: 0,
+          collection_count: 0,
+          collections: [],
+          linked_elsewhere: [],
+        })
+      })
+      await waitFor(() => expect(deleteButton).toBeEnabled())
+    },
+  )
 })

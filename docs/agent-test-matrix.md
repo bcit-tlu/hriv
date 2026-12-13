@@ -178,10 +178,10 @@ fail, in stories marked `a11y.test: 'todo'`).
   `npm test -- CategoryTile CardImagePickerModal` (frontend).
 - See [category-visibility-and-programs.md](category-visibility-and-programs.md).
 
-### Changed image recycle-bin fields or capability reporting (#2105, #2111)
+### Changed image recycle-bin fields or feature reporting (#2105, #2112)
 
 - Backend: `poetry run pytest -o addopts='' tests/test_main.py tests/test_admin_ops.py`
-  checks constant capability reporting, archive field round-trip, and
+  checks feature reporting, archive field round-trip, and
   legacy image rows without the fields.
 - Frontend: `npx vitest run --config vite.config.ts tests/useFeatures.test.ts`
   checks feature response mapping and fallback.
@@ -397,8 +397,8 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
 
 - frontend: `npx vitest run --config vite.config.ts tests/{api,useFeatures}.test.ts tests/components/{AdminPage,RecentlyDeletedSection,ManagePage,ManageCategoriesDialog,EditImageModal,BulkEditImagesModal}.test.tsx`
 - Cover tab visibility, paging and selection, restore fallback, exact-ID
-  Empty confirmation, delete-impact count fallback, and mixed-version
-  capability handling for the tab and confirmation copy.
+  Empty confirmation, delete-impact count fallback, and unconditional tab
+  and confirmation copy.
   The backend lifecycle suite above covers mixed restores with
   `fallback_category_id`.
 

@@ -254,9 +254,6 @@ interface ManageCategoriesDialogProps {
   onReorderComplete?: () => Promise<void> | void
   /** Called when a category drag starts or ends so the app can pause refreshes. */
   onDragActiveChange?: (active: boolean) => void
-  /** API capability for using the delete-impact count and recycle-bin copy
-   *  instead of the legacy uncategorized wording. */
-  recycleBinEnabled?: boolean
   /** Epic #2091: collection leaves, structure menus and conversion actions.
    *  Off — the dialog is exactly the legacy Manage Categories dialog. */
   collectionHomesEnabled?: boolean
@@ -287,7 +284,6 @@ export default function ManageCategoriesDialog({
   onDragActiveChange,
   programs = [],
   groups = [],
-  recycleBinEnabled = false,
   collectionHomesEnabled = false,
   onCollectionManage,
   onRequestMoveCollection,
@@ -518,26 +514,18 @@ export default function ManageCategoriesDialog({
     await onAddCategory(label, addParentId, programIds, groupIds, status)
   }
 
-  const handleDeleteClick = useCallback(
-    (opt: StructureRow) => {
-      setPendingDelete(opt)
-      setDeleteImpact(null)
-      setConfirmDeleteOpen(true)
-      if (recycleBinEnabled || collectionHomesEnabled) {
-        // Preflight for the confirmation copy (and, with collection homes,
-        // the blocking-collections guard — epic #2091 decision 24); a failed
-        // fetch degrades to count-free wording rather than blocking the
-        // delete. Confirm stays disabled while the preflight is in flight
-        // so the blocking-collections guard can never be skipped.
-        setDeleteImpactLoading(true)
-        fetchCategoryDeleteImpact(opt.id)
-          .then(setDeleteImpact)
-          .catch(() => setDeleteImpact(null))
-          .finally(() => setDeleteImpactLoading(false))
-      }
-    },
-    [recycleBinEnabled, collectionHomesEnabled],
-  )
+  const handleDeleteClick = useCallback((opt: StructureRow) => {
+    setPendingDelete(opt)
+    setDeleteImpact(null)
+    setConfirmDeleteOpen(true)
+    // Preflight for the confirmation copy and blocking-collections guard;
+    // a failed fetch degrades to count-free wording rather than blocking.
+    setDeleteImpactLoading(true)
+    fetchCategoryDeleteImpact(opt.id)
+      .then(setDeleteImpact)
+      .catch(() => setDeleteImpact(null))
+      .finally(() => setDeleteImpactLoading(false))
+  }, [])
 
   const handleConfirmDelete = useCallback(async () => {
     if (pendingDelete) {
@@ -1632,18 +1620,12 @@ export default function ManageCategoriesDialog({
               <DialogContentText>
                 Are you sure you want to delete <strong>{pendingDelete?.label}</strong>?
               </DialogContentText>
-              {recycleBinEnabled ? (
-                <DialogContentText sx={{ mt: 1 }}>
-                  The images in this category and its sub-categories
-                  {deleteImpact != null &&
-                    ` (${deleteImpact.image_count} image${deleteImpact.image_count === 1 ? '' : 's'})`}{' '}
-                  will be moved to Recently deleted. An admin can restore them.
-                </DialogContentText>
-              ) : (
-                <DialogContentText sx={{ mt: 1 }}>
-                  All images in this category will become uncategorized (they will not be deleted).
-                </DialogContentText>
-              )}
+              <DialogContentText sx={{ mt: 1 }}>
+                The images in this category and its sub-categories
+                {deleteImpact != null &&
+                  ` (${deleteImpact.image_count} image${deleteImpact.image_count === 1 ? '' : 's'})`}{' '}
+                will be moved to Recently deleted. An admin can restore them.
+              </DialogContentText>
               {(pendingDelete?.childCount ?? 0) > 0 && (
                 <DialogContentText sx={{ mt: 1 }} color="error">
                   This category has {pendingDelete?.childCount} sub-categor
@@ -1659,10 +1641,8 @@ export default function ManageCategoriesDialog({
                     <DialogContentText sx={{ mt: 1 }}>
                       {deleteImpact.linked_elsewhere.length} of these images{' '}
                       {deleteImpact.linked_elsewhere.length === 1 ? 'is' : 'are'} also linked in
-                      other collections ({summary});{' '}
-                      {recycleBinEnabled
-                        ? 'the links remain and the images reappear there if restored.'
-                        : 'those links are not affected.'}
+                      other collections ({summary}); the links remain and the images reappear there
+                      if restored.
                     </DialogContentText>
                   ) : null
                 })()}

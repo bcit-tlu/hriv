@@ -48,9 +48,7 @@ function isOriginalCategoryMissing(err: unknown): boolean {
 /**
  * The admin recycle bin (epic #2084): paged table of binned images with
  * row/bulk Restore and Delete permanently, plus a header Empty action.
- * Rendered only when `GET /api/features` reports `recycle_bin: true` — the
- * backend answers 404 without the flag, and non-admins never reach the
- * Admin page.
+ * Non-admins never reach the Admin page that hosts this section.
  */
 export default function RecentlyDeletedSection({
   collectionHomesEnabled = false,
