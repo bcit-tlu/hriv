@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.0](https://github.com/bcit-tlu/hriv/compare/frontend-v2.2.0...frontend-v3.0.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **collections:** remove collection-homes rollout flags ([#2128](https://github.com/bcit-tlu/hriv/issues/2128))
+
+### Features
+
+* **collections:** remove collection-homes rollout flags ([#2128](https://github.com/bcit-tlu/hriv/issues/2128)) ([e68a405](https://github.com/bcit-tlu/hriv/commit/e68a4059d227520385b8f582c0cee9572ffc4e95))
+* **frontend:** move theme picker into profile Preferences dialog ([#2131](https://github.com/bcit-tlu/hriv/issues/2131)) ([3242c87](https://github.com/bcit-tlu/hriv/commit/3242c87376560e9a3572360f5ad5c19438dbeb8e))
+
 ## [2.2.0](https://github.com/bcit-tlu/hriv/compare/frontend-v2.1.0...frontend-v2.2.0) (2026-12-13)
 
 
