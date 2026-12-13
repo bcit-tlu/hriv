@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.0.0](https://github.com/bcit-tlu/hriv/compare/backend-v3.0.0...backend-v4.0.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **collections:** remove the ACCESS_LEVELS_ENABLED rollout flag ([#2134](https://github.com/bcit-tlu/hriv/issues/2134))
+
+### Features
+
+* **collections:** remove the ACCESS_LEVELS_ENABLED rollout flag ([#2134](https://github.com/bcit-tlu/hriv/issues/2134)) ([6ffb487](https://github.com/bcit-tlu/hriv/commit/6ffb487cded069ffabcc061aa235ea021ead6e8a))
+
 ## [3.0.0](https://github.com/bcit-tlu/hriv/compare/backend-v2.2.0...backend-v3.0.0) (2026-12-13)
 
 
