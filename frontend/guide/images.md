@@ -39,8 +39,7 @@ to open **Edit Details**.
 ## Move an image to a different category or collection
 
 - **Drag** the image tile onto a category (on Home or in the Manage list).
-- Or use ⋮ → **Move** in the table to pick a destination from a list. When
-  collection homes are enabled, the list also offers sequence collections
+- Or use ⋮ → **Move** in the table to pick a destination from a list. The list also offers sequence collections
   that can hold their own images — filed ones sit under their category,
   and your own unfiled ones appear under **Personal**.
 - Or change **Category** inside **Edit Details** (category destinations
@@ -132,7 +131,7 @@ be undone.
 Administrators can open **Admin → Recently deleted** to restore images or
 delete them permanently, one at a time or as a selection. If an original
 home is unavailable, choose a category or **Browse root** for the images that
-need a new home. With collection homes enabled, the location column names
+need a new home. The location column names
 the collection an image lived in, and the destination picker also lists
 collections — picking one re-homes the restored images there. **Empty**
 permanently deletes all images included in its confirmation.

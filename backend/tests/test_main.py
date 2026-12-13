@@ -618,21 +618,17 @@ def test_synthetic_result_still_requires_credential_during_maintenance(
     assert response.status_code == 401
 
 
-async def test_features_endpoint_reports_effective_collection_flags(monkeypatch) -> None:
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_features_reports_home_shelf_always_on(monkeypatch, enabled) -> None:
+    """Compatibility constant (#2104): the My collections shelf is
+    unconditional; the key stays one release so older SPAs keep their
+    capability check working. It tracks ``collections`` — with
+    Collections off there is no shelf."""
     from app.database import settings
     from app.main import features
 
-    for collections_enabled, home_shelf, expected_shelf in (
-        (False, False, False),
-        (False, True, False),
-        (True, False, False),
-        (True, True, True),
-    ):
-        monkeypatch.setattr(settings, "collections_enabled", collections_enabled)
-        monkeypatch.setattr(settings, "collections_home_shelf", home_shelf)
-        result = await features()
-        assert result.collections is collections_enabled
-        assert result.collections_home_shelf is expected_shelf
+    monkeypatch.setattr(settings, "collections_enabled", enabled)
+    assert (await features()).collections_home_shelf is enabled
 
 
 async def test_features_reports_announcements_always_on() -> None:
@@ -675,14 +671,18 @@ async def test_features_reports_access_levels(monkeypatch, enabled) -> None:
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-async def test_features_reports_collection_homes(monkeypatch, enabled) -> None:
-    """``GET /api/features`` surfaces COLLECTION_HOMES_ENABLED (epic #2091)."""
-    from app.database import Settings, settings
+async def test_features_reports_collection_homes_always_on(
+    monkeypatch, enabled
+) -> None:
+    """Compatibility constant (#2104): collection homes are
+    unconditional; the key stays one release so older SPAs keep their
+    capability check working. It tracks ``collections`` — homes cannot
+    exist without Collections, and emitting true there would surface
+    affordances the gated endpoints 404 (devin-review on #2128)."""
+    from app.database import settings
     from app.main import app
 
-    # The flag defaults to off — deployment overlays enable it.
-    assert Settings().collection_homes_enabled is False
-    monkeypatch.setattr(settings, "collection_homes_enabled", enabled)
+    monkeypatch.setattr(settings, "collections_enabled", enabled)
     with patch("app.middleware.is_maintenance_mode", return_value=False):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"

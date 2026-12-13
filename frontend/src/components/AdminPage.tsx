@@ -184,7 +184,7 @@ interface AdminTabPanelProps {
 }
 
 interface AdminPageProps {
-  /** COLLECTION_HOMES_ENABLED (#2098) — the restore picker offers collection
+  /** Collection homes (#2098) — the restore picker offers collection
    *  destinations and the missing-original copy speaks of "location".
    *  Under #2102 it also swaps the ownerless notice's Review deep-link for
    *  an inline list with per-row open/reassign actions. */

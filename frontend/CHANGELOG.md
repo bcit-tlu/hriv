@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.2.0](https://github.com/bcit-tlu/hriv/compare/frontend-v2.1.0...frontend-v2.2.0) (2026-12-13)
+
+
+### Features
+
+* collection-home frontend surfaces — badges, upload-into-collection, warnings ([#2101](https://github.com/bcit-tlu/hriv/issues/2101)) ([#2125](https://github.com/bcit-tlu/hriv/issues/2125)) ([001d015](https://github.com/bcit-tlu/hriv/commit/001d01558d7223dce2760fc1d28dc762fbebd6c6))
+* drop the recycle_bin compat key and SPA capability check ([#2112](https://github.com/bcit-tlu/hriv/issues/2112)) ([#2113](https://github.com/bcit-tlu/hriv/issues/2113)) ([34a133e](https://github.com/bcit-tlu/hriv/commit/34a133e92c946b05e311104311fe3e56ad9e64f2))
+* manage structure dialog with collection leaves ([#2099](https://github.com/bcit-tlu/hriv/issues/2099)) ([#2123](https://github.com/bcit-tlu/hriv/issues/2123)) ([eef78c9](https://github.com/bcit-tlu/hriv/commit/eef78c91be5239e25002ed21fa5e14b3d2797d00))
+* one-category duplicates report with one-step absorb ([#2103](https://github.com/bcit-tlu/hriv/issues/2103)) ([#2127](https://github.com/bcit-tlu/hriv/issues/2127)) ([117b6cb](https://github.com/bcit-tlu/hriv/commit/117b6cb8af0a0195002426f7f212890b3b510e0f))
+* ownership continuity on user/program deletion with ownerless admin notice ([#2097](https://github.com/bcit-tlu/hriv/issues/2097)) ([#2120](https://github.com/bcit-tlu/hriv/issues/2120)) ([5730a92](https://github.com/bcit-tlu/hriv/commit/5730a92e385e33895357fb5018e4013051e2f5b1))
+* replace the Collections tab and drawer with the Collections page ([#2102](https://github.com/bcit-tlu/hriv/issues/2102)) ([#2126](https://github.com/bcit-tlu/hriv/issues/2126)) ([d7cfedb](https://github.com/bcit-tlu/hriv/commit/d7cfedb16111e2532fc9bf43862614ac8c22fe71))
+* shared destination picker with collection homes for upload, move and bulk edit ([#2098](https://github.com/bcit-tlu/hriv/issues/2098)) ([#2122](https://github.com/bcit-tlu/hriv/issues/2122)) ([366cf4e](https://github.com/bcit-tlu/hriv/commit/366cf4e5e13e26182a19cbbb6361eb3227ea6e69))
+
 ## [2.1.0](https://github.com/bcit-tlu/hriv/compare/frontend-v2.0.1...frontend-v2.1.0) (2026-12-11)
 
 

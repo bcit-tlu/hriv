@@ -1654,17 +1654,6 @@ def _validate_image_home_rows(dump: dict) -> None:
         home = row.get("home_collection_id")
         if home is None:
             continue
-        if not settings.collection_homes_enabled:
-            # While the feature is off nothing enforces collection-home
-            # access semantics: a homed image has a null category_id and
-            # would surface at the Browse root, unrestricted. Refuse the
-            # archive rather than silently mis-home restricted content.
-            raise ValueError(
-                f"Image {row.get('id')} is homed in collection {home}, but "
-                "collection homes are disabled on this deployment "
-                "(COLLECTION_HOMES_ENABLED); enable the flag before "
-                "importing this archive"
-            )
         if row.get("category_id") is not None:
             raise ValueError(
                 f"Image {row.get('id')} sets both category_id and "

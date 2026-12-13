@@ -30,7 +30,7 @@ interface MoveImageDialogProps {
   onMove: (destination: PickerDestination, keepLink: boolean) => Promise<void>
   image: MoveImageSubject | null
   categories: Category[]
-  /** COLLECTION_HOMES_ENABLED (#2098) — collections appear as destinations. */
+  /** Collection homes (#2098) — collections appear as destinations. */
   collectionHomesEnabled?: boolean
   onAddCategory?: (
     label: string,

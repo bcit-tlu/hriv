@@ -27,7 +27,6 @@ from sqlalchemy.ext.asyncio import (
 from unittest.mock import patch
 
 from app.admin_ops import run_db_import
-from app.database import settings
 from app.models import (
     AdminTask,
     BulkImportJob,
@@ -229,7 +228,6 @@ async def test_restore_rehomes_images_over_homed_image(
     """Restoring an archive that carries homes over existing homed state:
     the wipe clears homes, the collections import recreates the home, and
     the second pass re-attaches the image (epic #2091)."""
-    monkeypatch.setattr(settings, "collection_homes_enabled", True)
     factory, task_ids = session_factory
     async with factory() as session:
         await _seed_homed_image(session)
@@ -263,7 +261,6 @@ async def test_restore_over_completed_collection_uploads_and_imports(
     database holding a *completed* collection upload and a *completed*
     import must still complete: source rows are deleted before collections,
     and the surviving job row is detached from its destination."""
-    monkeypatch.setattr(settings, "collection_homes_enabled", True)
     factory, task_ids = session_factory
     async with factory() as session:
         admin, collection, image = await _seed_homed_image(session)

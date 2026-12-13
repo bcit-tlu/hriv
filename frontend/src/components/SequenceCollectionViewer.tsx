@@ -97,7 +97,7 @@ export interface SequenceCollectionViewerProps {
   /** Admin "view all" opt-in (#1985) — rides member-thumbnail renews on
    *  elevated private collections. */
   adminAccess?: boolean
-  /** COLLECTION_HOMES_ENABLED + non-student viewer (#2101) — linked members
+  /** Collection homes + non-student viewer (#2101) — linked members
    *  carry the design-A badge in the filmstrip. Students never see it. */
   homesEnabled?: boolean
 }

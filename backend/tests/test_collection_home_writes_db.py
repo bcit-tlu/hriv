@@ -28,7 +28,6 @@ from sqlalchemy.ext.asyncio import (
 
 from app.collection_homes import (
     COLLECTION_HOLDS_IMAGES,
-    COLLECTION_HOMES_DISABLED,
     INVALID_HOME_COLLECTION,
     MOVE_REQUIRED,
     validate_home_collection,
@@ -80,12 +79,6 @@ pytestmark = pytest.mark.skipif(
     not DB_URL,
     reason="TEST_DATABASE_URL not set (needs a migrated PostgreSQL database)",
 )
-
-
-@pytest.fixture(autouse=True)
-def _collection_homes_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The write paths are flag-gated; the flag-off tests re-disable it."""
-    monkeypatch.setattr(settings, "collection_homes_enabled", True)
 
 
 @pytest.fixture
@@ -348,21 +341,6 @@ async def test_validate_home_collection_rejects_without_edit_authority(
         assert exc_info.value.status_code == 403
 
 
-async def test_validate_home_collection_flag_off_is_422(
-    session_factory, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Flag off: any request naming a collection home answers 422."""
-    monkeypatch.setattr(settings, "collection_homes_enabled", False)
-    async with session_factory() as session:
-        admin_id = await _new_user(session, "admin")
-        coll_id = await _new_collection(session, admin_id)
-        await session.commit()
-        admin = await _get_user(session, admin_id)
-
-        with pytest.raises(HTTPException) as exc_info:
-            await validate_home_collection(session, admin, coll_id)
-        assert exc_info.value.status_code == 422
-        assert exc_info.value.detail["code"] == COLLECTION_HOMES_DISABLED
 
 
 # ---------------------------------------------------------------------------
@@ -714,23 +692,6 @@ async def test_upload_rejects_category_and_home_together(
         assert exc_info.value.status_code == 400
 
 
-async def test_upload_home_flag_off_is_422(
-    session_factory, tmp_path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "collection_homes_enabled", False)
-    async with session_factory() as session:
-        admin_id = await _new_user(session, "admin")
-        coll_id = await _new_collection(session, admin_id)
-        await session.commit()
-        admin = await _get_user(session, admin_id)
-
-        with pytest.raises(HTTPException) as exc_info:
-            await _do_upload(
-                session, admin, tmp_path, monkeypatch,
-                home_collection_id=coll_id,
-            )
-        assert exc_info.value.status_code == 422
-        assert exc_info.value.detail["code"] == COLLECTION_HOMES_DISABLED
 
 
 async def test_upload_rejects_private_home(
@@ -778,26 +739,6 @@ async def test_bulk_import_rejects_category_and_home_together(
         assert exc_info.value.status_code == 400
 
 
-async def test_bulk_import_home_flag_off_is_422(
-    session_factory, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "collection_homes_enabled", False)
-    async with session_factory() as session:
-        admin_id = await _new_user(session, "admin")
-        coll_id = await _new_collection(session, admin_id)
-        await session.commit()
-        admin = await _get_user(session, admin_id)
-
-        with pytest.raises(HTTPException) as exc_info:
-            await bulk_import_images(
-                [_upload_file()],
-                BackgroundTasks(),
-                admin,
-                session,
-                home_collection_id=coll_id,
-            )
-        assert exc_info.value.status_code == 422
-        assert exc_info.value.detail["code"] == COLLECTION_HOMES_DISABLED
 
 
 async def test_bulk_import_rejects_ineligible_home(session_factory) -> None:

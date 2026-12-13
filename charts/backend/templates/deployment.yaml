@@ -265,14 +265,10 @@ spec:
               value: {{ .Values.markers.enabled | quote }}
             - name: ACCESS_LEVELS_ENABLED
               value: {{ .Values.accessLevels.enabled | quote }}
-            - name: COLLECTION_HOMES_ENABLED
-              value: {{ .Values.collectionHomes.enabled | quote }}
             - name: COLLECTIONS_ENABLED
               value: {{ .Values.collections.enabled | quote }}
             - name: COLLECTIONS_STUDENT_ACCESS
               value: {{ .Values.collections.studentAccess | quote }}
-            - name: COLLECTIONS_HOME_SHELF
-              value: {{ .Values.collections.homeShelf | quote }}
             - name: TASK_EXECUTION_MODE
               value: {{ .Values.tasks.executionMode | quote }}
             - name: REBUILD_PARALLEL_ENABLED

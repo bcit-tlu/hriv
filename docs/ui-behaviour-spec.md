@@ -733,44 +733,10 @@ returned by the API (UX only — the backend re-checks).
 - **Given** the flag is off, **Then** no collection tile renders anywhere in
   the grid, and a scope containing only collections is not treated as pending
   work.
-- **Given** `COLLECTIONS_ENABLED` and `COLLECTIONS_HOME_SHELF` are on and the
-  caller has visible owned collections, **Then** Browse root and category
-  scopes, the image viewer, and the Collections pages (type lists and an open
-  collection detail) show a fixed bottom-left **My collections** button
-  outside `SortableTileGrid`; no button renders while the owned feed is
-  loading or empty (#1608). Opening it shows a bottom drawer with up to eight most recently
-  updated collections, **New collection**, and a close control. The sheet
-  is docked in flow directly above the sticky
-  footer, so it rises out from _behind_ the footer's top border (the footer
-  paints over the sheet's bottom edge, so only the sheet's top shows
-  elevation) and a pinned sheet moves with the footer during rubber-band
-  overscroll. The standard contained button stays mounted while the sheet
-  is open and doubles as its title (`aria-labelledby`): it rests 16 px above
-  the footer, attaches to the sheet's title slot once the rising header
-  reaches it, rides up with the sheet, and detaches again at the same point
-  on the way down. A pin control sits beside the title placeholder — it
-  fills with a light-grey circle while the sheet is pinned — and the
-  temporary header's action cluster ends in a close button. Tiles are
-  title-only (no image count, no chips) with ~110 px-tall media. Compact
-  cards are 160–180 px wide (at most 60% of a 300 px Browse tile) and scroll
-  horizontally below about 1424 px. The card row's height is capped so the
-  dock (header + cards + footer) never outgrows the viewport — the header
-  and footer heights are measured live, so a wrapped header or a multi-line
-  admin footer shrinks the card row instead of pushing the sheet's controls
-  above the top edge. The temporary state has a backdrop that leaves the
-  footer undimmed, locks document scrolling until the sheet closes or pins
-  (the card row still scrolls), and closes on Escape, backdrop click, the
-  header's close button, or a second press of the button; pinning removes
-  the backdrop (and the close control), keeps Browse
-  interactive, persists per user, turns the button into an outlined,
-  non-clickable title, and lets the page grow by the sheet's height so the
-  last Browse row stays reachable. The same sheet stays mounted across both
-  modes — pinning does not reload it — and unpinning leaves the drawer open
-  (the pin is not
-  a close control). Both the open and pinned states persist per user across
-  remounts and reloads. The drawer never renders on the Manage,
-  People, Admin, or Guide pages and has no drag,
-  reorder, or drop targets.
+- **Retired (#2102; flag removed in #2104).** The bottom-left
+  **My collections** drawer (#1608) no longer renders on any surface —
+  its owned feed became the unpaged My Collections page content (the
+  "Collections page" section below).
 - **Given** an admin or instructor, **Then** collection tiles offer **Move**
   (`MoveCollectionDialog` or drag onto a category tile's move zone) and the
   edit dialog's category picker refiles the collection — both regardless of
@@ -1196,9 +1162,9 @@ re-checks).
   image count when available; a failed fetch
   does not block deletion. See [Recycle bin](recycle-bin.md#deleting-a-category).
 
-#### Manage structure with collection leaves (#2099, `collection_homes` flag)
+#### Manage structure with collection leaves (#2099)
 
-With the `collection_homes` runtime flag on, the Manage structure dialog
+The Manage structure dialog
 (renamed from Manage Categories) lists filed collections as leaf rows, in
 tile order among their sibling categories:
 
@@ -1212,7 +1178,7 @@ tile order among their sibling categories:
   leaf categories with no filed collections; its confirmation states that
   the images become members of a new sequence collection filed where the
   category was, carrying its name, cover, restrictions and visibility.
-- **Collection row menu:** Manage, Move (with the flag on the Move dialog
+- **Collection row menu:** Manage, Move (the Move dialog
   files between course categories only — its root row is blank, greyed out,
   and non-selectable; unfiling is structural), **Convert to
   personal collection** (no confirmation — reversible), **Convert to
@@ -1402,13 +1368,9 @@ committed on Save) in the edit modals.
   non-interactive `<span role="img" aria-label="…">` **without** `tabIndex`
   (query via `getByLabelText`, not `getByTitle`).
 
-### Destination picker with collections (#2098, `collection_homes` flag)
+### Destination picker with collections (#2098)
 
-- **Given** the `collection_homes` feature flag is off, **Then** the picker
-  and the Upload, Move Image, and Bulk Edit dialogs behave exactly as
-  before — no collection rows anywhere, and uploads/moves behave as plain
-  category/root destinations.
-- **Given** the flag on and an image-destination picker (Upload — single or
+- **Given** an image-destination picker (Upload — single or
   bulk import — Move Image, Bulk Edit), **Then** home-capable collections
   (sequence type, owned by an admin/instructor user or a program, never
   Private, editable by the caller) render as selectable leaves under the
@@ -1423,10 +1385,9 @@ committed on Save) in the edit modals.
   of the menu; empty/ineligible ones are omitted, and the group never
   renders for anyone else.
 - **Given** any filing picker (Move/Edit/Bulk-Edit Collection, Move
-  Category, Edit Image), **Then** no collection rows render regardless of
-  the flag. The Recently Deleted restore picker is the exception — with
-  the flag on it lists collections as restore destinations (see the
-  #2101 section below).
+  Category, Edit Image), **Then** no collection rows render. The Recently
+  Deleted restore picker is the exception — it lists collections as
+  restore destinations (see the #2101 section below).
 - **Given** Move Image on a homed image, **Then** the picker seeds the
   home collection; once the destination moves away from it the dialog
   offers **Keep a link in ‹collection›** (default off → `keep_link`);
@@ -1439,12 +1400,8 @@ committed on Save) in the edit modals.
   tree and the root bucket), **Then** the resolver fetches the image
   directly once; a rejection clears the pending state and the param.
 
-### Collection-home surfaces (#2101, `collection_homes` flag)
+### Collection-home surfaces (#2101)
 
-- **Given** the flag off, **Then** every surface below renders exactly as
-  before — no badges, no counts line, no upload affordances, no Location
-  / Also in rows, legacy Manage-table column labels, and a category-only
-  restore picker.
 - **Given** a member tile in the member manager or the viewer filmstrip
   whose home is elsewhere (a _linked_ member), **Then** it carries a
   share-glyph badge disc at its top-left (22px in the manager, mirroring
@@ -1497,23 +1454,20 @@ committed on Save) in the edit modals.
   image there (`collection_id`), while a picked category or the Browse
   root keeps the per-image fallback semantics (`fallback_category_id`).
 
-### My Collections page (#2102, `collection_homes` flag)
+### My Collections page (#2102)
 
-- **Given** the flag off, **Then** the Collections tab, the My collections
-  drawer, and the `?page=collections` URL spelling behave exactly as
-  before.
-- **Given** the flag on, **Then** the Collections tab is gone from the app
+- **Given** a signed-in user, **Then** the Collections tab is gone from the app
   bar and the compact drawer, a **Collections** icon button sits in the
   app-bar cluster immediately right of **Search**, and the drawer chrome
   (the bottom-left Fab, the footer-dock sheet, the reserved trigger
   clearance) never renders on any page.
-- **Given** the page open under the flag, **Then** the title reads
+- **Given** the page open, **Then** the title reads
   "Collections", the written URL spells `?page=my-collections` while the
   internal page id stays `collections` (both spellings deep-link to the
   page; telemetry keeps reporting `collections`), and clicking the app-bar
   icon while already on the page resets it to the list — the old tab's
   re-click contract.
-- **Given** the sections view under the flag, **Then** the content is the
+- **Given** the sections view, **Then** the content is the
   caller's owned collections organized under **My Collections** /
   **Course Collections** tabs (#2102 pre-merge refinement — the tab strip
   replaces the view toggle's Mine/Cards entry): the My Collections tab
@@ -1523,34 +1477,33 @@ committed on Save) in the edit modals.
   across both, a per-card Manage-images affordance that opens the member
   manager on the detail, and no FilterBar; a feed failure renders an
   explicit error alert rather than the empty state.
-- **Given** a student under the flag, **Then** the sections collapse to
+- **Given** a student, **Then** the sections collapse to
   one flat grid with no tabs, the view toggle is hidden entirely, and the
   per-type create caps are computed from the owned feed.
-- **Given** any other role under the flag, **Then** the fleet Table and
+- **Given** any other role, **Then** the fleet Table and
   Graph views stay one toggle away (the staff-only toggle beside the tab
   strip), the strip stays visible with nothing selected while a fleet
   view is up, and a fleet-list failure in those views never blanks the
   sections.
-- **Given** the Admin page ownerless notice under the flag, **Then**
+- **Given** the Admin page ownerless notice, **Then**
   **Review** toggles an inline list of ownerless collections with per-row
   **Open** and **Reassign…** actions — the owners dialog doubles as the
   reassign surface, resolving the write version from a fresh detail read —
   instead of deep-linking into the pre-filtered fleet table.
-- **Given** the move/edit dialogs under the flag, **Then** filing verbs
+- **Given** the move/edit dialogs, **Then** filing verbs
   read "Move to a course category" (epic decision 12), and the category
   picker offers only real course categories — the root row is blank,
   greyed out, and non-selectable, the unfiled state reads "No category"
   in muted text, and unfiling is reached through the manage-structure
-  dialog's **Convert to personal collection** verb instead; flag off the
-  dialogs keep the legacy wording and a selectable labelled root.
+  dialog's **Convert to personal collection** verb instead.
 - **Given** the New/Edit Collection dialog (#2102 pre-merge refinement),
   **Then** Visible to sits beneath the description and the category
   picker renders only while the audience is non-Private — picking Private
-  hides the picker, and on a filed edit under the flag the pick itself is
+  hides the picker, and on a filed edit the pick itself is
   the staged unfile (the option carries no "only you" descriptor; its
   caption reads "Collection will move from this category to the My
   Collections page"), with the original filing restored if the audience
-  is re-widened before Save. Under the flag the New dialog's picker opens
+  is re-widened before Save. The New dialog's picker opens
   on the standard selectable root row — **None (top-level) category**,
   its add-child button on the right like the image pickers — instead of
   the legacy "+ New top-level category" row, and the collapsed select

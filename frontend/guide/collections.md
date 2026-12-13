@@ -225,8 +225,6 @@ message at the bottom removes the image again.
 
 ## Images a collection holds (collection homes)
 
-(Only when collection homes are switched on for your instance.)
-
 Adding an image to a collection normally creates a **link** — the image
 still lives in its category, and the collection just points at it. A
 sequence collection owned by an instructor, admin, or program can instead
