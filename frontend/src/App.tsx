@@ -3287,7 +3287,6 @@ export default function App() {
             <GuidePage docRequest={guideDocRequest} />
           ) : page === 'admin' && canManageUsers ? (
             <AdminPage
-              recycleBinEnabled={features?.recycleBin === true}
               collectionHomesEnabled={features?.collectionHomes === true}
               accessLevelsEnabled={features?.accessLevels === true}
               programs={programs}
@@ -3424,7 +3423,6 @@ export default function App() {
               groups={groups}
               collectionsEnabled={collectionsEnabled}
               collectionHomesEnabled={features?.collectionHomes === true}
-              recycleBinEnabled={features?.recycleBin === true}
               imagesVersion={imagesVersion}
               onDismissFailedUpload={dismissJob}
               onEditCategory={editCategoryInline}
@@ -4206,7 +4204,6 @@ export default function App() {
         onDragActiveChange={handleManageDragActiveChange}
         programs={programs}
         groups={groups}
-        recycleBinEnabled={features?.recycleBin === true}
         collectionHomesEnabled={features?.collectionHomes === true}
         onCollectionManage={handleCollectionManageNavigate}
         onRequestMoveCollection={canEditContent ? handleRequestMoveCollection : undefined}
@@ -4382,7 +4379,6 @@ export default function App() {
         categories={categories}
         programs={programs}
         groups={groups}
-        recycleBinEnabled={features?.recycleBin === true}
         onAddCategory={addCategoryInline}
         onEditCategory={editCategoryInline}
         onToggleVisibility={toggleCategoryVisibility}
@@ -4421,7 +4417,6 @@ export default function App() {
         categories={categories}
         programs={programs}
         groups={groups}
-        recycleBinEnabled={features?.recycleBin === true}
         onAddCategory={addCategoryInline}
         onEditCategory={editCategoryInline}
         onToggleVisibility={toggleCategoryVisibility}

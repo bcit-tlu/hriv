@@ -110,7 +110,6 @@ const meta = {
     onReorderComplete: fn(async () => undefined),
     programs: [],
     groups: [],
-    recycleBinEnabled: true,
     collectionHomesEnabled: true,
     onCollectionManage: fn(),
     onRequestMoveCollection: fn(),

@@ -472,10 +472,11 @@ removed the rollout flag, making binning unconditional.
     (default off, enabled on `latest` first); the closing issue (#2090)
     validated on `latest`, enabled it everywhere, and removed the flag.
     Hard delete now exists only as purge. The `recycle_bin` key on
-    `GET /api/features` stays as a constant `true` for one release (like
+    `GET /api/features` stayed as a constant `true` for one release (like
     `counting`/`announcements`) so mixed-version frontend/backend windows
-    never promise recovery the deployed API cannot perform; the key and the
-    SPA capability check are removed in a follow-up.
+    never promised recovery the deployed API could not perform; #2112
+    removed the key and the SPA capability check once deployments
+    converged.
 
 ## Collections that hold their own images
 

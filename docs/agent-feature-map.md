@@ -237,8 +237,8 @@ the `build-synthetic-monitoring` / `alias-synthetic-monitoring` jobs in
 
 `models.py` and Alembic revision `0055_image_recycle_bin` define the three
 nullable image fields; `admin_ops.py` exports and restores them.
-`main.py` and `schemas.py` keep `recycle_bin: true` in
-`GET /api/features` for mixed-version compatibility (#2111).
+The temporary `recycle_bin` feature response was removed in #2112 after
+the mixed-version compatibility window (#2111).
 
 `visibility.py` provides unflagged `live_images_clause()` (SQL) and
 `image_is_live()` (loaded rows). Image routers, the collection and Board
@@ -257,12 +257,10 @@ rows for restore and purge. See
 `category_delete_impact` counts and calls `soft_delete_images`
 inside the category-delete transaction.
 
-#2109: `useFeatures.ts` maps `recycle_bin` to `recycleBin`; `App.tsx`
-passes it to `AdminPage` and the Manage, image edit, bulk edit, and category
-delete surfaces. `RecentlyDeletedSection.tsx` owns pagination, selection,
+#2109: `RecentlyDeletedSection.tsx` owns pagination, selection,
 purge confirmation, and missing-category recovery via
 `fallback_category_id` in `api.ts`. `ManageCategoriesDialog.tsx` uses the
-impact endpoint when the backend advertises the capability.
+impact endpoint unconditionally.
 
 Tests: `test_main.py`, `test_admin_ops.py`, `test_visibility.py`,
 `test_recycle_bin_visibility_db.py` and `test_category_delete_bin_db.py`.

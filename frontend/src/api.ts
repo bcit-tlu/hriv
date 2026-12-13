@@ -3087,8 +3087,6 @@ export interface ApiFeatures {
   collections_home_shelf: boolean
   /** Epic #1975 — unified access levels; gates the access *changes* (#1981). */
   access_levels?: boolean
-  /** Epic #2084 — recycle bin for images (docs/recycle-bin.md). */
-  recycle_bin?: boolean
   /** Epic #2091 — collections hold their own images; gates homed-image
    *  destinations in the shared destination picker (#2098). */
   collection_homes?: boolean

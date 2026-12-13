@@ -184,8 +184,6 @@ interface AdminTabPanelProps {
 }
 
 interface AdminPageProps {
-  /** Recycle bin capability from the API; retained for mixed-version deployments. */
-  recycleBinEnabled?: boolean
   /** COLLECTION_HOMES_ENABLED (#2098) — the restore picker offers collection
    *  destinations and the missing-original copy speaks of "location".
    *  Under #2102 it also swaps the ownerless notice's Review deep-link for
@@ -222,7 +220,6 @@ function AdminTabPanel({ children, value, currentValue }: AdminTabPanelProps) {
 }
 
 export default function AdminPage({
-  recycleBinEnabled = false,
   collectionHomesEnabled = false,
   accessLevelsEnabled = false,
   programs,
@@ -1258,25 +1255,21 @@ export default function AdminPage({
           id="admin-tab-backups"
           aria-controls="admin-tabpanel-backups"
         />
-        {recycleBinEnabled && (
-          <Tab
-            label="Recently deleted"
-            value="recently-deleted"
-            id="admin-tab-recently-deleted"
-            aria-controls="admin-tabpanel-recently-deleted"
-          />
-        )}
+        <Tab
+          label="Recently deleted"
+          value="recently-deleted"
+          id="admin-tab-recently-deleted"
+          aria-controls="admin-tabpanel-recently-deleted"
+        />
       </Tabs>
 
-      {recycleBinEnabled && (
-        <AdminTabPanel value="recently-deleted" currentValue={activeTab}>
-          {/* Mount on activation so the list (and any destructive-action
-              counts) are never staler than the moment the tab opens. */}
-          {activeTab === 'recently-deleted' && (
-            <RecentlyDeletedSection collectionHomesEnabled={collectionHomesEnabled} />
-          )}
-        </AdminTabPanel>
-      )}
+      <AdminTabPanel value="recently-deleted" currentValue={activeTab}>
+        {/* Mount on activation so the list (and any destructive-action
+            counts) are never staler than the moment the tab opens. */}
+        {activeTab === 'recently-deleted' && (
+          <RecentlyDeletedSection collectionHomesEnabled={collectionHomesEnabled} />
+        )}
+      </AdminTabPanel>
 
       <AdminTabPanel value="backups" currentValue={activeTab}>
         <Stack spacing={3}>
