@@ -44,10 +44,11 @@ one child issue at a time on `main`.
   the Collections booleans `collections` and
   `collections_student_access`,
   among other deployment flags. The retired keys `collections_home_shelf`
-  and `collection_homes` keep reporting `true` for one release so SPAs
+  and `collection_homes` track `collections` for one release so SPAs
   built before their gates' removal (#2104) keep their capability checks
-  working — the shelf and collection homes are now unconditional. These
-  are UX hints, not secrets or authorization checks.
+  working — the shelf and collection homes are now unconditional wherever
+  Collections itself is on. These are UX hints, not secrets or
+  authorization checks.
 - **Frontend.** `useFeatures()` fetches `/api/features` once per mount
   (`fetchFeatures` in `api.ts`; `Features` / `DEFAULT_FEATURES` in
   `types.ts`). Until the response arrives nothing collections-related

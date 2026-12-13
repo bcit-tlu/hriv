@@ -432,6 +432,11 @@ async def features() -> FeaturesOut:
         markers=settings.markers_enabled,
         access_levels=settings.access_levels_enabled,
         collections_student_access=settings.collections_student_access,
+        # Homes and its shelf are sub-features of Collections — emit false
+        # where Collections is off so SPAs built before the gate's removal
+        # don't offer conversion affordances that 404.
+        collections_home_shelf=settings.collections_enabled,
+        collection_homes=settings.collections_enabled,
         announcements=True,
     )
 

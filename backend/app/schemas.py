@@ -2226,18 +2226,18 @@ class FeaturesOut(BaseModel):
     collections: bool
     markers: bool
     collections_student_access: bool
-    # Always true; kept for one release so SPAs built before the gate's
-    # removal (which hide the My collections Browse shelf unless this is
-    # true) keep rendering it. The shelf is now always on (#2104).
+    # Tracks `collections`; kept for one release so SPAs built before the
+    # gate's removal (which hide the My collections Browse shelf unless
+    # this is true) keep rendering it. The shelf is now always on (#2104).
     collections_home_shelf: bool = True
     # Unified access levels (epic #1975): while off, Private keeps its
     # legacy meaning (staff can see it) and curators cannot set a
     # collection to Private.
     access_levels: bool
-    # Always true; kept for one release so SPAs built before the gate's
-    # removal (which hide the My Collections page and collection image
-    # homes unless this is true) keep rendering them. Collection homes
-    # are now always on (#2104).
+    # Tracks `collections`; kept for one release so SPAs built before the
+    # gate's removal (which hide the My Collections page and collection
+    # image homes unless this is true) keep rendering them. Collection
+    # homes are now always on (#2104).
     collection_homes: bool = True
     # Always true; kept for one release so SPAs built before the gate's
     # removal (which hide the counting UI unless this is true) keep rendering

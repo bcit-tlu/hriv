@@ -618,13 +618,17 @@ def test_synthetic_result_still_requires_credential_during_maintenance(
     assert response.status_code == 401
 
 
-async def test_features_reports_home_shelf_always_on() -> None:
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_features_reports_home_shelf_always_on(monkeypatch, enabled) -> None:
     """Compatibility constant (#2104): the My collections shelf is
     unconditional; the key stays one release so older SPAs keep their
-    capability check working."""
+    capability check working. It tracks ``collections`` — with
+    Collections off there is no shelf."""
+    from app.database import settings
     from app.main import features
 
-    assert (await features()).collections_home_shelf is True
+    monkeypatch.setattr(settings, "collections_enabled", enabled)
+    assert (await features()).collections_home_shelf is enabled
 
 
 async def test_features_reports_announcements_always_on() -> None:
@@ -666,19 +670,26 @@ async def test_features_reports_access_levels(monkeypatch, enabled) -> None:
     assert result.json()["access_levels"] is enabled
 
 
-async def test_features_reports_collection_homes_always_on() -> None:
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_features_reports_collection_homes_always_on(
+    monkeypatch, enabled
+) -> None:
     """Compatibility constant (#2104): collection homes are
     unconditional; the key stays one release so older SPAs keep their
-    capability check working."""
+    capability check working. It tracks ``collections`` — homes cannot
+    exist without Collections, and emitting true there would surface
+    affordances the gated endpoints 404 (devin-review on #2128)."""
+    from app.database import settings
     from app.main import app
 
+    monkeypatch.setattr(settings, "collections_enabled", enabled)
     with patch("app.middleware.is_maintenance_mode", return_value=False):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
             result = await client.get("/api/features")
     assert result.status_code == 200
-    assert result.json()["collection_homes"] is True
+    assert result.json()["collection_homes"] is enabled
 
 
 def test_maintenance_wins_over_disabled_markers(monkeypatch) -> None:
