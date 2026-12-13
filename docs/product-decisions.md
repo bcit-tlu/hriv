@@ -171,6 +171,10 @@ specified in detail.
 - Expand/collapse motion scrolls first, then animates.
 - Tables use plain-text name cells with row click; view toggles show icon and
   label.
+- The signed-in theme picker lives in a **Preferences** dialog opened from the
+  top of the profile menu — a Light / Dark / **System** toggle-button group
+  applying immediately (operator picks, 2026-12-12), not in the app bar. The
+  signed-out login screen keeps the cycling `ColorModeToggle` button.
 - Chromatic: frontend PRs include stories; baselines are accepted by the
   product owner; no white icon backgrounds.
 - Announcements (epic #1832) are one stream for every role: one bell with a
