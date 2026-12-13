@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/bcit-tlu/hriv/compare/frontend-v3.0.0...frontend-v3.0.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* share drawer preferences across image and collection viewers ([#2133](https://github.com/bcit-tlu/hriv/issues/2133)) ([2b394f4](https://github.com/bcit-tlu/hriv/commit/2b394f470f64c16f0413eec0c01557a9a85ef1b3))
+
 ## [3.0.0](https://github.com/bcit-tlu/hriv/compare/frontend-v2.2.0...frontend-v3.0.0) (2026-12-13)
 
 
