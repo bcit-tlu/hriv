@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.0.0](https://github.com/bcit-tlu/hriv/compare/backend-v2.2.0...backend-v3.0.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **collections:** remove collection-homes rollout flags ([#2128](https://github.com/bcit-tlu/hriv/issues/2128))
+
+### Features
+
+* **collections:** remove collection-homes rollout flags ([#2128](https://github.com/bcit-tlu/hriv/issues/2128)) ([e68a405](https://github.com/bcit-tlu/hriv/commit/e68a4059d227520385b8f582c0cee9572ffc4e95))
+
 ## [2.2.0](https://github.com/bcit-tlu/hriv/compare/backend-v2.1.0...backend-v2.2.0) (2026-12-13)
 
 
