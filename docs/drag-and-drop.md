@@ -325,8 +325,8 @@ dropped category carries its whole subtree, renders optimistically, and
 reverts if the persistence fails or the editor cancels the
 restriction-change confirmation.
 
-With `collection_homes` on, filed collections appear as draggable leaf rows
-(epic #2091). Three rules extend the drop targeting — they are collision
+Filed collections appear as draggable leaf rows
+(epic #2091; always on since the flag's removal in #2104). Three rules extend the drop targeting — they are collision
 logic, so the human feel-test gate above applies to any change here:
 
 1. **Nothing nests in a collection.** When the row above the insertion

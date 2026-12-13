@@ -237,7 +237,7 @@ interface ManagePageProps {
   groups?: Group[]
   /** COLLECTIONS_ENABLED — gates the opt-in Collections column (#1586). */
   collectionsEnabled?: boolean
-  /** COLLECTION_HOMES_ENABLED (epic #2091, #2098) — the shared destination
+  /** Collection homes (epic #2091, #2098) — the shared destination
    *  picker lists home-capable collections as destinations. */
   collectionHomesEnabled?: boolean
   imagesVersion?: number

@@ -224,8 +224,8 @@ tasks:
 # ``redis.worker.*`` so each pod class carries an explicit,
 # reviewable connection budget instead of silently inheriting the
 # backend code defaults.
-# ── Collections feature flags (epic #1409, #1583) ─────────────
-# Rendered as COLLECTIONS_ENABLED and COLLECTIONS_HOME_SHELF on the API pod. Collections are
+# ── Collections feature flags (epic #1409) ────────────────────
+# Rendered as COLLECTIONS_ENABLED on the API pod. Collections are
 # dark-launched so unrelated releases can ship while the epic is still
 # landing: while false, every /api/collections route answers 404 and the
 # frontend (which reads GET /api/features at boot) hides the Collections
@@ -234,7 +234,6 @@ tasks:
 # the flag with the epic's closing issue (#1419). See docs/collections.md.
 collections:
   enabled: false
-  homeShelf: false
   # Allow student access when collections is enabled. Set false to hide all
   # collections surfaces from students (404); non-students retain access.
   studentAccess: true
@@ -247,16 +246,6 @@ markers:
 # access *changes* ship — see Settings.access_levels_enabled in
 # backend/app/database.py.
 accessLevels:
-  enabled: false
-
-# Collection homes (epic #2091): runtime flag behind which collections
-# holding their own images ship — collection upload/move destinations, the
-# shared image-access helper, Browse/count/search handling of homed images,
-# conversion actions, and the My Collections page. While false, behaviour is
-# identical to today. Rendered as COLLECTION_HOMES_ENABLED on the API and
-# worker pods; the chart default stays false (stable inherits it) and the
-# `latest` overlay turns it on. Removed by the epic's closing issue (#2104).
-collectionHomes:
   enabled: false
 
 api:

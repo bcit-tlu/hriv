@@ -57,8 +57,7 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture(autouse=True)
-def _collection_homes_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "collection_homes_enabled", True)
+def _flags_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "collections_enabled", True)
     # Private means owners-only only under access levels (#1979) — the
     # linked-elsewhere disclosure test depends on it.

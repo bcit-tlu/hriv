@@ -86,9 +86,8 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture(autouse=True)
-def _collection_homes_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+def _collections_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "collections_enabled", True)
-    monkeypatch.setattr(settings, "collection_homes_enabled", True)
 
 
 @pytest.fixture
@@ -1575,13 +1574,11 @@ async def test_convert_result_carries_slot_thumbs(session_factory) -> None:
         assert "/collection-slots/fake-slot-thumb.jpeg" in result.slot_thumbs
 
 
-async def test_conversions_require_enabled_flags(
+async def test_category_conversion_requires_collections_flag(
     session_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Both conversion directions and the preflight sit behind the rollout
-    switches — with homes off they answer 422 collection_homes_disabled,
-    and with collections off the category-side endpoint 404s; nothing is
-    mutated."""
+    """The category-side conversion endpoint still 404s while
+    ``collections_enabled`` is off; nothing is mutated."""
     async with session_factory() as session:
         instructor = await _get_user(
             session, await _new_user(session, "instructor")
@@ -1593,23 +1590,6 @@ async def test_conversions_require_enabled_flags(
         )
         await session.commit()
 
-        monkeypatch.setattr(settings, "collection_homes_enabled", False)
-        with pytest.raises(HTTPException) as exc:
-            await convert_category_to_collection_endpoint(leaf, instructor, session)
-        assert exc.value.status_code == 422
-        assert exc.value.detail["code"] == "collection_homes_disabled"
-        with pytest.raises(HTTPException) as exc:
-            await convert_collection_to_category_endpoint(
-                coll_id, ConvertToCategoryRequest(), instructor, session
-            )
-        assert exc.value.status_code == 422
-        assert exc.value.detail["code"] == "collection_homes_disabled"
-        with pytest.raises(HTTPException) as exc:
-            await convert_to_category_impact(coll_id, instructor, session)
-        assert exc.value.status_code == 422
-        assert exc.value.detail["code"] == "collection_homes_disabled"
-
-        monkeypatch.setattr(settings, "collection_homes_enabled", True)
         monkeypatch.setattr(settings, "collections_enabled", False)
         with pytest.raises(HTTPException) as exc:
             await convert_category_to_collection_endpoint(leaf, instructor, session)
@@ -1618,7 +1598,6 @@ async def test_conversions_require_enabled_flags(
         await session.rollback()
         assert await session.get(Category, leaf) is not None
         assert await session.get(Collection, coll_id) is not None
-
 
 
 async def test_convert_collection_allows_staff_coowner(session_factory) -> None:
