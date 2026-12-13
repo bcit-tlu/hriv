@@ -1,5 +1,3 @@
-import FormControlLabel from '@mui/material/FormControlLabel'
-import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import { MAX_NOTE_LENGTH } from '../constants'
 import InstructorNoteField from './InstructorNoteField'
@@ -18,8 +16,6 @@ interface ImageMetadataFieldsProps {
   idPrefix?: string
   copyrightPlaceholder?: string
   descriptionPlaceholder?: string
-  /** When true the visibility switch is disabled (image inherits hidden from category). */
-  categoryHidden?: boolean
 }
 
 export default function ImageMetadataFields({
@@ -28,29 +24,16 @@ export default function ImageMetadataFields({
   idPrefix,
   copyrightPlaceholder = 'e.g. 2026 BCIT',
   descriptionPlaceholder = 'Image description',
-  categoryHidden = false,
 }: ImageMetadataFieldsProps) {
   const copyrightId = idPrefix ? `${idPrefix}-copyright` : undefined
   const descriptionId = idPrefix ? `${idPrefix}-description` : undefined
   const instructorNoteId = idPrefix ? `${idPrefix}-instructor-note` : undefined
-  const visibilityId = idPrefix ? `${idPrefix}-visibility` : undefined
-  const visibilityLabel = categoryHidden
-    ? 'Visibility (hidden by category)'
-    : values.active
-      ? 'Visibility (show image)'
-      : 'Visibility (hide image)'
 
+  // Field order is Description, Copyright, Instructor note (#2102
+  // follow-up); visibility no longer renders here — it rides the hosting
+  // dialog's header Hide/Show button (#2028 convention).
   return (
     <>
-      <TextField
-        id={copyrightId}
-        label="Copyright"
-        fullWidth
-        variant="outlined"
-        value={values.copyright}
-        onChange={(e) => onChange({ ...values, copyright: e.target.value })}
-        placeholder={copyrightPlaceholder}
-      />
       <TextField
         id={descriptionId}
         label="Description"
@@ -65,21 +48,19 @@ export default function ImageMetadataFields({
         slotProps={{ htmlInput: { maxLength: MAX_NOTE_LENGTH } }}
         helperText={`${values.description.length}/${MAX_NOTE_LENGTH}`}
       />
+      <TextField
+        id={copyrightId}
+        label="Copyright"
+        fullWidth
+        variant="outlined"
+        value={values.copyright}
+        onChange={(e) => onChange({ ...values, copyright: e.target.value })}
+        placeholder={copyrightPlaceholder}
+      />
       <InstructorNoteField
         id={instructorNoteId}
         value={values.instructorNote}
         onChange={(instructorNote) => onChange({ ...values, instructorNote })}
-      />
-      <FormControlLabel
-        control={
-          <Switch
-            checked={values.active}
-            onChange={(e) => onChange({ ...values, active: e.target.checked })}
-            disabled={categoryHidden}
-            slotProps={{ input: { id: visibilityId, role: 'switch' } }}
-          />
-        }
-        label={visibilityLabel}
       />
     </>
   )

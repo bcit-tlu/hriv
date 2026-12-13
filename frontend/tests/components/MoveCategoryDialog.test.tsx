@@ -4,27 +4,42 @@ import userEvent from '@testing-library/user-event'
 import MoveCategoryDialog from '../../src/components/MoveCategoryDialog'
 import type { Category } from '../../src/types'
 
-// Mock CategoryPickerSelect since it is a complex component tested separately
+// Mock CategoryPickerSelect since it is a complex component tested separately.
+// Speaks the discriminated-destination encoding (filing pickers only ever use
+// category/root destinations).
 vi.mock('../../src/components/CategoryPickerSelect', () => ({
   default: ({
     value,
     onChange,
     label,
   }: {
-    value: number | null
-    onChange: (v: number | null) => void
+    value: { kind: string; categoryId?: number } | null
+    onChange: (v: { kind: string; categoryId?: number } | null) => void
     label: string
-  }) => (
-    <select
-      data-testid="category-picker"
-      aria-label={label}
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
-    >
-      <option value="">Root</option>
-      <option value="10">Category 10</option>
-    </select>
-  ),
+  }) => {
+    const encoded =
+      value == null ? '' : value.kind === 'category' ? `cat:${value.categoryId}` : 'root'
+    return (
+      <select
+        data-testid="category-picker"
+        aria-label={label}
+        value={encoded}
+        onChange={(e) => {
+          const v = e.target.value
+          onChange(
+            v === 'root'
+              ? { kind: 'root' }
+              : v.startsWith('cat:')
+                ? { kind: 'category', categoryId: Number(v.slice(4)) }
+                : null,
+          )
+        }}
+      >
+        <option value="root">Root</option>
+        <option value="cat:10">Category 10</option>
+      </select>
+    )
+  },
 }))
 
 const categories: Category[] = [
@@ -95,7 +110,7 @@ describe('MoveCategoryDialog', () => {
     )
 
     const picker = screen.getByTestId('category-picker')
-    await user.selectOptions(picker, '10')
+    await user.selectOptions(picker, 'cat:10')
     await user.click(screen.getByRole('button', { name: 'Move' }))
 
     expect(onMove).toHaveBeenCalledWith(1, 10)

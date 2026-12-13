@@ -40,6 +40,13 @@ const apiMocks = vi.hoisted(() => ({
   createGroup: vi.fn(),
   updateGroup: vi.fn(),
   deleteGroup: vi.fn(),
+  convertCategoryToCollection: vi.fn(),
+  convertCollectionToCategory: vi.fn(),
+}))
+
+/** Target object the Manage structure mock's collection-action buttons use. */
+const structureActionMocks = vi.hoisted(() => ({
+  convertTarget: null as { id: number; categoryId: number | null; version: number } | null,
 }))
 
 vi.mock('../src/api', async (importOriginal) => ({
@@ -196,6 +203,9 @@ function resetFixtures() {
   apiMocks.createGroup.mockResolvedValue({})
   apiMocks.updateGroup.mockResolvedValue({})
   apiMocks.deleteGroup.mockResolvedValue(undefined)
+  apiMocks.convertCategoryToCollection.mockResolvedValue({})
+  apiMocks.convertCollectionToCategory.mockResolvedValue({})
+  structureActionMocks.convertTarget = null
   browseDataFns.refreshCategories.mockResolvedValue([])
   browseDataFns.refreshUncategorizedImages.mockResolvedValue([])
   mockImage.active = true
@@ -220,7 +230,17 @@ function resetFixtures() {
   // Drawer open/pinned state persists to localStorage — clear both layers.
   localStorage.clear()
   resetPinnedDrawerStateForTests()
-  collectionsDataMocks.filters = { type: 'all', mine: false, owner: 'any' }
+  collectionsDataMocks.filters = {
+    type: 'all',
+    mine: false,
+    owner: 'any',
+    q: '',
+    visibility: [],
+    categoryIds: [],
+    scope: [],
+    hidden: null,
+    adminAccess: false,
+  }
   collectionsDataMocks.useRealHook = false
   visibleJobsMock = []
   processingJobsMock.rehydrateFailedJobs.mockResolvedValue(undefined)
@@ -313,6 +333,7 @@ const shareableImageStateMock = {
   copyShareLink: vi.fn(),
   clearImage: vi.fn(),
   clearPending: vi.fn(),
+  requestImageResolution: vi.fn(),
 }
 
 const userProfileMock = {
@@ -615,9 +636,23 @@ vi.mock('../src/components/ManageCategoriesDialog', () => ({
   default: ({
     onReorderComplete,
     onDragActiveChange,
+    onConvertCategoryToCollection,
+    onConvertCollectionToCategory,
+    onDeleteCollection,
   }: {
     onReorderComplete: () => Promise<void>
     onDragActiveChange?: (active: boolean) => void
+    onConvertCategoryToCollection?: (categoryId: number) => Promise<void>
+    onConvertCollectionToCategory?: (collection: {
+      id: number
+      categoryId: number | null
+      version: number
+    }) => Promise<void>
+    onDeleteCollection?: (collection: {
+      id: number
+      categoryId: number | null
+      version: number
+    }) => Promise<void>
   }) => (
     <>
       <button type="button" onClick={() => void onReorderComplete()}>
@@ -629,11 +664,47 @@ vi.mock('../src/components/ManageCategoriesDialog', () => ({
       <button type="button" onClick={() => onDragActiveChange?.(false)}>
         End manage drag
       </button>
+      <button type="button" onClick={() => void onConvertCategoryToCollection?.(3)}>
+        Convert category to collection
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          structureActionMocks.convertTarget != null &&
+          void onConvertCollectionToCategory?.(structureActionMocks.convertTarget)
+        }
+      >
+        Convert collection to category
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          structureActionMocks.convertTarget != null &&
+          void onDeleteCollection?.(structureActionMocks.convertTarget)
+        }
+      >
+        Delete collection in structure
+      </button>
     </>
   ),
 }))
 vi.mock('../src/components/AdminPage', () => ({
-  default: () => <div data-testid="admin-page" />,
+  default: ({
+    onOpenOrphanedCollections,
+    onOpenCollection,
+  }: {
+    onOpenOrphanedCollections?: () => void
+    onOpenCollection?: (id: number, opts?: { adminAccess?: boolean }) => void
+  }) => (
+    <div data-testid="admin-page">
+      <button type="button" onClick={onOpenOrphanedCollections}>
+        Review ownerless collections
+      </button>
+      <button type="button" onClick={() => onOpenCollection?.(11, { adminAccess: true })}>
+        Open orphan with opt-in
+      </button>
+    </div>
+  ),
 }))
 vi.mock('../src/components/PeoplePage', () => ({
   default: ({ readOnly }: { readOnly?: boolean }) => (
@@ -698,6 +769,8 @@ const collectionsDataMocks = vi.hoisted(() => ({
     visibility: [] as string[],
     categoryIds: [] as number[],
     scope: [] as string[],
+    hidden: null as boolean | null,
+    adminAccess: false,
   },
   setFilters: vi.fn(),
   useRealHook: false,
@@ -961,6 +1034,7 @@ vi.mock('../src/components/SearchModal', () => ({
     onClose,
     onSelectImage,
     onSelectCollection,
+    onSelectCategory,
     onAddImagesToCollection,
   }: {
     open: boolean
@@ -969,6 +1043,7 @@ vi.mock('../src/components/SearchModal', () => ({
     onClose: () => void
     onSelectImage: (image: typeof mockSecondImage, categoryPath: typeof mockCategories) => void
     onSelectCollection?: (collectionId: number) => void
+    onSelectCategory?: (categoryPath: typeof mockCategories) => void
     onAddImagesToCollection?: (images: { id: number }[]) => void
   }) => (
     <>
@@ -982,6 +1057,9 @@ vi.mock('../src/components/SearchModal', () => ({
       </button>
       <button type="button" onClick={() => onSelectCollection?.(5)}>
         Select collection 5
+      </button>
+      <button type="button" onClick={() => onSelectCategory?.(mockCategories)}>
+        Select category from search
       </button>
       <button type="button" onClick={() => onAddImagesToCollection?.([{ id: 10 }, { id: 11 }])}>
         Add selected images to collection
@@ -1051,6 +1129,7 @@ vi.mock('../src/useBrowseData', async () => {
 })
 
 const pushNavStateMock = vi.fn()
+const replaceNavStateMock = vi.fn()
 let popStateHandler:
   | ((
       page: string,
@@ -1074,7 +1153,11 @@ vi.mock('../src/useNavigationHistory', async (importOriginal) => {
     ) => {
       if (realBoardNavigation.enabled) return actual.useNavigationHistory(onPopState)
       popStateHandler = onPopState
-      return { pushNavState: pushNavStateMock, replayPopState: vi.fn() }
+      return {
+        pushNavState: pushNavStateMock,
+        replaceNavState: replaceNavStateMock,
+        replayPopState: vi.fn(),
+      }
     },
     buildNavHistoryState: (...args: Parameters<typeof actual.buildNavHistoryState>) =>
       realBoardNavigation.enabled ? actual.buildNavHistoryState(...args) : undefined,
@@ -2460,6 +2543,38 @@ describe('App image details drawer', () => {
     expect(screen.getByRole('button', { name: 'Image details' })).toBeDisabled()
   })
 
+  it('resolves a homed image through the share resolver on history traversal (#2122)', async () => {
+    // A popped standalone-viewer entry whose image is in neither the tree
+    // nor the Browse-root bucket must re-use the direct-fetch resolver
+    // instead of dropping the viewer.
+    window.history.replaceState(null, '', '/?image=999')
+    render(<App />)
+    expect(popStateHandler).not.toBeNull()
+    act(() => {
+      popStateHandler!('browse', [], 999)
+    })
+    expect(shareableImageStateMock.requestImageResolution).toHaveBeenCalledWith(
+      999,
+      undefined,
+      undefined,
+    )
+    expect(shareableImageStateMock.clearPending).toHaveBeenCalled()
+  })
+
+  it('keeps the open image when traversal lands on its own entry (#2122)', async () => {
+    // Marker-only hops between adjacent entries of one collection-held
+    // image must not clear-and-refetch it (that tripwires the marker-focus
+    // reset).
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    expect(screen.getByText(/Image Viewer 101/)).toBeInTheDocument()
+    act(() => {
+      popStateHandler!('browse', [], 101)
+    })
+    expect(shareableImageStateMock.requestImageResolution).not.toHaveBeenCalled()
+    expect(screen.getByText(/Image Viewer 101/)).toBeInTheDocument()
+  })
+
   it('reopens when returning to the same image after leaving it', async () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
@@ -2649,6 +2764,51 @@ describe('App shell interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Shell tab people' }))
     expect(screen.getByTestId('people-page')).toHaveAttribute('data-readonly', 'false')
   })
+
+  // Epic #2091 decision 18 — the Admin ownerless notice's Review button must
+  // seed clean filters: carrying over a prior type/search filter could hide
+  // the ownerless rows the notice counts (Devin Review #2120). The admin
+  // view-all opt-in is not a narrowing facet — it carries over untouched.
+  it.each([false, true])(
+    'ownerless Review resets narrowing filters, keeps adminAccess=%s',
+    async (adminAccess) => {
+      apiMocks.fetchFeatures.mockResolvedValue({ collections: true })
+      authState = {
+        ...authState,
+        currentUser: { ...mockCurrentUser, role: 'admin' },
+        canManageUsers: true,
+        canViewPeople: true,
+      }
+      collectionsDataMocks.filters = {
+        ...collectionsDataMocks.filters,
+        type: 'synchronized',
+        q: 'histology',
+        adminAccess,
+      }
+      render(<App />)
+      // The Collections surface only mounts once /api/features resolves on.
+      await waitFor(() =>
+        expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'Shell tab admin' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Review ownerless collections' }))
+
+      expect(collectionsDataMocks.setFilters).toHaveBeenCalledWith(
+        expect.objectContaining({
+          owner: 'orphaned',
+          type: 'all',
+          q: '',
+          mine: false,
+          visibility: [],
+          categoryIds: [],
+          hidden: null,
+          adminAccess,
+        }),
+      )
+      expect(screen.getByTestId('collections-page')).toBeInTheDocument()
+    },
+  )
 })
 
 describe('App program and group management', () => {
@@ -2673,7 +2833,7 @@ describe('App program and group management', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Modal delete program' }))
-    await waitFor(() => expect(deleteProgram).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(deleteProgram).toHaveBeenCalledWith(1, undefined))
 
     await waitFor(() => expect(browseDataFns.loadPrograms).toHaveBeenCalledTimes(basePrograms + 3))
   })
@@ -2980,6 +3140,123 @@ describe('App collections deep links (#1414)', () => {
 
     expect(screen.getByTestId('collections-page')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'My collections' })).toBeInTheDocument()
+  })
+
+  it('replaces the drawer with the unpaged page feed under collection homes (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: true,
+      collection_homes: true,
+    })
+    apiMocks.fetchCollections.mockResolvedValue([makeApiCollectionSummary()])
+
+    await renderWithCollectionsEnabled()
+    // Browse neither fetches the owned feed nor shows the drawer Fab under
+    // collection homes — the feed exists for the My Collections page only.
+    expect(apiMocks.fetchCollections).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'My collections' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab collections' }))
+    expect(screen.getByTestId('collections-page')).toBeInTheDocument()
+    await waitFor(() => expect(collectionsPageProps.current?.myCollections).toHaveLength(1))
+    // The page feed is the full owned set — never the drawer's eight-card slice.
+    expect(apiMocks.fetchCollections).toHaveBeenCalledWith({ mine: true, limit: undefined })
+    expect(apiMocks.fetchCollections).not.toHaveBeenCalledWith({ mine: true, limit: 8 })
+    expect(screen.queryByRole('button', { name: 'My collections' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('my-collections-frame')).not.toBeInTheDocument()
+    expect(collectionsPageProps.current?.collectionHomesEnabled).toBe(true)
+  })
+
+  // The `?page=my-collections` spelling itself is covered at the writer
+  // level — this harness replaces useNavigationHistory/useShareableImageState
+  // with URL-free mocks, so no `?page=` is ever written here. See
+  // useNavigationHistory.test.ts / useShareableImageState.test.ts (#2102).
+
+  it('opens the My Collections page from a ?page=my-collections deep link (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    window.history.replaceState(null, '', '/?page=my-collections')
+
+    render(<App />)
+    expect(await screen.findByTestId('collections-page')).toBeInTheDocument()
+  })
+
+  it('opens the legacy manage deep link as the table view under collection homes (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    window.history.replaceState(null, '', '/?page=manage-collections')
+
+    render(<App />)
+    expect(await screen.findByTestId('collections-page')).toBeInTheDocument()
+    expect(collectionsPageProps.current?.initialView).toBe('table')
+  })
+
+  it('routes the card Manage affordance to the detail with the one-shot manage intent (#2102)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    apiMocks.fetchCollections.mockResolvedValue([makeApiCollectionSummary({ id: 12 })])
+
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab collections' }))
+    await screen.findByTestId('collections-page')
+
+    const onManageCollection = collectionsPageProps.current?.onManageCollection as
+      ((id: number) => void) | undefined
+    expect(typeof onManageCollection).toBe('function')
+    act(() => onManageCollection!(12))
+    await waitFor(() =>
+      expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '12'),
+    )
+    expect(collectionsPageProps.current?.manageRequestId).toBe(12)
+  })
+
+  it('scopes the ownerless admin-access open intent to the signing-in admin (#2102 review)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+      access_levels: true,
+    })
+    apiMocks.fetchCollections.mockResolvedValue([])
+    apiMocks.fetchCollection.mockResolvedValue(makeApiCollection({ id: 11 }))
+    authState = {
+      ...authState,
+      currentUser: { ...mockCurrentUser, id: 1, role: 'admin' },
+      canManageUsers: true,
+    }
+    collectionsDataMocks.useRealHook = true
+
+    const { rerender } = render(<App />)
+    await waitFor(() =>
+      expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab admin' }))
+    await screen.findByTestId('admin-page')
+    fireEvent.click(screen.getByRole('button', { name: 'Open orphan with opt-in' }))
+    await waitFor(() => expect(apiMocks.fetchCollection).toHaveBeenLastCalledWith(11, true))
+
+    // A different admin signs in on the same browser: navigation resets to
+    // Browse, but the intent set must be scoped to the first session — an
+    // opt-in admin A made never rides admin B's reopen of the same private
+    // record.
+    authState = { ...authState, currentUser: { ...mockCurrentUser, id: 2, role: 'admin' } }
+    rerender(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab collections' }))
+    await screen.findByTestId('collections-page')
+    apiMocks.fetchCollection.mockClear()
+    act(() => {
+      ;(collectionsPageProps.current?.onOpenCollection as (id: number) => void)(11)
+    })
+    await waitFor(() => expect(apiMocks.fetchCollection).toHaveBeenLastCalledWith(11, false))
   })
 
   it('shows the drawer on an open collection detail (#1608)', async () => {
@@ -3509,6 +3786,153 @@ describe('App collection browse context (#1529)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close collection' }))
     expect(pushNavStateMock).toHaveBeenLastCalledWith('browse', [])
     await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+  })
+
+  it('converting the open category to a collection truncates the Browse path (#2123 review)', async () => {
+    // Viewing the deep leaf (id 3) when the structure dialog converts it —
+    // the category leaves the tree, so Browse falls back to its parent.
+    mockInitialPath = mockDeepPath
+    await renderWithCollectionsEnabled()
+    await screen.findByText('Intracranial Hemorrhages ICH 1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Convert category to collection' }))
+    expect(apiMocks.convertCategoryToCollection).toHaveBeenCalledWith(3)
+
+    await waitFor(() =>
+      expect(screen.queryByText('Intracranial Hemorrhages ICH 1')).not.toBeInTheDocument(),
+    )
+    const categoryBreadcrumb = screen.getByLabelText('category breadcrumb')
+    expect(within(categoryBreadcrumb).getByText('Head Pathologies')).toBeInTheDocument()
+  })
+
+  it('converting the open collection to a category lands Browse on the parent scope (#2123 review)', async () => {
+    structureActionMocks.convertTarget = { id: 5, categoryId: 1, version: 1 }
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection tile' }))
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '5')
+    pushNavStateMock.mockClear()
+    // The harness stubs URL sync — the guard that the current entry still
+    // identifies the collection reads the real `?collection=` param.
+    window.history.replaceState(null, '', '/?cat=1&collection=5')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Convert collection to category' }))
+    expect(apiMocks.convertCollectionToCategory).toHaveBeenCalledWith(5, {})
+
+    // Replace — not push — so browser Back cannot reopen the dead
+    // `?collection=` entry (#2123 review round 2).
+    await waitFor(() => expect(replaceNavStateMock).toHaveBeenLastCalledWith('browse', [1]))
+    expect(pushNavStateMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+  })
+
+  it('deleting the open collection from the structure dialog closes its detail (#2123 review)', async () => {
+    structureActionMocks.convertTarget = { id: 5, categoryId: 1, version: 1 }
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection tile' }))
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '5')
+    pushNavStateMock.mockClear()
+    window.history.replaceState(null, '', '/?cat=1&collection=5')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete collection in structure' }))
+
+    // Opened from Browse — closing restores the Browse scope, like Close,
+    // but the dead entry is replaced rather than pushed (#2123 review round 2).
+    await waitFor(() => expect(replaceNavStateMock).toHaveBeenLastCalledWith('browse', [1]))
+    expect(pushNavStateMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+  })
+
+  it('deleting a list-opened collection replaces the entry with the Collections list (#2123 review)', async () => {
+    structureActionMocks.convertTarget = { id: 12, categoryId: null, version: 1 }
+    window.history.replaceState(null, '', '/?collection=12')
+    await renderWithCollectionsEnabled()
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '12')
+    pushNavStateMock.mockClear()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete collection in structure' }))
+
+    await waitFor(() =>
+      expect(replaceNavStateMock).toHaveBeenLastCalledWith('collections', [], null, undefined),
+    )
+    expect(pushNavStateMock).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', 'null'),
+    )
+  })
+
+  it("converting an inactive collection leaves the Search destination's entry intact (#2123 review)", async () => {
+    // Search category results navigate Browse without clearing the
+    // collection selection — the current history entry then belongs to the
+    // Search destination, and conversion must not replace it.
+    structureActionMocks.convertTarget = { id: 5, categoryId: 1, version: 1 }
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection tile' }))
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '5')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select category from search' }))
+    await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+    const searchPush = pushNavStateMock.mock.calls.at(-1)
+    pushNavStateMock.mockClear()
+    replaceNavStateMock.mockClear()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Convert collection to category' }))
+    expect(apiMocks.convertCollectionToCategory).toHaveBeenCalledWith(5, {})
+
+    await waitFor(() => expect(apiMocks.convertCollectionToCategory).toHaveBeenCalled())
+    // No history write at all — the Search destination's pushed entry is
+    // the last navigation record and stays reachable via Back.
+    expect(replaceNavStateMock).not.toHaveBeenCalled()
+    expect(pushNavStateMock).not.toHaveBeenCalled()
+    expect(searchPush?.[0]).toBe('browse')
+  })
+
+  it('resolves a Forward entry for a deleted collection to its Browse origin (#2123 review)', async () => {
+    // Back → delete → Forward: the forward entry still carries the dead
+    // `?collection=` id, so the pop must resolve to the Browse scope the
+    // detail was opened from instead of loading a not-found detail.
+    structureActionMocks.convertTarget = { id: 5, categoryId: 1, version: 1 }
+    await renderWithCollectionsEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Open category' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection tile' }))
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '5')
+
+    window.history.replaceState(null, '', '/?cat=1&collection=5')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete collection in structure' }))
+    await waitFor(() => expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument())
+
+    window.history.replaceState(null, '', '/?cat=1&collection=5')
+    expect(window.location.search).toBe('?cat=1&collection=5')
+    act(() => {
+      popStateHandler!('collections', [1], null, { collectionFromBrowse: true })
+    })
+
+    // Landed on Browse at the origin scope — no dead detail selection.
+    expect(screen.queryByTestId('collections-page')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('category breadcrumb')).toBeInTheDocument()
+  })
+
+  it('resolves a Forward entry for a deleted list-opened collection to the bare list (#2123 review)', async () => {
+    structureActionMocks.convertTarget = { id: 12, categoryId: null, version: 1 }
+    window.history.replaceState(null, '', '/?collection=12')
+    await renderWithCollectionsEnabled()
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', '12')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete collection in structure' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', 'null'),
+    )
+
+    window.history.replaceState(null, '', '/?collection=12')
+    act(() => {
+      popStateHandler!('collections', [], null, {})
+    })
+
+    // Stays on the Collections list with no selection — the dead detail
+    // never loads.
+    expect(screen.getByTestId('collections-page')).toHaveAttribute('data-selected', 'null')
   })
 
   it('restores the Browse-root origin from ?from=browse on popstate (#1592)', async () => {

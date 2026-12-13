@@ -18,6 +18,7 @@ import type { ApiImage } from '../api'
 import type { Category, Group, Program } from '../types'
 import { isCategoryHiddenInTree } from '../treeUtils'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
 import HideShowButton from './HideShowButton'
 import MeasurementScaleFields from './MeasurementScaleFields'
 import MeasurementObjectiveSelect from './MeasurementObjectiveSelect'
@@ -450,20 +451,6 @@ function EditImageForm({
           slotProps={{ htmlInput: { maxLength: MAX_NOTE_LENGTH } }}
           helperText={`${description.length}/${MAX_NOTE_LENGTH}`}
         />
-        {/* Category sits between the two notes so they aren't filled in by mistake. */}
-        <Box>
-          <CategoryPickerSelect
-            categories={categories}
-            value={categoryId}
-            onChange={setCategoryId}
-            onAddCategory={onAddCategory}
-            onEditCategory={onEditCategory}
-            onToggleVisibility={onToggleVisibility}
-            programs={programs}
-            groups={groups}
-          />
-        </Box>
-        <InstructorNoteField value={instructorNote} onChange={setInstructorNote} />
         <TextField
           label="Copyright"
           fullWidth
@@ -471,6 +458,29 @@ function EditImageForm({
           value={copyright}
           onChange={(e) => setCopyright(e.target.value)}
         />
+        <InstructorNoteField value={instructorNote} onChange={setInstructorNote} />
+        {/* The destination follows the notes (#2102 follow-up). Homed
+            images move only via Move Image (epic #2091 decision 8) —
+            offering a destination here would build a save/replace request
+            the server rejects wholesale. Surface the constraint instead. */}
+        {image?.home_collection_id != null ? (
+          <Typography variant="body2" color="text.secondary">
+            This image is held by a collection. To move it, use ⋮ → Move in the Images table.
+          </Typography>
+        ) : (
+          <Box>
+            <CategoryPickerSelect
+              categories={categories}
+              value={categoryDestination(categoryId)}
+              onChange={(d) => setCategoryId(destinationToCategoryId(d))}
+              onAddCategory={onAddCategory}
+              onEditCategory={onEditCategory}
+              onToggleVisibility={onToggleVisibility}
+              programs={programs}
+              groups={groups}
+            />
+          </Box>
+        )}
         <Typography variant="subtitle2" sx={{ mt: 1 }}>
           Measurement Settings
         </Typography>

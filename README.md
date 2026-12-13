@@ -55,6 +55,7 @@ API for the [password-management validation flow](docs/password-management.md).
 | Hide/show collections‖                                   | Yes   | Yes        | No    | No      |
 | Hide/show Boards‖                                        | Yes   | Yes        | No    | No      |
 | Manage any collection (incl. orphaned)‖                  | Yes   | No         | No    | No      |
+| Ownerless-collections notice & summary (Admin page)‖     | Yes   | No         | No    | No      |
 | Create/update categories                                 | Yes   | Yes        | No    | No      |
 | Delete categories                                        | Yes   | Yes        | No    | No      |
 | Manage page (image table)                                | Yes   | Yes        | No    | No      |
@@ -136,7 +137,14 @@ collection they co-own or one owned by a program they belong to — and may
 assign only a program they belong to. Only admins can reassign collections
 **orphaned** by a program deletion (no user owners and no program owner).
 Staff and students can never manage the owner set, even on their own
-collections. See [docs/collections.md](docs/collections.md).
+collections. A collection that **holds** images (epic #2091) may never lose
+its last active admin/instructor owner: deleting, demoting or deactivating a
+user — or deleting a program — that would strand one fails with `409
+reassign_required` until the request names an active admin/instructor
+transfer target (`reassign_to_user_id`), who becomes a co-owner in the same
+write. Admins can audit ownerless rows via
+`GET /api/collections/ownerless-summary` and the Admin page notice. See
+[docs/collections.md](docs/collections.md).
 
 †† Collections and Boards have one unified access model — **Private,
 Hidden, Restricted, Public** — stored as `visibility` + `hidden` and

@@ -158,8 +158,14 @@ async def test_update_program_duplicate_name() -> None:
 async def test_delete_program_success() -> None:
     prog = SimpleNamespace(id=1, name="ToDelete")
 
+    mock_result = MagicMock()
+    mock_result.scalars.return_value.unique.return_value.all.return_value = []
+
     db = AsyncMock()
     db.get = AsyncMock(return_value=prog)
+    # Ownership-continuity candidates scan (epic #2091 decision 21) — no
+    # program-owned collections, so no strand guard fires.
+    db.execute = AsyncMock(return_value=mock_result)
     db.delete = AsyncMock()
     db.commit = AsyncMock()
 
@@ -176,20 +182,27 @@ async def test_delete_program_not_found() -> None:
     assert exc.value.status_code == 404
 
 
-async def test_delete_program_does_not_guard_on_owned_collections() -> None:
-    """The route never reads or blocks on collections: owned / scoped
-    collections are left to the FK actions (``SET NULL`` owner,
-    ``CASCADE`` scope rows). Its only writes are the two §6 demotion
-    UPDATEs — collections and Boards whose whole scope is the deleted
-    program drop Restricted→Hidden first."""
+async def test_delete_program_only_blocks_when_owned_collections_strand() -> None:
+    """The route reads program-owned collections once — the ownership-
+    continuity candidates scan (epic #2091 decision 21) — and only blocks
+    when one of them holds images and would be left ownerless. When the
+    scan is empty the delete proceeds: owned collections are left to the
+    FK actions (``SET NULL`` owner, ``CASCADE`` scope rows) and the only
+    writes are the two §6 demotion UPDATEs — collections and Boards whose
+    whole scope is the deleted program drop Restricted→Hidden first."""
     prog = SimpleNamespace(id=1, name="WithCollections")
+
+    mock_result = MagicMock()
+    mock_result.scalars.return_value.unique.return_value.all.return_value = []
+
     db = AsyncMock()
     db.get = AsyncMock(return_value=prog)
+    db.execute = AsyncMock(return_value=mock_result)
 
     await delete_program(1, MagicMock(), db)
     db.get.assert_awaited_once_with(Program, 1)
-    # One UPDATE per item model (Collection, Board) — no reads.
-    assert db.execute.await_count == 2
+    # One candidates read + one UPDATE per item model (Collection, Board).
+    assert db.execute.await_count == 3
     db.delete.assert_awaited_once_with(prog)
     db.commit.assert_awaited_once()
 

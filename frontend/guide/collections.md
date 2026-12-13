@@ -3,15 +3,15 @@
 Collections gather a handful of images into a named set — for example, the
 four views of one specimen, or a sequence that tells a story over time.
 
-Open the **Collections** tab in the app bar to see every collection you can
-view, both types together; use the **Type** filter to show only
-**Sequence** or **Synchronized** collections. Everyone who is signed in,
-including students, can see the tab; admins, instructors, staff and students
+Open **Collections** from the app bar — the icon immediately right of
+**Search** — to see the collections you own or co-own, filed and unfiled,
+both types together. Everyone who is signed in,
+including students, can open the page; admins, instructors, staff and students
 can all create their own collections (staff see every collection and, like
 students, edit the ones they own or co-own; with access levels enabled,
 Private collections are visible only to user owners by default). (If
-your HRIV instance doesn't show a Collections tab yet, the feature hasn't
-been switched on there — ask your administrator.)
+your HRIV instance doesn't show the Collections icon yet, the feature
+hasn't been switched on there — ask your administrator.)
 
 With access levels enabled, admins can enable **Admin view**
 in the Collections filter bar to include other owners' Private
@@ -209,11 +209,57 @@ collections they manage. The same rules as the dialog above apply (dedupe,
 the four-image cap on synchronized collections). An **Undo** action in the
 message at the bottom removes the image again.
 
+## Images a collection holds (collection homes)
+
+(Only when collection homes are switched on for your instance.)
+
+Adding an image to a collection normally creates a **link** — the image
+still lives in its category, and the collection just points at it. A
+sequence collection owned by an instructor, admin, or program can instead
+**hold** its own images: the image's home is the collection itself, so it
+no longer appears under any category or at the Browse root, and everyone
+who can open the collection can view it.
+
+- Upload straight into a collection by picking it as the destination in
+  **Add Images**, or move existing images in with ⋮ → **Move** or **Bulk
+  Edit** — eligible collections appear in the destination picker under
+  their category (your own unfiled ones under **Personal**). While
+  viewing or managing a sequence collection you can skip the picker
+  entirely: the **Upload images** button in the header (and in the
+  Manage Images dialog) files the upload into that collection directly.
+- Moving a held image elsewhere normally removes it from the collection;
+  the Move dialog's **Keep a link** option leaves it behind as an
+  ordinary linked member.
+- A collection that holds images can never become Private, and it can't
+  be deleted without first moving or recycling the images it holds —
+  deleting the collection moves them to **Recently deleted**.
+
+**Telling held from linked.** An image the collection only _points at_
+carries a small share-icon badge at the top-left of its tile — hover it
+to see where the image actually lives. Images the collection holds have
+no badge. The Manage Images dialog counts both kinds in its header
+("5 images live here · 3 images are linked from elsewhere") and treats
+them differently: linked images keep the ordinary remove control (that
+only detaches them from this collection — the image itself is untouched),
+while a held image has no remove control — use its corner menu to **Move
+image…** elsewhere or **Delete image…** (which sends it to Recently
+deleted and detaches it everywhere it is linked).
+
+**Where an image lives.** The image details panel names the home under
+**Location** — the collection (a link) plus the category it is filed in,
+or the ordinary category path for images that live in a category. Below
+it, **Also in** lists the other collections that point at the image, each
+a link you can follow. On the Manage page the same idea becomes columns:
+**Location** replaces Category, and **Also in** replaces Collections, so
+you can filter the table to the images living in — or linked from — one
+collection.
+
 ## Collections in Browse
 
 Collections appear on **Browse** only after a curator files them into a
-category. An unfiled collection is not a Browse tile; it remains available in
-the Collections tab and collection-management views. Open a filed tile to
+category. An unfiled collection is not a Browse tile; it remains available on
+the **Collections** page (in the **My Collections** tab) and in
+the collection-management views. Open a filed tile to
 view the collection; its breadcrumb shows the filed location and links back
 into Browse. To feature a collection near the top of Browse, file it into a
 top-level category such as **Featured**.
@@ -221,15 +267,25 @@ top-level category such as **Featured**.
 - Tiles keep a fixed width and can be dragged to reorder them among the
   images and categories in the same folder; the order is shared for every
   viewer.
-- Admins and instructors can **file** a collection into a category or choose
-  **None. Access in Collections.** to unfile it, using the card's **Move** action (the
-  folder icon in the cover's top-right corner), the **Category** picker in
-  the collection's edit dialog, or by dragging a filed tile
-  onto a category tile's _Move here_ zone. Filing is curatorial, not
-  ownership-bound — any admin/instructor can file any collection.
+- Admins and instructors can **file** a collection into a category using the
+  card's **Move** action (the folder icon in the cover's top-right corner),
+  the **Category** picker in the collection's edit dialog, or by dragging a
+  filed tile onto a category tile's _Move here_ zone. Those surfaces only
+  file between course categories — to **unfile** a collection, use
+  **Convert to personal collection** in the manage-structure dialog, or
+  pick **Private** in the collection's Visible to editor; either way it
+  leaves Browse and stays available on the **Collections** page. Filing
+  is curatorial, not ownership-bound — any admin/instructor can file any
+  collection. Unfiling a collection that holds images lands it as
+  **Hidden** — it stays hidden if you file it again until you explicitly
+  show it.
 - A **Private** collection is never a Browse tile — filing one shows a
   warning that only its owners can see it and it cannot be filed in a
   category. To file it, first give it a non-private level in the editor.
+- The **Manage structure** window (**Manage → Categories**) lists filed
+  collections where they sit in the tree — see
+  [Managing Categories](categories#collections-in-the-tree) for the
+  row menus, conversions, and drag rules.
 - **Add to Collection** remains available for adding images to unfiled
   collections. The former top-level tile drag-add path is no longer available to
   students adding images to their own unfiled collections.
@@ -261,8 +317,16 @@ collection, and owners can't hide or unhide their own collections.
 
 ## Find a collection
 
-Use the filter bar above the collections — it applies to the Cards, Table
-and Graph views alike:
+The **Collections** page lists everything you own or co-own under two
+tabs — **My Collections** (unfiled) and **Course Collections**
+(filed in a course category, each card captioned with its category path) —
+with a **Search my collections** box and a sort picker above them that
+narrow and reorder the tabs as you type. Students see a single flat
+grid instead of the two tabs.
+
+Other roles can switch the page to its **Table** or **Graph** view to work
+with every collection they can see. There, use the filter bar above the
+list — it applies to the Table and Graph views alike:
 
 - **Name** – matches name, description or owner.
 - **Type** – **Sequence** or **Synchronized** only.
@@ -274,14 +338,15 @@ and Graph views alike:
   **Shown only**.
 - **Category** – collections filed in a category or anywhere beneath it.
 
-Filtering, sorting and paging happen on the server in the Cards and Table
-views — changing a filter or the sort returns you to the first page, and a
+Filtering, sorting and paging happen on the server in the Table view —
+changing a filter or the sort returns you to the first page, and a
 pagination footer under the list lets you pick the page size and move
 between pages. In the Graph view the same facets only highlight matches.
 
 Each card shows the cover image, how many images it holds, a type icon
 beside the name (carousel for a sequence, columns for a synchronized
-collection), and a visibility chip.
+collection), and a visibility chip. Cards for collections you can edit
+also carry a **Manage images** shortcut in the cover overlay.
 
 Collections also appear in the top-bar **Search** — both name and
 description are searched, and the **Collections** chip narrows results to
@@ -351,12 +416,13 @@ the dialog and try again.
 When a collection's last user owner and its program owner are gone (both
 deleted), the collection becomes _orphaned_. Administrators can find these
 with the **Owner** filter's _No owner (orphaned)_ option and assign owners
-with **Owners**.
+with **Owners** — or review and reassign them one row at a time from the
+orphaned-collections notice on the **Admin** page.
 :::
 
 ## Collections table
 
-Switch the **Collections** tab to its **Table** view to list every
+Switch the **Collections** page to its **Table** view to list every
 collection you can see — both types together — in sortable columns (all
 except Cover, Programs and Groups; sorting and paging are server-side, so
 a column click re-orders the whole list, not just the page shown). The

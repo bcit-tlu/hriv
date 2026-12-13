@@ -27,6 +27,9 @@ export interface ProcessingJob {
   errorMessage?: string
   imageId?: number
   bulkImportJobId?: number
+  /** Destination home collection for uploads homed in one (epic #2091) —
+   *  completion reloads the open detail so the new members appear (#2101). */
+  collectionId?: number
   /**
    * `rehydrated` marks a failure restored from a persisted `SourceImage` row
    * on load rather than observed live during this page session.
@@ -95,6 +98,11 @@ export interface UseProcessingJobsDeps {
    *  callers refresh other views holding that image (e.g. an open collection
    *  detail) so a stale copy cannot seed a later edit. */
   onImageProcessed?: (imageId: number) => void
+  /** Fires when an upload homed in a collection finishes processing — the
+   *  members only exist server-side from that moment, so any open view of
+   *  the collection reloads now (an acceptance-time reload races ahead of
+   *  the write). Covers single and bulk uploads (#2101). */
+  onCollectionImagesChanged?: (collectionId: number) => void
 }
 
 export interface VisibleJobsFilter {
@@ -146,6 +154,7 @@ export function useProcessingJobs(deps: UseProcessingJobsDeps) {
     setSelectedImage,
     setImagesVersion,
     onImageProcessed,
+    onCollectionImagesChanged,
   } = deps
 
   const [processingJobs, setProcessingJobs] = useState<ProcessingJob[]>([])
@@ -330,6 +339,7 @@ export function useProcessingJobs(deps: UseProcessingJobsDeps) {
             }
           }
           if (imageId != null) onImageProcessed?.(imageId)
+          if (job.collectionId != null) onCollectionImagesChanged?.(job.collectionId)
           refs.delete(job.id)
           setProcessingJobs((prev) =>
             prev.map((j) =>
@@ -482,6 +492,9 @@ export function useProcessingJobs(deps: UseProcessingJobsDeps) {
             }
             await refreshImageListsAfterCompletion({ swallowNonAuth: true })
             setImagesVersion((v) => v + 1)
+            if (updated.home_collection_id != null) {
+              onCollectionImagesChanged?.(updated.home_collection_id)
+            }
           }
         } catch (err) {
           if (isAuthFailure(err)) {
@@ -624,7 +637,13 @@ export function useProcessingJobs(deps: UseProcessingJobsDeps) {
   }, [])
 
   const handleProcessingStarted = useCallback(
-    (sourceImageId: number, filename: string, fileSize: number, uploadId: number) => {
+    (
+      sourceImageId: number,
+      filename: string,
+      fileSize: number,
+      uploadId: number,
+      collectionId?: number,
+    ) => {
       setProcessingJobs((prev) => {
         const uploadingJob = prev.find((j) => j.status === 'uploading' && j.uploadId === uploadId)
         if (uploadingJob) {
@@ -640,6 +659,7 @@ export function useProcessingJobs(deps: UseProcessingJobsDeps) {
                   startedAt: Date.now(),
                   uploadId: undefined,
                   uploadProgress: undefined,
+                  collectionId,
                 }
               : j,
           )
@@ -662,6 +682,7 @@ export function useProcessingJobs(deps: UseProcessingJobsDeps) {
             serverProgress: 0,
             fileSize,
             startedAt: Date.now(),
+            collectionId,
           },
         ]
       })

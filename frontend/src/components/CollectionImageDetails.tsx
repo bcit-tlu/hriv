@@ -1,5 +1,6 @@
 import { createContext, useContext, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import type { CollectionRef } from '../api'
 import type { ImageItem, ImageSourceInfo } from '../types'
 import type { MeasurementConfig } from './imageViewerUtils'
 import { useImageSourceInfo } from '../useImageSourceInfo'
@@ -24,6 +25,12 @@ interface CollectionImageDetailsContextValue {
   groupNames: string[]
   measurement?: MeasurementConfig | null
   sourceInfo: ImageSourceInfo | null
+  /** Epic #2091 homes flag — gates the Location/Also in rows (#2101). */
+  collectionHomesEnabled: boolean
+  /** Other caller-visible collections linking the member (home excluded). */
+  alsoIn?: CollectionRef[]
+  /** In-app navigation for the Also in links. */
+  onOpenCollection?: (id: number) => void
   /** Unique drawer id — synchronized panes can have two drawers open at once. */
   drawerId: string
   /**
@@ -40,6 +47,12 @@ export interface CollectionImageDetailsProps {
   programNames: string[]
   groupNames: string[]
   measurement?: MeasurementConfig | null
+  /** Epic #2091 homes flag — gates the Location/Also in rows (#2101). */
+  collectionHomesEnabled?: boolean
+  /** Other caller-visible collections linking the member (home excluded). */
+  alsoIn?: CollectionRef[]
+  /** In-app navigation for the Also in links. */
+  onOpenCollection?: (id: number) => void
   /** Disables the trigger (e.g. canvas edit mode, #1863) and forces the drawer closed. */
   disabled?: boolean
   /** localStorage namespace for the drawer's open state — persists across
@@ -62,6 +75,9 @@ export function CollectionImageDetails({
   programNames,
   groupNames,
   measurement,
+  collectionHomesEnabled = false,
+  alsoIn,
+  onOpenCollection,
   disabled = false,
   drawerName,
   children,
@@ -103,6 +119,9 @@ export function CollectionImageDetails({
       groupNames,
       measurement,
       sourceInfo,
+      collectionHomesEnabled,
+      alsoIn,
+      onOpenCollection,
       drawerId,
       drawerLabel,
     }),
@@ -115,6 +134,9 @@ export function CollectionImageDetails({
       groupNames,
       measurement,
       sourceInfo,
+      collectionHomesEnabled,
+      alsoIn,
+      onOpenCollection,
       drawerId,
       drawerLabel,
     ],
@@ -152,6 +174,9 @@ export function CollectionImageDetailsDrawer() {
       groupNames={ctx.groupNames}
       measurement={ctx.measurement}
       sourceInfo={ctx.sourceInfo}
+      collectionHomesEnabled={ctx.collectionHomesEnabled}
+      alsoIn={ctx.alsoIn}
+      onOpenCollection={ctx.onOpenCollection}
       open={ctx.open}
       onOpenChange={ctx.setOpen}
       triggerRef={ctx.triggerRef}
@@ -170,6 +195,9 @@ export function CollectionImageDetailsPanel() {
       programNames={ctx.programNames}
       groupNames={ctx.groupNames}
       measurement={ctx.measurement}
+      collectionHomesEnabled={ctx.collectionHomesEnabled}
+      alsoIn={ctx.alsoIn}
+      onOpenCollection={ctx.onOpenCollection}
     />
   )
 }

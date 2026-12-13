@@ -8,6 +8,7 @@ import DialogTitle from '@mui/material/DialogTitle'
 import Typography from '@mui/material/Typography'
 import { privateFilingWarning } from '../collectionUtils'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
 import type { Category, CollectionSummary, Group, Program } from '../types'
 
 interface MoveCollectionDialogProps {
@@ -31,6 +32,10 @@ interface MoveCollectionDialogProps {
   onToggleVisibility?: (categoryId: number) => Promise<void>
   programs?: Program[]
   groups?: Group[]
+  /** `collection_homes` flag (#2099): course-category terminology and a
+   *  blank, non-selectable root row (#2102) — unfiling lives in the
+   *  manage-structure dialog, not here. */
+  collectionHomesEnabled?: boolean
 }
 
 /**
@@ -50,6 +55,7 @@ export default function MoveCollectionDialog({
   onToggleVisibility,
   programs,
   groups,
+  collectionHomesEnabled = false,
 }: MoveCollectionDialogProps) {
   const [newCategoryId, setNewCategoryId] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
@@ -75,20 +81,33 @@ export default function MoveCollectionDialog({
       fullWidth
       TransitionProps={{ onEnter: handleEnter }}
     >
-      <DialogTitle>Move Collection</DialogTitle>
+      <DialogTitle>
+        {/* Epic #2091 decision 12 verb (#2102); legacy title when off. */}
+        {collectionHomesEnabled ? 'Move to a course category' : 'Move Collection'}
+      </DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
         {collection && (
           <Typography variant="body2" color="text.secondary">
-            File &ldquo;{collection.name}&rdquo; into a Browse category. Collections that
-            aren&apos;t filed don&apos;t appear on Browse.
+            {collectionHomesEnabled ? (
+              <>
+                Choose a course category for &ldquo;{collection.name}&rdquo;. Collections without a
+                category don&apos;t appear on Browse.
+              </>
+            ) : (
+              <>
+                File &ldquo;{collection.name}&rdquo; into a Browse category. Collections that
+                aren&apos;t filed don&apos;t appear on Browse.
+              </>
+            )}
           </Typography>
         )}
         <CategoryPickerSelect
           categories={categories}
-          value={newCategoryId}
-          onChange={setNewCategoryId}
+          value={categoryDestination(newCategoryId)}
+          onChange={(d) => setNewCategoryId(destinationToCategoryId(d))}
           label="Destination"
-          rootLabel="None. Access in Collections."
+          rootLabel={collectionHomesEnabled ? 'No category' : 'None. Access in Collections.'}
+          blankRootRow={collectionHomesEnabled}
           onAddCategory={onAddCategory}
           onEditCategory={onEditCategory}
           onToggleVisibility={onToggleVisibility}

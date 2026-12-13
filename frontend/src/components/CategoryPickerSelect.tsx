@@ -1,9 +1,10 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import Box from '@mui/material/Box'
 import FormControl from '@mui/material/FormControl'
 import IconButton from '@mui/material/IconButton'
 import InputLabel from '@mui/material/InputLabel'
 import ListItemText from '@mui/material/ListItemText'
+import ListSubheader from '@mui/material/ListSubheader'
 import MenuItem from '@mui/material/MenuItem'
 import Select from '@mui/material/Select'
 import Tooltip from '@mui/material/Tooltip'
@@ -13,22 +14,29 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import DeleteIcon from '@mui/icons-material/Delete'
 import EditIcon from '@mui/icons-material/Edit'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import ViewCarouselIcon from '@mui/icons-material/ViewCarousel'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import Visibility from '@mui/icons-material/Visibility'
 import type { SelectChangeEvent } from '@mui/material/Select'
-import type { Category, Group, Program } from '../types'
+import type { Category, CollectionSummary, Group, Program } from '../types'
 import { narrowGroupIds, narrowProgramIds } from '../categoryUtils'
 import { getVisibilityColors } from '../theme'
 import { MAX_DEPTH } from '../types'
 import { useColorMode } from '../useColorMode'
+import AccessCue from './AccessCue'
 import AddCategoryDialog from './AddCategoryDialog'
 import CategoryRestrictionIcons from './CategoryRestrictionIcons'
 import EditCategoryDialog from './EditCategoryDialog'
+import { fetchCollections } from '../api'
+import { apiCollectionSummaryToSummary, canCollectionBeHome } from '../collectionUtils'
 import {
   flattenCategoryOptions,
+  flattenDestinationOptions,
   formatCategoryItemCounts,
   getAncestorHiddenIds,
+  type DestinationOption,
   type FlatCategoryOption,
+  type PickerDestination,
 } from './categoryOptionUtils'
 import { useCategoryTreeExpansionPreferences } from '../useCategoryTreeExpansionPreferences'
 
@@ -54,16 +62,34 @@ function findCategoryById(nodes: Category[], id: number): Category | null {
 // Sentinel value so MUI fires onChange even when external value is already null
 const ROOT_VALUE = '__root__'
 const ADD_ROOT_VALUE = '__add_root__'
+// Select values are namespaced strings because category and collection ids
+// share the same numeric space.
+const encodeCategory = (id: number) => `cat:${id}`
+const encodeCollection = (id: number) => `col:${id}`
 
+// PickerDestination and its category-only helpers live in
+// categoryOptionUtils.ts (react-refresh: component files export components only).
 interface CategoryPickerSelectProps {
   categories: Category[]
-  value: number | null
-  onChange: (categoryId: number | null) => void
+  value: PickerDestination | null
+  onChange: (destination: PickerDestination | null) => void
   label?: string
   excludeCategoryId?: number
   includeRoot?: boolean
+  /** Epic #2091/#2098: list home-capable collections (sequence, admin/
+   *  instructor/program-owned, never Private, caller may edit) as selectable
+   *  leaves under their filing categories, plus a "Personal" group for the
+   *  caller's own unfiled collections that hold images. Off → unchanged
+   *  category-only picker. Mirrors server validation (422/403); UX only. */
+  includeCollections?: boolean
   /** Text for the null/root filing option. */
   rootLabel?: string
+  /** Renders the root row visually blank and NON-selectable (#2102): a
+   *  presentation-only spacer anchoring the top-level add-child affordance,
+   *  not a filing destination. rootLabel no longer appears in the dropdown —
+   *  it only names the unfiled state in the collapsed select (muted, not
+   *  italic) when the current value is root. */
+  blankRootRow?: boolean
   /** Text shown in the collapsed select when value is null. Works with both includeRoot={true} (e.g. BulkEditImagesModal — placeholder shows initially, root option still available in dropdown) and includeRoot={false} (null means "no selection" only). */
   placeholder?: string
   /** Disables the select — e.g. a Private collection is never filed (#1982). */
@@ -101,9 +127,11 @@ export default function CategoryPickerSelect({
   label = 'Category',
   excludeCategoryId,
   includeRoot = true,
-  rootLabel = 'None (top level)',
+  rootLabel = 'None (top-level) category',
+  blankRootRow = false,
   placeholder,
   disabled = false,
+  includeCollections = false,
   onAddCategory,
   onDeleteCategory,
   onEditCategory,
@@ -122,7 +150,7 @@ export default function CategoryPickerSelect({
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [editingOptId, setEditingOptId] = useState<number | null>(null)
 
-  const options = useMemo(() => {
+  const options = useMemo((): DestinationOption[] => {
     let excludeIds: Set<number> | undefined
     if (excludeCategoryId != null) {
       const cat = findCategoryById(categories, excludeCategoryId)
@@ -130,17 +158,64 @@ export default function CategoryPickerSelect({
         excludeIds = collectDescendantIds(cat)
       }
     }
-    return flattenCategoryOptions(categories, 0, excludeIds)
-  }, [categories, excludeCategoryId])
+    if (includeCollections) {
+      return flattenDestinationOptions(categories, excludeIds)
+    }
+    return flattenCategoryOptions(categories, 0, excludeIds).map((o) => ({
+      ...o,
+      kind: 'category' as const,
+      leafCount: 0,
+    }))
+  }, [categories, excludeCategoryId, includeCollections])
+
+  // The "Personal" group (#2098): the caller's own unfiled collections that
+  // hold images. Fetched once per mount — converts are rare mid-session, and
+  // filed leaves ride the always-fresh `categories` prop.
+  const [personalHomes, setPersonalHomes] = useState<CollectionSummary[]>([])
+  useEffect(() => {
+    if (!includeCollections) return
+    let cancelled = false
+    fetchCollections({ mine: true, uncategorized: true })
+      .then((rows) => {
+        if (cancelled || rows == null) return
+        setPersonalHomes(
+          rows
+            .map(apiCollectionSummaryToSummary)
+            .filter(
+              (c) => canCollectionBeHome(c) && c.permissions.canEdit && (c.homedCount ?? 0) > 0,
+            )
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        )
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [includeCollections])
+
+  const collectionLabelById = useMemo(() => {
+    const map = new Map<number, string>()
+    for (const o of options) {
+      if (o.kind === 'collection' && o.collection) map.set(o.collection.id, o.collection.name)
+    }
+    for (const c of personalHomes) map.set(c.id, c.name)
+    return map
+  }, [options, personalHomes])
 
   const addSiblingNames = useMemo(
-    () => options.filter((o) => o.parentId === addParentId).map((o) => o.label),
+    () =>
+      options
+        .filter((o) => o.kind === 'category' && o.parentId === addParentId)
+        .map((o) => o.label),
     [options, addParentId],
   )
 
   // Derive editingOpt from ID + options so it stays fresh without an extra render
   const editingOpt = useMemo(
-    () => (editingOptId != null ? (options.find((o) => o.id === editingOptId) ?? null) : null),
+    () =>
+      editingOptId != null
+        ? (options.find((o) => o.kind === 'category' && o.id === editingOptId) ?? null)
+        : null,
     [editingOptId, options],
   )
 
@@ -148,7 +223,12 @@ export default function CategoryPickerSelect({
     () =>
       editingOpt
         ? options
-            .filter((o) => o.parentId === editingOpt.parentId && o.id !== editingOpt.id)
+            .filter(
+              (o) =>
+                o.kind === 'category' &&
+                o.parentId === editingOpt.parentId &&
+                o.id !== editingOpt.id,
+            )
             .map((o) => o.label)
         : [],
     [options, editingOpt],
@@ -231,12 +311,30 @@ export default function CategoryPickerSelect({
     useCategoryTreeExpansionPreferences(options)
 
   const selectValue =
-    value == null ? (placeholder ? '' : includeRoot ? ROOT_VALUE : '') : String(value)
+    value == null
+      ? placeholder
+        ? ''
+        : includeRoot
+          ? ROOT_VALUE
+          : ''
+      : value.kind === 'root'
+        ? ROOT_VALUE
+        : value.kind === 'category'
+          ? encodeCategory(value.categoryId)
+          : encodeCollection(value.collectionId)
 
   const handleChange = (e: SelectChangeEvent<string>) => {
     const val = e.target.value
     if (val === ADD_ROOT_VALUE) return
-    onChange(val === '' || val === ROOT_VALUE ? null : Number(val))
+    if (val === '') {
+      onChange(null)
+    } else if (val === ROOT_VALUE) {
+      onChange({ kind: 'root' })
+    } else if (val.startsWith('col:')) {
+      onChange({ kind: 'collection', collectionId: Number(val.slice(4)) })
+    } else {
+      onChange({ kind: 'category', categoryId: Number(val.slice(4)) })
+    }
   }
 
   const handleAddClick = (e: React.MouseEvent, parentId: number | null, parentLabel?: string) => {
@@ -256,7 +354,7 @@ export default function CategoryPickerSelect({
     if (onAddCategory) {
       const newId = await onAddCategory(categoryLabel, addParentId, programIds, groupIds, status)
       if (typeof newId === 'number') {
-        onChange(newId)
+        onChange({ kind: 'category', categoryId: newId })
       }
     }
   }
@@ -303,39 +401,88 @@ export default function CategoryPickerSelect({
               if (placeholder) return <em>{placeholder}</em>
               return ''
             }
-            if (selected === ROOT_VALUE) return <em>{rootLabel}</em>
-            const opt = options.find((o) => String(o.id) === selected)
+            if (selected === ROOT_VALUE) {
+              return blankRootRow ? (
+                <Box component="span" sx={{ color: 'text.secondary' }}>
+                  {rootLabel}
+                </Box>
+              ) : (
+                <em>{rootLabel}</em>
+              )
+            }
+            if (selected.startsWith('col:')) {
+              return collectionLabelById.get(Number(selected.slice(4))) ?? selected
+            }
+            const opt = options.find(
+              (o) => o.kind === 'category' && encodeCategory(o.id) === selected,
+            )
             return opt?.label ?? selected
           }}
         >
-          {includeRoot && (
-            <MenuItem value={ROOT_VALUE}>
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  width: '100%',
-                }}
-              >
-                <ListItemText>
-                  <em>{rootLabel}</em>
-                </ListItemText>
-                {onAddCategory && (
-                  <Tooltip title="Add child category">
-                    <IconButton
-                      size="small"
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => handleAddClick(e, null)}
-                      sx={{ ml: 1, p: 0.5 }}
-                    >
-                      <AddIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-              </Box>
-            </MenuItem>
-          )}
+          {includeRoot &&
+            (blankRootRow ? (
+              // Blank root row (#2102): greyed-out and NON-selectable — it
+              // is NOT a filing destination (unfiling lives in the manage-
+              // structure dialog), it only anchors the top-level add-child
+              // affordance. A MUI Select coerces every child into an option,
+              // so `disabled` is the framework-native way to make the row
+              // inert (skipped by arrow navigation, click-proof); the button
+              // re-enables pointer events for itself. The collapsed select
+              // still names the unfiled state via rootLabel (muted).
+              <MenuItem value={ROOT_VALUE} disabled>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'flex-end',
+                    width: '100%',
+                  }}
+                >
+                  {onAddCategory && (
+                    <Tooltip title="Add child category">
+                      <IconButton
+                        size="small"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => handleAddClick(e, null)}
+                        // The row is inert but the button is not: re-enable
+                        // pointer events AND the normal action color so it
+                        // reads as operable, not disabled.
+                        sx={{ p: 0.5, pointerEvents: 'auto', color: 'action.active' }}
+                      >
+                        <AddIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </Box>
+              </MenuItem>
+            ) : (
+              <MenuItem value={ROOT_VALUE}>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                  }}
+                >
+                  <ListItemText>
+                    <em>{rootLabel}</em>
+                  </ListItemText>
+                  {onAddCategory && (
+                    <Tooltip title="Add child category">
+                      <IconButton
+                        size="small"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => handleAddClick(e, null)}
+                        sx={{ ml: 1, p: 0.5 }}
+                      >
+                        <AddIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </Box>
+              </MenuItem>
+            ))}
           {!includeRoot && onAddCategory && (
             <MenuItem
               value={ADD_ROOT_VALUE}
@@ -358,8 +505,38 @@ export default function CategoryPickerSelect({
           {visibleOptions.map((opt) => {
             const inheritedHidden = ancestorHiddenIds.has(opt.id)
             const effectivelyHidden = opt.status === 'hidden' || inheritedHidden
+            if (opt.kind === 'collection' && opt.collection) {
+              // Home-capable collection leaf (#2098): never has children,
+              // so no expand toggle — the type icon keeps visual alignment.
+              return (
+                <MenuItem
+                  key={opt.id}
+                  value={encodeCollection(opt.collection.id)}
+                  sx={{ pl: 2 + opt.depth * 3 }}
+                >
+                  <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flexGrow: 1 }}>
+                    <Box
+                      sx={{ width: 30, flexShrink: 0, display: 'flex', justifyContent: 'center' }}
+                    >
+                      <ViewCarouselIcon fontSize="small" color="action" />
+                    </Box>
+                    <ListItemText>
+                      {'└ '}
+                      {opt.label}
+                      <AccessCue
+                        variant="icon"
+                        visibility={opt.collection.visibility}
+                        hidden={opt.collection.hidden}
+                        accessLevel={opt.collection.accessLevel}
+                        sx={{ ml: 0.5 }}
+                      />
+                    </ListItemText>
+                  </Box>
+                </MenuItem>
+              )
+            }
             return (
-              <MenuItem key={opt.id} value={String(opt.id)} sx={{ pl: 2 + opt.depth * 3 }}>
+              <MenuItem key={opt.id} value={encodeCategory(opt.id)} sx={{ pl: 2 + opt.depth * 3 }}>
                 <Box
                   sx={{
                     display: 'flex',
@@ -369,7 +546,7 @@ export default function CategoryPickerSelect({
                   }}
                 >
                   <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flexGrow: 1 }}>
-                    {opt.childCount > 0 ? (
+                    {opt.childCount > 0 || opt.leafCount > 0 ? (
                       <IconButton
                         size="small"
                         aria-label={`${isExpanded(opt.id) ? 'Collapse' : 'Expand'} ${opt.label}`}
@@ -513,6 +690,35 @@ export default function CategoryPickerSelect({
               </MenuItem>
             )
           })}
+          {includeCollections && personalHomes.length > 0 && (
+            <ListSubheader disableSticky sx={{ lineHeight: '32px' }}>
+              Personal
+            </ListSubheader>
+          )}
+          {includeCollections &&
+            personalHomes.map((collection) => (
+              <MenuItem
+                key={`personal-${collection.id}`}
+                value={encodeCollection(collection.id)}
+                sx={{ pl: 2 }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flexGrow: 1 }}>
+                  <Box sx={{ width: 30, flexShrink: 0, display: 'flex', justifyContent: 'center' }}>
+                    <ViewCarouselIcon fontSize="small" color="action" />
+                  </Box>
+                  <ListItemText>
+                    {collection.name}
+                    <AccessCue
+                      variant="icon"
+                      visibility={collection.visibility}
+                      hidden={collection.hidden}
+                      accessLevel={collection.accessLevel}
+                      sx={{ ml: 0.5 }}
+                    />
+                  </ListItemText>
+                </Box>
+              </MenuItem>
+            ))}
         </Select>
       </FormControl>
 

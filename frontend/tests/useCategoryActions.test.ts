@@ -439,6 +439,102 @@ describe('useCategoryActions', () => {
       )
     })
 
+    it('persists refiled collections through the versioned move POST (#2099)', async () => {
+      const col = makeCollectionSummary({ id: 7, categoryId: 1, version: 3 })
+      const deps = makeDeps({
+        categories: [makeCategory({ id: 1, collections: [col] }), makeCategory({ id: 2 })],
+        moveCollectionApi: vi.fn().mockResolvedValue(makeCollection({ id: 7, categoryId: 2 })),
+      })
+      const reportOrder = vi
+        .spyOn(tileOrderingCoordinator, 'reportOrder')
+        .mockImplementation(() => {})
+      const { result } = renderHook(() => useCategoryActions(deps))
+
+      await act(async () => {
+        await result.current.reorderTilesFromManage(
+          [],
+          [{ scope: 2, order: [{ type: 'collection', id: 7 }] }],
+          [{ collectionId: 7, newParentId: 2 }],
+        )
+      })
+
+      expect(deps.moveCollectionApi).toHaveBeenCalledWith(7, 2, 3)
+      expect(reportOrder).toHaveBeenCalledWith(
+        2,
+        [{ type: 'collection', id: 7 }],
+        undefined,
+        undefined,
+      )
+    })
+
+    it('shows error snack and re-throws when a collection refile fails (#2099)', async () => {
+      const col = makeCollectionSummary({ id: 7, categoryId: 1, version: 3 })
+      const deps = makeDeps({
+        categories: [makeCategory({ id: 1, collections: [col] }), makeCategory({ id: 2 })],
+        moveCollectionApi: vi.fn().mockRejectedValue(new Error('refile failed')),
+      })
+      const reportOrder = vi
+        .spyOn(tileOrderingCoordinator, 'reportOrder')
+        .mockImplementation(() => {})
+      const { result } = renderHook(() => useCategoryActions(deps))
+
+      await act(async () => {
+        await expect(
+          result.current.reorderTilesFromManage(
+            [],
+            [{ scope: 2, order: [{ type: 'collection', id: 7 }] }],
+            [{ collectionId: 7, newParentId: 2 }],
+          ),
+        ).rejects.toThrow('refile failed')
+      })
+
+      expect(deps.setErrorSnack).toHaveBeenCalled()
+      expect(reportOrder).not.toHaveBeenCalled()
+    })
+
+    it('carries collection moves through a deferred restriction confirmation (#2099)', async () => {
+      const parent = makeCategory({ id: 5, label: 'Restricted parent', programIds: [42] })
+      const cat = makeCategory({ id: 2, label: 'Cat', programIds: [] })
+      const col = makeCollectionSummary({ id: 7, categoryId: 2, version: 3 })
+      const filedCat = { ...cat, collections: [col] }
+      const deps = makeDeps({
+        categories: [parent, filedCat],
+        moveCollectionApi: vi.fn().mockResolvedValue(makeCollection({ id: 7, categoryId: 5 })),
+      })
+      mockUpdateCategory.mockResolvedValue({
+        id: 2,
+        label: 'Cat',
+        parent_id: 5,
+        program_ids: [],
+        group_ids: [],
+        status: null,
+        sort_order: 0,
+        version: 2,
+        metadata_extra: null,
+        created_at: '',
+        updated_at: '',
+      })
+      const { result } = renderHook(() => useCategoryActions(deps))
+
+      let pending!: Promise<void>
+      await act(async () => {
+        pending = result.current.reorderTilesFromManage(
+          [{ categoryId: 2, newParentId: 5 }],
+          [{ scope: 5, order: [{ type: 'category', id: 2 }] }],
+          [{ collectionId: 7, newParentId: 5 }],
+        )
+        await Promise.resolve()
+      })
+      expect(result.current.pendingMoveConfirm?.source).toBe('manage')
+      void pending.catch(() => {})
+
+      await act(async () => {
+        await result.current.confirmPendingMove()
+      })
+
+      expect(deps.moveCollectionApi).toHaveBeenCalledWith(7, 5, 3)
+    })
+
     it('shows error snack, re-throws, and skips ordering when a move fails', async () => {
       const deps = makeDeps({ categories: [makeCategory({ id: 2 })] })
       mockUpdateCategory.mockRejectedValue(new Error('move failed'))

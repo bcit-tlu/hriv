@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import BulkEditImagesModal from '../../src/components/BulkEditImagesModal'
-import { makeCategory } from '../helpers/fixtures'
+import { makeCategory, makeCollectionSummary } from '../helpers/fixtures'
 
 function renderModal(overrides: Partial<Parameters<typeof BulkEditImagesModal>[0]> = {}) {
   const onClose = overrides.onClose ?? vi.fn()
@@ -17,6 +17,8 @@ function renderModal(overrides: Partial<Parameters<typeof BulkEditImagesModal>[0
       categories={overrides.categories ?? []}
       programs={overrides.programs ?? []}
       selectedCount={overrides.selectedCount ?? 3}
+      collectionHomesEnabled={overrides.collectionHomesEnabled}
+      homedSelectedCount={overrides.homedSelectedCount}
     />,
   )
   return { ...result, onClose, onSave, onDelete }
@@ -55,6 +57,28 @@ describe('BulkEditImagesModal – delete error toast', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/cannot be undone/)).not.toBeInTheDocument()
+  })
+
+  it('notes how many selected images live in collections on delete confirm (#2101)', async () => {
+    const user = userEvent.setup()
+    renderModal({ collectionHomesEnabled: true, homedSelectedCount: 2 })
+
+    await user.click(screen.getByRole('button', { name: /delete 3 selected/i }))
+
+    expect(
+      screen.getByText(
+        /2 of these live in a collection — deleting removes them there and from every collection that links them/,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('omits the homed count when the flag is off or nothing selected is homed', async () => {
+    const user = userEvent.setup()
+    renderModal({ collectionHomesEnabled: false, homedSelectedCount: 2 })
+
+    await user.click(screen.getByRole('button', { name: /delete 3 selected/i }))
+
+    expect(screen.queryByText(/live in a collection/)).not.toBeInTheDocument()
   })
 
   it('shows an error toast when bulk save fails', async () => {
@@ -136,5 +160,72 @@ describe('BulkEditImagesModal – delete error toast', () => {
       expect(onDelete).toHaveBeenCalledTimes(1)
     })
     expect(screen.queryByText('Failed to delete images. Please try again.')).not.toBeInTheDocument()
+  })
+})
+
+describe('BulkEditImagesModal – move destinations (epic #2091/#2098)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const homeCollection = makeCollectionSummary({
+    id: 21,
+    name: 'Epithelium atlas',
+    type: 'sequence',
+    visibility: 'public',
+    homedCount: 2,
+    owners: [{ kind: 'user', userId: 7, name: 'Ada Lovelace', role: 'instructor' }],
+  })
+  const categoriesWithHome = [
+    makeCategory({ id: 1, label: 'Histology', collections: [homeCollection] }),
+  ]
+
+  it('bulk-homes the selection in a collection (no category key)', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    renderModal({ onSave, categories: categoriesWithHome, collectionHomesEnabled: true })
+
+    await user.click(screen.getByRole('combobox'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(within(listbox).getByRole('option', { name: /Epithelium atlas/ }))
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ home_collection_id: 21 }))
+  })
+
+  it('sends explicit nulls for the Browse root so homed images unhome', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    renderModal({ onSave, categories: categoriesWithHome, collectionHomesEnabled: true })
+
+    await user.click(screen.getByRole('combobox'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(within(listbox).getByRole('option', { name: /None \(top-level\) category/ }))
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({ category_id: null, home_collection_id: null }),
+    )
+  })
+
+  it('omits both keys when the picker is left at "(no change)"', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    renderModal({ onSave, categories: categoriesWithHome, collectionHomesEnabled: true })
+
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({}))
+  })
+
+  it('keeps the picker category-only when the flag is off', async () => {
+    const user = userEvent.setup()
+    renderModal({ categories: categoriesWithHome })
+
+    await user.click(screen.getByRole('combobox'))
+    const listbox = await screen.findByRole('listbox')
+    expect(
+      within(listbox).queryByRole('option', { name: /Epithelium atlas/ }),
+    ).not.toBeInTheDocument()
+    expect(document.querySelector('label')).toHaveTextContent('Move to Category')
   })
 })

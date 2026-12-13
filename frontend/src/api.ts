@@ -309,6 +309,50 @@ export function attachedCategoriesFromError(err: unknown): AttachedCategory[] | 
   return null
 }
 
+/**
+ * Epic #2091 decision 21: the 409 a user/program delete, demotion, or
+ * deactivation returns when it would strand collections that hold images.
+ * The request must be retried with `reassign_to_user_id` naming an active
+ * admin/instructor who takes ownership in the same transaction.
+ */
+export interface ReassignRequiredCollection {
+  id: number
+  name: string
+  type: string
+}
+
+export interface ReassignRequiredDetail {
+  code: 'reassign_required'
+  message: string
+  collections: ReassignRequiredCollection[]
+}
+
+function isReassignRequiredCollection(value: unknown): value is ReassignRequiredCollection {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'number' &&
+    typeof value.name === 'string' &&
+    typeof value.type === 'string'
+  )
+}
+
+export function isReassignRequiredDetail(value: unknown): value is ReassignRequiredDetail {
+  return (
+    isRecord(value) &&
+    value.code === 'reassign_required' &&
+    typeof value.message === 'string' &&
+    Array.isArray(value.collections) &&
+    value.collections.every(isReassignRequiredCollection)
+  )
+}
+
+export function reassignRequiredFromError(err: unknown): ReassignRequiredCollection[] | null {
+  if (err instanceof ApiError && err.status === 409 && isReassignRequiredDetail(err.data)) {
+    return err.data.collections
+  }
+  return null
+}
+
 function parseError(text: string): { message: string; data?: unknown } {
   let message = text
   let data: unknown = undefined
@@ -422,12 +466,28 @@ export interface ApiCategoryTree extends ApiCategory {
   collections: ApiCollectionSummary[]
 }
 
+/** Server-resolved image location (#2095). `category_path` is the `›`-joined
+ *  label chain of the image's category — or, for a homed image, of the
+ *  category its home collection is filed in. `home_collection_*` are set
+ *  only for homed images. */
+export interface ApiImageLocation {
+  category_path: string | null
+  home_collection_id: number | null
+  home_collection_name: string | null
+}
+
 export interface ApiImage {
   id: number
   name: string
   thumb: string
   tile_sources: string
   category_id: number | null
+  /** Collection home (epic #2091): mutually exclusive with `category_id`;
+   *  both null = Browse root. Read-only on responses. */
+  home_collection_id?: number | null
+  /** Resolved server-side where images are listed/opened (#2095); absent on
+   *  payloads that never wire the resolver. */
+  location?: ApiImageLocation | null
   copyright: string | null
   description: string | null
   /** Staff-only; null for students (scrubbed server-side). */
@@ -675,6 +735,13 @@ export function updateImage(
     thumb?: string
     tile_sources?: string
     category_id?: number | null
+    /** Collection homes (epic #2091): non-null rehomes the image into the
+     *  collection; explicit null moves a homed image to the Browse root.
+     *  Mutually exclusive with a non-null `category_id`. */
+    home_collection_id?: number | null
+    /** On move-out of a home collection, keep the image as a linked member
+     *  instead of dropping its membership (epic decision 8). */
+    keep_link?: boolean
     copyright?: string
     description?: string
     instructor_note?: string
@@ -703,6 +770,12 @@ export function deleteImage(id: number): Promise<void> {
 export function bulkUpdateImages(body: {
   image_ids: number[]
   category_id?: number | null
+  /** Collection homes (epic #2091): move every listed image's home to this
+   *  collection; explicit null moves homed images to the Browse root.
+   *  Mutually exclusive with a non-null `category_id`. */
+  home_collection_id?: number | null
+  /** On move-out of a home collection, keep images as linked members. */
+  keep_link?: boolean
   copyright?: string
   description?: string
   instructor_note?: string
@@ -761,22 +834,26 @@ export function fetchRecycleBinImages(limit: number, offset: number): Promise<Re
 }
 
 /** Restore binned images. ``categoryId`` undefined returns each image to its
- *  original category (422 ``original_category_missing`` when it is gone);
+ *  original location (422 ``original_category_missing`` when it is gone);
  *  null files at the Browse root; an id files into that category.
- *  ``fallbackCategoryId`` instead keeps surviving original categories and
- *  files only orphaned images — null for the Browse root. */
+ *  ``fallbackCategoryId`` instead keeps surviving original locations and
+ *  files only orphaned images — null for the Browse root. ``collectionId``
+ *  (epic #2091) homes every listed image in that collection. */
 export async function restoreRecycleBinImages(
   imageIds: number[],
   categoryId?: number | null,
   fallbackCategoryId?: number | null,
+  collectionId?: number,
 ): Promise<RecycleBinRestoreResult> {
   const body: {
     image_ids: number[]
     category_id?: number | null
     fallback_category_id?: number | null
+    collection_id?: number
   } = { image_ids: imageIds }
   if (categoryId !== undefined) body.category_id = categoryId
   if (fallbackCategoryId !== undefined) body.fallback_category_id = fallbackCategoryId
+  if (collectionId !== undefined) body.collection_id = collectionId
   return request('/admin/recycle-bin/images/restore', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -790,11 +867,34 @@ export function purgeRecycleBinImages(imageIds: number[]): Promise<void> {
   })
 }
 
-/** Preflight counts for the delete-category confirmation (#2088). */
+/** A bare `{id, name}` collection reference (epic #2091 warning payloads). */
+export interface CollectionRef {
+  id: number
+  name: string
+}
+
+/**
+ * One image plus the other collections that link it (#2096). `collections`
+ * names only collections the caller may view; the rest fold into
+ * `hidden_count`.
+ */
+export interface LinkedElsewhereImage {
+  image_id: number
+  image_name: string
+  collections: CollectionRef[]
+  hidden_count: number
+}
+
+/** Preflight counts for the delete-category confirmation (#2088, #2096). */
 export interface CategoryDeleteImpact {
   subcategory_count: number
   image_count: number
   collection_count: number
+  /** Collections anywhere in the subtree — non-empty blocks the delete
+   *  (epic #2091 decision 24). */
+  collections: CollectionRef[]
+  /** Images that would be binned and are linked from collections elsewhere. */
+  linked_elsewhere: LinkedElsewhereImage[]
 }
 
 export function fetchCategoryDeleteImpact(categoryId: number): Promise<CategoryDeleteImpact> {
@@ -844,6 +944,11 @@ export interface ApiCollectionSummary {
    *  graph legend. */
   student_curated: boolean
   image_count: number
+  /** Visible-member split by home (epic #2091): members homed in this
+   *  collection vs linked from elsewhere. Optional — the list response is
+   *  ETag-cached, so a payload written by an older API may not carry them. */
+  homed_count?: number
+  linked_count?: number
   cover_thumb: string | null
   /** Pinned cover member; `null` = first-member fallback. */
   cover_image_id: number | null
@@ -943,6 +1048,21 @@ export function fetchCollections(
   // conditional requests, so a browser-synthesized If-None-Match → 304
   // would resolve `undefined` and crash their `.map(...)` (#1892).
   return request(`/collections${qs ? `?${qs}` : ''}`, { cache: 'no-store', ...init })
+}
+
+/**
+ * Epic #2091 decision 18 / #2097: ownerless (orphaned) collections split
+ * into "holds images" vs "links only" — backs the Admin page notice.
+ * Admin-only on the server (403 otherwise).
+ */
+export interface OwnerlessCollectionsSummary {
+  total: number
+  holds_images: number
+  links_only: number
+}
+
+export function fetchOwnerlessCollectionsSummary(): Promise<OwnerlessCollectionsSummary> {
+  return request('/collections/ownerless-summary')
 }
 
 export interface PaginatedCollections {
@@ -1239,6 +1359,122 @@ export function saveCollectionViewport(
 }
 
 /**
+ * Preflight for the delete-collection confirmation (#2096): homed images go
+ * to the recycle bin, linked members die with the collection, and
+ * `linked_elsewhere` names the other collections that link the homed images.
+ */
+export interface CollectionDeleteImpact {
+  homed_count: number
+  linked_count: number
+  linked_elsewhere: LinkedElsewhereImage[]
+}
+
+export function fetchCollectionDeleteImpact(id: number): Promise<CollectionDeleteImpact> {
+  return request(`/collections/${id}/delete-impact`)
+}
+
+/**
+ * Which of a collection's homed images other collections link (#2095) —
+ * the standalone lookup behind the convert/delete linked-elsewhere
+ * warnings. #2101 consumes it for the homed-image delete confirmation and
+ * the convert-to-personal warning. Linking collections the caller may view
+ * are named; the rest fold into each entry's `hidden_count`.
+ */
+export function fetchLinkedElsewhere(id: number): Promise<{ images: LinkedElsewhereImage[] }> {
+  return request(`/collections/${id}/linked-elsewhere`)
+}
+
+/**
+ * Convert a leaf category into a sequence collection holding its images
+ * (epic #2091 decision 24's escape hatch, #2096). 422 `category_not_convertible`
+ * for root-level categories, sub-categories, filed collections, or in-flight
+ * writes. Admin/instructor only.
+ */
+export function convertCategoryToCollection(categoryId: number): Promise<ApiCollection> {
+  return request(`/categories/${categoryId}/convert-to-collection`, { method: 'POST' })
+}
+
+/** Preflight for the convert-to-category confirmation (#2096). */
+export interface ConvertToCategoryImpact {
+  /** Linked members dropped from the collection by the conversion. */
+  linked_members: { image_id: number; image_name: string }[]
+  saved_view_count: number
+  label_count: number
+  linked_elsewhere: LinkedElsewhereImage[]
+}
+
+export function fetchConvertToCategoryImpact(id: number): Promise<ConvertToCategoryImpact> {
+  return request(`/collections/${id}/convert-to-category-impact`)
+}
+
+export interface ConvertToCategoryResult {
+  category: ApiCategory
+  dropped_members: { image_id: number; image_name: string }[]
+  discarded_saved_views: number
+  discarded_labels: number
+}
+
+/**
+ * Convert a sequence collection back into a category (#2096, epic #2091
+ * decision 23): homed images refile into the new category, linked members
+ * are dropped. `parent_category_id` omitted reuses the collection's filed
+ * location; explicit `null` files at the Browse root. 422
+ * `collection_not_convertible` / `collection_holds_images` on the guarded
+ * cases.
+ */
+export function convertCollectionToCategory(
+  id: number,
+  body: { parent_category_id?: number | null },
+): Promise<ConvertToCategoryResult> {
+  return request(`/collections/${id}/convert-to-category`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+/**
+ * One row of the one-category duplicates report (#2103, epic #2091
+ * decision 15): a sequence course collection whose members are all homed
+ * in the same category. `exact_copy` rows can be converted in one step;
+ * the count fields describe what differs otherwise.
+ */
+export interface DuplicatesReportRow {
+  collection: { id: number; name: string; category_id: number }
+  category: { id: number; label: string; parent_id: number | null }
+  member_count: number
+  category_image_count: number
+  exact_copy: boolean
+  extra_in_category: number
+  subcategory_count: number
+  category_collection_count: number
+}
+
+/**
+ * The one-category duplicates report (admin/instructor): candidate
+ * collections sorted by name. Nothing is converted automatically.
+ */
+export function fetchCollectionDuplicatesReport(): Promise<DuplicatesReportRow[]> {
+  return request('/collections/duplicates-report')
+}
+
+/**
+ * Absorb the category a collection exactly duplicates (#2103): the images
+ * re-home into the collection (member order, saved views and labels are
+ * kept), the collection adopts the category's restrictions/Hidden state
+ * and re-files where the category sat, and the emptied category is
+ * removed. 422 `collection_not_exact_copy` when the pair is not exact.
+ */
+export function absorbCategoryIntoCollection(
+  id: number,
+  categoryId: number,
+): Promise<ApiCollection> {
+  return request(`/collections/${id}/absorb-category`, {
+    method: 'POST',
+    body: JSON.stringify({ category_id: categoryId }),
+  })
+}
+
+/**
  * File a collection into a Browse category (#1527): `category_id: null`
  * unfiles it from Browse. Admin/instructor-only — filing is
  * curatorial like moving images/categories, independent of ownership.
@@ -1484,6 +1720,9 @@ export function updateUser(
     password?: string | null
     must_change_password?: boolean
     program_ids?: number[]
+    /** Epic #2091 decision 21 — ownership target when the edit strands
+     *  collections that hold images (409 `reassign_required` without it). */
+    reassign_to_user_id?: number
   },
 ): Promise<ApiUser> {
   return request(`/users/${id}`, {
@@ -1492,8 +1731,9 @@ export function updateUser(
   })
 }
 
-export function deleteUser(id: number): Promise<void> {
-  return request(`/users/${id}`, { method: 'DELETE' })
+export function deleteUser(id: number, reassignToUserId?: number): Promise<void> {
+  const qs = reassignToUserId != null ? `?reassign_to_user_id=${reassignToUserId}` : ''
+  return request(`/users/${id}${qs}`, { method: 'DELETE' })
 }
 
 export interface PasswordSetupLink {
@@ -1520,7 +1760,7 @@ export function bulkUpdateUserProgram(
 }
 
 export function bulkUpdateUserRole(
-  body: { user_ids: number[]; role: string },
+  body: { user_ids: number[]; role: string; reassign_to_user_id?: number },
   init?: RequestInit,
 ): Promise<ApiUser[]> {
   return request('/users/bulk/role', {
@@ -1531,7 +1771,7 @@ export function bulkUpdateUserRole(
 }
 
 export function bulkUpdateUserActive(
-  body: { user_ids: number[]; active: boolean },
+  body: { user_ids: number[]; active: boolean; reassign_to_user_id?: number },
   init?: RequestInit,
 ): Promise<ApiUser[]> {
   return request('/users/bulk/active', {
@@ -1541,7 +1781,10 @@ export function bulkUpdateUserActive(
   })
 }
 
-export function bulkDeleteUsers(body: { user_ids: number[] }): Promise<void> {
+export function bulkDeleteUsers(body: {
+  user_ids: number[]
+  reassign_to_user_id?: number
+}): Promise<void> {
   return request('/users/bulk', {
     method: 'DELETE',
     body: JSON.stringify(body),
@@ -1574,8 +1817,9 @@ export function updateProgram(
   })
 }
 
-export function deleteProgram(id: number): Promise<void> {
-  return request(`/programs/${id}`, { method: 'DELETE' })
+export function deleteProgram(id: number, reassignToUserId?: number): Promise<void> {
+  const qs = reassignToUserId != null ? `?reassign_to_user_id=${reassignToUserId}` : ''
+  return request(`/programs/${id}${qs}`, { method: 'DELETE' })
 }
 
 // ── Groups ──────────────────────────────────────────────
@@ -1840,11 +2084,15 @@ export async function uploadSourceImage(
   active?: boolean,
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
+  /** Collection homes (epic #2091): home the processed image in this
+   *  collection. Mutually exclusive with a non-null `categoryId`. */
+  homeCollectionId?: number | null,
 ): Promise<ApiSourceImage> {
   const form = new FormData()
   form.append('file', file)
   if (name) form.append('name', name)
   if (categoryId != null) form.append('category_id', String(categoryId))
+  if (homeCollectionId != null) form.append('home_collection_id', String(homeCollectionId))
   if (copyright) form.append('copyright', copyright)
   if (description) form.append('description', description)
   if (instructorNote) form.append('instructor_note', instructorNote)
@@ -2021,6 +2269,9 @@ export interface ApiBulkImportJob {
   id: number
   status: string
   category_id: number | null
+  /** Batch destination collection (epic #2091); mutually exclusive with
+   *  `category_id`. Absent on payloads from an older API. */
+  home_collection_id?: number | null
   total_count: number
   completed_count: number
   failed_count: number
@@ -2038,12 +2289,16 @@ export async function bulkImportImages(
   active?: boolean,
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
+  /** Collection homes (epic #2091): home every imported image in this
+   *  collection. Mutually exclusive with a non-null `categoryId`. */
+  homeCollectionId?: number | null,
 ): Promise<ApiBulkImportJob> {
   const form = new FormData()
   for (const file of files) {
     form.append('files', file)
   }
   if (categoryId != null) form.append('category_id', String(categoryId))
+  if (homeCollectionId != null) form.append('home_collection_id', String(homeCollectionId))
   if (copyright) form.append('copyright', copyright)
   if (description) form.append('description', description)
   if (instructorNote) form.append('instructor_note', instructorNote)
@@ -2832,6 +3087,9 @@ export interface ApiFeatures {
   collections_home_shelf: boolean
   /** Epic #1975 — unified access levels; gates the access *changes* (#1981). */
   access_levels?: boolean
+  /** Epic #2091 — collections hold their own images; gates homed-image
+   *  destinations in the shared destination picker (#2098). */
+  collection_homes?: boolean
   /** Epic #1832 — announcements stream, page and bell for all roles. */
 }
 

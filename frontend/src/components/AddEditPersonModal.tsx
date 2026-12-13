@@ -23,7 +23,8 @@ import Typography from '@mui/material/Typography'
 import type { SelectChangeEvent } from '@mui/material/Select'
 import type { Role, Program } from '../types'
 import type { ApiUser } from '../api'
-import { userMessage } from '../api'
+import { reassignRequiredFromError, userMessage } from '../api'
+import OwnershipTransferPicker, { type OwnershipTransferBlock } from './OwnershipTransferPicker'
 
 export interface PersonFormData {
   name: string
@@ -33,6 +34,9 @@ export interface PersonFormData {
   password?: string | null
   must_change_password?: boolean
   program_ids?: number[]
+  /** Epic #2091 decision 21 — ownership target when the edit strands
+   *  collections that hold images (409 `reassign_required` without it). */
+  reassign_to_user_id?: number
 }
 
 interface AddEditPersonModalProps {
@@ -67,6 +71,10 @@ function AddEditPersonForm({
   const [programIds, setProgramIds] = useState<number[]>(user?.program_ids ?? [])
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  // Epic #2091 decision 21: a demotion/deactivation that strands collections
+  // holding images 409s; the form keeps the picker and retries with the
+  // chosen target.
+  const [transferBlock, setTransferBlock] = useState<OwnershipTransferBlock | null>(null)
   const canRegenerateLink = Boolean(
     isEdit &&
     !selfProfile &&
@@ -122,13 +130,21 @@ function AddEditPersonForm({
     }
     if (isEdit && !selfProfile && !regenerating && !forceDisabledReason)
       data.must_change_password = mustChange
+    if (transferBlock?.target != null) data.reassign_to_user_id = transferBlock.target.id
     setSaving(true)
     onSavingChange?.(true)
     setSaveError(null)
     try {
       await onSave(data)
+      setTransferBlock(null)
     } catch (err) {
-      setSaveError(userMessage(err, 'Failed to save. Please try again.'))
+      const blocked = reassignRequiredFromError(err)
+      if (blocked) {
+        // The form stays open with the transfer picker; no generic error.
+        setTransferBlock({ collections: blocked, target: null })
+      } else {
+        setSaveError(userMessage(err, 'Failed to save. Please try again.'))
+      }
     } finally {
       setSaving(false)
       onSavingChange?.(false)
@@ -137,6 +153,9 @@ function AddEditPersonForm({
 
   const handleRoleChange = (e: SelectChangeEvent) => {
     setRole(e.target.value as Role)
+    // A `reassign_required` conflict refers to the submitted role/status —
+    // changing either lets the server re-evaluate the revised request.
+    setTransferBlock(null)
   }
 
   const handleProgramChange = (e: SelectChangeEvent<number[]>) => {
@@ -152,6 +171,7 @@ function AddEditPersonForm({
   const canSave =
     !saving &&
     !passwordError &&
+    (transferBlock == null || transferBlock.target != null) &&
     (isEdit
       ? name.trim() !== '' && email.trim() !== ''
       : name.trim() !== '' && email.trim() !== '' && (invite || password !== ''))
@@ -333,9 +353,26 @@ function AddEditPersonForm({
           </FormHelperText>
         </FormControl>
         <FormControlLabel
-          control={<Switch checked={active} onChange={(e) => setActive(e.target.checked)} />}
+          control={
+            <Switch
+              checked={active}
+              onChange={(e) => {
+                setActive(e.target.checked)
+                setTransferBlock(null)
+              }}
+            />
+          }
           label={active ? 'Account active' : 'Account inactive'}
         />
+        {transferBlock && (
+          <OwnershipTransferPicker
+            collections={transferBlock.collections}
+            excludeUserIds={user ? [user.id] : []}
+            value={transferBlock.target}
+            onChange={(u) => setTransferBlock((prev) => (prev ? { ...prev, target: u } : prev))}
+            disabled={saving}
+          />
+        )}
       </DialogContent>
       <DialogActions>
         <Button size="small" onClick={handleClose} disabled={saving}>

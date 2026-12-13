@@ -1,9 +1,20 @@
+/** Server-resolved image location (#2095) — mirrors `ApiImageLocation`. */
+export interface ImageLocationRef {
+  categoryPath: string | null
+  homeCollectionId: number | null
+  homeCollectionName: string | null
+}
+
 export interface ImageItem {
   id: number
   name: string
   thumb: string
   tileSources: string
   categoryId?: number | null
+  /** Collection home (epic #2091); mutually exclusive with `categoryId`. */
+  homeCollectionId?: number | null
+  /** Resolved server-side where images are listed/opened (#2095). */
+  location?: ImageLocationRef | null
   copyright?: string | null
   description?: string | null
   /** Staff-only; the API sends null to students. */
@@ -103,6 +114,9 @@ export interface Features {
   collectionsHomeShelf: boolean
   /** Unified access levels (epic #1975); gates the access *changes* (#1981). */
   accessLevels: boolean
+  /** Collections hold their own images (epic #2091): the destination picker
+   *  offers home-capable collections as leaves (#2098). */
+  collectionHomes: boolean
 }
 
 export const DEFAULT_FEATURES: Features = {
@@ -111,6 +125,7 @@ export const DEFAULT_FEATURES: Features = {
   collectionsStudentAccess: true,
   collectionsHomeShelf: false,
   accessLevels: false,
+  collectionHomes: false,
 }
 
 // ── Collections (docs/collections.md) ─────────────────────
@@ -232,6 +247,10 @@ export interface CollectionSummary {
    *  badge (tile, table Scope cell, detail header) and the graph legend. */
   studentCurated: boolean
   imageCount: number
+  /** Visible-member split by home (epic #2091): members homed here vs linked
+   *  from elsewhere. Optional — older cached payloads omit them. */
+  homedCount?: number
+  linkedCount?: number
   coverThumb: string | null
   /** Pinned cover member id; `null` = first-member fallback. */
   coverImageId: number | null

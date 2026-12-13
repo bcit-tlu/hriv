@@ -224,6 +224,39 @@ describe('useNavigationHistory', () => {
       expect(url).toBe(`${window.location.pathname}?page=collections`)
     })
 
+    it('spells the written param my-collections via urlPageParam while state keeps the internal id (#2102)', () => {
+      const onPopState = vi.fn()
+      const { result } = renderHook(() =>
+        useNavigationHistory(onPopState, true, (page) =>
+          page === 'collections' ? 'my-collections' : page,
+        ),
+      )
+
+      act(() => {
+        result.current.pushNavState('collections')
+      })
+
+      const [state, , url] = pushStateSpy.mock.calls[0]
+      expect(url).toBe(`${window.location.pathname}?page=my-collections`)
+      expect((state as NavHistoryState).page).toBe('collections')
+    })
+
+    it('leaves other page spellings untouched when urlPageParam maps only collections (#2102)', () => {
+      const onPopState = vi.fn()
+      const { result } = renderHook(() =>
+        useNavigationHistory(onPopState, true, (page) =>
+          page === 'collections' ? 'my-collections' : page,
+        ),
+      )
+
+      act(() => {
+        result.current.pushNavState('manage')
+      })
+
+      const [, , url] = pushStateSpy.mock.calls[0]
+      expect(url).toContain('page=manage')
+    })
+
     it('builds a clean pathname when browse with no cat/image', () => {
       const onPopState = vi.fn()
       const { result } = renderHook(() => useNavigationHistory(onPopState))
@@ -235,6 +268,34 @@ describe('useNavigationHistory', () => {
       const [, , url] = pushStateSpy.mock.calls[0]
       // Should be just the pathname with no query string
       expect(url).toBe(window.location.pathname)
+    })
+  })
+
+  describe('replaceNavState (#2123 review)', () => {
+    it('rewrites the current entry at the same index instead of pushing', () => {
+      const replaceStateSpy = vi.spyOn(window.history, 'replaceState')
+      const onPopState = vi.fn()
+      const { result } = renderHook(() => useNavigationHistory(onPopState))
+
+      act(() => result.current.pushNavState('collections', [], null, { collection: '12' }))
+      const pushedIndex = (pushStateSpy.mock.calls[0][0] as NavHistoryState).historyIndex
+      pushStateSpy.mockClear()
+      replaceStateSpy.mockClear()
+
+      act(() => result.current.replaceNavState('browse', [1]))
+
+      expect(replaceStateSpy).toHaveBeenCalledTimes(1)
+      expect(pushStateSpy).not.toHaveBeenCalled()
+      const [state, , url] = replaceStateSpy.mock.calls[0]
+      const nav = state as NavHistoryState
+      expect(nav.page).toBe('browse')
+      expect(nav.catIds).toEqual([1])
+      // Same position as the entry it replaces — Back crosses over it to
+      // whatever preceded the destroyed detail, never back onto it.
+      expect(nav.historyIndex).toBe(pushedIndex)
+      expect(url).toContain('cat=1')
+      expect(url).not.toContain('collection=')
+      replaceStateSpy.mockRestore()
     })
   })
 

@@ -116,6 +116,8 @@ interface TelemetryEventBase {
   image_id?: number
   category_id?: number
   from_category_id?: number
+  /** Collection home destination for uploads/moves (epic #2091). */
+  home_collection_id?: number
   /** Guide doc slug for 'navigate_guide_doc' page hits (bounded server-side). */
   guide_doc?: string
   /** Admin tab for 'navigate_admin_tab' page hits (bounded server-side). */
@@ -241,7 +243,10 @@ function currentPage(): FrontendPage {
   if (!isBrowser()) return 'unknown'
   const params = new URLSearchParams(window.location.search)
   if (params.has('collection')) return 'collections'
-  const page = params.get('page')
+  // `my-collections` is the collection-homes spelling of the one
+  // collections surface (#2102) — telemetry keeps the internal page id.
+  const rawPage = params.get('page')
+  const page = rawPage === 'my-collections' ? 'collections' : rawPage
   if (
     page === 'browse' ||
     page === 'collections' ||

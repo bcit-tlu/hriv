@@ -12,12 +12,27 @@ const defaultValues: ImageMetadataValues = {
 }
 
 describe('ImageMetadataFields', () => {
-  it('renders all form fields', () => {
+  it('renders all form fields — visibility is not one (it rides the dialog header)', () => {
     render(<ImageMetadataFields values={defaultValues} onChange={vi.fn()} />)
     expect(screen.getByLabelText(/copyright/i)).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Description' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Instructor note' })).toBeInTheDocument()
-    expect(screen.getByLabelText(/visibility/i)).toBeInTheDocument()
+    // The visibility switch moved to the hosting dialog's header Hide/Show
+    // button (#2102 follow-up).
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  it('orders Description before Copyright before Instructor note (#2102 follow-up)', () => {
+    render(<ImageMetadataFields values={defaultValues} onChange={vi.fn()} />)
+    const description = screen.getByRole('textbox', { name: 'Description' })
+    const copyright = screen.getByLabelText(/copyright/i)
+    const instructorNote = screen.getByRole('textbox', { name: 'Instructor note' })
+    expect(
+      description.compareDocumentPosition(copyright) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      copyright.compareDocumentPosition(instructorNote) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('calls onChange when copyright text is entered', async () => {
@@ -49,28 +64,6 @@ describe('ImageMetadataFields', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ instructorNote: 'Y' }))
   })
 
-  it('calls onChange when active toggle is switched', async () => {
-    const onChange = vi.fn()
-    const user = userEvent.setup()
-    render(<ImageMetadataFields values={defaultValues} onChange={onChange} />)
-
-    const toggle = screen.getByRole('switch', { name: /visibility.*show image/i })
-    await user.click(toggle)
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ active: false }))
-  })
-
-  it('shows "hide image" when active is false', () => {
-    render(<ImageMetadataFields values={{ ...defaultValues, active: false }} onChange={vi.fn()} />)
-
-    expect(screen.getByLabelText(/visibility.*hide image/i)).toBeInTheDocument()
-  })
-
-  it('disables visibility when the category is hidden', () => {
-    render(<ImageMetadataFields values={defaultValues} onChange={vi.fn()} categoryHidden />)
-
-    expect(screen.getByRole('switch', { name: /visibility.*hidden by category/i })).toBeDisabled()
-  })
-
   it('limits description input to 500 characters and shows a counter', () => {
     render(
       <ImageMetadataFields values={{ ...defaultValues, description: 'abc' }} onChange={vi.fn()} />,
@@ -91,10 +84,6 @@ describe('ImageMetadataFields', () => {
     expect(screen.getByRole('textbox', { name: 'Instructor note' })).toHaveAttribute(
       'id',
       'upload-instructor-note',
-    )
-    expect(screen.getByRole('switch', { name: /visibility/i })).toHaveAttribute(
-      'id',
-      'upload-visibility',
     )
   })
 

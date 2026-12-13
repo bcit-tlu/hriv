@@ -13,18 +13,25 @@ import RadioGroup from '@mui/material/RadioGroup'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Collections from '@mui/icons-material/Collections'
-import { collectionConflictCurrent, userMessage } from '../api'
+import {
+  collectionConflictCurrent,
+  fetchCollectionDeleteImpact,
+  userMessage,
+  type CollectionDeleteImpact,
+} from '../api'
 import { AuthContext } from '../authContextValue'
 import {
   COLLECTION_TYPE_LABELS,
   STUDENT_MAX_COLLECTIONS_PER_TYPE,
   SYNCHRONIZED_MAX_IMAGES,
   apiCollectionToCollection,
+  linkedElsewhereSummary,
 } from '../collectionUtils'
 import { getAttachableProgramIds } from '../programAttach'
 import { isCategoryHiddenInTree } from '../treeUtils'
 import AccessLevelField from './AccessLevelField'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
 import HideShowButton from './HideShowButton'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { CollectionTypeChip } from './CollectionCard'
@@ -89,6 +96,12 @@ export interface CollectionEditDialogProps {
    * dialog never refetches it.
    */
   accessLevelsEnabled?: boolean
+  /**
+   * `collection_homes` deployment flag (epic #2091): the delete confirmation
+   * preflights member impact — homed images move to Recently deleted, which
+   * the legacy "images are not deleted" caption gets wrong for holders.
+   */
+  collectionHomesEnabled?: boolean
   programs?: Program[]
   groups?: Group[]
   /**
@@ -144,6 +157,7 @@ export default function CollectionEditDialog({
   defaultCategoryId = null,
   typesAtLimit,
   accessLevelsEnabled,
+  collectionHomesEnabled,
   programs = EMPTY_PROGRAMS,
   groups = EMPTY_GROUPS,
   onSave,
@@ -193,6 +207,8 @@ export default function CollectionEditDialog({
   const [confirmShow, setConfirmShow] = useState(false)
   const [confirmView, setConfirmView] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  // Delete preflight (#2101): homed/linked impact for the confirm caption.
+  const [deleteImpact, setDeleteImpact] = useState<CollectionDeleteImpact | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const seedFrom = (source: Collection | null) => {
@@ -224,6 +240,7 @@ export default function CollectionEditDialog({
     setConfirmDelete(false)
     setConfirmView(false)
     setDeleting(false)
+    setDeleteImpact(null)
   }
 
   // Populate state from props when dialog opens (false → true transition only),
@@ -283,15 +300,25 @@ export default function CollectionEditDialog({
 
   // The audience radio writes `visibility` only — `hidden` rides the header
   // button (#2028), and the Private radio is unreachable while it is set.
-  // Picking Private on create clears the filing rather than 422ing on a
-  // filed Private create; widening again restores the Browse scope the
-  // dialog was opened from (the pre-#1986 default), never a stale pick —
-  // the create picker offers no 'None' to clear with.
+  // Picking Private clears the filing rather than 422ing on a filed Private
+  // write: on create the pick is cleared on the way in (the create picker
+  // offers no 'None' to clear with), and on a filed edit under collection
+  // homes the pick IS the unfile verb — staged until Save (#2102 follow-up).
+  // Widening again restores the record's own filing on edit, or the Browse
+  // scope the dialog was opened from on create (the pre-#1986 default) —
+  // never a stale pick.
   const applyAudience = (next: CollectionVisibility) => {
     setVisibility(next)
-    if (!isEdit) {
-      if (next === 'private') setCategoryId(null)
-      else if (categoryId === null) setCategoryId(defaultCategoryId)
+    if (next === 'private') setCategoryId(null)
+    // Restore the Browse scope on create, or the record's own filing when
+    // leaving the staged-Private unfile under collection homes. Otherwise a
+    // null pick is deliberate (the legacy picker's selectable None) and an
+    // audience flip must not undo it (#2126 review).
+    else if (
+      categoryId === null &&
+      (!isEdit || (collectionHomesEnabled === true && visibility === 'private'))
+    ) {
+      setCategoryId(isEdit ? (baseline?.categoryId ?? null) : defaultCategoryId)
     }
   }
 
@@ -401,11 +428,18 @@ export default function CollectionEditDialog({
   }
 
   // Same click-to-confirm delete as EditImageModal: first click arms, second
-  // fires; the caller closes the dialog on success.
+  // fires; the caller closes the dialog on success. Arming also preflights
+  // the member impact (#2101) — a failed fetch degrades to count-free copy.
   const handleDelete = async () => {
     if (!onDelete) return
     if (!confirmDelete) {
       setConfirmDelete(true)
+      if (collectionHomesEnabled && collection != null) {
+        setDeleteImpact(null)
+        void fetchCollectionDeleteImpact(collection.id)
+          .then(setDeleteImpact)
+          .catch(() => setDeleteImpact(null))
+      }
       return
     }
     setDeleting(true)
@@ -432,7 +466,15 @@ export default function CollectionEditDialog({
           the heading would leak into the dialog's accessible name. */}
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
         <DialogTitle sx={{ flex: 1, minWidth: 0 }}>
-          {isEdit ? (canEditMeta ? 'Edit Collection' : 'File Collection') : 'New Collection'}
+          {/* "File Collection" is the curator-without-edit-rights case — the
+              epic #2091 decision-12 verb under collection homes (#2102). */}
+          {isEdit
+            ? canEditMeta
+              ? 'Edit Collection'
+              : collectionHomesEnabled
+                ? 'Move to a course category'
+                : 'File Collection'
+            : 'New Collection'}
         </DialogTitle>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, ml: 'auto' }}>
           {/* Hidden rides this header button (#2028) — the "Visible to" group
@@ -556,30 +598,9 @@ export default function CollectionEditDialog({
           onChange={(e) => setDescription(e.target.value)}
         />
 
-        {/* Category filing renders below Type (#1567) and only for roles the
-            move endpoint allows (#1566). The picker's inline add/rename/hide
-            affordances match the shared move dialog's. A Private collection
-            is never in Browse (epic #1975 §5): the picker disables while the
-            level is Private — on create the pick is cleared on the way in. */}
-        {canFile && (
-          <Box sx={{ mt: 2 }}>
-            <CategoryPickerSelect
-              categories={categories}
-              value={categoryId}
-              onChange={setCategoryId}
-              includeRoot={isEdit}
-              rootLabel="None. Access in Collections."
-              placeholder={isEdit ? undefined : 'Select a category'}
-              disabled={visibility === 'private'}
-              onAddCategory={onAddCategory}
-              onEditCategory={onEditCategory}
-              onToggleVisibility={onToggleVisibility}
-              programs={programs}
-              groups={groups}
-            />
-          </Box>
-        )}
-
+        {/* Visible to sits directly beneath the description (#2102
+            follow-up) — the audience decides whether a filing control even
+            appears below it. */}
         <Box sx={{ mt: 2 }}>
           <AccessLevelField
             item="collection"
@@ -591,10 +612,27 @@ export default function CollectionEditDialog({
             accessLevelsEnabled={accessLevelsEnabled === true}
             canChangeScope={canEditMeta && canChangeScope}
             hasCoOwners={(collection?.owners.length ?? 0) > 1}
-            // On edit a filed collection can't go Private until it's
-            // unfiled; on create the pick is cleared instead (the create
-            // picker offers no 'None' to un-pick with).
+            // Legacy contract (homes off): on edit a filed collection can't
+            // go Private until it's unfiled; on create the pick is cleared
+            // instead. Under collection homes the pick itself is the staged
+            // unfile (#2102 follow-up) — keyed on the baseline filing so the
+            // consequence caption survives the staged clear. The combined
+            // action is curators-only (students/staff get no move handler,
+            // so their staged unfile could never run — #2126 review) and
+            // needs a user owner: a program-owned-only collection can never
+            // be Private, and the chain would otherwise hide + unfile it
+            // before the final PATCH rejects (#2126 review).
             filed={isEdit && categoryId != null}
+            unfileOnPrivate={
+              collectionHomesEnabled === true &&
+              canFile &&
+              isEdit &&
+              (collection?.owners ?? []).some((owner) => owner.kind === 'user') &&
+              (baseline?.categoryId ?? null) != null
+            }
+            // Epic #2091 decision 11: a holder can never be Private — even
+            // unfiled (unfiling a holder lands Hidden, not Private-eligible).
+            holdsImages={(collection?.homedCount ?? 0) > 0}
             programs={programs}
             groups={groups}
             selectedProgramIds={selectedProgramIds}
@@ -606,6 +644,45 @@ export default function CollectionEditDialog({
             currentGroupIds={currentGroupIds}
           />
         </Box>
+
+        {/* Category filing follows the audience and renders only for roles
+            the move endpoint allows (#1566). The picker's inline
+            add/rename/hide affordances match the shared move dialog's. A
+            Private collection is never in Browse (epic #1975 §5), so the
+            picker does not render while the audience is Private — picking
+            Private clears the staged filing on the way in. */}
+        {canFile && visibility !== 'private' && (
+          <Box sx={{ mt: 2 }}>
+            {/* Under homes the create picker renders the standard root row
+                (#2102 follow-up): selectable, the shared 'None (top-level)
+                category' label, add-child button on the right — matching the
+                image dialogs instead of the legacy '+ New top-level
+                category' row. Edit keeps the blank non-selectable anchor row
+                (unfiling is structural); the flag-off layout is unchanged. */}
+            <CategoryPickerSelect
+              categories={categories}
+              value={categoryId == null ? null : categoryDestination(categoryId)}
+              onChange={(d) => setCategoryId(destinationToCategoryId(d))}
+              includeRoot={isEdit || collectionHomesEnabled === true}
+              rootLabel={
+                collectionHomesEnabled === true
+                  ? isEdit
+                    ? 'No category'
+                    : 'None (top-level) category'
+                  : 'None. Access in Collections.'
+              }
+              blankRootRow={collectionHomesEnabled === true && isEdit}
+              placeholder={
+                isEdit || collectionHomesEnabled === true ? undefined : 'Select a category'
+              }
+              onAddCategory={onAddCategory}
+              onEditCategory={onEditCategory}
+              onToggleVisibility={onToggleVisibility}
+              programs={programs}
+              groups={groups}
+            />
+          </Box>
+        )}
 
         {error && (
           <Alert
@@ -639,13 +716,51 @@ export default function CollectionEditDialog({
                 {confirmDelete ? 'Confirm Delete Collection' : 'Delete Collection'}
               </Button>
               {confirmDelete && (
-                <Typography
-                  variant="caption"
-                  color="error"
-                  sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
-                >
-                  The images it references are not deleted. This action cannot be undone.
-                </Typography>
+                <>
+                  <Typography
+                    variant="caption"
+                    color="error"
+                    sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
+                  >
+                    {!collectionHomesEnabled
+                      ? 'The images it references are not deleted. This action cannot be undone.'
+                      : deleteImpact == null
+                        ? 'Images that live in this collection move to Recently deleted; images it only links are not deleted. This action cannot be undone.'
+                        : deleteImpact.homed_count > 0
+                          ? `${deleteImpact.homed_count} ${
+                              deleteImpact.homed_count === 1 ? 'image lives' : 'images live'
+                            } in this collection — ${
+                              deleteImpact.homed_count === 1 ? 'it moves' : 'they move'
+                            } to Recently deleted, where an admin can restore ${
+                              deleteImpact.homed_count === 1 ? 'it' : 'them'
+                            }. ${
+                              deleteImpact.linked_count === 1
+                                ? '1 linked member is'
+                                : `${deleteImpact.linked_count} linked members are`
+                            } removed with the collection. This action cannot be undone.`
+                          : deleteImpact.linked_count > 0
+                            ? `${
+                                deleteImpact.linked_count === 1
+                                  ? 'Its 1 linked member is removed'
+                                  : `Its ${deleteImpact.linked_count} linked members are removed`
+                              }, but the images themselves are not deleted. This action cannot be undone.`
+                            : 'The images it references are not deleted. This action cannot be undone.'}
+                  </Typography>
+                  {deleteImpact != null &&
+                    (() => {
+                      const summary = linkedElsewhereSummary(deleteImpact.linked_elsewhere)
+                      return summary != null ? (
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
+                        >
+                          Some of these images are also linked in other collections ({summary}) —
+                          the links remain and the images reappear there if restored.
+                        </Typography>
+                      ) : null
+                    })()}
+                </>
               )}
             </Box>
           </>

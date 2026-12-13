@@ -458,4 +458,208 @@ describe('ImageDetailsDrawer', () => {
     const panel = document.getElementById('image-details-drawer')
     expect(panel).toHaveAttribute('data-hriv-canvas-ui')
   })
+
+  describe('Location / Also in rows (#2101)', () => {
+    const homedLocation = {
+      categoryPath: 'Histology',
+      homeCollectionId: 7,
+      homeCollectionName: 'Epithelium',
+    }
+    const contentProps = (overrides: Record<string, unknown> = {}) => ({
+      image: { copyright: 'BCIT' },
+      programNames: [],
+      groupNames: [],
+      ...overrides,
+    })
+    const row = (label: string) =>
+      screen.getByText(label, { exact: true }).parentElement as HTMLElement
+
+    it('renders neither row when the homes flag is off, even with location data', () => {
+      render(
+        <ImageDetailsContent
+          {...contentProps({
+            image: { copyright: 'BCIT', location: homedLocation },
+            alsoIn: [{ id: 9, name: 'Review deck' }],
+          })}
+        />,
+      )
+
+      expect(screen.queryByText('Location:', { exact: true })).not.toBeInTheDocument()
+      expect(screen.queryByText('Also in:', { exact: true })).not.toBeInTheDocument()
+    })
+
+    it('names a homed image location as filing path › home, linking the home', () => {
+      render(
+        <ImageDetailsContent
+          {...contentProps({
+            collectionHomesEnabled: true,
+            image: { copyright: 'BCIT', location: homedLocation },
+          })}
+        />,
+      )
+
+      const field = row('Location:')
+      expect(field).toHaveTextContent('Location: Histology › Epithelium')
+      const link = within(field).getByRole('link', { name: 'Epithelium' })
+      expect(link).toHaveAttribute('href', `${window.location.pathname}?collection=7`)
+    })
+
+    it('navigates in-app on a plain click of the home link, not on modifier clicks', () => {
+      const opened: number[] = []
+      render(
+        <ImageDetailsContent
+          {...contentProps({
+            collectionHomesEnabled: true,
+            image: { copyright: 'BCIT', location: homedLocation },
+            onOpenCollection: (id: number) => opened.push(id),
+          })}
+        />,
+      )
+
+      const link = within(row('Location:')).getByRole('link', { name: 'Epithelium' })
+      fireEvent.click(link)
+      expect(opened).toEqual([7])
+      fireEvent.click(link, { metaKey: true })
+      expect(opened).toEqual([7])
+    })
+
+    it('shows just the collection name when the home collection is unfiled', () => {
+      render(
+        <ImageDetailsContent
+          {...contentProps({
+            collectionHomesEnabled: true,
+            image: {
+              location: {
+                categoryPath: null,
+                homeCollectionId: 7,
+                homeCollectionName: 'Epithelium',
+              },
+            },
+          })}
+        />,
+      )
+
+      expect(row('Location:')).toHaveTextContent('Location: Epithelium')
+    })
+
+    it('shows the plain filing path for a category home — no link', () => {
+      render(
+        <ImageDetailsContent
+          {...contentProps({
+            collectionHomesEnabled: true,
+            image: {
+              location: {
+                categoryPath: 'Histology › Epithelium',
+                homeCollectionId: null,
+                homeCollectionName: null,
+              },
+            },
+          })}
+        />,
+      )
+
+      const field = row('Location:')
+      expect(field).toHaveTextContent('Location: Histology › Epithelium')
+      expect(within(field).queryByRole('link')).not.toBeInTheDocument()
+    })
+
+    it('shows Browse root for an unfiled category home', () => {
+      render(
+        <ImageDetailsContent
+          {...contentProps({
+            collectionHomesEnabled: true,
+            image: {
+              location: { categoryPath: null, homeCollectionId: null, homeCollectionName: null },
+            },
+          })}
+        />,
+      )
+
+      expect(row('Location:')).toHaveTextContent('Location: Browse root')
+    })
+
+    it('shows only the filing path when the server withholds the home identity', () => {
+      render(
+        <ImageDetailsContent
+          {...contentProps({
+            collectionHomesEnabled: true,
+            image: {
+              location: {
+                categoryPath: 'Histology',
+                homeCollectionId: null,
+                homeCollectionName: null,
+              },
+            },
+          })}
+        />,
+      )
+
+      const field = row('Location:')
+      expect(field).toHaveTextContent('Location: Histology')
+      expect(within(field).queryByRole('link')).not.toBeInTheDocument()
+    })
+
+    it('omits the Location row when the image carries no location payload', () => {
+      render(
+        <ImageDetailsContent
+          {...contentProps({ collectionHomesEnabled: true, image: { copyright: 'BCIT' } })}
+        />,
+      )
+
+      expect(screen.queryByText('Location:', { exact: true })).not.toBeInTheDocument()
+    })
+
+    it('links up to three Also in entries, tailing the rest as plain text', () => {
+      render(
+        <ImageDetailsContent
+          {...contentProps({
+            collectionHomesEnabled: true,
+            alsoIn: [
+              { id: 9, name: 'Review deck' },
+              { id: 10, name: 'Quiz bank' },
+              { id: 11, name: 'Histology 101' },
+              { id: 12, name: 'Extra' },
+              { id: 13, name: 'Overflow' },
+            ],
+          })}
+        />,
+      )
+
+      const field = row('Also in:')
+      expect(field).toHaveTextContent('Also in: Review deck, Quiz bank, Histology 101 (+2 more)')
+      expect(within(field).getAllByRole('link')).toHaveLength(3)
+      expect(within(field).queryByRole('link', { name: 'Extra' })).not.toBeInTheDocument()
+      // The title tooltip still names every collection.
+      expect(field).toHaveAttribute(
+        'title',
+        'Also in: Review deck, Quiz bank, Histology 101, Extra, Overflow',
+      )
+    })
+
+    it('navigates in-app on a plain click of an Also in link', () => {
+      const opened: number[] = []
+      render(
+        <ImageDetailsContent
+          {...contentProps({
+            collectionHomesEnabled: true,
+            alsoIn: [{ id: 9, name: 'Review deck' }],
+            onOpenCollection: (id: number) => opened.push(id),
+          })}
+        />,
+      )
+
+      fireEvent.click(within(row('Also in:')).getByRole('link', { name: 'Review deck' }))
+      expect(opened).toEqual([9])
+    })
+
+    it('omits the Also in row when there are no other memberships or no data', () => {
+      const { rerender } = render(
+        <ImageDetailsContent {...contentProps({ collectionHomesEnabled: true, alsoIn: [] })} />,
+      )
+      expect(screen.queryByText('Also in:', { exact: true })).not.toBeInTheDocument()
+
+      rerender(<ImageDetailsContent {...contentProps({ collectionHomesEnabled: true })} />)
+      expect(screen.queryByText('Also in:', { exact: true })).not.toBeInTheDocument()
+    })
+  })
 })

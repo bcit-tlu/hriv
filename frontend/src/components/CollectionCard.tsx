@@ -11,6 +11,7 @@ import EditIcon from '@mui/icons-material/Edit'
 import ImageIcon from '@mui/icons-material/Image'
 import ViewCarouselIcon from '@mui/icons-material/ViewCarousel'
 import ViewColumnIcon from '@mui/icons-material/ViewColumn'
+import ViewModuleIcon from '@mui/icons-material/ViewModule'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import { fetchCollection } from '../api'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
@@ -44,6 +45,13 @@ export interface CollectionCardProps {
    * edit pencil.
    */
   onPickCoverImage?: (collection: CollectionSummary) => void
+  /**
+   * Open the collection's member manager (#2102) — the parent navigates to
+   * the collection and raises the one-shot manage intent (#2099) so the
+   * Manage dialog opens once the detail loads. Rendered only when
+   * `collection.permissions.canEdit`, like the edit pencil.
+   */
+  onManage?: (collection: CollectionSummary) => void
   /** Restriction chip lookup (#1567) — same contract as CategoryTile. */
   programs: Program[]
   /** Effective program restriction inherited from the filed category. */
@@ -134,6 +142,7 @@ export default function CollectionCard({
   onEdit,
   onMove,
   onPickCoverImage,
+  onManage,
   programs,
   inheritedProgramIds = [],
   groups = [],
@@ -163,6 +172,7 @@ export default function CollectionCard({
   const showEdit = Boolean(onEdit) && collection.permissions.canEdit
   const showMove = Boolean(onMove)
   const showCoverPicker = Boolean(onPickCoverImage) && collection.permissions.canEdit
+  const showManage = Boolean(onManage) && collection.permissions.canEdit
 
   // Restriction chips mirror the category tile (#1567): the collection's own
   // scope renders solid; the filed category's effective scope renders at the
@@ -473,6 +483,26 @@ export default function CollectionCard({
           gap: 0.5,
         }}
       >
+        {showManage && (
+          <Tooltip title="Manage images">
+            <IconButton
+              size="small"
+              sx={{
+                color: 'white',
+                bgcolor: 'rgba(0,0,0,0.55)',
+                '&:hover': { bgcolor: 'rgba(0,0,0,0.75)' },
+              }}
+              aria-label={`Manage ${collection.name} images`}
+              onClick={(e) => {
+                e.stopPropagation()
+                e.preventDefault()
+                onManage?.(collection)
+              }}
+            >
+              <ViewModuleIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
         {showCoverPicker && (
           <Tooltip title="Set cover image">
             <IconButton

@@ -17,6 +17,8 @@ import type { ApiBulkImportJob } from '../api'
 import { isImageFile, isZipFile, isAcceptedFile } from '../fileUtils'
 import { emitEvent, type TelemetryFileType } from '../observability'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import { categoryDestination, type PickerDestination } from './categoryOptionUtils'
+import HideShowButton from './HideShowButton'
 import ImageMetadataFields from './ImageMetadataFields'
 import type { ImageMetadataValues } from './ImageMetadataFields'
 import type { Category, Group, Program } from '../types'
@@ -81,6 +83,9 @@ interface UploadImageModalProps {
     filename: string,
     fileSize: number,
     uploadId: number,
+    /** Destination home collection (epic #2091) — completion reloads an open
+     *  view of it so the processed image appears (#2101). */
+    collectionId?: number,
   ) => void
   /** Called when a file upload begins (before server response). */
   onUploadStarted?: (uploadId: number, filename: string, fileSize: number) => void
@@ -98,7 +103,12 @@ interface UploadImageModalProps {
   /** Pre-populate the file list (e.g. from a drag-and-drop onto the grid). */
   initialFiles?: File[]
   categoryId?: number | null
+  /** Pre-select a home collection as the destination (#2101); wins over
+   *  `categoryId` when both are set. */
+  collectionId?: number | null
   categories: Category[]
+  /** COLLECTION_HOMES_ENABLED (#2098) — collections appear as destinations. */
+  collectionHomesEnabled?: boolean
   programs?: Program[]
   groups?: Group[]
   onAddCategory?: (
@@ -123,7 +133,9 @@ export default function UploadImageModal({
   onProcessingStarted,
   initialFiles,
   categoryId: initialCategoryId,
+  collectionId: initialCollectionId = null,
   categories,
+  collectionHomesEnabled = false,
   programs,
   groups,
   onAddCategory,
@@ -137,7 +149,17 @@ export default function UploadImageModal({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<File[]>([])
   const [name, setName] = useState('')
-  const [categoryId, setCategoryId] = useState<number | null>(initialCategoryId ?? null)
+  // Discriminated upload destination (epic #2091/#2098): category, home
+  // collection, or Browse root. A pre-set collection (#2101) wins over a
+  // pre-set category.
+  const seedDestination = useCallback(
+    (): PickerDestination =>
+      initialCollectionId != null
+        ? { kind: 'collection', collectionId: initialCollectionId }
+        : categoryDestination(initialCategoryId ?? null),
+    [initialCategoryId, initialCollectionId],
+  )
+  const [destination, setDestination] = useState<PickerDestination>(seedDestination)
   const [metadata, setMetadata] = useState<ImageMetadataValues>({
     copyright: '',
     description: '',
@@ -151,12 +173,12 @@ export default function UploadImageModal({
 
   const bulk = isBulkMode(files)
 
-  // Sync categoryId state when the dialog opens with a new prop value
+  // Sync destination state when the dialog opens with a new prop value
   useEffect(() => {
     if (open) {
-      setCategoryId(initialCategoryId ?? null) // eslint-disable-line react-hooks/set-state-in-effect -- sync prop→state on dialog open
+      setDestination(seedDestination()) // eslint-disable-line react-hooks/set-state-in-effect -- sync prop→state on dialog open
     }
-  }, [open, initialCategoryId])
+  }, [open, seedDestination])
 
   // Pre-populate files from external drag-and-drop
   useEffect(() => {
@@ -173,13 +195,13 @@ export default function UploadImageModal({
   const handleReset = useCallback(() => {
     setFiles([])
     setName('')
-    setCategoryId(initialCategoryId ?? null)
+    setDestination(seedDestination())
     setMetadata({ copyright: '', description: '', instructorNote: '', active: true })
     setDragOver(false)
     setUploading(false)
     setUploadProgress(null)
     setError(null)
-  }, [initialCategoryId])
+  }, [seedDestination])
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -255,6 +277,11 @@ export default function UploadImageModal({
   }
 
   const doUpload = async () => {
+    // Exactly one destination key is sent (epic #2091 decision 1): a
+    // category, a home collection, or neither (Browse root).
+    const uploadCategoryId = destination.kind === 'category' ? destination.categoryId : null
+    const uploadHomeCollectionId =
+      destination.kind === 'collection' ? destination.collectionId : null
     if (bulk) {
       // Bulk import workflow — category is optional (images go to root if unset)
       setUploading(true)
@@ -270,7 +297,7 @@ export default function UploadImageModal({
       try {
         const result = await bulkImportImages(
           files,
-          categoryId,
+          uploadCategoryId,
           metadata.copyright || undefined,
           metadata.description || undefined,
           metadata.instructorNote || undefined,
@@ -280,6 +307,7 @@ export default function UploadImageModal({
             onUploadProgress?.(uploadId, fraction)
           },
           abort.signal,
+          uploadHomeCollectionId,
         )
         onBulkImportStarted?.(result, uploadFilename, uploadFileSize, uploadId)
         emitEvent({
@@ -289,7 +317,8 @@ export default function UploadImageModal({
           upload_mode: 'bulk',
           file_type: telemetryFileType(files),
           value: files.length,
-          category_id: categoryId ?? undefined,
+          category_id: uploadCategoryId ?? undefined,
+          home_collection_id: uploadHomeCollectionId ?? undefined,
         })
         onClose()
       } catch (err) {
@@ -322,7 +351,7 @@ export default function UploadImageModal({
         const result = await uploadSourceImage(
           file,
           name || undefined,
-          categoryId ?? undefined,
+          uploadCategoryId ?? undefined,
           metadata.copyright || undefined,
           metadata.description || undefined,
           metadata.instructorNote || undefined,
@@ -332,8 +361,15 @@ export default function UploadImageModal({
             onUploadProgress?.(uploadId, fraction)
           },
           abort.signal,
+          uploadHomeCollectionId,
         )
-        onProcessingStarted?.(result.id, file.name, file.size, uploadId)
+        onProcessingStarted?.(
+          result.id,
+          file.name,
+          file.size,
+          uploadId,
+          uploadHomeCollectionId ?? undefined,
+        )
         emitEvent({
           event: 'image.upload.completed',
           action: 'upload',
@@ -342,7 +378,8 @@ export default function UploadImageModal({
           file_type: telemetryFileType([file]),
           value: 1,
           image_id: result.id,
-          category_id: categoryId ?? undefined,
+          category_id: uploadCategoryId ?? undefined,
+          home_collection_id: uploadHomeCollectionId ?? undefined,
         })
         onUploaded()
         onClose()
@@ -366,6 +403,12 @@ export default function UploadImageModal({
 
   const singleFile = files.length === 1 && !bulk ? files[0] : null
   const selectedBytes = singleFile?.size ?? files.reduce((total, file) => total + file.size, 0)
+  // A category destination inside a hidden category hides the upload too —
+  // the header control reports the locked state like EditImageModal does.
+  const destCategoryHidden =
+    destination.kind === 'category'
+      ? isCategoryHiddenInTree(categories, destination.categoryId)
+      : false
 
   return (
     <Dialog
@@ -375,7 +418,24 @@ export default function UploadImageModal({
       fullWidth
       TransitionProps={{ onExited: handleReset }}
     >
-      <DialogTitle>Add Images</DialogTitle>
+      {/* The actions sit beside the title, not inside the h2 — a button in
+          the heading would leak into the dialog's accessible name. */}
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
+        <DialogTitle sx={{ flex: 1, minWidth: 0 }}>Add Images</DialogTitle>
+        <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, ml: 'auto' }}>
+          {/* Visibility rides this header button (#2028 convention) — it
+              replaced the inline switch (#2102 follow-up). */}
+          {destCategoryHidden ? (
+            <HideShowButton noun="Image" hidden disabled disabledLabel="Hidden by Category" />
+          ) : (
+            <HideShowButton
+              noun={bulk ? 'Images' : 'Image'}
+              hidden={!metadata.active}
+              onToggle={(nextHidden) => setMetadata((prev) => ({ ...prev, active: !nextHidden }))}
+            />
+          )}
+        </Box>
+      </Box>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
         <input
           ref={fileInputRef}
@@ -476,24 +536,25 @@ export default function UploadImageModal({
           />
         )}
 
-        <Box>
-          <CategoryPickerSelect
-            categories={categories}
-            value={categoryId}
-            onChange={setCategoryId}
-            onAddCategory={onAddCategory}
-            onEditCategory={onEditCategory}
-            onToggleVisibility={onToggleVisibility}
-            programs={programs}
-            groups={groups}
-          />
-        </Box>
-        <ImageMetadataFields
-          values={metadata}
-          onChange={setMetadata}
-          idPrefix="upload"
-          categoryHidden={isCategoryHiddenInTree(categories, categoryId)}
-        />
+        <ImageMetadataFields values={metadata} onChange={setMetadata} idPrefix="upload" />
+        {/* The destination picker follows the metadata fields (#2102
+            follow-up). Opened from a collection's Upload affordance the
+            destination is fixed to that collection — no picker renders. */}
+        {initialCollectionId == null && (
+          <Box>
+            <CategoryPickerSelect
+              categories={categories}
+              value={destination}
+              onChange={(d) => setDestination(d ?? { kind: 'root' })}
+              includeCollections={collectionHomesEnabled}
+              onAddCategory={onAddCategory}
+              onEditCategory={onEditCategory}
+              onToggleVisibility={onToggleVisibility}
+              programs={programs}
+              groups={groups}
+            />
+          </Box>
+        )}
         {uploading && uploadProgress !== null && (
           <Box sx={{ width: '100%' }}>
             <LinearProgress

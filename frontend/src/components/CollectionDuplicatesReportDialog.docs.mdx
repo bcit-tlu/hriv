@@ -1,0 +1,47 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as CollectionDuplicatesReportDialogStories from './CollectionDuplicatesReportDialog.stories'
+
+<Meta of={CollectionDuplicatesReportDialogStories} />
+
+<Title />
+
+<Subtitle>
+  Report of course collections whose members all live in one category, with one-step conversion for
+  exact copies (#2103, epic #2091 decision 15).
+</Subtitle>
+
+## When to use
+
+`App` opens this dialog from the **One-category duplicates…** button in the Manage
+structure dialog's actions row (staff only, under the collection-homes flag). It lists
+every sequence collection whose members all share one home category. Pairs where the
+collection is an **exact copy** of the category — same image set, and the category has no
+sub-categories or other collections — offer **Convert**; every other pair describes what
+differs instead.
+
+## What Convert does
+
+Convert absorbs the category into the collection in one transaction: the images are homed
+in the collection (order, saved views and labels kept), the category's restrictions and
+Hidden state carry onto the collection without widening, and the emptied category is
+deleted. Which students can open which images does not change. After a conversion the row
+leaves the list and `App` refreshes the category tree and collection grid.
+
+## Interactive example
+
+`Basic` shows mixed rows — only the exact copy has a Convert action.
+`ConvertConfirmation` opens the confirmation that states the result before it runs.
+
+<Canvas of={CollectionDuplicatesReportDialogStories.Basic} />
+
+<Controls />
+
+<Stories includePrimary={false} />

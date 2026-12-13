@@ -42,6 +42,9 @@ import MyCollectionsDrawer, {
 } from './components/MyCollectionsDrawer'
 import ReorderSnackbar from './components/ReorderSnackbar'
 import ManageCategoriesDialog from './components/ManageCategoriesDialog'
+import CollectionDuplicatesReportDialog, {
+  type AbsorbConversionInfo,
+} from './components/CollectionDuplicatesReportDialog'
 import MeasurementReviewPage from './components/MeasurementReviewPage'
 import AdminPage from './components/AdminPage'
 import AppShell from './components/AppShell'
@@ -94,7 +97,11 @@ import {
   studentTypesAtCap,
 } from './collectionUtils'
 import type { StageAddImages } from './components/CollectionManageDialog'
-import { toCollectionPatch, useCollectionsData } from './useCollectionsData'
+import {
+  DEFAULT_COLLECTION_FILTERS,
+  toCollectionPatch,
+  useCollectionsData,
+} from './useCollectionsData'
 import {
   createCollectionWithImages,
   useEditableCollections,
@@ -124,6 +131,8 @@ import {
   fetchImageCollections,
   bulkUpdateCollections,
   bulkDeleteCollections,
+  convertCategoryToCollection,
+  convertCollectionToCategory,
   ApiError,
   userMessage,
   fetchAnnouncementBroadcast,
@@ -162,6 +171,7 @@ import { getInheritedRestrictionSx } from './restrictionStyles'
 import { getSurfaceVariant, getVisibilityColors } from './theme'
 import { useNavigationHistory, buildNavHistoryState } from './useNavigationHistory'
 import { parseShareableUrlParams, useShareableImageState } from './useShareableImageState'
+import { collectionsPageUrlParam, parsePageParam } from './navigation'
 import BoardDialog from './components/BoardDialog'
 import BoardsPopover from './components/BoardsPopover'
 import BoardsPage from './components/BoardsPage'
@@ -185,6 +195,10 @@ import { logDrag } from './dndInstrumentation'
 const EMPTY_COLLECTION_TYPES: ReadonlySet<CollectionType> = new Set()
 /** Retired `?page=` value — Manage → Collections merged into the Collections Table view. */
 const LEGACY_MANAGE_COLLECTIONS_PAGE = 'manage-collections'
+
+/** Stable empty-set identity for the admin-access open intent (#2102) — a
+ *  fresh `new Set()` per render would retrigger the detail fetch effect. */
+const NO_ELEVATED_COLLECTION_IDS: ReadonlySet<number> = new Set()
 
 function listFailedSourceImages() {
   return listSourceImages({ status: 'failed', limit: MAX_REHYDRATED_FAILURES })
@@ -243,6 +257,11 @@ export default function App() {
   const collectionsEnabled =
     features?.collections === true &&
     (currentUser?.role !== 'student' || features?.collectionsStudentAccess === true)
+  // Epic #2091 (#2102): with collection homes the Collections tab and the
+  // My collections drawer become the My Collections page opened from the
+  // app bar. `?page=` spells it `my-collections`, but the internal page id
+  // stays `collections` everywhere (history state, popstate, telemetry).
+  const collectionHomesEnabled = features?.collectionHomes === true
 
   // `?collection={id}` implies the Collections page (deep link, #1414);
   // `&item={image_id}` is the sequence viewer position (#1416).
@@ -320,7 +339,11 @@ export default function App() {
   }
   const [page, setPage] = useState<Page>(() => {
     if (parseCollectionIdParam(window.location.search) != null) return 'collections'
-    const p = new URLSearchParams(window.location.search).get('page')
+    const raw = new URLSearchParams(window.location.search).get('page')
+    // `my-collections` is the collection-homes spelling of the collections
+    // surface (#2102) — both spellings parse to the one internal page id,
+    // so deep links keep working whichever overlay they were copied from.
+    const p = raw == null ? null : parsePageParam(raw)
     // Manage → Collections merged into the Collections Table view.
     if (p === LEGACY_MANAGE_COLLECTIONS_PAGE) return 'collections'
     if (
@@ -536,6 +559,9 @@ export default function App() {
   } | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [fileDropCategoryId, setFileDropCategoryId] = useState<number | null>(null)
+  // Upload-into-collection (#2101): pre-set home destination for the upload
+  // modal, requested from the collection view / Manage dialog.
+  const [uploadCollectionId, setUploadCollectionId] = useState<number | null>(null)
   const [droppedFiles, setDroppedFiles] = useState<File[]>([])
   const [fileDragActive, setFileDragActive] = useState(false)
   const [dragActive, setDragActive] = useState(false)
@@ -630,6 +656,22 @@ export default function App() {
   // visible set, Cards/Table one server-paged result (#1631).
   const [collectionsListView, setCollectionsListView] = useState<CollectionsView>('cards')
 
+  // Ids whose first detail read must carry the admin-access opt-in (#2102
+  // review): rows opened from the Admin page's ownerless list were listed
+  // with `admin_access`, so a Private orphan would otherwise 404 on open
+  // while the fleet Admin-view toggle is off. The hook re-gates per read
+  // (flag + admin role), and a held detail self-elevates afterwards. The
+  // set is scoped to the signed-in user — an opt-in one admin made never
+  // rides the next session on a shared browser.
+  const [elevatedCollectionIntent, setElevatedCollectionIntent] = useState<{
+    userId: number | null
+    ids: ReadonlySet<number>
+  }>({ userId: null, ids: NO_ELEVATED_COLLECTION_IDS })
+  const elevatedCollectionIds =
+    elevatedCollectionIntent.userId === (currentUser?.id ?? null)
+      ? elevatedCollectionIntent.ids
+      : NO_ELEVATED_COLLECTION_IDS
+
   // Collections data (#1414). The list fetch runs only while the tab is
   // active; the `move`/`loadCollection` actions are mounted unconditionally
   // so filed Browse collection moves (#1529) keep list/detail state in sync.
@@ -644,15 +686,31 @@ export default function App() {
     backgroundRefresh: page === 'collections' && selectedCollectionId == null,
     accessLevelsEnabled: features?.accessLevels === true,
     listMode: collectionsListView === 'graph' ? 'full' : 'paged',
+    elevatedCollectionIds,
   })
 
-  const myCollectionsShelfEnabled =
+  // The My collections drawer exists only before collection homes (#2102):
+  // with homes on, the owned-collections feed instead serves the My
+  // Collections page sections — uncapped, since the page lists everything
+  // the caller owns rather than the drawer's eight-card slice.
+  const myCollectionsDrawerEnabled =
+    !collectionHomesEnabled &&
     collectionsEnabled &&
     features?.collectionsHomeShelf === true &&
     currentUser != null &&
     (page === 'browse' || page === 'collections')
-  const { collections: myCollectionsShelf, reload: reloadMyCollectionsShelf } =
-    useMyCollectionsShelf(myCollectionsShelfEnabled)
+  const myCollectionsFeedEnabled =
+    myCollectionsDrawerEnabled ||
+    (collectionHomesEnabled && collectionsEnabled && currentUser != null && page === 'collections')
+  const {
+    collections: myCollectionsShelf,
+    reload: reloadMyCollectionsShelf,
+    error: myCollectionsError,
+  } = useMyCollectionsShelf(
+    myCollectionsFeedEnabled,
+    collectionHomesEnabled ? undefined : 8,
+    currentUser?.id ?? null,
+  )
   // Drawer-originated collection opens keep the caller's origin: from Browse
   // or the image viewer Close returns to the Browse scope; from a
   // Collections page it returns to the Collections list (#1529, #1608).
@@ -667,11 +725,11 @@ export default function App() {
     previousPageRef.current = page
     if (
       previousPage !== page &&
-      myCollectionsShelfEnabled &&
+      myCollectionsDrawerEnabled &&
       (previousPage === 'browse' || previousPage === 'collections')
     )
       reloadMyCollectionsShelf()
-  }, [page, myCollectionsShelfEnabled, reloadMyCollectionsShelf])
+  }, [page, myCollectionsDrawerEnabled, reloadMyCollectionsShelf])
 
   // Collections Table bulk edit (#1578): the API applies the diff
   // atomically; a category move also invalidates every affected tile-order
@@ -731,7 +789,7 @@ export default function App() {
     setPinned: setMyCollectionsDrawerPinned,
   } = useMyCollectionsDrawerState(currentUser?.id != null ? String(currentUser.id) : 'anonymous')
   const myCollectionsDrawerVisible =
-    myCollectionsShelfEnabled && myCollectionsShelf != null && myCollectionsShelf.length > 0
+    myCollectionsDrawerEnabled && myCollectionsShelf != null && myCollectionsShelf.length > 0
   // Old Manage → Collections links open the Collections page on its Table
   // view; cleared once the user leaves Collections so later visits open on
   // Cards as usual.
@@ -747,6 +805,8 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     if (params.get('page') !== LEGACY_MANAGE_COLLECTIONS_PAGE) return
+    // The continuous URL sync re-spells this `my-collections` once the
+    // collection-homes flag arrives (#2102) — the internal id is what matters here.
     params.set('page', 'collections')
     window.history.replaceState(
       window.history.state,
@@ -987,6 +1047,17 @@ export default function App() {
     },
     [loadCollection],
   )
+  // Uploads homed in a collection only become members when processing
+  // completes — reload an open view of that collection at that moment so the
+  // filmstrip/manager pick up the new images (#2101).
+  const handleCollectionImagesChanged = useCallback(
+    (collectionId: number) => {
+      if (collectionsDetailRef.current?.id === collectionId) {
+        void loadCollection(collectionId).catch(() => {})
+      }
+    },
+    [loadCollection],
+  )
   const processingJobsHook = useProcessingJobs({
     fetchSourceImage,
     fetchBulkImportJob,
@@ -998,6 +1069,7 @@ export default function App() {
     setSelectedImage,
     setImagesVersion: stableSetImagesVersion,
     onImageProcessed: handleProcessedImage,
+    onCollectionImagesChanged: handleCollectionImagesChanged,
   })
   const {
     getDisplayProgress,
@@ -1037,6 +1109,7 @@ export default function App() {
     copyShareLink,
     clearImage,
     clearPending,
+    requestImageResolution,
   } = useShareableImageState({
     selectedImage,
     categories,
@@ -1044,6 +1117,7 @@ export default function App() {
     uncategorizedImages,
     uncategorizedLoaded,
     page,
+    collectionHomesEnabled,
     path,
     collectionId: selectedCollectionId,
     collectionItemId: selectedCollectionItemId,
@@ -1119,6 +1193,10 @@ export default function App() {
   useEffect(() => {
     uncategorizedImagesRef.current = uncategorizedImages
   })
+  // Collections destroyed in this session. History entries pointing at
+  // them (e.g. Forward after Back → delete) can never load again —
+  // handlePopState resolves them to their fallback in place (#2123).
+  const removedCollectionIdsRef = useRef(new Set<number>())
 
   // Browser history integration for back/forward navigation
   const handlePopState = useCallback(
@@ -1144,6 +1222,11 @@ export default function App() {
         return false
       }
       setCanvasEditActive(false)
+      // The navigation is decisive — cancel any in-flight share-link image
+      // resolution so a late response can't reopen a viewer the user left.
+      // The browse branch below re-seeds it when the popped entry carries
+      // an image that only direct resolution can find (homed images).
+      clearPending()
       const validPage = (
         popPage === LEGACY_MANAGE_COLLECTIONS_PAGE
           ? 'collections'
@@ -1171,22 +1254,32 @@ export default function App() {
       // position) and `?type=` (type page, #1554) are restored the same way.
       const poppedCollectionId =
         validPage === 'collections' ? parseCollectionIdParam(window.location.search) : null
-      setSelectedCollectionId(poppedCollectionId)
+      // An entry pointing at a collection destroyed in this session can
+      // never load again (Back → delete/convert → Forward). Resolve it to
+      // its fallback — the Browse scope it was opened from, or the bare
+      // Collections list — and let URL sync rewrite the entry in place.
+      const poppedCollectionRemoved =
+        poppedCollectionId != null && removedCollectionIdsRef.current.has(poppedCollectionId)
+      setSelectedCollectionId(poppedCollectionRemoved ? null : poppedCollectionId)
       if (validPage === 'collections') {
         const poppedType = new URLSearchParams(window.location.search).get('type')
         setCollectionTypeParam(
           poppedType === 'sequence' || poppedType === 'synchronized' ? poppedType : 'all',
         )
         setCollectionTypeSeedNonce((n) => n + 1)
-        if (poppedCollectionId == null) {
+        if (poppedCollectionId == null || poppedCollectionRemoved) {
           setCollectionsRefreshToken((n) => n + 1)
         }
       }
       setSelectedCollectionSlotId(
-        validPage === 'collections' ? parseCollectionSlotParam(window.location.search) : null,
+        validPage === 'collections' && !poppedCollectionRemoved
+          ? parseCollectionSlotParam(window.location.search)
+          : null,
       )
       setSelectedCollectionItemId(
-        validPage === 'collections' ? parseCollectionItemParam(window.location.search) : null,
+        validPage === 'collections' && !poppedCollectionRemoved
+          ? parseCollectionItemParam(window.location.search)
+          : null,
       )
 
       if (validPage === 'collections') {
@@ -1196,6 +1289,20 @@ export default function App() {
         // (#1592); the state flag covers entries whose URL lost the marker.
         const fromBrowse =
           poppedCollectionFromBrowse === true || collectionLinkFromBrowse(window.location.search)
+        if (poppedCollectionRemoved && fromBrowse) {
+          // The detail is gone — land Browse on the scope behind it. The
+          // generic browse branch does the same work but also re-resolves
+          // share-link image state this entry never carried.
+          setPage('browse')
+          setCollectionFromBrowse(false)
+          setPath(resolveCategoryPathByLeaf(categoriesRef.current, catIds))
+          setSelectedImage(null)
+          setViewportState(undefined)
+          setOverlays([])
+          setMarkerFocus(null)
+          refreshCategories()
+          return true
+        }
         setCollectionFromBrowse(fromBrowse)
         setPath(fromBrowse ? resolveCategoryPathByLeaf(categoriesRef.current, catIds) : [])
         setSelectedImage(null)
@@ -1223,6 +1330,7 @@ export default function App() {
       const catPath = resolveCategoryPathByLeaf(categoriesRef.current, catIds)
       setPath(catPath)
 
+      const popped = parseShareableUrlParams()
       if (imageId != null) {
         const result = findImageInTree(categoriesRef.current, imageId)
         if (result) {
@@ -1230,13 +1338,27 @@ export default function App() {
           setPath(result.path)
         } else {
           const uncatImg = uncategorizedImagesRef.current.find((img) => img.id === imageId)
-          setSelectedImage(uncatImg ?? null)
-          if (uncatImg) setPath([])
+          if (uncatImg) {
+            setSelectedImage(uncatImg)
+            setPath([])
+          } else if (selectedImageRef.current?.id === imageId) {
+            // Same image already open — adjacent entries differ only in
+            // marker/viewport (e.g. Back between two markers of one
+            // collection-held image). Clearing it would trip the
+            // marker-focus reset before resolution could restore anything;
+            // the popped viewport/overlays/marker apply below regardless.
+          } else {
+            // Homed image (epic #2091): neither resolver source can see it.
+            // Resolve directly exactly like a mount-time share link — the
+            // popped viewport/overlays ride the pending refs and URL sync
+            // keeps `?image=` on the popped entry while the fetch runs.
+            setSelectedImage(null)
+            requestImageResolution(imageId, popped.viewport, popped.overlays)
+          }
         }
       } else {
         setSelectedImage(null)
       }
-      const popped = parseShareableUrlParams()
       setViewportState(popped.viewport)
       // Same-image pops do not reinitialize the viewer's rectangles.
       setOverlays(imageId !== selectedImageRef.current?.id ? (popped.overlays ?? []) : [])
@@ -1252,10 +1374,16 @@ export default function App() {
       )
       return true
     },
-    [setViewportState, setOverlays, refreshCategories],
+    [setViewportState, setOverlays, refreshCategories, clearPending, requestImageResolution],
   )
 
-  const { pushNavState, replayPopState } = useNavigationHistory(
+  // Stable across renders so writeNavState (and everything built on it)
+  // keeps its identity; the spelling flips once when the flags arrive.
+  const urlPageParam = useCallback(
+    (p: string) => (p === 'collections' ? collectionsPageUrlParam(collectionHomesEnabled) : p),
+    [collectionHomesEnabled],
+  )
+  const { pushNavState, replaceNavState, replayPopState } = useNavigationHistory(
     (page, catIds, imageId, traversal) =>
       handlePopState(
         page,
@@ -1264,6 +1392,8 @@ export default function App() {
         traversal ? { historyIndex: traversal.toIndex } : undefined,
         traversal?.collectionFromBrowse,
       ),
+    true,
+    urlPageParam,
   )
 
   // User profile popover + edit modal state — extracted to useUserProfile hook
@@ -1472,13 +1602,16 @@ export default function App() {
   )
 
   const handleDeleteProgram = useCallback(
-    async (id: number) => {
+    async (id: number, reassignToUserId?: number) => {
       try {
-        await deleteProgram(id)
+        await deleteProgram(id, reassignToUserId)
         await loadPrograms()
       } catch (err) {
         console.error('Failed to delete program', err)
-        setErrorSnack(userMessage(err, 'Failed to delete program.'))
+        // Rethrown: ProgramManagementModal renders the failure inline —
+        // a 409 `reassign_required` (epic #2091 decision 21) keeps its
+        // confirm dialog open with the ownership-transfer picker.
+        throw err
       }
     },
     [loadPrograms],
@@ -2113,6 +2246,22 @@ export default function App() {
     ],
   )
 
+  // Admin page ownerless notice (epic #2091 decision 18): open the
+  // Collections page pre-filtered to orphaned rows so an admin can assign
+  // owners directly. Seed from the defaults — carrying over a prior type,
+  // search, or visibility filter could hide the very ownerless rows the
+  // notice counts. `adminAccess` is not a narrowing facet: it is the
+  // admin's explicit opt-in to see Private rows (which the ownerless
+  // summary counts), so it carries over — never granted, never revoked.
+  const handleOpenOrphanedCollections = useCallback(() => {
+    collectionsData.setFilters({
+      ...DEFAULT_COLLECTION_FILTERS,
+      owner: 'orphaned',
+      adminAccess: collectionsData.filters.adminAccess,
+    })
+    handleTabChange('collections')
+  }, [collectionsData, handleTabChange])
+
   // Called only when already on browse (AppShell gates the click);
   // reloads data and resets to root.
   const handleHomeClick = useCallback(() => {
@@ -2126,9 +2275,19 @@ export default function App() {
   }, [clearImage, pushNavState, loadCategories, loadUncategorizedImages, runCanvasNavigation])
 
   const handleOpenCollection = useCallback(
-    (id: number, opts?: { fromBrowse?: boolean }) => {
+    (id: number, opts?: { fromBrowse?: boolean; adminAccess?: boolean }) => {
       runCanvasNavigation(() => {
         const fromBrowse = opts?.fromBrowse === true
+        if (opts?.adminAccess === true) {
+          const uid = currentUser?.id ?? null
+          setElevatedCollectionIntent((prev) => {
+            if (prev.userId === uid && prev.ids.has(id)) return prev
+            const base = prev.userId === uid ? prev.ids : NO_ELEVATED_COLLECTION_IDS
+            const next = new Set(base)
+            next.add(id)
+            return { userId: uid, ids: next }
+          })
+        }
         setPage('collections')
         setSelectedCollectionId(id)
         setSelectedCollectionItemId(null)
@@ -2148,7 +2307,224 @@ export default function App() {
         )
       })
     },
-    [clearImage, path, pushNavState, runCanvasNavigation],
+    [clearImage, path, pushNavState, runCanvasNavigation, currentUser],
+  )
+
+  // ── Manage structure collection actions (#2099) ──────────
+
+  // One-shot intent carried into CollectionsPage: open the member manager
+  // once the requested collection's detail has loaded.
+  const [manageCollectionRequestId, setManageCollectionRequestId] = useState<number | null>(null)
+  const handleCollectionManageNavigate = useCallback(
+    (id: number) => {
+      setManageCollectionRequestId(id)
+      handleOpenCollection(id)
+    },
+    [handleOpenCollection],
+  )
+
+  const handleConvertCategoryToCollection = useCallback(
+    async (categoryId: number) => {
+      // The conversion files the new collection at the category's tile
+      // position in the parent scope — the scope's composition changes, so
+      // any cached tile-order revision is stale.
+      const catPath = findCategoryPath(categories, categoryId)
+      const parentId = catPath ? (catPath.at(-2)?.id ?? null) : null
+      try {
+        await convertCategoryToCollection(categoryId)
+      } catch (err) {
+        console.error('Failed to convert category to collection', err)
+        setErrorSnack(userMessage(err, 'Failed to convert category to collection.'))
+        return
+      }
+      tileOrderingCoordinator.invalidateRevision(parentId)
+      // The converted category leaves the tree: if Browse is pointed at it
+      // (or a descendant), fall back to its parent scope — the replacement
+      // collection's tile lives there now. Mirrors the inline-delete path
+      // truncation in useCategoryActions (the refresh reconciliation keeps
+      // dead leaves stale by design, #1588).
+      setPath((prev) => {
+        const idx = prev.findIndex((seg) => seg.id === categoryId)
+        return idx >= 0 ? prev.slice(0, idx) : prev
+      })
+      await refreshCategories()
+    },
+    [categories, refreshCategories, setErrorSnack],
+  )
+
+  // One-category duplicates report (#2103): the dialog self-fetches; each
+  // conversion re-files the collection where the absorbed category sat and
+  // deletes the category, so both scopes' revisions are stale and a Browse
+  // path pointing at the removed category falls back to its parent —
+  // mirrors the convert-to-collection truncation above.
+  const [duplicatesReportOpen, setDuplicatesReportOpen] = useState(false)
+  const handleDuplicatesConverted = useCallback(
+    async (info: AbsorbConversionInfo) => {
+      tileOrderingCoordinator.invalidateRevision(info.categoryParentId)
+      if (info.previousFilingId !== info.categoryParentId) {
+        tileOrderingCoordinator.invalidateRevision(info.previousFilingId)
+      }
+      setPath((prev) => {
+        const idx = prev.findIndex((seg) => seg.id === info.categoryId)
+        return idx >= 0 ? prev.slice(0, idx) : prev
+      })
+      await refreshCategories()
+    },
+    [refreshCategories],
+  )
+
+  const handleConvertCollectionToPersonal = useCallback(
+    async (collection: CollectionSummary) => {
+      try {
+        await collectionsData.move(collection.id, null, collection.version)
+      } catch (err) {
+        console.error('Failed to convert collection to personal', err)
+        setErrorSnack(userMessage(err, 'Failed to convert collection to personal.'))
+        return
+      }
+      if (collection.categoryId != null) {
+        tileOrderingCoordinator.invalidateRevision(collection.categoryId)
+      }
+      await refreshCategories()
+      reloadMyCollectionsShelf()
+    },
+    [collectionsData, refreshCategories, reloadMyCollectionsShelf, setErrorSnack],
+  )
+
+  const handleConvertCollectionToCategory = useCallback(
+    async (collection: CollectionSummary) => {
+      try {
+        // Omitting parent_category_id files the new category where the
+        // collection was filed (#2096).
+        await convertCollectionToCategory(collection.id, {})
+      } catch (err) {
+        console.error('Failed to convert collection to category', err)
+        setErrorSnack(userMessage(err, 'Failed to convert collection to category.'))
+        return
+      }
+      if (collection.categoryId != null) {
+        tileOrderingCoordinator.invalidateRevision(collection.categoryId)
+      }
+      removedCollectionIdsRef.current.add(collection.id)
+      // The collection is gone — an open detail would render an empty body.
+      // Land Browse on the parent scope, where the replacement category's
+      // tile now sits (the refreshed tree is not yet in this closure, so
+      // resolve the parent from the pre-conversion tree).
+      if (selectedCollectionId === collection.id) {
+        // The selection can outlive the detail — Search category results
+        // navigate Browse without clearing it. Rewriting history is only
+        // correct while the current entry still identifies this collection;
+        // otherwise the entry belongs to an unrelated destination (#2123).
+        const detailDisplayed =
+          page === 'collections' && parseCollectionIdParam(window.location.search) === collection.id
+        if (detailDisplayed) {
+          const parentPath =
+            collection.categoryId != null
+              ? (findCategoryPath(categories, collection.categoryId) ?? [])
+              : []
+          runCanvasNavigation(() => {
+            setSelectedCollectionId(null)
+            setSelectedCollectionItemId(null)
+            setSelectedCollectionSlotId(null)
+            setCollectionFromBrowse(false)
+            setPath(parentPath)
+            setPage('browse')
+            // Replace — not push — so browser Back can't reopen the dead
+            // `?collection=` entry left behind by a push (#2123 review).
+            replaceNavState(
+              'browse',
+              parentPath.map((c) => c.id),
+            )
+          })
+        } else {
+          setSelectedCollectionId(null)
+          setSelectedCollectionItemId(null)
+          setSelectedCollectionSlotId(null)
+          setCollectionFromBrowse(false)
+        }
+      }
+      await refreshCategories()
+      reloadMyCollectionsShelf()
+    },
+    [
+      page,
+      selectedCollectionId,
+      categories,
+      refreshCategories,
+      reloadMyCollectionsShelf,
+      replaceNavState,
+      runCanvasNavigation,
+      setErrorSnack,
+    ],
+  )
+
+  const handleDeleteCollectionFromStructure = useCallback(
+    async (collection: CollectionSummary) => {
+      try {
+        await collectionsData.remove(collection.id)
+      } catch (err) {
+        console.error('Failed to delete collection', err)
+        setErrorSnack(userMessage(err, 'Failed to delete collection.'))
+        return
+      }
+      if (collection.categoryId != null) {
+        tileOrderingCoordinator.invalidateRevision(collection.categoryId)
+      }
+      removedCollectionIdsRef.current.add(collection.id)
+      // `remove` clears the loaded detail but not the selection — close an
+      // open detail on the deleted collection exactly like
+      // `handleCloseCollection` so the page never renders an empty body.
+      if (selectedCollectionId === collection.id) {
+        // Same guard as conversion: only rewrite history while the current
+        // entry still identifies this collection — a selection left behind
+        // by Search navigation must not destroy an unrelated entry (#2123).
+        const detailDisplayed =
+          page === 'collections' && parseCollectionIdParam(window.location.search) === collection.id
+        if (detailDisplayed) {
+          runCanvasNavigation(() => {
+            setSelectedCollectionId(null)
+            setSelectedCollectionItemId(null)
+            setSelectedCollectionSlotId(null)
+            if (collectionFromBrowse) {
+              setCollectionFromBrowse(false)
+              setPage('browse')
+              replaceNavState(
+                'browse',
+                path.map((c) => c.id),
+              )
+            } else {
+              replaceNavState(
+                'collections',
+                [],
+                null,
+                collectionsData.filters.type === 'all'
+                  ? undefined
+                  : { type: collectionsData.filters.type },
+              )
+            }
+          })
+        } else {
+          setSelectedCollectionId(null)
+          setSelectedCollectionItemId(null)
+          setSelectedCollectionSlotId(null)
+          setCollectionFromBrowse(false)
+        }
+      }
+      await refreshCategories()
+      reloadMyCollectionsShelf()
+    },
+    [
+      collectionsData,
+      page,
+      selectedCollectionId,
+      collectionFromBrowse,
+      path,
+      refreshCategories,
+      reloadMyCollectionsShelf,
+      replaceNavState,
+      runCanvasNavigation,
+      setErrorSnack,
+    ],
   )
 
   // Membership links for the standalone image view — the Links tab shows them
@@ -2182,6 +2558,16 @@ export default function App() {
         </Box>
       </Box>
     ) : undefined
+
+  // With collection homes on (#2101), the details rows supersede the legacy
+  // membership list: Location names/links the home, and "Also in" links the
+  // other collections holding the image (home excluded). Flag-off the
+  // surfaces render exactly as before.
+  const collectionHomesOn = features?.collectionHomes === true
+  const selectedImageAlsoIn = collectionHomesOn
+    ? selectedImageCollections.filter((c) => c.id !== selectedImage?.homeCollectionId)
+    : undefined
+  const legacyMembership = collectionHomesOn ? undefined : imageCollectionsMembership
 
   const handleCloseCollection = useCallback(() => {
     runCanvasNavigation(() => {
@@ -2306,7 +2692,14 @@ export default function App() {
           canEditContent && values.categoryId !== (baseline?.categoryId ?? null)
             ? values.categoryId
             : undefined
-        if (pendingMove === null && values.visibility === 'private') {
+        // A program-owned-only collection can never be Private — the final
+        // PATCH rejects it — so the hide/unfile prequel must not run; skip
+        // straight to the PATCH and surface the real error (#2126 review).
+        if (
+          pendingMove === null &&
+          values.visibility === 'private' &&
+          (baseline ?? collEditing).owners.some((owner) => owner.kind === 'user')
+        ) {
           // Shield the ungated window: a category gate only ever withholds a
           // collection from students, and `hidden` withholds it from the same
           // population, so hide BEFORE unfile — no intermediate state is
@@ -2741,6 +3134,7 @@ export default function App() {
       canManageUsers={canManageUsers}
       canViewPeople={canViewPeople}
       collectionsEnabled={collectionsEnabled}
+      collectionHomesEnabled={collectionHomesEnabled}
       markersEnabled={features?.markers === true}
       onBoardsMenu={setBoardsMenuAnchor}
       currentUser={currentUser}
@@ -2782,7 +3176,7 @@ export default function App() {
       backendVersion={backendVersion}
       backupVersion={backupVersion}
       onReportIssue={() => setReportIssueOpen(true)}
-      stickyFooter={myCollectionsShelfEnabled}
+      stickyFooter={myCollectionsDrawerEnabled}
       footerDockSlot={
         myCollectionsDrawerVisible ? (
           <MyCollectionsDrawer
@@ -2892,7 +3286,13 @@ export default function App() {
           ) : page === 'guide' && canEditContent ? (
             <GuidePage docRequest={guideDocRequest} />
           ) : page === 'admin' && canManageUsers ? (
-            <AdminPage />
+            <AdminPage
+              collectionHomesEnabled={features?.collectionHomes === true}
+              accessLevelsEnabled={features?.accessLevels === true}
+              programs={programs}
+              onOpenOrphanedCollections={handleOpenOrphanedCollections}
+              onOpenCollection={handleOpenCollection}
+            />
           ) : page === 'measurement' && canEditContent ? (
             <MeasurementReviewPage
               onOpenImage={handleOpenGraphImage}
@@ -2924,6 +3324,8 @@ export default function App() {
               detail={collectionsData.detail}
               detailLoading={collectionsData.detailLoading}
               detailError={collectionsData.detailError}
+              manageRequestId={manageCollectionRequestId}
+              onManageRequestConsumed={() => setManageCollectionRequestId(null)}
               onOpenCollection={handleOpenCollection}
               onCloseCollection={handleCloseCollection}
               onOpenImage={handleOpenCollectionImage}
@@ -2934,7 +3336,14 @@ export default function App() {
               selectedCollectionSlotId={features?.markers ? selectedCollectionSlotId : null}
               onSelectCollectionItem={handleSelectCollectionItem}
               onEditImage={canEditContent ? setBrowseEditImage : undefined}
-              onReorderImages={collectionsData.reorderImages}
+              onReorderImages={async (id, imageIds, members) => {
+                const updated = await collectionsData.reorderImages(id, imageIds, members)
+                // Member adds/removals change the count shown on the owned
+                // feed's cards (the My Collections sections under homes,
+                // the drawer otherwise) — keep it in step.
+                reloadMyCollectionsShelf()
+                return updated
+              }}
               onCollectionImageRenewed={handleCollectionImageRenewed}
               onViewerError={setErrorSnack}
               canAnnotateImages={canEditContent}
@@ -2955,6 +3364,7 @@ export default function App() {
               }}
               onDelete={async (id) => {
                 await collectionsData.remove(id)
+                removedCollectionIdsRef.current.add(id)
                 reloadMyCollectionsShelf()
               }}
               onSaveOwners={async (id, userIds) => {
@@ -2971,6 +3381,14 @@ export default function App() {
               onMoveCollection={canEditContent ? handleRequestMoveCollection : undefined}
               onMoveCollectionToCategory={canEditContent ? moveCollectionTo : undefined}
               onRequestCollectionImageSearch={requestCollectionImageSearch}
+              collectionHomesEnabled={features?.collectionHomes === true}
+              myCollections={collectionHomesEnabled ? myCollectionsShelf : undefined}
+              myCollectionsError={collectionHomesEnabled ? myCollectionsError : undefined}
+              onManageCollection={handleCollectionManageNavigate}
+              onRequestCollectionUpload={(col) => {
+                setUploadCollectionId(col.id)
+                setUploadOpen(true)
+              }}
               categories={categories}
               onAddCategory={addCategoryInline}
               onEditCategory={editCategoryInline}
@@ -3004,31 +3422,14 @@ export default function App() {
               programs={programs}
               groups={groups}
               collectionsEnabled={collectionsEnabled}
+              collectionHomesEnabled={features?.collectionHomes === true}
               imagesVersion={imagesVersion}
               onDismissFailedUpload={dismissJob}
               onEditCategory={editCategoryInline}
               onToggleVisibility={toggleCategoryVisibility}
               onViewImage={(img) => {
                 runCanvasNavigation(() => {
-                  setSelectedImage({
-                    id: img.id,
-                    name: img.name,
-                    thumb: img.thumb,
-                    tileSources: img.tile_sources,
-                    categoryId: img.category_id,
-                    copyright: img.copyright,
-                    description: img.description,
-                    instructorNote: img.instructor_note,
-                    active: img.active,
-                    sortOrder: img.sort_order,
-                    version: img.version,
-                    createdAt: img.created_at,
-                    updatedAt: img.updated_at,
-                    metadataExtra: img.metadata_extra,
-                    width: img.width,
-                    height: img.height,
-                    fileSize: img.file_size,
-                  })
+                  setSelectedImage(apiImageToItem(img))
                   const catPath =
                     img.category_id != null ? findCategoryPath(categories, img.category_id) : null
                   setPath(catPath ?? [])
@@ -3375,11 +3776,14 @@ export default function App() {
                           (gid) => groups.find((group) => group.id === gid)?.name ?? String(gid),
                         )}
                         measurement={selectedImageMeasurement}
+                        collectionHomesEnabled={collectionHomesOn}
+                        alsoIn={selectedImageAlsoIn}
+                        onOpenCollection={handleOpenCollection}
                       />
                     ) : undefined
                   }
                   sidePanelLinksMembership={
-                    features?.markers === true ? imageCollectionsMembership : undefined
+                    features?.markers === true ? legacyMembership : undefined
                   }
                   viewportControlLeft={
                     <SequenceInfoDrawer
@@ -3418,7 +3822,10 @@ export default function App() {
                           )}
                           measurement={selectedImageMeasurement}
                           sourceInfo={imageSourceInfo}
-                          membership={imageCollectionsMembership}
+                          membership={legacyMembership}
+                          collectionHomesEnabled={collectionHomesOn}
+                          alsoIn={selectedImageAlsoIn}
+                          onOpenCollection={handleOpenCollection}
                           open={imageDetailsOpen}
                           onOpenChange={setImageDetailsOpen}
                           triggerRef={imageDetailsTriggerRef}
@@ -3797,6 +4204,29 @@ export default function App() {
         onDragActiveChange={handleManageDragActiveChange}
         programs={programs}
         groups={groups}
+        collectionHomesEnabled={features?.collectionHomes === true}
+        onCollectionManage={handleCollectionManageNavigate}
+        onRequestMoveCollection={canEditContent ? handleRequestMoveCollection : undefined}
+        onConvertCategoryToCollection={
+          canEditContent ? handleConvertCategoryToCollection : undefined
+        }
+        onConvertCollectionToPersonal={
+          canEditContent ? handleConvertCollectionToPersonal : undefined
+        }
+        onConvertCollectionToCategory={
+          canEditContent ? handleConvertCollectionToCategory : undefined
+        }
+        onDeleteCollection={canEditContent ? handleDeleteCollectionFromStructure : undefined}
+        onOpenDuplicatesReport={
+          canEditContent && collectionsEnabled ? () => setDuplicatesReportOpen(true) : undefined
+        }
+      />
+
+      {/* One-category duplicates report (#2103) */}
+      <CollectionDuplicatesReportDialog
+        open={duplicatesReportOpen}
+        onClose={() => setDuplicatesReportOpen(false)}
+        onConverted={handleDuplicatesConverted}
       />
 
       {/* Move category dialog */}
@@ -3826,6 +4256,7 @@ export default function App() {
         collection={collEditing}
         defaultCategoryId={collEditing == null ? collCreateCategoryId : null}
         accessLevelsEnabled={features?.accessLevels === true}
+        collectionHomesEnabled={features?.collectionHomes === true}
         programs={programs}
         groups={groups}
         onSave={handleBrowseCollectionSave}
@@ -3878,6 +4309,7 @@ export default function App() {
         onToggleVisibility={toggleCategoryVisibility}
         programs={programs}
         groups={groups}
+        collectionHomesEnabled={features?.collectionHomes === true}
       />
 
       {/* Move restriction confirmation dialog */}
@@ -4015,12 +4447,16 @@ export default function App() {
         onClose={() => {
           setUploadOpen(false)
           setFileDropCategoryId(null)
+          setUploadCollectionId(null)
           setDroppedFiles([])
         }}
         initialFiles={droppedFiles}
         onUploaded={() => {
           loadCategories()
           loadUncategorizedImages()
+          // Uploads homed in a collection are NOT reloaded here: members only
+          // exist once processing completes — the jobs hook fires
+          // onCollectionImagesChanged at that moment (#2101).
         }}
         onUploadStarted={handleUploadStarted}
         onUploadProgress={handleUploadProgress}
@@ -4028,7 +4464,9 @@ export default function App() {
         onProcessingStarted={handleProcessingStarted}
         onBulkImportStarted={handleBulkImportStarted}
         categoryId={fileDropCategoryId ?? (path.length > 0 ? path[path.length - 1].id : null)}
+        collectionId={uploadCollectionId}
         categories={categories}
+        collectionHomesEnabled={features?.collectionHomes === true}
         programs={programs}
         groups={groups}
         onAddCategory={addCategoryInline}

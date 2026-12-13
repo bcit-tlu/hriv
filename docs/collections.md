@@ -41,8 +41,9 @@ one child issue at a time on `main`.
   `collections` tables regardless of the flag (they exist in the schema
   either way).
 - **`GET /api/features`** (`main.py`, unauthenticated, `FeaturesOut`) returns
-  the Collections booleans `collections`, `collections_home_shelf` and
-  `collections_student_access`, among other deployment flags. The Home shelf
+  the Collections booleans `collections`, `collections_home_shelf`,
+  `collections_student_access` and — for epic #2091 — `collection_homes`,
+  among other deployment flags. The Home shelf
   value is effective only when both the Collections and shelf settings are
   enabled. These are UX hints, not secrets or authorization checks.
 - **Frontend.** `useFeatures()` fetches `/api/features` once per mount
@@ -55,7 +56,12 @@ one child issue at a time on `main`.
   `?collection={id}` / `?page=collections` / the retired
   `?page=manage-collections` to browse (`effectivePage` reports
   `browse` to telemetry). When `true`, behaviour is exactly as described in
-  the sections below.
+  the sections below. When `collection_homes` is also on (#2102),
+  `getNavigationItems` additionally drops the tab itself
+  (`hiddenUnderCollectionHomes`) — the page opens from a **My collections**
+  app-bar icon right of Search instead — and the My-collections bottom
+  drawer is suppressed everywhere, its owned feed becoming the page's
+  content.
 - **Deployment.** Helm value `collections.enabled` (default `false`) renders
   `COLLECTIONS_ENABLED` and `collections.homeShelf` (default `false`) renders
   `COLLECTIONS_HOME_SHELF` on the backend API pod (`charts/backend`). The
@@ -175,8 +181,11 @@ not on Browse. Filed collections appear in their category node in
 category's tile order with images and sub-categories. The Browse root
 tile-order scope contains categories and images only.
 
-Separately, when `COLLECTIONS_HOME_SHELF` and `COLLECTIONS_ENABLED` are on,
-Browse root and category scopes, the image viewer, and the Collections pages
+Separately, when `COLLECTIONS_HOME_SHELF` and `COLLECTIONS_ENABLED` are on
+— and `COLLECTION_HOMES_ENABLED` is **off**; under collection homes (#2102)
+the drawer never renders and its feed becomes the unpaged My Collections
+page content — Browse root and category scopes, the image viewer, and the
+Collections pages
 (both type lists and an open collection detail) show a collapsed
 **My collections** button at the bottom-left for any role with a visible owned
 collection (#1608). Opening it shows
@@ -445,6 +454,42 @@ linked_elsewhere }`), and deleting a **category** is a hard block while it
 or any sub-category contains a collection — **409
 `category_has_collections`**, decision 24.
 
+**Ownership continuity on user and program deletion (#2097, decision 21).**
+A collection that holds images must never be orphaned or destroyed by a
+user/program lifecycle write, so every such write runs a guard
+(`collections_needing_reassign_for_users` /
+`collections_needing_reassign_for_program`): deleting a user, bulk-deleting
+users, demoting admins/instructors (single edit or bulk role change),
+deactivating users (single edit or bulk status change), and deleting a
+program. A collection is **stranded** when it holds images (or has
+in-flight homed writes), the departing party is among its owners (or is its
+owning program), and no _remaining_ owner is an active admin or instructor —
+epic rule 8's ownership prong evaluated after the write. When anything is
+stranded the write answers **409** with
+`detail = {"code": "reassign_required", "message": …, "collections": [{"id", "name", "type"}, …]}`
+(sorted by case-folded name) and nothing is written. Retrying the identical
+request with `reassign_to_user_id` — a query param on `DELETE /api/users/{id}`
+and `DELETE /api/programs/{id}`, a body field on `PATCH /api/users/{id}` and
+the three bulk endpoints — appoints that user as an **additional co-owner**
+of every stranded collection in the same transaction (`version` bumps like
+`PUT …/owners`, so a member-list write validated against the old version
+still fails its concurrency check) and the write proceeds. A departing
+user's own owner rows still cascade away with them; the target must exist,
+be active, be an admin or instructor, and not be among the departing users,
+else **422**. Ownerless collections that predate the guard (or arise from
+rows that only link images, which never block) are reported by
+`GET /api/collections/ownerless-summary` (admin only, unflagged) as
+`{total, holds_images, links_only}`; the Admin page surfaces the count with
+a Review shortcut — under `collection_homes` (#2102) it toggles an inline
+list of the ownerless rows with per-row **Open** and **Reassign…** actions
+(the owners dialog doubles as the reassign surface, resolving the write
+`version` from a fresh detail read at save time; the list fetch passes
+`admin_access` when access levels are on so Private ownerless rows stay
+visible), otherwise it deep-links to the Collections table's orphaned
+filter — and the
+frontend's guarded dialogs catch the 409 inline with an ownership-transfer
+picker before retrying.
+
 **Reading homed images (#2095).** A homed image belongs to its collection,
 never to a category or the Browse root (epic rule 7), and every listing
 agrees:
@@ -541,6 +586,39 @@ tiles tie on `sort_order`.
   nothing for them (they already opened it as owners) while strictly
   narrowing everyone else's access. Removing a co-owner who should lose
   access is an explicit separate step.
+- **Duplicate absorption (#2103).** Decision 15's cleanup pair:
+  `GET /api/collections/duplicates-report` (admin/instructor) lists every
+  filed sequence collection whose members all share one home category,
+  each row naming the collection, the mirrored category, whether the
+  collection is an **exact copy** (same image set as the category's
+  direct images _and_ the category has no sub-categories or other
+  collections) and — when it is not — what differs (extra category
+  images, sub-categories, held collections, or a top-level category the
+  collection cannot replace). Exact copies convert in one step via
+  `POST /api/collections/{id}/absorb-category` (admin/instructor; role
+  authority matching `convert-to-collection`): in one transaction the
+  category's live images become homed members in collection order
+  (saved views and labels kept), the category's program/group
+  restrictions and Hidden state carry onto the collection without
+  widening, the collection is refiled into the category's parent at the
+  category's tile position, and the emptied category is deleted —
+  effective student access is unchanged before and after. Non-exact
+  pairs answer **422 `collection_not_exact_copy`** (wrong type, unfiled,
+  set mismatch, or the category has sub-categories, filed collections,
+  in-flight writes, or no parent); a missing collection or category
+  answers **404**. Non-widening guards also 422: the collection must be
+  filed **beside** the category (taking the category's place can never
+  expose the tile to students the old filing excluded), every user owner
+  must be a curator (homing course images hands owners recycle-bin
+  authority over them, and a student co-owner would bypass a carried
+  Hidden/Restricted gate through ownership), and the collection's own
+  gate must be open or already identical to the category's (carrying
+  then strictly narrows or is a no-op). A concurrent member edit
+  committed mid-validation answers **409** — the closing conditional
+  version bump doubles as the drift check. Linked members stay linked.
+  Both endpoints ship behind the epic rollout switches exactly like the
+  other conversions (404 with collections off, 422
+  `collection_homes_disabled` with homes off).
 
 ### Who can manage a collection (#1531)
 
@@ -648,23 +726,26 @@ below answers `404` while `COLLECTIONS_ENABLED` is off, or for a student while
 `COLLECTIONS_STUDENT_ACCESS` is off (see
 [Student access](#student-access-collections_student_access-1748)).
 
-| Method | Endpoint                         | Min role                                                             | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------ | -------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/collections`               | student                                                              | Visible collections as `CollectionSummaryOut[]`. Query: `type`, `mine`, `owner_user_id`, `owner_program_id`, `orphaned` (**admin only**, others **403**), `uncategorized=true` (unfiled queue, not on Browse), plus search/sort/paging (#1631): `q` (case-insensitive substring over name, description and owner label; `%`/`_` literal), `visibility` (repeatable; private/public/restricted, else **422**), `category_id` (repeatable, ancestor-aware — matches descendants, unfiled never matches), `student_curated` (`true` = only student-curated rows — the badge marker; `false` = every other curator kind), `hidden` (stored flag — `true`/`false`), `sort` (`id`/`name`/`type`/`visibility`/`access_level`/`description`/`category`/`image_count`/`owner`/`hidden`/`created_at`/`updated_at`, else **422**; `visibility` orders by the derived level Private, Hidden, Restricted, Public — `access_level` is an explicit alias for the same ordering, the key the Scope column sorts by (#1979) — epic #1975 §10), `direction` (`asc`/`desc`, else **422**; default `desc` for `id`/`image_count`/`created_at`/`updated_at`, `asc` otherwise; ties break on `id` in the same direction), `page`/`page_size` (**422** for `page` without `page_size`, or combined with `limit`; `page_size` alone = page 1; `X-Total-Count` header = filtered pre-slice count). Default order `updated_at` desc. |
-| GET    | `/api/collections/owners`        | student                                                              | Distinct owners (user owners + owning programs, `CollectionOwnerOut[]`) across the caller-visible collections — backs the Owner facet now that the list is paged (#1631). Optional `type` query (**422** on unknown type). Sorted by (name, kind, id).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| GET    | `/api/collections/{id}`          | student                                                              | `CollectionOut` (summary + ordered `images: ImageOut[]`, `program_ids`, `group_ids`, `viewport_state`). **404** when missing _or_ not visible (no existence leak).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| GET    | `/api/collections/graph`         | student                                                              | Graph hub view (#1628). Query `order` = 1, 2 or 3 (default 1, other values **422**). `collections` = the same visibility-filtered set an unfiltered `GET /api/collections` returns, same ordering; `image_count` is visible-members-only. `order≥2` adds `images`: each caller-visible member image once, `collection_ids` listing every _visible_ collection containing it plus `category_id` (edges implied). `order=3` adds `categories`: every caller-visible category with ≥1 visible image (#1633)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| GET    | `/api/collections/{id}/graph`    | student (404 if not visible)                                         | Single-collection perspective for the dialog (#1628). `collection` node + `images` = the hub's caller-visible members in member order. `order=1`: each `collection_ids` is `[id]` and `related_collections` is `[]`; `order≥2`: `collection_ids` spans every visible collection containing the image and `related_collections` lists those collections (deduplicated, excluding the hub, sorted by name then id). `order=3` adds `categories` limited to the hub members' categories (#1633).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| POST   | `/api/collections`               | student                                                              | Create; owner = caller (`user_id`). Body `CollectionCreate`: `name`, `description?`, `type`, `visibility` (omitted → `private`, **except** a curator's collection is created Hidden — `visibility='public'`, `hidden=true`), `hidden?` (curator-only, **403** otherwise), `category_id?`, ordered `image_ids`, `program_ids` / `group_ids` (restricted only). Level by role: `restricted` is curator-only; a curator's `private` needs `ACCESS_LEVELS_ENABLED` (**403** when off). Admins and instructors must provide a valid category — **except** `private` creates, which are always unfiled (Private never enters Browse; explicit `category_id` on `private` → **422** `private_collection_filed`; `private` + `hidden` → **422** `private_hidden`); `restricted` with no scope target → **422**. Staff and students create unfiled collections and cannot file on create. Filed creates bump the category tile-order scope and Browse revisions. **201** `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| PATCH  | `/api/collections/{id}`          | student (must pass `can_edit_collection`)                            | Body `CollectionUpdate`: any of `name`, `description`, `visibility`, `program_ids`, `group_ids`, `hidden`, `cover_image_id`, `cover_blank` + required `version`. `type` is immutable (**422** if changed). `cover_image_id` pins the tile cover to a member the caller can view (**422** for a non-member or invisible member; `null` restores the first-member fallback). `cover_blank=true` is the explicit "no cover" pick — the tile renders the type-logo placeholder; the two cover states are mutually exclusive (a `cover_image_id` write clears the flag; `cover_blank=true` clears the pin). A `hidden`-only body instead requires `can_hide_collection` (any admin/instructor — curatorial, not ownership-bound); mixing `hidden` with other fields keeps the normal gates. Access-level rules (epic #1975): scope writes follow the role×level table above (`restricted` curator-only; curator `private` needs `ACCESS_LEVELS_ENABLED`); `visibility='private'` on a filed collection → **422** `private_collection_filed`; leaving the collection `private`+`hidden` → **422** `private_hidden`; `visibility='private'` leaving no user owners → **422** `private_no_owners`; `restricted` with no scope target → **422**; while the collection is `hidden`, scope fields are locked to callers without hide authority (**403**). Returns fresh `CollectionOut`.                              |
-| DELETE | `/api/collections/{id}`          | student (must pass `can_delete_collection`)                          | **204**.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| PATCH  | `/api/collections/bulk`          | admin / instructor (any — curatorial, not ownership-bound)           | Bulk-update curatorial fields (#1578). Body `CollectionBulkUpdate`: `collection_ids` + optional `category_id` (refile; `null` = unfiled) and `hidden` (hide/show for students). Scope fields are not bulk-editable. **404** when any id is missing, **422** unknown category — also **422** `private_collection_filed` when a `category_id` targets a Private row and **422** `private_hidden` when `hidden=true` targets a Private row (both echo the offending `collection_ids`), **409** when a row moved or vanished between the read and the row lock (retry). Atomic; bumps only non-null source/destination scope revisions for moved rows and the browse revision; `version` advances only on rows that actually change. Returns `CollectionSummaryOut[]` in request order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| DELETE | `/api/collections/bulk`          | student (must pass `can_delete_collection` on **every** id)          | Bulk-delete (#1578). Body `CollectionBulkDelete`: `collection_ids`. **404** when any id is missing or not viewable (same no-probe rule as the single DELETE), **403** when any row fails `can_delete_collection`, **409** when a row moved or vanished between the read and the row lock. Atomic — one failure deletes nothing; **204** on success.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| PUT    | `/api/collections/{id}/images`   | student (must pass `can_edit_collection`)                            | Replace the whole ordered image list (add / remove / reorder in one call). Body `CollectionImagesUpdate`: `image_ids`, `version`. `sort_order` is rewritten to `0..n-1`. A dropped pinned member clears `cover_image_id` back to the fallback; a retained member the caller cannot see keeps the pin. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| PUT    | `/api/collections/{id}/viewport` | student (must pass `can_edit_collection`)                            | Replace `viewport_state` wholesale. Body `CollectionViewportUpdate`: `viewport_state` (JSON object), `version`. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| POST   | `/api/collections/{id}/move`     | admin / instructor (any — filing is curatorial, not ownership-bound) | File the collection into a category or unfile it from Browse. Body `CollectionMove`: `category_id` (required, `null` = unfile) + `version`. **404** missing collection, **422** unknown category — and **422** `private_collection_filed` when filing a Private collection (Private never enters Browse; unfile it only) — **409** stale version. Keeps `sort_order`; bumps only non-null source/destination scope revisions and the browse revision. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| PUT    | `/api/collections/{id}/owners`   | instructor (must pass `can_transfer_collection`)                     | Replace the **user-owner set** wholesale (`CollectionOwnersUpdate`: `user_ids` + `version`). Targets must be active users (**422**); removing every user owner while no program owns the collection is **422** (orphan guard); emptying the user-owner set on a `private` collection is **422** `private_no_owners` — even when a program owns it, since program ownership never grants Private access. **404** if not visible, **403** if not transferable, **409** stale version. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| POST   | `/api/collections/{id}/transfer` | instructor (must pass `can_transfer_collection`)                     | Reassign **program** ownership (#1531). Body `CollectionTransfer`: `program_id` (required, `null` = back to the user owners) + `version`. Setting a program clears the `collection_owners` rows — a program owner is sole. **404** if not visible, **403** if not transferable or the program is outside the instructor's memberships, **422** unknown program / clearing a program owner with no user owners to fall back on / transferring a `private` collection to a program (`private_no_owners` — change its level first), **409** stale version. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Method | Endpoint                                | Min role                                                             | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------ | --------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/collections`                      | student                                                              | Visible collections as `CollectionSummaryOut[]`. Query: `type`, `mine`, `owner_user_id`, `owner_program_id`, `orphaned` (**admin only**, others **403**), `uncategorized=true` (unfiled queue, not on Browse), plus search/sort/paging (#1631): `q` (case-insensitive substring over name, description and owner label; `%`/`_` literal), `visibility` (repeatable; private/public/restricted, else **422**), `category_id` (repeatable, ancestor-aware — matches descendants, unfiled never matches), `student_curated` (`true` = only student-curated rows — the badge marker; `false` = every other curator kind), `hidden` (stored flag — `true`/`false`), `sort` (`id`/`name`/`type`/`visibility`/`access_level`/`description`/`category`/`image_count`/`owner`/`hidden`/`created_at`/`updated_at`, else **422**; `visibility` orders by the derived level Private, Hidden, Restricted, Public — `access_level` is an explicit alias for the same ordering, the key the Scope column sorts by (#1979) — epic #1975 §10), `direction` (`asc`/`desc`, else **422**; default `desc` for `id`/`image_count`/`created_at`/`updated_at`, `asc` otherwise; ties break on `id` in the same direction), `page`/`page_size` (**422** for `page` without `page_size`, or combined with `limit`; `page_size` alone = page 1; `X-Total-Count` header = filtered pre-slice count). Default order `updated_at` desc. |
+| GET    | `/api/collections/owners`               | student                                                              | Distinct owners (user owners + owning programs, `CollectionOwnerOut[]`) across the caller-visible collections — backs the Owner facet now that the list is paged (#1631). Optional `type` query (**422** on unknown type). Sorted by (name, kind, id).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| GET    | `/api/collections/ownerless-summary`    | admin                                                                | Ownerless-collection counts (#2097) as `{total, holds_images, links_only}` — rows with no user owners and no owning program, split by whether they hold images. **Unflagged** (works regardless of `COLLECTIONS_ENABLED`/`COLLECTION_HOMES_ENABLED`) so the Admin page notice can report pre-existing ownerless rows. **403** for non-admins.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| GET    | `/api/collections/{id}`                 | student                                                              | `CollectionOut` (summary + ordered `images: ImageOut[]`, `program_ids`, `group_ids`, `viewport_state`). **404** when missing _or_ not visible (no existence leak).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| GET    | `/api/collections/graph`                | student                                                              | Graph hub view (#1628). Query `order` = 1, 2 or 3 (default 1, other values **422**). `collections` = the same visibility-filtered set an unfiltered `GET /api/collections` returns, same ordering; `image_count` is visible-members-only. `order≥2` adds `images`: each caller-visible member image once, `collection_ids` listing every _visible_ collection containing it plus `category_id` (edges implied). `order=3` adds `categories`: every caller-visible category with ≥1 visible image (#1633)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| GET    | `/api/collections/{id}/graph`           | student (404 if not visible)                                         | Single-collection perspective for the dialog (#1628). `collection` node + `images` = the hub's caller-visible members in member order. `order=1`: each `collection_ids` is `[id]` and `related_collections` is `[]`; `order≥2`: `collection_ids` spans every visible collection containing the image and `related_collections` lists those collections (deduplicated, excluding the hub, sorted by name then id). `order=3` adds `categories` limited to the hub members' categories (#1633).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| POST   | `/api/collections`                      | student                                                              | Create; owner = caller (`user_id`). Body `CollectionCreate`: `name`, `description?`, `type`, `visibility` (omitted → `private`, **except** a curator's collection is created Hidden — `visibility='public'`, `hidden=true`), `hidden?` (curator-only, **403** otherwise), `category_id?`, ordered `image_ids`, `program_ids` / `group_ids` (restricted only). Level by role: `restricted` is curator-only; a curator's `private` needs `ACCESS_LEVELS_ENABLED` (**403** when off). Admins and instructors must provide a valid category — **except** `private` creates, which are always unfiled (Private never enters Browse; explicit `category_id` on `private` → **422** `private_collection_filed`; `private` + `hidden` → **422** `private_hidden`); `restricted` with no scope target → **422**. Staff and students create unfiled collections and cannot file on create. Filed creates bump the category tile-order scope and Browse revisions. **201** `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| PATCH  | `/api/collections/{id}`                 | student (must pass `can_edit_collection`)                            | Body `CollectionUpdate`: any of `name`, `description`, `visibility`, `program_ids`, `group_ids`, `hidden`, `cover_image_id`, `cover_blank` + required `version`. `type` is immutable (**422** if changed). `cover_image_id` pins the tile cover to a member the caller can view (**422** for a non-member or invisible member; `null` restores the first-member fallback). `cover_blank=true` is the explicit "no cover" pick — the tile renders the type-logo placeholder; the two cover states are mutually exclusive (a `cover_image_id` write clears the flag; `cover_blank=true` clears the pin). A `hidden`-only body instead requires `can_hide_collection` (any admin/instructor — curatorial, not ownership-bound); mixing `hidden` with other fields keeps the normal gates. Access-level rules (epic #1975): scope writes follow the role×level table above (`restricted` curator-only; curator `private` needs `ACCESS_LEVELS_ENABLED`); `visibility='private'` on a filed collection → **422** `private_collection_filed`; leaving the collection `private`+`hidden` → **422** `private_hidden`; `visibility='private'` leaving no user owners → **422** `private_no_owners`; `restricted` with no scope target → **422**; while the collection is `hidden`, scope fields are locked to callers without hide authority (**403**). Returns fresh `CollectionOut`.                              |
+| DELETE | `/api/collections/{id}`                 | student (must pass `can_delete_collection`)                          | **204**.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| PATCH  | `/api/collections/bulk`                 | admin / instructor (any — curatorial, not ownership-bound)           | Bulk-update curatorial fields (#1578). Body `CollectionBulkUpdate`: `collection_ids` + optional `category_id` (refile; `null` = unfiled) and `hidden` (hide/show for students). Scope fields are not bulk-editable. **404** when any id is missing, **422** unknown category — also **422** `private_collection_filed` when a `category_id` targets a Private row and **422** `private_hidden` when `hidden=true` targets a Private row (both echo the offending `collection_ids`), **409** when a row moved or vanished between the read and the row lock (retry). Atomic; bumps only non-null source/destination scope revisions for moved rows and the browse revision; `version` advances only on rows that actually change. Returns `CollectionSummaryOut[]` in request order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| DELETE | `/api/collections/bulk`                 | student (must pass `can_delete_collection` on **every** id)          | Bulk-delete (#1578). Body `CollectionBulkDelete`: `collection_ids`. **404** when any id is missing or not viewable (same no-probe rule as the single DELETE), **403** when any row fails `can_delete_collection`, **409** when a row moved or vanished between the read and the row lock. Atomic — one failure deletes nothing; **204** on success.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| PUT    | `/api/collections/{id}/images`          | student (must pass `can_edit_collection`)                            | Replace the whole ordered image list (add / remove / reorder in one call). Body `CollectionImagesUpdate`: `image_ids`, `version`. `sort_order` is rewritten to `0..n-1`. A dropped pinned member clears `cover_image_id` back to the fallback; a retained member the caller cannot see keeps the pin. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| PUT    | `/api/collections/{id}/viewport`        | student (must pass `can_edit_collection`)                            | Replace `viewport_state` wholesale. Body `CollectionViewportUpdate`: `viewport_state` (JSON object), `version`. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| POST   | `/api/collections/{id}/move`            | admin / instructor (any — filing is curatorial, not ownership-bound) | File the collection into a category or unfile it from Browse. Body `CollectionMove`: `category_id` (required, `null` = unfile) + `version`. **404** missing collection, **422** unknown category — and **422** `private_collection_filed` when filing a Private collection (Private never enters Browse; unfile it only) — **409** stale version. Keeps `sort_order`; bumps only non-null source/destination scope revisions and the browse revision. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| PUT    | `/api/collections/{id}/owners`          | instructor (must pass `can_transfer_collection`)                     | Replace the **user-owner set** wholesale (`CollectionOwnersUpdate`: `user_ids` + `version`). Targets must be active users (**422**); removing every user owner while no program owns the collection is **422** (orphan guard); emptying the user-owner set on a `private` collection is **422** `private_no_owners` — even when a program owns it, since program ownership never grants Private access. **404** if not visible, **403** if not transferable, **409** stale version. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| POST   | `/api/collections/{id}/transfer`        | instructor (must pass `can_transfer_collection`)                     | Reassign **program** ownership (#1531). Body `CollectionTransfer`: `program_id` (required, `null` = back to the user owners) + `version`. Setting a program clears the `collection_owners` rows — a program owner is sole. **404** if not visible, **403** if not transferable or the program is outside the instructor's memberships, **422** unknown program / clearing a program owner with no user owners to fall back on / transferring a `private` collection to a program (`private_no_owners` — change its level first), **409** stale version. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| GET    | `/api/collections/duplicates-report`    | admin / instructor                                                   | One-category duplicates report (#2103, decision 15): every filed sequence collection whose live members all share one home category, `DuplicatesReportRowOut[]` — collection + category identity, `member_count` / `category_image_count`, `exact_copy`, and the difference counts (`extra_in_category`, `subcategory_count`, `category_collection_count`). Sorted by collection name then id. 404 with collections off, **422** `collection_homes_disabled` with homes off.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| POST   | `/api/collections/{id}/absorb-category` | admin / instructor                                                   | Convert an exact-copy pair in one transaction (#2103): body `AbsorbCategoryRequest` `{category_id}`. The category's live images re-home into the collection (membership rows untouched — member order, saved views and labels preserved), the collection adopts the category's program/group restrictions and Hidden state without widening and re-files into the category's parent at the category's tile position, and the emptied category is deleted. **404** missing/invisible collection or unknown category; **422** `collection_not_exact_copy` unless the pair is an exact copy (sequence type, filed, member set equal to the category's live direct images, and the category a leaf with no filed collections, no in-flight writes, and a parent) and the non-widening guards pass (filed beside the category, no student/staff user owners, own gate open or identical to the category's); **409** when a concurrent member edit commits mid-validation. Returns fresh `CollectionOut`.                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 `CollectionSummaryOut`: `id`, `name`, `description`, `type`, `visibility`,
 `hidden` (#1559 — serialized to every caller; students only ever receive it
@@ -1037,9 +1118,26 @@ table — the former **Manage → Collections** page merged into it; see
 `?page=manage-collections` links open the Collections page on Table (the URL
 is rewritten to `?page=collections`).
 
+Under `collection_homes` (#2102) the tab is removed: the page — titled
+**Collections** — opens from a **Collections** icon button in the app-bar
+cluster immediately right of
+Search (and from the same spot in the compact drawer). The internal page id
+stays `collections` everywhere — history state, popstate handling, and
+telemetry — but the written URL spells `?page=my-collections`
+(`collectionsPageUrlParam` / `parsePageParam` in `navigation.ts`); both
+spellings deep-link to the same page, and the legacy manage redirect's
+rewritten URL is canonicalized to the homes spelling by the continuous URL
+sync. The app-bar icon re-invokes `onTabChange('collections')` when the
+page is already active, preserving the tab's re-click reset contract.
+
 **Views (#1629).** A right-aligned `ToggleButtonGroup` next to **New
 collection** switches between three views; each button shows its icon plus
-a text label (**Cards**, **Table**, **Graph**). The view itself is
+a text label (**Cards**, **Table**, **Graph**). Under `collection_homes`
+(#2102, pre-merge refinement) the toggle's Cards entry is retired: the
+owner-centric sections become the page's primary surface, organized under
+**My Collections** / **Course Collections** tabs, and the toggle shrinks
+to the staff-only fleet entries (**Table**, **Graph**) beside the tab
+strip — hidden from students entirely. The view itself is
 **intentionally not persisted** — while Table/Graph are being evaluated
 the page always loads on Cards (`useCollectionsViewPreference` stores only
 `{ order, sharedOnly }` under `hrivpref:collections-view:user:<id>` and
@@ -1048,7 +1146,21 @@ state still works — opening/closing a collection keeps the current view,
 and the page remounts on tab switches so it comes back as Cards).
 Invalid stored values fall back to defaults:
 
-- **Cards** — the existing `CollectionCard` grid.
+- **Cards** — the existing `CollectionCard` grid. Under `collection_homes`
+  (#2102) this view becomes the owner-centric sections surface: the
+  caller's owned collections (the unpaged `mine` feed, supplied by `App`
+  via `useMyCollectionsShelf`) organized under the **My Collections** tab
+  (unfiled — tiles carry no move affordance; filing happens in the Edit
+  dialog) and the **Course Collections** tab (filed — each card captioned
+  with its category path), with client-side search and sort over the
+  feed, a per-card **Manage images** affordance wired through the
+  one-shot manage intent (#2099), and no FilterBar. The tab strip stays
+  visible with nothing selected while a fleet view is up; picking a tab
+  returns to the sections. Students see one flat grid with no tabs and no
+  view toggle at all, and their per-type create caps derive from the same
+  feed rather than a separate fetch. The feed surfaces load failures as
+  an explicit error alert (never the misleading empty state), and a
+  fleet-list failure in Table/Graph does not blank the sections.
 - **Table** — `components/CollectionsTable.tsx`: a dense sortable, paged
   table (cover via `RenewingThumbnail`, plain-text name, type chip, category
   breadcrumb or "Unfiled", image count, owner with a "You" chip, relative
@@ -1353,13 +1465,31 @@ curatorial): a changed filing turns into a move call after the PATCH. The
 title-row **Hide Collection** / **Show Collection** link is back (#2028) —
 `hidden` rides the header `HideShowButton` while the **Visible to** radio
 carries only audiences, and hide authority shows as the enabled button
-(`can_hide` on edit; the curator roles on create). The same rules shape
-both controls: the button reports the inherited state disabled as "Hidden
-by Category" when the filing category is hidden (the Edit Image contract),
-and a **Private** collection is never in Browse (epic #1975 §5), so the
-**Private** option disables on a filed edit with the "remove it from the
-category" caption while the picker itself locks whenever the audience is
-Private — on create the pick is cleared on the way in.
+(`can_hide` on edit; the curator roles on create). Visible to sits beneath
+the description, and the picker depends on the audience (#2102 pre-merge
+refinement): it renders only while the audience is non-Private — picking
+Private hides the picker and clears the filing, and widening again
+restores the record's own filing (edit) or the Browse scope the dialog
+opened from (create). The same rules shape both controls: the button
+reports the inherited state disabled as "Hidden by Category" when the
+filing category is hidden (the Edit Image contract), and a **Private**
+collection is never in Browse (epic #1975 §5). On a filed edit under
+`collection_homes` the **Private** pick itself IS the unfile (#2102
+operator refinement) — the option stays enabled with no "only you"
+descriptor, captioned "Collection will move from this category to the My
+Collections page", and Save chains the hide-first shield, the unfile move,
+and the visibility PATCH (#1982). With the homes flag off the legacy
+contract holds: the **Private** option disables on a filed edit with the
+"remove it from the category" caption — on create the pick is cleared on
+the way in. Under `collection_homes` the create picker opens on the
+standard selectable root row — **None (top-level) category**, with its
+add-child button on the right as in the image pickers — instead of the
+legacy "+ New top-level category" row, and the collapsed select names the
+unfiled default with that label rather than a "Select a category"
+placeholder (#2102 operator refinement); a Public/Restricted create still
+requires a real category, so picking None leaves Create disabled. The
+shared picker default label was standardized to "None (top-level)
+category" across the image and collection pickers in the same pass.
 
 **Delete.** Lives inside `CollectionEditDialog` only (#1554 — the
 `EditImageModal` convention; there is no card or detail-header delete):
@@ -1624,6 +1754,237 @@ answers 409, which the snackbar reports as an undo failure rather than
 silently rebasing over the other change. Already-member drops surface an info snackbar; a full
 synchronized collection surfaces the 4-image limit error. See
 `docs/drag-and-drop.md` for the collision contract.
+
+### Shared destination picker with collections (#2098)
+
+**Where.** `components/CategoryPickerSelect.tsx` (the picker),
+`components/categoryOptionUtils.ts` (`flattenDestinationOptions`),
+`collectionUtils.ts` (`canCollectionBeHome` — the UX mirror of the
+backend's home-eligibility rule), adopted by `UploadImageModal` (single
+upload and bulk import share it), `MoveImageDialog`, and
+`BulkEditImagesModal`. Everything here is gated on the
+`collection_homes` feature flag (`useFeatures`) — with the flag off the
+picker and all three dialogs behave exactly as before.
+
+**Discriminated destination.** The picker's value is no longer
+`number | null` but `PickerDestination` — `{kind: 'category'}`, `{kind:
+'collection'}`, or `{kind: 'root'}` (`null` only while a placeholder is
+shown). Select values are namespaced strings (`cat:<id>` / `col:<id>`)
+because category and collection ids share a numeric space. Category-only
+callers (the filing pickers — Move/Edit/Bulk-Edit Collection, Move
+Category, Edit Image, Recently Deleted restore) convert through the
+exported `categoryDestination` / `destinationToCategoryId` helpers and
+never pass `includeCollections`, so no filing surface can ever file a
+collection _into_ another collection.
+
+**Collection leaves.** With `includeCollections` set, home-capable
+collections (epic rule 8: sequence type, admin/instructor/program-owned,
+never Private — plus the caller-may-edit bar, since homing writes the
+member list) appear as selectable leaves under the category they are
+filed in, after that category's sub-category subtree, sorted
+case-insensitively by name. A leaf renders the sequence icon and the
+shared `AccessCue`, never has children, and carries the negative of its
+collection id internally so expansion bookkeeping never collides with
+category ids; collapsing a parent category hides its leaves with the rest
+of the subtree. The caller's own **unfiled** home-capable collections
+that already hold images appear in a separate **Personal** group at the
+bottom of the menu (fetched once per mount via `fetchCollections({mine:
+true, uncategorized: true})` — a conversion mid-session is rare and never
+worse than a stale pick). Leaves come from the always-fresh category tree
+payload, so a collection filed mid-session appears on the next render.
+Consistent with the product contract that pickers stay unelevated, the
+picker has no admin view-all opt-in: it lists exactly what the caller may
+edit.
+
+**Writes.** Upload and bulk import send `home_collection_id` as a
+multipart form field (never together with a non-null `category_id`);
+Move Image and Bulk Edit send it in the PATCH JSON. On move/bulk-edit the
+Browse root destination sends explicit `category_id: null,
+home_collection_id: null` — the explicit home null is what unhomes a
+homed image (an echoed `category_id: null` alone is inert server-side).
+Telemetry carries `home_collection_id` on upload events.
+
+**Keep a link (decision 8).** Move Image seeds the picker with the
+image's current home (its category, or its home collection). When the
+image is homed and the destination moves away from that collection, the
+dialog offers **Keep a link in ‹collection›** (default off) →
+`keep_link: true`; the checkbox never renders for unhomed images or while
+the destination is unchanged, and it is intentionally absent from Bulk
+Edit (per-image nuance doesn't survive a bulk action).
+
+**Share links.** A shared `?image=` link to a homed image misses both
+resolver sources (the tree and the Browse-root bucket), so
+`useShareableImageState` falls back to one direct `fetchImage` — the
+server gates it exactly like any other open, and a rejection clears the
+pending state and the param so URL sync can resume. Richer Location /
+Also-in surfaces are #2101's scope.
+
+### Manage structure dialog with collection leaves (#2099)
+
+**Where.** `components/ManageCategoriesDialog.tsx` (the dialog),
+`components/manageCategoriesDialogUtils.ts` (`flattenStructureOptions`,
+`diffCollectionMoves`, the generalized `reorderFlatOptions` /
+`interleavedTileOrders`), with persistence wired through
+`useCategoryActions.reorderTilesFromManage` and dialog-level action
+handlers in `App.tsx`. Everything here is gated on the
+`collection_homes` flag — with it off the dialog is exactly the legacy
+Manage Categories dialog (same rows, same drag rules, no collection
+surfaces).
+
+**Leaf rows.** Filed collections render as leaf rows interleaved in tile
+order among their sibling sub-categories (canonical tie-break: category
+before collection, then id — mirroring the server). A leaf carries the
+negative of its collection id as its row id so expansion preferences and
+drag bookkeeping never collide with category ids; collapsing a category
+hides its leaves with the rest of the subtree, and a category whose only
+children are leaves still renders its expand toggle. Leaves render the
+collection icon, the shared `AccessCue`, the inherited-restriction cue
+the way a sub-category shows it, and their image count; category rows
+count filed collections in the count line (`2 sub-categories · 1
+collection · 14 images`). Personal (unfiled) collections are never
+listed — they are not part of the Browse structure. Clicking a leaf's
+label navigates to the collection on the Collections page and opens its
+member manager (a one-shot request the page consumes once the detail
+loads).
+
+**Row menus.** Overflow menus carry the structure actions. Category rows
+offer **Convert to collection** only for non-root leaf categories with
+no filed collections (eligibility is enforced server-side — the menu is
+a courtesy, not the gate), behind a confirmation that states the
+images-to-members conversion. Leaf rows offer **Manage** (member
+manager), **Move** (the Move Collection dialog — which files between
+course categories only; its root row is blank, greyed out, and
+non-selectable with the flag on, since unfiling is structural),
+**Convert to personal collection** (direct — reversible by re-filing),
+**Convert to category** (sequence only; the confirmation lists the
+linked images that
+will be dropped and states that saved views and labels are lost, backed
+by `GET …/convert-to-category-impact`), and **Delete** (the confirmation
+states where homed images go — Recently deleted — and that linked
+members die with the collection, backed by `GET …/delete-impact`),
+each gated on the collection's permissions.
+
+**Guarded category delete.** Decision 24 surfaces in the delete
+confirmation: when `GET /api/categories/{id}/delete-impact` reports
+collections anywhere in the subtree, the dialog lists them by name and
+offers no delete — only Close. Otherwise it states the binned-image
+count (or the legacy uncategorized fallback) and warns about images
+linked from collections elsewhere (`linked_elsewhere`, named per the
+caller-visible/hidden-count convention). The impact preflight now runs
+whenever the recycle bin **or** collection homes is on; a failed fetch
+still degrades to count-free wording rather than blocking the delete.
+
+**Drag-and-drop.** Collection rows drag like category rows: reorder
+among siblings or refile under another category. Nothing can be dropped
+into a collection — when the row above the insertion line is a leaf the
+depth clamps to the leaf's own depth and the upward parent scan skips
+leaves — and a dragged collection can never resolve to the root (unfiled
+is personal, and that conversion is a menu/Move action, not a drag
+target). Refiles persist through `POST /api/collections/{id}/move` with
+the collection's version before the scope orders report to the
+tile-ordering coordinator, symmetric with category parent moves; a
+failed POST surfaces the error snackbar and reverts the optimistic tree.
+Collection slots in a scope's order move exactly like category slots —
+a refiled collection collapses out of its old scope and appends to the
+new one. See [drag-and-drop](drag-and-drop.md) for the drop-target
+rules and the feel-test gate.
+
+### Collection-home surfaces (#2101)
+
+**Where.** `components/LinkedMemberBadge.tsx` (the shared linked-member
+badge — the share-glyph disc chosen in #2100), `components/
+CollectionManageDialog.tsx` (member treatment, upload affordance, homed
+corner menu), `components/SequenceThumbnailStrip.tsx` (filmstrip badges),
+`components/ImageDetailsDrawer.tsx` / `ViewerImageDetails.tsx` (Location /
+Also in rows), `components/ManagePage.tsx` (Location / Also in columns,
+the Location filter, the homed-delete warning), `components/
+AccessLevelField.tsx` (the Private gate), `components/
+RecentlyDeletedSection.tsx` (collection-aware restore picker), and
+`CollectionsPage.tsx` / `App.tsx` (upload wiring). Everything is gated on
+the `collection_homes` flag — with it off every surface renders exactly
+as before.
+
+**Linked-member badges.** Every surface that tiles collection members
+marks a _linked_ member (one whose home is elsewhere) with a small disc
+carrying the share glyph at the tile's top-left; homed members are
+unmarked. The badge's tooltip/aria-label names the home — "Linked member
+— the image lives in “X”" where X is the home collection's name, the
+home collection's filing path, the member's category path, or "Browse
+root", in that resolution order — falling back to "…lives outside this
+collection" when no home can be resolved. In the member manager the disc
+is 22px and mirrors the corner control at the top-right; in the viewer
+filmstrip it is 18px and sits clear of the bottom-right position chip.
+
+**Member manager.** The header gains a counts line ("5 images live here
+· 3 images are linked from elsewhere") and — for sequence collections
+when the caller may upload — an **Upload images** button that opens the
+upload modal pre-set to file into this collection. Linked members keep
+the remove control (removal is collection-local, decision 10); homed
+members have no remove control — their corner menu offers **Move
+image…** (the Move Image dialog; keeping a link is offered there) and
+**Delete image…** (recycle-bin delete with the homed warning). Homed
+members never join the staged-removal selection.
+
+**Upload into a collection.** A sequence collection's viewer header also
+carries **Upload images**. Both affordances open `UploadImageModal` with
+its destination fixed to `{kind: 'collection'}` (the `collectionId` prop
+wins over `categoryId` seeding) — and with the destination fixed the
+modal renders no category picker at all (#2102 pre-merge refinement) — so
+uploaded images become homed members directly. Synchronized collections and collections
+that cannot hold images never surface the button — uploads there would
+not land as members. Uploads only exist as members once background
+processing finishes: the job tracker carries the destination collection
+(`home_collection_id` on bulk jobs; a threaded id on single uploads) and
+fires a completion callback that reloads the open collection detail, so
+the filmstrip and an open member manager pick up the new images at that
+moment. A manager open mid-upload merges the reloaded member list into
+its staged draft — staged removals/reorders survive, new members append
+at the end.
+
+**Image details.** The details drawer gains a **Location** row naming
+where the image lives — the home collection (a link to it) plus its
+filing path, or the category path / Browse root for category-homed
+images — and an **Also in** row listing the other collections that link
+the image, each a real link, with "(+N more)" trailing as plain text.
+The rows appear in the sequence viewer's side panel and the standalone
+drawer alike; the Also in source is `GET /api/images/{id}/collections`
+filtered to collections other than the home.
+
+**Manage table.** With the flag on, the Category column relabels to
+**Location** (homed rows show their home collection's filing path) and
+the Collections column relabels to **Also in**, excluding the home from
+each row's linking list. The column filter becomes a Location filter: a
+category tree panel plus a collections facet, so curators can filter to
+images living in — or linked from — a particular collection. The active
+filter chips read the same resolved labels.
+
+**Warnings.** Deleting a homed image from the Manage page warns that it
+also disappears from the collections linking it (home name plus an
+"also linked in …" sentence naming up to three linking collections with
+a count for the rest, per the caller-visible/hidden-count convention);
+the bulk-delete confirmation gains the same note when the selection
+includes homed images. Convert-to-personal is now confirm-first for
+holder collections: the confirmation warns that the collection "becomes
+hidden — including from students — until you file it into a category
+again" (decision 12) and notes that links elsewhere are unaffected. (The
+Move Collection dialog no longer unfiles — its root row is blank and
+non-selectable since #2102 — so the warning lives only on the conversion
+confirmation.) The shelf edit-dialog delete
+preflights `GET …/delete-impact` on arming and its caption covers homed
+images (they go to Recently deleted), linked members (removed), and
+links elsewhere — replacing the legacy "images it references are not
+deleted" wording, which is wrong for holders.
+
+**Level control.** AccessLevelField renders Private as unavailable with
+an inline explanation when the collection holds images — the backend
+rejects that write with `A collection that holds images can never be
+Private` (decision 11), so the control pre-empts it.
+
+**Recycle bin.** Binned homed images show their collection home as the
+original location (the delete-time snapshot already carries it), and the
+restore picker's destination list includes collections — restoring into
+a collection re-homes the image there. See
+[recycle-bin](recycle-bin.md#restoring-into-a-collection).
 
 ### "Add to Collection" from the image view (#1415)
 

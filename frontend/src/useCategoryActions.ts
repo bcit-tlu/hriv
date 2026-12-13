@@ -10,7 +10,11 @@ import {
 import { apiCollectionToCollection, collectionFullMessage } from './collectionUtils'
 import type { AddToCollectionResult } from './useAddToCollection'
 import { tileOrderingCoordinator, type ScopeId } from './tileOrdering'
-import type { ParentMove, ScopeOrder } from './components/manageCategoriesDialogUtils'
+import type {
+  CollectionMove,
+  ParentMove,
+  ScopeOrder,
+} from './components/manageCategoriesDialogUtils'
 import { computeMoveRestrictionChange, narrowGroupIds, narrowProgramIds } from './categoryUtils'
 import { emitEvent } from './observability'
 import type { MoveRestrictionChange } from './categoryUtils'
@@ -28,6 +32,7 @@ export interface PendingMoveConfirm {
   manageReorder?: {
     moves: ParentMove[]
     scopes: ScopeOrder[]
+    collectionMoves?: CollectionMove[]
     resolve: () => void
     reject: (reason?: unknown) => void
   }
@@ -318,7 +323,7 @@ export function useCategoryActions({
    * and explicit conflict handling.
    */
   const persistManageReorder = useCallback(
-    async (moves: ParentMove[], scopes: ScopeOrder[]) => {
+    async (moves: ParentMove[], scopes: ScopeOrder[], collectionMoves?: CollectionMove[]) => {
       for (const move of moves) {
         const catPath = findCategoryPath(categories, move.categoryId)
         const version = catPath?.at(-1)?.version
@@ -349,6 +354,21 @@ export function useCategoryActions({
         }
         tileOrderingCoordinator.invalidateRevision(move.newParentId)
       }
+      // Refiled collections (#2099): same contract — the move POST bumps both
+      // scopes' revisions server-side, so cached revisions go stale.
+      for (const move of collectionMoves ?? []) {
+        const col = findCollectionInTree(categories, move.collectionId)?.collection
+        if (!col || !moveCollectionApi) continue
+        try {
+          await moveCollectionApi(move.collectionId, move.newParentId, col.version)
+        } catch (err) {
+          console.error('Failed to move collection', err)
+          setErrorSnack(userMessage(err, 'Failed to move collection.'))
+          throw err
+        }
+        tileOrderingCoordinator.invalidateRevision(col.categoryId)
+        tileOrderingCoordinator.invalidateRevision(move.newParentId)
+      }
       for (const { scope, order, dragContext } of scopes) {
         tileOrderingCoordinator.reportOrder(scope, order, undefined, dragContext)
       }
@@ -370,11 +390,11 @@ export function useCategoryActions({
         })
       }
     },
-    [categories, setErrorSnack],
+    [categories, moveCollectionApi, setErrorSnack],
   )
 
   const reorderTilesFromManage = useCallback(
-    async (moves: ParentMove[], scopes: ScopeOrder[]) => {
+    async (moves: ParentMove[], scopes: ScopeOrder[], collectionMoves?: CollectionMove[]) => {
       const restrictionChangingMove = moves.find((move) => {
         const catPath = findCategoryPath(categories, move.categoryId)
         const category = catPath?.at(-1)
@@ -403,13 +423,13 @@ export function useCategoryActions({
               ),
               change,
               source: 'manage',
-              manageReorder: { moves, scopes, resolve, reject },
+              manageReorder: { moves, scopes, collectionMoves, resolve, reject },
             })
           })
         }
       }
 
-      await persistManageReorder(moves, scopes)
+      await persistManageReorder(moves, scopes, collectionMoves)
     },
     [categories, getAncestorPathForParent, persistManageReorder],
   )
@@ -821,7 +841,11 @@ export function useCategoryActions({
     setPendingMoveConfirm(null)
     if (source === 'manage' && manageReorder) {
       try {
-        await persistManageReorder(manageReorder.moves, manageReorder.scopes)
+        await persistManageReorder(
+          manageReorder.moves,
+          manageReorder.scopes,
+          manageReorder.collectionMoves,
+        )
         manageReorder.resolve()
       } catch (err) {
         manageReorder.reject(err)

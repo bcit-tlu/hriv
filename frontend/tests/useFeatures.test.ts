@@ -22,6 +22,7 @@ describe('useFeatures', () => {
         collections: true,
         collectionsStudentAccess: true,
         collectionsHomeShelf: true,
+        collectionHomes: false,
       }),
     )
     expect(fetchFeatures).toHaveBeenCalledTimes(1)
@@ -37,6 +38,7 @@ describe('useFeatures', () => {
         collections: false,
         collectionsStudentAccess: true,
         collectionsHomeShelf: false,
+        collectionHomes: false,
       }),
     )
   })
@@ -51,6 +53,7 @@ describe('useFeatures', () => {
         collections: false,
         collectionsStudentAccess: true,
         collectionsHomeShelf: false,
+        collectionHomes: false,
       }),
     )
   })
@@ -81,6 +84,16 @@ describe('useFeatures', () => {
       const { result } = renderHook(() => useFeatures())
       await waitFor(() => expect(result.current?.accessLevels).toBe(value === true))
       expect(DEFAULT_FEATURES.accessLevels).toBe(false)
+    },
+  )
+
+  it.each([true, false, undefined, 'true'])(
+    'only enables collection homes for boolean true (%s)',
+    async (value) => {
+      fetchFeatures.mockResolvedValue({ collection_homes: value })
+      const { result } = renderHook(() => useFeatures())
+      await waitFor(() => expect(result.current?.collectionHomes).toBe(value === true))
+      expect(DEFAULT_FEATURES.collectionHomes).toBe(false)
     },
   )
 

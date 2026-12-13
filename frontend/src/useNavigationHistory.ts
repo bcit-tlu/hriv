@@ -105,6 +105,13 @@ export function useNavigationHistory(
     traversal?: NavigationTraversal,
   ) => boolean | void,
   enableHistorySync = true,
+  /**
+   * Maps the internal page id to its written `?page=` spelling (#2102):
+   * the collections surface is spelled `my-collections` once collection
+   * homes replace the tab with the app-bar icon. `history.state.page`
+   * always keeps the internal id, so popstate handling is unchanged.
+   */
+  urlPageParam?: (page: string) => string,
 ) {
   const callbackRef = useRef(onPopState)
   const currentIndexRef = useRef(historyIndexOf(window.history.state) ?? 0)
@@ -256,16 +263,17 @@ export function useNavigationHistory(
    * the Browse location behind the detail view — or `?from=browse` when
    * that location is the param-less root (#1592).
    */
-  const pushNavState = useCallback(
+  const writeNavState = useCallback(
     (
       page: string,
       catIds: number[] = [],
       imageId: number | null = null,
       extraParams?: Record<string, string>,
       opts?: { collectionFromBrowse?: boolean },
+      replace?: boolean,
     ) => {
       if (!enableHistorySync) return
-      const historyIndex = currentIndexRef.current + 1
+      const historyIndex = replace ? currentIndexRef.current : currentIndexRef.current + 1
       const state = buildNavHistoryState(
         page,
         catIds,
@@ -291,7 +299,7 @@ export function useNavigationHistory(
           }
         }
       } else if (page !== 'browse') {
-        params.set('page', page)
+        params.set('page', urlPageParam ? urlPageParam(page) : page)
       } else {
         if (catIds.length > 0) params.set('cat', catIds.join(','))
         if (imageId != null) params.set('image', String(imageId))
@@ -301,12 +309,44 @@ export function useNavigationHistory(
       }
       const qs = params.toString()
       const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname
-      window.history.pushState(state, '', url)
+      if (replace) {
+        window.history.replaceState(state, '', url)
+      } else {
+        window.history.pushState(state, '', url)
+      }
       currentIndexRef.current = historyIndex
       currentEntryRef.current = { state, url }
       pendingLegacyEntryRef.current = false
     },
-    [enableHistorySync],
+    [enableHistorySync, urlPageParam],
+  )
+
+  const pushNavState = useCallback(
+    (
+      page: string,
+      catIds: number[] = [],
+      imageId: number | null = null,
+      extraParams?: Record<string, string>,
+      opts?: { collectionFromBrowse?: boolean },
+    ) => writeNavState(page, catIds, imageId, extraParams, opts),
+    [writeNavState],
+  )
+
+  /**
+   * Rewrite the current entry in place — for navigation forced by the
+   * destruction of the object the current entry points at (e.g. the open
+   * collection was converted or deleted). Pushing would leave the dead
+   * entry immediately behind, so browser Back would reopen it (#2123).
+   */
+  const replaceNavState = useCallback(
+    (
+      page: string,
+      catIds: number[] = [],
+      imageId: number | null = null,
+      extraParams?: Record<string, string>,
+      opts?: { collectionFromBrowse?: boolean },
+    ) => writeNavState(page, catIds, imageId, extraParams, opts, true),
+    [writeNavState],
   )
 
   const replayPopState = useCallback(
@@ -328,5 +368,5 @@ export function useNavigationHistory(
     [enableHistorySync],
   )
 
-  return { pushNavState, replayPopState }
+  return { pushNavState, replaceNavState, replayPopState }
 }

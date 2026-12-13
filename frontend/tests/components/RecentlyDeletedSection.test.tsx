@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import RecentlyDeletedSection from '../../src/components/RecentlyDeletedSection'
 import * as api from '../../src/api'
+import { makeApiCollectionSummary } from '../helpers/fixtures'
 
 vi.mock('../../src/api', async () => {
   const actual = await vi.importActual<typeof api>('../../src/api')
@@ -12,6 +13,7 @@ vi.mock('../../src/api', async () => {
     restoreRecycleBinImages: vi.fn(),
     purgeRecycleBinImages: vi.fn(),
     fetchCategoryTree: vi.fn(),
+    fetchCollections: vi.fn(),
   }
 })
 
@@ -19,6 +21,7 @@ const mockFetchBin = vi.mocked(api.fetchRecycleBinImages)
 const mockRestore = vi.mocked(api.restoreRecycleBinImages)
 const mockPurge = vi.mocked(api.purgeRecycleBinImages)
 const mockFetchTree = vi.mocked(api.fetchCategoryTree)
+const mockFetchCollections = vi.mocked(api.fetchCollections)
 
 function binImage(id: number, overrides: Partial<api.RecycleBinImage> = {}): api.RecycleBinImage {
   return {
@@ -104,7 +107,9 @@ describe('RecentlyDeletedSection', () => {
     const row = within(table).getByText('Slide 1').closest('tr')!
     await user.click(within(row).getByRole('button', { name: 'Restore' }))
 
-    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1], undefined, undefined))
+    await waitFor(() =>
+      expect(mockRestore).toHaveBeenCalledWith([1], undefined, undefined, undefined),
+    )
     expect(await screen.findByText('Restored 1 image.')).toBeInTheDocument()
   })
 
@@ -152,8 +157,79 @@ describe('RecentlyDeletedSection', () => {
 
     // The picked destination is a fallback: images whose original category
     // survives keep it; only orphaned images file there.
-    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1], undefined, 10))
+    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1], undefined, 10, undefined))
     expect(await screen.findByText('Restored 1 image.')).toBeInTheDocument()
+  })
+
+  it('renders a collection home path as the original location (#2101)', async () => {
+    // The backend snapshots "filing path › collection name" into
+    // deleted_from_label for homed images at delete time.
+    mockFetchBin.mockResolvedValue({
+      items: [binImage(1, { original_location: 'Anatomy › Epithelium' })],
+      total: 1,
+    })
+    render(<RecentlyDeletedSection collectionHomesEnabled />)
+
+    const table = await screen.findByRole('table', { name: 'Recently deleted images' })
+    expect(within(table).getByText('Anatomy › Epithelium')).toBeInTheDocument()
+  })
+
+  it('offers collection destinations in the picker when homes are on (#2101)', async () => {
+    mockFetchBin.mockResolvedValue({ items: [binImage(1)], total: 1 })
+    mockRestore
+      .mockRejectedValueOnce(new api.ApiError(422, 'original_category_missing'))
+      .mockResolvedValueOnce({ restored: [1], dropped_memberships: [] })
+    mockFetchCollections.mockResolvedValue([
+      makeApiCollectionSummary({
+        id: 30,
+        name: 'Epithelium',
+        type: 'sequence',
+        visibility: 'public',
+        homed_count: 2,
+      }),
+    ])
+    const user = userEvent.setup()
+    render(<RecentlyDeletedSection collectionHomesEnabled />)
+
+    const table = await screen.findByRole('table', { name: 'Recently deleted images' })
+    const row = within(table).getByText('Slide 1').closest('tr')!
+    await user.click(within(row).getByRole('button', { name: 'Restore' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Choose a destination' })
+    expect(
+      within(dialog).getByText(
+        /The original location no longer exists or can no longer hold images\./,
+      ),
+    ).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('combobox'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(within(listbox).getByRole('option', { name: /^Epithelium/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Restore' }))
+
+    // A collection pick is an explicit destination — every listed image is
+    // homed there (no fallback semantics).
+    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1], undefined, undefined, 30))
+    expect(await screen.findByText('Restored 1 image.')).toBeInTheDocument()
+  })
+
+  it('keeps the picker category-only when homes are off', async () => {
+    mockFetchBin.mockResolvedValue({ items: [binImage(1)], total: 1 })
+    mockRestore.mockRejectedValueOnce(new api.ApiError(422, 'original_category_missing'))
+    const user = userEvent.setup()
+    render(<RecentlyDeletedSection />)
+
+    const table = await screen.findByRole('table', { name: 'Recently deleted images' })
+    const row = within(table).getByText('Slide 1').closest('tr')!
+    await user.click(within(row).getByRole('button', { name: 'Restore' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Choose a destination' })
+    expect(within(dialog).getByText(/The original category no longer exists\./)).toBeInTheDocument()
+    expect(mockFetchCollections).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole('combobox'))
+    const listbox = await screen.findByRole('listbox')
+    expect(within(listbox).queryByRole('option', { name: /^Epithelium/ })).toBeNull()
   })
 
   it('can cancel the destination picker without restoring', async () => {
@@ -235,7 +311,9 @@ describe('RecentlyDeletedSection', () => {
     await user.click(within(table).getByRole('checkbox', { name: 'Select all' }))
     await user.click(screen.getByRole('button', { name: 'Restore selected' }))
 
-    await waitFor(() => expect(mockRestore).toHaveBeenCalledWith([1, 2], undefined, undefined))
+    await waitFor(() =>
+      expect(mockRestore).toHaveBeenCalledWith([1, 2], undefined, undefined, undefined),
+    )
     expect(await screen.findByText('Restored 2 images.')).toBeInTheDocument()
   })
 

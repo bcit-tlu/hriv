@@ -96,6 +96,9 @@ export interface SequenceCollectionViewerProps {
   /** Admin "view all" opt-in (#1985) — rides member-thumbnail renews on
    *  elevated private collections. */
   adminAccess?: boolean
+  /** COLLECTION_HOMES_ENABLED + non-student viewer (#2101) — linked members
+   *  carry the design-A badge in the filmstrip. Students never see it. */
+  homesEnabled?: boolean
 }
 
 export default function SequenceCollectionViewer({
@@ -118,6 +121,7 @@ export default function SequenceCollectionViewer({
   canEditContent = false,
   canvasDraftRef,
   adminAccess = false,
+  homesEnabled = false,
 }: SequenceCollectionViewerProps) {
   const auth = useContext(AuthContext)
   const images = collection.images
@@ -437,9 +441,11 @@ export default function SequenceCollectionViewer({
     [current, failedIds, images, onError, selectMember],
   )
 
-  // Graph View normally lives in the viewer panel's Links tab — these
-  // early returns mount no panel, so the alerts carry the action to keep
-  // the graph reachable when nothing can be displayed.
+  // Graph View normally lives in the viewer panel's Links tab — the
+  // early returns mount no panel, so alerts for collections that DO hold
+  // images carry the action to keep the graph reachable when nothing can
+  // be displayed. An empty collection has no graph to reach — its notice
+  // renders no action (#2102 follow-up).
   const graphAction = onOpenGraph ? (
     <Button
       size="small"
@@ -458,7 +464,7 @@ export default function SequenceCollectionViewer({
         severity="info"
         sx={{ mt: 3 }}
         data-testid="sequence-viewer-empty"
-        action={graphAction}
+        action={collection.memberCount > 0 ? graphAction : undefined}
       >
         {collection.memberCount > 0
           ? 'All images in this collection are currently restricted.'
@@ -510,6 +516,7 @@ export default function SequenceCollectionViewer({
       adminAccess={adminAccess}
       position={position}
       overlay={overlay}
+      homesEnabled={homesEnabled}
     />
   )
 
@@ -559,6 +566,13 @@ export default function SequenceCollectionViewer({
           programNames={memberInfoNames?.get(current.id)?.programNames ?? []}
           groupNames={memberInfoNames?.get(current.id)?.groupNames ?? []}
           measurement={measurement}
+          collectionHomesEnabled={homesEnabled}
+          alsoIn={
+            homesEnabled
+              ? otherMemberships.filter((c) => c.id !== current.homeCollectionId)
+              : undefined
+          }
+          onOpenCollection={onOpenCollection}
           disabled={canvasEditActive}
         >
           <ImageViewer

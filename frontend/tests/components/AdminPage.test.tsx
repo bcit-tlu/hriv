@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
-import { render, screen, waitFor, act } from '@testing-library/react'
+import { render, screen, waitFor, act, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AdminPage from '../../src/components/AdminPage'
 import { emitEvent } from '../../src/observability'
 import * as api from '../../src/api'
+import { makeApiCollection, makeApiCollectionSummary } from '../helpers/fixtures'
 
 const { mockLogout } = vi.hoisted(() => ({
   mockLogout: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('../../src/api', async () => {
     listJobs: vi.fn(),
     fetchRebuildTilesCapability: vi.fn(),
     startParallelRebuildTiles: vi.fn(),
+    fetchOwnerlessCollectionsSummary: vi.fn(),
     fetchJobItems: vi.fn(),
     cancelJob: vi.fn(),
     retryJobItem: vi.fn(),
@@ -44,8 +46,29 @@ vi.mock('../../src/api', async () => {
     purgeRecycleBinImages: vi.fn(),
     emptyRecycleBin: vi.fn(),
     fetchCategoryTree: vi.fn(),
+    fetchCollections: vi.fn(),
+    fetchCollection: vi.fn(),
+    replaceCollectionOwners: vi.fn(),
+    transferCollection: vi.fn(),
   }
 })
+
+// The owners dialog has its own test file; here it is stubbed and its props
+// recorded so the ownerless-row reassign wiring stays assertable (#2102).
+type OwnersDialogHarness = {
+  open: boolean
+  collection: { id: number; name: string; version?: number } | null
+  onSaveOwners: (id: number, userIds: number[]) => Promise<void>
+  onTransfer: (id: number, programId: number | null) => Promise<void>
+  onReloadConflict?: () => Promise<void>
+}
+const ownersDialogProps: { current: OwnersDialogHarness | null } = { current: null }
+vi.mock('../../src/components/CollectionOwnersDialog', () => ({
+  default: (props: OwnersDialogHarness) => {
+    ownersDialogProps.current = props
+    return props.open ? <div data-testid="collection-owners-dialog" /> : null
+  },
+}))
 
 vi.mock('../../src/useAuth', () => ({
   useAuth: () => ({
@@ -80,11 +103,16 @@ const mockDownloadAdminTaskResult = vi.mocked(api.downloadAdminTaskResult)
 const mockListJobs = vi.mocked(api.listJobs)
 const mockFetchRebuildTilesCapability = vi.mocked(api.fetchRebuildTilesCapability)
 const mockStartParallelRebuildTiles = vi.mocked(api.startParallelRebuildTiles)
+const mockFetchOwnerlessSummary = vi.mocked(api.fetchOwnerlessCollectionsSummary)
 const mockFetchJobItems = vi.mocked(api.fetchJobItems)
 const mockCancelJob = vi.mocked(api.cancelJob)
 const mockRetryJobItem = vi.mocked(api.retryJobItem)
 const mockRetryFailedJobItems = vi.mocked(api.retryFailedJobItems)
 const mockFetchRecycleBinImages = vi.mocked(api.fetchRecycleBinImages)
+const mockFetchCollections = vi.mocked(api.fetchCollections)
+const mockFetchCollection = vi.mocked(api.fetchCollection)
+const mockReplaceCollectionOwners = vi.mocked(api.replaceCollectionOwners)
+const mockTransferCollection = vi.mocked(api.transferCollection)
 
 const rebuildJob = (overrides: Partial<api.ApiJob> = {}): api.ApiJob => ({
   id: 7,
@@ -134,6 +162,7 @@ describe('AdminPage', () => {
     vi.clearAllMocks()
     mockFetchAdminTasks.mockResolvedValue([])
     mockListBackupSnapshots.mockResolvedValue([])
+    mockFetchOwnerlessSummary.mockResolvedValue({ total: 0, holds_images: 0, links_only: 0 })
     mockFetchFilesImportArchives.mockResolvedValue([])
     mockFetchFilesImportArchiveRetention.mockResolvedValue({
       retention_count: 0,
@@ -319,6 +348,207 @@ describe('AdminPage', () => {
     expect(emitEvent).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'navigate_admin_tab', admin_tab: 'recently-deleted' }),
     )
+  })
+
+  // Epic #2091 decision 18 — ownerless collections notice (#2097).
+  it('hides the ownerless notice when no collections are ownerless', async () => {
+    render(<AdminPage />)
+
+    await waitFor(() => expect(mockFetchOwnerlessSummary).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText(/no owner —/)).not.toBeInTheDocument()
+  })
+
+  it('shows the ownerless notice split and routes Review to the callback', async () => {
+    const user = userEvent.setup()
+    mockFetchOwnerlessSummary.mockResolvedValue({ total: 3, holds_images: 1, links_only: 2 })
+    const onOpenOrphanedCollections = vi.fn()
+    render(<AdminPage onOpenOrphanedCollections={onOpenOrphanedCollections} />)
+
+    const alerts = await screen.findAllByRole('alert')
+    const notice = alerts.find((a) => a.textContent?.includes('no owner —'))
+    if (!notice) throw new Error('ownerless notice not rendered')
+    expect(notice.textContent).toContain(
+      '3 collections have no owner — 1 holds images, 2 links only.',
+    )
+    expect(notice.textContent).toContain('Assign owners from the Collections page.')
+
+    await user.click(within(notice).getByRole('button', { name: 'Review' }))
+    expect(onOpenOrphanedCollections).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides the ownerless notice when the summary endpoint fails', async () => {
+    mockFetchOwnerlessSummary.mockRejectedValue(new Error('offline'))
+    render(<AdminPage />)
+
+    await waitFor(() => expect(mockFetchOwnerlessSummary).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText(/no owner —/)).not.toBeInTheDocument()
+  })
+
+  // #2102 — under collection homes the notice's Review action opens an
+  // inline ownerless list with per-row open/reassign instead of the
+  // Collections-page deep link.
+  describe('ownerless collections list (#2102)', () => {
+    const orphan = makeApiCollectionSummary({
+      id: 11,
+      name: 'Orphaned set',
+      owners: [],
+      version: 3,
+    })
+
+    const findOwnerlessNotice = async () => {
+      const alerts = await screen.findAllByRole('alert')
+      const notice = alerts.find((a) => a.textContent?.includes('no owner —'))
+      if (!notice) throw new Error('ownerless notice not rendered')
+      return notice
+    }
+
+    const openList = async (user: ReturnType<typeof userEvent.setup>) => {
+      const notice = await findOwnerlessNotice()
+      await user.click(within(notice).getByRole('button', { name: 'Review' }))
+      return screen.findByTestId('ownerless-collections-list')
+    }
+
+    it('toggles an inline list whose rows open the collection detail', async () => {
+      const user = userEvent.setup()
+      mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 1, links_only: 0 })
+      mockFetchCollections.mockResolvedValue([orphan])
+      const onOpenCollection = vi.fn()
+      render(<AdminPage collectionHomesEnabled onOpenCollection={onOpenCollection} />)
+
+      const notice = await findOwnerlessNotice()
+      expect(notice.textContent).toContain(
+        'Review opens the list here — reassign an owner per row.',
+      )
+
+      const list = await openList(user)
+      await waitFor(() =>
+        expect(mockFetchCollections).toHaveBeenCalledWith({ orphaned: true, admin_access: false }),
+      )
+      const row = await within(list).findByRole('button', { name: /Orphaned set/ })
+      expect(row.textContent).toContain('Synchronized · 2 images')
+      expect(within(row).getByRole('button', { name: 'Reassign…' })).toBeInTheDocument()
+
+      await user.click(row)
+      expect(onOpenCollection).toHaveBeenCalledWith(11, { adminAccess: false })
+
+      await user.click(within(notice).getByRole('button', { name: 'Hide' }))
+      expect(screen.queryByTestId('ownerless-collections-list')).not.toBeInTheDocument()
+    })
+
+    it('opts into the admin view-all when access levels are enabled', async () => {
+      const user = userEvent.setup()
+      mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 0, links_only: 1 })
+      mockFetchCollections.mockResolvedValue([orphan])
+      const onOpenCollection = vi.fn()
+      render(
+        <AdminPage
+          collectionHomesEnabled
+          accessLevelsEnabled
+          onOpenCollection={onOpenCollection}
+        />,
+      )
+
+      const list = await openList(user)
+      await waitFor(() =>
+        expect(mockFetchCollections).toHaveBeenCalledWith({ orphaned: true, admin_access: true }),
+      )
+      // Rows listed via the opt-in must carry it into their first detail
+      // read, or a Private orphan 404s on open while fleet Admin view is off.
+      const row = await within(list).findByRole('button', { name: /Orphaned set/ })
+      await user.click(row)
+      expect(onOpenCollection).toHaveBeenCalledWith(11, { adminAccess: true })
+    })
+
+    it('reassigns user owners against the snapshot version and reloads the list', async () => {
+      const user = userEvent.setup()
+      mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 1, links_only: 0 })
+      mockFetchCollections.mockResolvedValue([orphan])
+      mockReplaceCollectionOwners.mockResolvedValue(makeApiCollection({ id: 11 }))
+      const onOpenCollection = vi.fn()
+      render(<AdminPage collectionHomesEnabled onOpenCollection={onOpenCollection} />)
+
+      const list = await openList(user)
+      const row = await within(list).findByRole('button', { name: /Orphaned set/ })
+      await user.click(within(row).getByRole('button', { name: 'Reassign…' }))
+
+      await screen.findByTestId('collection-owners-dialog')
+      expect(ownersDialogProps.current?.collection).toMatchObject({ id: 11, name: 'Orphaned set' })
+      // The row click must not also fire the row's open action.
+      expect(onOpenCollection).not.toHaveBeenCalled()
+
+      mockFetchCollections.mockClear()
+      await act(async () => {
+        await ownersDialogProps.current?.onSaveOwners(11, [5])
+      })
+      // No fresh detail read at save time — the write carries the list
+      // snapshot's version, so a concurrent reassignment 409s instead of
+      // being silently overwritten.
+      expect(mockFetchCollection).not.toHaveBeenCalled()
+      expect(mockReplaceCollectionOwners).toHaveBeenCalledWith(
+        11,
+        { user_ids: [5], version: 3 },
+        false,
+      )
+      expect(mockFetchCollections).toHaveBeenCalledTimes(1)
+      expect(mockFetchOwnerlessSummary).toHaveBeenCalledTimes(2)
+    })
+
+    it('transfers program ownership against the snapshot version', async () => {
+      const user = userEvent.setup()
+      mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 1, links_only: 0 })
+      mockFetchCollections.mockResolvedValue([orphan])
+      mockTransferCollection.mockResolvedValue(makeApiCollection({ id: 11 }))
+      render(<AdminPage collectionHomesEnabled onOpenCollection={vi.fn()} />)
+
+      const list = await openList(user)
+      const row = await within(list).findByRole('button', { name: /Orphaned set/ })
+      await user.click(within(row).getByRole('button', { name: 'Reassign…' }))
+      await screen.findByTestId('collection-owners-dialog')
+
+      await act(async () => {
+        await ownersDialogProps.current?.onTransfer(11, 42)
+      })
+      expect(mockFetchCollection).not.toHaveBeenCalled()
+      expect(mockTransferCollection).toHaveBeenCalledWith(11, { program_id: 42, version: 3 }, false)
+    })
+
+    it('refreshes the dialog snapshot on a conflict reload', async () => {
+      const user = userEvent.setup()
+      mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 1, links_only: 0 })
+      mockFetchCollections.mockResolvedValue([orphan])
+      mockFetchCollection.mockResolvedValue(
+        makeApiCollection({
+          id: 11,
+          version: 4,
+          owners: [{ user_id: 9, name: 'Lin', role: 'instructor' }],
+        }),
+      )
+      render(<AdminPage collectionHomesEnabled onOpenCollection={vi.fn()} />)
+
+      const list = await openList(user)
+      const row = await within(list).findByRole('button', { name: /Orphaned set/ })
+      await user.click(within(row).getByRole('button', { name: 'Reassign…' }))
+      await screen.findByTestId('collection-owners-dialog')
+      expect(ownersDialogProps.current?.collection?.version).toBe(3)
+
+      await act(async () => {
+        await ownersDialogProps.current?.onReloadConflict?.()
+      })
+      expect(mockFetchCollection).toHaveBeenCalledWith(11, false)
+      expect(ownersDialogProps.current?.collection?.version).toBe(4)
+    })
+
+    it('surfaces a list load failure inside the inline region', async () => {
+      const user = userEvent.setup()
+      mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 1, links_only: 0 })
+      mockFetchCollections.mockRejectedValue(new Error('offline'))
+      render(<AdminPage collectionHomesEnabled />)
+
+      await openList(user)
+      expect(
+        await screen.findByText(/ownerless collections could not be loaded/),
+      ).toBeInTheDocument()
+    })
   })
 
   it('groups data-transfer cards together and keeps recent tasks collapsed on the backups tab', async () => {

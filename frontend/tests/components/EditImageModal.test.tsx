@@ -228,15 +228,15 @@ describe('EditImageModal – form fields and save', () => {
     ).toBeInTheDocument()
   })
 
-  it('orders Name, Description, Category, Instructor note, Copyright', () => {
+  it('orders Name, Description, Copyright, Instructor note, Category (#2102 follow-up)', () => {
     renderModal()
 
     const fields = [
       screen.getByRole('textbox', { name: 'Name' }),
       screen.getByRole('textbox', { name: 'Description' }),
-      screen.getByRole('combobox', { name: 'Category' }),
-      screen.getByRole('textbox', { name: 'Instructor note' }),
       screen.getByRole('textbox', { name: 'Copyright' }),
+      screen.getByRole('textbox', { name: 'Instructor note' }),
+      screen.getByRole('combobox', { name: 'Category' }),
     ]
     fields.slice(1).forEach((field, i) => {
       expect(fields[i].compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
@@ -732,5 +732,19 @@ describe('EditImageModal – visibility button states', () => {
 
     const btn = screen.getByRole('button', { name: /hidden by category/i })
     expect(btn).toBeDisabled()
+  })
+})
+
+describe('EditImageModal – homed images (#2122)', () => {
+  it('replaces the category picker with a move hint for collection-held images', () => {
+    renderModal({ image: { ...baseImage, home_collection_id: 12 } as ApiImage })
+    expect(screen.queryByRole('combobox', { name: /category/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/held by a collection/)).toBeInTheDocument()
+  })
+
+  it('keeps the category picker for non-homed images', () => {
+    renderModal({})
+    expect(screen.getByRole('combobox', { name: /category/i })).toBeInTheDocument()
+    expect(screen.queryByText(/held by a collection/)).not.toBeInTheDocument()
   })
 })

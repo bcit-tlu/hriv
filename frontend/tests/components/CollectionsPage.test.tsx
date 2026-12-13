@@ -811,6 +811,196 @@ describe('CollectionsPage', () => {
     })
   })
 
+  describe('My Collections sections (#2102, collection homes)', () => {
+    const personal = makeCollectionSummary({
+      id: 1,
+      name: 'My revision set',
+      type: 'sequence',
+      categoryId: null,
+      owners: [{ kind: 'user', userId: 3, name: 'Instructor', role: 'instructor' }],
+    })
+    const course = makeCollectionSummary({
+      id: 2,
+      name: 'Lab 2 practical',
+      type: 'synchronized',
+      categoryId: 10,
+      owners: [{ kind: 'user', userId: 3, name: 'Instructor', role: 'instructor' }],
+    })
+    const anatomy = makeCategory({ id: 10, label: 'Anatomy' })
+    const homesProps: Partial<CollectionsPageProps> = {
+      currentUser: INSTRUCTOR,
+      collectionHomesEnabled: true,
+      myCollections: [personal, course],
+      categories: [anatomy],
+    }
+
+    it('renders the My Collections / Course Collections tabs with the category path, and no fleet facets', async () => {
+      renderPage(homesProps)
+
+      expect(screen.getByRole('heading', { level: 1, name: 'Collections' })).toBeInTheDocument()
+      const tabs = screen.getByTestId('my-collections-tabs')
+      const myTab = within(tabs).getByRole('tab', { name: 'My Collections' })
+      const courseTab = within(tabs).getByRole('tab', { name: 'Course Collections' })
+      expect(myTab).toHaveAttribute('aria-selected', 'true')
+      expect(courseTab).toHaveAttribute('aria-selected', 'false')
+
+      // My Collections is the default tab — the personal grid.
+      const personalGrid = screen.getByTestId('my-collections-personal-grid')
+      expect(within(personalGrid).getByText('My revision set')).toBeInTheDocument()
+      expect(screen.queryByTestId('my-collections-courses-grid')).not.toBeInTheDocument()
+
+      // Course Collections carries filed tiles captioned with the category path.
+      fireEvent.click(courseTab)
+      const courseGrid = await screen.findByTestId('my-collections-courses-grid')
+      expect(within(courseGrid).getByText('Lab 2 practical')).toBeInTheDocument()
+      expect(within(courseGrid).getByText('Anatomy')).toBeInTheDocument()
+      expect(screen.queryByTestId('my-collections-personal-grid')).not.toBeInTheDocument()
+      // The fleet surfaces stay out of the sections: no facet bar, no fleet grid.
+      expect(screen.queryByTestId('collections-grid')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Choose columns' })).not.toBeInTheDocument()
+    })
+
+    it('drops the move action on My Collections tiles but keeps it on Course Collections tiles', async () => {
+      renderPage({ ...homesProps, onMoveCollection: vi.fn() })
+
+      // Personal tiles have no move affordance — filing a personal
+      // collection happens in its Edit dialog (#2102 follow-up).
+      expect(
+        screen.queryByRole('button', { name: 'Move My revision set to a category' }),
+      ).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Course Collections' }))
+      expect(
+        await screen.findByRole('button', { name: 'Move Lab 2 practical to a category' }),
+      ).toBeInTheDocument()
+    })
+
+    it('keeps Table/Graph staff-only: the student sees a flat grid, no tabs and no toggle', async () => {
+      const own = makeCollectionSummary({
+        id: 5,
+        name: 'Student set',
+        categoryId: null,
+        owners: [{ kind: 'user', userId: 2, name: 'Student', role: 'student' }],
+      })
+      renderPage({
+        ...homesProps,
+        currentUser: STUDENT,
+        myCollections: [own],
+        // Even a legacy table seed cannot leave the sections.
+        initialView: 'table',
+      })
+
+      expect(await screen.findByTestId('my-collections-grid')).toBeInTheDocument()
+      expect(screen.queryByTestId('my-collections-tabs')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('collections-view-toggle')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('collections-table')).not.toBeInTheDocument()
+    })
+
+    it('lets staff switch between the sections and the fleet surfaces', async () => {
+      renderPage({
+        ...homesProps,
+        collections: [makeCollectionSummary({ id: 9, name: 'Fleet row' })],
+        total: 1,
+      })
+
+      // The toggle keeps only the fleet entries under homes — the tabs
+      // replace its Mine/Cards entry (#2102 follow-up).
+      const toggle = screen.getByTestId('collections-view-toggle')
+      expect(within(toggle).queryByRole('button', { name: 'Mine view' })).not.toBeInTheDocument()
+      expect(within(toggle).queryByRole('button', { name: 'Cards view' })).not.toBeInTheDocument()
+      expect(within(toggle).getByRole('button', { name: 'Table view' })).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Table view' }))
+      expect(await screen.findByTestId('collections-table')).toBeInTheDocument()
+      // Staff keep the fleet facets on the table; the tab strip stays
+      // visible with nothing selected.
+      expect(screen.getByRole('button', { name: 'Choose columns' })).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'My Collections' })).toHaveAttribute(
+        'aria-selected',
+        'false',
+      )
+
+      // Picking a tab returns to the sections.
+      fireEvent.click(screen.getByRole('tab', { name: 'My Collections' }))
+      expect(await screen.findByTestId('my-collections-personal-grid')).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'My Collections' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
+    })
+
+    it('searches and sorts the sections client-side without touching the fleet filters', async () => {
+      const onFiltersChange = vi.fn()
+      const user = userEvent.setup()
+      renderPage({ ...homesProps, onFiltersChange })
+
+      await user.type(screen.getByRole('textbox', { name: 'Search my collections' }), 'revision')
+      expect(await screen.findByText('My revision set')).toBeInTheDocument()
+      expect(screen.queryByText('Lab 2 practical')).not.toBeInTheDocument()
+      expect(onFiltersChange).not.toHaveBeenCalled()
+
+      await user.clear(screen.getByRole('textbox', { name: 'Search my collections' }))
+      await user.click(screen.getByRole('combobox', { name: 'Sort my collections' }))
+      await user.click(await screen.findByRole('option', { name: 'Name (A–Z)' }))
+      const personalGrid = screen.getByTestId('my-collections-personal-grid')
+      expect(within(personalGrid).getByText('My revision set')).toBeInTheDocument()
+    })
+
+    it('opens the member manager through the card Manage affordance', async () => {
+      const onManageCollection = vi.fn()
+      renderPage({ ...homesProps, onManageCollection })
+
+      await userEvent.click(screen.getByRole('button', { name: 'Manage My revision set images' }))
+      expect(onManageCollection).toHaveBeenCalledWith(1)
+    })
+
+    it('surfaces a feed error instead of a misleading empty state', async () => {
+      renderPage({ ...homesProps, myCollections: [], myCollectionsError: true })
+
+      expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument()
+      expect(screen.queryByTestId('collections-empty')).not.toBeInTheDocument()
+    })
+
+    it('never lets a fleet-list error blank the sections', async () => {
+      renderPage({ ...homesProps, error: 'fleet fetch failed' })
+
+      expect(await screen.findByTestId('my-collections-personal-grid')).toBeInTheDocument()
+      expect(screen.queryByText('fleet fetch failed')).not.toBeInTheDocument()
+    })
+
+    it('shows the loading spinner until the feed arrives', () => {
+      renderPage({ ...homesProps, myCollections: null })
+      expect(screen.getByLabelText('Loading collections')).toBeInTheDocument()
+    })
+
+    it('shows the create empty state when the caller owns nothing', async () => {
+      renderPage({ ...homesProps, myCollections: [] })
+      const empty = await screen.findByTestId('collections-empty')
+      expect(empty).toHaveTextContent('No collections yet')
+      expect(within(empty).getByRole('button', { name: 'Create a collection' }))
+    })
+
+    it('computes the student caps from the feed without a duplicate mine fetch', async () => {
+      const owned = Array.from({ length: 20 }, (_, i) =>
+        makeCollectionSummary({
+          id: 100 + i,
+          name: `Set ${i}`,
+          type: i < 10 ? 'sequence' : 'synchronized',
+          categoryId: null,
+          owners: [{ kind: 'user', userId: 2, name: 'Student', role: 'student' }],
+        }),
+      )
+      renderPage({ ...homesProps, currentUser: STUDENT, myCollections: owned })
+
+      expect(await screen.findByTestId('my-collections-grid')).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'New collection' })).toBeDisabled(),
+      )
+      // The caps effect reuses the App-owned feed — no duplicate request.
+      expect(fetchCollectionsMock).not.toHaveBeenCalled()
+    })
+  })
+
   describe('merged table (Manage → Collections)', () => {
     it('opens on Table when initialView is table', async () => {
       renderPage({ initialView: 'table', collections: [makeCollectionSummary({ id: 1 })] })
@@ -1868,6 +2058,52 @@ describe('CollectionsPage', () => {
       expect(screen.getAllByRole('button', { name: 'Manage Images' }).length).toBeGreaterThan(0)
     })
 
+    it('opens the member manager once for a manage request and consumes it (#2099)', async () => {
+      const onManageRequestConsumed = vi.fn()
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, type: 'sequence' }),
+        manageRequestId: 9,
+        onManageRequestConsumed,
+      })
+
+      // Consumption happens in an effect, not during render (#2123 review).
+      await waitFor(() => expect(screen.getByTestId('collection-manage')).toBeInTheDocument())
+      expect(onManageRequestConsumed).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores a manage request for a different collection (#2099)', () => {
+      const onManageRequestConsumed = vi.fn()
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, type: 'sequence' }),
+        manageRequestId: 42,
+        onManageRequestConsumed,
+      })
+
+      expect(screen.queryByTestId('collection-manage')).not.toBeInTheDocument()
+      expect(onManageRequestConsumed).not.toHaveBeenCalled()
+    })
+
+    it('consumes a manage request without opening the editor for read-only viewers (#2123 review)', () => {
+      // A read-only instructor can stage membership changes but never save
+      // them — land them on the detail view instead of the member editor.
+      const onManageRequestConsumed = vi.fn()
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({
+          id: 9,
+          type: 'sequence',
+          permissions: { canEdit: false, canDelete: false, canTransfer: false, canHide: false },
+        }),
+        manageRequestId: 9,
+        onManageRequestConsumed,
+      })
+
+      expect(screen.queryByTestId('collection-manage')).not.toBeInTheDocument()
+      expect(onManageRequestConsumed).toHaveBeenCalledTimes(1)
+    })
+
     it('wires the Manage dialog through the shared mutation handlers (#1566/#1567)', async () => {
       const user = userEvent.setup()
       const onReorderImages = vi.fn().mockResolvedValue(undefined)
@@ -1901,6 +2137,54 @@ describe('CollectionsPage', () => {
         }),
       })
       expect(screen.queryByRole('button', { name: 'Manage Images' })).not.toBeInTheDocument()
+    })
+
+    it('hides upload/move/delete image actions from student co-owners (#2101)', async () => {
+      // Home-capable sequence (instructor co-owner keeps eligibility) that
+      // the signed-in student may EDIT — but image writes need staff.
+      const user = userEvent.setup()
+      const detail = makeCollection({
+        id: 9,
+        type: 'sequence',
+        visibility: 'public',
+        owners: [
+          { kind: 'user', userId: 7, name: 'Ada Lovelace', role: 'instructor' },
+          { kind: 'user', userId: 2, name: 'Student', role: 'student' },
+        ],
+      })
+      renderPage({
+        selectedCollectionId: 9,
+        detail,
+        currentUser: STUDENT,
+        collectionHomesEnabled: true,
+        onRequestCollectionUpload: vi.fn(),
+      })
+
+      expect(screen.queryByRole('button', { name: 'Upload images' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Manage Images' }))
+      const props = manageDialogProps.current!
+      expect(props.onUploadImages).toBeUndefined()
+      expect(props.onMoveImage).toBeUndefined()
+      expect(props.onDeleteImage).toBeUndefined()
+    })
+
+    it('offers upload/move/delete image actions to instructor owners (#2101)', async () => {
+      const user = userEvent.setup()
+      const detail = makeCollection({ id: 9, type: 'sequence', visibility: 'public' })
+      renderPage({
+        selectedCollectionId: 9,
+        detail,
+        currentUser: INSTRUCTOR,
+        collectionHomesEnabled: true,
+        onRequestCollectionUpload: vi.fn(),
+      })
+
+      expect(screen.getByRole('button', { name: 'Upload images' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Manage Images' }))
+      const props = manageDialogProps.current!
+      expect(props.onUploadImages).toBeDefined()
+      expect(props.onMoveImage).toBeDefined()
+      expect(props.onDeleteImage).toBeDefined()
     })
 
     it('renders Graph View before Manage on a synchronized detail (#1630)', async () => {
@@ -2262,6 +2546,59 @@ describe('CollectionsPage', () => {
           onMoveCollectionToCategory.mock.invocationCallOrder[0] <
             onUpdate.mock.invocationCallOrder[1],
       ).toBe(true)
+    })
+
+    it('never hides or unfiles a filed program-only collection when the Private PATCH must fail (#2126 review)', async () => {
+      const user = userEvent.setup()
+      // A program-owned-only collection can never be Private (Private is
+      // owners-only). The hide-first/unfile prequel must not run — the save
+      // surfaces the visibility PATCH's own rejection instead.
+      const baseline = makeCollection({
+        id: 9,
+        name: 'Program set',
+        categoryId: 10,
+        visibility: 'public',
+        hidden: false,
+        version: 3,
+        owners: [{ kind: 'program', programId: 1, name: 'Radiography' }],
+        permissions: {
+          canEdit: true,
+          canDelete: true,
+          canTransfer: true,
+          canHide: true,
+          canChangeScope: true,
+        },
+      })
+      const onUpdate = vi
+        .fn()
+        .mockRejectedValue(new ApiError(422, 'Private collections require a user owner'))
+      const onMoveCollectionToCategory = vi.fn()
+      renderPage({
+        selectedCollectionId: 9,
+        detail: baseline,
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+        onUpdate,
+        onMoveCollectionToCategory,
+        accessLevelsEnabled: true,
+      })
+      await user.click(screen.getByRole('button', { name: 'Edit collection' }))
+      // Legacy mode (homes off): None frees the filed lockout, so Private is
+      // pickable — the guard, not the dialog, is what protects this save.
+      await user.click(await screen.findByRole('combobox', { name: 'Category' }))
+      await user.click(await screen.findByRole('option', { name: /None\. Access in Collections/ }))
+      await user.click(await screen.findByRole('radio', { name: /^Private/ }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+
+      // Exactly one PATCH — the real update, which rejects — and no move.
+      await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1))
+      expect(onUpdate.mock.calls[0][1]).toMatchObject({
+        visibility: 'private',
+        hidden: false,
+      })
+      expect(onMoveCollectionToCategory).not.toHaveBeenCalled()
+      expect(
+        await screen.findByText(/Private collections require a user owner/),
+      ).toBeInTheDocument()
     })
 
     it('lets a filing-only curator refile a collection they cannot edit (#1567)', async () => {

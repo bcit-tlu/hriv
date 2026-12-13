@@ -186,6 +186,24 @@ snapshot, or "Browse root"), who deleted it, when, and size.
   original is unavailable file there — the rest keep their original home.
   Restores report any memberships dropped from full synchronized
   collections in a toast.
+
+### Restoring into a collection (#2101)
+
+With collection homes enabled the bin surface becomes home-aware:
+
+- The **original location** cell renders the delete-time snapshot, which
+  for a homed image is the collection it lived in (name plus filing
+  path); category-homed images keep the category path as before.
+- The destination picker lists collections alongside categories — the
+  shared picker's collection options, so eligible homes (sequence
+  collections the admin may edit) are selectable and ineligible ones are
+  not. Unfiled personal homes render under a "Personal" group header.
+  Choosing a collection sends `collection_id` — every selected image is
+  **re-homed** there — while choosing a category or the Browse root sends
+  `fallback_category_id` exactly as before (only orphans file there).
+- With the flag off nothing changes: the picker offers categories and
+  the Browse root only, and the location cell is the legacy category
+  rendering.
 - **Delete permanently** confirms the image name for a single row or the
   count for multiple rows. **Empty** re-reads the whole bin at click time,
   shows the count in its confirmation, and purges exactly those IDs.

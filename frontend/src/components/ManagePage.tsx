@@ -38,6 +38,7 @@ import ViewColumnIcon from '@mui/icons-material/ViewColumn'
 import {
   fetchImages,
   fetchImageCollectionsMap,
+  fetchLinkedElsewhere,
   updateImage,
   deleteImage,
   replaceImage,
@@ -68,6 +69,7 @@ import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton, { filterSurfaceBg } from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
 import MoveImageDialog from './MoveImageDialog'
+import type { PickerDestination } from './categoryOptionUtils'
 import NoteDisplay from './NoteDisplay'
 import RenewingThumbnail from './RenewingThumbnail'
 import UploadImageModal from './UploadImageModal'
@@ -174,6 +176,17 @@ function hasCanvasAnnotations(img: ApiImage): boolean {
   )
 }
 
+/** Up to three collection names, then a remainder count folding in the
+ * unviewable ones — mirrors `linkedElsewhereSummary` (#2101 warnings). */
+function formatLinkingCollections(names: string[], hiddenCount = 0): string {
+  const shown = names.slice(0, 3)
+  const remainder = names.length - shown.length + hiddenCount
+  if (shown.length === 0) return `${remainder} other collection${remainder === 1 ? '' : 's'}`
+  let text = shown.join(', ')
+  if (remainder > 0) text += `, and ${remainder} more`
+  return text
+}
+
 type ManageStoredFilters = {
   text?: Record<string, unknown>
   programs?: unknown[]
@@ -181,6 +194,7 @@ type ManageStoredFilters = {
   collections?: unknown[]
   visibility?: unknown[]
   categories?: unknown[]
+  homeCollections?: unknown[]
 }
 
 function getStoredVisibilityFilters(
@@ -202,6 +216,7 @@ function buildManageFilterSnapshot(
   selectedCollections: Set<number>,
   selectedVisibility: Set<VisibilityFilterValue>,
   selectedCategories: Set<number>,
+  selectedHomeCollections: Set<number>,
 ) {
   return {
     text: filters,
@@ -210,6 +225,7 @@ function buildManageFilterSnapshot(
     collections: [...selectedCollections],
     visibility: [...selectedVisibility],
     categories: [...selectedCategories],
+    homeCollections: [...selectedHomeCollections],
   }
 }
 
@@ -221,6 +237,9 @@ interface ManagePageProps {
   groups?: Group[]
   /** COLLECTIONS_ENABLED — gates the opt-in Collections column (#1586). */
   collectionsEnabled?: boolean
+  /** COLLECTION_HOMES_ENABLED (epic #2091, #2098) — the shared destination
+   *  picker lists home-capable collections as destinations. */
+  collectionHomesEnabled?: boolean
   imagesVersion?: number
   /** Drop the matching failure notification when a failed upload is dismissed. */
   onDismissFailedUpload?: (sourceImageId: number) => void
@@ -248,6 +267,7 @@ interface ManagePageProps {
     filename: string,
     fileSize: number,
     uploadId: number,
+    collectionId?: number,
   ) => void
   onUploadStarted?: (uploadId: number, filename: string, fileSize: number) => void
   onUploadProgress?: (uploadId: number, fraction: number) => void
@@ -269,6 +289,7 @@ export default function ManagePage({
   programs,
   groups = [],
   collectionsEnabled = false,
+  collectionHomesEnabled = false,
   imagesVersion,
   onDismissFailedUpload,
   onViewImage,
@@ -328,13 +349,20 @@ export default function ManagePage({
   const [selectedCategories, setSelectedCategories] = useState<Set<number>>(() =>
     getStoredIntSet(storedFilters, 'categories'),
   )
+  // Location filter's collection facet (#2101): collections images are
+  // HOMED in. Same inert-when-disabled rule as the Collection facet — a
+  // restored selection must never filter rows against a flag-off table.
+  const [selectedHomeCollections, setSelectedHomeCollections] = useState<Set<number>>(() =>
+    collectionHomesEnabled ? getStoredIntSet(storedFilters, 'homeCollections') : new Set<number>(),
+  )
   const hasActiveFilters =
     Object.values(filters).some((v) => hasFilterTerms(v)) ||
     selectedPrograms.size > 0 ||
     selectedGroups.size > 0 ||
     selectedCollections.size > 0 ||
     selectedVisibility.size > 0 ||
-    selectedCategories.size > 0
+    selectedCategories.size > 0 ||
+    selectedHomeCollections.size > 0
 
   const categoryPaths = useMemo(() => buildCategoryPaths(categories), [categories])
 
@@ -386,10 +414,20 @@ export default function ManagePage({
   // reordering in the chooser matches the rendered table order.
   const orderedColumnOptions = useMemo(() => {
     const byKey = new Map(MANAGE_COLUMN_OPTIONS.map((option) => [option.key, option]))
-    return columnOrder
-      .map((key) => byKey.get(key))
-      .filter((option): option is ColumnVisibilityOption<ManageTableColumn> => option != null)
-  }, [columnOrder])
+    return (
+      columnOrder
+        .map((key) => byKey.get(key))
+        .filter((option): option is ColumnVisibilityOption<ManageTableColumn> => option != null)
+        // Under collection homes (#2101) the Category column is Location and
+        // the Collections column is Also in — rename in the chooser too.
+        .map((option) => {
+          if (!collectionHomesEnabled) return option
+          if (option.key === 'category') return { ...option, label: 'Location' }
+          if (option.key === 'collections') return { ...option, label: 'Also in' }
+          return option
+        })
+    )
+  }, [columnOrder, collectionHomesEnabled])
 
   // Pagination state (rows-per-page persists per user via localStorage)
   const [rowsPerPage, setRowsPerPage] = useRowsPerPagePreference('manage-images')
@@ -423,6 +461,14 @@ export default function ManagePage({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteDialogImage, setDeleteDialogImage] = useState<ApiImage | null>(null)
   const [deleting, setDeleting] = useState(false)
+  // Homed-image delete warning (#2101): collections linking the image,
+  // fetched on dialog open. Tagged with the image id so a late response
+  // for a previously-targeted image renders nothing.
+  const [deleteImageLinks, setDeleteImageLinks] = useState<{
+    imageId: number
+    names: string[]
+    hiddenCount: number
+  } | null>(null)
 
   const loadImages = useCallback(async () => {
     try {
@@ -471,6 +517,40 @@ export default function ManagePage({
     setSelectedCollections((prev) => (prev.size === 0 ? prev : new Set()))
   }, [collectionsEnabled])
 
+  useEffect(() => {
+    if (collectionHomesEnabled) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- drop a stale selection when the homes flag flips off
+    setSelectedHomeCollections((prev) => (prev.size === 0 ? prev : new Set()))
+  }, [collectionHomesEnabled])
+
+  // Location filter's collection facet (#2101): distinct homes across the
+  // loaded rows, resolved server-side — nothing hidden leaks.
+  const homeCollectionFilterOptions = useMemo(() => {
+    const byId = new Map<number, string>()
+    for (const img of images) {
+      const id = img.location?.home_collection_id
+      const name = img.location?.home_collection_name
+      if (id != null && name != null && !byId.has(id)) byId.set(id, name.trim())
+    }
+    return [...byId.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .filter((option) => option.name.length > 0)
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
+  }, [images])
+
+  // Prune restored selections once rows have loaded — never before, or the
+  // restore would be wiped ahead of the data (images load inside the page,
+  // unlike the categories prop).
+  useEffect(() => {
+    if (loading) return
+    const validIds = new Set(homeCollectionFilterOptions.map((option) => option.id))
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- keep selections aligned with available collections
+    setSelectedHomeCollections((prev) => {
+      const pruned = new Set([...prev].filter((id) => validIds.has(id)))
+      return pruned.size === prev.size ? prev : pruned
+    })
+  }, [homeCollectionFilterOptions, loading])
+
   const filterSnapshot = useMemo(
     () =>
       buildManageFilterSnapshot(
@@ -480,12 +560,14 @@ export default function ManagePage({
         selectedCollections,
         selectedVisibility,
         selectedCategories,
+        selectedHomeCollections,
       ),
     [
       filters,
       selectedCategories,
       selectedCollections,
       selectedGroups,
+      selectedHomeCollections,
       selectedPrograms,
       selectedVisibility,
     ],
@@ -618,9 +700,29 @@ export default function ManagePage({
     [getGroupNameList],
   )
 
+  // "Also in" (#2101) excludes the image's home — homed membership is the
+  // Location column's content. Flag-off nothing is homed, so the exclusion
+  // is a no-op there.
   const getCollectionNameList = useCallback(
-    (img: ApiImage): string[] => (imageCollectionsById[img.id] ?? []).map((ref) => ref.name),
+    (img: ApiImage): string[] =>
+      (imageCollectionsById[img.id] ?? [])
+        .filter((ref) => ref.id !== img.home_collection_id)
+        .map((ref) => ref.name),
     [imageCollectionsById],
+  )
+
+  // Location column (#2101): for homed images the home collection's filing
+  // path plus the collection itself; otherwise the category path as before.
+  const getLocationLabel = useCallback(
+    (img: ApiImage): string => {
+      const homeName = img.location?.home_collection_name
+      if (img.home_collection_id != null && homeName != null) {
+        const filing = img.location?.category_path
+        return filing != null ? `${filing} › ${homeName}` : homeName
+      }
+      return getCategoryLabel(img)
+    },
+    [getCategoryLabel],
   )
 
   const getCollectionNames = useCallback(
@@ -630,10 +732,15 @@ export default function ManagePage({
 
   // Facet options are the distinct collections present in the table — the
   // map only covers caller-visible memberships, so nothing hidden leaks.
+  // "Also in" semantics (#2101): home memberships are the Location
+  // column's content, so a collection that only ever appears as a row's
+  // home never surfaces as an option. Flag-off nothing is homed, so the
+  // exclusion is a no-op there.
   const collectionFilterOptions = useMemo(() => {
     const byId = new Map<number, string>()
-    for (const refs of Object.values(imageCollectionsById)) {
-      for (const ref of refs) {
+    for (const img of images) {
+      for (const ref of imageCollectionsById[img.id] ?? []) {
+        if (ref.id === img.home_collection_id) continue
         if (!byId.has(ref.id)) byId.set(ref.id, ref.name.trim())
       }
     }
@@ -641,7 +748,7 @@ export default function ManagePage({
       .map(([id, name]) => ({ id, name }))
       .filter((option) => option.name.length > 0)
       .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
-  }, [imageCollectionsById])
+  }, [imageCollectionsById, images])
 
   // Stored collection selections are only pruned once the membership map
   // has loaded — otherwise the restore would be wiped before data arrives.
@@ -709,6 +816,10 @@ export default function ManagePage({
         .filter((category): category is Category => category != null),
     [categoryPaths, selectedCategories],
   )
+  const selectedHomeCollectionOptions = useMemo(
+    () => homeCollectionFilterOptions.filter((c) => selectedHomeCollections.has(c.id)),
+    [homeCollectionFilterOptions, selectedHomeCollections],
+  )
 
   // Filtered and sorted images
   const filteredImages = useMemo(() => {
@@ -724,11 +835,32 @@ export default function ManagePage({
       if (!match('description', img.description ?? '')) return false
       if (!match('instructor_note', img.instructor_note ?? '')) return false
       if (selectedCategories.size > 0) {
-        if (img.category_id == null) return false
-        const seg = categoryPaths.get(img.category_id)
-        if (!seg) return false
-        const candidateIds = new Set<number>([seg.category.id, ...seg.ancestors.map((a) => a.id)])
-        if (![...selectedCategories].some((value) => candidateIds.has(value))) return false
+        if (img.home_collection_id != null) {
+          // Homed rows (#2101): the image carries no category_id — its
+          // location is the home collection's filing path. The payload
+          // exposes that path only as the server's `›`-joined string, so
+          // match it against each selected category's chain: a row matches
+          // when the filing path is, or descends below, a selected path.
+          const filingPath = img.location?.category_path
+          if (filingPath == null) return false
+          const matches = [...selectedCategories].some((id) => {
+            const seg = categoryPaths.get(id)
+            if (!seg) return false
+            const selectedPath = [...seg.ancestors, seg.category].map((c) => c.label).join(' › ')
+            return filingPath === selectedPath || filingPath.startsWith(`${selectedPath} › `)
+          })
+          if (!matches) return false
+        } else {
+          if (img.category_id == null) return false
+          const seg = categoryPaths.get(img.category_id)
+          if (!seg) return false
+          const candidateIds = new Set<number>([seg.category.id, ...seg.ancestors.map((a) => a.id)])
+          if (![...selectedCategories].some((value) => candidateIds.has(value))) return false
+        }
+      }
+      if (selectedHomeCollections.size > 0) {
+        if (img.home_collection_id == null || !selectedHomeCollections.has(img.home_collection_id))
+          return false
       }
       if (selectedPrograms.size > 0) {
         const { direct, ancestor } = getInheritedProgramIds(img)
@@ -741,7 +873,11 @@ export default function ManagePage({
         if (![...selectedGroups].some((value) => imageGroups.has(value))) return false
       }
       if (selectedCollections.size > 0) {
-        const memberIds = imageCollectionsById[img.id] ?? []
+        // Match the same non-home memberships the "Also in" cell renders —
+        // homed rows answer to the Location facet, not this one.
+        const memberIds = (imageCollectionsById[img.id] ?? []).filter(
+          (ref) => ref.id !== img.home_collection_id,
+        )
         if (!memberIds.some((ref) => selectedCollections.has(ref.id))) return false
       }
       if (selectedVisibility.size > 0) {
@@ -761,6 +897,7 @@ export default function ManagePage({
     selectedCollections,
     selectedGroups,
     selectedCategories,
+    selectedHomeCollections,
     selectedPrograms,
     selectedVisibility,
   ])
@@ -777,7 +914,7 @@ export default function ManagePage({
           cmp = a.name.localeCompare(b.name)
           break
         case 'category':
-          cmp = getCategoryLabel(a).localeCompare(getCategoryLabel(b))
+          cmp = getLocationLabel(a).localeCompare(getLocationLabel(b))
           break
         case 'copyright':
           cmp = (a.copyright ?? '').localeCompare(b.copyright ?? '')
@@ -826,7 +963,7 @@ export default function ManagePage({
     filteredImages,
     sortColumn,
     sortDirection,
-    getCategoryLabel,
+    getLocationLabel,
     getProgramNames,
     getGroupNames,
     getCollectionNames,
@@ -855,6 +992,7 @@ export default function ManagePage({
     setSelectedCollections(new Set())
     setSelectedVisibility(new Set())
     setSelectedCategories(new Set())
+    setSelectedHomeCollections(new Set())
     setCurrentPage(0)
   }
 
@@ -873,7 +1011,10 @@ export default function ManagePage({
         } else if (column === 'active') {
           setSelectedVisibility(new Set())
         } else if (column === 'category') {
+          // The Location filter combines the category tree and the home
+          // collection facet — hiding the column clears both halves.
           setSelectedCategories(new Set())
+          setSelectedHomeCollections(new Set())
         } else {
           const filterKey = MANAGE_COLUMN_FILTER_KEYS[column]
           if (filterKey) {
@@ -948,6 +1089,7 @@ export default function ManagePage({
   // Bulk edit handlers
   const handleBulkSave = async (data: {
     category_id?: number | null
+    home_collection_id?: number | null
     copyright?: string
     description?: string
     instructor_note?: string
@@ -962,12 +1104,13 @@ export default function ManagePage({
       // scope and the destination server-side, so any revision the ordering
       // coordinator still caches for them is stale and would make the next
       // reorder falsely 409.
-      if (data.category_id !== undefined) {
+      if (data.category_id !== undefined || data.home_collection_id !== undefined) {
+        const targetCategory = data.category_id ?? null
         const affected = new Set<number | null>()
         for (const img of images) {
-          if (selected.has(img.id) && (img.category_id ?? null) !== data.category_id) {
+          if (selected.has(img.id) && (img.category_id ?? null) !== targetCategory) {
             affected.add(img.category_id ?? null)
-            affected.add(data.category_id)
+            affected.add(targetCategory)
           }
         }
         for (const scope of affected) tileOrderingCoordinator.invalidateRevision(scope)
@@ -1057,12 +1200,33 @@ export default function ManagePage({
     }
   }
 
-  // Move image handler
-  const handleMoveImage = async (categoryId: number | null) => {
+  // Move image handler — the destination is discriminated (epic #2091):
+  // category, collection home, or Browse root. `keepLink` keeps a homed
+  // image as a linked member of the collection it leaves (decision 8).
+  const handleMoveImage = async (destination: PickerDestination, keepLink: boolean) => {
     if (!movingImage) return
     try {
-      await updateImage(movingImage.id, { category_id: categoryId })
-      invalidateMovedImageScopes(movingImage.category_id ?? null, categoryId)
+      const body: {
+        category_id?: number | null
+        home_collection_id?: number | null
+        keep_link?: boolean
+      } = {}
+      if (destination.kind === 'collection') {
+        body.home_collection_id = destination.collectionId
+      } else if (destination.kind === 'category') {
+        body.category_id = destination.categoryId
+      } else {
+        // Browse root — the explicit home null unhomes a homed image; the
+        // category null is the plain unfile for the rest.
+        body.category_id = null
+        body.home_collection_id = null
+      }
+      if (keepLink) body.keep_link = true
+      await updateImage(movingImage.id, body)
+      invalidateMovedImageScopes(
+        movingImage.category_id ?? null,
+        destination.kind === 'category' ? destination.categoryId : null,
+      )
       setMoveOpen(false)
       setMovingImage(null)
       await loadImages()
@@ -1132,6 +1296,25 @@ export default function ManagePage({
       setDeleteDialogImage(image)
       setDeleteDialogOpen(true)
       setDeleting(false)
+      setDeleteImageLinks(null)
+      if (collectionHomesEnabled && image.home_collection_id != null) {
+        // linked-elsewhere names the linking collections the caller may
+        // view AND counts the rest — plain image-collections would silently
+        // drop links into private collections.
+        void fetchLinkedElsewhere(image.home_collection_id)
+          .then(({ images: entries }) => {
+            const entry = entries.find((e) => e.image_id === image.id)
+            const names = (entry?.collections ?? []).map((c) => c.name)
+            // Tagged with the image id — the dialog renders the row only
+            // while it still targets this image.
+            setDeleteImageLinks({
+              imageId: image.id,
+              names,
+              hiddenCount: entry?.hidden_count ?? 0,
+            })
+          })
+          .catch((err) => console.error('Failed to load image collections', err))
+      }
     }
   }
 
@@ -1160,6 +1343,7 @@ export default function ManagePage({
     setDeleteDialogOpen(false)
     setDeleteDialogImage(null)
     setDeleting(false)
+    setDeleteImageLinks(null)
   }
 
   if (loading && images.length === 0) {
@@ -1190,13 +1374,16 @@ export default function ManagePage({
     thumbnail: <TableCell sx={{ width: 48, p: 0.5 }} />,
     id: sortableHeaderCell('id', 'ID'),
     name: sortableHeaderCell('name', 'Name'),
-    category: sortableHeaderCell('category', 'Category'),
+    category: sortableHeaderCell('category', collectionHomesEnabled ? 'Location' : 'Category'),
     copyright: sortableHeaderCell('copyright', 'Copyright'),
     description: sortableHeaderCell('description', 'Description'),
     instructor_note: sortableHeaderCell('instructor_note', 'Instructor note'),
     program: sortableHeaderCell('program', 'Program'),
     group: sortableHeaderCell('group', 'Groups'),
-    collections: sortableHeaderCell('collections', 'Collections'),
+    collections: sortableHeaderCell(
+      'collections',
+      collectionHomesEnabled ? 'Also in' : 'Collections',
+    ),
     active: sortableHeaderCell('active', 'Visibility'),
     updated_at: sortableHeaderCell('updated_at', 'Modified'),
     created_at: sortableHeaderCell('created_at', 'Created'),
@@ -1242,7 +1429,11 @@ export default function ManagePage({
       </FilterPopoverButton>
     ),
     category: (
-      <FilterPopoverButton label="Category" activeCount={selectedCategories.size} panelWidth={300}>
+      <FilterPopoverButton
+        label={collectionHomesEnabled ? 'Location' : 'Category'}
+        activeCount={selectedCategories.size + selectedHomeCollections.size}
+        panelWidth={300}
+      >
         <CategoryFilterTreePanel
           categories={categories}
           selectedIds={selectedCategories}
@@ -1259,6 +1450,27 @@ export default function ManagePage({
             setCurrentPage(0)
           }}
         />
+        {/* Location also covers collection homes (#2101): the collection
+            facet matches rows HOMED in the picked collections. */}
+        {collectionHomesEnabled && homeCollectionFilterOptions.length > 0 && (
+          <>
+            <Divider sx={{ my: 1 }} />
+            <Typography variant="caption" component="p" color="text.secondary" sx={{ px: 1 }}>
+              Collections
+            </Typography>
+            <FilterOptionPanel
+              options={homeCollectionFilterOptions.map((collection) => ({
+                value: String(collection.id),
+                label: collection.name,
+              }))}
+              selectedValues={[...selectedHomeCollections].map(String)}
+              onChange={(values) => {
+                setSelectedHomeCollections(new Set(values.map((value) => Number(value))))
+                setCurrentPage(0)
+              }}
+            />
+          </>
+        )}
       </FilterPopoverButton>
     ),
     copyright: (
@@ -1341,7 +1553,7 @@ export default function ManagePage({
     ),
     collections: (
       <FilterPopoverButton
-        label="Collection"
+        label={collectionHomesEnabled ? 'Also in' : 'Collection'}
         activeCount={selectedCollections.size}
         panelWidth={260}
       >
@@ -1502,6 +1714,34 @@ export default function ManagePage({
                   }}
                 />
               ))}
+              {selectedHomeCollectionOptions.map((collection) => (
+                <Chip
+                  key={`home-collection:${collection.id}`}
+                  data-testid="filter-chip"
+                  label={`Collection home: ${collection.name}`}
+                  size="small"
+                  onDelete={() => {
+                    setSelectedHomeCollections((prev) => {
+                      const next = new Set(prev)
+                      next.delete(collection.id)
+                      return next
+                    })
+                    setCurrentPage(0)
+                  }}
+                  sx={{
+                    bgcolor: (theme) =>
+                      theme.palette.mode === 'dark'
+                        ? 'rgba(165, 36, 56, 0.22)'
+                        : 'rgba(165, 36, 56, 0.08)',
+                    color: 'secondary.main',
+                    border: '1px solid',
+                    borderColor: 'secondary.main',
+                    '& .MuiChip-deleteIcon': {
+                      color: 'secondary.main',
+                    },
+                  }}
+                />
+              ))}
               {selectedProgramOptions.map((program) => (
                 <Chip
                   key={`program:${program.id}`}
@@ -1562,7 +1802,7 @@ export default function ManagePage({
                 <Chip
                   key={`collection:${collection.id}`}
                   data-testid="filter-chip"
-                  label={`Collection: ${collection.name}`}
+                  label={`${collectionHomesEnabled ? 'Also in' : 'Collection'}: ${collection.name}`}
                   size="small"
                   onDelete={() => {
                     setSelectedCollections((prev) => {
@@ -1714,12 +1954,19 @@ export default function ManagePage({
                   name: <TableCell {...dimAttr}>{img.name}</TableCell>,
                   category: (
                     <TableCell {...dimAttr}>
-                      <CategoryBreadcrumb
-                        categoryId={img.category_id}
-                        categoryPaths={categoryPaths}
-                        onNavigate={onNavigateCategory}
-                        hiddenColor={visColors.inactive}
-                      />
+                      {img.home_collection_id != null ? (
+                        // Homed row (#2101): filing path › home collection,
+                        // resolved server-side (the home's filing segments
+                        // aren't navigable from the payload, so plain text).
+                        getLocationLabel(img)
+                      ) : (
+                        <CategoryBreadcrumb
+                          categoryId={img.category_id}
+                          categoryPaths={categoryPaths}
+                          onNavigate={onNavigateCategory}
+                          hiddenColor={visColors.inactive}
+                        />
+                      )}
                     </TableCell>
                   ),
                   copyright: <TableCell {...dimAttr}>{img.copyright ?? '—'}</TableCell>,
@@ -1811,7 +2058,9 @@ export default function ManagePage({
                   collections: (
                     <TableCell {...dimAttr} onClick={(e) => e.stopPropagation()}>
                       {(() => {
-                        const refs = imageCollectionsById[img.id] ?? []
+                        const refs = (imageCollectionsById[img.id] ?? []).filter(
+                          (ref) => ref.id !== img.home_collection_id,
+                        )
                         if (refs.length === 0) return '—'
                         return (
                           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
@@ -2168,6 +2417,7 @@ export default function ManagePage({
           onCategoriesChanged?.()
         }}
         categories={categories}
+        collectionHomesEnabled={collectionHomesEnabled}
         programs={programs}
         groups={groups}
         onAddCategory={onAddCategory}
@@ -2188,6 +2438,14 @@ export default function ManagePage({
         onDelete={handleBulkDelete}
         categories={categories}
         selectedCount={selected.size}
+        collectionHomesEnabled={collectionHomesEnabled}
+        homedSelectedCount={
+          collectionHomesEnabled
+            ? [...selected].filter(
+                (id) => images.find((i) => i.id === id)?.home_collection_id != null,
+              ).length
+            : 0
+        }
         programs={programs}
         groups={groups}
         onAddCategory={onAddCategory}
@@ -2216,6 +2474,16 @@ export default function ManagePage({
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             You are about to delete <strong>{deleteDialogImage?.name}</strong>.
           </Typography>
+          {collectionHomesEnabled && deleteDialogImage?.home_collection_id != null && (
+            <Typography variant="body2" color="text.secondary">
+              This image lives in{' '}
+              <strong>{deleteDialogImage.location?.home_collection_name ?? 'a collection'}</strong>{' '}
+              — deleting removes it there.
+              {deleteImageLinks?.imageId === deleteDialogImage.id &&
+                (deleteImageLinks.names.length > 0 || deleteImageLinks.hiddenCount > 0) &&
+                ` It is also linked in ${formatLinkingCollections(deleteImageLinks.names, deleteImageLinks.hiddenCount)} — it disappears from all of them.`}
+            </Typography>
+          )}
           <Typography variant="body2" color="text.secondary">
             To delete multiple images at once, select them and use the <strong>Bulk Edit</strong>{' '}
             option.
@@ -2264,6 +2532,7 @@ export default function ManagePage({
         onMove={handleMoveImage}
         image={movingImage}
         categories={categories}
+        collectionHomesEnabled={collectionHomesEnabled}
         onAddCategory={onAddCategory}
         onEditCategory={onEditCategory}
         onToggleVisibility={onToggleVisibility}

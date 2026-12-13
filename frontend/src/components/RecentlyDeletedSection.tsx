@@ -35,6 +35,7 @@ import { apiTreeToCategory } from '../useBrowseData'
 import { formatFileSize, formatRelativeTime } from '../formatUtils'
 import type { Category } from '../types'
 import CategoryPickerSelect from './CategoryPickerSelect'
+import type { PickerDestination } from './categoryOptionUtils'
 
 const ROWS_PER_PAGE_OPTIONS = [25, 50, 100]
 
@@ -49,7 +50,11 @@ function isOriginalCategoryMissing(err: unknown): boolean {
  * row/bulk Restore and Delete permanently, plus a header Empty action.
  * Non-admins never reach the Admin page that hosts this section.
  */
-export default function RecentlyDeletedSection() {
+export default function RecentlyDeletedSection({
+  collectionHomesEnabled = false,
+}: {
+  collectionHomesEnabled?: boolean
+}) {
   const [items, setItems] = useState<RecycleBinImage[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
@@ -67,7 +72,7 @@ export default function RecentlyDeletedSection() {
   // binned afterwards are never silently purged.
   const [pendingEmptyIds, setPendingEmptyIds] = useState<number[] | null>(null)
   const [pickerFor, setPickerFor] = useState<number[] | null>(null)
-  const [pickerDestination, setPickerDestination] = useState<number | null>(null)
+  const [pickerDestination, setPickerDestination] = useState<PickerDestination>({ kind: 'root' })
   const [pickerCategories, setPickerCategories] = useState<Category[] | null>(null)
 
   const reload = useCallback(
@@ -118,10 +123,20 @@ export default function RecentlyDeletedSection() {
   )
 
   const runRestore = useCallback(
-    async (imageIds: number[], categoryId?: number | null, fallbackCategoryId?: number | null) => {
+    async (
+      imageIds: number[],
+      categoryId?: number | null,
+      fallbackCategoryId?: number | null,
+      collectionId?: number,
+    ) => {
       setBusy(true)
       try {
-        const result = await restoreRecycleBinImages(imageIds, categoryId, fallbackCategoryId)
+        const result = await restoreRecycleBinImages(
+          imageIds,
+          categoryId,
+          fallbackCategoryId,
+          collectionId,
+        )
         setSnack(
           `Restored ${imageIds.length === 1 ? '1 image' : `${imageIds.length} images`}.` +
             describeDrops(result),
@@ -132,10 +147,11 @@ export default function RecentlyDeletedSection() {
         if (
           categoryId === undefined &&
           fallbackCategoryId === undefined &&
+          collectionId === undefined &&
           isOriginalCategoryMissing(err)
         ) {
           setPickerFor(imageIds)
-          setPickerDestination(null)
+          setPickerDestination({ kind: 'root' })
         } else {
           setSnack(userMessage(err, 'Failed to restore.'))
         }
@@ -390,7 +406,7 @@ export default function RecentlyDeletedSection() {
         </TableContainer>
       )}
 
-      {/* Restore destination picker — only when the original category is gone */}
+      {/* Restore destination picker — only when the original location is gone */}
       <Dialog
         open={pickerFor !== null}
         onClose={() => !busy && setPickerFor(null)}
@@ -401,7 +417,10 @@ export default function RecentlyDeletedSection() {
         <DialogTitle>Choose a destination</DialogTitle>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
           <DialogContentText>
-            The original category no longer exists. Choose where{' '}
+            {collectionHomesEnabled
+              ? 'The original location no longer exists or can no longer hold images.'
+              : 'The original category no longer exists.'}{' '}
+            Choose where{' '}
             {pickerFor?.length === 1 ? 'the image' : `the ${pickerFor?.length ?? 0} images`} should
             be restored.
           </DialogContentText>
@@ -409,10 +428,11 @@ export default function RecentlyDeletedSection() {
             <CategoryPickerSelect
               categories={pickerCategories}
               value={pickerDestination}
-              onChange={setPickerDestination}
+              onChange={(d) => setPickerDestination(d ?? { kind: 'root' })}
               label="Destination"
               includeRoot
               rootLabel="Browse root"
+              includeCollections={collectionHomesEnabled}
             />
           )}
         </DialogContent>
@@ -424,7 +444,20 @@ export default function RecentlyDeletedSection() {
             size="small"
             variant="contained"
             disabled={busy || pickerCategories === null}
-            onClick={() => void runRestore(pickerFor ?? [], undefined, pickerDestination)}
+            onClick={() =>
+              void runRestore(
+                pickerFor ?? [],
+                undefined,
+                pickerDestination.kind === 'collection'
+                  ? undefined
+                  : pickerDestination.kind === 'category'
+                    ? pickerDestination.categoryId
+                    : null,
+                pickerDestination.kind === 'collection'
+                  ? pickerDestination.collectionId
+                  : undefined,
+              )
+            }
           >
             Restore
           </Button>

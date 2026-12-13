@@ -809,7 +809,9 @@ returned by the API (UX only — the backend re-checks).
   unfiled one locks the **Category** picker, #1982.)
 - **Given** a collection filing picker, **Then** its null option reads
   **None. Access in Collections.** in Move, Edit, and Bulk Edit;
-  the shared picker default remains **None (top level)**. The Move dialog says:
+  the shared picker default reads **None (top-level) category** (#2102
+  follow-up — standardized across the image and collection pickers). The
+  Move dialog says:
   “File “<name>” into a Browse category. Collections that aren't filed don't
   appear on Browse.”
 - **Given** a private selection is filed in Bulk Edit, **Then** the warning
@@ -893,9 +895,11 @@ image name}` accessible name, including for multiple saved views of one image;
   the image's edit-details dialog) and the right-aligned **Open** action
   (launch icon → the normal `?image={id}` view). A panel left open
   keeps showing the current member's details as the sequence steps. When
-  no member can render (empty or all failed/restricted), the empty-state
-  alert carries the **Graph View** action instead so the collection graph
-  stays reachable.
+  no member can render but the collection does hold images (all failed or
+  all restricted), the empty-state alert carries the **Graph View** action
+  instead so the collection graph stays reachable; a truly empty
+  collection's notice renders no action — there is no graph to reach
+  (#2102 follow-up).
 - **Given** the sequence viewer is in OSD full-page mode, **Then** an
   independent filmstrip bands the frame's top edge to edge — always
   visible regardless of the Show/Hide thumbnails preference — with the
@@ -1192,6 +1196,52 @@ re-checks).
   image count when available; a failed fetch
   does not block deletion. See [Recycle bin](recycle-bin.md#deleting-a-category).
 
+#### Manage structure with collection leaves (#2099, `collection_homes` flag)
+
+With the `collection_homes` runtime flag on, the Manage structure dialog
+(renamed from Manage Categories) lists filed collections as leaf rows, in
+tile order among their sibling categories:
+
+- **Leaf rows** render the collection icon, the shared access cue, an
+  inherited-restriction cue shown the way a sub-category shows one, and an
+  image count. Category count lines gain a collections segment
+  (`2 sub-categories · 1 collection · 14 images`). Personal collections are
+  not listed. Clicking a leaf's label opens the collection's member manager
+  on the Collections page.
+- **Category row menu:** **Convert to collection** appears only on non-root
+  leaf categories with no filed collections; its confirmation states that
+  the images become members of a new sequence collection filed where the
+  category was, carrying its name, cover, restrictions and visibility.
+- **Collection row menu:** Manage, Move (with the flag on the Move dialog
+  files between course categories only — its root row is blank, greyed out,
+  and non-selectable; unfiling is structural), **Convert to
+  personal collection** (no confirmation — reversible), **Convert to
+  category** (sequence only; confirmation lists the linked images that will
+  be dropped and states that saved views and labels are lost), and Delete
+  (confirmation states homed images go to Recently deleted and linked
+  members are removed with the collection). Both destructive confirmations
+  preflight their impact and keep the confirm button disabled until it
+  arrives; a failed preflight degrades to count-free wording.
+- **Row click-through:** a leaf's label opens the collection's member
+  manager on the Collections page for curators with edit permission;
+  read-only viewers land on the collection detail without the editor.
+- **Guarded delete:** when the subtree holds collections, the delete
+  confirmation lists them and offers no delete (epic decision 24);
+  otherwise it also warns about images linked from collections elsewhere.
+- **Drag-and-drop:** collection rows reorder among siblings or refile under
+  another category. Nothing can be dropped into a collection (drops clamp
+  to leaf siblingship), and a collection can never be dragged to the root —
+  see [drag-and-drop](drag-and-drop.md#manage-structure-dialog-2099).
+- **Navigation reconciliation:** converting or deleting the open collection
+  rewrites the current history entry to the fallback (the parent Browse
+  scope, or the bare Collections list) instead of pushing — Back can never
+  reopen the removed object. The rewrite only happens while the current
+  entry still identifies that collection; a stale selection left behind by
+  Search navigation is simply dropped. Entries already behind/ahead in
+  history (Back → delete → Forward) resolve to their fallback in place
+  during traversal.
+- **Flag off:** the dialog is exactly the legacy Manage Categories dialog.
+
 ### Program / group chip selection & narrowing (`categoryUtils.test.ts`)
 
 The category dialogs enforce **narrowing (intersection)** semantics so a child can
@@ -1351,6 +1401,169 @@ committed on Save) in the edit modals.
   per accessibility convention (see [`REVIEW.md`](../REVIEW.md)), the lock is a
   non-interactive `<span role="img" aria-label="…">` **without** `tabIndex`
   (query via `getByLabelText`, not `getByTitle`).
+
+### Destination picker with collections (#2098, `collection_homes` flag)
+
+- **Given** the `collection_homes` feature flag is off, **Then** the picker
+  and the Upload, Move Image, and Bulk Edit dialogs behave exactly as
+  before — no collection rows anywhere, and uploads/moves behave as plain
+  category/root destinations.
+- **Given** the flag on and an image-destination picker (Upload — single or
+  bulk import — Move Image, Bulk Edit), **Then** home-capable collections
+  (sequence type, owned by an admin/instructor user or a program, never
+  Private, editable by the caller) render as selectable leaves under the
+  category they are filed in, after its sub-categories, sorted
+  case-insensitively, carrying the sequence icon and the shared access
+  cue.
+- **Given** a collection leaf, **Then** it never has children and no
+  expand/collapse control; collapsing its parent category hides the leaf
+  with the rest of the subtree.
+- **Given** the caller owns unfiled home-capable collections that already
+  hold images, **Then** they render in a **Personal** group at the bottom
+  of the menu; empty/ineligible ones are omitted, and the group never
+  renders for anyone else.
+- **Given** any filing picker (Move/Edit/Bulk-Edit Collection, Move
+  Category, Edit Image), **Then** no collection rows render regardless of
+  the flag. The Recently Deleted restore picker is the exception — with
+  the flag on it lists collections as restore destinations (see the
+  #2101 section below).
+- **Given** Move Image on a homed image, **Then** the picker seeds the
+  home collection; once the destination moves away from it the dialog
+  offers **Keep a link in ‹collection›** (default off → `keep_link`);
+  the checkbox never renders for unhomed images, while the destination is
+  unchanged, or in Bulk Edit.
+- **Given** the Browse root destination on a move or bulk edit, **Then**
+  the request carries explicit `category_id: null` and
+  `home_collection_id: null` so homed images unhome.
+- **Given** a shared `?image=` link whose image is homed (absent from the
+  tree and the root bucket), **Then** the resolver fetches the image
+  directly once; a rejection clears the pending state and the param.
+
+### Collection-home surfaces (#2101, `collection_homes` flag)
+
+- **Given** the flag off, **Then** every surface below renders exactly as
+  before — no badges, no counts line, no upload affordances, no Location
+  / Also in rows, legacy Manage-table column labels, and a category-only
+  restore picker.
+- **Given** a member tile in the member manager or the viewer filmstrip
+  whose home is elsewhere (a _linked_ member), **Then** it carries a
+  share-glyph badge disc at its top-left (22px in the manager, mirroring
+  the corner control; 18px in the filmstrip, clear of the position
+  chip); the tooltip/aria-label names the home — home collection name,
+  else its filing path, else the member's category path, else "Browse
+  root" — with a generic fallback when nothing resolves. Homed members
+  are unmarked.
+- **Given** the member manager of a sequence collection, **Then** the
+  header reads "N images live here · M images are linked from elsewhere"
+  and — when the caller may upload — shows an **Upload images** button
+  that opens the upload modal fixed to file into this collection (no
+  destination picker renders — #2102 pre-merge refinement); the
+  sequence viewer header carries the same button. Synchronized
+  collections never surface it.
+- **Given** a homed member in the member manager, **Then** it has no
+  remove control and never joins the staged-removal selection; its
+  corner menu offers **Move image…** (Move Image dialog with the
+  keep-a-link option) and **Delete image…** (recycle-bin delete with the
+  homed warning). Linked members keep the plain remove control — removal
+  is collection-local.
+- **Given** the image details drawer or the viewer side panel, **Then**
+  a **Location** row names where the image lives (home collection as a
+  link plus filing path, or the category path / Browse root) and an
+  **Also in** row lists the other linking collections as real links with
+  a plain-text "(+N more)" tail.
+- **Given** the Manage table, **Then** the Category column relabels to
+  **Location** (homed rows show their home collection's filing path) and
+  Collections relabels to **Also in** (excluding the home); the column
+  filter becomes a Location filter with a category tree panel plus a
+  collections facet, and its chips read the resolved labels.
+- **Given** a delete of a homed image (single or in a bulk selection),
+  **Then** the confirmation names the home and adds an "also linked in
+  …" sentence — up to three linking collections named, the rest counted —
+  and nothing renders when the linking fetch fails or arrives after the
+  dialog closed.
+- **Given** Convert to personal on a collection that holds images,
+  **Then** it is confirm-first: the dialog warns the collection becomes
+  hidden — including from students — until it is filed again, notes that
+  links elsewhere are unaffected, and degrades to count-free wording when
+  the impact preflight fails. Choosing the Move Collection dialog's root
+  destination for a holder shows the same warning inline.
+- **Given** the collection edit dialog's audience control on a
+  collection that holds images, **Then** Private is unavailable with an
+  inline explanation — the backend rejects the write regardless.
+- **Given** the Recently deleted view, **Then** binned homed images show
+  their collection home as the original location, and the restore
+  destination picker lists eligible collections (Personal group for
+  unfiled personal homes) — a picked collection re-homes every selected
+  image there (`collection_id`), while a picked category or the Browse
+  root keeps the per-image fallback semantics (`fallback_category_id`).
+
+### My Collections page (#2102, `collection_homes` flag)
+
+- **Given** the flag off, **Then** the Collections tab, the My collections
+  drawer, and the `?page=collections` URL spelling behave exactly as
+  before.
+- **Given** the flag on, **Then** the Collections tab is gone from the app
+  bar and the compact drawer, a **Collections** icon button sits in the
+  app-bar cluster immediately right of **Search**, and the drawer chrome
+  (the bottom-left Fab, the footer-dock sheet, the reserved trigger
+  clearance) never renders on any page.
+- **Given** the page open under the flag, **Then** the title reads
+  "Collections", the written URL spells `?page=my-collections` while the
+  internal page id stays `collections` (both spellings deep-link to the
+  page; telemetry keeps reporting `collections`), and clicking the app-bar
+  icon while already on the page resets it to the list — the old tab's
+  re-click contract.
+- **Given** the sections view under the flag, **Then** the content is the
+  caller's owned collections organized under **My Collections** /
+  **Course Collections** tabs (#2102 pre-merge refinement — the tab strip
+  replaces the view toggle's Mine/Cards entry): the My Collections tab
+  holds unfiled rows whose tiles carry no move affordance (filing happens
+  in the Edit dialog), the Course Collections tab holds filed rows whose
+  cards carry a category-path caption — with client-side search and sort
+  across both, a per-card Manage-images affordance that opens the member
+  manager on the detail, and no FilterBar; a feed failure renders an
+  explicit error alert rather than the empty state.
+- **Given** a student under the flag, **Then** the sections collapse to
+  one flat grid with no tabs, the view toggle is hidden entirely, and the
+  per-type create caps are computed from the owned feed.
+- **Given** any other role under the flag, **Then** the fleet Table and
+  Graph views stay one toggle away (the staff-only toggle beside the tab
+  strip), the strip stays visible with nothing selected while a fleet
+  view is up, and a fleet-list failure in those views never blanks the
+  sections.
+- **Given** the Admin page ownerless notice under the flag, **Then**
+  **Review** toggles an inline list of ownerless collections with per-row
+  **Open** and **Reassign…** actions — the owners dialog doubles as the
+  reassign surface, resolving the write version from a fresh detail read —
+  instead of deep-linking into the pre-filtered fleet table.
+- **Given** the move/edit dialogs under the flag, **Then** filing verbs
+  read "Move to a course category" (epic decision 12), and the category
+  picker offers only real course categories — the root row is blank,
+  greyed out, and non-selectable, the unfiled state reads "No category"
+  in muted text, and unfiling is reached through the manage-structure
+  dialog's **Convert to personal collection** verb instead; flag off the
+  dialogs keep the legacy wording and a selectable labelled root.
+- **Given** the New/Edit Collection dialog (#2102 pre-merge refinement),
+  **Then** Visible to sits beneath the description and the category
+  picker renders only while the audience is non-Private — picking Private
+  hides the picker, and on a filed edit under the flag the pick itself is
+  the staged unfile (the option carries no "only you" descriptor; its
+  caption reads "Collection will move from this category to the My
+  Collections page"), with the original filing restored if the audience
+  is re-widened before Save. Under the flag the New dialog's picker opens
+  on the standard selectable root row — **None (top-level) category**,
+  its add-child button on the right like the image pickers — instead of
+  the legacy "+ New top-level category" row, and the collapsed select
+  names the unfiled default with that label rather than a "Select a
+  category" placeholder; a Public/Restricted create still requires a real
+  category, so picking None keeps Create disabled.
+- **Given** the Add/Edit Images dialogs (#2102 pre-merge refinement),
+  **Then** fields order drop zone → name → description → copyright →
+  instructor note → category picker → measurement settings → metadata;
+  visibility rides a Hide/Show button in the dialog header (the Edit
+  Image convention) instead of a switch in the form, and the Add Images
+  dialog renders no category picker when it was opened from a collection
+  — the destination is fixed to that collection.
 
 ### People page filtering (`PeoplePage.tsx`)
 

@@ -328,6 +328,62 @@ describe('useProcessingJobs', () => {
       expect(onImageProcessed).toHaveBeenCalledWith(42)
     })
 
+    it('fires onCollectionImagesChanged with the upload destination on completion (#2101)', async () => {
+      const onCollectionImagesChanged = vi.fn()
+      const deps = makeDeps({
+        fetchSourceImage: vi.fn().mockResolvedValue({
+          status: 'completed',
+          progress: 100,
+          status_message: 'Done',
+          error_message: null,
+          image_id: 42,
+        }),
+        onCollectionImagesChanged,
+      })
+      const { result } = renderHook(() => useProcessingJobs(deps))
+
+      act(() => {
+        result.current.handleUploadStarted(100, 'slide.tif', 3000)
+      })
+      act(() => {
+        result.current.handleProcessingStarted(42, 'slide.tif', 3000, 100, 7)
+      })
+      await act(async () => {
+        await flushMicrotasks()
+      })
+
+      expect(result.current.processingJobs[0]).toMatchObject({
+        status: 'completed',
+        collectionId: 7,
+      })
+      expect(onCollectionImagesChanged).toHaveBeenCalledWith(7)
+    })
+
+    it('does not fire onCollectionImagesChanged for non-collection destinations', async () => {
+      const onCollectionImagesChanged = vi.fn()
+      const deps = makeDeps({
+        fetchSourceImage: vi.fn().mockResolvedValue({
+          status: 'completed',
+          progress: 100,
+          status_message: 'Done',
+          error_message: null,
+          image_id: 42,
+        }),
+        onCollectionImagesChanged,
+      })
+      const { result } = renderHook(() => useProcessingJobs(deps))
+
+      act(() => {
+        result.current.handleProcessingStarted(42, 'slide.tif', 3000, 100)
+      })
+      await act(async () => {
+        await flushMicrotasks()
+      })
+
+      expect(result.current.processingJobs[0]).toMatchObject({ status: 'completed' })
+      expect(onCollectionImagesChanged).not.toHaveBeenCalled()
+    })
+
     it('retries a completed image refresh when any follow-up refresh fails with a non-auth error', async () => {
       const deps = makeDeps({
         fetchSourceImage: vi.fn().mockResolvedValue({
@@ -536,6 +592,48 @@ describe('useProcessingJobs', () => {
           },
         ],
       })
+    })
+
+    it('fires onCollectionImagesChanged when a collection-homed bulk import completes (#2101)', async () => {
+      const onCollectionImagesChanged = vi.fn()
+      const deps = makeDeps({
+        fetchBulkImportJob: vi.fn().mockResolvedValue({
+          id: 5,
+          status: 'completed',
+          home_collection_id: 9,
+          total_count: 2,
+          completed_count: 2,
+          failed_count: 0,
+          errors: null,
+        } as ApiBulkImportJob),
+        onCollectionImagesChanged,
+      })
+      const { result } = renderHook(() => useProcessingJobs(deps))
+
+      act(() => {
+        result.current.handleBulkImportStarted(
+          {
+            id: 5,
+            status: 'importing',
+            home_collection_id: 9,
+            total_count: 2,
+            completed_count: 0,
+            failed_count: 0,
+            errors: null,
+          },
+          'archive.zip',
+          50_000,
+        )
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000)
+      })
+
+      expect(result.current.processingJobs[0]).toMatchObject({
+        kind: 'bulk-import',
+        status: 'completed',
+      })
+      expect(onCollectionImagesChanged).toHaveBeenCalledWith(9)
     })
 
     it('stops polling and surfaces an auth error when bulk import status returns 401', async () => {

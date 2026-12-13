@@ -1,0 +1,44 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as LinkedMemberBadgeStories from './LinkedMemberBadge.stories'
+
+<Meta of={LinkedMemberBadgeStories} />
+
+<Title />
+
+<Subtitle>Share-glyph disc marking a collection member whose image lives in another home.</Subtitle>
+
+## When to use
+
+`LinkedMemberBadge` is the Design-A linked-member marker (epic #2091, treatment picked in
+#2100): a small circular badge carrying the Share glyph at the top-left corner of a linked
+member's tile — the OS-shortcut metaphor for "this tile points at an image that lives
+elsewhere". The tooltip names the image's home collection. Homed members carry no mark, so
+the badge's presence alone signals "linked".
+
+It renders only on curatorial surfaces:
+
+- `CollectionManageDialog` — 22×22, positioned to mirror the remove control at the
+  opposite (top-right) corner.
+- `SequenceThumbnailStrip` — 18px inside the thumbnail, clear of the bottom-right
+  position chip.
+
+Synchronized collections never render it (their members always live elsewhere, so marking
+would be noise), and students never see it. Hosts position the badge with `sx`; the disc
+itself is placement-agnostic. Pass `homeLabel` to name the home in the tooltip — `null`
+falls back to a generic line for freshly staged members whose home is not yet resolved.
+
+## Interactive example
+
+<Primary />
+
+<Controls />
+
+<Stories />

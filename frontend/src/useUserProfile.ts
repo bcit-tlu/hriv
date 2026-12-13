@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useMemo } from 'react'
-import { updateUser as apiUpdateUser, userMessage } from './api'
+import { updateUser as apiUpdateUser, reassignRequiredFromError, userMessage } from './api'
 import type { ApiUser } from './api'
 import type { User } from './types'
 
@@ -56,6 +56,7 @@ export function useUserProfile(deps: UseUserProfileDeps) {
       role?: string
       password?: string
       program_ids?: number[]
+      reassign_to_user_id?: number
     }) => {
       if (!currentUser) return
       try {
@@ -68,6 +69,10 @@ export function useUserProfile(deps: UseUserProfileDeps) {
         }
       } catch (err) {
         console.error('Failed to update profile', err)
+        // Epic #2091 decision 21: a self-demotion that strands collections
+        // holding images needs the transfer picker — let the form catch the
+        // structured 409 instead of collapsing it into a snackbar.
+        if (reassignRequiredFromError(err)) throw err
         setErrorSnack(userMessage(err, 'Failed to update profile.'))
       }
     },

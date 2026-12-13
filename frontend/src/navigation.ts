@@ -23,6 +23,26 @@ export interface NavigationItem {
   requiresViewPeople?: boolean
   /** Hidden unless the deployment's `collections` feature flag is on. */
   requiresCollections?: boolean
+  /** Hidden once `collection_homes` replaces the tab with the My
+   *  Collections page reached from the app bar (epic #2091, #2102). */
+  hiddenUnderCollectionHomes?: boolean
+}
+
+/**
+ * URL spelling of the one collections surface (epic #2091, #2102): the
+ * internal page id stays `collections` either way, but the written query
+ * param becomes `my-collections` once collection homes replace the tab with
+ * the app-bar icon, so shared links name the page users see. Both spellings
+ * parse back to the internal id.
+ */
+export function collectionsPageUrlParam(collectionHomesEnabled: boolean): string {
+  return collectionHomesEnabled ? 'my-collections' : 'collections'
+}
+
+/** Map a `?page=` spelling to the internal page id — the inverse of
+ *  `collectionsPageUrlParam`. Other page spellings pass through unchanged. */
+export function parsePageParam(spelling: string): string {
+  return spelling === 'my-collections' ? 'collections' : spelling
 }
 
 const navigationItems: readonly NavigationItem[] = [
@@ -38,6 +58,7 @@ const navigationItems: readonly NavigationItem[] = [
     icon: 'collections',
     page: 'collections',
     requiresCollections: true,
+    hiddenUnderCollectionHomes: true,
   },
   {
     id: 'images',
@@ -100,17 +121,20 @@ export function getNavigationItems({
   canManageUsers,
   canViewPeople,
   collectionsEnabled,
+  collectionHomesEnabled = false,
 }: {
   canEditContent: boolean
   canManageUsers: boolean
   canViewPeople: boolean
   collectionsEnabled: boolean
+  collectionHomesEnabled?: boolean
 }): NavigationItem[] {
   return navigationItems.filter(
     (item) =>
       (!item.requiresEditContent || canEditContent) &&
       (!item.requiresManageUsers || canManageUsers) &&
       (!item.requiresViewPeople || canViewPeople) &&
-      (!item.requiresCollections || collectionsEnabled),
+      (!item.requiresCollections || collectionsEnabled) &&
+      (!item.hiddenUnderCollectionHomes || !collectionHomesEnabled),
   )
 }
