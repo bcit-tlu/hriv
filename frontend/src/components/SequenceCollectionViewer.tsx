@@ -163,7 +163,7 @@ export default function SequenceCollectionViewer({
   const infoTriggerRef = useRef<HTMLButtonElement>(null)
   const infoDrawer = usePinnedDrawerState(
     auth?.currentUser?.id != null ? String(auth.currentUser.id) : 'anonymous',
-    'sequence-info-drawer',
+    'image-info-drawer',
     true,
     true,
   )
@@ -581,7 +581,6 @@ export default function SequenceCollectionViewer({
             markersReloadSignal={markersReloadSignal}
             onMarkersDrawerOpenChange={setMarkersDrawerOpen}
             sidePanelEnabled
-            panelDrawerName="sequence-viewer-panel"
             sidePanelDetails={<CollectionImageDetailsPanel />}
             sidePanelDetailsActions={
               <Button

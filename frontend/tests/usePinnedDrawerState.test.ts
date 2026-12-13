@@ -78,6 +78,18 @@ describe('usePinnedDrawerState', () => {
     expect(result.current).toMatchObject({ open: true, pinned: true })
   })
 
+  it('reloads preferences when synchronization is re-enabled', () => {
+    const { result, rerender } = renderHook(
+      ({ sync }: { sync: boolean }) => usePinnedDrawerState('9', 'image-info', sync, true),
+      { initialProps: { sync: true } },
+    )
+    expect(result.current.open).toBe(true)
+    rerender({ sync: false })
+    localStorage.setItem(key('image-info', '9'), JSON.stringify({ open: false, pinned: false }))
+    rerender({ sync: true })
+    expect(result.current.open).toBe(false)
+  })
+
   it('keeps sync-off state in memory while sync-on scopes share storage', () => {
     const { result, rerender, unmount } = renderHook(
       ({ user, sync }) => usePinnedDrawerState(user, 'markers-drawer', sync),

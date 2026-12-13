@@ -474,7 +474,7 @@ export default function App() {
   const imageInfoDrawer = usePinnedDrawerState(
     currentUser?.id != null ? String(currentUser.id) : 'anonymous',
     'image-info-drawer',
-    true,
+    page === 'browse' && selectedImage != null,
     true,
   )
   const imageInfoTriggerRef = useRef<HTMLButtonElement>(null)

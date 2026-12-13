@@ -78,6 +78,8 @@ export function usePinnedDrawerState(
 
   if (state.userScope !== userScope || (enableStorageSync && !state.synced)) {
     setState(initialState())
+  } else if (!enableStorageSync && state.synced) {
+    setState({ ...state, synced: false })
   }
 
   const setOpen = useCallback<Dispatch<SetStateAction<boolean>>>(

@@ -2308,6 +2308,21 @@ describe('App breadcrumbs', () => {
     expect(title()).toBeInTheDocument()
   })
 
+  it('reloads the image info preference after returning from collections', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    expect(screen.getByRole('button', { name: 'Close image info' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shell tab collections' }))
+    await screen.findByTestId('collections-page')
+    localStorage.setItem(
+      'hrivpref:image-info-drawer:state:user:1',
+      JSON.stringify({ open: false, pinned: false }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection image' }))
+    expect(await screen.findByRole('button', { name: 'Open image info' })).toBeInTheDocument()
+  })
+
   it('closes the image info drawer when canvas edit mode engages', () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
