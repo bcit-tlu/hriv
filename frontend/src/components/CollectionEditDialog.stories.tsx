@@ -122,7 +122,6 @@ interface StoryArgs {
   defaultType?: CollectionType
   typesAtLimit?: CollectionType[]
   categories?: Category[]
-  accessLevelsEnabled?: boolean
   collectionHomesEnabled?: boolean
   onSave: (...args: unknown[]) => Promise<void>
   onClose: () => void
@@ -135,7 +134,6 @@ function CollectionEditDialogExample({
   defaultType,
   typesAtLimit,
   categories: categoryList = [],
-  accessLevelsEnabled,
   collectionHomesEnabled,
   onSave,
   onClose,
@@ -151,7 +149,6 @@ function CollectionEditDialogExample({
         defaultType={defaultType}
         typesAtLimit={new Set(typesAtLimit)}
         categories={categoryList}
-        accessLevelsEnabled={accessLevelsEnabled}
         collectionHomesEnabled={collectionHomesEnabled}
         programs={programs}
         groups={groups}
@@ -264,8 +261,6 @@ export const PrivateUnfilesOnSave: Story = {
   args: {
     collection: { ...existing, categoryId: 1, visibility: 'restricted' },
     categories,
-    // The Private pick exists for curators only under access levels.
-    accessLevelsEnabled: true,
     collectionHomesEnabled: true,
   },
   play: async ({ canvasElement }) => {

@@ -189,10 +189,6 @@ interface AdminPageProps {
    *  Under #2102 it also swaps the ownerless notice's Review deep-link for
    *  an inline list with per-row open/reassign actions. */
   collectionHomesEnabled?: boolean
-  /** `accessLevels` flag (#1985) — gates the `admin_access` opt-in on the
-   *  ownerless list fetch so Private ownerless rows are counted and listed
-   *  consistently (the server 404s the param while the flag is off). */
-  accessLevelsEnabled?: boolean
   /** All programs — the reassign dialog's program-mode options. */
   programs?: Program[]
   /** Opens the Collections page pre-filtered to ownerless (orphaned) rows —
@@ -221,7 +217,6 @@ function AdminTabPanel({ children, value, currentValue }: AdminTabPanelProps) {
 
 export default function AdminPage({
   collectionHomesEnabled = false,
-  accessLevelsEnabled = false,
   programs,
   onOpenOrphanedCollections,
   onOpenCollection,
@@ -251,7 +246,9 @@ export default function AdminPage({
   const [ownerlessRows, setOwnerlessRows] = useState<CollectionSummary[] | null>(null)
   const [ownerlessRowsError, setOwnerlessRowsError] = useState(false)
   const [reassignTarget, setReassignTarget] = useState<CollectionSummary | null>(null)
-  const ownerlessAdminAccess = accessLevelsEnabled === true
+  // Admin-only page: the ownerless list always opts into `admin_access`
+  // (#1985) so Private ownerless rows are counted and listed consistently.
+  const ownerlessAdminAccess = true
   const loadOwnerlessRows = useCallback(() => {
     fetchCollections({ orphaned: true, admin_access: ownerlessAdminAccess })
       .then((rows) => {

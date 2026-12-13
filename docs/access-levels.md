@@ -6,8 +6,7 @@ The unified access model for collections and Boards (epic
 as two fields and derived into one level. Categories keep their own
 program/group/hidden-subtree model (see
 [Category visibility & program restriction](category-visibility-and-programs.md));
-this page owns the item-level model, its write rules, and the
-`ACCESS_LEVELS_ENABLED` rollout flag.
+this page owns the item-level model and its write rules.
 
 ## Stored fields and the derived level
 
@@ -24,36 +23,33 @@ else `hidden` when the flag is set, else the `visibility` value. Both
 `hidden` and `access_level`; filters and the ETag work off the stored
 fields.
 
-| Derived level | Stored                     | Meaning                                                         |
-| ------------- | -------------------------- | --------------------------------------------------------------- |
-| `private`     | `visibility='private'`     | Owners only (flag on: user owners only — see Owners-only below) |
-| `hidden`      | `hidden=true`, non-private | Staff view; owners keep access; students never see it           |
-| `restricted`  | `visibility='restricted'`  | Students passing **both** program and group gates               |
-| `public`      | `visibility='public'`      | Everyone                                                        |
+| Derived level | Stored                     | Meaning                                               |
+| ------------- | -------------------------- | ----------------------------------------------------- |
+| `private`     | `visibility='private'`     | User owners only (see Owners-only below)              |
+| `hidden`      | `hidden=true`, non-private | Staff view; owners keep access; students never see it |
+| `restricted`  | `visibility='restricted'`  | Students passing **both** program and group gates     |
+| `public`      | `visibility='public'`      | Everyone                                              |
 
-**Owners-only Private (`ACCESS_LEVELS_ENABLED`).** With the flag on,
-`can_view_collection`/`can_view_board` short-circuit on
-`visibility='private'`: an item is visible to its **user owners** — sole
-or co-owners — and nobody else, for every role. Admins get 404 like any
-non-owner unless they pass the explicit opt-in below, and
-_program_ ownership never grants Private access — a program-owned
-Private item is unreachable even for that program's instructors. The
-gate sits inside the shared viewer contexts, so it covers the list,
-detail, graph, owner-facet, Browse-embed, image-membership, orphaned,
-and every write surface uniformly; a non-owner's Private row answers 404
-like a missing one. With the flag off, Private keeps the legacy
-"non-students see all" behaviour below.
+**Owners-only Private.** `can_view_collection`/`can_view_board`
+short-circuit on `visibility='private'`: an item is visible to its
+**user owners** — sole or co-owners — and nobody else, for every role.
+Admins get 404 like any non-owner unless they pass the explicit opt-in
+below, and _program_ ownership never grants Private access — a
+program-owned Private item is unreachable even for that program's
+instructors. The gate sits inside the shared viewer contexts, so it
+covers the list, detail, graph, owner-facet, Browse-embed,
+image-membership, orphaned, and every write surface uniformly; a
+non-owner's Private row answers 404 like a missing one.
 
 **Admin view-all opt-in (`admin_access=true`).** Every collection, Board
 and Marker read/write endpoint accepts an `admin_access` boolean query
 parameter, as do the two image-collection membership surfaces
 (`GET /api/images/{id}/collections` and `GET /api/images/collections-map`)
 (#1984). It resolves through the `admin_access_opt_in`
-dependency in `backend/app/auth.py`: any caller passing true while
-`ACCESS_LEVELS_ENABLED` is off gets **404** (like any absent feature), a
-non-admin passing true with the flag on gets **403**, and only an admin with
-`admin_access=true` is admitted to Private items they do not own — on
-that request only. False/omitted does not elevate or require the flag.
+dependency in `backend/app/auth.py`: a non-admin passing true gets
+**403**, and only an admin with `admin_access=true` is admitted to
+Private items they do not own — on that request only. False/omitted does
+not elevate.
 Once the item is visible the usual admin authority
 applies on the write surface (edit, level change, owners, transfer,
 delete). The opt-in is part of the `GET /api/collections` list-ETag
@@ -101,33 +97,25 @@ refile path):
 
 | Level        | admin / instructor   | student / staff |
 | ------------ | -------------------- | --------------- |
-| `private`    | yes, with the flag¹  | yes             |
+| `private`    | yes                  | yes             |
 | `hidden`     | yes (`can_hide_*`)   | no              |
 | `restricted` | yes (needs a target) | no              |
 | `public`     | yes                  | yes             |
 
-¹ **`ACCESS_LEVELS_ENABLED` gates two things today:** a curator setting a
-**collection** to `private` gets **403** while the flag is off, and —
-since this issue — the owners-only Private read gate above. Boards
-accept `private` from every role, as before, and students/staff are
-unaffected by the write gate — their own items are Private by design.
-Later issues of the epic put the rest of the rollout behind the flag.
-
 The owners-only rollout also guards writes against stranding a Private item:
-with the flag on, changing a program-only item to Private, removing its last
+changing a program-only item to Private, removing its last
 user owner, or transferring a Private item to a program returns **422**.
-Collections return `detail.code = 'private_no_owners'` for the flagged
+Collections return `detail.code = 'private_no_owners'` for the
 Private guard; owner replacement with no owning program hits the general
 orphan guard first and returns a plain-string 422. Boards return an
 explanatory string. Choose a non-Private level before a program transfer.
 See the ownership APIs in [Collections](collections.md) and
 [Markers and Boards](markers-and-boards.md). Existing program-only Private
-rows remain unreadable by default under the flag; admins can recover them
+rows remain unreadable by default; admins can recover them
 using the explicit opt-in.
 
 The create dialog defaults the audience to **Private** for every role —
-a wider audience is a deliberate pick — except a curator while the flag
-is off, whose create still opens Hidden. Omitted `visibility` on an API
+a wider audience is a deliberate pick. Omitted `visibility` on an API
 collection create keeps the schema default `private` — **except** a
 curator's collection is created Hidden (`visibility='public'`,
 `hidden=true`): curators file what they publish, and an unfiled Hidden
@@ -247,8 +235,8 @@ Marker `source` tags (`mine` / `instructor` / `public`) read the derived
 level, so a Marker on a Hidden Board is never tagged `public` — a Hidden
 Board contributes nothing to the drawer.
 
-With `ACCESS_LEVELS_ENABLED` the Marker read gate itself tightens (epic
-#1975 §7): a Marker is visible only when its image is visible **and** the
+The Marker read gate is equally strict (epic #1975 §7): a Marker is
+visible only when its image is visible **and** the
 caller owns it or sees ≥1 of its authoritative Boards — for every role, so a Marker
 reachable only through another owner's Private Board is 404 for admins
 too unless they use `admin_access=true`. An opted-in admin's drawer can
@@ -272,19 +260,15 @@ student's own Private/unfiled rows), so
 alongside role, programs, groups and the collections flag — two viewers
 with identical scope never share a cached tree.
 
-## Feature flag (`ACCESS_LEVELS_ENABLED`)
+## Feature flag (removed in #1986)
 
-`Settings.access_levels_enabled` (env `ACCESS_LEVELS_ENABLED`, default
-`false`) backs the epic's trunk-based rollout: the Helm value
-`accessLevels.enabled` renders the env var on the API pod
-(`charts/backend`), `docker-compose.yml` enables it for local development
-(as for Markers), and `GET /api/features` exposes it as
-`access_levels: bool` for the SPA (`useFeatures` →
-`Features.accessLevels`). The flag now covers the curator-to-Private
-collection write rule, the owners-only Private read gate, and the
-`admin_access` opt-in; the epic's remaining issues extend what it
-covers — enable it in the `latest` overlay, and remove it in the
-closing issue.
+The epic shipped trunk-based behind `ACCESS_LEVELS_ENABLED`
+(`Settings.access_levels_enabled`, Helm `accessLevels.enabled`). #1986
+removed the flag — the curator-to-Private collection write rule, the
+owners-only Private read gate, and the `admin_access` opt-in are
+unconditional. `GET /api/features` keeps `access_levels: true` for one
+release so an older SPA still sees flag-on UI during a mixed-version
+deploy; the key is dropped in a later release.
 
 ## Frontend Visible to field (#1982, split in #2028)
 

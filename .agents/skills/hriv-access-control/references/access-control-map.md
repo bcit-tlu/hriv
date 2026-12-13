@@ -57,8 +57,7 @@ Item-level access is two stored fields — `visibility`
 `../../../../docs/access-levels.md`). Write rules:
 
 - Hidden and Restricted are curator-only levels; Private and Public are
-  open to every role. A curator's `private` **collection** additionally
-  needs `ACCESS_LEVELS_ENABLED` (Boards ignore the flag).
+  open to every role.
 - `can_hide_collection` / `can_hide_board` is any admin or instructor
   (curatorial, not ownership-bound); a `hidden`-only PATCH needs hide
   authority, not edit authority; while hidden, scope fields are locked for
@@ -74,20 +73,18 @@ Item-level access is two stored fields — `visibility`
 Read rules (the same `can_view_collection`/`can_view_board` predicates in
 `authz.py`, reached through `_ViewerContext` and `BoardViewerContext`):
 
-- Flag off: admin/instructor/staff see every item; students see owned,
-  public, and dual-gated restricted items.
-- Flag on (`ACCESS_LEVELS_ENABLED`): `visibility='private'` short-circuits
+- `visibility='private'` short-circuits
   to `is_collection_owner` for **every role** — a non-owner gets 404 like a
   missing row, admins included unless they opt in with `admin_access=true`, and
   `owner_program_id` never grants Private access. Every surface —
   list/detail/graphs/owner facet/Browse embed/image membership/
   `orphaned=true`/writes — already routes through the contexts, so no
   per-endpoint filters are needed or allowed. `auth.admin_access_opt_in`
-  authorizes true only for admins with the flag on (404 flag-off, 403 other
+  authorizes true only for admins (403 other
   roles); false/omitted does not elevate. Once visible, usual admin writes
   apply. Collection ETags distinguish the opt-in.
-- Markers: flag on applies "image visible AND (owner OR ≥1 caller-visible
-  authoritative Board)" to every role (`BoardViewerContext.can_view_marker`).
+- Markers: "image visible AND (owner OR ≥1 caller-visible
+  authoritative Board)" applies to every role (`BoardViewerContext.can_view_marker`).
   `board_ids` lists caller-visible authoritative Boards;
   `pointer_board_ids` is presentation only and cannot widen access.
   The student drawer omits `public`-source rows unless the student saved

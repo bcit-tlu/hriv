@@ -684,7 +684,6 @@ export default function App() {
     typeSeedNonce: collectionTypeSeedNonce,
     refreshToken: collectionsRefreshToken,
     backgroundRefresh: page === 'collections' && selectedCollectionId == null,
-    accessLevelsEnabled: features?.accessLevels === true,
     listMode: collectionsListView === 'graph' ? 'full' : 'paged',
     elevatedCollectionIds,
   })
@@ -744,8 +743,7 @@ export default function App() {
       // the request, or any selected row is Private-and-not-owned.
       const adminAccess =
         collectionsData.filters.adminAccess ||
-        (features?.accessLevels === true &&
-          currentUser?.role === 'admin' &&
+        (currentUser?.role === 'admin' &&
           rows.some((row) => collectionNeedsAdminAccess(row, currentUser)))
       await bulkUpdateCollections({ collection_ids: ids, ...data }, adminAccess)
       if (data.category_id !== undefined) {
@@ -765,13 +763,7 @@ export default function App() {
       refreshCategories()
       reloadMyCollectionsShelf()
     },
-    [
-      collectionsData,
-      refreshCategories,
-      reloadMyCollectionsShelf,
-      currentUser,
-      features?.accessLevels,
-    ],
+    [collectionsData, refreshCategories, reloadMyCollectionsShelf, currentUser],
   )
   const handleBulkDeleteCollections = useCallback(
     async (ids: number[]) => {
@@ -3250,7 +3242,6 @@ export default function App() {
               currentUser={currentUser}
               programs={programs}
               groups={groups}
-              accessLevelsEnabled={features?.accessLevels === true}
               boardId={boardLocation.boardId}
               onOpenMarker={handleOpenBoardMarker}
               collectionsEnabled={collectionsEnabled}
@@ -3288,7 +3279,6 @@ export default function App() {
           ) : page === 'admin' && canManageUsers ? (
             <AdminPage
               collectionHomesEnabled={features?.collectionHomes === true}
-              accessLevelsEnabled={features?.accessLevels === true}
               programs={programs}
               onOpenOrphanedCollections={handleOpenOrphanedCollections}
               onOpenCollection={handleOpenCollection}
@@ -3302,7 +3292,6 @@ export default function App() {
           ) : page === 'collections' && !collectionsEnabled ? null : page === 'collections' ? (
             <CollectionsPage
               markersEnabled={features?.markers === true}
-              accessLevelsEnabled={features?.accessLevels === true}
               currentUser={currentUser}
               programs={programs}
               groups={groups}
@@ -4255,7 +4244,6 @@ export default function App() {
         onClose={() => setCollEditorOpen(false)}
         collection={collEditing}
         defaultCategoryId={collEditing == null ? collCreateCategoryId : null}
-        accessLevelsEnabled={features?.accessLevels === true}
         collectionHomesEnabled={features?.collectionHomes === true}
         programs={programs}
         groups={groups}
@@ -4584,7 +4572,6 @@ export default function App() {
           programs={programs}
           groups={groups}
           categories={categories}
-          accessLevelsEnabled={features?.accessLevels === true}
           onAddCategory={addCategoryInline}
           onEditCategory={editCategoryInline}
           onToggleVisibility={toggleCategoryVisibility}
@@ -4600,7 +4587,6 @@ export default function App() {
           collection={null}
           defaultType="sequence"
           typesAtLimit={myCollectionsTypesAtLimit}
-          accessLevelsEnabled={features?.accessLevels === true}
           programs={programs}
           groups={groups}
           categories={categories}
@@ -4741,11 +4727,7 @@ export default function App() {
         programs={programs}
         groups={groups}
         container={boardDialogContainer}
-        adminAccess={
-          features?.accessLevels === true &&
-          currentUser?.role === 'admin' &&
-          readViewAllSession(currentUser?.id)
-        }
+        adminAccess={currentUser?.role === 'admin' && readViewAllSession(currentUser?.id)}
         onClose={() => setBoardDialogId(null)}
         onChanged={() => setMarkersReloadTick((tick) => tick + 1)}
         onOpenMarker={(item) => {

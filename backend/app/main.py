@@ -430,7 +430,7 @@ async def features() -> FeaturesOut:
     return FeaturesOut(
         collections=settings.collections_enabled,
         markers=settings.markers_enabled,
-        access_levels=settings.access_levels_enabled,
+        access_levels=True,
         collections_student_access=settings.collections_student_access,
         # Homes and its shelf are sub-features of Collections — emit false
         # where Collections is off so SPAs built before the gate's removal

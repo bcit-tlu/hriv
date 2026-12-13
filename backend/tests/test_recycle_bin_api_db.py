@@ -663,7 +663,6 @@ async def test_restore_drops_redact_private_collection_identity(
     """Owners-only Private (epic #1975 §5): a non-owner admin without the
     admin_access opt-in must not learn a private collection's identity from
     the drop report — id and name are redacted, the reason is not."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
         world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)
@@ -728,7 +727,6 @@ async def test_restore_drops_unredact_with_admin_access_opt_in(
 ) -> None:
     """The admin_access opt-in (#1984) lifts the Private-identity redaction
     on the drop report for that request, like the read endpoints."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
         world = await _seed_world(session, scratch_storage)
         admin = await _get_user(session, world.admin_id)

@@ -241,8 +241,8 @@ async def replace_assignments(
     validate_assignments(ctx, boards, assignments)
     # A link is replaceable only when its Board is both visible and
     # editable to the caller (epic #1975 §7). Links on Boards the caller
-    # cannot see — another owner's Private Board under
-    # ``ACCESS_LEVELS_ENABLED`` — are retained like links on Boards they
+    # cannot see — another owner's Private Board — are retained like links
+    # on Boards they
     # can see but not edit, and count toward the at-least-one-Board rule:
     # rebuilding assignments from caller-visible ``board_ids`` must never
     # drop a membership the caller could not have named.

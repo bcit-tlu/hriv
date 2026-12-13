@@ -160,17 +160,16 @@ function cacheRows(
 /**
  * Drop owner facets the role cannot use: students have no owner facet at all
  * and `orphaned` is admin-only on the server (403 otherwise), and the
- * `adminAccess` opt-in is admin-only behind the deployment flag (a leftover
- * value can never leak into a request the server would 404). Applied to the
- * hook's filter state so the UI, the API params and the client-side mirror
- * agree even when a selection outlives a user switch.
+ * `adminAccess` opt-in is admin-only (a leftover value can never leak into
+ * a request the server would 403). Applied to the hook's filter state so
+ * the UI, the API params and the client-side mirror agree even when a
+ * selection outlives a user switch.
  */
 export function normalizeCollectionFilters(
   filters: CollectionListFilters,
   user: Pick<User, 'role'> | null,
-  accessLevelsEnabled = false,
 ): CollectionListFilters {
-  const adminAccess = accessLevelsEnabled && user?.role === 'admin' && filters.adminAccess
+  const adminAccess = user?.role === 'admin' && filters.adminAccess
   let owner = filters.owner
   if (user?.role === 'student' || (owner === 'orphaned' && user?.role !== 'admin')) {
     owner = 'any'
@@ -196,15 +195,9 @@ export function toCollectionApiFilters(
     /** 0-based UI page — sent to the server as `page + 1`. */
     page?: number
     pageSize?: number
-    /** `accessLevels` deployment flag — gates the `admin_access` opt-in. */
-    accessLevelsEnabled?: boolean
   },
 ): CollectionFilters {
-  const { type, mine, owner, adminAccess } = normalizeCollectionFilters(
-    filters,
-    user,
-    options?.accessLevelsEnabled === true,
-  )
+  const { type, mine, owner, adminAccess } = normalizeCollectionFilters(filters, user)
   const api: CollectionFilters = {}
   if (type !== 'all') api.type = type
   if (mine) api.mine = true
@@ -342,17 +335,11 @@ export interface UseCollectionsDataOptions {
   refreshToken: number
   backgroundRefresh: boolean
   /**
-   * `accessLevels` deployment flag (#1985): gates the `adminAccess` opt-in
-   * and every per-row elevation inference — with the flag off the server
-   * rejects `admin_access` and legacy rules already cover what admins see.
-   */
-  accessLevelsEnabled?: boolean
-  /**
    * Ids whose detail read must carry the admin-access opt-in even with the
    * fleet Admin-view toggle off (#2102 review): rows opened from the Admin
    * page's ownerless list were listed with `admin_access`, so a Private
    * orphan otherwise 404s on first open. Re-gated per read against the
-   * deployment flag and the admin role.
+   * admin role.
    */
   elevatedCollectionIds?: ReadonlySet<number>
   /**
@@ -372,7 +359,6 @@ export function useCollectionsData({
   typeSeedNonce = 0,
   refreshToken,
   backgroundRefresh,
-  accessLevelsEnabled = false,
   listMode = 'paged',
   elevatedCollectionIds,
 }: UseCollectionsDataOptions) {
@@ -479,8 +465,8 @@ export function useCollectionsData({
   const [lastTotal, setLastTotal] = useState(0)
   const role = currentUser?.role ?? null
   const filters = useMemo(
-    () => normalizeCollectionFilters(rawFilters, role ? { role } : null, accessLevelsEnabled),
-    [rawFilters, role, accessLevelsEnabled],
+    () => normalizeCollectionFilters(rawFilters, role ? { role } : null),
+    [rawFilters, role],
   )
   // Admin opt-in on follow-up calls (#1985): list/detail lookups ride the
   // `adminAccess` toggle; a call that already holds the record adds the
@@ -490,10 +476,9 @@ export function useCollectionsData({
     (item?: Pick<CollectionSummary, 'visibility' | 'owners'> | null) =>
       filters.adminAccess ||
       (item != null &&
-        accessLevelsEnabled &&
         currentUser?.role === 'admin' &&
         collectionNeedsAdminAccess(item, currentUser)),
-    [filters.adminAccess, accessLevelsEnabled, currentUser],
+    [filters.adminAccess, currentUser],
   )
   // Changing any of these scopes the list back to page 1 — page itself is
   // intentionally absent so `setPage` only moves the page (#1631).
@@ -515,11 +500,10 @@ export function useCollectionsData({
               direction: sort.direction,
               page,
               pageSize,
-              accessLevelsEnabled,
             }
-          : { listMode, accessLevelsEnabled },
+          : { listMode },
       ),
-    [filters, role, listMode, sort, page, pageSize, accessLevelsEnabled],
+    [filters, role, listMode, sort, page, pageSize],
   )
   const currentKey = useMemo(() => JSON.stringify(apiFilters), [apiFilters])
   // Owner facet options come from GET /collections/owners now that the list
@@ -795,9 +779,7 @@ export function useCollectionsData({
       followupAdminAccess(
         detailRef.current?.id === selectedCollectionId ? detailRef.current : null,
       ) ||
-        (accessLevelsEnabled === true &&
-          currentUser.role === 'admin' &&
-          elevatedCollectionIds?.has(selectedCollectionId) === true),
+        (currentUser.role === 'admin' && elevatedCollectionIds?.has(selectedCollectionId) === true),
     )
       .then((api) => {
         if (cancelled) return
@@ -818,14 +800,7 @@ export function useCollectionsData({
     return () => {
       cancelled = true
     }
-  }, [
-    enabled,
-    currentUser,
-    followupAdminAccess,
-    selectedCollectionId,
-    accessLevelsEnabled,
-    elevatedCollectionIds,
-  ])
+  }, [enabled, currentUser, followupAdminAccess, selectedCollectionId, elevatedCollectionIds])
 
   const loadCollection = useCallback(
     async (id: number): Promise<Collection> => {

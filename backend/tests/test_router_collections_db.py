@@ -44,7 +44,6 @@ from app.models import (
 )
 from app.routers.categories import delete_category
 from app.collection_views import _ViewerContext
-from app.database import settings
 from app.routers.collections import (
     _lock_and_verify_unchanged,
     bulk_delete_collections,
@@ -1585,17 +1584,16 @@ async def test_list_etag_delete_group_demotes_collection_gate(
         assert after != before
 
 
-async def test_flag_on_private_collection_is_owners_only(
+async def test_private_collection_is_owners_only(
     session_factory, monkeypatch,
 ) -> None:
-    """Epic #1975 §5: with ``ACCESS_LEVELS_ENABLED`` a private collection
+    """Epic #1975 §5: a private collection
     is visible only to its user owners — on the list, every detail and
     write surface, both graphs, the owner facet, and the image-membership
     endpoints — for every role, admins included; non-owners get 404,
     never 403."""
     from app.database import settings
 
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     monkeypatch.setattr(settings, "collections_enabled", True)
     monkeypatch.setattr(settings, "collections_student_access", True)
     suffix = uuid4().hex[:8]
@@ -1693,16 +1691,13 @@ async def test_flag_on_private_collection_is_owners_only(
             assert out.id == private_id
 
 
-async def test_flag_on_private_collection_edge_cases(
-    session_factory, monkeypatch,
+async def test_private_collection_edge_cases(
+    session_factory,
 ) -> None:
     """Epic #1975 §5 edges: program ownership never grants Private view
     (a program member gets 404 like anyone else), and ``orphaned=true``
     excludes an owner-less Private row while still listing a public
     orphan."""
-    from app.database import settings
-
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     suffix = uuid4().hex[:8]
     async with session_factory() as session:
         admin = await _get_user(
@@ -1768,7 +1763,6 @@ async def test_admin_access_opt_in_collections(
     non-admin callers gain nothing even if they pass it."""
     from app.database import settings
 
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     monkeypatch.setattr(settings, "collections_enabled", True)
     monkeypatch.setattr(settings, "collections_student_access", True)
     suffix = uuid4().hex[:8]
@@ -1840,7 +1834,6 @@ async def test_lock_and_verify_rechecks_view_after_private_flip(
     UPDATE re-read — a row that went Private since the unlocked read is
     reported like a missing id, and the ``populate_existing`` selectin
     reload must see the committed owner/visibility state."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     async with session_factory() as session:
         admin_id = await _new_admin(session, "bulklock")
         owner_id = await _new_user(session, "instructor", "bulklock-own")

@@ -363,13 +363,12 @@ async def test_assignment_validation_last_board_and_preservation(world):
         ]
 
 
-async def test_flag_on_private_board_and_marker_write_surfaces_are_404(
-    world, monkeypatch,
+async def test_private_board_and_marker_write_surfaces_are_404(
+    world,
 ):
-    """Epic #1975 §5/§7: with ``ACCESS_LEVELS_ENABLED`` another owner's
-    Private Board — and a Marker reachable only through it — is 404 on
-    every write surface too, admins included (never 403)."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    """Epic #1975 §5/§7: another owner's Private Board — and a Marker
+    reachable only through it — is 404 on every write surface too,
+    admins included (never 403)."""
     world.caller["role"] = "other"
     item = await world.create(
         assignments=[{"board_id": world.boards["private"]}],
@@ -462,7 +461,6 @@ async def test_image_marker_order_preserves_unseen(world, monkeypatch):
     must not renumber Markers the caller cannot see: the submitted sequence
     fills the slots its members held, so omitted rows keep their relative
     order and a replay restores the exact stored values."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     image_id = world.images["visible"]
     path = f"/api/images/{image_id}/markers/order"
     world.caller["role"] = "other"
@@ -618,13 +616,12 @@ async def test_image_marker_order_repairs_ties(world):
     assert [row["image_sort_order"] for row in drawer.json()] == [-1, 0, 1]
 
 
-async def test_flag_on_invisible_board_links_are_retained(world, monkeypatch):
+async def test_invisible_board_links_are_retained(world):
     """Epic #1975 §7: a link to a Board the caller cannot *see* is
     retained like an uneditable one — an admin and a co-owner each save
     a Marker that is also on another owner's Private Board without
     dropping that membership, and invisible links count toward the
     at-least-one-Board rule."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     world.caller["role"] = "other"
     item = await world.create(assignments=[
         {"board_id": world.boards["private"]},
@@ -1160,13 +1157,11 @@ async def test_board_list_hidden_filter_and_visibility_ladder(world):
     assert levels == sorted(levels, key=order.__getitem__)
 
 
-async def test_flag_on_private_board_needs_a_user_owner(world, monkeypatch):
-    """Epic #1975 §3: under ACCESS_LEVELS_ENABLED no write may strand a
-    Private Board with zero user owners — a program transfer, an owner
-    replacement emptying the set, or a scope write flipping a
-    program-only Board to Private all 422 (program ownership never
-    grants Private access). The flag-off behaviour is unchanged."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
+async def test_private_board_needs_a_user_owner(world):
+    """Epic #1975 §3: no write may strand a Private Board with zero user
+    owners — a program transfer, an owner replacement emptying the set,
+    or a scope write flipping a program-only Board to Private all 422
+    (program ownership never grants Private access)."""
     async with world.sessions() as db:
         instructor = await db.get(User, world.users["instructor"])
         private_board = Board(
@@ -1205,23 +1200,6 @@ async def test_flag_on_private_board_needs_a_user_owner(world, monkeypatch):
         json={"visibility": "private", "version": 1},
     )
     assert result.status_code == 422
-    # Flag off the same writes behave exactly as before.
-    monkeypatch.setattr(settings, "access_levels_enabled", False)
-    result = await world.client.post(
-        f"/api/boards/{private_id}/transfer",
-        json={"program_id": world.programs[0], "version": 1},
-    )
-    assert result.status_code == 200, result.text
-    result = await world.client.put(
-        f"/api/boards/{shared_id}/owners",
-        json={"user_ids": [], "version": 1},
-    )
-    assert result.status_code == 200, result.text
-    result = await world.client.patch(
-        f"/api/boards/{program_id}",
-        json={"visibility": "private", "version": 1},
-    )
-    assert result.status_code == 200, result.text
 
 
 # ── per-user favourites & saved pointers (epic #2064 / #2065) ────────
@@ -1335,16 +1313,14 @@ async def test_per_user_favourite_and_pointer_board_lifecycle(world):
     assert [m["id"] for m in cram_still["markers"]] == [own_id]
 
 
-@pytest.mark.parametrize("flag", [False, True])
 async def test_pointer_exam_hide_narrowing_and_author_orphan_delete(
-    world, monkeypatch, flag,
+    world,
 ):
     """Pointers never widen access or survive an exam hide: hiding an
     instructor's Board conceals pointers across detail, summaries, covers,
     and lists until unhidden; restricted pointers on a student's Public
     Board stay invisible to peers outside scope; deleting the author's
     last Board deletes the Marker + thumbnail despite student pointers."""
-    monkeypatch.setattr(settings, "access_levels_enabled", flag)
     root = make_pyramid(world)
 
     world.caller["role"] = "instructor"
@@ -1486,12 +1462,11 @@ async def test_shared_board_pointer_survives_until_last_co_owner_unstars(world):
 
 
 async def test_ownership_transitions_and_public_pointer_drawer_visibility(
-    world, monkeypatch,
+    world,
 ):
     """Owner changes on Markers/Boards maintain pointer invariants, and a
     student saving a pointer to a public-source Marker surfaces it in their
-    drawer under ACCESS_LEVELS_ENABLED until removed/unstarred."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    drawer until removed/unstarred."""
 
     # ``other`` student creates a Marker on ``other``'s public Board.
     world.caller["role"] = "other"
@@ -1500,8 +1475,8 @@ async def test_ownership_transitions_and_public_pointer_drawer_visibility(
         title="Peer landmark",
     )
 
-    # Under ACCESS_LEVELS_ENABLED, ``student``'s drawer omits ``public``-source
-    # rows until ``student`` explicitly saves a pointer onto their own Board.
+    # ``student``'s drawer omits ``public``-source rows until ``student``
+    # explicitly saves a pointer onto their own Board.
     world.caller["role"] = "student"
     drawer_before = (
         await world.client.get(f"/api/images/{world.images['visible']}/markers")

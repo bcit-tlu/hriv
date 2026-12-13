@@ -422,41 +422,19 @@ describe('AdminPage', () => {
 
       const list = await openList(user)
       await waitFor(() =>
-        expect(mockFetchCollections).toHaveBeenCalledWith({ orphaned: true, admin_access: false }),
+        expect(mockFetchCollections).toHaveBeenCalledWith({ orphaned: true, admin_access: true }),
       )
       const row = await within(list).findByRole('button', { name: /Orphaned set/ })
       expect(row.textContent).toContain('Synchronized · 2 images')
       expect(within(row).getByRole('button', { name: 'Reassign…' })).toBeInTheDocument()
 
+      // Rows listed via the opt-in must carry it into their first detail
+      // read, or a Private orphan 404s on open while fleet Admin view is off.
       await user.click(row)
-      expect(onOpenCollection).toHaveBeenCalledWith(11, { adminAccess: false })
+      expect(onOpenCollection).toHaveBeenCalledWith(11, { adminAccess: true })
 
       await user.click(within(notice).getByRole('button', { name: 'Hide' }))
       expect(screen.queryByTestId('ownerless-collections-list')).not.toBeInTheDocument()
-    })
-
-    it('opts into the admin view-all when access levels are enabled', async () => {
-      const user = userEvent.setup()
-      mockFetchOwnerlessSummary.mockResolvedValue({ total: 1, holds_images: 0, links_only: 1 })
-      mockFetchCollections.mockResolvedValue([orphan])
-      const onOpenCollection = vi.fn()
-      render(
-        <AdminPage
-          collectionHomesEnabled
-          accessLevelsEnabled
-          onOpenCollection={onOpenCollection}
-        />,
-      )
-
-      const list = await openList(user)
-      await waitFor(() =>
-        expect(mockFetchCollections).toHaveBeenCalledWith({ orphaned: true, admin_access: true }),
-      )
-      // Rows listed via the opt-in must carry it into their first detail
-      // read, or a Private orphan 404s on open while fleet Admin view is off.
-      const row = await within(list).findByRole('button', { name: /Orphaned set/ })
-      await user.click(row)
-      expect(onOpenCollection).toHaveBeenCalledWith(11, { adminAccess: true })
     })
 
     it('reassigns user owners against the snapshot version and reloads the list', async () => {
@@ -487,7 +465,7 @@ describe('AdminPage', () => {
       expect(mockReplaceCollectionOwners).toHaveBeenCalledWith(
         11,
         { user_ids: [5], version: 3 },
-        false,
+        true,
       )
       expect(mockFetchCollections).toHaveBeenCalledTimes(1)
       expect(mockFetchOwnerlessSummary).toHaveBeenCalledTimes(2)
@@ -509,7 +487,7 @@ describe('AdminPage', () => {
         await ownersDialogProps.current?.onTransfer(11, 42)
       })
       expect(mockFetchCollection).not.toHaveBeenCalled()
-      expect(mockTransferCollection).toHaveBeenCalledWith(11, { program_id: 42, version: 3 }, false)
+      expect(mockTransferCollection).toHaveBeenCalledWith(11, { program_id: 42, version: 3 }, true)
     })
 
     it('refreshes the dialog snapshot on a conflict reload', async () => {
@@ -534,7 +512,7 @@ describe('AdminPage', () => {
       await act(async () => {
         await ownersDialogProps.current?.onReloadConflict?.()
       })
-      expect(mockFetchCollection).toHaveBeenCalledWith(11, false)
+      expect(mockFetchCollection).toHaveBeenCalledWith(11, true)
       expect(ownersDialogProps.current?.collection?.version).toBe(4)
     })
 

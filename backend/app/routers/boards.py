@@ -16,7 +16,7 @@ from ..board_views import (
     BoardViewerContext, board_load_options, board_out, board_summary_out,
     get_visible_board, load_memberships, page_rows, read_response,
 )
-from ..database import get_db, settings
+from ..database import get_db
 from ..board_writes import (
     board_projection, bump_board, cleanup_thumbnails, commit_write,
     delete_orphans, editable_board, enforce_cap, expected_version,
@@ -250,11 +250,7 @@ async def update_board(
     # A Private item keeps at least one user owner (epic #1975 §3):
     # program ownership never grants Private access, so a program-only
     # Board going Private would strand it for everyone.
-    if (
-        settings.access_levels_enabled
-        and visibility == "private"
-        and not board.owners
-    ):
+    if visibility == "private" and not board.owners:
         raise HTTPException(
             status_code=422,
             detail=(
@@ -371,11 +367,7 @@ async def replace_board_owners(
         raise HTTPException(422, "A Board must have at least one user owner or owning program")
     # A Private item keeps at least one user owner (epic #1975 §3) — the
     # program owner alone never grants Private access.
-    if (
-        settings.access_levels_enabled
-        and board.visibility == "private"
-        and not owners
-    ):
+    if board.visibility == "private" and not owners:
         raise HTTPException(
             status_code=422,
             detail=(
@@ -421,7 +413,7 @@ async def transfer_board(
         # Transfer removes every user owner — a Private item keeps at
         # least one (epic #1975 §3), so a program transfer requires a
         # non-Private level.
-        if settings.access_levels_enabled and board.visibility == "private":
+        if board.visibility == "private":
             raise HTTPException(
                 status_code=422,
                 detail=(

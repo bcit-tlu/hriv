@@ -111,8 +111,8 @@ async def validate_home_collection(
         )
     ).scalars().one_or_none()
     # Existence and visibility share one response: a collection the caller
-    # may not even view (e.g. someone else's Private collection under
-    # ACCESS_LEVELS_ENABLED) must be indistinguishable from a missing one.
+    # may not even view (e.g. someone else's Private collection) must be
+    # indistinguishable from a missing one.
     if collection is None or not can_view_collection(
         user,
         collection,

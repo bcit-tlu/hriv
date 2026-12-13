@@ -108,7 +108,6 @@ services:
       - SECURE_COOKIES=false
       - COLLECTIONS_ENABLED=${COLLECTIONS_ENABLED:-true}
       - MARKERS_ENABLED=${MARKERS_ENABLED:-true}
-      - ACCESS_LEVELS_ENABLED=${ACCESS_LEVELS_ENABLED:-true}
       # Object counting is always on; the dedicated worker stays profiled
       # off (heavy CPU-torch image) — jobs 503 without it:
       #   docker compose --profile counting up

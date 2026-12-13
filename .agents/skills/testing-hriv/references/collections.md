@@ -202,8 +202,7 @@ Collection destination list must not inherit elevated rows from this toggle.
   or `Show Collection to students`; category-hidden collections instead show a
   disabled `Hidden by Category` button. A filed edit disables Private;
   a Private create clears filing. Create defaults to **Private** for every
-  role (#2047) — except a curator with `ACCESS_LEVELS_ENABLED=false`, whose
-  create still opens Hidden; widening the audience restores the Browse scope
+  role (#2047); widening the audience restores the Browse scope
   the dialog opened from. The API's omitted-`visibility` fallback is unchanged.
   Authorized curators can edit retained Restricted picks and audience while hidden.
   Private and Hidden disable each other's controls without auto-flipping the

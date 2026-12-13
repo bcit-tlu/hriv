@@ -98,9 +98,10 @@ assignment pickers receive the unfiltered, caller-visible list. All Boards
 has its own independent filters in `AllBoardsDialog` (#1997), including Hidden;
 do not apply the overview filter state to discovery or assignment pickers.
 
-`GET /api/features` exposes `access_levels`, mapped by `useFeatures` to
-`Features.accessLevels` (false until loaded/enabled). Besides curators choosing
-Private collections, it enables owners-only Private reads for every role,
+Access levels are unconditional (#1986 removed the rollout flag;
+`GET /api/features` keeps `access_levels: true` for one release as a
+compat key and the SPA no longer reads it). Owners-only Private reads
+apply to every role,
 including admins by default; `admin_access=true` is an explicit per-request
 admin opt-in wired to the Collections and Boards & Markers filter bars as
 **Admin view** (#1985), not an AccessCue. The toggle is
@@ -109,7 +110,7 @@ after it is switched off. Opened elevated items show an information banner.
 Keep destination pickers and image-viewer Marker surfaces unelevated; see
 `docs/access-levels.md` for the isolation contract and the test matrix for
 session-reset and request-propagation checks.
-True is 404 with the flag off and 403 for other roles; false/omitted is not
+True is 403 for other roles; false/omitted is not
 elevated. Program ownership is not user ownership. The API applies
 Marker ownership-or-visible-authoritative-Board reads to every role.
 Use `markerBoardIds` / `markerOnBoard` for presentation or duplicate

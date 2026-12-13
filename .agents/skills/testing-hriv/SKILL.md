@@ -237,17 +237,14 @@ confirmation (cancel must not write); hide stays one-click. Filter Hidden and
 Shown independently of Visibility in both collections and Boards, including
 graph dimming for collections. See the collections reference for selectors.
 
-Local Compose enables `ACCESS_LEVELS_ENABLED` by default; to test both states,
-set it to `true` or `false` in the Compose environment and recreate the API
-(`docker compose up -d --force-recreate api`), then reload the SPA.
-`GET /api/features` reports `access_levels`; `useFeatures` maps it to
-`accessLevels`. The backend/Helm default is false. The flag gates curator
-Private collection writes, owners-only Private reads for every role and
-associated Marker rules; Board hide/level validation and list filters remain
-active with the flag off. See
-[Access levels](../../../docs/access-levels.md) for the rollout contract.
+Access levels are unconditional (#1986 removed the
+`ACCESS_LEVELS_ENABLED` rollout flag): curator Private collection writes,
+owners-only Private reads for every role and associated Marker rules are
+always on. `GET /api/features` keeps `access_levels: true` for one release
+as a compatibility key. See
+[Access levels](../../../docs/access-levels.md).
 
-For the #1985 UI check, sign in as admin with the flag on and enable
+For the #1985 UI check, sign in as admin and enable
 **Admin view** in Collections and Boards & Markers.
 Confirm others' Private collections, Boards and their Markers appear (clear
 other facets if needed), open an elevated item and check its info banner.

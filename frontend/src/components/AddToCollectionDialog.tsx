@@ -48,8 +48,6 @@ export interface AddToCollectionDialogProps {
   programs?: Program[]
   groups?: Group[]
   categories?: Category[]
-  /** `accessLevels` deployment flag (#1981), threaded to the create editor. */
-  accessLevelsEnabled?: boolean
   onAddCategory?: CollectionEditDialogProps['onAddCategory']
   onEditCategory?: CollectionEditDialogProps['onEditCategory']
   onToggleVisibility?: CollectionEditDialogProps['onToggleVisibility']
@@ -83,7 +81,6 @@ export default function AddToCollectionDialog({
   programs = [],
   groups = [],
   categories = [],
-  accessLevelsEnabled,
   onAddCategory,
   onEditCategory,
   onToggleVisibility,
@@ -316,7 +313,6 @@ export default function AddToCollectionDialog({
         groups={groups}
         typesAtLimit={typesAtLimit}
         categories={categories}
-        accessLevelsEnabled={accessLevelsEnabled}
         onAddCategory={onAddCategory}
         onEditCategory={onEditCategory}
         onToggleVisibility={onToggleVisibility}

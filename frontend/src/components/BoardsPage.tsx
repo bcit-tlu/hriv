@@ -152,8 +152,6 @@ import { resolveReorderedKeys } from './columnVisibilityUtils'
 
 interface BoardsPageProps {
   collectionsEnabled?: boolean
-  /** `accessLevels` deployment flag (#1981), threaded to the collection editors. */
-  accessLevelsEnabled?: boolean
   categories?: Category[]
   onOpenCollection?: (id: number) => void
   enabled: boolean
@@ -209,7 +207,6 @@ async function saveToBoard(
 export default function BoardsPage({
   enabled,
   collectionsEnabled = true,
-  accessLevelsEnabled,
   categories = [],
   onOpenCollection,
   currentUser,
@@ -364,7 +361,7 @@ export default function BoardsPage({
     writeViewAllSession(currentUser?.id ?? -1, on)
     setAdminAccessState(on)
   }
-  const adminViewAll = accessLevelsEnabled === true && currentUser?.role === 'admin'
+  const adminViewAll = currentUser?.role === 'admin'
   // The group directory is curator-only, but every viewer's own profile lists
   // the names of the Groups they belong to — merge them so All Boards can
   // resolve a student's own restricted-scope group ids (#2043 review).
@@ -1703,7 +1700,6 @@ export default function BoardsPage({
         groups={groups}
         categories={categories}
         typesAtLimit={studentTypesAtCap(editableCollections.collections, currentUser)}
-        accessLevelsEnabled={accessLevelsEnabled}
         onSave={createSeededCollection}
       />
       <AddToCollectionDialog
@@ -1718,7 +1714,6 @@ export default function BoardsPage({
         programs={programs}
         groups={groups}
         categories={categories}
-        accessLevelsEnabled={accessLevelsEnabled}
         onCreate={createSeededCollection}
         onAdd={async (collection) => {
           if (!collectionSource) return false

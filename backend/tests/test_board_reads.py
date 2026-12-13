@@ -352,11 +352,10 @@ async def test_drawer_source_precedence_and_visible_board_ids(world):
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
-async def test_flag_on_private_boards_are_owners_only(world, monkeypatch, role):
-    """Epic #1975 §5: with ``ACCESS_LEVELS_ENABLED`` a Private Board is
-    visible only to its user owners — the list, the detail 404, and the
-    explicit ``board_id`` marker filter all apply to admins too."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
+async def test_private_boards_are_owners_only(world, role):
+    """Epic #1975 §5: a Private Board is visible only to its user
+    owners — the list, the detail 404, and the explicit ``board_id``
+    marker filter all apply to admins too."""
     world.caller["role"] = role
     response = await world.client.get("/api/boards")
     assert response.status_code == 200, response.text
@@ -378,13 +377,11 @@ async def test_flag_on_private_boards_are_owners_only(world, monkeypatch, role):
     assert filtered.status_code == 404
 
 
-async def test_admin_access_opt_in_boards(world, monkeypatch):
+async def test_admin_access_opt_in_boards(world):
     """Epic #1975 §8 (#1984): ``admin_access=true`` lets an admin see
     Private items they do not own — on the boards list, board detail,
-    and the marker surface — while the flag is on. Without the parameter
-    the admin is a non-owner; any other role passing it gets 403, and
-    the parameter 404s while ``ACCESS_LEVELS_ENABLED`` is off."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
+    and the marker surface. Without the parameter the admin is a
+    non-owner; any other role passing it gets 403."""
     world.caller["role"] = "admin"
     rows = await world.client.get("/api/boards?admin_access=true")
     ids = {row["id"] for row in rows.json()}
@@ -430,9 +427,8 @@ async def test_admin_access_opt_in_boards(world, monkeypatch):
 
 
 @pytest.mark.parametrize("role", ["instructor", "staff", "student"])
-async def test_admin_access_opt_in_rejects_non_admins(world, monkeypatch, role):
+async def test_admin_access_opt_in_rejects_non_admins(world, role):
     """The opt-in parameter is admin-only: 403 for every other role."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     world.caller["role"] = role
     assert (
         await world.client.get("/api/boards?admin_access=true")
@@ -442,26 +438,10 @@ async def test_admin_access_opt_in_rejects_non_admins(world, monkeypatch, role):
     ).status_code == 403
 
 
-async def test_admin_access_opt_in_flag_off_is_404(world, monkeypatch):
-    """With ``ACCESS_LEVELS_ENABLED`` off the parameter is rejected like
-    any absent feature — 404, even for an admin."""
-    monkeypatch.setattr(settings, "access_levels_enabled", False)
-    world.caller["role"] = "admin"
-    assert (
-        await world.client.get("/api/boards?admin_access=true")
-    ).status_code == 404
-    assert (
-        await world.client.get(
-            f"/api/markers/{world.items['public']}?admin_access=true"
-        )
-    ).status_code == 404
-
-
-async def test_board_owner_filters(world, monkeypatch):
+async def test_board_owner_filters(world):
     """``GET /api/boards`` gains the collections owner facets (#1984):
     ``owner_user_id`` / ``owner_program_id`` / ``orphaned`` — the last
     admin-only."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     world.caller["role"] = "admin"
     rows = {
         row["name"]: row
@@ -491,14 +471,13 @@ async def test_board_owner_filters(world, monkeypatch):
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
-async def test_flag_on_marker_gate_is_owner_or_visible_board(
-    world, monkeypatch, role,
+async def test_marker_gate_is_owner_or_visible_board(
+    world, role,
 ):
     """Epic #1975 §7: a Marker reachable only through another owner's
     Private Board is invisible to every other role — absent from the
     list, 404 on detail — and an owner keeps their Marker even with no
     visible Board (``board_ids`` is empty rather than 403)."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     world.caller["role"] = role
     rows = by_title(await world.client.get("/api/markers"))
     # ``private`` is owned by ``other`` and sits only on ``other``'s
@@ -516,12 +495,11 @@ async def test_flag_on_marker_gate_is_owner_or_visible_board(
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
-async def test_flag_on_drawer_and_visible_board_ids(world, monkeypatch, role):
-    """Epic #1975 §7 flag-on drawer (ports superseded #1960): another
+async def test_drawer_and_visible_board_ids(world, role):
+    """Epic #1975 §7 drawer (ports superseded #1960): another
     owner's Private Board contributes neither Marker visibility nor a
     source tag, ``board_ids`` lists only caller-visible Boards, and a
     student's drawer omits ``public``-source rows entirely."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     world.caller["role"] = role
     rows = by_title(
         await world.client.get(f"/api/images/{world.images['visible']}/markers")
@@ -559,13 +537,12 @@ async def test_flag_on_drawer_and_visible_board_ids(world, monkeypatch, role):
 
 
 @pytest.mark.parametrize("key", ["inactive", "hidden", "program", "group"])
-async def test_flag_on_public_board_never_widens_image_access(
-    world, monkeypatch, key,
+async def test_public_board_never_widens_image_access(
+    world, key,
 ):
     """Epic #1975 §7: a Public Board membership never widens image access
     — a student outside the image's scope still cannot see its Markers,
     its contribution to ``marker_count``, or its cover."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     rows = by_title(await world.client.get("/api/markers"))
     assert f"image_{key}" not in rows
     result = await world.client.get(f"/api/images/{world.images[key]}/markers")

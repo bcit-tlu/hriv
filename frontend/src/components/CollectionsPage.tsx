@@ -126,8 +126,6 @@ import type { CanvasDraftHandle } from '../useCanvasAnnotations'
 
 export interface CollectionsPageProps {
   markersEnabled?: boolean
-  /** `accessLevels` deployment flag (#1981), threaded to the collection editor. */
-  accessLevelsEnabled?: boolean
   currentUser: User | null
   programs: Program[]
   groups: Group[]
@@ -360,7 +358,6 @@ function CollectionDetailHeader({
   thumbnailsVisible,
   onToggleThumbnails,
   currentUser,
-  accessLevelsEnabled,
 }: {
   collection: Collection
   programs: Program[]
@@ -396,8 +393,6 @@ function CollectionDetailHeader({
   thumbnailsVisible?: boolean
   /** Sequence viewer: persists the filmstrip preference per user. */
   onToggleThumbnails?: () => void
-  /** `accessLevels` deployment flag — gates the admin view-all banner (#1985). */
-  accessLevelsEnabled?: boolean
 }) {
   const programOwner = collection.owners.find((o) => o.kind === 'program')
   // 'Managed by …' for program- and user-managed collections alike (#1567);
@@ -463,7 +458,7 @@ function CollectionDetailHeader({
     <>
       {/* Admin view-all (#1985): an elevated row is Private to owners the
           viewer isn't among — the banner marks why they can see it at all. */}
-      {accessLevelsEnabled === true && collectionNeedsAdminAccess(collection, currentUser) && (
+      {collectionNeedsAdminAccess(collection, currentUser) && (
         <Alert severity="info" sx={{ mb: 1 }}>
           This collection is Private — only its owners can see it.
         </Alert>
@@ -774,7 +769,6 @@ function CollectionDetailHeader({
 
 export default function CollectionsPage({
   markersEnabled = false,
-  accessLevelsEnabled,
   currentUser,
   programs,
   groups,
@@ -908,16 +902,11 @@ export default function CollectionsPage({
     },
     [detail],
   )
-  // Per-row admin opt-in (#1985): the flag must gate every elevation
-  // inference — with access levels off the server 404s `admin_access`, and
-  // a Private-not-owned row is then just a normally visible collection.
+  // Per-row admin opt-in (#1985): a Private row the admin doesn't own is
+  // only reachable via `admin_access` — mark it for the banner.
   const collectionAccess = (
     c: Pick<CollectionSummary, 'visibility' | 'owners'> | null | undefined,
-  ) =>
-    c != null &&
-    accessLevelsEnabled === true &&
-    currentUser?.role === 'admin' &&
-    collectionNeedsAdminAccess(c, currentUser)
+  ) => c != null && currentUser?.role === 'admin' && collectionNeedsAdminAccess(c, currentUser)
   const [graphDialogOpen, setGraphDialogOpen] = useState(false)
   const editRequestRef = useRef(0)
   // Render-phase adjustment: close the graph dialog when the detail
@@ -1632,7 +1621,6 @@ export default function CollectionsPage({
               thumbnailsVisible={sequenceThumbnails.open}
               onToggleThumbnails={() => sequenceThumbnails.setOpen((open) => !open)}
               currentUser={currentUser}
-              accessLevelsEnabled={accessLevelsEnabled}
             />
           </Box>
           <SequenceCollectionViewer
@@ -1677,7 +1665,6 @@ export default function CollectionsPage({
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
               currentUser={currentUser}
-              accessLevelsEnabled={accessLevelsEnabled}
             />
           </Box>
           <SynchronizedCollectionViewer
@@ -2160,7 +2147,7 @@ export default function CollectionsPage({
                 />
               </Box>
             </FilterPopoverButton>
-            {accessLevelsEnabled === true && currentUser?.role === 'admin' && (
+            {currentUser?.role === 'admin' && (
               <Chip
                 size="small"
                 sx={{ px: 0.5 }}
@@ -2546,7 +2533,6 @@ export default function CollectionsPage({
         collection={editing}
         defaultType={filters.type === 'all' ? 'sequence' : filters.type}
         typesAtLimit={typesAtLimit}
-        accessLevelsEnabled={accessLevelsEnabled}
         collectionHomesEnabled={collectionHomesEnabled}
         programs={programs}
         groups={groups}

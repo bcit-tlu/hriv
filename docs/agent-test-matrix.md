@@ -64,19 +64,17 @@ fail, in stories marked `a11y.test: 'todo'`).
 - Keep hidden non-owner student filtering, derived summary `access_level`,
   and marked versus unmarked archive import regressions covered.
 
-### Changed access-level writes, list filters or rollout flag (#1981)
+### Changed access-level writes or list filters (#1981)
 
 - Backend: `poetry run pytest tests/test_authz.py tests/test_board_authz.py tests/test_board_writes.py tests/test_board_reads.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_router_programs.py tests/test_router_groups.py tests/test_categories.py tests/test_database.py tests/test_main.py`.
 - Cover role × level writes, hidden-only PATCH authority, hidden scope locks,
   private-hidden/private-filed 422s, Restricted target validation, deletion
   demotion, stored-field filters, the sort ladder and per-user ETags.
-- Flag mapping and client scope omission: `npx vitest run --config vite.config.ts tests/useFeatures.test.ts tests/useCollectionsData.test.ts tests/components/CollectionEditDialog.test.tsx`.
-  Verify `access_levels` in `/api/features` maps to `Features.accessLevels`,
-  backend default/env parsing, and curator Private collection writes with
-  the flag both off and on. Board hide/level rules remain unflagged; Private
-  reads and user-owner guards now depend on the flag (see #1983 below).
-- Chart wiring: `bash scripts/test-helm-chart-regressions.sh` (including
-  `accessLevels.enabled` → `ACCESS_LEVELS_ENABLED`); see
+- Features mapping and client scope: `npx vitest run --config vite.config.ts tests/useFeatures.test.ts tests/useCollectionsData.test.ts tests/components/CollectionEditDialog.test.tsx`.
+  `access_levels` in `/api/features` is a pinned `true` compat key (#1986
+  removed the runtime flag); the SPA no longer reads it.
+- Chart wiring: `bash scripts/test-helm-chart-regressions.sh` — the chart
+  must not render `ACCESS_LEVELS_ENABLED` (removed in #1986); see
   [Access levels](access-levels.md). PostgreSQL persistence tests need
   `TEST_DATABASE_URL`; program-deletion fixtures also use
   `REORDER_FIXTURE_DATABASE_URL` as described below.
@@ -84,13 +82,12 @@ fail, in stories marked `a11y.test: 'todo'`).
 ### Changed owners-only Private reads or Marker visibility (#1983)
 
 - Backend: `poetry run pytest tests/test_authz.py tests/test_board_authz.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_categories.py tests/test_board_reads.py tests/test_board_writes.py tests/test_collection_slots.py`.
-- Test flag off/on for every role, including admins. With the flag on, user
+- Test every role, including admins: user
   owners/co-owners retain Private access; non-owners without admin opt-in get missing-equivalent
-  404s, never program ownership access. With it off, admins/instructors/staff
-  retain legacy Private discovery; students remain owner-gated.
+  404s, never program ownership access.
   Cover list/detail, graphs, owner facets, category embeds,
   image membership, orphaned rows, move/bulk/write payloads and saved-view
-  seeding. Flag changes must invalidate collection list ETags.
+  seeding.
 - Include Private writes that would remove all user owners or transfer to a
   program (422; collections use `private_no_owners` except owner replacement
   without an owning program, which hits the plain-string orphan guard first),
@@ -98,14 +95,13 @@ fail, in stories marked `a11y.test: 'todo'`).
   no visible Board, visible-only `board_ids`, invisible assignment retention,
   student drawer omission of `public` sources, and unchanged image gates.
   Persistence suites require `TEST_DATABASE_URL`; see
-  [Access levels](access-levels.md) for the flag contract and rollout limits.
+  [Access levels](access-levels.md).
 
 ### Changed admin opt-in Private access (#1984)
 
 - Backend: `poetry run pytest tests/test_authz.py tests/test_board_reads.py tests/test_router_collections.py tests/test_router_collections_db.py tests/test_board_writes.py tests/test_board_authz.py tests/test_collection_slots.py tests/test_remove_board_sections.py`.
-- Check absent/false/true: only true from an admin with
-  `ACCESS_LEVELS_ENABLED` on elevates; true with flag off is 404, true from
-  non-admins with flag on is 403. Compare list/detail/graph/owner facets,
+- Check absent/false/true: only true from an admin elevates; true from
+  non-admins is 403. Compare list/detail/graph/owner facets,
   writes and both image-collection membership surfaces with default reads.
 - Verify collection list ETags differ by opt-in; Board owner filters and
   admin-only orphan facets work; opted-in drawers include Private-linked

@@ -320,7 +320,6 @@ describe('BoardsPage', () => {
     })
     await setup(1, {
       currentUser: { ...BOARD_USER, role: 'admin' },
-      accessLevelsEnabled: true,
     })
     fireEvent.click(screen.getByRole('button', { name: 'Edit Marker: Rose window' }))
     const editor = await screen.findByRole('dialog', { name: 'Edit Marker' })
@@ -1991,6 +1990,8 @@ it('creates a Sequence from the Board source and navigates to it', async () => {
   fireEvent.change(screen.getByRole('textbox', { name: 'Collection name' }), {
     target: { value: 'Board sequence' },
   })
+  // Create defaults to Private — widen to Public to file into a category.
+  fireEvent.click(screen.getByRole('radio', { name: /^Public/ }))
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Category' }))
   fireEvent.click(await screen.findByRole('option', { name: /Studies/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
@@ -2023,6 +2024,7 @@ it('seeds selected views in displayed Board member order', async () => {
   fireEvent.change(screen.getByRole('textbox', { name: 'Collection name' }), {
     target: { value: 'Ordered views' },
   })
+  fireEvent.click(screen.getByRole('radio', { name: /^Public/ }))
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Category' }))
   fireEvent.click(await screen.findByRole('option', { name: /Studies/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
@@ -2057,17 +2059,17 @@ describe('admin view-all opt-in (#1985)', () => {
   }
 
   it('shows the opt-in chip to an admin only when the flag is on', async () => {
-    await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    await setup(null, { currentUser: ADMIN })
     expect(chip()).toBeInTheDocument()
   })
 
   it('hides the opt-in chip for non-admins and with the flag off', async () => {
-    await setup(null, { accessLevelsEnabled: true })
+    await setup(null, {})
     expect(chip()).not.toBeInTheDocument()
   })
 
   it('restores the opt-in across a page remount (Browser Back)', async () => {
-    const first = await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    const first = await setup(null, { currentUser: ADMIN })
     fireEvent.click(chip()!)
     await waitFor(() => expect(chip()).toHaveAttribute('aria-pressed', 'true'))
     first.unmount()
@@ -2076,7 +2078,7 @@ describe('admin view-all opt-in (#1985)', () => {
     vi.mocked(api.fetchBoards).mockClear()
     // Navigating back remounts BoardsPage — the shared session slot turns
     // the toggle back on and the refetch goes out elevated.
-    await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    await setup(null, { currentUser: ADMIN })
     expect(chip()).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() =>
       expect(api.fetchBoards).toHaveBeenCalledWith(expect.objectContaining({ admin_access: true })),
@@ -2089,7 +2091,7 @@ describe('admin view-all opt-in (#1985)', () => {
     vi.mocked(api.fetchBoards).mockImplementation(async (params) =>
       params?.admin_access ? [...BOARDS_FIXTURES, morgansPrivate] : BOARDS_FIXTURES,
     )
-    await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    await setup(null, { currentUser: ADMIN })
     // View-all on: Morgan's editable Private Board is in scope — the picker
     // must still exclude it as a destination.
     fireEvent.click(chip()!)
@@ -2114,7 +2116,7 @@ describe('admin view-all opt-in (#1985)', () => {
     vi.mocked(api.fetchBoard).mockImplementation(async (id) =>
       id === 5 ? morgansPrivate : (BOARDS_FIXTURES.find((b) => b.id === id) ?? morgansPrivate),
     )
-    await setup(5, { accessLevelsEnabled: true, currentUser: ADMIN })
+    await setup(5, { currentUser: ADMIN })
     expect(
       await screen.findByText('This board is Private — only its owners can see it.'),
     ).toBeInTheDocument()
@@ -2709,7 +2711,7 @@ describe('per-user favourites and pointer saves (#2066)', () => {
   it('unstars a non-owned Marker silently in admin view-all', async () => {
     const ADMIN = { ...BOARD_USER, role: 'admin' as const }
     vi.mocked(api.fetchMarkers).mockResolvedValue([pointerItem({ favourite: true })])
-    await setup(null, { accessLevelsEnabled: true, currentUser: ADMIN })
+    await setup(null, { currentUser: ADMIN })
     fireEvent.click(screen.getByRole('button', { name: 'Admin view' }))
     await waitFor(() =>
       expect(api.fetchMarkers).toHaveBeenCalledWith(

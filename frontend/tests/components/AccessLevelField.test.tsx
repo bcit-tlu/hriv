@@ -86,36 +86,6 @@ describe('AccessLevelField — offered options', () => {
     expect(audienceRadio(/^Public/)).toBeEnabled()
   })
 
-  it('withholds Private from a curator on a collection while the flag is off', () => {
-    render(
-      <AccessLevelField
-        item="collection"
-        audience="public"
-        hidden={false}
-        onAudienceChange={vi.fn()}
-        role="instructor"
-        accessLevelsEnabled={false}
-      />,
-    )
-    expect(screen.queryByRole('radio', { name: /^Private/ })).toBeNull()
-  })
-
-  it('still renders the current Private audience when the flag is off', () => {
-    render(
-      <AccessLevelField
-        item="collection"
-        audience="private"
-        hidden={false}
-        onAudienceChange={vi.fn()}
-        role="instructor"
-        accessLevelsEnabled={false}
-      />,
-    )
-    // The current audience always renders — it disappears once the caller
-    // picks another, so a flag-off curator cannot re-select it.
-    expect(audienceRadio(/^Private/)).toBeChecked()
-  })
-
   it('disables Private on a filed item with the unfile reason', () => {
     render(
       <AccessLevelField
