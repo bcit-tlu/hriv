@@ -14,7 +14,7 @@ from ..board_views import (
     BoardViewerContext, get_visible_board, marker_load_options, marker_out,
     load_memberships, page_rows, read_response,
 )
-from ..database import get_db, settings
+from ..database import get_db
 from ..board_writes import (
     bump_marker, cleanup_thumbnails, commit_write, enforce_cap,
     expected_version, marker_projection, lock_boards, lock_image_geometry, lock_marker_graph,
@@ -92,8 +92,7 @@ async def visible_markers(
                 # a public Board stays discoverable through All Boards,
                 # unless the student explicitly saved a pointer to one of
                 # their own Boards.
-                settings.access_levels_enabled
-                and ctx.user.role == "student"
+                ctx.user.role == "student"
                 and source == "public"
                 and not any(
                     link.is_pointer and is_board_owner(ctx.user, link.board)

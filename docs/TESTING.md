@@ -744,12 +744,12 @@ ownership-management UI (#1419, #1554, #1629). Requires `COLLECTIONS_ENABLED=tru
 (default in local dev). See [collections.md](collections.md).
 
 In this walkthrough, "all/every collection" means caller-visible rows.
-With `ACCESS_LEVELS_ENABLED=true` (Compose default), even admin/instructor/staff
+Even admin/instructor/staff
 must user-own a Private item to see or manage it by default; a non-owner gets
 404 unless an admin explicitly requests `admin_access=true` on a supported
-API surface. In the SPA, admins with the flag on can use **Admin view**
+API surface. In the SPA, admins can use **Admin view**
 in the Collections and Boards & Markers filter bars (#1985).
-Check default-off, other-role/flag-off absence, and an empty elevated result
+Check default-off, other-role absence, and an empty elevated result
 without errors. Open another owner's Private item: its info banner explains
 that only owners can see it, and check authorized edits while opted in.
 Close the collection detail or Board dialog first to reach the filter bar,
@@ -762,8 +762,8 @@ Verify destination pickers and image-viewer Marker surfaces remain
 unelevated, and logout/account switching clears the Boards toggle. Also
 exercise owner facets, graph reads, thumbnail renewal and writes on elevated
 items; failures/version conflicts must retain editable drafts.
-Run a flag-off comparison for legacy non-student discovery. For transfers and
-owner replacement, a flagged Private item must keep a user owner: collections
+For transfers and
+owner replacement, a Private item must keep a user owner: collections
 reject a program transfer with 422 `private_no_owners`; empty owner replacement
 without an owning program returns a plain-string 422 from the orphan guard first.
 Use a non-Private level for the program-transfer steps below.
@@ -866,8 +866,7 @@ Italian_, public, instructor-owned). See
 12. On the Browse toolbar, click **New collection** (between **Add Category**
     and **Add Images**). **Assert:** `CollectionEditDialog` opens in create
     mode with **Visible to** defaulting to **Private** and no category filed
-    (#2047; with `ACCESS_LEVELS_ENABLED=false` a curator's create still opens
-    Hidden with the category filed). Pick **Public** — **Assert:** the current
+    (#2047). Pick **Public** — **Assert:** the current
     category is filed in the **Category** picker; create — **Assert:** the new
     tile lands in this Browse scope.
 13. Login as `student@example.ca` and browse to _Italian_. **Assert:** the
@@ -949,8 +948,8 @@ Storybook includes fresh, submitting, and error setup states, the change dialog,
 confirmation mismatch, and the forced screen; check desktop/mobile and both
 themes. See [password management](password-setup.md#frontend-password-management).
 
-**`ACCESS_LEVELS_ENABLED` changes several rows below uniformly (epic #1975
-§5/§7):** with the flag on, a `visibility='private'` collection or Board is
+**Access levels (epic #1975 §5/§7) change several rows below uniformly:**
+a `visibility='private'` collection or Board is
 visible only to its user owners for _every_ role — admins get **404** like
 any non-owner on reads and writes alike (program ownership never grants
 Private access), and a
@@ -958,10 +957,9 @@ Marker reachable only through another owner's private Board is likewise
 404 for every non-owner role. `board_ids` on Marker payloads list
 caller-visible Boards only, and a student's image drawer omits
 `public`-source rows. **Admin opt-in (#1984):** every collection, Board
-and Marker read/write endpoint accepts `?admin_access=true` — under the
-flag it admits an admin to Private items they do not own and lets the
-usual admin write authority apply (403 for non-admins, 404 while the
-flag is off). With the flag off the table reads as written.
+and Marker read/write endpoint accepts `?admin_access=true` — it admits
+an admin to Private items they do not own and lets the
+usual admin write authority apply (403 for non-admins).
 
 | Method | Endpoint                                                                                                  | Auth Required | Minimum Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------ | --------------------------------------------------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1009,8 +1007,8 @@ flag is off). With the flag off the table reads as written.
 | POST   | /api/boards/{id}/markers                                                                                  | Yes           | Board editor + `can_view_marker` (non-editors of the Marker must also user-own the Board and have favourited the Marker → `is_pointer=true`, else 422; duplicate 422; parent Board version or If-Match)                                                                                                                                                                                                                                                                                |
 | PUT    | /api/boards/{id}/markers/order                                                                            | Yes           | Board editor (need not own Markers); parent Board version                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | DELETE | /api/boards/{id}/markers/{marker_id}                                                                      | Yes           | Board editor; parent If-Match; last authoritative Board removal 422 (pointer removal leaves favourite intact)                                                                                                                                                                                                                                                                                                                                                                          |
-| GET    | /api/images/{id}/collections                                                                              | Yes           | student (visibility-filtered; 404 if image invisible, `COLLECTIONS_ENABLED=false`, or student with `COLLECTIONS_STUDENT_ACCESS=false`; `admin_access=true` admits others' Private memberships for admins, `ACCESS_LEVELS_ENABLED` only)                                                                                                                                                                                                                                                |
-| GET    | /api/images/collections-map                                                                               | Yes           | student (bulk membership; collection and image visibility-filtered; 404 when `COLLECTIONS_ENABLED=false`, or student with `COLLECTIONS_STUDENT_ACCESS=false`; `admin_access=true` admits others' Private memberships for admins, `ACCESS_LEVELS_ENABLED` only)                                                                                                                                                                                                                         |
+| GET    | /api/images/{id}/collections                                                                              | Yes           | student (visibility-filtered; 404 if image invisible, `COLLECTIONS_ENABLED=false`, or student with `COLLECTIONS_STUDENT_ACCESS=false`; `admin_access=true` admits others' Private memberships for admins)                                                                                                                                                                                                                                                                              |
+| GET    | /api/images/collections-map                                                                               | Yes           | student (bulk membership; collection and image visibility-filtered; 404 when `COLLECTIONS_ENABLED=false`, or student with `COLLECTIONS_STUDENT_ACCESS=false`; `admin_access=true` admits others' Private memberships for admins)                                                                                                                                                                                                                                                       |
 | PATCH  | /api/images/{id}                                                                                          | Yes           | instructor (Move Image: destination `category_id` or `home_collection_id`, never both; explicit null home → Browse root; `keep_link` retains membership on move-out; 422 `invalid_home_collection`/`move_required` — epic #2091)                                                                                                                                                                                                                                                       |
 | DELETE | /api/images/{id}                                                                                          | Yes           | instructor (soft delete to the recycle bin; permanent removal only via bin purge)                                                                                                                                                                                                                                                                                                                                                                                                      |
 | PATCH  | /api/images/bulk                                                                                          | Yes           | instructor (Bulk Edit; same collection-home destination semantics as PATCH /api/images/{id}, applied per image in the batch)                                                                                                                                                                                                                                                                                                                                                           |
@@ -1062,7 +1060,7 @@ flag is off). With the flag off the table reads as written.
 | GET    | /api/collections/graph                                                                                    | Yes           | student (server-side visibility-filtered; `order=1`, `2` or `3`, other values 422)                                                                                                                                                                                                                                                                                                                                                                                                     |
 | GET    | /api/collections/{id}/graph                                                                               | Yes           | student (404 if not visible; `order=1`, `2` or `3`, other values 422)                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | GET    | /api/collections/{id}/linked-elsewhere                                                                    | Yes           | student (404 if not visible; linking collections the caller may view are named, the rest counted in `hidden_count` — epic #2091)                                                                                                                                                                                                                                                                                                                                                       |
-| POST   | /api/collections                                                                                          | Yes           | student (all roles; `visibility=restricted`: instructor, with attach authority + ≥1 scope target; curator `private` requires `ACCESS_LEVELS_ENABLED` — curator omitting visibility creates Hidden, unfiled; `private`+`category_id`/`hidden` → 422); slot/seeding fields require `MARKERS_ENABLED` and visible sources                                                                                                                                                                 |
+| POST   | /api/collections                                                                                          | Yes           | student (all roles; `visibility=restricted`: instructor, with attach authority + ≥1 scope target; curator omitting visibility creates Hidden, unfiled; `private`+`category_id`/`hidden` → 422); slot/seeding fields require `MARKERS_ENABLED` and visible sources                                                                                                                                                                                                                      |
 | PATCH  | /api/collections/{id}                                                                                     | Yes           | student (co-owner for content fields — staff included; scope fields need admin / instructor / sole student-or-staff owner, curator-level rules as POST, and are locked to non-hide-authority callers while `hidden`; `private` on a filed collection → 422 `private_collection_filed`)                                                                                                                                                                                                 |
 | DELETE | /api/collections/{id}                                                                                     | Yes           | student (sole user-owner, no program owner — staff follow the same rule / instructor of owning program / admin; 404 if not visible; images the collection holds move to the recycle bin in the same transaction — only in-flight uploads/imports block, 422 `collection_holds_images`, #2096)                                                                                                                                                                                          |
 | GET    | /api/collections/{id}/delete-impact                                                                       | Yes           | student (same delete authority as DELETE; 404 if not visible; homed/linked member counts plus the linked-elsewhere warning for the delete confirmation, #2096)                                                                                                                                                                                                                                                                                                                         |

@@ -406,7 +406,7 @@ async def restore_images(
     # redact it from the drop report. The opt-in lifts the redaction on this
     # request only, matching the read endpoints.
     redacted: set[int] = set()
-    if settings.access_levels_enabled and not admin_access:
+    if not admin_access:
         private_ids = {
             collection.id for _, collection in link_rows
             if collection.visibility == "private"

@@ -61,7 +61,6 @@ def _flags_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "collections_enabled", True)
     # Private means owners-only only under access levels (#1979) — the
     # linked-elsewhere disclosure test depends on it.
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
 
 
 @pytest.fixture

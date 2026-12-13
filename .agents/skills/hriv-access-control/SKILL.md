@@ -16,8 +16,8 @@ changes.
 3. Read `../../../docs/groups.md` for group ownership, membership, API, and UI
    rules.
 4. Read `../../../docs/access-levels.md` for the unified collection/Board
-   access model (Private / Hidden / Restricted / Public), its role × level
-   write rules, and the `ACCESS_LEVELS_ENABLED` flag.
+   access model (Private / Hidden / Restricted / Public) and its
+   role × level write rules.
 5. Read `../../../docs/OIDC_SETUP.md` when changing OIDC, group mapping, or
    role provisioning.
 
@@ -55,8 +55,7 @@ changes.
   back through the filtered tree or issue it a full `tile` token (#1609).
 - Access levels (epic #1975): collections and Boards store `visibility` +
   `hidden`, derive `access_level`, and enforce role × level on write —
-  Hidden and Restricted are curator-only, Private/Public are open, and a
-  curator's `private` collection needs `ACCESS_LEVELS_ENABLED`. Hide
+  Hidden and Restricted are curator-only, Private/Public are open. Hide
   authority is curatorial (`can_hide_collection`/`can_hide_board`), a
   `hidden`-only PATCH is a carve-out needing hide (not edit) authority, and
   a curator's hide locks scope fields for other callers. Private is never
@@ -65,13 +64,13 @@ changes.
   program/group target; program/group deletion demotes emptied Restricted
   items to Hidden (`demote_emptied_restricted`). List filters read stored
   fields; `sort=visibility` follows the derived-level ladder.
-- Owners-only Private (`ACCESS_LEVELS_ENABLED`, epic #1975 §5/§7):
+- Owners-only Private (epic #1975 §5/§7, unconditional since #1986):
   `can_view_collection` returns `is_collection_owner` for
   `visibility='private'` before any role check, so a non-owner's Private
   collection or Board is 404 by default for every role. Admins can opt in
-  per request with `admin_access=true` (404 if flag off, 403 for non-admins);
+  per request with `admin_access=true` (403 for non-admins);
   false/omitted preserves default behavior. Program ownership never grants access. The
-  same flag applies the Marker's owner-or-visible-Board read rule to every
+  same gate applies the Marker's owner-or-visible-Board read rule to every
   role, drops `public`-source rows from the student drawer, and keeps
   links to invisible Boards on assignment PATCHes. The gate lives in
   `authz.py` + the shared viewer contexts; never add per-endpoint Private

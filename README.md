@@ -95,8 +95,8 @@ collections that pass both the program and group gates — except
 curatorially hidden ones, which drop out of student view unless the student
 co-owns them; images they cannot
 open are omitted from collection responses. Admins, instructors and staff see
-every collection (with `ACCESS_LEVELS_ENABLED`, private collections are
-owners-only for them too — see ¹). Edit/delete/owner-management authority
+every non-Private collection (private collections are owners-only for them
+too — see ¹). Edit/delete/owner-management authority
 (admin, co-owner, or instructor in the owning program) is described in
 [docs/collections.md](docs/collections.md).
 
@@ -110,9 +110,8 @@ when visibility is private, otherwise `hidden` when the hidden flag is set,
 otherwise `restricted` or `public`. Private items cannot be hidden, and private
 collections cannot be filed in categories. With `MARKERS_ENABLED=true`, Board
 read capabilities follow the same role rule: admins, instructors and staff see
-all Boards with `ACCESS_LEVELS_ENABLED=false`; with it enabled, Private
-Boards are user-owners-only by default; admins can opt in per request with
-`admin_access=true` (see ¹). Students see owned Boards, or non-hidden public/restricted Boards
+all non-Private Boards; Private Boards are user-owners-only by default, and
+admins can opt in per request with `admin_access=true` (see ¹). Students see owned Boards, or non-hidden public/restricted Boards
 whose audience admits them. See [docs/markers-and-boards.md](docs/markers-and-boards.md).
 
 ‖ Collections support multiple user co-owners plus, or instead of, a program
@@ -125,8 +124,8 @@ staff share one rule —
 they may edit collections they co-own, but may change scope or delete only
 when they are the sole user owner and no program owns the collection (`*`
 on the student delete cell; staff follow the same rule). Staff also see
-every non-Private collection like instructors (Private is user-owners-only
-when `ACCESS_LEVELS_ENABLED=true`), and create collections like students.
+every non-Private collection like instructors (Private is user-owners-only),
+and create collections like students.
 While a collection is hidden, callers without curatorial hide authority
 cannot change scope even as sole owners; content edits and deletion retain
 their existing authority rules. See [access-level write rules](docs/access-levels.md).
@@ -149,21 +148,18 @@ write. Admins can audit ownerless rows via
 †† Collections and Boards have one unified access model — **Private,
 Hidden, Restricted, Public** — stored as `visibility` + `hidden` and
 derived into `access_level`. Hidden and Restricted are curator-only
-levels; Private and Public are open to every role (a curator setting a
-**collection** to Private additionally needs `ACCESS_LEVELS_ENABLED`).
+levels; Private and Public are open to every role.
 Hide authority is curatorial: any admin or instructor may hide/show any
 collection or Board, and a curator's hide locks the level for owners
 without hide authority. Private never enters Browse; Restricted must name
 at least one program or group. See
 [docs/access-levels.md](docs/access-levels.md).
 
-¹ With `ACCESS_LEVELS_ENABLED`, a private Board or collection is visible
-only to its user owners — for every role, admins included, unless the
-admin passes `admin_access=true` on the request (the opt-in admits
-Private items and applies the usual admin write authority; 403 for
-non-admins, 404 while the flag is off; program ownership never grants
-Private access). With the flag off, admins/instructors/staff keep
-discovering all Boards and all collections as before.
+¹ A private Board or collection is visible only to its user owners — for
+every role, admins included, unless the admin passes `admin_access=true`
+on the request (the opt-in admits Private items and applies the usual
+admin write authority; 403 for non-admins; program ownership never grants
+Private access).
 
 ‡ Staff are a mostly view-only role for authenticated non-students. They see
 all content (no program/group visibility filter) and get a **read-only**

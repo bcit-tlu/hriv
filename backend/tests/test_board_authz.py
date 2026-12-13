@@ -10,7 +10,6 @@ from app.authz import (
     is_board_owner, is_marker_owner,
 )
 from app.board_views import BoardViewerContext
-from app.database import settings
 
 
 def user(role="student"):
@@ -57,7 +56,8 @@ def test_context_board_gate_honours_hidden(role, visibility, hidden, owner):
     # Restricted needs a target (epic #1975 §6): this fixture has an empty
     # scope, so a student never sees it through the restricted gate.
     base = (
-        role != "student" or owner or visibility == "public"
+        (role != "student" or owner or visibility == "public")
+        and (visibility != "private" or owner)
     )
     expected = base and (
         not hidden or visibility == "private" or role != "student" or owner
@@ -109,7 +109,7 @@ def test_image_gate_cannot_be_bypassed(role, active, category_id, owner, board_v
     )
     expected = (
         (role != "student" or (active and category_id != 99))
-        and (role != "student" or owner or board_visible)
+        and (owner or board_visible)
     )
     assert ctx.can_view_marker(item, [NS()] if board_visible else []) == expected
 
@@ -136,11 +136,10 @@ async def test_context_passes_both_membership_dimensions(monkeypatch):
 @pytest.mark.parametrize("role", ["admin", "instructor", "staff", "student"])
 @pytest.mark.parametrize("visibility", ["private", "public", "restricted"])
 @pytest.mark.parametrize("owner", [False, True])
-def test_board_visibility_matrix_flag_on(monkeypatch, role, visibility, owner):
-    """Epic #1975 §5: with ``ACCESS_LEVELS_ENABLED`` a Private Board is
-    owners-only for every role — admins included (the admin view-all path
-    is the later epic issue). Public/Restricted rules are unchanged."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
+def test_board_visibility_matrix(role, visibility, owner):
+    """Epic #1975 §5: a Private Board is owners-only for every role —
+    admins included (the admin view-all path is the later epic issue).
+    Public/Restricted rules are unchanged."""
     caller = user(role)
     board = NS(
         owners=[caller] if owner else [], visibility=visibility,
@@ -152,10 +151,9 @@ def test_board_visibility_matrix_flag_on(monkeypatch, role, visibility, owner):
     assert can_view_board(caller, board, {10}, {20}) == expected
 
 
-def test_flag_on_program_owned_private_board_grants_nothing(monkeypatch):
+def test_program_owned_private_board_grants_nothing():
     """Program ownership never grants Private access (epic decision 2) —
     not even to an instructor of that program."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     board = NS(
         owners=[], visibility="private", owner_program_id=10,
         programs=[], groups=[],
@@ -169,13 +167,11 @@ def test_flag_on_program_owned_private_board_grants_nothing(monkeypatch):
     "owner,board_visible",
     [(False, False), (False, True), (True, False)],
 )
-def test_marker_gate_flag_on_is_owner_or_visible_board(
-    monkeypatch, role, owner, board_visible,
+def test_marker_gate_is_owner_or_visible_board( role, owner, board_visible,
 ):
     """Epic #1975 §7: flag on applies the student Marker rule to every
     role — the image must be visible AND the caller must own the Marker
     or see ≥1 of its Boards."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     caller = user(role)
     ctx = BoardViewerContext(caller, set() if role == "student" else None)
     item = NS(
@@ -190,11 +186,10 @@ def test_marker_gate_flag_on_is_owner_or_visible_board(
     ) == (owner or board_visible)
 
 
-def test_flag_on_private_board_contributes_no_marker_access(monkeypatch):
+def test_private_board_contributes_no_marker_access():
     """Epic #1975 §7 (ports superseded #1960): another owner's Private
     Board is invisible entirely, so it neither makes a Marker viewable
     nor contributes a source tag."""
-    monkeypatch.setattr(settings, "access_levels_enabled", True)
     caller = user("instructor")
     ctx = BoardViewerContext(caller, None)
     private_admin = NS(

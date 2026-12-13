@@ -220,9 +220,9 @@ async def admin_access_opt_in(
         bool,
         Query(
             description=(
-                "Admin opt-in (epic #1975 §8): under ACCESS_LEVELS_ENABLED, "
-                "admits Private items the caller does not own on this request. "
-                "Admin-only (403 otherwise); 404 while the flag is off."
+                "Admin opt-in (epic #1975 §8): admits Private items the "
+                "caller does not own on this request. "
+                "Admin-only (403 otherwise)."
             )
         ),
     ] = False,
@@ -230,15 +230,11 @@ async def admin_access_opt_in(
     """Authorize the admin view-all opt-in (#1984).
 
     Resolves ``True`` only for an admin who explicitly passed
-    ``admin_access=true`` while ``ACCESS_LEVELS_ENABLED`` is on. The flag
-    being off rejects the parameter with 404, like any absent feature;
-    any other role passing it gets 403. Without the parameter an admin is
-    treated as any other non-owner.
+    ``admin_access=true``; any other role passing it gets 403. Without
+    the parameter an admin is treated as any other non-owner.
     """
     if not admin_access:
         return False
-    if not settings.access_levels_enabled:
-        raise HTTPException(status_code=404, detail="Not found")
     if user.role != "admin":
         raise HTTPException(
             status_code=403, detail="admin_access requires the admin role"
