@@ -490,14 +490,31 @@ describe('AppShell', () => {
   })
 
   describe('profile popover', () => {
-    it('keeps the theme toggle in the bar on desktop', () => {
+    it('has no theme toggle button in the app bar', () => {
       render(<AppShell {...makeProps({ profileOpen: false })} />)
-      expect(screen.getByRole('button', { name: 'Toggle theme' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Toggle theme' })).not.toBeInTheDocument()
     })
 
-    it('does not add a theme row to the profile menu on desktop', () => {
+    it('shows a Preferences item at the top of the profile menu', () => {
       render(<AppShell {...makeProps({ profileOpen: true })} />)
-      expect(screen.queryByRole('menuitem', { name: /Theme:/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Preferences' })).toBeInTheDocument()
+    })
+
+    it('opens the Preferences dialog from the profile menu', () => {
+      render(<AppShell {...makeProps({ profileOpen: true })} />)
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Preferences' }))
+      expect(screen.getByRole('dialog', { name: 'Preferences' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Light theme' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Dark theme' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'System theme' })).toBeInTheDocument()
+    })
+
+    it('closes the popover when the Preferences dialog closes', () => {
+      const props = makeProps({ profileOpen: true })
+      render(<AppShell {...props} />)
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Preferences' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      expect(props.setProfileOpen).toHaveBeenCalledWith(false)
     })
 
     it('shows user info when profileOpen is true', () => {
@@ -666,14 +683,14 @@ describe('AppShell', () => {
       expect(onOpenCategories).toHaveBeenCalled()
     })
 
-    it('removes the theme toggle from the bar when collapsed', () => {
+    it('still has no theme toggle button in the app bar when collapsed', () => {
       render(<AppShell {...makeProps({ profileOpen: false })} />)
       expect(screen.queryByRole('button', { name: 'Toggle theme' })).not.toBeInTheDocument()
     })
 
-    it('shows a theme row in the profile menu on compact viewports', () => {
+    it('shows the Preferences item in the profile menu on compact viewports', () => {
       render(<AppShell {...makeProps({ profileOpen: true })} />)
-      expect(screen.getByRole('menuitem', { name: /Theme:/ })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Preferences' })).toBeInTheDocument()
     })
 
     it('keeps the role and program/group pills in the profile menu', () => {

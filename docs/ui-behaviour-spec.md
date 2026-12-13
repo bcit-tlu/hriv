@@ -1541,6 +1541,14 @@ committed on Save) in the edit modals.
 - The profile popover caps its width so long program/group chip lists wrap
   vertically instead of forcing the menu to grow horizontally. Program and
   group memberships remain read-only chips.
+- **Given** any signed-in role, **Then** the profile menu leads with
+  **Preferences**, which opens the Preferences dialog hosting the theme picker —
+  a Light / Dark / System toggle-button group (`PreferencesDialog.tsx`; System
+  follows `prefers-color-scheme` and captions the resolved mode). Selections
+  apply immediately via `setPreference`; the dialog is rendered inside the
+  popover like the About dialog, so the popover stays mounted until it closes.
+  The app bar carries no theme toggle on any viewport; the signed-out login
+  screen keeps the cycling `ColorModeToggle` button.
 
 ### Manage page filtering & auto-refresh (`ManagePage.tsx`)
 

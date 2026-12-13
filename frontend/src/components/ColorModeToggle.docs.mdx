@@ -17,7 +17,9 @@ import * as ColorModeToggleStories from './ColorModeToggle.stories'
 
 ## When to use
 
-Use `ColorModeToggle` in the app bar and on the login screen to let users cycle through light, dark, and auto theme preferences.
+Use `ColorModeToggle` on the login screen to let signed-out users cycle through light, dark, and
+auto theme preferences. Once signed in, theme selection lives in the profile menu's
+`PreferencesDialog` instead.
 
 ## Interactive example
 
@@ -30,7 +32,7 @@ Use `ColorModeToggle` in the app bar and on the login screen to let users cycle 
 - Light preference shows the light-mode icon and advances to dark on click.
 - Dark preference shows the dark-mode icon and advances to auto on click.
 - Auto preference shows the auto icon and follows the system-resolved colour mode.
-- Use inherited/contrast colour in the app bar and `text.secondary` on the login screen.
+- Render it with `text.secondary` on the login screen.
 
 ## Light preference
 
@@ -43,10 +45,6 @@ Use `ColorModeToggle` in the app bar and on the login screen to let users cycle 
 ## Auto preference
 
 <Canvas of={ColorModeToggleStories.AutoPreference} />
-
-## Placement variants
-
-<Canvas of={ColorModeToggleStories.PlacementVariants} />
 
 ## Stories
 
