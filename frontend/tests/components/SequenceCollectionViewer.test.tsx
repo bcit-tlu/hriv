@@ -9,7 +9,7 @@
 
 import type { ReactNode } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, renderHook, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 import * as api from '../../src/api'
 import type { Collection, ImageItem } from '../../src/types'
@@ -23,8 +23,11 @@ import MyCollectionsDrawer from '../../src/components/MyCollectionsDrawer'
 import SequenceCollectionViewer, {
   type SequenceCollectionViewerProps,
 } from '../../src/components/SequenceCollectionViewer'
-import { resetPinnedDrawerStateForTests } from '../../src/usePinnedDrawerState'
-import { resetViewerPanelPrefsForTests } from '../../src/useViewerPanelState'
+import {
+  resetPinnedDrawerStateForTests,
+  usePinnedDrawerState,
+} from '../../src/usePinnedDrawerState'
+import { resetViewerPanelPrefsForTests, useViewerPanelState } from '../../src/useViewerPanelState'
 import type { CanvasDraftHandle } from '../../src/useCanvasAnnotations'
 
 // ── ImageViewer mock — records the latest props ─────────────────────────
@@ -1080,6 +1083,65 @@ describe('info drawer', () => {
   const note = 'Fracture line visible.\nCallus forming medially.'
   const noted = () =>
     seqCollection({ images: [makeImage({ id: 1, name: 'Slice A', description: note })] })
+
+  it('shares both drawer preferences and the selected section with the image viewer', () => {
+    const info = renderHook(
+      ({ active }) => usePinnedDrawerState('anonymous', 'image-info-drawer', active, true),
+      {
+        initialProps: { active: true },
+      },
+    )
+    const panel = renderHook(() => useViewerPanelState(0))
+    act(() => {
+      info.result.current.setOpen(false)
+      panel.result.current.setOpen(true)
+      panel.result.current.setTab('details')
+    })
+    info.rerender({ active: false })
+    panel.unmount()
+
+    const collection = renderViewer({ collection: noted(), markersEnabled: true })
+    const viewer = screen.getByTestId('image-viewer')
+    expect(within(viewer).getByRole('button', { name: 'Open image info' })).toBeInTheDocument()
+    expect(within(viewer).getByRole('button', { name: 'Show image details' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Open image info' }))
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Show Markers' }))
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Close viewer panel' }))
+    collection.unmount()
+
+    info.rerender({ active: true })
+    expect(info.result.current.open).toBe(true)
+    expect(renderHook(() => useViewerPanelState(0)).result.current).toMatchObject({
+      open: false,
+      tab: 'markers',
+    })
+  })
+
+  it('preserves legacy sequence drawer and panel preferences when shared keys are absent', () => {
+    localStorage.setItem(
+      'hrivpref:sequence-info-drawer:state:user:anonymous',
+      JSON.stringify({ open: false, pinned: false }),
+    )
+    localStorage.setItem(
+      'hrivpref:sequence-viewer-panel:state:user:0',
+      JSON.stringify({ open: true, pinned: false }),
+    )
+    localStorage.setItem(
+      'hrivpref:sequence-viewer-panel:user:0',
+      JSON.stringify({ tab: 'details' }),
+    )
+
+    renderViewer({ collection: noted(), markersEnabled: true })
+    const viewer = screen.getByTestId('image-viewer')
+    expect(within(viewer).getByRole('button', { name: 'Open image info' })).toBeInTheDocument()
+    expect(within(viewer).getByRole('button', { name: 'Show image details' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
 
   it('renders the image name as a level-2 heading', () => {
     renderViewer({ collection: noted() })

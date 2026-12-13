@@ -218,7 +218,8 @@ images> / Empty` format used on category tiles.
   closed when edit mode exits.
 - The image title and description ride a left-anchored drawer inside the
   viewport — the same `SequenceInfoDrawer` the sequence viewer uses,
-  persisted per user as `image-info-drawer` and default-open on a fresh
+  sharing its open state with that viewer, persisted per user as
+  `image-info-drawer` and default-open on a fresh
   stack. The mirrored `ViewerPanelToggle` sits in the OSD top-left control
   via `viewportControlLeft` (fading with the toolbar like every canvas
   control) and the card portals into `.openseadragon-container`, so the
@@ -845,7 +846,8 @@ image name}` accessible name, including for multiple saved views of one image;
 - **Given** the sequence viewer's right panel, **Then** it is the tabbed
   `ViewerSidePanel` — **Markers** (only when the markers flag is on),
   **Links**, **Image details** — opened by the viewport's right-edge
-  panel toggle; its open state and last tab persist per user. The paper
+  panel toggle; its open state and last tab persist per user and are shared
+  with the standalone image viewer. The paper
   alone slides over the right edge; the same panel glyph sits at the
   header row's right edge as the close control, while the corner's own
   translucent toggle shows whenever the panel is closed. **Links** stacks
