@@ -12,6 +12,7 @@ import { memberKey, renewSlotThumbnail } from '../collectionMembers'
 import HiddenImageBadge, { HIDDEN_IMAGE_BADGE_LABEL } from './HiddenImageBadge'
 import RenewingThumbnail from './RenewingThumbnail'
 import LinkedMemberBadge from './LinkedMemberBadge'
+import PositionChip from './PositionChip'
 
 /**
  * Selection ring drawn *inside* the thumbnail box via a negative
@@ -216,30 +217,7 @@ export default function SequenceThumbnailStrip({
                   />
                 )}
                 {/* 1-based sequence position. */}
-                <Box
-                  component="span"
-                  aria-hidden
-                  sx={{
-                    position: 'absolute',
-                    right: 3,
-                    bottom: 3,
-                    minWidth: 18,
-                    height: 18,
-                    px: 0.5,
-                    boxSizing: 'border-box',
-                    borderRadius: 9,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    bgcolor: 'primary.main',
-                    color: 'primary.contrastText',
-                    fontSize: 10,
-                    fontWeight: 600,
-                    boxShadow: 1,
-                  }}
-                >
-                  {index + 1}
-                </Box>
+                <PositionChip position={index + 1} />
               </Box>
             )
           })}

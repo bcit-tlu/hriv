@@ -2208,8 +2208,9 @@ image has failed, an error alert replaces the viewer.
 Manage dialog swaps the filmstrip grid for a **position map** that mirrors
 `SynchronizedCollectionViewer`'s pane layout: two members sit side by side,
 three or four fill a 2×2 grid (three leave a dashed **Empty** fourth cell).
-Each 200×130 slot carries a numbered position badge (1–4, the viewer's
-pane order; bottom-right, like the sequence filmstrip's chip) and the
+Each 200×130 slot carries a position number (1–4, the viewer's pane
+order) in the bottom-right corner — the same minimal `PositionChip` the
+sequence filmstrip and sequence Manage tiles use — and the
 member's caption. Slots are local `useDraggable` + `useDroppable` pairs
 (`cmi-` sources, `cms-` targets) in the dialog's own `DragDropProvider`; dropping a member on another **swaps** the two
 positions, so the rest of the map never shifts. Removal, Multi-select and

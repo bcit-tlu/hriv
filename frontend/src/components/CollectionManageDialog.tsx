@@ -51,6 +51,7 @@ import type { Category, Collection, CollectionMember as ImageItem, Group, Progra
 import HiddenImageBadge, { HIDDEN_IMAGE_BADGE_LABEL } from './HiddenImageBadge'
 import RenewingThumbnail from './RenewingThumbnail'
 import LinkedMemberBadge from './LinkedMemberBadge'
+import PositionChip from './PositionChip'
 import MoveImageDialog from './MoveImageDialog'
 import type { PickerDestination } from './categoryOptionUtils'
 
@@ -275,7 +276,7 @@ function MemberTileFace({
             ...(image.active ? {} : { filter: 'grayscale(100%)' }),
           }}
         />
-        <PositionBadge position={position} />
+        <PositionChip position={position} sx={{ right: 6, bottom: 6, zIndex: 1 }} />
         {!image.active && (
           <HiddenImageBadge size={28} sx={{ position: 'absolute', left: 8, top: 8, zIndex: 1 }} />
         )}
@@ -290,37 +291,6 @@ function MemberTileFace({
         {image.slot?.label || image.name}
       </Typography>
     </>
-  )
-}
-
-/** Numbered position badge on a Manage tile — the pane order on a
-    position-map slot (#1614), the sequence order on a sequence tile —
-    bottom-right, like the sequence filmstrip's position chip. */
-function PositionBadge({ position }: { position: number }) {
-  return (
-    <Box
-      component="span"
-      aria-hidden
-      sx={{
-        position: 'absolute',
-        right: 8,
-        bottom: 8,
-        zIndex: 1,
-        width: 24,
-        height: 24,
-        borderRadius: '50%',
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        bgcolor: 'primary.main',
-        color: 'primary.contrastText',
-        typography: 'caption',
-        fontWeight: 600,
-        boxShadow: 1,
-      }}
-    >
-      {position}
-    </Box>
   )
 }
 
@@ -368,7 +338,7 @@ function PositionTileFace({
             ...(image.active ? {} : { filter: 'grayscale(100%)' }),
           }}
         />
-        <PositionBadge position={position} />
+        <PositionChip position={position} sx={{ right: 6, bottom: 6, zIndex: 1 }} />
         {!image.active && (
           <HiddenImageBadge size={28} sx={{ position: 'absolute', left: 8, top: 8, zIndex: 1 }} />
         )}
@@ -618,7 +588,7 @@ function EmptyPositionSlot({ position }: { position: number }) {
         <Typography variant="caption" color="text.secondary">
           Empty
         </Typography>
-        <PositionBadge position={position} />
+        <PositionChip position={position} sx={{ right: 6, bottom: 6, zIndex: 1 }} />
       </Box>
     </Box>
   )
