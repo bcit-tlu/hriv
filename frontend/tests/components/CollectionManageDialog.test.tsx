@@ -391,6 +391,67 @@ describe('CollectionManageDialog', () => {
     expect(onSaveMembers).toHaveBeenCalledWith([100, 102, 103])
   })
 
+  it('swaps a staged whole-image pick for the slot a co-owner saved, so Done saves it once', async () => {
+    const user = userEvent.setup()
+    const onSaveMembers = vi.fn().mockResolvedValue(undefined)
+    const { props, rerender } = renderDialog({ markersEnabled: true, onSaveMembers })
+    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
+    act(() => {
+      stageAdd([
+        makeImage({ id: 200, name: 'Picked' }),
+        makeImage({ id: 201, name: 'Also picked' }),
+      ])
+    })
+    // A co-owner moved image 200 in: it is now saved as slot 70.
+    const saved = {
+      ...makeImage({ id: 200, name: 'Picked', sortOrder: 3 }),
+      slot: { id: 70, viewport_state: null, thumb: null, label: null },
+    }
+    const fresh = manageCollection({ version: 2 })
+    fresh.images = [...fresh.images, saved]
+    rerender(<CollectionManageDialog {...props} collection={fresh} />)
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await vi.waitFor(() => expect(onSaveMembers).toHaveBeenCalled())
+    const [keys, members] = onSaveMembers.mock.calls[0]
+    expect(keys).toEqual([100, 101, 102, 70, -2])
+    expect(members.filter((m: { id: number }) => m.id === 200)).toEqual([saved])
+  })
+
+  it('keeps a staged Board view distinct from a whole-image slot a co-owner saved', async () => {
+    const user = userEvent.setup()
+    const onSaveMembers = vi.fn().mockResolvedValue(undefined)
+    const { props, rerender } = renderDialog({ markersEnabled: true, onSaveMembers })
+    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
+    act(() => {
+      stageAdd([
+        {
+          ...makeImage({ id: 200, name: 'Picked' }),
+          markerId: 9,
+          slot: {
+            id: -9,
+            label: 'Detail',
+            thumb: null,
+            viewport_state: { x: 0.5, y: 0.5, zoom: 2 },
+          },
+        },
+      ])
+    })
+    const saved = {
+      ...makeImage({ id: 200, name: 'Picked', sortOrder: 3 }),
+      slot: { id: 70, viewport_state: null, thumb: null, label: null },
+    }
+    const fresh = manageCollection({ version: 2 })
+    fresh.images = [...fresh.images, saved]
+    rerender(<CollectionManageDialog {...props} collection={fresh} />)
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await vi.waitFor(() => expect(onSaveMembers).toHaveBeenCalled())
+    const [keys, members] = onSaveMembers.mock.calls[0]
+    expect(keys).toEqual([100, 101, 102, 70, -1])
+    expect(members.filter((m: { id: number }) => m.id === 200)).toHaveLength(2)
+  })
+
   it('a membership change landing mid-open does not dirty an untouched draft (#1567)', async () => {
     const collection = manageCollection()
     const { props, rerender } = renderDialog({ collection })

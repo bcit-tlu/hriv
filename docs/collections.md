@@ -2767,7 +2767,10 @@ temporary negative keys and do not allocate persisted slots until Done. Save
 retains existing slot ids; cancelling discards all staged additions.
 Whole-image search picks deduplicate by their source image id, including picks
 already staged in the draft. Board/Marker picks may intentionally add further
-slots for that same image.
+slots for that same image. If a co-owner saves a staged whole-image pick's
+image into the collection mid-edit (e.g. moves it in), the member merge swaps
+the pick for the saved whole-image slot in place, so **Done** can't save the
+image twice; staged Board views and saved views of that image stay distinct.
 
 Sequence filmstrips display slot crops without visible text underneath and open
 the copied viewport, even when consecutive steps use the same slide. Thumbnail

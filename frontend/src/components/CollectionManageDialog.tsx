@@ -961,9 +961,26 @@ export default function CollectionManageDialog({
     const newSet = new Set(newKeys)
     baselineKeysRef.current = newKeys
     setBaselineIds(newKeys)
-    const draftKeys = draftRef.current.map((img) => memberKey(img))
+    // With Markers a staged whole-image pick carries a draft key, so when a
+    // co-owner saves the same image here (e.g. moves it in) it arrives under
+    // a real slot id the key checks below can't match. Swap the pick for the
+    // saved slot in place so Done can't save the image twice; saved views
+    // and Board views of the same image stay distinct.
+    const isWholeImage = (img: ImageItem) =>
+      img.markerId == null && img.slot?.viewport_state == null && img.slot?.label == null
+    const arrivedWhole = new Map(
+      collection.images
+        .filter((img) => !prevSet.has(memberKey(img)) && isWholeImage(img))
+        .map((img) => [img.id, img]),
+    )
+    const draftNow = draftRef.current.map((img) => {
+      const k = memberKey(img)
+      const stagedPick = !prevSet.has(k) && !newSet.has(k) && isWholeImage(img)
+      return (stagedPick && arrivedWhole.get(img.id)) || img
+    })
+    const draftKeys = draftNow.map((img) => memberKey(img))
     const draftSet = new Set(draftKeys)
-    const stagedAdds = draftRef.current.filter((img) => !prevSet.has(memberKey(img)))
+    const stagedAdds = draftNow.filter((img) => !prevSet.has(memberKey(img)))
     // "Order untouched" = surviving members still in baseline order with
     // additions trailing — the user never reordered. Then adopt the server's
     // fresh order for the survivors: keeping the stale order would make the
@@ -990,9 +1007,7 @@ export default function CollectionManageDialog({
             ...stagedAdds.filter((img) => !newSet.has(memberKey(img))),
           ]
         : [
-            ...draftRef.current.filter(
-              (img) => !prevSet.has(memberKey(img)) || newSet.has(memberKey(img)),
-            ),
+            ...draftNow.filter((img) => !prevSet.has(memberKey(img)) || newSet.has(memberKey(img))),
             ...collection.images.filter(
               (img) => !prevSet.has(memberKey(img)) && !draftSet.has(memberKey(img)),
             ),
