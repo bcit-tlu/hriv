@@ -42,7 +42,14 @@ import { move } from '@dnd-kit/helpers'
 import { PointerActivationConstraints } from '@dnd-kit/dom'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
 
-import { ApiError, updateImage, userMessage, type ApiImage, type CollectionRef } from '../api'
+import {
+  ApiError,
+  fetchImage,
+  updateImage,
+  userMessage,
+  type ApiImage,
+  type CollectionRef,
+} from '../api'
 import { AuthContext } from '../authContextValue'
 import { fitsCollectionCapacity } from '../useAddToCollection'
 import { apiImageToItem } from '../collectionUtils'
@@ -1136,15 +1143,20 @@ export default function CollectionManageDialog({
         onImageRenewed(updated)
       } catch (err) {
         patchImageInDraft(image.id, { active: image.active })
-        if (err instanceof ApiError && err.status === 409 && onReloadCollection != null) {
-          // The 409 carries no current image and the draft's version is now
-          // stale. Reload the collection, not just the image: a move out of
-          // this collection also bumps the version, and its tile must go (the
-          // member merge drops it) rather than adopt the new version and let
-          // a retry hide the image at its new home.
+        // The 409 carries no current image and the draft's version is now
+        // stale. For a saved member, reload the collection, not just the
+        // image: a move out of this collection also bumps the version, and its
+        // tile must go (the member merge drops it) rather than adopt the new
+        // version and let a retry hide the image at its new home. An unsaved
+        // addition isn't in the collection yet, so reload the image itself.
+        const stagedAdd = !baselineKeysRef.current.includes(memberKey(image))
+        const reloadMember = stagedAdd
+          ? async () => apiImageToItem(await fetchImage(image.id))
+          : onReloadCollection &&
+            (async () => (await onReloadCollection()).images.find((img) => img.id === image.id))
+        if (err instanceof ApiError && err.status === 409 && reloadMember) {
           try {
-            const fresh = await onReloadCollection()
-            const member = fresh.images.find((img) => img.id === image.id)
+            const member = await reloadMember()
             if (member == null) {
               onError('This image was moved out of this collection by someone else.')
             } else {
@@ -1156,7 +1168,7 @@ export default function CollectionManageDialog({
               onError('This image was changed by someone else. It now shows its latest state.')
             }
           } catch (refreshErr) {
-            onError(userMessage(refreshErr, 'Failed to reload the collection.'))
+            onError(userMessage(refreshErr, 'Failed to reload the image.'))
           }
         } else {
           onError(userMessage(err, `Failed to ${nextActive ? 'show' : 'hide'} the image.`))

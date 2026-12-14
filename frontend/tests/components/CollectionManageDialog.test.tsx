@@ -1412,6 +1412,34 @@ describe('CollectionManageDialog — hide toggle', () => {
     expect(update).toHaveBeenCalledTimes(1)
   })
 
+  it('reloads an unsaved addition itself after a version conflict', async () => {
+    const update = vi
+      .spyOn(api, 'updateImage')
+      .mockRejectedValueOnce(new api.ApiError(409, 'Resource has been modified by another client'))
+      .mockResolvedValueOnce(patchedImage(200, false, 4))
+    // Someone else bumped the picked image to version 3; it is visible.
+    const fetch = vi.spyOn(api, 'fetchImage').mockResolvedValue(patchedImage(200, true, 3))
+    const onReloadCollection = vi.fn()
+    const { props } = renderDialog({ onReloadCollection }, 'instructor')
+    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
+    act(() => {
+      stageAdd([makeImage({ id: 200, name: 'Picked', version: 1 })])
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Picked' }))
+    })
+    expect(fetch).toHaveBeenCalledWith(200)
+    expect(onReloadCollection).not.toHaveBeenCalled()
+    expect(props.onError).toHaveBeenCalledWith(
+      'This image was changed by someone else. It now shows its latest state.',
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Picked' }))
+    })
+    expect(update).toHaveBeenLastCalledWith(200, { active: false }, 3)
+  })
+
   it('reports when reloading the collection after a version conflict fails', async () => {
     vi.spyOn(api, 'updateImage').mockRejectedValue(new api.ApiError(409, 'Conflict'))
     const onReloadCollection = vi.fn().mockRejectedValue(new api.ApiError(500, 'Server error'))

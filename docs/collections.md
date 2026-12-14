@@ -2295,7 +2295,9 @@ collection (`onReloadCollection` → `loadCollection`): a member someone
 moved out meanwhile (a move also bumps the version) drops out through the
 member merge instead of letting a retry hide the image at its new home,
 and a member still here adopts its current `active`, `version` and
-category so the next toggle sends a current If-Match — and hands the
+category so the next toggle sends a current If-Match. An unsaved addition
+(not in the seed baseline) isn't in the collection yet, so the dialog
+re-fetches that image alone (`fetchImage`) instead — and hands the
 response to `onImageRenewed`, which
 refreshes the open detail and the Browse tree. Hiding applies to the image
 everywhere, not just this collection. The toggle is disabled while its
