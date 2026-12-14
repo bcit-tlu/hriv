@@ -5,6 +5,7 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
+import CollectionsIcon from '@mui/icons-material/Collections'
 import { fetchCollectionDeleteImpact, type CollectionDeleteImpact } from '../api'
 import { linkedElsewhereSummary } from '../collectionUtils'
 import type { CollectionSummary } from '../types'
@@ -62,8 +63,14 @@ export default function ConvertToPersonalCollectionDialog({
       <DialogTitle>Convert to personal collection</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          Convert <strong>{collection?.name}</strong> to a personal collection? It leaves Browse —
-          members can still open it from Collections.
+          Convert <strong>{collection?.name}</strong> to a personal collection? It is no longer
+          available within categories but can be opened from the{' '}
+          <CollectionsIcon
+            fontSize="inherit"
+            sx={{ verticalAlign: '-0.125em', mr: 0.25 }}
+            aria-hidden
+          />
+          Collections page.
         </DialogContentText>
         {(convertPersonalImpact?.homed_count ?? 0) > 0 && (
           <DialogContentText sx={{ mt: 1 }}>

@@ -3547,7 +3547,9 @@ export default function App() {
                   justifyContent: 'space-between',
                   flexWrap: 'wrap',
                   mb: 2,
-                  gap: 1,
+                  // gap matches the action cluster's so the chips→buttons
+                  // boundary spacing equals the button→⋮ spacing (#2139).
+                  gap: 2,
                   flexShrink: 0,
                   // Buttons are size="small" (30.75px) — keep the row at the
                   // historical 36.5px so content position doesn't shift.
@@ -3949,7 +3951,9 @@ export default function App() {
                   justifyContent: 'space-between',
                   flexWrap: 'wrap',
                   mb: 2,
-                  gap: 1,
+                  // gap matches the action cluster's so the chips→buttons
+                  // boundary spacing equals the button→⋮ spacing (#2139).
+                  gap: 2,
                   // Buttons are size="small" (30.75px) — keep the row at the
                   // historical 36.5px so content position doesn't shift.
                   minHeight: 36.5,

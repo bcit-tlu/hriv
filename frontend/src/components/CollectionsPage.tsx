@@ -506,7 +506,9 @@ function CollectionDetailHeader({
           justifyContent: 'space-between',
           flexWrap: 'wrap',
           mb: 1,
-          gap: 1,
+          // gap matches the action cluster's so the chips→buttons boundary
+          // spacing equals the button→⋮ spacing (#2139).
+          gap: 2,
           // size="small" buttons are 30.75px — same 36.5px row the
           // browse/image headers keep so the rows line up (#2139).
           minHeight: 36.5,

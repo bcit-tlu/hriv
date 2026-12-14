@@ -90,7 +90,7 @@ export default function MoveCollectionDialog({
           <Typography variant="body2" color="text.secondary">
             {collectionHomesEnabled ? (
               <>
-                Choose a course category for &ldquo;{collection.name}&rdquo;. Collections without a
+                Choose a category for &ldquo;{collection.name}&rdquo;. Collections without a
                 category don&apos;t appear on Browse.
               </>
             ) : (
