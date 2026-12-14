@@ -2415,15 +2415,18 @@ export default function ManagePage({
       />
 
       {/* Delete confirmation dialog — shared with the image-view overflow
-          menu (#2139); the bulk-delete hint is Manage-only. */}
-      <DeleteImageDialog
-        image={deleteDialogImage}
-        collectionHomesEnabled={collectionHomesEnabled}
-        deleting={deleting}
-        showBulkHint
-        onConfirm={() => void handleConfirmDeleteImage()}
-        onCancel={handleCloseDeleteDialog}
-      />
+          menu (#2139); the bulk-delete hint is Manage-only. Conditional
+          mount = fresh linked-elsewhere preflight per opening. */}
+      {deleteDialogImage != null && (
+        <DeleteImageDialog
+          image={deleteDialogImage}
+          collectionHomesEnabled={collectionHomesEnabled}
+          deleting={deleting}
+          showBulkHint
+          onConfirm={() => void handleConfirmDeleteImage()}
+          onCancel={handleCloseDeleteDialog}
+        />
+      )}
 
       <FailedUploadsDialog
         open={failedUploadsOpen}

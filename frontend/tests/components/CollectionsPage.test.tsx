@@ -2325,7 +2325,7 @@ describe('CollectionsPage', () => {
       expect(onDeleteCollection).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
     })
 
-    it('omits row-menu verbs whose gates fail — unfiled hides Move/convert-personal, no canDelete hides Delete (#2139)', async () => {
+    it('omits row-menu verbs whose gates fail — unfiled hides Move/convert verbs, no canDelete hides Delete (#2139)', async () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
@@ -2347,9 +2347,9 @@ describe('CollectionsPage', () => {
         onDeleteCollection: vi.fn(),
       })
 
-      // Only Convert to category survives (sequence + canEdit) — it
-      // collapses back to a button rather than a one-item menu.
-      expect(screen.getByRole('button', { name: 'Convert to category' })).toBeInTheDocument()
+      // Unfiled sequence: Move/convert-personal need a filed parent and
+      // convert-to-category needs the parent as destination — nothing
+      // survives, so no ⋮ renders at all.
       expect(
         screen.queryByRole('button', { name: 'More collection actions' }),
       ).not.toBeInTheDocument()
@@ -2357,7 +2357,25 @@ describe('CollectionsPage', () => {
       expect(
         screen.queryByRole('menuitem', { name: 'Convert to personal collection' }),
       ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('menuitem', { name: 'Convert to category' }),
+      ).not.toBeInTheDocument()
       expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument()
+    })
+
+    it('never offers Convert to category on a synchronized detail — the endpoint rejects that type (#2139)', () => {
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, type: 'synchronized', categoryId: 10 }),
+        collectionHomesEnabled: true,
+        onConvertCollectionToCategory: vi.fn(),
+      })
+      // Graph View is the only item — it collapses to its button, and the
+      // menu it would have joined never offers conversion.
+      expect(screen.getByRole('button', { name: 'Graph View' })).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'More collection actions' }),
+      ).not.toBeInTheDocument()
     })
 
     it('keeps the actions on the breadcrumb row and the cue above the description (#1564)', () => {

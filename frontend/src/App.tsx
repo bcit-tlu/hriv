@@ -4352,15 +4352,17 @@ export default function App() {
           if (cat) void handleConvertCategoryToCollection(cat.id)
         }}
       />
-      <DeleteCategoryDialog
-        category={pendingDeleteCategory}
-        onCancel={() => setPendingDeleteCategory(null)}
-        onConfirm={() => {
-          const cat = pendingDeleteCategory
-          setPendingDeleteCategory(null)
-          if (cat) void deleteCategoryInline(cat.id)
-        }}
-      />
+      {pendingDeleteCategory != null && (
+        <DeleteCategoryDialog
+          category={pendingDeleteCategory}
+          onCancel={() => setPendingDeleteCategory(null)}
+          onConfirm={() => {
+            const cat = pendingDeleteCategory
+            setPendingDeleteCategory(null)
+            if (cat) void deleteCategoryInline(cat.id)
+          }}
+        />
+      )}
 
       {/* One-category duplicates report (#2103) */}
       <CollectionDuplicatesReportDialog
@@ -4508,26 +4510,29 @@ export default function App() {
 
       {/* Delete confirm for the viewer header ⋮ (#2139) — the linked-
           elsewhere warning only applies to homed images under the
-          collection-homes flag. */}
-      <DeleteImageDialog
-        image={viewerDeleteOpen ? selectedApiImage : null}
-        collectionHomesEnabled={collectionHomesEnabled}
-        deleting={viewerDeleteBusy}
-        onConfirm={() => {
-          void (async () => {
-            setViewerDeleteBusy(true)
-            try {
-              await handleDeleteViewerImage()
-              setViewerDeleteOpen(false)
-            } catch (err) {
-              console.error('Failed to delete image', err)
-            } finally {
-              setViewerDeleteBusy(false)
-            }
-          })()
-        }}
-        onCancel={() => setViewerDeleteOpen(false)}
-      />
+          collection-homes flag. Conditional mount = fresh preflight per
+          opening (no stale impact on reopen). */}
+      {viewerDeleteOpen && selectedApiImage != null && (
+        <DeleteImageDialog
+          image={selectedApiImage}
+          collectionHomesEnabled={collectionHomesEnabled}
+          deleting={viewerDeleteBusy}
+          onConfirm={() => {
+            void (async () => {
+              setViewerDeleteBusy(true)
+              try {
+                await handleDeleteViewerImage()
+                setViewerDeleteOpen(false)
+              } catch (err) {
+                console.error('Failed to delete image', err)
+              } finally {
+                setViewerDeleteBusy(false)
+              }
+            })()
+          }}
+          onCancel={() => setViewerDeleteOpen(false)}
+        />
+      )}
 
       {/* Image edit modal (viewer page) — no View Image button since we're already viewing */}
       <EditImageModal

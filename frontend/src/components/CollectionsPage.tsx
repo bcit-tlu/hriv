@@ -1741,6 +1741,7 @@ export default function CollectionsPage({
               }
               onConvertCategory={
                 detail.type === 'sequence' &&
+                detail.categoryId != null &&
                 detail.permissions.canEdit &&
                 onConvertCollectionToCategory != null
                   ? () => setPendingConvertToCategory(detail)
@@ -1807,11 +1808,9 @@ export default function CollectionsPage({
                   ? () => setPendingConvertPersonal(detail)
                   : undefined
               }
-              onConvertCategory={
-                detail.permissions.canEdit && onConvertCollectionToCategory != null
-                  ? () => setPendingConvertToCategory(detail)
-                  : undefined
-              }
+              // The endpoint rejects synchronized collections outright —
+              // no convert-to-category item on this header at all.
+              onConvertCategory={undefined}
               onDeleteCollection={
                 detail.permissions.canDelete && onDeleteCollection != null
                   ? () => setPendingDeleteCollection(detail)
@@ -2835,34 +2834,42 @@ export default function CollectionsPage({
 
       {/* Header ⋮ structure verbs (#2139) — the shared confirms self-fetch
           their impact; App's handlers land the open detail correctly after
-          convert/delete (#2123). */}
-      <ConvertToPersonalCollectionDialog
-        collection={pendingConvertPersonal}
-        onCancel={() => setPendingConvertPersonal(null)}
-        onConfirm={() => {
-          const col = pendingConvertPersonal
-          setPendingConvertPersonal(null)
-          if (col) void onConvertCollectionToPersonal?.(col)
-        }}
-      />
-      <ConvertToCategoryDialog
-        collection={pendingConvertToCategory}
-        onCancel={() => setPendingConvertToCategory(null)}
-        onConfirm={() => {
-          const col = pendingConvertToCategory
-          setPendingConvertToCategory(null)
-          if (col) void onConvertCollectionToCategory?.(col)
-        }}
-      />
-      <DeleteCollectionDialog
-        collection={pendingDeleteCollection}
-        onCancel={() => setPendingDeleteCollection(null)}
-        onConfirm={() => {
-          const col = pendingDeleteCollection
-          setPendingDeleteCollection(null)
-          if (col) void onDeleteCollection?.(col)
-        }}
-      />
+          convert/delete (#2123). Conditional mount gives each opening a
+          fresh preflight — a same-subject reopen can never confirm on the
+          previous run's stale impact (devin-review). */}
+      {pendingConvertPersonal != null && (
+        <ConvertToPersonalCollectionDialog
+          collection={pendingConvertPersonal}
+          onCancel={() => setPendingConvertPersonal(null)}
+          onConfirm={() => {
+            const col = pendingConvertPersonal
+            setPendingConvertPersonal(null)
+            if (col) void onConvertCollectionToPersonal?.(col)
+          }}
+        />
+      )}
+      {pendingConvertToCategory != null && (
+        <ConvertToCategoryDialog
+          collection={pendingConvertToCategory}
+          onCancel={() => setPendingConvertToCategory(null)}
+          onConfirm={() => {
+            const col = pendingConvertToCategory
+            setPendingConvertToCategory(null)
+            if (col) void onConvertCollectionToCategory?.(col)
+          }}
+        />
+      )}
+      {pendingDeleteCollection != null && (
+        <DeleteCollectionDialog
+          collection={pendingDeleteCollection}
+          onCancel={() => setPendingDeleteCollection(null)}
+          onConfirm={() => {
+            const col = pendingDeleteCollection
+            setPendingDeleteCollection(null)
+            if (col) void onDeleteCollection?.(col)
+          }}
+        />
+      )}
 
       <ShowItemConfirmDialog
         open={showConfirm != null}

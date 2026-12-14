@@ -707,7 +707,9 @@ returned by the API (UX only — the backend re-checks).
   (collection-homes flag): **Move Collection** (filed collections),
   **Convert to personal collection** (filed collections →
   `ConvertToPersonalCollectionDialog`), **Convert to category**
-  (sequence + canEdit → `ConvertToCategoryDialog`), and **Delete**
+  (filed sequence + canEdit → `ConvertToCategoryDialog` — the endpoint
+  needs the filed parent as destination and rejects synchronized
+  collections outright), and **Delete**
   (canDelete → `DeleteCollectionDialog`). A lone surviving item renders
   as its button rather than a one-item menu. The header row shares the
   browse/image headers' metrics exactly — `body2` crumbs, the same

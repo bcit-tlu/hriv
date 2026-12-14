@@ -1341,37 +1341,47 @@ export default function ManageCategoriesDialog({
       />
 
       {/* Convert collection → category (#2099, epic #2091 decision 23) —
-          linked members are dropped, saved views and labels are lost. */}
-      <ConvertToCategoryDialog
-        collection={pendingConvertToCategory}
-        onCancel={() => setPendingConvertToCategory(null)}
-        onConfirm={() => void handleConfirmConvertToCategory()}
-      />
+          linked members are dropped, saved views and labels are lost.
+          Conditional mount = fresh preflight per opening (no stale
+          impact on a same-subject reopen). */}
+      {pendingConvertToCategory != null && (
+        <ConvertToCategoryDialog
+          collection={pendingConvertToCategory}
+          onCancel={() => setPendingConvertToCategory(null)}
+          onConfirm={() => void handleConfirmConvertToCategory()}
+        />
+      )}
 
       {/* Delete collection (#2099): homed images go to Recently deleted,
           linked members die with the collection (epic #2091 decision 13). */}
-      <DeleteCollectionDialog
-        collection={pendingDeleteCollection}
-        onCancel={() => setPendingDeleteCollection(null)}
-        onConfirm={() => void handleConfirmDeleteCollection()}
-      />
+      {pendingDeleteCollection != null && (
+        <DeleteCollectionDialog
+          collection={pendingDeleteCollection}
+          onCancel={() => setPendingDeleteCollection(null)}
+          onConfirm={() => void handleConfirmDeleteCollection()}
+        />
+      )}
 
       {/* Convert collection → personal (#2101): unfiling a holder lands it
           Hidden until refiled (epic #2091 decision 12); links elsewhere are
           unaffected. */}
-      <ConvertToPersonalCollectionDialog
-        collection={pendingConvertPersonal}
-        onCancel={() => setPendingConvertPersonal(null)}
-        onConfirm={() => void handleConfirmConvertToPersonal()}
-      />
+      {pendingConvertPersonal != null && (
+        <ConvertToPersonalCollectionDialog
+          collection={pendingConvertPersonal}
+          onCancel={() => setPendingConvertPersonal(null)}
+          onConfirm={() => void handleConfirmConvertToPersonal()}
+        />
+      )}
 
       {/* Confirm delete dialog — impact (blocking collections, image
           counts) is fetched inside the shared component (#2139). */}
-      <DeleteCategoryDialog
-        category={pendingDelete}
-        onCancel={handleCancelDelete}
-        onConfirm={() => void handleConfirmDelete()}
-      />
+      {pendingDelete != null && (
+        <DeleteCategoryDialog
+          category={pendingDelete}
+          onCancel={handleCancelDelete}
+          onConfirm={() => void handleConfirmDelete()}
+        />
+      )}
     </>
   )
 }
