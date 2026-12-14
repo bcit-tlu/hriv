@@ -110,11 +110,14 @@ with deterministic fixtures.
   Deleting the currently open collection returns to the list.
 - **Detail.** The header leads with a `CategoryBreadcrumb` of the collection's filed location
   (category ancestors, or just **Home** at the root) instead of a back link (#1559); each link
-  navigates Browse to that spot via `onNavigateCategory`. The top-right row orders:
-  **Graph View** (synchronized only; the sequence one lives in the viewer
-  panel's Links tab), and **Manage Images** (`canEdit` — a solid contained
+  navigates Browse to that spot via `onNavigateCategory`. The top-right row keeps
+  **Manage Images** (`canEdit` — a solid contained
   button opening
-  `CollectionManageDialog` for reorder/add/remove, #1566). Hiding/showing a
+  `CollectionManageDialog` for reorder/add/remove, #1566) visible while the
+  secondary verbs collapse into the right-edge `⋮` overflow (`HeaderActionsMenu`,
+  #2139): **Graph View** (synchronized only; the sequence one lives in the viewer
+  panel's Links tab) and **Upload images** (#2101). The two never co-occur, so the
+  lone item renders as its button. Hiding/showing a
   collection lives in the Edit dialog's header (`HideShowButton`, including
   the locked "Hidden by Category" state) — the page header carries no
   one-click control.

@@ -1672,12 +1672,12 @@ describe('App breadcrumbs', () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
     fireEvent.click(screen.getByRole('button', { name: 'Enter canvas edit' }))
-    expect(screen.getByRole('button', { name: 'Edit Details' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Edit image details' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Shell tab manage' }))
     fireEvent.click(screen.getByRole('button', { name: 'Shell tab browse' }))
 
-    expect(screen.getByRole('button', { name: 'Edit Details' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit image details' })).toBeEnabled()
   })
 
   it('remounts the canvas editor when navigation selects another image', () => {
@@ -1689,7 +1689,15 @@ describe('App breadcrumbs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select second image from search' }))
 
     expect(screen.getByText(/Image Viewer 102 \/ internal edit: false/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Edit Details' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit image details' })).toBeEnabled()
+  })
+
+  it('opens the image edit dialog from the breadcrumb pencil (#2139)', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    const crumb = screen.getByLabelText('image breadcrumb')
+    fireEvent.click(within(crumb).getByRole('button', { name: 'Edit image details' }))
+    expect(imageActionsMock.setImageEditOpen).toHaveBeenCalledWith(true)
   })
 
   it('rechecks the draft guard when a delayed completed-job lookup finishes', async () => {
@@ -1751,7 +1759,7 @@ describe('App breadcrumbs', () => {
     expect(within(imageBreadcrumb as HTMLElement).getByText('Lab A2')).toBeInTheDocument()
   })
 
-  it('desaturates program and group chips in the image breadcrumb when the image is inactive', () => {
+  it('desaturates program and group chips in the image breadcrumb when the image is inactive', async () => {
     mockImage.active = false
 
     render(<App />)
@@ -1767,13 +1775,15 @@ describe('App breadcrumbs', () => {
     const groupChip = within(imageBreadcrumb as HTMLElement)
       .getByText('Lab A2')
       .closest('[data-testid="group-chip"]')
-    const editButton = screen.getByRole('button', { name: 'Edit Details' })
-    const shareButton = screen.getByText('Share View').closest('button')
+    const editButton = screen.getByRole('button', { name: 'Edit image details' })
+    // The ⋮ renders once the collections flag lands — until then the lone
+    // Share View item shows as a collapsed button.
+    const actionsTrigger = await screen.findByRole('button', { name: 'More image actions' })
 
     expect(programChip).toHaveStyle({ filter: 'grayscale(1)' })
     expect(groupChip).toHaveStyle({ filter: 'grayscale(1)' })
     expect(editButton).toHaveStyle({ filter: 'grayscale(1)' })
-    expect(shareButton).toHaveStyle({ filter: 'grayscale(1)' })
+    expect(actionsTrigger).toHaveStyle({ filter: 'grayscale(1)' })
   })
 
   it('collapses deep category breadcrumbs to the parent and current category', async () => {
@@ -1816,7 +1826,7 @@ describe('App breadcrumbs', () => {
     ).toBeInTheDocument()
   })
 
-  it('keeps image-view controls fully opaque when category hidden state is inherited', () => {
+  it('keeps image-view controls fully opaque when category hidden state is inherited', async () => {
     mockCategories.splice(0, mockCategories.length, {
       id: 1,
       label: 'Italian',
@@ -1863,8 +1873,8 @@ describe('App breadcrumbs', () => {
       .getByText('Lab A2')
       .closest('[data-testid="group-chip"]')
     const hiddenButton = screen.getByRole('button', { name: 'Visibility: Hidden by category' })
-    const editButton = screen.getByRole('button', { name: 'Edit Details' })
-    const shareButton = screen.getByText('Share View').closest('button')
+    const editButton = screen.getByRole('button', { name: 'Edit image details' })
+    const actionsTrigger = await screen.findByRole('button', { name: 'More image actions' })
 
     expect(programChip).toHaveStyle({ filter: 'grayscale(1)' })
     expectEffectiveOpacity(programChip, '1')
@@ -1874,8 +1884,8 @@ describe('App breadcrumbs', () => {
     expectEffectiveOpacity(hiddenButton, '1')
     expect(editButton).toHaveStyle({ filter: 'grayscale(1)' })
     expectEffectiveOpacity(editButton, '1')
-    expect(shareButton).toHaveStyle({ filter: 'grayscale(1)' })
-    expectEffectiveOpacity(shareButton, '1')
+    expect(actionsTrigger).toHaveStyle({ filter: 'grayscale(1)' })
+    expectEffectiveOpacity(actionsTrigger, '1')
   })
 
   it('applies inherited shading to breadcrumb program and group chips for child categories', () => {
@@ -2128,11 +2138,12 @@ describe('App breadcrumbs', () => {
 
     await screen.findByLabelText('category breadcrumb')
     expect(screen.queryByRole('button', { name: /^Visibility: / })).not.toBeInTheDocument()
-    // The overflow menu still renders (New collection is flag-gated only),
-    // but Add Category drops out with no live category (#2139).
-    fireEvent.click(screen.getByRole('button', { name: 'More browse actions' }))
-    expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Add Category' })).not.toBeInTheDocument()
+    // With no live category, Add Category drops out — the lone survivor
+    // (New collection) collapses back into its button, so no ⋮ renders
+    // (#2139).
+    expect(screen.queryByRole('button', { name: 'More browse actions' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'New collection' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add Category' })).not.toBeInTheDocument()
   })
 
   it('reconciles the stored path to live ancestry after a background reparent (#1590)', async () => {
@@ -3856,11 +3867,15 @@ describe('App collection browse context (#1529)', () => {
     await screen.findByText('Leaf category')
 
     // The tri-state visibility control and the primary CTA stay outside
-    // the overflow menu.
+    // the overflow menu, which anchors the row's far right.
     expect(screen.getByRole('button', { name: 'Visibility: Hide category' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add Images' })).toBeInTheDocument()
+    const addImages = screen.getByRole('button', { name: 'Add Images' })
+    const overflow = screen.getByRole('button', { name: 'More browse actions' })
+    expect(
+      addImages.compareDocumentPosition(overflow) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'More browse actions' }))
+    fireEvent.click(overflow)
     expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Add Category' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Convert to collection' }))
@@ -4335,38 +4350,55 @@ describe('App "Add to Collection" from the image view (#1415)', () => {
       expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
-    return screen.getByRole('button', { name: 'Add to Collection' })
+    fireEvent.click(screen.getByRole('button', { name: 'More image actions' }))
+    return await screen.findByRole('menuitem', { name: 'Add to Collection' })
   }
 
-  it('shows the button next to Share View for a student when the flag is on', async () => {
+  it('offers the ⋮ menu with Add to Collection and Share View for a student (#2139)', async () => {
     authState = { ...authState, canEditContent: false, canViewPeople: false }
-    const button = await openImageWithCollectionsEnabled()
-    expect(button).toBeEnabled()
-    expect(screen.queryByRole('button', { name: 'Edit Details' })).not.toBeInTheDocument()
-    expect(screen.getByText('Share View').closest('button')).toBeInTheDocument()
+    const item = await openImageWithCollectionsEnabled()
+    expect(item).not.toHaveAttribute('aria-disabled', 'true')
+    // No curator controls — the ⋮ is the only control in the header row.
+    expect(screen.queryByRole('button', { name: 'Edit image details' })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Share View' })).toBeInTheDocument()
   })
 
-  it('hides the button when the collections flag is off', async () => {
+  it('collapses the lone Share View item back into a button when the flag is off', async () => {
     apiMocks.fetchFeatures.mockResolvedValue({ collections: false })
     render(<App />)
     await waitFor(() => expect(apiMocks.fetchFeatures).toHaveBeenCalled())
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
-    expect(screen.getByText('Share View').closest('button')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Share View' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'More image actions' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add to Collection' })).not.toBeInTheDocument()
   })
 
-  it('disables the button while canvas edit mode is active', async () => {
-    const button = await openImageWithCollectionsEnabled()
+  it('disables the menu item while canvas edit mode is active', async () => {
+    render(<App />)
+    await waitFor(() =>
+      expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
     fireEvent.click(screen.getByRole('button', { name: 'Enter canvas edit' }))
-    expect(button).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'More image actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'Add to Collection' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
     expect(screen.queryByTestId('add-to-collection-dialog')).not.toBeInTheDocument()
   })
 
-  it('desaturates the button when the image is inactive', async () => {
+  it('desaturates the menu trigger when the image is inactive', async () => {
     mockImage.active = false
-    const button = await openImageWithCollectionsEnabled()
-    expect(button).toHaveStyle({ filter: 'grayscale(1)' })
+    render(<App />)
+    await waitFor(() =>
+      expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    expect(screen.getByRole('button', { name: 'More image actions' })).toHaveStyle({
+      filter: 'grayscale(1)',
+    })
   })
 
   it('opens the dialog for the selected image and shows a View collection action on success', async () => {

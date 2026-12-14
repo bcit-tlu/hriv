@@ -696,13 +696,17 @@ returned by the API (UX only — the backend re-checks).
   (`Skipped categories:` aria-label + tooltip naming them) and only the
   filed category stays a link; every crumb ellipsizes at the shared
   `breadcrumbItemTextSx`/`breadcrumbCurrentTextSx` caps. **Then**
-  the actions order: on a synchronized detail,
-  **Graph View** (read-only, shown to everyone, #1630) leads —
-  on a sequence detail it lives in the viewer panel's
-  **Links** tab instead. Then **Manage Images** (`canEdit` —
+  the actions order: **Manage Images** (`canEdit` —
   a solid contained button — opens `CollectionManageDialog` for
-  reorder/add/remove, #1566),
-  **Edit** (`canEdit`), and an owners pencil beside the owner name
+  reorder/add/remove, #1566) stays visible while the secondary verbs
+  collapse into the right-edge `⋮` overflow (#2139) — **Graph View**
+  (read-only, shown to everyone on a synchronized detail, #1630; on a
+  sequence detail it lives in the viewer panel's **Links** tab instead)
+  and **Upload images** (when the caller may upload into a home-capable
+  sequence collection, #2101). The two never co-occur, so the lone item
+  renders as its button rather than a one-item menu.
+  **Edit** (`canEdit`) is a pencil on the final crumb, and an owners
+  pencil sits beside the owner name
   (`canTransfer`). Hiding/showing the collection lives in the Edit
   dialog's `HideShowButton` (PATCHes `hidden` with the OCC version;
   **Show** gates Save on `ShowItemConfirmDialog`, naming the audience the
@@ -999,12 +1003,14 @@ lists collections the API marks `permissions.can_edit` (UX gate — the backend
 re-checks).
 
 - **Given** the collections flag is on and an image is open, **When** the
-  viewer action bar renders, **Then** an **Add to Collection** button sits
-  between the Hide/Show Image control and **Edit Details** (with **Share
-  View** last) for every role. It is absent when the flag is off, disabled
-  with the "Exit canvas edit mode first" tooltip while canvas edit mode is
-  active, and desaturated (`grayscale(100%)`) when the image is inactive or
-  hidden by category — the same rules as **Edit Details** / **Share View**.
+  viewer action bar renders, **Then** an **Add to Collection** item sits in
+  the header's `⋮` overflow (`More image actions`, #2139) beside **Share
+  View**, for every role; a lone surviving item renders as its button. It
+  is absent when the flag is off, disabled while canvas edit mode is
+  active (the "Exit canvas edit mode first" tooltip rides the collapsed
+  button), and the trigger desaturates (`grayscale(100%)`) when the image
+  is inactive or hidden by category — the same rules as the breadcrumb's
+  edit pencil and the Hide/Show control.
 - **Given** the dialog opens, **When** `GET /api/collections` resolves,
   **Then** editable collections render grouped as **My collections**,
   **Program collections** and **Other collections** (empty groups omitted),
@@ -1269,12 +1275,13 @@ committed on Save) in the edit modals.
   desaturated (`grayscale(100%)`).
 - **Browse action overflow (#2139).** The breadcrumb bar keeps the
   Hide/Show Category control and the primary **Add Images** button visible;
-  the secondary verbs live in a `⋮` overflow menu between them — **New
-  collection** (collections flag), **Add Category** (under the depth
-  limit), then a divider and **Convert to collection** (collection-homes
-  flag; only while the open category is a non-root leaf holding no filed
-  collections — the same guard as the Manage structure row menu). The
-  trigger renders only when at least one item is offered.
+  the secondary verbs live in the `⋮` overflow menu at the row's far right
+  (`HeaderActionsMenu`) — **New collection** (collections flag), **Add
+  Category** (under the depth limit), then a divider and **Convert to
+  collection** (collection-homes flag; only while the open category is a
+  non-root leaf holding no filed collections — the same guard as the Manage
+  structure row menu). Zero items render nothing; a single surviving item
+  renders as its outlined button instead of a one-item menu.
 - **Given** an editor (`canEditContent`) on a Browse category page with the
   collections feature enabled, **When** they pick **New collection** in the
   overflow menu, **Then** `CollectionEditDialog` opens in create mode with
@@ -1307,8 +1314,9 @@ committed on Save) in the edit modals.
 - `categoryHidden` is computed reactively inside `EditImageForm` via
   `isCategoryHiddenInTree(categories, categoryId)`, so it updates when the
   user changes the category in the form.
-- The Image Viewer header buttons ("Edit Details", "Share View",
-  "Add to Collection") desaturate when the image's category is hidden.
+- The Image Viewer header controls (the name crumb's edit pencil, the `⋮`
+  actions trigger or its collapsed button) desaturate when the image's
+  category is hidden.
 
 #### Tile desaturation
 

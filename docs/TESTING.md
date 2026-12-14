@@ -634,7 +634,8 @@ behind. Any role works — presenting is a student activity too.
 **Purpose:** Verify the public Description shows to every role and the
 staff-only Instructor note never reaches students — in the UI or the API.
 
-1. As `instructor@example.ca`, open an image and **Edit Details**. Enter a
+1. As `instructor@example.ca`, open an image and its edit pencil
+   (**Edit image details**) on the name crumb. Enter a
    Description and an Instructor note and save. **Assert:** the fields run
    Name, Description, Category, Instructor note, Copyright, and the
    Instructor note field shows a lock icon and "Visible to instructors, staff
@@ -654,7 +655,7 @@ staff-only Instructor note never reaches students — in the UI or the API.
    **Instructor note** chip — **Assert:** the image is the only match.
 4. As `staff@example.ca`, repeat steps 2 and the Search part of 3.
    **Assert:** the Instructor note shows in Image details and Search as
-   it did for the instructor, and staff have no way to edit it (no Edit Details, no Manage).
+   it did for the instructor, and staff have no way to edit it (no edit pencil, no Manage).
 5. As `student@example.ca`, open the same image, its collection and Search.
    **Assert:** the Description shows; the Instructor note appears nowhere
    (caption, dialog, Image details, collection viewers' info card/panes), and Search shows no

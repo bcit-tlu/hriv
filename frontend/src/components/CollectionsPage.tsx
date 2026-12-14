@@ -77,6 +77,7 @@ import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
+import HeaderActionsMenu from './HeaderActionsMenu'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { buildCategoryPaths } from './CategoryBreadcrumb'
 import {
@@ -610,40 +611,11 @@ function CollectionDetailHeader({
           {/* Hiding lives in the Edit dialog's header (HideShowButton),
               which also shows the locked "Hidden by Category" state — no
               one-click control on the page itself. */}
-          {/* Graph View — read-only, shown to everyone on a synchronized
-              collection. On a sequence collection it lives in the viewer
-              panel's Links tab instead. */}
-          {onOpenGraph && collection.type === 'synchronized' && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<HubIcon />}
-              onClick={onOpenGraph}
-              data-testid="collection-graph-open"
-              sx={hiddenSx}
-            >
-              Graph View
-            </Button>
-          )}
-          {/* Upload straight into the collection (#2101) — destination
-              pre-set in the upload modal. Only home-capable sequence
-              collections offer it (the parent decides). */}
-          {onUpload && collection.permissions.canEdit && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<UploadIcon />}
-              onClick={onUpload}
-              data-testid="collection-upload-open"
-              sx={hiddenSx}
-            >
-              Upload images
-            </Button>
-          )}
           {/* Manage opens the member dialog (reorder/add/remove, #1566) — it
               replaces the old sequence-only Reorder toggle and applies to
               both collection types. Solid red like the header's other
-              primary action. */}
+              primary action — it stays visible while the secondary verbs
+              collapse into the right-edge ⋮ (#2139). */}
           {onManage && collection.permissions.canEdit && (
             <Button
               variant="contained"
@@ -656,6 +628,45 @@ function CollectionDetailHeader({
               Manage Images
             </Button>
           )}
+          {/* Overflow (#2139): Graph View — read-only, shown to everyone on
+              a synchronized collection (on a sequence collection it lives
+              in the viewer panel's Links tab) — and Upload straight into
+              the collection (#2101), which only home-capable sequence
+              collections offer (the parent decides). A single surviving
+              item renders as its button. */}
+          <HeaderActionsMenu
+            label="More collection actions"
+            sx={hiddenSx}
+            onSelect={(key) => {
+              if (key === 'graph-view') {
+                onOpenGraph?.()
+              } else if (key === 'upload') {
+                onUpload?.()
+              }
+            }}
+            items={[
+              ...(onOpenGraph && collection.type === 'synchronized'
+                ? [
+                    {
+                      key: 'graph-view',
+                      label: 'Graph View',
+                      icon: <HubIcon fontSize="small" />,
+                      testId: 'collection-graph-open',
+                    },
+                  ]
+                : []),
+              ...(onUpload && collection.permissions.canEdit
+                ? [
+                    {
+                      key: 'upload',
+                      label: 'Upload images',
+                      icon: <UploadIcon fontSize="small" />,
+                      testId: 'collection-upload-open',
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </Box>
       </Box>
 

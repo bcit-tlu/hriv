@@ -162,6 +162,12 @@ specified in detail.
 - Sentence-case headings; copy says "categorize", not "file".
 - Controls the user cannot use are hidden, not rendered translucent.
 - Buttons are themed MUI `Button`s, not pill `Fab`s.
+- Page headers share one action pattern (#2139): status controls and the
+  primary CTA stay visible; the remaining verbs collapse into a `⋮`
+  overflow at the row's far right (`HeaderActionsMenu`), and a lone
+  surviving item renders back as its button — never a one-item menu. Edit
+  affordances are breadcrumb pencils on the current crumb, not header
+  buttons. See [`ui-behaviour-spec.md`](ui-behaviour-spec.md).
 - On viewer pages at the `md` breakpoint and up, the OpenSeadragon viewer is
   the only flexible element; tile sizes never jump while resizing (fixed
   minimum, then scroll). Plans for layout changes state concrete pixel values.

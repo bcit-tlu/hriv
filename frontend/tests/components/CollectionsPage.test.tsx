@@ -2187,16 +2187,21 @@ describe('CollectionsPage', () => {
       expect(props.onDeleteImage).toBeDefined()
     })
 
-    it('renders Graph View before Manage on a synchronized detail (#1630)', async () => {
+    it('renders the lone Graph View item after Manage on a synchronized detail (#1630, #2139)', async () => {
       const detail = makeCollection({
         id: 9,
         type: 'synchronized',
         permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
       })
       renderPage({ selectedCollectionId: 9, detail })
+      // The overflow slot sits at the row's far right; a single surviving
+      // item (no upload on synchronized) renders as its button.
       const graph = screen.getByTestId('collection-graph-open')
       const manage = screen.getByRole('button', { name: 'Manage Images' })
-      expect(graph.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(manage.compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(
+        screen.queryByRole('button', { name: 'More collection actions' }),
+      ).not.toBeInTheDocument()
 
       fireEvent.click(graph)
       expect(await screen.findByTestId('collection-graph-dialog')).toBeInTheDocument()

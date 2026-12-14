@@ -1194,9 +1194,10 @@ updated`.
   to zoom, and drag to pan."
 
 **Graph View dialog (#1630).** On a synchronized detail the header carries
-an outlined **Graph View** button (`collection-graph-open`) between the
-Hide/Show toggle and **Manage Images**; on a sequence detail the same
-button lives in the viewer panel's **Links** tab — read-only, shown to
+**Graph View** (`collection-graph-open`) in the right-edge overflow slot —
+it renders as its button while it is the only item there (#2139); on a
+sequence detail the same button lives in the viewer panel's **Links** tab —
+read-only, shown to
 every viewer on both collection types. It opens `components/CollectionGraphDialog.tsx`
 (`Dialog maxWidth="md"`, ~70vh canvas) rendering the same
 `CollectionsGraph` component over `GET /api/collections/{id}/graph?order=`
@@ -1471,15 +1472,18 @@ ancestors the leading categories hide behind a "…" crumb whose tooltip and
 and every crumb ellipsizes rather than wrapping
 (`breadcrumbItemTextSx`/`breadcrumbCurrentTextSx`). Restricted
 program/group chips sit right after the breadcrumb, where the image view
-renders them. The actions are **Graph View** (synchronized only — on a
-sequence detail it lives in the viewer panel's **Links** tab) and **Manage Images**
+renders them. The primary action is **Manage Images**
 (`canEdit` — opens `CollectionManageDialog`, the mini-Browse member
 manager: drag to
 reorder, the corner remove control (tooltip "Remove image"),
 **Multi-select** + the bottom **Remove N Selected Images** to bulk-remove,
 **Choose images** to
 add via the search flow — all staged locally until **Done** commits the
-staged list once or **Cancel** discards it; #1566/#1567). Hiding/showing
+staged list once or **Cancel** discards it; #1566/#1567). The secondary
+verbs — **Graph View** (synchronized only — on a sequence detail it lives
+in the viewer panel's **Links** tab) and **Upload images** (#2101) —
+collapse into the right-edge `⋮` overflow (#2139); the two never co-occur,
+so the survivor renders as its button. Hiding/showing
 the collection lives in the Edit dialog's header (`HideShowButton`,
 including the locked **Hidden by Category** state when a filed category or
 ancestor is hidden; unhiding a non-Private draft gates **Save** behind
@@ -1867,8 +1871,9 @@ image…** (the Move Image dialog; keeping a link is offered there) and
 **Delete image…** (recycle-bin delete with the homed warning). Homed
 members never join the staged-removal selection.
 
-**Upload into a collection.** A sequence collection's viewer header also
-carries **Upload images**. Both affordances open `UploadImageModal` with
+**Upload into a collection.** A sequence collection's detail header also
+carries **Upload images** — in the right-edge overflow slot, rendered as
+its button while it is the only item (#2139). Both affordances open `UploadImageModal` with
 its destination fixed to `{kind: 'collection'}` (the `collectionId` prop
 wins over `categoryId` seeding) — and with the destination fixed the
 modal renders no category picker at all (#2102 pre-merge refinement) — so
@@ -1935,11 +1940,13 @@ a collection re-homes the image there. See
 `createCollectionWithImages`, `fitsCollectionCapacity`). Reuses the #1414
 API wrappers — no new endpoints.
 
-**Button.** An **Add to Collection** action sits after **Share View** in the
-image viewer action bar for every authenticated role (students included) and
-only while the deployment flag is on. It shares the viewer-action rules:
-desaturated when the image is inactive or hidden by category, disabled with
-the "Exit canvas edit mode first" tooltip while canvas edit mode is active.
+**Menu item.** An **Add to Collection** item sits beside **Share View** in
+the image view header's `⋮` overflow (`More image actions`, #2139) for
+every authenticated role (students included) and only while the deployment
+flag is on. It shares the viewer-action rules: the trigger desaturates when
+the image is inactive or hidden by category, and the item disables while
+canvas edit mode is active (the "Exit canvas edit mode first" tooltip rides
+the collapsed button).
 
 **Dialog.** Opening it loads `GET /api/collections` (unfiltered) and keeps
 rows with `permissions.can_edit`, grouped as _My collections_ (owner is the
@@ -2416,7 +2423,7 @@ collections feature flag is off, the modal hides collection results, the
 Collections chip, and the collections wording in the placeholder.
 
 **Image ids.** `App` keeps `addToCollectionImageIds` as state for the
-viewer's **Add to Collection** button (`[selectedImage.id]`); the search
+viewer's **Add to Collection** menu item (`[selectedImage.id]`); the search
 picker's footer feeds `handleSearchAddToCollection`, which stages into the
 Manage dialog's draft when that flow launched the modal (and otherwise
 opens `AddToCollectionDialog`). The dialog renders whenever

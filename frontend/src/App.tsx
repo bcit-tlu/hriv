@@ -9,10 +9,7 @@ import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
-import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
-import Menu from '@mui/material/Menu'
-import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
 import Popover from '@mui/material/Popover'
 import Typography from '@mui/material/Typography'
@@ -22,8 +19,9 @@ import Link from '@mui/material/Link'
 import Snackbar from '@mui/material/Snackbar'
 import Tooltip from '@mui/material/Tooltip'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
+import AddIcon from '@mui/icons-material/Add'
 import CloseIcon from '@mui/icons-material/Close'
-import MoreVertIcon from '@mui/icons-material/MoreVert'
+import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import Visibility from '@mui/icons-material/Visibility'
 import EditIcon from '@mui/icons-material/Edit'
@@ -164,6 +162,7 @@ import type {
 import { MAX_DEPTH } from './types'
 import AddCategoryDialog from './components/AddCategoryDialog'
 import ConvertToCollectionDialog from './components/ConvertToCollectionDialog'
+import HeaderActionsMenu, { type HeaderActionItem } from './components/HeaderActionsMenu'
 import EditCategoryDialog from './components/EditCategoryDialog'
 import { useColorMode } from './useColorMode'
 import { useBrowseData } from './useBrowseData'
@@ -576,7 +575,6 @@ export default function App() {
   const fileDragCounter = useRef(0)
   const [manageUploadOpen, setManageUploadOpen] = useState(false)
   const [addCatOpen, setAddCatOpen] = useState(false)
-  const [browseActionsAnchor, setBrowseActionsAnchor] = useState<HTMLElement | null>(null)
   const [pendingConvertCategory, setPendingConvertCategory] = useState<Category | null>(null)
   const [programsPopoverAnchor, setProgramsPopoverAnchor] = useState<HTMLElement | null>(null)
   const [groupsPopoverAnchor, setGroupsPopoverAnchor] = useState<HTMLElement | null>(null)
@@ -1168,7 +1166,8 @@ export default function App() {
   // Group management modal state (for Manage menu)
   const [groupModalOpen, setGroupModalOpen] = useState(false)
 
-  // Canvas edit mode — tracked here so we can disable conflicting UI (e.g. Edit Details)
+  // Canvas edit mode — tracked here so we can disable conflicting UI (e.g. the
+  // image-view edit pencil and Add to Collection)
   const [canvasEditActive, setCanvasEditActive] = useState(false)
   const canvasDraftDirtyRef = useRef(false)
   const canvasSavingRef = useRef(false)
@@ -3588,9 +3587,35 @@ export default function App() {
                         </Link>
                       )
                     })}
-                    <Typography variant="body2" color="text.primary" sx={breadcrumbCurrentTextSx}>
-                      {selectedImage.name}
-                    </Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                      <Typography variant="body2" color="text.primary" sx={breadcrumbCurrentTextSx}>
+                        {selectedImage.name}
+                      </Typography>
+                      {/* Edit pencil on the final crumb — the same affordance
+                          the category and collection breadcrumbs carry
+                          (#1567, #2139). Disabled while canvas edit mode owns
+                          the image. */}
+                      {canEditContent && (
+                        <Tooltip title={canvasEditActive ? 'Exit canvas edit mode first' : ''}>
+                          <span>
+                            <IconButton
+                              size="small"
+                              onClick={() => setImageEditOpen(true)}
+                              disabled={canvasEditActive}
+                              aria-label="Edit image details"
+                              sx={{
+                                ml: 0.25,
+                                p: 0,
+                                verticalAlign: 'middle',
+                                ...inactiveViewerActionSx,
+                              }}
+                            >
+                              <EditIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      )}
+                    </Box>
                   </MuiBreadcrumbs>
                   {renderBreadcrumbChips(
                     breadcrumbProgramItems,
@@ -3662,60 +3687,46 @@ export default function App() {
                         </Button>
                       )
                     })()}
-                  {collectionsEnabled && (
-                    <Tooltip
-                      title={
-                        canvasEditActive
-                          ? 'Exit canvas edit mode first'
-                          : 'Add this image to a collection'
+                  <HeaderActionsMenu
+                    label="More image actions"
+                    sx={inactiveViewerActionSx}
+                    onSelect={(key) => {
+                      if (key === 'add-to-collection') {
+                        setAddToCollectionImageIds([selectedImage.id])
+                        setAddToCollectionOpen(true)
+                      } else if (key === 'share-view') {
+                        copyShareLink()
                       }
-                    >
-                      <span>
-                        <Button
-                          variant="outlined"
-                          size="small"
-                          startIcon={<PlaylistAddIcon />}
-                          onClick={() => {
-                            setAddToCollectionImageIds([selectedImage.id])
-                            setAddToCollectionOpen(true)
-                          }}
-                          disabled={canvasEditActive}
-                          sx={inactiveViewerActionSx}
-                        >
-                          Add to Collection
-                        </Button>
-                      </span>
-                    </Tooltip>
-                  )}
-                  {canEditContent && (
-                    <Tooltip title={canvasEditActive ? 'Exit canvas edit mode first' : ''}>
-                      <span>
-                        <Button
-                          variant="contained"
-                          size="small"
-                          startIcon={<EditIcon />}
-                          onClick={() => setImageEditOpen(true)}
-                          disabled={canvasEditActive}
-                          sx={inactiveViewerActionSx}
-                        >
-                          Edit Details
-                        </Button>
-                      </span>
-                    </Tooltip>
-                  )}
-                  {features?.markers !== true && (
-                    <Tooltip title="Copy shareable link to clipboard">
-                      <Button
-                        variant="outlined"
-                        size="small"
-                        startIcon={<LinkIcon />}
-                        onClick={copyShareLink}
-                        sx={inactiveViewerActionSx}
-                      >
-                        Share View
-                      </Button>
-                    </Tooltip>
-                  )}
+                    }}
+                    items={(() => {
+                      // #2139: secondary verbs collapse into the ⋮ — Edit
+                      // Details moved to the breadcrumb pencil so the only
+                      // standing control besides the menu is Hide/Show.
+                      const items: HeaderActionItem[] = []
+                      if (collectionsEnabled) {
+                        items.push({
+                          key: 'add-to-collection',
+                          label: 'Add to Collection',
+                          icon: <PlaylistAddIcon fontSize="small" />,
+                          disabled: canvasEditActive,
+                          tooltip: canvasEditActive
+                            ? 'Exit canvas edit mode first'
+                            : 'Add this image to a collection',
+                        })
+                      }
+                      if (features?.markers !== true) {
+                        // Until the Links drawer ships behind the markers
+                        // flag, Share View lives here.
+                        items.push({
+                          key: 'share-view',
+                          label: 'Share View',
+                          icon: <LinkIcon fontSize="small" />,
+                          tooltip: 'Copy shareable link to clipboard',
+                        })
+                      }
+                      return items
+                    })()}
+                  />
                 </Box>
               </Box>
 
@@ -4033,8 +4044,28 @@ export default function App() {
                       currentCollections.length === 0
                         ? openCategory
                         : null
-                    const hasOverflowItems =
-                      showNewCollectionItem || showAddCategoryItem || convertTarget != null
+                    const actionItems: HeaderActionItem[] = []
+                    if (showNewCollectionItem) {
+                      actionItems.push({
+                        key: 'new-collection',
+                        label: 'New collection',
+                        icon: <AddIcon fontSize="small" />,
+                      })
+                    }
+                    if (showAddCategoryItem) {
+                      actionItems.push({
+                        key: 'add-category',
+                        label: 'Add Category',
+                        icon: <CreateNewFolderIcon fontSize="small" />,
+                      })
+                    }
+                    if (convertTarget != null) {
+                      actionItems.push({
+                        key: 'convert-to-collection',
+                        label: 'Convert to collection',
+                        dividerBefore: actionItems.length > 0,
+                      })
+                    }
                     return (
                       <Box
                         sx={{
@@ -4094,58 +4125,6 @@ export default function App() {
                               </Button>
                             )
                           })()}
-                        {hasOverflowItems && (
-                          <>
-                            <IconButton
-                              size="small"
-                              aria-label="More browse actions"
-                              aria-haspopup="menu"
-                              aria-expanded={browseActionsAnchor != null || undefined}
-                              onClick={(e) => setBrowseActionsAnchor(e.currentTarget)}
-                              sx={categoryPageHiddenSx}
-                            >
-                              <MoreVertIcon fontSize="small" />
-                            </IconButton>
-                            <Menu
-                              anchorEl={browseActionsAnchor}
-                              open={browseActionsAnchor != null}
-                              onClose={() => setBrowseActionsAnchor(null)}
-                            >
-                              {showNewCollectionItem && (
-                                <MenuItem
-                                  onClick={() => {
-                                    setBrowseActionsAnchor(null)
-                                    openBrowseCollectionCreate()
-                                  }}
-                                >
-                                  New collection
-                                </MenuItem>
-                              )}
-                              {showAddCategoryItem && (
-                                <MenuItem
-                                  onClick={() => {
-                                    setBrowseActionsAnchor(null)
-                                    setAddCatOpen(true)
-                                  }}
-                                >
-                                  Add Category
-                                </MenuItem>
-                              )}
-                              {convertTarget != null &&
-                                (showNewCollectionItem || showAddCategoryItem) && <Divider />}
-                              {convertTarget != null && (
-                                <MenuItem
-                                  onClick={() => {
-                                    setBrowseActionsAnchor(null)
-                                    setPendingConvertCategory(convertTarget)
-                                  }}
-                                >
-                                  Convert to collection
-                                </MenuItem>
-                              )}
-                            </Menu>
-                          </>
-                        )}
                         <Button
                           variant="contained"
                           size="small"
@@ -4155,6 +4134,20 @@ export default function App() {
                         >
                           Add Images
                         </Button>
+                        <HeaderActionsMenu
+                          label="More browse actions"
+                          sx={categoryPageHiddenSx}
+                          items={actionItems}
+                          onSelect={(key) => {
+                            if (key === 'new-collection') {
+                              openBrowseCollectionCreate()
+                            } else if (key === 'add-category') {
+                              setAddCatOpen(true)
+                            } else if (key === 'convert-to-collection' && convertTarget != null) {
+                              setPendingConvertCategory(convertTarget)
+                            }
+                          }}
+                        />
                       </Box>
                     )
                   })()}
