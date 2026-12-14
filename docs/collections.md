@@ -2279,8 +2279,10 @@ handle, so it never starts a drag, and it unmounts in Multi-select mode
 like the ✕. Its accessible name starts with the visible label ("Visible:
 <name>", "Hidden: <name>"). An image in a hidden category shows the switch
 off and disabled ("Hidden by category: <name>"). Both layouts share the
-thumb corners: the 28px hidden badge top-left, the 28px ✕ (or the
-Multi-select checkbox) top-right, and the position number (pane order, or
+thumb corners: the 28px hidden badge top-left, the 28px ✕ (a
+`background.paper` disc with a `divider` outline, so it reads the same over
+a photo or a position slot's dark letterbox; or the Multi-select checkbox)
+top-right, and the position number (pane order, or
 sequence order on sequence tiles) bottom-right. Sequence tiles are 120×120
 squares. Unlike the rest of
 the dialog it is not staged: `active` is an image field, not membership, so a click PATCHes

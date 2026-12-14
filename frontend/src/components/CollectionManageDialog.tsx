@@ -187,15 +187,50 @@ const slotCornerSx = {
   zIndex: 1,
 } as const
 
-/** 28px to match the hidden badge in the opposite corner. */
+/** 28px to match the hidden badge in the opposite corner. The outline keeps
+    the disc visible on a position slot's near-black letterbox, not just on
+    a photo. */
 const removeBadgeSx = {
   ...slotCornerSx,
   bgcolor: 'background.paper',
+  border: 1,
+  borderColor: 'divider',
   boxShadow: 1,
   width: 28,
   height: 28,
   '& svg': { fontSize: 18 },
 } as const
+
+/** The corner ✕ on a Manage tile — one component so the sequence grid and
+    the synchronized position map always draw the same badge. */
+function RemoveBadge({
+  name,
+  tooltip,
+  disabled,
+  onClick,
+}: {
+  name: string
+  tooltip: string
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <Tooltip title={tooltip}>
+      <IconButton
+        size="small"
+        aria-label={`Remove ${name} from collection`}
+        disabled={disabled}
+        onClick={onClick}
+        sx={{
+          ...removeBadgeSx,
+          '&:hover': { bgcolor: 'error.light', color: 'error.contrastText' },
+        }}
+      >
+        <CloseIcon />
+      </IconButton>
+    </Tooltip>
+  )
+}
 
 /** Sequence-grid thumb edge; the tile is exactly this wide so corner chrome
     sits on the thumb. */
@@ -547,20 +582,12 @@ function PositionSlotTile({
             }}
           />
         ) : (
-          <Tooltip title="Remove image">
-            <IconButton
-              size="small"
-              aria-label={`Remove ${image.slot?.label || image.name} from collection`}
-              disabled={disabled}
-              onClick={() => onRemove(image)}
-              sx={{
-                ...removeBadgeSx,
-                '&:hover': { bgcolor: 'error.light', color: 'error.contrastText' },
-              }}
-            >
-              <CloseIcon />
-            </IconButton>
-          </Tooltip>
+          <RemoveBadge
+            name={image.slot?.label || image.name}
+            tooltip="Remove image"
+            disabled={disabled}
+            onClick={() => onRemove(image)}
+          />
         )}
         {hideToggle && !selecting && (
           <HideToggleSwitch image={image} state={hideToggle} disabled={disabled} />
@@ -816,27 +843,17 @@ function SortableMemberTile({
           </Menu>
         </>
       ) : (
-        <Tooltip
-          title={
+        <RemoveBadge
+          name={imageLabel}
+          tooltip={
             homesEnabled
               ? // Linked member (#2101): removal is collection-local only.
                 'Remove from this collection — the image stays where it lives'
               : 'Remove image'
           }
-        >
-          <IconButton
-            size="small"
-            aria-label={`Remove ${imageLabel} from collection`}
-            disabled={disabled}
-            onClick={() => onRemove(image)}
-            sx={{
-              ...removeBadgeSx,
-              '&:hover': { bgcolor: 'error.light', color: 'error.contrastText' },
-            }}
-          >
-            <CloseIcon />
-          </IconButton>
-        </Tooltip>
+          disabled={disabled}
+          onClick={() => onRemove(image)}
+        />
       )}
       {hideToggle && !selecting && (
         <HideToggleSwitch image={image} state={hideToggle} disabled={disabled} />
