@@ -117,10 +117,11 @@ with deterministic fixtures.
   secondary verbs collapse into the right-edge `⋮` overflow (`HeaderActionsMenu`,
   #2139): **Graph View** (synchronized only; the sequence one lives in the viewer
   panel's Links tab) and **Upload images** (#2101). The two never co-occur, so the
-  lone item renders as its button. Hiding/showing a
-  collection lives in the Edit dialog's header (`HideShowButton`, including
-  the locked "Hidden by Category" state) — the page header carries no
-  one-click control.
+  lone item renders as its button. A one-click **Hide Collection** / **Show
+  Collection** button (`HideShowButton`, #2147) sits before **Manage Images** for
+  curators (`canHide`) on non-Private collections, locking to disabled **Hidden by
+  Category** when the filed category (or an ancestor) is hidden and gating **Show**
+  behind `ShowItemConfirmDialog` (the Edit dialog header keeps the same control).
   **Edit** is a pencil on the final breadcrumb item; the access cue and
   left-aligned description sit on the second row while the "Managed by …"
   owner line (with a `canTransfer` transfer affordance) sits right-aligned

@@ -82,6 +82,7 @@ import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
 import HeaderActionsMenu, { type HeaderActionItem } from './HeaderActionsMenu'
+import HideShowButton from './HideShowButton'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { buildCategoryPaths } from './CategoryBreadcrumb'
 import {
@@ -373,6 +374,8 @@ function CollectionDetailHeader({
   onConvertPersonal,
   onConvertCategory,
   onDeleteCollection,
+  onToggleHidden,
+  togglingHidden,
   canFile,
   categoryHidden,
   syncActionsRef,
@@ -409,10 +412,15 @@ function CollectionDetailHeader({
   onConvertPersonal?: () => void
   onConvertCategory?: () => void
   onDeleteCollection?: () => void
+  /** Curatorial one-click hide/show (#2147): wired to `handleToggleHidden`,
+   *  which hides directly and gates Show behind `ShowItemConfirmDialog`. */
+  onToggleHidden?: () => void
+  /** Disables the Hide/Show button while a toggle request is in flight. */
+  togglingHidden?: boolean
   /** The filed category (or an ancestor) is hidden — the collection is
    *  invisible to students regardless of its own `hidden` flag, so the
-   *  header desaturates like the image view (and `CollectionEditDialog`
-   *  shows the locked "Hidden by Category" state). */
+   *  header desaturates and shows the locked "Hidden by Category" state
+   *  like the image view and `CollectionEditDialog`. */
   categoryHidden?: boolean
   /** Ref for the slot beside the description that hosts the synchronized
    *  viewer's Restore/Save controls via portal (#1683). */
@@ -654,9 +662,21 @@ function CollectionDetailHeader({
           ))}
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
-          {/* Hiding lives in the Edit dialog's header (HideShowButton),
-              which also shows the locked "Hidden by Category" state — no
-              one-click control on the page itself. */}
+          {/* One-click Hide/Show (#2147), matching Hide Category / Hide Image:
+              curatorial (`canHide`), omitted for Private collections (Private
+              cannot be hidden), and locked to "Hidden by Category" when the
+              filed category or an ancestor is hidden. */}
+          {collection.permissions.canHide &&
+            collection.visibility !== 'private' &&
+            onToggleHidden && (
+              <HideShowButton
+                noun="Collection"
+                hidden={collection.hidden}
+                onToggle={() => onToggleHidden()}
+                disabled={Boolean(togglingHidden || categoryHidden)}
+                disabledLabel={categoryHidden ? 'Hidden by Category' : undefined}
+              />
+            )}
           {/* Manage opens the member dialog (reorder/add/remove, #1566) — it
               replaces the old sequence-only Reorder toggle and applies to
               both collection types. Solid red like the header's other
@@ -1102,8 +1122,8 @@ export default function CollectionsPage({
       .finally(() => setTogglingHidden(false))
   }
   // Hide stays one-click; Show names the audience it restores before it
-  // commits (epic #1975 §4, #1982) — from the table's visibility toggle;
-  // on a detail page hiding happens in the Edit dialog's header instead.
+  // commits (epic #1975 §4, #1982) — shared by the table's visibility switch
+  // and the detail header's Hide/Show button (#2147).
   const handleToggleHidden = (target: CollectionSummary): Promise<unknown> => {
     if (target.hidden) {
       setShowConfirm(target)
@@ -1751,6 +1771,8 @@ export default function CollectionsPage({
                   ? () => setPendingDeleteCollection(detail)
                   : undefined
               }
+              onToggleHidden={() => void handleToggleHidden(detail)}
+              togglingHidden={togglingHidden}
               categoryHidden={detailCategoryHidden}
               thumbnailsVisible={sequenceThumbnails.open}
               onToggleThumbnails={() => sequenceThumbnails.setOpen((open) => !open)}
@@ -1817,6 +1839,8 @@ export default function CollectionsPage({
                   ? () => setPendingDeleteCollection(detail)
                   : undefined
               }
+              onToggleHidden={() => void handleToggleHidden(detail)}
+              togglingHidden={togglingHidden}
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
               currentUser={currentUser}

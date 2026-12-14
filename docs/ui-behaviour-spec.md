@@ -715,13 +715,16 @@ returned by the API (UX only — the backend re-checks).
   action-cluster gap.
   **Edit** (`canEdit`) is a pencil on the final crumb, and an owners
   pencil sits beside the owner name
-  (`canTransfer`). Hiding/showing the collection lives in the Edit
-  dialog's `HideShowButton` (PATCHes `hidden` with the OCC version;
-  **Show** gates Save on `ShowItemConfirmDialog`, naming the audience the
-  show restores — except a Private draft, which restores no student
-  audience and saves directly, #1982) — the header carries no one-click
-  control. The
-  table's per-row Visibility switch keeps direct hide/show on the list.
+  (`canTransfer`). The detail header also carries a one-click **Hide
+  Collection** / **Show Collection** button (`HideShowButton`, #2147)
+  gated on `canHide` for non-Private collections — matching **Hide
+  Category** / **Hide Image** placement before the primary CTA, locking
+  to disabled **Hidden by Category** when the filed category (or an
+  ancestor) is hidden, hiding directly, and gating **Show** behind
+  `ShowItemConfirmDialog` (naming the restored audience, #1982).
+  Hiding/showing also remains in the Edit dialog's `HideShowButton`
+  (where a Private draft saves directly without confirmation, #2052) and
+  in the table's per-row Visibility switch.
   Filing also stays in the edit dialog's category picker
   (#1566); the header's **Move Collection** item opens the same
   `MoveCollectionDialog` as the structure row menu.

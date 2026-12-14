@@ -2423,6 +2423,7 @@ describe('CollectionsPage', () => {
           id: 9,
           type: 'sequence',
           categoryId: 11,
+          visibility: 'public',
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
         categories: [
@@ -2434,29 +2435,117 @@ describe('CollectionsPage', () => {
           }),
         ],
       })
-      // Header controls desaturate like an own-hidden collection (#1567) —
-      // the locked "Hidden by Category" state itself lives in the Edit dialog.
+      // Header controls desaturate like an own-hidden collection (#1567) and
+      // the header Hide/Show button renders the locked "Hidden by Category"
+      // state (#2147).
       expect(screen.getByRole('button', { name: 'Manage Images' })).toHaveStyle({
         filter: 'grayscale(1)',
       })
       expect(screen.getByRole('button', { name: 'Edit collection' })).toHaveStyle({
         filter: 'grayscale(1)',
       })
+      const lockedBtn = screen.getByRole('button', { name: 'Hidden by Category' })
+      expect(lockedBtn).toBeDisabled()
+      expect(lockedBtn).toHaveTextContent('Hidden by Category')
       // …and the flag reaches the viewer so the filmstrip desaturates too.
       expect(sequenceViewerProps.current?.hidden).toBe(true)
     })
 
-    it('shows no hide/show control in the detail header — hiding lives in Edit', () => {
+    it('renders a one-click Hide Collection button in the detail header (#2147)', async () => {
+      const user = userEvent.setup()
+      const onToggleHidden = vi.fn().mockResolvedValue(undefined)
+      const detail = makeCollection({
+        id: 9,
+        type: 'sequence',
+        visibility: 'public',
+        hidden: false,
+        permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
+      })
+      renderPage({ selectedCollectionId: 9, detail, onToggleHidden })
+      const btn = screen.getByRole('button', { name: 'Hide Collection from students' })
+      expect(btn).toHaveTextContent('Hide Collection')
+      expect(btn).toBeEnabled()
+      await user.click(btn)
+      await waitFor(() => expect(onToggleHidden).toHaveBeenCalledWith(detail))
+    })
+
+    it('gates Show Collection in the detail header behind ShowItemConfirmDialog (#2147)', async () => {
+      const user = userEvent.setup()
+      const onToggleHidden = vi.fn().mockResolvedValue(undefined)
+      const detail = makeCollection({
+        id: 9,
+        type: 'synchronized',
+        visibility: 'restricted',
+        programIds: [1],
+        hidden: true,
+        permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
+      })
+      renderPage({ selectedCollectionId: 9, detail, onToggleHidden })
+      const btn = screen.getByRole('button', { name: 'Show Collection to students' })
+      expect(btn).toHaveTextContent('Show Collection')
+      expect(btn).toHaveStyle({ filter: 'grayscale(1)' })
+      await user.click(btn)
+      expect(onToggleHidden).not.toHaveBeenCalled()
+      expect(await screen.findByText(/Show collection\?/i)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(onToggleHidden).not.toHaveBeenCalled()
+      await user.click(btn)
+      await user.click(await screen.findByRole('button', { name: 'Show' }))
+      await waitFor(() => expect(onToggleHidden).toHaveBeenCalledWith(detail))
+    })
+
+    it('omits the detail header Hide/Show button for Private collections and non-curators (#2147)', () => {
+      const { unmount } = renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({
+          id: 9,
+          visibility: 'private',
+          hidden: false,
+          permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
+        }),
+      })
+      expect(
+        screen.queryByRole('button', {
+          name: /Hide Collection|Show Collection|Hidden by Category/,
+        }),
+      ).not.toBeInTheDocument()
+      unmount()
+
+      renderPage({
+        selectedCollectionId: 10,
+        detail: makeCollection({
+          id: 10,
+          visibility: 'public',
+          hidden: false,
+          permissions: { canEdit: true, canDelete: true, canTransfer: false, canHide: false },
+        }),
+      })
+      expect(
+        screen.queryByRole('button', {
+          name: /Hide Collection|Show Collection|Hidden by Category/,
+        }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('surfaces a detail header hide failure through onViewerError (#2147)', async () => {
+      const user = userEvent.setup()
+      const onToggleHidden = vi.fn().mockRejectedValue(new Error('conflict'))
+      const onViewerError = vi.fn()
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
           id: 9,
+          visibility: 'public',
+          hidden: false,
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
+        onToggleHidden,
+        onViewerError,
       })
-      expect(screen.queryByTestId('collection-hide-toggle')).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Hide collection' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Show collection' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Hide Collection from students' }))
+      await waitFor(() =>
+        expect(onViewerError).toHaveBeenCalledWith('Failed to update the collection.'),
+      )
     })
 
     it('calls onToggleHidden from the table visibility switch', async () => {

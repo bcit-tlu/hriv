@@ -1487,14 +1487,18 @@ staged list once or **Cancel** discards it; #1566/#1567). The secondary
 verbs — **Graph View** (synchronized only — on a sequence detail it lives
 in the viewer panel's **Links** tab) and **Upload images** (#2101) —
 collapse into the right-edge `⋮` overflow (#2139); the two never co-occur,
-so the survivor renders as its button. Hiding/showing
-the collection lives in the Edit dialog's header (`HideShowButton`,
-including the locked **Hidden by Category** state when a filed category or
-ancestor is hidden; unhiding a non-Private draft gates **Save** behind
-`ShowItemConfirmDialog`, naming the audience it restores, while a Private
-draft saves directly without confirmation, #1982, #2051, #2052) — the detail header carries
-no one-click Hide/Show button, while the Collections table's per-row
-Visibility switch keeps direct hide/show on the list. **Edit** is a pencil on the final
+so the survivor renders as its button. The detail header also carries a
+one-click **Hide Collection** / **Show Collection** control
+(`HideShowButton`, #2147) beside **Manage Images**, gated on `canHide`
+for non-Private collections — locking to disabled **Hidden by Category**
+when the filed category (or an ancestor) is hidden, hiding directly, and
+gating **Show** behind `ShowItemConfirmDialog`. Hiding/showing also
+lives in the Edit dialog's header (`HideShowButton`, including the
+locked **Hidden by Category** state; unhiding a non-Private draft gates
+**Save** behind `ShowItemConfirmDialog`, naming the audience it
+restores, while a Private draft saves directly without confirmation,
+#1982, #2051, #2052) and in the Collections table's per-row Visibility
+switch. **Edit** is a pencil on the final
 breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
 `canEdit` or filing rights (`canFile`), and the owners affordance is the
 transfer-horizontal (`SwapHoriz`) icon beside the

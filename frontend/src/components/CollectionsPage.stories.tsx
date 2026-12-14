@@ -496,8 +496,8 @@ export const DetailFiled: Story = {
 
 export const DetailHidden: Story = {
   name: 'Detail (hidden)',
-  // Curator view of a hidden collection (#1559): the controls desaturate
-  // (no Hidden chip, #1567); showing happens in the Edit dialog.
+  // Curator view of a hidden collection (#1559, #2147): the controls desaturate
+  // (no Hidden chip, #1567) and the header offers Show Collection.
   args: {
     selectedCollectionId: 5,
     detail: { ...filedDetail, hidden: true },
