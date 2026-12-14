@@ -2289,8 +2289,11 @@ sequence order on sequence tiles) bottom-right. Sequence tiles are 120×120
 squares. Unlike the rest of
 the dialog it is not staged: `active` is an image field, not membership, so a click PATCHes
 `{ active }` with the member's `version` immediately — optimistic in the
-draft, rolled back with an `onError` message on failure (including a 409
-version conflict) — and hands the response to `onImageRenewed`, which
+draft, rolled back with an `onError` message on failure. A 409 version
+conflict carries no current image, so the dialog re-fetches it
+(`fetchImage`) and adopts its `active`, `version` and category before
+reporting, so the next toggle sends a current If-Match — and hands the
+response to `onImageRenewed`, which
 refreshes the open detail and the Browse tree. Hiding applies to the image
 everywhere, not just this collection. The toggle is disabled while its
 request is in flight, absent in Multi-select mode (like the ✕), and

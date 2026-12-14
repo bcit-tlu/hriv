@@ -42,7 +42,14 @@ import { move } from '@dnd-kit/helpers'
 import { PointerActivationConstraints } from '@dnd-kit/dom'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
 
-import { updateImage, userMessage, type ApiImage, type CollectionRef } from '../api'
+import {
+  ApiError,
+  fetchImage,
+  updateImage,
+  userMessage,
+  type ApiImage,
+  type CollectionRef,
+} from '../api'
 import { AuthContext } from '../authContextValue'
 import { fitsCollectionCapacity } from '../useAddToCollection'
 import { apiImageToItem } from '../collectionUtils'
@@ -1129,7 +1136,25 @@ export default function CollectionManageDialog({
         onImageRenewed(updated)
       } catch (err) {
         patchImageInDraft(image.id, { active: image.active })
-        onError(userMessage(err, `Failed to ${nextActive ? 'show' : 'hide'} the image.`))
+        if (err instanceof ApiError && err.status === 409) {
+          // The 409 carries no current image, and the draft's version is now
+          // stale, so every retry would 409 too. Adopt the image as it is now.
+          try {
+            const current = await fetchImage(image.id)
+            const fresh = apiImageToItem(current)
+            patchImageInDraft(image.id, {
+              active: fresh.active,
+              version: fresh.version,
+              categoryId: fresh.categoryId,
+            })
+            onImageRenewed(current)
+            onError('This image was changed by someone else. It now shows its latest state.')
+          } catch (refreshErr) {
+            onError(userMessage(refreshErr, 'Failed to reload the image.'))
+          }
+        } else {
+          onError(userMessage(err, `Failed to ${nextActive ? 'show' : 'hide'} the image.`))
+        }
       } finally {
         setPendingHideIds((prev) => {
           const next = new Set(prev)

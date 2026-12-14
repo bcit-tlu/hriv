@@ -1354,10 +1354,8 @@ describe('CollectionManageDialog — hide toggle', () => {
     expect(screen.queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
   })
 
-  it('rolls back and reports when the save fails, e.g. a version conflict', async () => {
-    vi.spyOn(api, 'updateImage').mockRejectedValue(
-      new api.ApiError(409, 'Image was modified by someone else.'),
-    )
+  it('rolls back and reports when the save fails', async () => {
+    vi.spyOn(api, 'updateImage').mockRejectedValue(new api.ApiError(500, 'Server error'))
     const { props } = renderDialog({}, 'instructor')
     await act(async () => {
       fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
@@ -1365,6 +1363,41 @@ describe('CollectionManageDialog — hide toggle', () => {
     expect(props.onError).toHaveBeenCalledTimes(1)
     expect(props.onImageRenewed).not.toHaveBeenCalled()
     expect(screen.queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Visible: Slice 1' })).toBeEnabled()
+  })
+
+  it('adopts the current image after a version conflict so a retry can succeed', async () => {
+    const update = vi
+      .spyOn(api, 'updateImage')
+      .mockRejectedValueOnce(new api.ApiError(409, 'Resource has been modified by another client'))
+      .mockResolvedValueOnce(patchedImage(100, false, 6))
+    // Someone else bumped the image to version 5 and left it visible.
+    const fetch = vi.spyOn(api, 'fetchImage').mockResolvedValue(patchedImage(100, true, 5))
+    const { props } = renderDialog({}, 'instructor')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    })
+    expect(fetch).toHaveBeenCalledWith(100)
+    expect(props.onImageRenewed).toHaveBeenCalledTimes(1)
+    expect(props.onError).toHaveBeenCalledWith(
+      'This image was changed by someone else. It now shows its latest state.',
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    })
+    expect(update).toHaveBeenLastCalledWith(100, { active: false }, 5)
+    expect(screen.getByRole('switch', { name: 'Hidden: Slice 1' })).toBeEnabled()
+  })
+
+  it('reports when reloading the image after a version conflict fails', async () => {
+    vi.spyOn(api, 'updateImage').mockRejectedValue(new api.ApiError(409, 'Conflict'))
+    vi.spyOn(api, 'fetchImage').mockRejectedValue(new api.ApiError(500, 'Server error'))
+    const { props } = renderDialog({}, 'instructor')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    })
+    expect(props.onError).toHaveBeenCalledTimes(1)
+    expect(props.onImageRenewed).not.toHaveBeenCalled()
     expect(screen.getByRole('switch', { name: 'Visible: Slice 1' })).toBeEnabled()
   })
 
