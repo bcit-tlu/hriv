@@ -13,18 +13,17 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
 import Checkbox from '@mui/material/Checkbox'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
 import Menu from '@mui/material/Menu'
+import Switch from '@mui/material/Switch'
 import Tooltip from '@mui/material/Tooltip'
-import { alpha, type Theme } from '@mui/material/styles'
 import Typography from '@mui/material/Typography'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
 import CloseIcon from '@mui/icons-material/Close'
-import VisibilityIcon from '@mui/icons-material/Visibility'
-import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import DeleteIcon from '@mui/icons-material/Delete'
 import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
@@ -362,83 +361,51 @@ interface HideToggleState {
   onToggle: (image: ImageItem) => void
 }
 
-const HIDE_OVERLAY_CLASS = 'hide-overlay'
-/** On the tile wrapper: reveal its hide overlay on hover or keyboard focus. */
-const revealHideOverlaySx = {
-  [`&:hover .${HIDE_OVERLAY_CLASS}, & .${HIDE_OVERLAY_CLASS}:focus-within`]: { opacity: 1 },
-} as const
-
-/** Hover overlay on a tile's thumb: a dark scrim with an eye in the
-    bottom-left corner that hides or shows the image. The scrim lets pointer
-    events through so the slot still drags; only the eye takes clicks, and it
-    stays in a corner so a drag from the thumb's centre reaches the handle. */
-function HideOverlay({
+/** "Visible" switch under a tile's caption — outside the thumb and always
+    shown, so it needs no hover, and its label is part of the tap target on
+    touch. On = visible to students. A locked image (hidden category) is off
+    and disabled. */
+function HideToggleSwitch({
   image,
   state,
   disabled,
-  aspectRatio,
 }: {
   image: ImageItem
   state: HideToggleState
   disabled: boolean
-  /** The thumb's aspect ratio — the scrim covers the thumb, not the caption. */
-  aspectRatio: string
 }) {
   const name = image.slot?.label || image.name
   const hidden = !image.active
   const locked = state.categoryHidden
+  const label = hidden || locked ? 'Hidden' : 'Visible'
   return (
-    <Box
-      className={HIDE_OVERLAY_CLASS}
-      sx={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        width: '100%',
-        aspectRatio,
-        borderRadius: 1,
-        zIndex: 1,
-        bgcolor: (theme: Theme) => alpha(theme.palette.common.black, 0.5),
-        opacity: 0,
-        transition: 'opacity 0.15s',
-        pointerEvents: 'none',
-      }}
+    <Tooltip
+      title={locked ? 'Hidden by Category' : hidden ? 'Show to students' : 'Hide from students'}
     >
-      <Tooltip title={locked ? 'Hidden by Category' : hidden ? 'Show image' : 'Hide image'}>
-        {/* A disabled button fires no events, so the tooltip needs a host. */}
-        <Box
-          component="span"
-          sx={{
-            position: 'absolute',
-            left: 6,
-            bottom: 6,
-            display: 'inline-flex',
-            pointerEvents: 'auto',
-          }}
-        >
-          <IconButton
-            aria-label={
-              locked ? `${name} is hidden by its category` : `${hidden ? 'Show' : 'Hide'} ${name}`
-            }
-            disabled={locked || disabled || state.pending}
-            onClick={() => state.onToggle(image)}
-            data-testid={`hide-toggle-${memberKey(image)}`}
-            sx={{
-              // Same 28px chip as the ✕ in the top-right corner.
-              width: 28,
-              height: 28,
-              bgcolor: 'background.paper',
-              boxShadow: 1,
-              '& svg': { fontSize: 18 },
-              '&:hover': { bgcolor: 'background.paper' },
-              '&.Mui-disabled': { bgcolor: 'background.paper' },
-            }}
-          >
-            {hidden || locked ? <VisibilityOffIcon /> : <VisibilityIcon />}
-          </IconButton>
-        </Box>
-      </Tooltip>
-    </Box>
+      {/* A disabled switch fires no events, so the tooltip needs a host. */}
+      <Box component="span" sx={{ display: 'flex' }}>
+        <FormControlLabel
+          label={label}
+          control={
+            <Switch
+              size="small"
+              checked={!hidden && !locked}
+              disabled={locked || disabled || state.pending}
+              onChange={() => state.onToggle(image)}
+              data-testid={`hide-toggle-${memberKey(image)}`}
+              slotProps={{
+                input: {
+                  // Starts with the visible label (label-in-name).
+                  'aria-label': locked ? `Hidden by category: ${name}` : `${label}: ${name}`,
+                },
+              }}
+            />
+          }
+          slotProps={{ typography: { variant: 'caption', color: 'text.secondary' } }}
+          sx={{ m: 0, ml: -0.75 }}
+        />
+      </Box>
+    </Tooltip>
   )
 }
 
@@ -519,7 +486,6 @@ function PositionSlotTile({
           outline: selecting && selected ? '2px solid' : 'none',
           outlineColor: 'primary.main',
           outlineOffset: 2,
-          ...revealHideOverlaySx,
         }}
       >
         <Box
@@ -552,15 +518,6 @@ function PositionSlotTile({
             onImageRenewed={onImageRenewed}
           />
         </Box>
-        {/* Out of the way mid-drag, so a drop target isn't dimmed. */}
-        {hideToggle && !selecting && !isDragSource && !isDropTarget && (
-          <HideOverlay
-            image={image}
-            state={hideToggle}
-            disabled={disabled}
-            aspectRatio={`${SLOT_WIDTH} / ${SLOT_THUMB_HEIGHT}`}
-          />
-        )}
         {selecting ? (
           <Checkbox
             checked={selected}
@@ -604,6 +561,9 @@ function PositionSlotTile({
               <CloseIcon />
             </IconButton>
           </Tooltip>
+        )}
+        {hideToggle && !selecting && (
+          <HideToggleSwitch image={image} state={hideToggle} disabled={disabled} />
         )}
       </Box>
     </Box>
@@ -687,7 +647,7 @@ function SortableMemberTile({
   // Selecting disables the sortable entirely (#1567): a click toggles the
   // tile into the removal set instead of arming a drag — pointer AND
   // keyboard (the sensor returns early on `source.disabled`).
-  const { ref, handleRef, isDragSource, isDropTarget } = useSortable({
+  const { ref, handleRef, isDragSource } = useSortable({
     id: itemIdFor(memberKey(image)),
     index,
     type: 'collection-manage-item',
@@ -728,7 +688,6 @@ function SortableMemberTile({
         // Air between the selection outline and the caption (#1567).
         p: selecting ? 0.5 : 0,
         boxSizing: 'content-box',
-        ...revealHideOverlaySx,
       }}
     >
       <Box
@@ -879,9 +838,8 @@ function SortableMemberTile({
           </IconButton>
         </Tooltip>
       )}
-      {/* Out of the way mid-drag, so a drop target isn't dimmed. */}
-      {hideToggle && !selecting && !isDragSource && !isDropTarget && (
-        <HideOverlay image={image} state={hideToggle} disabled={disabled} aspectRatio="1" />
+      {hideToggle && !selecting && (
+        <HideToggleSwitch image={image} state={hideToggle} disabled={disabled} />
       )}
     </Box>
   )
@@ -1475,7 +1433,7 @@ export default function CollectionManageDialog({
                       : 'Drag thumbnails to reorder, or use a tile’s corner control to remove an ' +
                         'image from the collection. Changes apply when you choose Done.') +
                   (canHide
-                    ? ' Hover an image and choose the eye to hide or show it for students ' +
+                    ? ' Use the Visible switch under an image to hide or show it for students ' +
                       'everywhere; it saves right away.'
                     : '')}
             </Typography>

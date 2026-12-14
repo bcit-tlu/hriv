@@ -2271,14 +2271,18 @@ the hidden badge in both the filmstrip and Manage dialog.
 
 **Hide toggle (#2054).** Callers with hide authority (`canEditContent`:
 admin/instructor — the same rule `PATCH /api/images/{id}` enforces) get a
-28px eye chip in the bottom-left corner of a dark scrim over each Manage
-tile's thumb that appears on hover or keyboard focus. Both layouts share the
-corners: the 28px hidden badge top-left, the 28px ✕ (or the Multi-select
-checkbox) top-right, the eye bottom-left, and the position number (pane
-order, or sequence order on sequence tiles) bottom-right. Sequence tiles are
-120×120 squares. The eye stays out of the thumb's centre so a drag started
-there reaches the drag handle. The scrim is `pointer-events: none` so the slot still drags, and it
-unmounts on the drag source and drop target mid-drag. Unlike the rest of
+small **Visible** switch (MUI `Switch` in a `FormControlLabel`; on =
+visible to students, label "Visible" / "Hidden") under each Manage tile's
+caption. It sits outside the thumb and is always shown, so it needs no
+hover, and the label widens the tap target on touch; it is outside the drag
+handle, so it never starts a drag, and it unmounts in Multi-select mode
+like the ✕. Its accessible name starts with the visible label ("Visible:
+<name>", "Hidden: <name>"). An image in a hidden category shows the switch
+off and disabled ("Hidden by category: <name>"). Both layouts share the
+thumb corners: the 28px hidden badge top-left, the 28px ✕ (or the
+Multi-select checkbox) top-right, and the position number (pane order, or
+sequence order on sequence tiles) bottom-right. Sequence tiles are 120×120
+squares. Unlike the rest of
 the dialog it is not staged: `active` is an image field, not membership, so a click PATCHes
 `{ active }` with the member's `version` immediately — optimistic in the
 draft, rolled back with an `onError` message on failure (including a 409

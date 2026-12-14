@@ -170,8 +170,8 @@ export const HiddenSynchronizedMember: Story = {
   },
 }
 
-/** Instructors get a big hide/show eye centred in a dark overlay that
-    appears when a tile is hovered — sequence tiles and position slots alike. */
+/** Instructors get an always-visible Visible switch under each tile —
+    sequence tiles and position slots alike. */
 const INSTRUCTOR = {
   currentUser: { id: 7, name: 'Ada Lovelace', role: 'instructor' },
   canEditContent: true,
@@ -196,9 +196,9 @@ export const InstructorHideControls: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await expect(
-      await body.findByRole('button', { name: 'Hide Skull — frontal' }),
+      await body.findByRole('switch', { name: 'Visible: Skull — frontal' }),
     ).toBeInTheDocument()
-    await expect(body.getByRole('button', { name: 'Show Skull — lateral' })).toBeInTheDocument()
+    await expect(body.getByRole('switch', { name: 'Hidden: Skull — lateral' })).toBeInTheDocument()
   },
 }
 
@@ -215,7 +215,7 @@ export const InstructorHideControlsSynchronized: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     const slot = await body.findByTestId('manage-slot-1')
-    await expect(within(slot).getByRole('button', { name: 'Hide H&E' })).toBeInTheDocument()
+    await expect(within(slot).getByRole('switch', { name: 'Visible: H&E' })).toBeInTheDocument()
     await expect(
       within(body.getByTestId('manage-slot-2')).getByTestId('hidden-image-badge'),
     ).toBeInTheDocument()

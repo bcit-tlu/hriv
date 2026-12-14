@@ -1054,7 +1054,9 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
       await confirmMove({ kind: 'root' }, true)
       await act(async () => {
         fireEvent.click(
-          within(screen.getByTestId('manage-tile-2')).getByRole('button', { name: 'Hide Slice 1' }),
+          within(screen.getByTestId('manage-tile-2')).getByRole('switch', {
+            name: 'Visible: Slice 1',
+          }),
         )
       })
 
@@ -1062,7 +1064,7 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
       expect(screen.getAllByTestId('hidden-image-badge')).toHaveLength(2)
     })
 
-    it('a keep-link move into a hidden category locks the eye', async () => {
+    it('a keep-link move into a hidden category locks the switch', async () => {
       const user = userEvent.setup()
       const spy = vi.spyOn(api, 'updateImage')
       renderDialog(
@@ -1088,10 +1090,10 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
       for (const key of [1, 2]) {
         const tile = screen.getByTestId(`manage-tile-${key}`)
         expect(
-          within(tile).getByRole('button', { name: 'Slice 1 is hidden by its category' }),
+          within(tile).getByRole('switch', { name: 'Hidden by category: Slice 1' }),
         ).toBeDisabled()
       }
-      expect(screen.queryByRole('button', { name: 'Hide Slice 1' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('switch', { name: 'Visible: Slice 1' })).not.toBeInTheDocument()
       expect(spy).not.toHaveBeenCalled()
     })
 
@@ -1310,12 +1312,12 @@ function patchedImage(id: number, active: boolean, version: number): api.ApiImag
 describe('CollectionManageDialog — hide toggle', () => {
   it.each(['admin', 'instructor'] as const)('offers the toggle to %s', (role) => {
     renderDialog({}, role)
-    expect(screen.getByRole('button', { name: 'Hide Slice 1' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Visible: Slice 1' })).toBeInTheDocument()
   })
 
   it.each(['staff', 'student'] as const)('withholds the toggle from %s', (role) => {
     renderDialog({}, role)
-    expect(screen.queryByRole('button', { name: 'Hide Slice 1' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Visible: Slice 1' })).not.toBeInTheDocument()
   })
 
   it('hides an image immediately and refreshes the collection behind the dialog', async () => {
@@ -1323,14 +1325,14 @@ describe('CollectionManageDialog — hide toggle', () => {
     const spy = vi.spyOn(api, 'updateImage').mockResolvedValue(updated)
     const { props } = renderDialog({}, 'instructor')
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Hide Slice 1' }))
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
     })
     expect(spy).toHaveBeenCalledWith(100, { active: false }, 1)
     expect(props.onImageRenewed).toHaveBeenCalledWith(updated)
     expect(
       within(screen.getByTestId('manage-tile-100')).getByTestId('hidden-image-badge'),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Show Slice 1' })).toBeEnabled()
+    expect(screen.getByRole('switch', { name: 'Hidden: Slice 1' })).toBeEnabled()
     // Hiding is not a membership edit: nothing is staged for Done.
     expect(props.onSaveMembers).not.toHaveBeenCalled()
   })
@@ -1346,7 +1348,7 @@ describe('CollectionManageDialog — hide toggle', () => {
       'admin',
     )
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Show Slice 1' }))
+      fireEvent.click(screen.getByRole('switch', { name: 'Hidden: Slice 1' }))
     })
     expect(spy).toHaveBeenCalledWith(100, { active: true }, 2)
     expect(screen.queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
@@ -1358,22 +1360,22 @@ describe('CollectionManageDialog — hide toggle', () => {
     )
     const { props } = renderDialog({}, 'instructor')
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Hide Slice 1' }))
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
     })
     expect(props.onError).toHaveBeenCalledTimes(1)
     expect(props.onImageRenewed).not.toHaveBeenCalled()
     expect(screen.queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Hide Slice 1' })).toBeEnabled()
+    expect(screen.getByRole('switch', { name: 'Visible: Slice 1' })).toBeEnabled()
   })
 
   it('disables the toggle while the save is in flight', async () => {
     let resolve!: (value: api.ApiImage) => void
     vi.spyOn(api, 'updateImage').mockReturnValue(new Promise((r) => (resolve = r)))
     renderDialog({}, 'instructor')
-    fireEvent.click(screen.getByRole('button', { name: 'Hide Slice 1' }))
-    expect(screen.getByRole('button', { name: 'Show Slice 1' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    expect(screen.getByRole('switch', { name: 'Hidden: Slice 1' })).toBeDisabled()
     await act(async () => resolve(patchedImage(100, false, 2)))
-    expect(screen.getByRole('button', { name: 'Show Slice 1' })).toBeEnabled()
+    expect(screen.getByRole('switch', { name: 'Hidden: Slice 1' })).toBeEnabled()
   })
 
   it('locks the toggle for an image in a hidden category', () => {
@@ -1387,41 +1389,43 @@ describe('CollectionManageDialog — hide toggle', () => {
       },
       'instructor',
     )
-    const locked = screen.getByRole('button', { name: 'Slice 1 is hidden by its category' })
+    const locked = screen.getByRole('switch', { name: 'Hidden by category: Slice 1' })
     expect(locked).toBeDisabled()
-    expect(screen.queryByRole('button', { name: 'Hide Slice 1' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Visible: Slice 1' })).not.toBeInTheDocument()
     expect(spy).not.toHaveBeenCalled()
   })
 
-  it('explains the eye in the help text only to callers who can hide', () => {
+  it('explains the Visible switch in the help text only to callers who can hide', () => {
     const { unmount } = renderDialog({}, 'instructor')
-    expect(screen.getByText(/Hover an image and choose the eye/)).toBeInTheDocument()
+    expect(screen.getByText(/Use the Visible switch under an image/)).toBeInTheDocument()
     unmount()
     renderDialog({}, 'student')
-    expect(screen.queryByText(/choose the eye/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Visible switch/)).not.toBeInTheDocument()
   })
 
   it('steps aside in Select mode, like the remove control', () => {
     renderDialog({}, 'instructor')
     fireEvent.click(screen.getByTestId('collection-manage-select-toggle'))
-    expect(screen.queryByRole('button', { name: 'Hide Slice 1' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Visible: Slice 1' })).not.toBeInTheDocument()
   })
 
-  it('offers the hover-overlay toggle on synchronized position slots', async () => {
+  it('offers the hide toggle on synchronized position slots', async () => {
     const collection = syncCollection(2)
     const spy = vi
       .spyOn(api, 'updateImage')
       .mockResolvedValue(patchedImage(collection.images[0].id, false, 2))
     renderDialog({ collection }, 'instructor')
-    expect(screen.getByText(/Hover an image and choose the eye/)).toBeInTheDocument()
+    expect(screen.getByText(/Use the Visible switch under an image/)).toBeInTheDocument()
     await act(async () => {
       fireEvent.click(
-        within(screen.getByTestId('manage-slot-1')).getByRole('button', { name: 'Hide Pane 1' }),
+        within(screen.getByTestId('manage-slot-1')).getByRole('switch', {
+          name: 'Visible: Pane 1',
+        }),
       )
     })
     expect(spy).toHaveBeenCalledWith(collection.images[0].id, { active: false }, expect.anything())
     expect(
-      within(screen.getByTestId('manage-slot-1')).getByRole('button', { name: 'Show Pane 1' }),
+      within(screen.getByTestId('manage-slot-1')).getByRole('switch', { name: 'Hidden: Pane 1' }),
     ).toBeInTheDocument()
   })
 })

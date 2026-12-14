@@ -132,11 +132,11 @@ visible but can't be changed here.
 - In the **Manage Collection Images** dialog, hidden images are grey with
   an eye-off badge in the top-left corner, and every thumbnail shows its
   number in the order at the bottom-right. Instructors and admins can also
-  hide or show an image for students: hover over the image and click the
-  **eye** in its bottom-left corner. It saves right
+  hide or show an image for students with the **Visible** switch under its
+  thumbnail (on = students can see it). It saves right
   away, not on **Done**, and it hides the image everywhere — in Browse and
   in every collection it belongs to. An image in a hidden category can't be
-  shown from here; its eye is greyed out.
+  shown from here; its switch is off and greyed out.
 
 The breadcrumb at the top of the page shows where the collection lives in
 Browse — for example _Home : Hematology : MLSC-3200 : Lab 3_ — and each
