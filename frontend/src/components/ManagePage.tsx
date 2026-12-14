@@ -4,10 +4,6 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
 import CircularProgress from '@mui/material/CircularProgress'
-import Dialog from '@mui/material/Dialog'
-import DialogActions from '@mui/material/DialogActions'
-import DialogContent from '@mui/material/DialogContent'
-import DialogTitle from '@mui/material/DialogTitle'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
 import ListItemIcon from '@mui/material/ListItemIcon'
@@ -38,7 +34,6 @@ import ViewColumnIcon from '@mui/icons-material/ViewColumn'
 import {
   fetchImages,
   fetchImageCollectionsMap,
-  fetchLinkedElsewhere,
   updateImage,
   deleteImage,
   replaceImage,
@@ -59,6 +54,7 @@ import { useTableColumnPreferences } from '../useTableColumnPreferences'
 import { useColorMode } from '../useColorMode'
 import BulkEditImagesModal from './BulkEditImagesModal'
 import ColumnVisibilityDialog, { type ColumnVisibilityOption } from './ColumnVisibilityDialog'
+import DeleteImageDialog from './DeleteImageDialog'
 import FailedUploadsDialog from './FailedUploadsDialog'
 import EditImageModal from './EditImageModal'
 import type { ImageFormData, ReplaceImageData } from './EditImageModal'
@@ -174,17 +170,6 @@ function hasCanvasAnnotations(img: ApiImage): boolean {
     Array.isArray(img.metadata_extra?.canvas_annotations) &&
     img.metadata_extra.canvas_annotations.length > 0
   )
-}
-
-/** Up to three collection names, then a remainder count folding in the
- * unviewable ones — mirrors `linkedElsewhereSummary` (#2101 warnings). */
-function formatLinkingCollections(names: string[], hiddenCount = 0): string {
-  const shown = names.slice(0, 3)
-  const remainder = names.length - shown.length + hiddenCount
-  if (shown.length === 0) return `${remainder} other collection${remainder === 1 ? '' : 's'}`
-  let text = shown.join(', ')
-  if (remainder > 0) text += `, and ${remainder} more`
-  return text
 }
 
 type ManageStoredFilters = {
@@ -457,18 +442,10 @@ export default function ManagePage({
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [menuImage, setMenuImage] = useState<ApiImage | null>(null)
 
-  // Delete confirmation dialog state
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  // Delete confirmation dialog state — the shared DeleteImageDialog
+  // self-fetches the linked-elsewhere warning on open (#2139).
   const [deleteDialogImage, setDeleteDialogImage] = useState<ApiImage | null>(null)
   const [deleting, setDeleting] = useState(false)
-  // Homed-image delete warning (#2101): collections linking the image,
-  // fetched on dialog open. Tagged with the image id so a late response
-  // for a previously-targeted image renders nothing.
-  const [deleteImageLinks, setDeleteImageLinks] = useState<{
-    imageId: number
-    names: string[]
-    hiddenCount: number
-  } | null>(null)
 
   const loadImages = useCallback(async () => {
     try {
@@ -1294,27 +1271,7 @@ export default function ManagePage({
     handleMenuClose()
     if (image) {
       setDeleteDialogImage(image)
-      setDeleteDialogOpen(true)
       setDeleting(false)
-      setDeleteImageLinks(null)
-      if (collectionHomesEnabled && image.home_collection_id != null) {
-        // linked-elsewhere names the linking collections the caller may
-        // view AND counts the rest — plain image-collections would silently
-        // drop links into private collections.
-        void fetchLinkedElsewhere(image.home_collection_id)
-          .then(({ images: entries }) => {
-            const entry = entries.find((e) => e.image_id === image.id)
-            const names = (entry?.collections ?? []).map((c) => c.name)
-            // Tagged with the image id — the dialog renders the row only
-            // while it still targets this image.
-            setDeleteImageLinks({
-              imageId: image.id,
-              names,
-              hiddenCount: entry?.hidden_count ?? 0,
-            })
-          })
-          .catch((err) => console.error('Failed to load image collections', err))
-      }
     }
   }
 
@@ -1328,7 +1285,6 @@ export default function ManagePage({
         next.delete(deleteDialogImage.id)
         return next
       })
-      setDeleteDialogOpen(false)
       setDeleteDialogImage(null)
       setDeleting(false)
       await loadImages()
@@ -1340,10 +1296,8 @@ export default function ManagePage({
   }
 
   const handleCloseDeleteDialog = () => {
-    setDeleteDialogOpen(false)
     setDeleteDialogImage(null)
     setDeleting(false)
-    setDeleteImageLinks(null)
   }
 
   if (loading && images.length === 0) {
@@ -2460,61 +2414,16 @@ export default function ManagePage({
         }
       />
 
-      {/* Delete confirmation dialog */}
-      <Dialog
-        open={deleteDialogOpen}
-        onClose={() => {
-          if (!deleting) handleCloseDeleteDialog()
-        }}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>Delete Image</DialogTitle>
-        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            You are about to delete <strong>{deleteDialogImage?.name}</strong>.
-          </Typography>
-          {collectionHomesEnabled && deleteDialogImage?.home_collection_id != null && (
-            <Typography variant="body2" color="text.secondary">
-              This image lives in{' '}
-              <strong>{deleteDialogImage.location?.home_collection_name ?? 'a collection'}</strong>{' '}
-              — deleting removes it there.
-              {deleteImageLinks?.imageId === deleteDialogImage.id &&
-                (deleteImageLinks.names.length > 0 || deleteImageLinks.hiddenCount > 0) &&
-                ` It is also linked in ${formatLinkingCollections(deleteImageLinks.names, deleteImageLinks.hiddenCount)} — it disappears from all of them.`}
-            </Typography>
-          )}
-          <Typography variant="body2" color="text.secondary">
-            To delete multiple images at once, select them and use the <strong>Bulk Edit</strong>{' '}
-            option.
-          </Typography>
-          <Divider />
-          <Box>
-            <Button
-              size="small"
-              color="error"
-              variant="contained"
-              onClick={handleConfirmDeleteImage}
-              disabled={deleting}
-              fullWidth
-            >
-              Delete Image
-            </Button>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
-            >
-              This moves the image to Recently deleted. An admin can restore it.
-            </Typography>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button size="small" onClick={handleCloseDeleteDialog} disabled={deleting}>
-            Cancel
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Delete confirmation dialog — shared with the image-view overflow
+          menu (#2139); the bulk-delete hint is Manage-only. */}
+      <DeleteImageDialog
+        image={deleteDialogImage}
+        collectionHomesEnabled={collectionHomesEnabled}
+        deleting={deleting}
+        showBulkHint
+        onConfirm={() => void handleConfirmDeleteImage()}
+        onCancel={handleCloseDeleteDialog}
+      />
 
       <FailedUploadsDialog
         open={failedUploadsOpen}

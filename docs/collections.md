@@ -1195,7 +1195,11 @@ updated`.
 
 **Graph View dialog (#1630).** On a synchronized detail the header carries
 **Graph View** (`collection-graph-open`) in the right-edge overflow slot —
-it renders as its button while it is the only item there (#2139); on a
+it renders as its button while it is the only item there (#2139 — the same
+overflow also carries **Upload images** on home-capable sequence details
+and, behind the collection-homes flag, the structure row-menu verbs
+**Move Collection** / **Convert to personal collection** / **Convert to
+category** / **Delete** with their own confirming dialogs); on a
 sequence detail the same button lives in the viewer panel's **Links** tab —
 read-only, shown to
 every viewer on both collection types. It opens `components/CollectionGraphDialog.tsx`

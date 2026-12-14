@@ -1,0 +1,37 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as DeleteCollectionDialogStories from './DeleteCollectionDialog.stories'
+
+<Meta of={DeleteCollectionDialogStories} />
+
+<Title />
+
+<Subtitle>
+  Confirms deleting a collection — images that live in it move to Recently deleted; linked members
+  die with the collection but their images stay where they live (epic #2091 decision 13).
+</Subtitle>
+
+## When to use
+
+This is the single confirmation for **collection delete**. It self-fetches the delete-impact
+endpoint on open; a failed preflight degrades to count-free wording rather than blocking.
+
+- Used by the **Manage structure** dialog's collection row menu (#2099) and the **collection
+  detail** header overflow menu (#2139).
+- When some doomed images are also linked from collections elsewhere, the dialog names those
+  collections — their links survive and the images reappear there if restored.
+
+## Interactive example
+
+<Primary />
+
+<Controls />
+
+<Stories />

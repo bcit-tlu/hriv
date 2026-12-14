@@ -42,6 +42,9 @@ const apiMocks = vi.hoisted(() => ({
   deleteGroup: vi.fn(),
   convertCategoryToCollection: vi.fn(),
   convertCollectionToCategory: vi.fn(),
+  deleteImage: vi.fn(),
+  fetchCategoryDeleteImpact: vi.fn(),
+  fetchLinkedElsewhere: vi.fn(),
 }))
 
 /** Target object the Manage structure mock's collection-action buttons use. */
@@ -209,6 +212,15 @@ function resetFixtures() {
   apiMocks.deleteGroup.mockResolvedValue(undefined)
   apiMocks.convertCategoryToCollection.mockResolvedValue({})
   apiMocks.convertCollectionToCategory.mockResolvedValue({})
+  apiMocks.deleteImage.mockResolvedValue(undefined)
+  apiMocks.fetchCategoryDeleteImpact.mockResolvedValue({
+    subcategory_count: 0,
+    image_count: 0,
+    collection_count: 0,
+    collections: [],
+    linked_elsewhere: [],
+  })
+  apiMocks.fetchLinkedElsewhere.mockResolvedValue({ images: [] })
   structureActionMocks.convertTarget = null
   browseDataFns.refreshCategories.mockResolvedValue([])
   browseDataFns.refreshUncategorizedImages.mockResolvedValue([])
@@ -216,6 +228,8 @@ function resetFixtures() {
   mockImage.categoryId = 1
   mockImage.description = null
   mockImage.instructorNote = null
+  imageActionsMock.selectedApiImage = null
+  imageActionsMock.handleDeleteViewerImage.mockResolvedValue(undefined)
   mockSecondImage.active = true
   mockSecondImage.categoryId = 1
   mockSecondImage.description = null
@@ -2138,12 +2152,13 @@ describe('App breadcrumbs', () => {
 
     await screen.findByLabelText('category breadcrumb')
     expect(screen.queryByRole('button', { name: /^Visibility: / })).not.toBeInTheDocument()
-    // With no live category, Add Category drops out — the lone survivor
-    // (New collection) collapses back into its button, so no ⋮ renders
-    // (#2139).
-    expect(screen.queryByRole('button', { name: 'More browse actions' })).not.toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'New collection' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add Category' })).not.toBeInTheDocument()
+    // With no live category the category-scoped verbs drop out; the ⋮
+    // still carries New collection + Add Images (#2139).
+    fireEvent.click(screen.getByRole('button', { name: 'More browse actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Add Images' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Add Category' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Delete category' })).not.toBeInTheDocument()
   })
 
   it('reconciles the stored path to live ancestry after a background reparent (#1590)', async () => {
@@ -3866,18 +3881,16 @@ describe('App collection browse context (#1529)', () => {
     await renderWithCollectionsEnabled()
     await screen.findByText('Leaf category')
 
-    // The tri-state visibility control and the primary CTA stay outside
-    // the overflow menu, which anchors the row's far right.
+    // The tri-state visibility control stays outside; the overflow menu
+    // anchors the row's far right and now also carries the upload CTA
+    // (#2139 — uploads nudged toward collections over categories).
     expect(screen.getByRole('button', { name: 'Visibility: Hide category' })).toBeInTheDocument()
-    const addImages = screen.getByRole('button', { name: 'Add Images' })
     const overflow = screen.getByRole('button', { name: 'More browse actions' })
-    expect(
-      addImages.compareDocumentPosition(overflow) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
 
     fireEvent.click(overflow)
     expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Add Category' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Add Images' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Convert to collection' }))
 
     const confirm = await screen.findByRole('dialog', { name: 'Convert to collection' })
@@ -3994,6 +4007,41 @@ describe('App collection browse context (#1529)', () => {
     expect(
       screen.queryByRole('menuitem', { name: 'Convert to collection' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('deletes the open category from the browse overflow menu (#2139)', async () => {
+    const leaf = {
+      ...mockCategories[0],
+      id: 2,
+      label: 'Leaf category',
+      parentId: 1,
+      children: [],
+    }
+    mockCategories.splice(0, mockCategories.length, { ...mockCategories[0], children: [leaf] })
+    mockInitialPath = [mockCategories[0], leaf]
+    currentCategoriesMock = []
+
+    await renderWithCollectionsEnabled()
+    await screen.findByText('Leaf category')
+
+    fireEvent.click(screen.getByRole('button', { name: 'More browse actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete category' }))
+
+    const confirm = await screen.findByRole('dialog', { name: 'Delete Category' })
+    expect(within(confirm).getByText('Leaf category')).toBeInTheDocument()
+    const deleteButton = within(confirm).getByRole('button', { name: 'Delete' })
+    await waitFor(() => expect(deleteButton).toBeEnabled())
+    fireEvent.click(deleteButton)
+
+    await waitFor(() => expect(categoryActionsMock.deleteCategoryInline).toHaveBeenCalledWith(2))
+  })
+
+  it('omits Delete category at the browse root (#2139)', async () => {
+    await renderWithCollectionsEnabled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More browse actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Delete category' })).not.toBeInTheDocument()
   })
 
   it('converting the open collection to a category lands Browse on the parent scope (#2123 review)', async () => {
@@ -4363,15 +4411,60 @@ describe('App "Add to Collection" from the image view (#1415)', () => {
     expect(screen.getByRole('menuitem', { name: 'Share View' })).toBeInTheDocument()
   })
 
-  it('collapses the lone Share View item back into a button when the flag is off', async () => {
+  it('omits Add to Collection when the flag is off (Share View + Delete stay in the ⋮)', async () => {
     apiMocks.fetchFeatures.mockResolvedValue({ collections: false })
     render(<App />)
     await waitFor(() => expect(apiMocks.fetchFeatures).toHaveBeenCalled())
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
-    expect(screen.getByRole('button', { name: 'Share View' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'More image actions' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add to Collection' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'More image actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'Share View' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Delete image' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Add to Collection' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share View' })).not.toBeInTheDocument()
+  })
+
+  it('deletes the open image from the header overflow menu (#2139)', async () => {
+    imageActionsMock.selectedApiImage = {
+      id: 101,
+      name: 'Specimen Image',
+      thumb: '/thumb.jpg',
+      tile_sources: '/tiles.dzi',
+      category_id: 1,
+      copyright: null,
+      description: null,
+      active: true,
+      sort_order: 0,
+      metadata_extra: null,
+      version: 1,
+      width: 1024,
+      height: 1024,
+      file_size: 100,
+      created_at: '',
+      updated_at: '',
+    }
+    render(<App />)
+    await waitFor(() => expect(apiMocks.fetchFeatures).toHaveBeenCalled())
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    fireEvent.click(screen.getByRole('button', { name: 'More image actions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete image' }))
+
+    const confirm = await screen.findByRole('dialog', { name: 'Delete Image' })
+    expect(within(confirm).getByText('Specimen Image')).toBeInTheDocument()
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete Image' }))
+    await waitFor(() => expect(imageActionsMock.handleDeleteViewerImage).toHaveBeenCalled())
+  })
+
+  it('omits Delete image for viewers without edit rights (#2139)', async () => {
+    authState.canEditContent = false
+    render(<App />)
+    await waitFor(() => expect(apiMocks.fetchFeatures).toHaveBeenCalled())
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    fireEvent.click(screen.getByRole('button', { name: 'More image actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'Share View' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Delete image' })).not.toBeInTheDocument()
   })
 
   it('disables the menu item while canvas edit mode is active', async () => {

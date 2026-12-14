@@ -4,7 +4,6 @@ import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
-import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
 import IconButton from '@mui/material/IconButton'
 import Link from '@mui/material/Link'
@@ -27,17 +26,8 @@ import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import type { Category, CollectionSummary, Group, ImageItem, Program } from '../types'
-import {
-  fetchCategoryDeleteImpact,
-  fetchCollectionDeleteImpact,
-  fetchConvertToCategoryImpact,
-  type CategoryDeleteImpact,
-  type CollectionDeleteImpact,
-  type ConvertToCategoryImpact,
-  type TileOrderItemRef,
-} from '../api'
+import { type TileOrderItemRef } from '../api'
 import { narrowGroupIds, narrowProgramIds } from '../categoryUtils'
-import { linkedElsewhereSummary } from '../collectionUtils'
 import { findCategoryPath } from '../treeUtils'
 import { getVisibilityColors } from '../theme'
 import { MAX_DEPTH } from '../types'
@@ -45,7 +35,11 @@ import { useColorMode } from '../useColorMode'
 import AccessCue from './AccessCue'
 import AddCategoryDialog from './AddCategoryDialog'
 import CategoryRestrictionIcons from './CategoryRestrictionIcons'
+import ConvertToCategoryDialog from './ConvertToCategoryDialog'
 import ConvertToCollectionDialog from './ConvertToCollectionDialog'
+import ConvertToPersonalCollectionDialog from './ConvertToPersonalCollectionDialog'
+import DeleteCategoryDialog from './DeleteCategoryDialog'
+import DeleteCollectionDialog from './DeleteCollectionDialog'
 import EditCategoryDialog from './EditCategoryDialog'
 import {
   flattenCategoryOptions,
@@ -301,37 +295,23 @@ export default function ManageCategoriesDialog({
   const [addParentId, setAddParentId] = useState<number | null>(null)
   const [addParentLabel, setAddParentLabel] = useState<string | undefined>(undefined)
 
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<StructureRow | null>(null)
-  const [deleteImpact, setDeleteImpact] = useState<CategoryDeleteImpact | null>(null)
-  const [deleteImpactLoading, setDeleteImpactLoading] = useState(false)
 
   // Row overflow menu (#2099): convert actions on category rows; the full
   // action set on collection leaves.
   const [rowMenu, setRowMenu] = useState<{ anchor: HTMLElement; row: StructureRow } | null>(null)
 
-  // Conversion/delete confirmation state for structure actions (#2099).
+  // Conversion/delete confirmation state for structure actions (#2099) —
+  // the shared dialogs self-fetch their impact payloads on open (#2139).
   const [pendingConvertCategory, setPendingConvertCategory] = useState<StructureRow | null>(null)
   const [pendingConvertToCategory, setPendingConvertToCategory] =
     useState<CollectionSummary | null>(null)
-  const [convertToCategoryImpact, setConvertToCategoryImpact] =
-    useState<ConvertToCategoryImpact | null>(null)
-  const [convertToCategoryImpactLoading, setConvertToCategoryImpactLoading] = useState(false)
   const [pendingDeleteCollection, setPendingDeleteCollection] = useState<CollectionSummary | null>(
     null,
   )
-  const [collectionDeleteImpact, setCollectionDeleteImpact] =
-    useState<CollectionDeleteImpact | null>(null)
-  const [collectionDeleteImpactLoading, setCollectionDeleteImpactLoading] = useState(false)
-  // Convert-to-personal confirm (#2101) — the delete-impact payload is the
-  // exact "what does this collection hold" data the warning needs.
   const [pendingConvertPersonal, setPendingConvertPersonal] = useState<CollectionSummary | null>(
     null,
   )
-  const [convertPersonalImpact, setConvertPersonalImpact] = useState<CollectionDeleteImpact | null>(
-    null,
-  )
-  const [convertPersonalImpactLoading, setConvertPersonalImpactLoading] = useState(false)
 
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null)
@@ -517,32 +497,17 @@ export default function ManageCategoriesDialog({
 
   const handleDeleteClick = useCallback((opt: StructureRow) => {
     setPendingDelete(opt)
-    setDeleteImpact(null)
-    setConfirmDeleteOpen(true)
-    // Preflight for the confirmation copy and blocking-collections guard;
-    // a failed fetch degrades to count-free wording rather than blocking.
-    setDeleteImpactLoading(true)
-    fetchCategoryDeleteImpact(opt.id)
-      .then(setDeleteImpact)
-      .catch(() => setDeleteImpact(null))
-      .finally(() => setDeleteImpactLoading(false))
   }, [])
 
   const handleConfirmDelete = useCallback(async () => {
     if (pendingDelete) {
       await onDeleteCategory(pendingDelete.id)
     }
-    setConfirmDeleteOpen(false)
     setPendingDelete(null)
-    setDeleteImpact(null)
-    setDeleteImpactLoading(false)
   }, [pendingDelete, onDeleteCategory])
 
   const handleCancelDelete = useCallback(() => {
-    setConfirmDeleteOpen(false)
     setPendingDelete(null)
-    setDeleteImpact(null)
-    setDeleteImpactLoading(false)
   }, [])
 
   const handleEditClick = useCallback((opt: FlatOption) => {
@@ -580,17 +545,9 @@ export default function ManageCategoriesDialog({
     setPendingConvertCategory(null)
   }, [pendingConvertCategory, onConvertCategoryToCollection])
 
-  // Convert-to-personal warns before acting (#2101): unfiling a collection
-  // that holds images lands it Hidden until refiled (epic decision 12).
   const handleConvertToPersonal = useCallback((collection: CollectionSummary) => {
     setRowMenu(null)
     setPendingConvertPersonal(collection)
-    setConvertPersonalImpact(null)
-    setConvertPersonalImpactLoading(true)
-    fetchCollectionDeleteImpact(collection.id)
-      .then(setConvertPersonalImpact)
-      .catch(() => setConvertPersonalImpact(null))
-      .finally(() => setConvertPersonalImpactLoading(false))
   }, [])
 
   const handleConfirmConvertToPersonal = useCallback(async () => {
@@ -598,23 +555,11 @@ export default function ManageCategoriesDialog({
       await onConvertCollectionToPersonal(pendingConvertPersonal)
     }
     setPendingConvertPersonal(null)
-    setConvertPersonalImpact(null)
-    setConvertPersonalImpactLoading(false)
   }, [pendingConvertPersonal, onConvertCollectionToPersonal])
 
   const handleConvertToCategoryClick = useCallback((collection: CollectionSummary) => {
     setRowMenu(null)
     setPendingConvertToCategory(collection)
-    setConvertToCategoryImpact(null)
-    // Preflight for the confirmation copy; a failed fetch degrades to
-    // count-free wording rather than blocking the conversion. Confirm is
-    // disabled while the impact loads so the destructive-effects warning
-    // (dropped links, lost saved views/labels) is never skipped.
-    setConvertToCategoryImpactLoading(true)
-    fetchConvertToCategoryImpact(collection.id)
-      .then(setConvertToCategoryImpact)
-      .catch(() => setConvertToCategoryImpact(null))
-      .finally(() => setConvertToCategoryImpactLoading(false))
   }, [])
 
   const handleConfirmConvertToCategory = useCallback(async () => {
@@ -622,19 +567,11 @@ export default function ManageCategoriesDialog({
       await onConvertCollectionToCategory(pendingConvertToCategory)
     }
     setPendingConvertToCategory(null)
-    setConvertToCategoryImpact(null)
-    setConvertToCategoryImpactLoading(false)
   }, [pendingConvertToCategory, onConvertCollectionToCategory])
 
   const handleDeleteCollectionClick = useCallback((collection: CollectionSummary) => {
     setRowMenu(null)
     setPendingDeleteCollection(collection)
-    setCollectionDeleteImpact(null)
-    setCollectionDeleteImpactLoading(true)
-    fetchCollectionDeleteImpact(collection.id)
-      .then(setCollectionDeleteImpact)
-      .catch(() => setCollectionDeleteImpact(null))
-      .finally(() => setCollectionDeleteImpactLoading(false))
   }, [])
 
   const handleConfirmDeleteCollection = useCallback(async () => {
@@ -642,8 +579,6 @@ export default function ManageCategoriesDialog({
       await onDeleteCollection(pendingDeleteCollection)
     }
     setPendingDeleteCollection(null)
-    setCollectionDeleteImpact(null)
-    setCollectionDeleteImpactLoading(false)
   }, [pendingDeleteCollection, onDeleteCollection])
 
   // ── Drag-and-drop handlers ──────────────────────────────
@@ -1407,247 +1342,36 @@ export default function ManageCategoriesDialog({
 
       {/* Convert collection → category (#2099, epic #2091 decision 23) —
           linked members are dropped, saved views and labels are lost. */}
-      <Dialog
-        open={pendingConvertToCategory != null}
-        onClose={() => setPendingConvertToCategory(null)}
-      >
-        <DialogTitle>Convert to category</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            Convert <strong>{pendingConvertToCategory?.name}</strong> to a category?
-          </DialogContentText>
-          <DialogContentText sx={{ mt: 1 }}>
-            Images that live in this collection move into a new category filed where the collection
-            is now. The collection is removed.
-          </DialogContentText>
-          {(convertToCategoryImpact?.linked_members.length ?? 0) > 0 && (
-            <DialogContentText sx={{ mt: 1 }}>
-              These linked images are dropped from it (they stay where they live):{' '}
-              {convertToCategoryImpact!.linked_members
-                .slice(0, 5)
-                .map((m) => m.image_name)
-                .join(', ')}
-              {convertToCategoryImpact!.linked_members.length > 5 &&
-                `, and ${convertToCategoryImpact!.linked_members.length - 5} more`}
-              .
-            </DialogContentText>
-          )}
-          {convertToCategoryImpact != null &&
-            (convertToCategoryImpact.saved_view_count > 0 ||
-              convertToCategoryImpact.label_count > 0) && (
-              <DialogContentText sx={{ mt: 1 }} color="error">
-                {convertToCategoryImpact.saved_view_count} saved view
-                {convertToCategoryImpact.saved_view_count === 1 ? '' : 's'} and{' '}
-                {convertToCategoryImpact.label_count} label
-                {convertToCategoryImpact.label_count === 1 ? '' : 's'} are lost.
-              </DialogContentText>
-            )}
-          {!convertToCategoryImpactLoading && convertToCategoryImpact == null && (
-            <DialogContentText sx={{ mt: 1 }} color="error">
-              Any linked images are dropped from it (they stay where they live). Saved views and
-              labels on the collection are lost.
-            </DialogContentText>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button size="small" onClick={() => setPendingConvertToCategory(null)}>
-            Cancel
-          </Button>
-          <Button
-            size="small"
-            onClick={() => void handleConfirmConvertToCategory()}
-            color="error"
-            variant="contained"
-            disabled={convertToCategoryImpactLoading}
-          >
-            Convert
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConvertToCategoryDialog
+        collection={pendingConvertToCategory}
+        onCancel={() => setPendingConvertToCategory(null)}
+        onConfirm={() => void handleConfirmConvertToCategory()}
+      />
 
       {/* Delete collection (#2099): homed images go to Recently deleted,
           linked members die with the collection (epic #2091 decision 13). */}
-      <Dialog
-        open={pendingDeleteCollection != null}
-        onClose={() => setPendingDeleteCollection(null)}
-      >
-        <DialogTitle>Delete Collection</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            Are you sure you want to delete <strong>{pendingDeleteCollection?.name}</strong>?
-          </DialogContentText>
-          {(collectionDeleteImpact?.homed_count ?? 0) > 0 && (
-            <DialogContentText sx={{ mt: 1 }}>
-              {collectionDeleteImpact!.homed_count} image
-              {collectionDeleteImpact!.homed_count === 1 ? ' lives' : 's live'} in this collection —{' '}
-              {collectionDeleteImpact!.homed_count === 1 ? 'it moves' : 'they move'} to Recently
-              deleted. An admin can restore them.
-            </DialogContentText>
-          )}
-          {(collectionDeleteImpact?.linked_count ?? 0) > 0 && (
-            <DialogContentText sx={{ mt: 1 }}>
-              {collectionDeleteImpact!.linked_count} linked member
-              {collectionDeleteImpact!.linked_count === 1 ? ' is' : 's are'} removed with the
-              collection; the images stay where they live.
-            </DialogContentText>
-          )}
-          {collectionDeleteImpact != null &&
-            collectionDeleteImpact.linked_elsewhere.length > 0 &&
-            (() => {
-              const summary = linkedElsewhereSummary(collectionDeleteImpact.linked_elsewhere)
-              return summary != null ? (
-                <DialogContentText sx={{ mt: 1 }}>
-                  Some of these images are also linked in other collections ({summary}) — the links
-                  remain and the images reappear there if restored.
-                </DialogContentText>
-              ) : null
-            })()}
-          {!collectionDeleteImpactLoading && collectionDeleteImpact == null && (
-            <DialogContentText sx={{ mt: 1 }}>
-              Images that live in this collection move to Recently deleted; linked members are
-              removed with the collection.
-            </DialogContentText>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button size="small" onClick={() => setPendingDeleteCollection(null)}>
-            Cancel
-          </Button>
-          <Button
-            size="small"
-            onClick={() => void handleConfirmDeleteCollection()}
-            color="error"
-            variant="contained"
-            disabled={collectionDeleteImpactLoading}
-          >
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <DeleteCollectionDialog
+        collection={pendingDeleteCollection}
+        onCancel={() => setPendingDeleteCollection(null)}
+        onConfirm={() => void handleConfirmDeleteCollection()}
+      />
 
       {/* Convert collection → personal (#2101): unfiling a holder lands it
           Hidden until refiled (epic #2091 decision 12); links elsewhere are
           unaffected. */}
-      <Dialog open={pendingConvertPersonal != null} onClose={() => setPendingConvertPersonal(null)}>
-        <DialogTitle>Convert to personal collection</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            Convert <strong>{pendingConvertPersonal?.name}</strong> to a personal collection? It
-            leaves Browse — members can still open it from Collections.
-          </DialogContentText>
-          {(convertPersonalImpact?.homed_count ?? 0) > 0 && (
-            <DialogContentText sx={{ mt: 1 }}>
-              Because it holds {convertPersonalImpact!.homed_count} image
-              {convertPersonalImpact!.homed_count === 1 ? '' : 's'}, it becomes hidden — including
-              from students — until you file it into a category again. The images stay inside it.
-            </DialogContentText>
-          )}
-          {convertPersonalImpact != null &&
-            convertPersonalImpact.linked_elsewhere.length > 0 &&
-            (() => {
-              const summary = linkedElsewhereSummary(convertPersonalImpact.linked_elsewhere)
-              return summary != null ? (
-                <DialogContentText sx={{ mt: 1 }}>
-                  Some of these images are also linked in other collections ({summary}) — those
-                  links are unaffected.
-                </DialogContentText>
-              ) : null
-            })()}
-          {!convertPersonalImpactLoading && convertPersonalImpact == null && (
-            <DialogContentText sx={{ mt: 1 }}>
-              If it holds images, converting hides it — including from students — until you file it
-              into a category again.
-            </DialogContentText>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button size="small" onClick={() => setPendingConvertPersonal(null)}>
-            Cancel
-          </Button>
-          <Button
-            size="small"
-            onClick={() => void handleConfirmConvertToPersonal()}
-            color="error"
-            variant="contained"
-            disabled={convertPersonalImpactLoading}
-          >
-            Convert
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConvertToPersonalCollectionDialog
+        collection={pendingConvertPersonal}
+        onCancel={() => setPendingConvertPersonal(null)}
+        onConfirm={() => void handleConfirmConvertToPersonal()}
+      />
 
-      {/* Confirm delete dialog */}
-      <Dialog open={confirmDeleteOpen} onClose={handleCancelDelete}>
-        <DialogTitle>Delete Category</DialogTitle>
-        <DialogContent>
-          {(deleteImpact?.collections.length ?? 0) > 0 ? (
-            <>
-              <DialogContentText>
-                <strong>{pendingDelete?.label}</strong> cannot be deleted — a category cannot be
-                deleted while it or any of its sub-categories contains a collection.
-              </DialogContentText>
-              <DialogContentText sx={{ mt: 1 }}>
-                Convert or remove these collections first:
-              </DialogContentText>
-              <List dense disablePadding sx={{ mt: 0.5 }}>
-                {deleteImpact!.collections.map((c) => (
-                  <ListItem key={c.id} disableGutters sx={{ py: 0, pl: 2 }}>
-                    <ListItemText primary={c.name} />
-                  </ListItem>
-                ))}
-              </List>
-            </>
-          ) : (
-            <>
-              <DialogContentText>
-                Are you sure you want to delete <strong>{pendingDelete?.label}</strong>?
-              </DialogContentText>
-              <DialogContentText sx={{ mt: 1 }}>
-                The images in this category and its sub-categories
-                {deleteImpact != null &&
-                  ` (${deleteImpact.image_count} image${deleteImpact.image_count === 1 ? '' : 's'})`}{' '}
-                will be moved to Recently deleted. An admin can restore them.
-              </DialogContentText>
-              {(pendingDelete?.childCount ?? 0) > 0 && (
-                <DialogContentText sx={{ mt: 1 }} color="error">
-                  This category has {pendingDelete?.childCount} sub-categor
-                  {pendingDelete?.childCount === 1 ? 'y' : 'ies'} that will also be permanently
-                  deleted.
-                </DialogContentText>
-              )}
-              {deleteImpact != null &&
-                deleteImpact.linked_elsewhere.length > 0 &&
-                (() => {
-                  const summary = linkedElsewhereSummary(deleteImpact.linked_elsewhere)
-                  return summary != null ? (
-                    <DialogContentText sx={{ mt: 1 }}>
-                      {deleteImpact.linked_elsewhere.length} of these images{' '}
-                      {deleteImpact.linked_elsewhere.length === 1 ? 'is' : 'are'} also linked in
-                      other collections ({summary}); the links remain and the images reappear there
-                      if restored.
-                    </DialogContentText>
-                  ) : null
-                })()}
-            </>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button size="small" onClick={handleCancelDelete}>
-            {(deleteImpact?.collections.length ?? 0) > 0 ? 'Close' : 'Cancel'}
-          </Button>
-          {(deleteImpact?.collections.length ?? 0) === 0 && (
-            <Button
-              size="small"
-              onClick={handleConfirmDelete}
-              color="error"
-              variant="contained"
-              disabled={deleteImpactLoading}
-            >
-              Delete
-            </Button>
-          )}
-        </DialogActions>
-      </Dialog>
+      {/* Confirm delete dialog — impact (blocking collections, image
+          counts) is fetched inside the shared component (#2139). */}
+      <DeleteCategoryDialog
+        category={pendingDelete}
+        onCancel={handleCancelDelete}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </>
   )
 }

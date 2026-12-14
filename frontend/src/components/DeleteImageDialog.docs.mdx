@@ -1,0 +1,38 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as DeleteImageDialogStories from './DeleteImageDialog.stories'
+
+<Meta of={DeleteImageDialogStories} />
+
+<Title />
+
+<Subtitle>
+  Confirms deleting an image — deleting moves it to Recently deleted where an admin can restore it;
+  links elsewhere disappear too.
+</Subtitle>
+
+## When to use
+
+This is the single confirmation for **image delete**. Under the collection-homes flag a homed
+image preflights `linked-elsewhere` so the warning names the linking collections the caller may
+view and counts the rest.
+
+- Used by the **Manage images** row menu (which also sets `showBulkHint` to point at the
+  multi-select path) and the **image-view** header overflow menu (#2139).
+- `deleting` locks the buttons while the delete is in flight; a failed confirm keeps the dialog
+  open.
+
+## Interactive example
+
+<Primary />
+
+<Controls />
+
+<Stories />

@@ -22,6 +22,7 @@ import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
 import AddIcon from '@mui/icons-material/Add'
 import CloseIcon from '@mui/icons-material/Close'
 import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
+import DeleteIcon from '@mui/icons-material/Delete'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import Visibility from '@mui/icons-material/Visibility'
 import EditIcon from '@mui/icons-material/Edit'
@@ -162,13 +163,18 @@ import type {
 import { MAX_DEPTH } from './types'
 import AddCategoryDialog from './components/AddCategoryDialog'
 import ConvertToCollectionDialog from './components/ConvertToCollectionDialog'
+import DeleteCategoryDialog, { type DeleteCategorySubject } from './components/DeleteCategoryDialog'
+import DeleteImageDialog from './components/DeleteImageDialog'
 import HeaderActionsMenu, { type HeaderActionItem } from './components/HeaderActionsMenu'
 import EditCategoryDialog from './components/EditCategoryDialog'
 import { useColorMode } from './useColorMode'
 import { useBrowseData } from './useBrowseData'
 import { emitEvent, emitSessionStartedOnce, setTelemetryPage } from './observability'
 import type { FrontendPage, TelemetryNavDirection } from './observability'
-import { formatCategoryItemCountsForCategory } from './components/categoryOptionUtils'
+import {
+  countDescendantSubcategories,
+  formatCategoryItemCountsForCategory,
+} from './components/categoryOptionUtils'
 import { getInheritedRestrictionSx } from './restrictionStyles'
 import { getSurfaceVariant, getVisibilityColors } from './theme'
 import { useNavigationHistory, buildNavHistoryState } from './useNavigationHistory'
@@ -576,6 +582,9 @@ export default function App() {
   const [manageUploadOpen, setManageUploadOpen] = useState(false)
   const [addCatOpen, setAddCatOpen] = useState(false)
   const [pendingConvertCategory, setPendingConvertCategory] = useState<Category | null>(null)
+  const [pendingDeleteCategory, setPendingDeleteCategory] = useState<DeleteCategorySubject | null>(
+    null,
+  )
   const [programsPopoverAnchor, setProgramsPopoverAnchor] = useState<HTMLElement | null>(null)
   const [groupsPopoverAnchor, setGroupsPopoverAnchor] = useState<HTMLElement | null>(null)
   const [editNameCategory, setEditNameCategory] = useState<Category | null>(null)
@@ -2683,6 +2692,39 @@ export default function App() {
     setCollEditorOpen(true)
   }, [liveCategoryPath])
 
+  // Browse ⋮ dispatch (#2139) — hoisted to a useCallback so the compiler's
+  // refs rule can prove these calls run on events, not during render.
+  const openBrowseCategory =
+    liveCategoryPath.length > 0 ? liveCategoryPath[liveCategoryPath.length - 1] : null
+  const browseConvertTarget =
+    collectionHomesEnabled &&
+    openBrowseCategory != null &&
+    openBrowseCategory.parentId != null &&
+    currentCategories.length === 0 &&
+    currentCollections.length === 0
+      ? openBrowseCategory
+      : null
+  const handleBrowseActionsSelect = useCallback(
+    (key: string) => {
+      if (key === 'new-collection') {
+        openBrowseCollectionCreate()
+      } else if (key === 'add-category') {
+        setAddCatOpen(true)
+      } else if (key === 'add-images') {
+        setUploadOpen(true)
+      } else if (key === 'convert-to-collection' && browseConvertTarget != null) {
+        setPendingConvertCategory(browseConvertTarget)
+      } else if (key === 'delete-category' && openBrowseCategory != null) {
+        setPendingDeleteCategory({
+          id: openBrowseCategory.id,
+          label: openBrowseCategory.label,
+          childCount: countDescendantSubcategories(openBrowseCategory),
+        })
+      }
+    },
+    [openBrowseCollectionCreate, browseConvertTarget, openBrowseCategory],
+  )
+
   const handleBrowseCollectionSave = useCallback(
     async (values: CollectionFormValues, version: number | null, baseline: Collection | null) => {
       if (collEditing && version != null) {
@@ -2885,6 +2927,11 @@ export default function App() {
   // "Add to Collection" from the image view (#1415) and from search
   // multi-select (#1418) — both paths set the target image ids before opening.
   const [addToCollectionOpen, setAddToCollectionOpen] = useState(false)
+  // Header ⋮ "Delete image" (#2139) — shared DeleteImageDialog confirms
+  // before handleDeleteViewerImage runs (the edit modal's delete confirms
+  // internally, the menu item does not).
+  const [viewerDeleteOpen, setViewerDeleteOpen] = useState(false)
+  const [viewerDeleteBusy, setViewerDeleteBusy] = useState(false)
   const [addToCollectionImageIds, setAddToCollectionImageIds] = useState<number[]>([])
   const addToCollectionActive =
     collectionsEnabled &&
@@ -3385,6 +3432,21 @@ export default function App() {
               onPickCoverImage={(col) => void openBrowseCoverPicker(col)}
               onMoveCollection={canEditContent ? handleRequestMoveCollection : undefined}
               onMoveCollectionToCategory={canEditContent ? moveCollectionTo : undefined}
+              onConvertCollectionToPersonal={
+                canEditContent && collectionHomesEnabled
+                  ? handleConvertCollectionToPersonal
+                  : undefined
+              }
+              onConvertCollectionToCategory={
+                canEditContent && collectionHomesEnabled
+                  ? handleConvertCollectionToCategory
+                  : undefined
+              }
+              onDeleteCollection={
+                canEditContent && collectionHomesEnabled
+                  ? handleDeleteCollectionFromStructure
+                  : undefined
+              }
               onRequestCollectionImageSearch={requestCollectionImageSearch}
               collectionHomesEnabled={features?.collectionHomes === true}
               myCollections={collectionHomesEnabled ? myCollectionsShelf : undefined}
@@ -3696,6 +3758,8 @@ export default function App() {
                         setAddToCollectionOpen(true)
                       } else if (key === 'share-view') {
                         copyShareLink()
+                      } else if (key === 'delete-image') {
+                        setViewerDeleteOpen(true)
                       }
                     }}
                     items={(() => {
@@ -3722,6 +3786,20 @@ export default function App() {
                           label: 'Share View',
                           icon: <LinkIcon fontSize="small" />,
                           tooltip: 'Copy shareable link to clipboard',
+                        })
+                      }
+                      // Delete mirrors the Manage-images row icon (#2139) —
+                      // curator-only like the edit pencil.
+                      if (canEditContent) {
+                        items.push({
+                          key: 'delete-image',
+                          label: 'Delete image',
+                          icon: <DeleteIcon fontSize="small" color="error" />,
+                          dividerBefore: items.length > 0,
+                          disabled: canvasEditActive,
+                          tooltip: canvasEditActive
+                            ? 'Exit canvas edit mode first'
+                            : 'Move this image to Recently deleted',
                         })
                       }
                       return items
@@ -4028,22 +4106,10 @@ export default function App() {
                     // guard; Convert mirrors the Manage-structure row-menu
                     // rule (#2099) — a non-root leaf holding no filed
                     // collections (in-flight writes still 422 server-side).
-                    const openCategory =
-                      liveCategoryPath.length > 0
-                        ? liveCategoryPath[liveCategoryPath.length - 1]
-                        : null
                     const showNewCollectionItem = collectionsEnabled
                     const showAddCategoryItem =
                       (path.length === 0 || liveCategoryPath.length > 0) &&
                       liveCategoryPath.length < MAX_DEPTH
-                    const convertTarget =
-                      collectionHomesEnabled &&
-                      openCategory != null &&
-                      openCategory.parentId != null &&
-                      currentCategories.length === 0 &&
-                      currentCollections.length === 0
-                        ? openCategory
-                        : null
                     const actionItems: HeaderActionItem[] = []
                     if (showNewCollectionItem) {
                       actionItems.push({
@@ -4059,11 +4125,29 @@ export default function App() {
                         icon: <CreateNewFolderIcon fontSize="small" />,
                       })
                     }
-                    if (convertTarget != null) {
+                    // Uploads demoted into the ⋮ to nudge image intake
+                    // toward collections rather than categories (#2139).
+                    actionItems.push({
+                      key: 'add-images',
+                      label: 'Add Images',
+                      icon: <AddPhotoAlternateIcon fontSize="small" />,
+                    })
+                    if (browseConvertTarget != null) {
                       actionItems.push({
                         key: 'convert-to-collection',
                         label: 'Convert to collection',
                         dividerBefore: actionItems.length > 0,
+                      })
+                    }
+                    // Delete mirrors the Manage-structure row icon (#2139):
+                    // any open category, any depth; subtree collections
+                    // block it inside the confirm dialog.
+                    if (openBrowseCategory != null) {
+                      actionItems.push({
+                        key: 'delete-category',
+                        label: 'Delete category',
+                        icon: <DeleteIcon fontSize="small" color="error" />,
+                        dividerBefore: browseConvertTarget == null && actionItems.length > 0,
                       })
                     }
                     return (
@@ -4125,28 +4209,11 @@ export default function App() {
                               </Button>
                             )
                           })()}
-                        <Button
-                          variant="contained"
-                          size="small"
-                          startIcon={<AddPhotoAlternateIcon />}
-                          onClick={() => setUploadOpen(true)}
-                          sx={categoryPageHiddenSx}
-                        >
-                          Add Images
-                        </Button>
                         <HeaderActionsMenu
                           label="More browse actions"
                           sx={categoryPageHiddenSx}
                           items={actionItems}
-                          onSelect={(key) => {
-                            if (key === 'new-collection') {
-                              openBrowseCollectionCreate()
-                            } else if (key === 'add-category') {
-                              setAddCatOpen(true)
-                            } else if (key === 'convert-to-collection' && convertTarget != null) {
-                              setPendingConvertCategory(convertTarget)
-                            }
-                          }}
+                          onSelect={handleBrowseActionsSelect}
                         />
                       </Box>
                     )
@@ -4283,6 +4350,15 @@ export default function App() {
           const cat = pendingConvertCategory
           setPendingConvertCategory(null)
           if (cat) void handleConvertCategoryToCollection(cat.id)
+        }}
+      />
+      <DeleteCategoryDialog
+        category={pendingDeleteCategory}
+        onCancel={() => setPendingDeleteCategory(null)}
+        onConfirm={() => {
+          const cat = pendingDeleteCategory
+          setPendingDeleteCategory(null)
+          if (cat) void deleteCategoryInline(cat.id)
         }}
       />
 
@@ -4429,6 +4505,29 @@ export default function App() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Delete confirm for the viewer header ⋮ (#2139) — the linked-
+          elsewhere warning only applies to homed images under the
+          collection-homes flag. */}
+      <DeleteImageDialog
+        image={viewerDeleteOpen ? selectedApiImage : null}
+        collectionHomesEnabled={collectionHomesEnabled}
+        deleting={viewerDeleteBusy}
+        onConfirm={() => {
+          void (async () => {
+            setViewerDeleteBusy(true)
+            try {
+              await handleDeleteViewerImage()
+              setViewerDeleteOpen(false)
+            } catch (err) {
+              console.error('Failed to delete image', err)
+            } finally {
+              setViewerDeleteBusy(false)
+            }
+          })()
+        }}
+        onCancel={() => setViewerDeleteOpen(false)}
+      />
 
       {/* Image edit modal (viewer page) — no View Image button since we're already viewing */}
       <EditImageModal

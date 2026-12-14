@@ -1,0 +1,37 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as ConvertToPersonalCollectionDialogStories from './ConvertToPersonalCollectionDialog.stories'
+
+<Meta of={ConvertToPersonalCollectionDialogStories} />
+
+<Title />
+
+<Subtitle>
+  Confirms converting a filed collection to a personal collection — it leaves Browse, and one that
+  holds images lands Hidden until refiled (epic #2091 decision 12).
+</Subtitle>
+
+## When to use
+
+This is the single confirmation for **collection → personal** conversion. It self-fetches the
+delete-impact endpoint on open — the "what it holds" counts are the same ones delete warns
+about.
+
+- Used by the **Manage structure** dialog's collection row menu (#2101) and the **collection
+  detail** header overflow menu (#2139).
+- Links elsewhere are unaffected — the dialog says so when the preflight finds any.
+
+## Interactive example
+
+<Primary />
+
+<Controls />
+
+<Stories />

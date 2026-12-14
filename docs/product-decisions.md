@@ -167,7 +167,10 @@ specified in detail.
   overflow at the row's far right (`HeaderActionsMenu`), and a lone
   surviving item renders back as its button — never a one-item menu. Edit
   affordances are breadcrumb pencils on the current crumb, not header
-  buttons. See [`ui-behaviour-spec.md`](ui-behaviour-spec.md).
+  buttons. Exception: Browse demotes the upload CTA too — **Add Images**
+  lives in the category page overflow, nudging image intake toward
+  collections over categories (owner ruling, #2139). See
+  [`ui-behaviour-spec.md`](ui-behaviour-spec.md).
 - On viewer pages at the `md` breakpoint and up, the OpenSeadragon viewer is
   the only flexible element; tile sizes never jump while resizing (fixed
   minimum, then scroll). Plans for layout changes state concrete pixel values.

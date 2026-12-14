@@ -1,0 +1,39 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as DeleteCategoryDialogStories from './DeleteCategoryDialog.stories'
+
+<Meta of={DeleteCategoryDialogStories} />
+
+<Title />
+
+<Subtitle>
+  Confirms deleting a category — a category cannot be deleted while its subtree still contains a
+  collection; images move to Recently deleted where an admin can restore them (#2088).
+</Subtitle>
+
+## When to use
+
+This is the single confirmation for **category delete**. It self-fetches the delete-impact
+endpoint on open, so callers only pass the subject and the callbacks.
+
+- Used by the **Manage structure** dialog's category row icon (#2088) and the **Browse header**
+  overflow menu for the currently open category (#2139).
+- When the subtree still holds collections the dialog degrades to a Close-only explanation —
+  deleting is blocked until the collections are converted or removed (epic #2091 decision 24).
+- The subject's `childCount` drives the "sub-categories will also be permanently deleted"
+  warning; callers compute it from the live category tree.
+
+## Interactive example
+
+<Primary />
+
+<Controls />
+
+<Stories />

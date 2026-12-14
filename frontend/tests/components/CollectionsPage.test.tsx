@@ -5,7 +5,14 @@ import { AuthContext } from '../../src/authContextValue'
 import type { AuthContextValue } from '../../src/authContextValue'
 import CollectionsPage from '../../src/components/CollectionsPage'
 import type { CollectionsPageProps } from '../../src/components/CollectionsPage'
-import { ApiError, fetchCollection, fetchCollections, fetchCollectionsGraph } from '../../src/api'
+import {
+  ApiError,
+  fetchCollection,
+  fetchCollectionDeleteImpact,
+  fetchCollections,
+  fetchCollectionsGraph,
+  fetchConvertToCategoryImpact,
+} from '../../src/api'
 import { DEFAULT_COLLECTION_FILTERS } from '../../src/useCollectionsData'
 import type { User } from '../../src/types'
 import {
@@ -22,8 +29,10 @@ vi.mock('../../src/api', async (importOriginal) => {
   return {
     ...actual,
     fetchCollection: vi.fn(),
+    fetchCollectionDeleteImpact: vi.fn(),
     fetchCollections: vi.fn(),
     fetchCollectionsGraph: vi.fn(),
+    fetchConvertToCategoryImpact: vi.fn(),
     fetchImage: vi.fn(),
     fetchUsersPaged: vi.fn().mockResolvedValue({ items: [], total: 0 }),
   }
@@ -31,6 +40,8 @@ vi.mock('../../src/api', async (importOriginal) => {
 const fetchCollectionsMock = vi.mocked(fetchCollections)
 const fetchCollectionMock = vi.mocked(fetchCollection)
 const fetchCollectionsGraphMock = vi.mocked(fetchCollectionsGraph)
+const fetchCollectionDeleteImpactMock = vi.mocked(fetchCollectionDeleteImpact)
+const fetchConvertToCategoryImpactMock = vi.mocked(fetchConvertToCategoryImpact)
 
 // Sequence and synchronized details mount the real OpenSeadragon viewer,
 // which jsdom cannot run; stub both components and record their props so
@@ -173,6 +184,17 @@ describe('CollectionsPage', () => {
     vi.clearAllMocks()
     localStorage.clear()
     fetchCollectionsMock.mockResolvedValue([])
+    fetchCollectionDeleteImpactMock.mockResolvedValue({
+      homed_count: 0,
+      linked_count: 0,
+      linked_elsewhere: [],
+    })
+    fetchConvertToCategoryImpactMock.mockResolvedValue({
+      linked_members: [],
+      saved_view_count: 0,
+      label_count: 0,
+      linked_elsewhere: [],
+    })
     fetchCollectionsGraphMock.mockResolvedValue({
       order: 1,
       collections: [],
@@ -1989,13 +2011,18 @@ describe('CollectionsPage', () => {
       expect(within(crumb).queryByRole('button', { name: 'Hematology' })).not.toBeInTheDocument()
     })
 
-    it('has no Move button on the detail header — filing moved into Edit (#1566)', () => {
+    it('offers Move Collection on the detail header for filed collections (#2139)', async () => {
+      const user = userEvent.setup()
+      const onMoveCollection = vi.fn()
       renderPage({
         selectedCollectionId: 9,
-        detail: makeCollection({ id: 9, name: 'Filed one' }),
-        onMoveCollection: vi.fn(),
+        detail: makeCollection({ id: 9, name: 'Filed one', categoryId: 10 }),
+        onMoveCollection,
       })
-      expect(screen.queryByRole('button', { name: 'Move' })).not.toBeInTheDocument()
+      // Synchronized detail always offers Graph View too — real ⋮ menu.
+      await user.click(screen.getByRole('button', { name: 'More collection actions' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Move Collection' }))
+      expect(onMoveCollection).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
     })
 
     it('offers Move on list cards for instructors and calls onMoveCollection', async () => {
@@ -2254,6 +2281,83 @@ describe('CollectionsPage', () => {
       })
       expect(screen.getByTestId('collection-graph-open')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Manage Images' })).not.toBeInTheDocument()
+    })
+
+    it('routes the header ⋮ structure verbs through the shared confirms (#2139)', async () => {
+      const user = userEvent.setup()
+      const onMoveCollection = vi.fn()
+      const onConvertPersonal = vi.fn().mockResolvedValue(undefined)
+      const onConvertCategory = vi.fn().mockResolvedValue(undefined)
+      const onDeleteCollection = vi.fn().mockResolvedValue(undefined)
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, type: 'sequence', categoryId: 3 }),
+        collectionHomesEnabled: true,
+        onMoveCollection,
+        onConvertCollectionToPersonal: onConvertPersonal,
+        onConvertCollectionToCategory: onConvertCategory,
+        onDeleteCollection,
+      })
+
+      await user.click(screen.getByRole('button', { name: 'More collection actions' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Move Collection' }))
+      expect(onMoveCollection).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
+
+      await user.click(screen.getByRole('button', { name: 'More collection actions' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Convert to category' }))
+      const convDialog = await screen.findByRole('dialog', { name: 'Convert to category' })
+      await waitFor(() =>
+        expect(within(convDialog).getByRole('button', { name: 'Convert' })).toBeEnabled(),
+      )
+      await user.click(within(convDialog).getByRole('button', { name: 'Convert' }))
+      expect(onConvertCategory).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
+      // The closing dialog's exit transition keeps the page aria-hidden —
+      // wait for it to unmount before reopening the overflow.
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+      await user.click(screen.getByRole('button', { name: 'More collection actions' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+      const delDialog = await screen.findByRole('dialog', { name: 'Delete Collection' })
+      await waitFor(() =>
+        expect(within(delDialog).getByRole('button', { name: 'Delete' })).toBeEnabled(),
+      )
+      await user.click(within(delDialog).getByRole('button', { name: 'Delete' }))
+      expect(onDeleteCollection).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
+    })
+
+    it('omits row-menu verbs whose gates fail — unfiled hides Move/convert-personal, no canDelete hides Delete (#2139)', async () => {
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({
+          id: 9,
+          type: 'sequence',
+          categoryId: null,
+          permissions: {
+            canEdit: true,
+            canDelete: false,
+            canChangeScope: true,
+            canTransfer: false,
+            canHide: true,
+          },
+        }),
+        collectionHomesEnabled: true,
+        onMoveCollection: vi.fn(),
+        onConvertCollectionToPersonal: vi.fn(),
+        onConvertCollectionToCategory: vi.fn(),
+        onDeleteCollection: vi.fn(),
+      })
+
+      // Only Convert to category survives (sequence + canEdit) — it
+      // collapses back to a button rather than a one-item menu.
+      expect(screen.getByRole('button', { name: 'Convert to category' })).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'More collection actions' }),
+      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Move Collection' })).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('menuitem', { name: 'Convert to personal collection' }),
+      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument()
     })
 
     it('keeps the actions on the breadcrumb row and the cue above the description (#1564)', () => {
