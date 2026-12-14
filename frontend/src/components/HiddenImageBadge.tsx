@@ -9,11 +9,12 @@ import { getVisibilityColors } from '../theme'
 export const HIDDEN_IMAGE_BADGE_LABEL = 'Hidden from students'
 
 /**
- * Eye-off disc marking a hidden (`active: false`) image on a thumbnail.
- * Thumbnails can already be greyscale (a hidden collection desaturates its
- * whole filmstrip), so the disc, not the grey, is what tells a hidden image
- * apart. Solid `inactiveChipBg` keeps the white glyph legible over any image.
- * Callers position it over their thumbnail via `sx`.
+ * Eye-off disc marking a hidden (`active: false`) image, centred on its
+ * thumbnail. Thumbnails can already be greyscale (a hidden collection
+ * desaturates its whole filmstrip), so the disc, not the grey, is what tells
+ * a hidden image apart. Solid `inactiveChipBg` keeps the white glyph legible
+ * over any image. It is a marker only — hiding is done elsewhere. The
+ * thumbnail's container must be positioned; `sx` can adjust the placement.
  */
 export default function HiddenImageBadge({
   size = 20,
@@ -33,6 +34,10 @@ export default function HiddenImageBadge({
         data-testid="hidden-image-badge"
         sx={[
           {
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',

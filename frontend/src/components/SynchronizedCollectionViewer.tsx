@@ -522,7 +522,8 @@ export default function SynchronizedCollectionViewer({
                     }}
                   />
                   {!img.active && (
-                    <HiddenImageBadge size={18} sx={{ position: 'absolute', left: 2, top: 2 }} />
+                    // The avatar box is wider than its 48px thumb; centre on the thumb.
+                    <HiddenImageBadge size={24} sx={{ left: 24 }} />
                   )}
                 </ListItemAvatar>
                 <ListItemText primary={`${index + 1}. ${img.name}`} />

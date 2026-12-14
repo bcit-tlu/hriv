@@ -188,7 +188,7 @@ const slotCornerSx = {
   zIndex: 1,
 } as const
 
-/** 28px to match the hidden badge in the opposite corner. The outline keeps
+/** 28px corner chip. The outline keeps
     the disc visible on a position slot's near-black letterbox, not just on
     a photo. */
 const removeBadgeSx = {
@@ -277,9 +277,7 @@ function MemberTileFace({
           }}
         />
         <PositionChip position={position} sx={{ right: 6, bottom: 6, zIndex: 1 }} />
-        {!image.active && (
-          <HiddenImageBadge size={28} sx={{ position: 'absolute', left: 8, top: 8, zIndex: 1 }} />
-        )}
+        {!image.active && <HiddenImageBadge size={40} sx={{ zIndex: 1 }} />}
       </Box>
       <Typography
         variant="caption"
@@ -339,9 +337,7 @@ function PositionTileFace({
           }}
         />
         <PositionChip position={position} sx={{ right: 6, bottom: 6, zIndex: 1 }} />
-        {!image.active && (
-          <HiddenImageBadge size={28} sx={{ position: 'absolute', left: 8, top: 8, zIndex: 1 }} />
-        )}
+        {!image.active && <HiddenImageBadge size={40} sx={{ zIndex: 1 }} />}
       </Box>
       <Typography
         variant="caption"
@@ -724,10 +720,7 @@ function SortableMemberTile({
         />
       </Box>
       {homesEnabled && !homedHere && (
-        <LinkedMemberBadge
-          homeLabel={linkedHomeLabel(image)}
-          sx={{ top: -8, left: image.active ? 0 : 38 }}
-        />
+        <LinkedMemberBadge homeLabel={linkedHomeLabel(image)} sx={{ top: -8, left: 0 }} />
       )}
       {selecting ? (
         selectable ? (

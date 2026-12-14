@@ -426,7 +426,7 @@ describe('SequenceCollectionViewer', () => {
     expect(screen.queryByTestId('linked-member-badge')).toBeNull()
   })
 
-  it('keeps hidden and linked filmstrip badges in separate corners', () => {
+  it('keeps the linked badge in its corner beside the centred hidden badge', () => {
     renderViewer({
       collection: seqCollection({
         images: [makeImage({ id: 101, name: 'Slice 2', active: false, homeCollectionId: null })],
@@ -435,7 +435,7 @@ describe('SequenceCollectionViewer', () => {
     })
     const thumb = screen.getByRole('button', { name: 'Go to Slice 2 (hidden from students)' })
     expect(within(thumb).getByTestId('hidden-image-badge')).toBeInTheDocument()
-    expect(within(thumb).getByTestId('linked-member-badge')).toHaveStyle({ right: '3px' })
+    expect(within(thumb).getByTestId('linked-member-badge')).toHaveStyle({ left: '3px' })
   })
 
   it('renders the first image and position when no item is selected', () => {

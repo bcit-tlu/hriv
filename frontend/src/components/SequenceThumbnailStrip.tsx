@@ -200,9 +200,7 @@ export default function SequenceThumbnailStrip({
                     ...(isHiddenImage ? { filter: 'grayscale(100%)' } : {}),
                   }}
                 />
-                {isHiddenImage && (
-                  <HiddenImageBadge sx={{ position: 'absolute', left: 3, top: 3 }} />
-                )}
+                {isHiddenImage && <HiddenImageBadge size={28} />}
                 {homesEnabled && img.homeCollectionId !== collectionId && (
                   <LinkedMemberBadge
                     homeLabel={
@@ -213,7 +211,7 @@ export default function SequenceThumbnailStrip({
                         : null)
                     }
                     size={18}
-                    sx={{ top: 3, ...(isHiddenImage ? { right: 3 } : { left: 3 }) }}
+                    sx={{ top: 3, left: 3 }}
                   />
                 )}
                 {/* 1-based sequence position. */}

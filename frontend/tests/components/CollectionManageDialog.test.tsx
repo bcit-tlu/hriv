@@ -864,7 +864,7 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
 
     const tile = screen.getByTestId('manage-tile-101')
     expect(within(tile).getByTestId('hidden-image-badge')).toBeInTheDocument()
-    expect(within(tile).getByTestId('linked-member-badge')).toHaveStyle({ left: '38px' })
+    expect(within(tile).getByTestId('linked-member-badge')).toHaveStyle({ left: '0px' })
     await user.click(screen.getByRole('button', { name: 'Multi-select' }))
     const checkbox = screen.getByRole('checkbox', {
       name: 'Select Slice 2 (hidden from students)',

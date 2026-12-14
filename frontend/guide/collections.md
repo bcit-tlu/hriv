@@ -103,8 +103,8 @@ visible but can't be changed here.
   viewer either way.
 - Thumbnails above the viewer are image-only, without captions. Screen readers
   identify each thumbnail by its saved-view label or image name.
-- A hidden image's thumbnail turns grey and shows a small eye-off badge in
-  its top-left corner, so you can tell which images students can't see.
+- A hidden image's thumbnail turns grey and shows an eye-off badge in its
+  centre, so you can tell which images students can't see.
   While you view a hidden image, the viewer is dimmed with a crossed-eye
   icon in the middle; you can still pan and zoom it.
 - When there are more thumbnails than fit, round **‹ ›** arrows appear at the
@@ -130,7 +130,7 @@ visible but can't be changed here.
   closing without Done asks before discarding. This works for synchronized
   collections too.
 - In the **Manage Collection Images** dialog, hidden images are grey with
-  an eye-off badge in the top-left corner, and every thumbnail shows its
+  an eye-off badge in the centre, and every thumbnail shows its
   number in the order at the bottom-right. Instructors and admins can also
   hide or show an image for students with the **Visible** switch under its
   thumbnail (on = students can see it). It saves right

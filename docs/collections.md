@@ -2257,8 +2257,11 @@ four-image synchronized cap, reporting already/full outcomes through
 
 **Hidden images (#2054).** A member whose image is hidden (`active=false`)
 renders a greyscale thumbnail plus `HiddenImageBadge` — an eye-off disc
-labelled "Hidden from students" — in the sequence filmstrip, the
-synchronized fallback list and both Manage dialog layouts. A hidden
+labelled "Hidden from students", centred on the thumbnail (28px in the
+filmstrip, 40px on Manage tiles, 24px in the synchronized fallback list) —
+in the sequence filmstrip, the synchronized fallback list and both Manage
+dialog layouts. The badge is a marker only; hiding is done with the Manage
+dialog's Visible switch. A hidden
 synchronized pane, and the sequence viewer while its current image is
 hidden, instead get `HiddenImageOverlay` — a dim scrim with a centred 64px
 eye-off (first in `viewportOverlay`, so drawers and edge arrows paint above
@@ -2267,8 +2270,6 @@ the cue: a hidden collection already desaturates its whole filmstrip.
 Students never receive inactive members, so only non-students see it. Where
 a parent `aria-label` masks the badge's name (filmstrip thumbnails, Manage
 tile faces), the label gains a "(hidden from students)" suffix.
-When a hidden member is also linked, its linked-member badge moves clear of
-the hidden badge in both the filmstrip and Manage dialog.
 
 **Hide toggle (#2054).** Callers with hide authority (`canEditContent`:
 admin/instructor — the same rule `PATCH /api/images/{id}` enforces) get a
@@ -2280,7 +2281,7 @@ handle, so it never starts a drag, and it unmounts in Multi-select mode
 like the ✕. Its accessible name starts with the visible label ("Visible:
 <name>", "Hidden: <name>"). An image in a hidden category shows the switch
 off and disabled ("Hidden by category: <name>"). Both layouts share the
-thumb corners: the 28px hidden badge top-left, the 28px ✕ (a
+thumb corners (the hidden badge sits in the centre): the 28px ✕ (a
 `background.paper` disc with a `divider` outline, so it reads the same over
 a photo or a position slot's dark letterbox; or the Multi-select checkbox)
 top-right, and the position number (pane order, or
