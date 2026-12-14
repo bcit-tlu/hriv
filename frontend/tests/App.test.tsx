@@ -80,6 +80,10 @@ const mockSecondImage = {
 
 let currentImagesMock = [mockImage]
 let uncategorizedImagesMock: ImageItem[] = []
+// Browse scope overrides for the useBrowseData mock — null/[] keeps the
+// historical defaults (root categories, no filed collections).
+let currentCategoriesMock: MockCategory[] | null = null
+let currentCollectionsMock: { id: number }[] = []
 
 const mockPrograms = [
   { id: 1, name: 'Pathology', oidc_group: null, created_at: '', updated_at: '' },
@@ -217,6 +221,8 @@ function resetFixtures() {
   mockSecondImage.description = null
   currentImagesMock = [mockImage]
   uncategorizedImagesMock = []
+  currentCategoriesMock = null
+  currentCollectionsMock = []
   authState = {
     currentUser: mockCurrentUser,
     loading: false,
@@ -1114,7 +1120,7 @@ vi.mock('../src/useBrowseData', async () => {
         uncategorizedImages: uncategorizedImagesMock,
         uncategorizedLoaded: true,
         setUncategorizedImages: vi.fn(),
-        currentCollections: [],
+        currentCollections: currentCollectionsMock,
         programs: mockPrograms,
         groups: mockGroups,
         ...browseDataFns,
@@ -1122,7 +1128,7 @@ vi.mock('../src/useBrowseData', async () => {
         liveCategoryPath,
         ancestorProgramIds: path.length > 0 ? narrowProgramIds(liveCategoryPath) : [1],
         ancestorGroupIds: path.length > 0 ? narrowGroupIds(liveCategoryPath) : [10],
-        currentCategories: mockCategories,
+        currentCategories: currentCategoriesMock ?? mockCategories,
       }
     },
   }
@@ -2082,16 +2088,18 @@ describe('App breadcrumbs', () => {
     expect(
       screen.queryByRole('button', { name: 'Visibility: Hide category' }),
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add Category' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'More browse actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'Add Category' })).toBeInTheDocument()
   })
 
-  it('labels the Browse toolbar collection button "New collection"', async () => {
+  it('labels the Browse overflow collection item "New collection" (#2139)', async () => {
     mockInitialPath = [{ ...mockCategories[0] }]
 
     render(<App />)
 
-    expect(await screen.findByRole('button', { name: 'New collection' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add Collection' })).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'More browse actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Add Collection' })).not.toBeInTheDocument()
   })
 
   it('rebases child navigation onto the live ancestry after a reparent', async () => {
@@ -2120,7 +2128,11 @@ describe('App breadcrumbs', () => {
 
     await screen.findByLabelText('category breadcrumb')
     expect(screen.queryByRole('button', { name: /^Visibility: / })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add Category' })).not.toBeInTheDocument()
+    // The overflow menu still renders (New collection is flag-gated only),
+    // but Add Category drops out with no live category (#2139).
+    fireEvent.click(screen.getByRole('button', { name: 'More browse actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Add Category' })).not.toBeInTheDocument()
   })
 
   it('reconciles the stored path to live ancestry after a background reparent (#1590)', async () => {
@@ -3819,6 +3831,154 @@ describe('App collection browse context (#1529)', () => {
     )
     const categoryBreadcrumb = screen.getByLabelText('category breadcrumb')
     expect(within(categoryBreadcrumb).getByText('Head Pathologies')).toBeInTheDocument()
+  })
+
+  it('offers Convert to collection in the browse overflow menu for an eligible open category (#2139)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    const leaf = {
+      ...mockCategories[0],
+      id: 2,
+      label: 'Leaf category',
+      parentId: 1,
+      children: [],
+      programIds: [],
+      groupIds: [],
+    }
+    mockCategories.splice(0, mockCategories.length, { ...mockCategories[0], children: [leaf] })
+    mockInitialPath = [mockCategories[0], leaf]
+    currentCategoriesMock = []
+
+    await renderWithCollectionsEnabled()
+    await screen.findByText('Leaf category')
+
+    // The tri-state visibility control and the primary CTA stay outside
+    // the overflow menu.
+    expect(screen.getByRole('button', { name: 'Visibility: Hide category' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Images' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'More browse actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Add Category' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Convert to collection' }))
+
+    const confirm = await screen.findByRole('dialog', { name: 'Convert to collection' })
+    expect(within(confirm).getByText('Leaf category')).toBeInTheDocument()
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Convert' }))
+
+    expect(apiMocks.convertCategoryToCollection).toHaveBeenCalledWith(2)
+    // The converted category leaves the tree — Browse falls back to its
+    // parent scope, as in the structure-dialog conversion above.
+    const categoryBreadcrumb = await screen.findByLabelText('category breadcrumb')
+    await waitFor(() =>
+      expect(within(categoryBreadcrumb).queryByText('Leaf category')).not.toBeInTheDocument(),
+    )
+    expect(within(categoryBreadcrumb).getByText('Slides')).toBeInTheDocument()
+  })
+
+  it('omits Convert to collection for a top-level open category (#2139)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    const leaf = {
+      ...mockCategories[0],
+      id: 2,
+      label: 'Leaf category',
+      parentId: 1,
+      children: [],
+    }
+    mockCategories.splice(0, mockCategories.length, { ...mockCategories[0], children: [leaf] })
+    // Open the root-level category itself — a course collection must be
+    // filed, so top-level categories never convert.
+    mockInitialPath = [mockCategories[0]]
+    currentCategoriesMock = [{ ...leaf, children: [] }]
+
+    await renderWithCollectionsEnabled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More browse actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('menuitem', { name: 'Convert to collection' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('omits Convert to collection while the open category has sub-categories or filed collections (#2139)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    const leaf = {
+      ...mockCategories[0],
+      id: 2,
+      label: 'Leaf category',
+      parentId: 1,
+      children: [],
+    }
+    mockCategories.splice(0, mockCategories.length, { ...mockCategories[0], children: [leaf] })
+    mockInitialPath = [mockCategories[0], leaf]
+    currentCategoriesMock = [{ ...mockCategories[0], id: 9, label: 'Grandchild', children: [] }]
+
+    await renderWithCollectionsEnabled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More browse actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'Add Category' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('menuitem', { name: 'Convert to collection' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('omits Convert to collection when a collection is filed in the open category (#2139)', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: false,
+      collection_homes: true,
+    })
+    const leaf = {
+      ...mockCategories[0],
+      id: 2,
+      label: 'Leaf category',
+      parentId: 1,
+      children: [],
+    }
+    mockCategories.splice(0, mockCategories.length, { ...mockCategories[0], children: [leaf] })
+    mockInitialPath = [mockCategories[0], leaf]
+    currentCategoriesMock = []
+    currentCollectionsMock = [{ id: 9 }]
+
+    await renderWithCollectionsEnabled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More browse actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'Add Category' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('menuitem', { name: 'Convert to collection' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('omits Convert to collection while the collection homes flag is off (#2139)', async () => {
+    const leaf = {
+      ...mockCategories[0],
+      id: 2,
+      label: 'Leaf category',
+      parentId: 1,
+      children: [],
+    }
+    mockCategories.splice(0, mockCategories.length, { ...mockCategories[0], children: [leaf] })
+    mockInitialPath = [mockCategories[0], leaf]
+    currentCategoriesMock = []
+
+    await renderWithCollectionsEnabled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More browse actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('menuitem', { name: 'Convert to collection' }),
+    ).not.toBeInTheDocument()
   })
 
   it('converting the open collection to a category lands Browse on the parent scope (#2123 review)', async () => {

@@ -1389,23 +1389,24 @@ required for `restricted`; `program_ids` / `group_ids` are sent as `[]`
 for any other audience. Create from a Collections page posts `image_ids: []`;
 create from
 the image view (#1415, below) posts the selected image id(s); create from
-the Browse toolbar's **New collection** button (between **Add Category**
-and **Add Images**, `canEditContent` + the collections flag — the same
-gate as its neighbours) seeds the current Browse category via
-`defaultCategoryId` and posts it as `category_id`. Every role —
-staff included — gets the **New collection** button and the unfiltered
-empty-state create link (#1531).
-Edit sends the collection `version` in the PATCH body; a **409** shows the
-standard "modified by another user" message with a **Reload** action that
-re-seeds the form from the authoritative `CollectionOut` in `detail`.
-On an existing collection the dialog also honours
-`permissions.can_change_scope` (#1531): when it is false (e.g. a student or
-staff co-owner, or any editor on a program-owned collection they don't direct)
-the audience options disable — only the header Hide button stays clickable
-when the caller also has `can_hide`, the curatorial carve-out (#1981: a
-hidden-only PATCH needs hide authority, not scope authority) — while name
-and description stay editable; the backend field-level split enforces
-the same boundary regardless.
+the Browse header overflow menu's **New collection** item (`canEditContent`
+
+- the collections flag — the same gate as the other actions, #2139) seeds
+  the current Browse category via `defaultCategoryId` and posts it as
+  `category_id`. Every role —
+  staff included — gets the **New collection** button and the unfiltered
+  empty-state create link (#1531).
+  Edit sends the collection `version` in the PATCH body; a **409** shows the
+  standard "modified by another user" message with a **Reload** action that
+  re-seeds the form from the authoritative `CollectionOut` in `detail`.
+  On an existing collection the dialog also honours
+  `permissions.can_change_scope` (#1531): when it is false (e.g. a student or
+  staff co-owner, or any editor on a program-owned collection they don't direct)
+  the audience options disable — only the header Hide button stays clickable
+  when the caller also has `can_hide`, the curatorial carve-out (#1981: a
+  hidden-only PATCH needs hide authority, not scope authority) — while name
+  and description stay editable; the backend field-level split enforces
+  the same boundary regardless.
 
 On edits the dialog is the wider variant (same width as the Edit Image and
 Manage Categories dialogs) so the **Category** picker fits (#1566 —
@@ -1792,7 +1793,9 @@ loads).
 offer **Convert to collection** only for non-root leaf categories with
 no filed collections (eligibility is enforced server-side — the menu is
 a courtesy, not the gate), behind a confirmation that states the
-images-to-members conversion. Leaf rows offer **Manage** (member
+images-to-members conversion. The Browse header overflow menu offers the
+same verb for the currently open category under the identical guard and
+shares the `ConvertToCollectionDialog` confirmation (#2139). Leaf rows offer **Manage** (member
 manager), **Move** (the Move Collection dialog — which files between
 course categories only; its root row is blank, greyed out, and
 non-selectable with the flag on, since unfiling is structural),

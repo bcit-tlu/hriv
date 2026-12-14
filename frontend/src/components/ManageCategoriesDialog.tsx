@@ -45,6 +45,7 @@ import { useColorMode } from '../useColorMode'
 import AccessCue from './AccessCue'
 import AddCategoryDialog from './AddCategoryDialog'
 import CategoryRestrictionIcons from './CategoryRestrictionIcons'
+import ConvertToCollectionDialog from './ConvertToCollectionDialog'
 import EditCategoryDialog from './EditCategoryDialog'
 import {
   flattenCategoryOptions,
@@ -1397,31 +1398,12 @@ export default function ManageCategoriesDialog({
       {/* Convert category → collection (#2099, epic #2091 decision 24's
           escape hatch). Eligibility is enforced server-side; the menu item
           only renders for leaf categories with no filed collections. */}
-      <Dialog open={pendingConvertCategory != null} onClose={() => setPendingConvertCategory(null)}>
-        <DialogTitle>Convert to collection</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            Convert <strong>{pendingConvertCategory?.label}</strong> to a collection?
-          </DialogContentText>
-          <DialogContentText sx={{ mt: 1 }}>
-            Its images become members of a new sequence collection filed where the category is now,
-            carrying the category&apos;s name, cover, restrictions and visibility. Students see one
-            tile instead of two. The category is removed.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button size="small" onClick={() => setPendingConvertCategory(null)}>
-            Cancel
-          </Button>
-          <Button
-            size="small"
-            onClick={() => void handleConfirmConvertCategory()}
-            variant="contained"
-          >
-            Convert
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConvertToCollectionDialog
+        open={pendingConvertCategory != null}
+        categoryLabel={pendingConvertCategory?.label}
+        onCancel={() => setPendingConvertCategory(null)}
+        onConfirm={() => void handleConfirmConvertCategory()}
+      />
 
       {/* Convert collection → category (#2099, epic #2091 decision 23) —
           linked members are dropped, saved views and labels are lost. */}

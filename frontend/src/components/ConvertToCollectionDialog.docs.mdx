@@ -1,0 +1,40 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as ConvertToCollectionDialogStories from './ConvertToCollectionDialog.stories'
+
+<Meta of={ConvertToCollectionDialogStories} />
+
+<Title />
+
+<Subtitle>
+  Confirms converting a leaf category into a sequence collection — the images become homed members
+  and the category is removed (epic #2091 decision 24, #2096).
+</Subtitle>
+
+## When to use
+
+This is the single confirmation for **category → collection** conversion. Callers only render
+their entry point when the category is eligible — non-root-level, no direct sub-categories, no
+filed collections — and the backend still rejects in-flight upload/import targets with
+`category_not_convertible`.
+
+- Used by the **Manage structure** dialog's category row menu (#2099) and the **Browse header**
+  overflow menu for the currently open category (#2139).
+- The conversion keeps the tile position, name, cover pin, Hidden state and program/group
+  restrictions; student visibility is preserved exactly, so the wording promises "students see
+  one tile instead of two."
+
+## Interactive example
+
+<Primary />
+
+<Controls />
+
+<Stories />

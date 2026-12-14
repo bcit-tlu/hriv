@@ -1179,7 +1179,9 @@ tile order among their sibling categories:
 - **Category row menu:** **Convert to collection** appears only on non-root
   leaf categories with no filed collections; its confirmation states that
   the images become members of a new sequence collection filed where the
-  category was, carrying its name, cover, restrictions and visibility.
+  category was, carrying its name, cover, restrictions and visibility. The
+  Browse header overflow menu offers the same verb for the currently open
+  category under the identical guard (#2139).
 - **Collection row menu:** Manage, Move (the Move dialog
   files between course categories only — its root row is blank, greyed out,
   and non-selectable; unfiling is structural), **Convert to
@@ -1263,14 +1265,24 @@ committed on Save) in the edit modals.
 
 - **Given** a category whose ancestor is hidden, **When** the breadcrumb bar
   renders, **Then** the visibility button shows "Hidden by Parent" and is
-  disabled; "Add Category" and "Add Images" buttons are desaturated
-  (`grayscale(100%)`).
+  disabled; the **Add Images** button and the actions overflow trigger are
+  desaturated (`grayscale(100%)`).
+- **Browse action overflow (#2139).** The breadcrumb bar keeps the
+  Hide/Show Category control and the primary **Add Images** button visible;
+  the secondary verbs live in a `⋮` overflow menu between them — **New
+  collection** (collections flag), **Add Category** (under the depth
+  limit), then a divider and **Convert to collection** (collection-homes
+  flag; only while the open category is a non-root leaf holding no filed
+  collections — the same guard as the Manage structure row menu). The
+  trigger renders only when at least one item is offered.
 - **Given** an editor (`canEditContent`) on a Browse category page with the
-  collections feature enabled, **Then** a "New collection" button sits
-  between the Hide/Show Category control and "Add Category" (with "Add
-  Images" last); clicking it opens
-  `CollectionEditDialog` in create mode with the current Browse category
-  pre-filed (`defaultCategoryId`).
+  collections feature enabled, **When** they pick **New collection** in the
+  overflow menu, **Then** `CollectionEditDialog` opens in create mode with
+  the current Browse category pre-filed (`defaultCategoryId`).
+- **Convert to collection** in the overflow menu confirms with the same
+  `ConvertToCollectionDialog` as the Manage structure row menu; converting
+  the open category drops Browse back to the parent scope, matching the
+  structure-dialog conversion's path truncation.
 - **Add/EditCategoryDialog** (#1982, split in #2028) carry the same
   `AccessLevelField` "Visible to" audience radio as the collection dialogs —
   minus **Private**, which categories never offer: **Restricted — specific

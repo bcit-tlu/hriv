@@ -9,7 +9,10 @@ import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
+import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
+import Menu from '@mui/material/Menu'
+import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
 import Popover from '@mui/material/Popover'
 import Typography from '@mui/material/Typography'
@@ -18,10 +21,9 @@ import MuiBreadcrumbs from '@mui/material/Breadcrumbs'
 import Link from '@mui/material/Link'
 import Snackbar from '@mui/material/Snackbar'
 import Tooltip from '@mui/material/Tooltip'
-import AddIcon from '@mui/icons-material/Add'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
 import CloseIcon from '@mui/icons-material/Close'
-import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
+import MoreVertIcon from '@mui/icons-material/MoreVert'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import Visibility from '@mui/icons-material/Visibility'
 import EditIcon from '@mui/icons-material/Edit'
@@ -161,6 +163,7 @@ import type {
 } from './types'
 import { MAX_DEPTH } from './types'
 import AddCategoryDialog from './components/AddCategoryDialog'
+import ConvertToCollectionDialog from './components/ConvertToCollectionDialog'
 import EditCategoryDialog from './components/EditCategoryDialog'
 import { useColorMode } from './useColorMode'
 import { useBrowseData } from './useBrowseData'
@@ -573,6 +576,8 @@ export default function App() {
   const fileDragCounter = useRef(0)
   const [manageUploadOpen, setManageUploadOpen] = useState(false)
   const [addCatOpen, setAddCatOpen] = useState(false)
+  const [browseActionsAnchor, setBrowseActionsAnchor] = useState<HTMLElement | null>(null)
+  const [pendingConvertCategory, setPendingConvertCategory] = useState<Category | null>(null)
   const [programsPopoverAnchor, setProgramsPopoverAnchor] = useState<HTMLElement | null>(null)
   const [groupsPopoverAnchor, setGroupsPopoverAnchor] = useState<HTMLElement | null>(null)
   const [editNameCategory, setEditNameCategory] = useState<Category | null>(null)
@@ -4007,6 +4012,29 @@ export default function App() {
                 </Box>
                 {canEditContent &&
                   (() => {
+                    // Overflow-menu (#2139) item gates: New collection rides
+                    // the collections flag; Add Category keeps its depth
+                    // guard; Convert mirrors the Manage-structure row-menu
+                    // rule (#2099) — a non-root leaf holding no filed
+                    // collections (in-flight writes still 422 server-side).
+                    const openCategory =
+                      liveCategoryPath.length > 0
+                        ? liveCategoryPath[liveCategoryPath.length - 1]
+                        : null
+                    const showNewCollectionItem = collectionsEnabled
+                    const showAddCategoryItem =
+                      (path.length === 0 || liveCategoryPath.length > 0) &&
+                      liveCategoryPath.length < MAX_DEPTH
+                    const convertTarget =
+                      collectionHomesEnabled &&
+                      openCategory != null &&
+                      openCategory.parentId != null &&
+                      currentCategories.length === 0 &&
+                      currentCollections.length === 0
+                        ? openCategory
+                        : null
+                    const hasOverflowItems =
+                      showNewCollectionItem || showAddCategoryItem || convertTarget != null
                     return (
                       <Box
                         sx={{
@@ -4066,29 +4094,58 @@ export default function App() {
                               </Button>
                             )
                           })()}
-                        {collectionsEnabled && (
-                          <Button
-                            variant="outlined"
-                            size="small"
-                            startIcon={<AddIcon />}
-                            onClick={openBrowseCollectionCreate}
-                            sx={categoryPageHiddenSx}
-                          >
-                            New collection
-                          </Button>
-                        )}
-                        {(path.length === 0 || liveCategoryPath.length > 0) &&
-                          liveCategoryPath.length < MAX_DEPTH && (
-                            <Button
-                              variant="outlined"
+                        {hasOverflowItems && (
+                          <>
+                            <IconButton
                               size="small"
-                              startIcon={<CreateNewFolderIcon />}
-                              onClick={() => setAddCatOpen(true)}
+                              aria-label="More browse actions"
+                              aria-haspopup="menu"
+                              aria-expanded={browseActionsAnchor != null || undefined}
+                              onClick={(e) => setBrowseActionsAnchor(e.currentTarget)}
                               sx={categoryPageHiddenSx}
                             >
-                              Add Category
-                            </Button>
-                          )}
+                              <MoreVertIcon fontSize="small" />
+                            </IconButton>
+                            <Menu
+                              anchorEl={browseActionsAnchor}
+                              open={browseActionsAnchor != null}
+                              onClose={() => setBrowseActionsAnchor(null)}
+                            >
+                              {showNewCollectionItem && (
+                                <MenuItem
+                                  onClick={() => {
+                                    setBrowseActionsAnchor(null)
+                                    openBrowseCollectionCreate()
+                                  }}
+                                >
+                                  New collection
+                                </MenuItem>
+                              )}
+                              {showAddCategoryItem && (
+                                <MenuItem
+                                  onClick={() => {
+                                    setBrowseActionsAnchor(null)
+                                    setAddCatOpen(true)
+                                  }}
+                                >
+                                  Add Category
+                                </MenuItem>
+                              )}
+                              {convertTarget != null &&
+                                (showNewCollectionItem || showAddCategoryItem) && <Divider />}
+                              {convertTarget != null && (
+                                <MenuItem
+                                  onClick={() => {
+                                    setBrowseActionsAnchor(null)
+                                    setPendingConvertCategory(convertTarget)
+                                  }}
+                                >
+                                  Convert to collection
+                                </MenuItem>
+                              )}
+                            </Menu>
+                          </>
+                        )}
                         <Button
                           variant="contained"
                           size="small"
@@ -4221,6 +4278,19 @@ export default function App() {
         onOpenDuplicatesReport={
           canEditContent && collectionsEnabled ? () => setDuplicatesReportOpen(true) : undefined
         }
+      />
+
+      {/* Browse overflow menu convert (#2139): converting the open category
+          truncates the Browse path to its parent inside the handler. */}
+      <ConvertToCollectionDialog
+        open={pendingConvertCategory != null}
+        categoryLabel={pendingConvertCategory?.label}
+        onCancel={() => setPendingConvertCategory(null)}
+        onConfirm={() => {
+          const cat = pendingConvertCategory
+          setPendingConvertCategory(null)
+          if (cat) void handleConvertCategoryToCollection(cat.id)
+        }}
       />
 
       {/* One-category duplicates report (#2103) */}
