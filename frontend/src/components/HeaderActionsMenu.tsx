@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { ReactNode } from 'react'
 import Button from '@mui/material/Button'
 import Divider from '@mui/material/Divider'
@@ -95,7 +96,12 @@ export default function HeaderActionsMenu({ label, items, onSelect, sx }: Header
               disabled={item.disabled}
               data-testid={item.testId}
               onClick={() => {
-                setAnchor(null)
+                // Commit the close before dispatching: while the menu is
+                // open, MUI's focus trap pulls document focus back inside,
+                // which breaks actions that need focus outside the menu —
+                // e.g. copyViewLink's execCommand clipboard fallback on
+                // browsers without the Clipboard API (devin-review, #2140).
+                flushSync(() => setAnchor(null))
                 onSelect(item.key)
               }}
             >
