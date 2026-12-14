@@ -1144,19 +1144,24 @@ export default function CollectionManageDialog({
       } catch (err) {
         patchImageInDraft(image.id, { active: image.active })
         // The 409 carries no current image and the draft's version is now
-        // stale. For a saved member, reload the collection, not just the
-        // image: a move out of this collection also bumps the version, and its
-        // tile must go (the member merge drops it) rather than adopt the new
-        // version and let a retry hide the image at its new home. An unsaved
-        // addition isn't in the collection yet, so reload the image itself.
+        // stale. Reload the collection, not just the image: a move out of
+        // this collection also bumps the version, and its tile must go (the
+        // member merge drops it) rather than adopt the new version and let a
+        // retry hide the image at its new home; a move in bumps the
+        // collection's version, which Done needs. Only an unsaved addition
+        // the collection still lacks is re-fetched on its own.
         const stagedAdd = !baselineKeysRef.current.includes(memberKey(image))
-        const reloadMember = stagedAdd
-          ? async () => apiImageToItem(await fetchImage(image.id))
-          : onReloadCollection &&
-            (async () => (await onReloadCollection()).images.find((img) => img.id === image.id))
-        if (err instanceof ApiError && err.status === 409 && reloadMember) {
+        if (
+          err instanceof ApiError &&
+          err.status === 409 &&
+          (onReloadCollection != null || stagedAdd)
+        ) {
           try {
-            const member = await reloadMember()
+            let member =
+              onReloadCollection != null
+                ? (await onReloadCollection()).images.find((img) => img.id === image.id)
+                : undefined
+            if (member == null && stagedAdd) member = apiImageToItem(await fetchImage(image.id))
             if (member == null) {
               onError('This image was moved out of this collection by someone else.')
             } else {

@@ -1412,14 +1412,14 @@ describe('CollectionManageDialog — hide toggle', () => {
     expect(update).toHaveBeenCalledTimes(1)
   })
 
-  it('reloads an unsaved addition itself after a version conflict', async () => {
+  it('re-fetches an unsaved addition the reloaded collection still lacks', async () => {
     const update = vi
       .spyOn(api, 'updateImage')
       .mockRejectedValueOnce(new api.ApiError(409, 'Resource has been modified by another client'))
       .mockResolvedValueOnce(patchedImage(200, false, 4))
     // Someone else bumped the picked image to version 3; it is visible.
     const fetch = vi.spyOn(api, 'fetchImage').mockResolvedValue(patchedImage(200, true, 3))
-    const onReloadCollection = vi.fn()
+    const onReloadCollection = vi.fn().mockResolvedValue(manageCollection())
     const { props } = renderDialog({ onReloadCollection }, 'instructor')
     fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
     const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
@@ -1429,8 +1429,8 @@ describe('CollectionManageDialog — hide toggle', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('switch', { name: 'Visible: Picked' }))
     })
+    expect(onReloadCollection).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledWith(200)
-    expect(onReloadCollection).not.toHaveBeenCalled()
     expect(props.onError).toHaveBeenCalledWith(
       'This image was changed by someone else. It now shows its latest state.',
     )
@@ -1438,6 +1438,42 @@ describe('CollectionManageDialog — hide toggle', () => {
       fireEvent.click(screen.getByRole('switch', { name: 'Visible: Picked' }))
     })
     expect(update).toHaveBeenLastCalledWith(200, { active: false }, 3)
+  })
+
+  it('adopts an unsaved addition someone made a member, so Done still saves the rest', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'updateImage').mockRejectedValueOnce(
+      new api.ApiError(409, 'Resource has been modified by another client'),
+    )
+    const fetch = vi.spyOn(api, 'fetchImage')
+    // Another editor homed image 200 here: it is now a member, at version 3.
+    const fresh = manageCollection({ version: 2 })
+    fresh.images = [
+      ...fresh.images,
+      makeImage({ id: 200, name: 'Picked', sortOrder: 3, version: 3 }),
+    ]
+    const onReloadCollection = vi.fn().mockResolvedValue(fresh)
+    const onSaveMembers = vi.fn().mockResolvedValue(undefined)
+    const { props, rerender } = renderDialog({ onReloadCollection, onSaveMembers }, 'instructor')
+    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
+    act(() => {
+      stageAdd([
+        makeImage({ id: 200, name: 'Picked', version: 1 }),
+        makeImage({ id: 201, name: 'Also picked' }),
+      ])
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Picked' }))
+    })
+    expect(onReloadCollection).toHaveBeenCalledTimes(1)
+    expect(fetch).not.toHaveBeenCalled()
+    // The page pushes the reloaded collection into the prop; Done then saves
+    // the other staged addition once, without duplicating image 200.
+    rerender(<CollectionManageDialog {...props} collection={fresh} />)
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await vi.waitFor(() => expect(onSaveMembers).toHaveBeenCalled())
+    expect(onSaveMembers.mock.calls[0][0]).toEqual([100, 101, 102, 200, 201])
   })
 
   it('reports when reloading the collection after a version conflict fails', async () => {
