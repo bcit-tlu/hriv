@@ -1366,19 +1366,20 @@ describe('CollectionManageDialog — hide toggle', () => {
     expect(screen.getByRole('switch', { name: 'Visible: Slice 1' })).toBeEnabled()
   })
 
-  it('adopts the current image after a version conflict so a retry can succeed', async () => {
+  it('adopts the reloaded member after a version conflict so a retry can succeed', async () => {
     const update = vi
       .spyOn(api, 'updateImage')
       .mockRejectedValueOnce(new api.ApiError(409, 'Resource has been modified by another client'))
       .mockResolvedValueOnce(patchedImage(100, false, 6))
-    // Someone else bumped the image to version 5 and left it visible.
-    const fetch = vi.spyOn(api, 'fetchImage').mockResolvedValue(patchedImage(100, true, 5))
-    const { props } = renderDialog({}, 'instructor')
+    // Someone else bumped Slice 1 to version 5; it is still a visible member.
+    const fresh = manageCollection()
+    fresh.images[0] = { ...fresh.images[0], version: 5 }
+    const onReloadCollection = vi.fn().mockResolvedValue(fresh)
+    const { props } = renderDialog({ onReloadCollection }, 'instructor')
     await act(async () => {
       fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
     })
-    expect(fetch).toHaveBeenCalledWith(100)
-    expect(props.onImageRenewed).toHaveBeenCalledTimes(1)
+    expect(onReloadCollection).toHaveBeenCalledTimes(1)
     expect(props.onError).toHaveBeenCalledWith(
       'This image was changed by someone else. It now shows its latest state.',
     )
@@ -1389,10 +1390,32 @@ describe('CollectionManageDialog — hide toggle', () => {
     expect(screen.getByRole('switch', { name: 'Hidden: Slice 1' })).toBeEnabled()
   })
 
-  it('reports when reloading the image after a version conflict fails', async () => {
+  it('drops a member moved out by someone else instead of retrying at its new home', async () => {
+    const update = vi
+      .spyOn(api, 'updateImage')
+      .mockRejectedValue(new api.ApiError(409, 'Resource has been modified by another client'))
+    // The move bumped the image version and removed it from this collection.
+    const fresh = manageCollection()
+    fresh.images = fresh.images.filter((img) => img.id !== 100)
+    const onReloadCollection = vi.fn().mockResolvedValue(fresh)
+    const { props, rerender } = renderDialog({ onReloadCollection }, 'instructor')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    })
+    expect(props.onError).toHaveBeenCalledWith(
+      'This image was moved out of this collection by someone else.',
+    )
+    // The page pushes the reloaded collection into the prop; the tile goes.
+    rerender(<CollectionManageDialog {...props} collection={fresh} />)
+    expect(screen.queryByTestId('manage-tile-100')).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /Slice 1/ })).not.toBeInTheDocument()
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports when reloading the collection after a version conflict fails', async () => {
     vi.spyOn(api, 'updateImage').mockRejectedValue(new api.ApiError(409, 'Conflict'))
-    vi.spyOn(api, 'fetchImage').mockRejectedValue(new api.ApiError(500, 'Server error'))
-    const { props } = renderDialog({}, 'instructor')
+    const onReloadCollection = vi.fn().mockRejectedValue(new api.ApiError(500, 'Server error'))
+    const { props } = renderDialog({ onReloadCollection }, 'instructor')
     await act(async () => {
       fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
     })

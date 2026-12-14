@@ -2290,9 +2290,12 @@ squares. Unlike the rest of
 the dialog it is not staged: `active` is an image field, not membership, so a click PATCHes
 `{ active }` with the member's `version` immediately — optimistic in the
 draft, rolled back with an `onError` message on failure. A 409 version
-conflict carries no current image, so the dialog re-fetches it
-(`fetchImage`) and adopts its `active`, `version` and category before
-reporting, so the next toggle sends a current If-Match — and hands the
+conflict carries no current image, so the dialog reloads the whole
+collection (`onReloadCollection` → `loadCollection`): a member someone
+moved out meanwhile (a move also bumps the version) drops out through the
+member merge instead of letting a retry hide the image at its new home,
+and a member still here adopts its current `active`, `version` and
+category so the next toggle sends a current If-Match — and hands the
 response to `onImageRenewed`, which
 refreshes the open detail and the Browse tree. Hiding applies to the image
 everywhere, not just this collection. The toggle is disabled while its

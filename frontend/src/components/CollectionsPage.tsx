@@ -2605,6 +2605,7 @@ export default function CollectionsPage({
         onEditCategory={onEditCategory}
         onToggleVisibility={onToggleCategoryVisibility}
         onImageRenewed={(image) => detail && onCollectionImageRenewed(detail.id, image)}
+        onReloadCollection={detail ? () => loadCollection(detail.id) : undefined}
         onError={onViewerError}
         adminAccess={detail != null && (filters.adminAccess || collectionAccess(detail))}
       />

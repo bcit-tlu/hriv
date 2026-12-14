@@ -42,14 +42,7 @@ import { move } from '@dnd-kit/helpers'
 import { PointerActivationConstraints } from '@dnd-kit/dom'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
 
-import {
-  ApiError,
-  fetchImage,
-  updateImage,
-  userMessage,
-  type ApiImage,
-  type CollectionRef,
-} from '../api'
+import { ApiError, updateImage, userMessage, type ApiImage, type CollectionRef } from '../api'
 import { AuthContext } from '../authContextValue'
 import { fitsCollectionCapacity } from '../useAddToCollection'
 import { apiImageToItem } from '../collectionUtils'
@@ -108,6 +101,12 @@ export interface CollectionManageDialogProps {
   onAddImages?: (stageAdd: StageAddImages) => void
   /** Refresh a member's tokenized URLs after the thumb's renewal. */
   onImageRenewed: (image: ApiImage) => void
+  /**
+   * Re-fetch the open collection and push it into the `collection` prop,
+   * resolving with it. The hide toggle uses it after a version conflict to
+   * learn whether the image is still a member and adopt its current fields.
+   */
+  onReloadCollection?: () => Promise<Collection>
   onError: (message: string) => void
   /** Admin "view all" opt-in (#1985) — rides member-thumbnail renews on
    *  elevated private collections. */
@@ -840,6 +839,7 @@ export default function CollectionManageDialog({
   markersEnabled = false,
   onAddImages,
   onImageRenewed,
+  onReloadCollection,
   onError,
   adminAccess = false,
   collectionHomesEnabled = false,
@@ -1136,21 +1136,27 @@ export default function CollectionManageDialog({
         onImageRenewed(updated)
       } catch (err) {
         patchImageInDraft(image.id, { active: image.active })
-        if (err instanceof ApiError && err.status === 409) {
-          // The 409 carries no current image, and the draft's version is now
-          // stale, so every retry would 409 too. Adopt the image as it is now.
+        if (err instanceof ApiError && err.status === 409 && onReloadCollection != null) {
+          // The 409 carries no current image and the draft's version is now
+          // stale. Reload the collection, not just the image: a move out of
+          // this collection also bumps the version, and its tile must go (the
+          // member merge drops it) rather than adopt the new version and let
+          // a retry hide the image at its new home.
           try {
-            const current = await fetchImage(image.id)
-            const fresh = apiImageToItem(current)
-            patchImageInDraft(image.id, {
-              active: fresh.active,
-              version: fresh.version,
-              categoryId: fresh.categoryId,
-            })
-            onImageRenewed(current)
-            onError('This image was changed by someone else. It now shows its latest state.')
+            const fresh = await onReloadCollection()
+            const member = fresh.images.find((img) => img.id === image.id)
+            if (member == null) {
+              onError('This image was moved out of this collection by someone else.')
+            } else {
+              patchImageInDraft(image.id, {
+                active: member.active,
+                version: member.version,
+                categoryId: member.categoryId,
+              })
+              onError('This image was changed by someone else. It now shows its latest state.')
+            }
           } catch (refreshErr) {
-            onError(userMessage(refreshErr, 'Failed to reload the image.'))
+            onError(userMessage(refreshErr, 'Failed to reload the collection.'))
           }
         } else {
           onError(userMessage(err, `Failed to ${nextActive ? 'show' : 'hide'} the image.`))
@@ -1163,7 +1169,7 @@ export default function CollectionManageDialog({
         })
       }
     },
-    [patchImageInDraft, onImageRenewed, onError],
+    [patchImageInDraft, onImageRenewed, onReloadCollection, onError],
   )
   const hideToggleFor = (image: ImageItem): HideToggleState | undefined =>
     canHide
