@@ -1457,7 +1457,12 @@ stages the unfile until Save) — and the collapsed select names the
 unfiled default with that label rather than a "Select a category"
 placeholder (#2102 operator refinement); a Public/Restricted create still
 requires a real category, so picking None leaves Create disabled — and on
-edit a Public audience with the None pick is likewise unsaveable. The
+edit a Public audience with the None pick is likewise unsaveable. A filed
+collection that **holds images** can't stage the None pick toward a
+non-Private audience either: the move endpoint forces such an unfile
+Hidden (decision 12's conversion landing), which would silently reverse a
+confirmed Show — the picker instead notes **Convert to personal
+collection** as the deliberate path (#2140 review). The
 shared picker default label was standardized to "None (top-level)
 category" across the image and collection pickers in the same pass.
 

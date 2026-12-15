@@ -1603,7 +1603,15 @@ state, the menu carries the verb:
   (a Private pick on a hidden item reads "A Private collection can't be
   hidden.") and Save greys until the combination resolves, while the
   header visibility trigger stays live (it is how a staged hidden
-  resolves).
+  resolves). Two staged-state guards sit beside the picker: the Public
+  - None block above, and a holder guard — a filed collection that
+    holds images can never stage the None pick toward a non-Private
+    audience, because the move endpoint forces such an unfile Hidden
+    (epic #2091 decision 12) and would silently reverse a confirmed Show;
+    the note names **Convert to personal collection** as the deliberate
+    path (#2140 review). A baseline-Private pick also clears any staged
+    filing on the way back, so a stale category can't 422 after a rename
+    commits.
 - **Given** the Upload/Edit Images dialogs (#2102 pre-merge refinement),
   **Then** fields order drop zone → name → description → copyright →
   instructor note → category picker → measurement settings → metadata;

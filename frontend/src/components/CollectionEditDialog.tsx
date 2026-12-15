@@ -333,7 +333,7 @@ export default function CollectionEditDialog({
   const applyAudience = (next: CollectionVisibility) => {
     setVisibility(next)
     if (next === 'private') {
-      if (!isEdit || unfileOnPrivate) setCategoryId(null)
+      if (!isEdit || unfileOnPrivate || baseline?.visibility === 'private') setCategoryId(null)
     }
     // Restore the Browse scope on create, or the record's own filing when
     // leaving the staged-Private unfile under collection homes. Otherwise a
@@ -386,12 +386,27 @@ export default function CollectionEditDialog({
   // while the combination stands. Gated on `canFile` — the picker is the
   // only in-dialog fix, so a non-filing editor isn't held hostage.
   const unfiledPublicBlocked = canFile && visibility === 'public' && categoryId == null
+  // Unfiling a holder lands Hidden — the move endpoint forces it (epic
+  // #2091 decision 12), so a Visible draft saves as a hidden collection
+  // and a confirmed Show in the same save is silently reversed. The
+  // dedicated Convert to personal collection flow exists to make that
+  // consequence deliberate; the dialog refuses to stage the same move
+  // silently. Gated on the staged transition (filed baseline → None
+  // pick) — a resting unfiled holder isn't hostage for a rename.
+  const unfiledHolderBlocked =
+    canFile &&
+    isEdit &&
+    holdsImages &&
+    visibility !== 'private' &&
+    categoryId == null &&
+    baseline?.categoryId != null
   const canSubmit =
     name.trim().length > 0 &&
     !nameTooLong &&
     !scopeMissing &&
     !privateBlocked &&
     !unfiledPublicBlocked &&
+    !unfiledHolderBlocked &&
     // On create a curator's Private collection stays unfiled (epic #1975
     // §5), so the category requirement is waived for it. On edit the API's
     // machine-readable 422 explains a filed→Private move.
@@ -715,6 +730,12 @@ export default function CollectionEditDialog({
                     <Alert severity="info" sx={{ mt: 1 }}>
                       Public collections are filed in a category — pick one, or choose a different
                       audience.
+                    </Alert>
+                  )}
+                  {unfiledHolderBlocked && (
+                    <Alert severity="info" sx={{ mt: 1 }}>
+                      Unfiling this collection hides it — it holds images. Use Convert to personal
+                      collection instead, or pick a category.
                     </Alert>
                   )}
                 </Box>

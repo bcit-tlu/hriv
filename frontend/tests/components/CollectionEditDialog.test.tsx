@@ -1046,6 +1046,61 @@ describe('CollectionEditDialog', () => {
       expect(onSave.mock.calls[0][0]).toMatchObject({ name: 'Renamed', categoryId: 10 })
     })
 
+    it('clears a staged pick when returning to a baseline-Private audience (#2140 review)', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      renderDialog({
+        onSave,
+        accessLevelsEnabled: true,
+        collectionHomesEnabled: true,
+        collection: makeCollection({ name: 'Mine', categoryId: null, visibility: 'private' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+      // Flip to Public, stage a filing, then return to Private — the pick
+      // must not ride onto the Private draft: the move endpoint would
+      // 422 private_collection_filed after the rename already committed.
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      await user.click(await screen.findByRole('option', { name: /Histology/ }))
+      await user.click(screen.getByRole('radio', { name: /^Private/ }))
+      await user.clear(screen.getByLabelText('Collection name'))
+      await user.type(screen.getByLabelText('Collection name'), 'Renamed')
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+      expect(onSave.mock.calls[0][0]).toMatchObject({ name: 'Renamed', categoryId: null })
+    })
+
+    it('refuses to unfile a holder via the None pick — the move lands it Hidden (#2140 review)', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      // The move endpoint forces hidden on unfile when the collection
+      // holds images (epic #2091 decision 12) — the same consequence the
+      // Convert-to-personal flow warns about; the editor refuses to stage
+      // it silently, including reversing a confirmed Show.
+      renderDialog({
+        onSave,
+        accessLevelsEnabled: true,
+        collectionHomesEnabled: true,
+        collection: makeCollection({
+          name: 'Lab 2',
+          categoryId: 10,
+          visibility: 'restricted',
+          programIds: [1],
+          homedCount: 2,
+        }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      await user.click(await screen.findByRole('option', { name: /None \(top-level\) category/ }))
+      expect(screen.getByText(/Unfiling this collection hides it/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      expect(onSave).not.toHaveBeenCalled()
+      // Re-filing frees the save.
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      await user.click(await screen.findByRole('option', { name: /Histology/ }))
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    })
+
     it('names the unfiled state "None (top-level) category" in the collapsed picker under collection homes', () => {
       renderDialog({
         collection: makeCollection({ categoryId: null, visibility: 'public' }),
