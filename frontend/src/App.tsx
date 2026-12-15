@@ -16,18 +16,17 @@ import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import MuiBreadcrumbs from '@mui/material/Breadcrumbs'
 import Link from '@mui/material/Link'
+
 import Snackbar from '@mui/material/Snackbar'
 import Tooltip from '@mui/material/Tooltip'
-import AddIcon from '@mui/icons-material/Add'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
+import AddToPhotosIcon from '@mui/icons-material/AddToPhotos'
 import CloseIcon from '@mui/icons-material/Close'
 import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
-import VisibilityOff from '@mui/icons-material/VisibilityOff'
-import Visibility from '@mui/icons-material/Visibility'
 import EditIcon from '@mui/icons-material/Edit'
 import HomeIcon from '@mui/icons-material/Home'
 import LinkIcon from '@mui/icons-material/Link'
-import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd'
+import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import ImageViewer from './components/ImageViewer'
 import { useViewerEdgeNav } from './components/ViewerEdgeNav'
 import { getBrowseImageNavigation } from './browseImageNavigation'
@@ -51,6 +50,7 @@ import AppShell from './components/AppShell'
 import type { Page } from './components/AppShell'
 import AddEditPersonModal from './components/AddEditPersonModal'
 import CollectionsPage from './components/CollectionsPage'
+import VisibilityStateMenu from './components/VisibilityStateMenu'
 import type { CollectionsView } from './useCollectionsViewPreference'
 import AddToCollectionDialog from './components/AddToCollectionDialog'
 import CollectionEditDialog, { type CollectionFormValues } from './components/CollectionEditDialog'
@@ -168,7 +168,7 @@ import { emitEvent, emitSessionStartedOnce, setTelemetryPage } from './observabi
 import type { FrontendPage, TelemetryNavDirection } from './observability'
 import { formatCategoryItemCountsForCategory } from './components/categoryOptionUtils'
 import { getInheritedRestrictionSx } from './restrictionStyles'
-import { getSurfaceVariant, getVisibilityColors } from './theme'
+import { getSurfaceVariant } from './theme'
 import { useNavigationHistory, buildNavHistoryState } from './useNavigationHistory'
 import { parseShareableUrlParams, useShareableImageState } from './useShareableImageState'
 import { collectionsPageUrlParam, parsePageParam } from './navigation'
@@ -217,7 +217,6 @@ export default function App() {
   } = useAuth()
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const { mode } = useColorMode()
-  const visColors = getVisibilityColors(mode)
 
   // Deployment flags (`GET /api/features`). Collections are dark-launched:
   // the tab and `?collection=` deep links only exist once the flag is on.
@@ -903,6 +902,15 @@ export default function App() {
         : undefined,
     [currentCategoryHiddenState.hidden],
   )
+  // The open Browse leaf and its visibility state — shared by the crumb-cell
+  // state trigger and the action cell's gate checks.
+  const browseLeafCategory =
+    liveCategoryPath.length > 0 ? liveCategoryPath[liveCategoryPath.length - 1] : null
+  const browseCategoryDirectlyHidden = currentCategoryHiddenState.directlyHidden
+  const browseCategoryInheritedHidden =
+    browseLeafCategory != null &&
+    !browseCategoryDirectlyHidden &&
+    currentCategoryHiddenState.hiddenByAncestor
   const inactiveViewerActionSx = useMemo(
     () =>
       selectedImage?.active && !imageViewerHiddenByCategory
@@ -1163,7 +1171,8 @@ export default function App() {
   // Group management modal state (for Manage menu)
   const [groupModalOpen, setGroupModalOpen] = useState(false)
 
-  // Canvas edit mode — tracked here so we can disable conflicting UI (e.g. Edit Details)
+  // Canvas edit mode — tracked here so we can disable conflicting UI (e.g. the
+  // image-view edit pencil and Add to Collection)
   const [canvasEditActive, setCanvasEditActive] = useState(false)
   const canvasDraftDirtyRef = useRef(false)
   const canvasSavingRef = useRef(false)
@@ -2881,6 +2890,9 @@ export default function App() {
   // "Add to Collection" from the image view (#1415) and from search
   // multi-select (#1418) — both paths set the target image ids before opening.
   const [addToCollectionOpen, setAddToCollectionOpen] = useState(false)
+  // The viewer header no longer offers a direct Delete (#2150-era
+  // revert) — image deletion lives inside the edit modal, which
+  // confirms internally via handleDeleteViewerImage.
   const [addToCollectionImageIds, setAddToCollectionImageIds] = useState<number[]>([])
   const addToCollectionActive =
     collectionsEnabled &&
@@ -3438,6 +3450,7 @@ export default function App() {
                   pushNavState('browse', catPath?.map((c) => c.id) ?? [], img.id)
                 })
               }}
+              onOpenCollection={handleOpenCollection}
               onNavigateCategory={(categoryPath) => {
                 runCanvasNavigation(() => {
                   setPath(categoryPath)
@@ -3481,7 +3494,9 @@ export default function App() {
                   justifyContent: 'space-between',
                   flexWrap: 'wrap',
                   mb: 2,
-                  gap: 1,
+                  // gap matches the action cluster's so the chips→buttons
+                  // boundary spacing equals the button→⋮ spacing (#2139).
+                  gap: 2,
                   flexShrink: 0,
                   // Buttons are size="small" (30.75px) — keep the row at the
                   // historical 36.5px so content position doesn't shift.
@@ -3502,7 +3517,7 @@ export default function App() {
                   <MuiBreadcrumbs
                     aria-label="image breadcrumb"
                     sx={{
-                      flex: '1 1 auto',
+                      flex: '0 1 auto',
                       minWidth: 0,
                       maxWidth: '100%',
                       '& .MuiBreadcrumbs-ol': {
@@ -3583,10 +3598,51 @@ export default function App() {
                         </Link>
                       )
                     })}
-                    <Typography variant="body2" color="text.primary" sx={breadcrumbCurrentTextSx}>
-                      {selectedImage.name}
-                    </Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                      <Typography variant="body2" color="text.primary" sx={breadcrumbCurrentTextSx}>
+                        {selectedImage.name}
+                      </Typography>
+                      {/* Edit pencil on the final crumb — the same affordance
+                          the category and collection breadcrumbs carry
+                          (#1567, #2139). Disabled while canvas edit mode owns
+                          the image. */}
+                      {canEditContent && (
+                        <Tooltip title={canvasEditActive ? 'Exit canvas edit mode first' : ''}>
+                          <span>
+                            <IconButton
+                              size="small"
+                              onClick={() => setImageEditOpen(true)}
+                              disabled={canvasEditActive}
+                              aria-label="Edit image details"
+                              sx={{
+                                ml: 0.25,
+                                ...inactiveViewerActionSx,
+                              }}
+                            >
+                              <EditIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      )}
+                    </Box>
                   </MuiBreadcrumbs>
+                  {/* Same state-trigger slot as the browse toolbar (#2150) —
+                      visibility state sits with the image's metadata, before
+                      the scope chips; actions stay on the right. */}
+                  {canEditContent && (
+                    <VisibilityStateMenu
+                      noun="image"
+                      hidden={!selectedImage.active}
+                      inheritedHidden={imageViewerHiddenByCategory}
+                      inheritedLabel="Hidden by Category"
+                      inheritedTooltip="This image is hidden because its category is hidden."
+                      onToggle={() => {
+                        toggleImageVisibility(selectedImage.id).catch(() => {})
+                      }}
+                      contextKey={selectedImage.id}
+                      sx={imageViewerCategoryHiddenSx}
+                    />
+                  )}
                   {renderBreadcrumbChips(
                     breadcrumbProgramItems,
                     'program',
@@ -3606,109 +3662,65 @@ export default function App() {
                     alignItems: 'center',
                   }}
                 >
-                  {canEditContent &&
-                    (() => {
-                      const categoryHidden = imageViewerHiddenByCategory
-                      if (categoryHidden) {
-                        return (
-                          <Button
-                            variant="text"
-                            size="small"
-                            startIcon={<VisibilityOff />}
-                            disabled
-                            aria-label="Visibility: Hidden by category"
-                            sx={{
-                              '&.Mui-disabled': { color: visColors.inactive },
-                              ...imageViewerCategoryHiddenSx,
-                            }}
-                          >
-                            Hidden by Category
-                          </Button>
-                        )
-                      }
-                      if (!selectedImage.active) {
-                        return (
-                          <Button
-                            variant="text"
-                            size="small"
-                            startIcon={<VisibilityOff />}
-                            onClick={() => {
-                              toggleImageVisibility(selectedImage.id).catch(() => {})
-                            }}
-                            aria-label="Visibility: Show to students"
-                            sx={{ color: visColors.inactive, filter: 'grayscale(100%)' }}
-                          >
-                            Show Image
-                          </Button>
-                        )
-                      }
-                      return (
-                        <Button
-                          variant="text"
-                          size="small"
-                          startIcon={<Visibility />}
-                          onClick={() => {
-                            toggleImageVisibility(selectedImage.id).catch(() => {})
-                          }}
-                          aria-label="Visibility: Hide from students"
-                          color="primary"
-                        >
-                          Hide Image
-                        </Button>
-                      )
-                    })()}
+                  {/* ADD TO: caption group — the same metadata-caption +
+                      action-button pairing the browse toolbar's CREATE: uses
+                      (#2150), with Collection as the single target. */}
                   {collectionsEnabled && (
-                    <Tooltip
-                      title={
-                        canvasEditActive
-                          ? 'Exit canvas edit mode first'
-                          : 'Add this image to a collection'
-                      }
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1,
+                        flexWrap: 'nowrap',
+                      }}
                     >
+                      <Typography
+                        variant="button"
+                        sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}
+                      >
+                        ADD TO:
+                      </Typography>
+                      <Tooltip
+                        title={
+                          canvasEditActive
+                            ? 'Exit canvas edit mode first'
+                            : 'Add this image to a collection'
+                        }
+                      >
+                        <span>
+                          <Button
+                            variant="outlined"
+                            size="small"
+                            startIcon={<AddToPhotosIcon />}
+                            onClick={() => {
+                              setAddToCollectionImageIds([selectedImage.id])
+                              setAddToCollectionOpen(true)
+                            }}
+                            disabled={canvasEditActive}
+                            aria-label="Add to collection"
+                            sx={inactiveViewerActionSx}
+                          >
+                            Collection
+                          </Button>
+                        </span>
+                      </Tooltip>
+                    </Box>
+                  )}
+                  {features?.markers !== true && (
+                    <Tooltip title="Copy shareable link to clipboard">
+                      {/* The span keeps the tooltip's injected aria-label off
+                          the button so its accessible name stays "Share View". */}
                       <span>
                         <Button
                           variant="outlined"
                           size="small"
-                          startIcon={<PlaylistAddIcon />}
-                          onClick={() => {
-                            setAddToCollectionImageIds([selectedImage.id])
-                            setAddToCollectionOpen(true)
-                          }}
-                          disabled={canvasEditActive}
+                          startIcon={<LinkIcon />}
+                          onClick={copyShareLink}
                           sx={inactiveViewerActionSx}
                         >
-                          Add to Collection
+                          Share View
                         </Button>
                       </span>
-                    </Tooltip>
-                  )}
-                  {canEditContent && (
-                    <Tooltip title={canvasEditActive ? 'Exit canvas edit mode first' : ''}>
-                      <span>
-                        <Button
-                          variant="contained"
-                          size="small"
-                          startIcon={<EditIcon />}
-                          onClick={() => setImageEditOpen(true)}
-                          disabled={canvasEditActive}
-                          sx={inactiveViewerActionSx}
-                        >
-                          Edit Details
-                        </Button>
-                      </span>
-                    </Tooltip>
-                  )}
-                  {features?.markers !== true && (
-                    <Tooltip title="Copy shareable link to clipboard">
-                      <Button
-                        variant="outlined"
-                        size="small"
-                        startIcon={<LinkIcon />}
-                        onClick={copyShareLink}
-                        sx={inactiveViewerActionSx}
-                      >
-                        Share View
-                      </Button>
                     </Tooltip>
                   )}
                 </Box>
@@ -3847,15 +3859,21 @@ export default function App() {
                   onMarkSeen={announcementsFeed.markSeen}
                 />
               )}
-              {/* Breadcrumbs + action buttons */}
+              {/* Breadcrumbs + action buttons. CSS grid (#2150): at lg+ the
+                  crumbs and actions share one row; below lg the whole action
+                  area drops to a right-aligned second row instead of the
+                  crumbs and buttons competing for width mid-wrap. */}
               <Box
                 sx={{
-                  display: 'flex',
+                  display: 'grid',
+                  gridTemplateColumns: {
+                    xs: 'minmax(0, 1fr)',
+                    lg: 'minmax(0, 1fr) auto',
+                  },
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
+                  columnGap: 2,
+                  rowGap: 1,
                   mb: 2,
-                  gap: 1,
                   // Buttons are size="small" (30.75px) — keep the row at the
                   // historical 36.5px so content position doesn't shift.
                   minHeight: 36.5,
@@ -3867,7 +3885,6 @@ export default function App() {
                     alignItems: 'center',
                     flexWrap: 'wrap',
                     gap: 1,
-                    flex: '1 1 240px',
                     minWidth: 0,
                     maxWidth: '100%',
                   }}
@@ -3875,7 +3892,9 @@ export default function App() {
                   <MuiBreadcrumbs
                     aria-label="category breadcrumb"
                     sx={{
-                      flex: '1 1 auto',
+                      // Shrink-only — the visibility trigger and scope chips
+                      // hug the leaf name; the slack sits before the actions.
+                      flex: '0 1 auto',
                       minWidth: 0,
                       maxWidth: '100%',
                       '& .MuiBreadcrumbs-ol': {
@@ -4002,102 +4021,103 @@ export default function App() {
                     })}
                   </MuiBreadcrumbs>
 
+                  {/* #2150 state trigger lives with the category metadata —
+                      leaf name + pencil, then visibility state, then scope
+                      chips; actions stay on the right. */}
+                  {canEditContent && browseLeafCategory != null && (
+                    <VisibilityStateMenu
+                      noun="category"
+                      hidden={browseCategoryDirectlyHidden}
+                      inheritedHidden={browseCategoryInheritedHidden}
+                      inheritedLabel="Hidden by parent"
+                      inheritedTooltip="This category is hidden because a parent category is hidden."
+                      onToggle={() => toggleCategoryVisibility(browseLeafCategory.id)}
+                      contextKey={browseLeafCategory.id}
+                      sx={categoryPageHiddenSx}
+                    />
+                  )}
+
                   {renderBreadcrumbChips(breadcrumbProgramItems, 'program', categoryPageHiddenSx)}
                   {renderBreadcrumbChips(breadcrumbGroupItems, 'group', categoryPageHiddenSx)}
                 </Box>
                 {canEditContent &&
                   (() => {
+                    // #2150 action hierarchy: a low-emphasis text upload
+                    // action, then the "CREATE:" group where Collection is
+                    // the only contained (primary) action. The state-oriented
+                    // visibility trigger lives left with the crumbs/chips;
+                    // Category Convert/Delete live in Manage structure
+                    // (row ⋮ / per-row trash icon).
+                    const showCreateCategory =
+                      (path.length === 0 || liveCategoryPath.length > 0) &&
+                      liveCategoryPath.length < MAX_DEPTH
+                    const showCreateCollection = collectionsEnabled
                     return (
                       <Box
                         sx={{
                           display: 'flex',
-                          gap: 2,
-                          flexShrink: 0,
                           alignItems: 'center',
+                          justifyContent: 'flex-end',
+                          flexWrap: 'wrap',
+                          // Two children — Upload Images and the CREATE:
+                          // group — so this gap is the single boundary that
+                          // separates intake from creation (#2150).
+                          gap: 2,
+                          justifySelf: 'end',
+                          minWidth: 0,
                         }}
                       >
-                        {liveCategoryPath.length > 0 &&
-                          (() => {
-                            const current = liveCategoryPath[liveCategoryPath.length - 1]
-                            const isDirectlyHidden = currentCategoryHiddenState.directlyHidden
-                            const inheritedHidden =
-                              !isDirectlyHidden && currentCategoryHiddenState.hiddenByAncestor
-                            if (inheritedHidden) {
-                              return (
-                                <Button
-                                  variant="text"
-                                  size="small"
-                                  startIcon={<VisibilityOff />}
-                                  disabled
-                                  aria-label="Visibility: Hidden by parent category"
-                                  sx={{
-                                    '&.Mui-disabled': { color: visColors.inactive },
-                                    ...categoryPageHiddenSx,
-                                  }}
-                                >
-                                  Hidden by Parent
-                                </Button>
-                              )
-                            }
-                            if (isDirectlyHidden) {
-                              return (
-                                <Button
-                                  variant="text"
-                                  size="small"
-                                  startIcon={<VisibilityOff />}
-                                  onClick={() => toggleCategoryVisibility(current.id)}
-                                  aria-label="Visibility: Show category"
-                                  sx={{ color: visColors.inactive, filter: 'grayscale(100%)' }}
-                                >
-                                  Show Category
-                                </Button>
-                              )
-                            }
-                            return (
-                              <Button
-                                variant="text"
-                                size="small"
-                                startIcon={<Visibility />}
-                                onClick={() => toggleCategoryVisibility(current.id)}
-                                aria-label="Visibility: Hide category"
-                                color="primary"
-                              >
-                                Hide Category
-                              </Button>
-                            )
-                          })()}
-                        {collectionsEnabled && (
-                          <Button
-                            variant="outlined"
-                            size="small"
-                            startIcon={<AddIcon />}
-                            onClick={openBrowseCollectionCreate}
-                            sx={categoryPageHiddenSx}
-                          >
-                            New collection
-                          </Button>
-                        )}
-                        {(path.length === 0 || liveCategoryPath.length > 0) &&
-                          liveCategoryPath.length < MAX_DEPTH && (
-                            <Button
-                              variant="outlined"
-                              size="small"
-                              startIcon={<CreateNewFolderIcon />}
-                              onClick={() => setAddCatOpen(true)}
-                              sx={categoryPageHiddenSx}
-                            >
-                              Add Category
-                            </Button>
-                          )}
                         <Button
-                          variant="contained"
+                          variant="text"
                           size="small"
                           startIcon={<AddPhotoAlternateIcon />}
                           onClick={() => setUploadOpen(true)}
                           sx={categoryPageHiddenSx}
                         >
-                          Add Images
+                          Upload Images
                         </Button>
+                        {(showCreateCategory || showCreateCollection) && (
+                          <Box
+                            sx={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              flexWrap: 'nowrap',
+                              gap: 1,
+                            }}
+                          >
+                            <Typography
+                              variant="button"
+                              color="text.secondary"
+                              sx={{ fontSize: '0.8125rem' }}
+                            >
+                              CREATE:
+                            </Typography>
+                            {showCreateCategory && (
+                              <Button
+                                variant="outlined"
+                                size="small"
+                                startIcon={<CreateNewFolderIcon />}
+                                onClick={() => setAddCatOpen(true)}
+                                aria-label="Create category"
+                                sx={categoryPageHiddenSx}
+                              >
+                                Category
+                              </Button>
+                            )}
+                            {showCreateCollection && (
+                              <Button
+                                variant="contained"
+                                size="small"
+                                startIcon={<LibraryAddIcon />}
+                                onClick={openBrowseCollectionCreate}
+                                aria-label="Create collection"
+                                sx={categoryPageHiddenSx}
+                              >
+                                Collection
+                              </Button>
+                            )}
+                          </Box>
+                        )}
                       </Box>
                     )
                   })()}
@@ -4179,7 +4199,7 @@ export default function App() {
                     sx={{ mt: 4, textAlign: 'center' }}
                   >
                     {canEditContent
-                      ? 'This category is empty. Add an image or sub-category to get started.'
+                      ? 'This category is empty. Add a collection, an image, or a sub-category to get started.'
                       : 'This category is empty.'}
                   </Typography>
                 )

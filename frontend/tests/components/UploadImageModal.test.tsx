@@ -99,7 +99,7 @@ describe('UploadImageModal', () => {
         programs={programs}
       />,
     )
-    expect(screen.getByText('Add Images')).toBeInTheDocument()
+    expect(screen.getByText('Upload Images')).toBeInTheDocument()
     expect(screen.getByText(/drag.*drop|choose.*files/i)).toBeInTheDocument()
   })
 

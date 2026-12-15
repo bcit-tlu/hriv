@@ -110,14 +110,16 @@ with deterministic fixtures.
   Deleting the currently open collection returns to the list.
 - **Detail.** The header leads with a `CategoryBreadcrumb` of the collection's filed location
   (category ancestors, or just **Home** at the root) instead of a back link (#1559); each link
-  navigates Browse to that spot via `onNavigateCategory`. The top-right row orders:
-  **Graph View** (synchronized only; the sequence one lives in the viewer
-  panel's Links tab), and **Manage Images** (`canEdit` — a solid contained
-  button opening
-  `CollectionManageDialog` for reorder/add/remove, #1566). Hiding/showing a
-  collection lives in the Edit dialog's header (`HideShowButton`, including
-  the locked "Hidden by Category" state) — the page header carries no
-  one-click control.
+  navigates Browse to that spot via `onNavigateCategory`. The header follows the #2150
+  authoritative split — state left, actions right: the `VisibilityStateMenu` **one-click
+  hide/show control** (#2147) sits in the metadata column after the pencil and before the
+  restriction chips, gated on `permissions.canHide` and locked "Hidden by Category" under a
+  hidden category; Show still confirms the audience it restores via `ShowItemConfirmDialog`.
+  The right cell holds the action buttons: **Graph View** (outlined; synchronized only — the
+  sequence one lives in the viewer panel's Links tab) and **Manage Images**
+  (`canEdit` — a solid contained button opening
+  `CollectionManageDialog` for reorder/add/remove, #1566). Structure verbs
+  (Move/convert/delete) live on the Manage-structure row `⋮`, not this header.
   **Edit** is a pencil on the final breadcrumb item; the access cue and
   left-aligned description sit on the second row while the "Managed by …"
   owner line (with a `canTransfer` transfer affordance) sits right-aligned

@@ -26,7 +26,7 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import SelectAllIcon from '@mui/icons-material/SelectAll'
-import UploadIcon from '@mui/icons-material/Upload'
+import ShareIcon from '@mui/icons-material/Share'
 import {
   DragDropProvider,
   DragOverlay,
@@ -53,8 +53,8 @@ import type { PickerDestination } from './categoryOptionUtils'
  * Member-management surface for a collection (#1566) — a miniature Browse:
  * the full member list as filmstrip-size tiles (72×72 thumbs) that reorder
  * by drag-and-drop, a per-tile remove control, and a Multi-select mode that
- * picks members for a staged bulk remove (#1567). "Choose images" opens the
- * global search modal so picked images join through the standard add flow.
+ * picks members for a staged bulk remove (#1567). "Search for images" opens
+ * the global search modal so picked images join through the standard add flow.
  *
  * All membership edits are **staged** (#1567): reorders, removals and search
  * additions mutate a local draft only — the detail page and filmstrip behind
@@ -88,7 +88,7 @@ export interface CollectionManageDialogProps {
    */
   onSaveMembers: (imageIds: number[], members?: ImageItem[]) => Promise<unknown>
   /**
-   * "Choose images" opens the global search modal; the dialog hands over
+   * "Search for images" opens the global search modal; the dialog hands over
    * its staging channel so picks land in the draft instead of persisting
    * immediately.
    */
@@ -902,6 +902,9 @@ export default function CollectionManageDialog({
   const itemIds = useMemo(() => draft.map((img) => itemIdFor(memberKey(img))), [draft])
   // Synchronized members map 1:1 onto viewer panes (#1614).
   const positional = collection?.type === 'synchronized'
+  // The homed/linked split pins bottom-left in DialogActions — sequence
+  // collections only; synchronized collections never hold images.
+  const showHomedLinkedCounts = collectionHomesEnabled && !positional && draft.length > 0
   // The viewer lays panes in two columns — a pair side by side, three or
   // four as a 2×2 grid — so a lone or odd member leaves one empty cell.
   const slotCount = draft.length + (draft.length % 2)
@@ -1227,31 +1230,32 @@ export default function CollectionManageDialog({
                 Add from Board
               </Button>
             )}
-            {onAddImages && (
-              /* Labeled button with the Browse toolbar's Add-Images icon (#1567). */
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<AddPhotoAlternateIcon />}
-                onClick={() => onAddImages(stageAdd)}
-                disabled={saving}
-                data-testid="collection-manage-add"
-              >
-                Choose images
-              </Button>
-            )}
             {/* Upload straight into the collection (#2101) — the modal opens
                 with the destination pre-set; new files land as homed members. */}
             {onUploadImages && (
               <Button
                 size="small"
                 variant="outlined"
-                startIcon={<UploadIcon />}
+                startIcon={<AddPhotoAlternateIcon />}
                 onClick={onUploadImages}
                 disabled={saving}
                 data-testid="collection-manage-upload"
               >
-                Upload images
+                Upload Images
+              </Button>
+            )}
+            {onAddImages && (
+              /* The primary intake action — contained, rightmost (#2150
+                 follow-up). Labeled with the intake icon family (#1567). */
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={<AddPhotoAlternateIcon />}
+                onClick={() => onAddImages(stageAdd)}
+                disabled={saving}
+                data-testid="collection-manage-add"
+              >
+                Search for images
               </Button>
             )}
           </Box>
@@ -1262,34 +1266,11 @@ export default function CollectionManageDialog({
               {selecting
                 ? 'Click thumbnails to select them, then use the button below to stage the ' +
                   'removal. Choose Multi-select again to go back to reordering.'
-                : positional
-                  ? 'Drag an image over another to swap positions. Remove images with the X. ' +
-                    'Changes apply when you choose Done.'
-                  : collectionHomesEnabled
-                    ? 'Drag thumbnails to reorder. A linked image’s corner X removes it from ' +
-                      'this collection only — the image stays where it lives; an image that ' +
-                      'lives here has no X — use its corner menu to Move or Delete it. ' +
-                      'Changes apply when you choose Done.'
-                    : 'Drag thumbnails to reorder, or use a tile’s corner control to remove an image ' +
-                      'from the collection. Changes apply when you choose Done.'}
+                : 'Drag thumbnails to reorder or X to delete. Changes apply when you choose Done.'}
             </Typography>
           )}
-          {/* Homed/linked split (#2101) — the counts follow the staged list,
-              so they react as removals stage. Sequence collections only;
-              synchronized collections never hold images. */}
-          {collectionHomesEnabled && !positional && draft.length > 0 && (
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{ mb: 2 }}
-              data-testid="manage-homed-linked-counts"
-            >
-              {draftHomedCount} {draftHomedCount === 1 ? 'image lives' : 'images live'} here ·{' '}
-              {draft.length - draftHomedCount}{' '}
-              {draft.length - draftHomedCount === 1 ? 'image is' : 'images are'} linked from
-              elsewhere
-            </Typography>
-          )}
+          {/* Homed/linked counts render bottom-left in DialogActions
+              (#2101) — see `showHomedLinkedCounts` below. */}
           {hiddenRestrictedCount > 0 && (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontStyle: 'italic' }}>
               {hiddenRestrictedCount} restricted {hiddenRestrictedCount === 1 ? 'image' : 'images'}{' '}
@@ -1304,7 +1285,7 @@ export default function CollectionManageDialog({
             <>
               {draft.length === 0 ? (
                 <Typography variant="body2" color="text.secondary" data-testid="manage-empty">
-                  No images in this collection yet — use Choose images to pick some.
+                  No images in this collection yet — use Search for images to pick some.
                 </Typography>
               ) : positional ? (
                 <Box
@@ -1449,10 +1430,37 @@ export default function CollectionManageDialog({
           </Box>
         )}
         <DialogActions>
-          {dirty && (
-            <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto', pl: 2 }}>
-              Unsaved changes — apply with Done.
-            </Typography>
+          {(showHomedLinkedCounts || dirty) && (
+            <Box
+              sx={{
+                mr: 'auto',
+                pl: 2,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+              }}
+            >
+              {/* Homed/linked split (#2101) — pinned bottom-left so the tile
+                  area stays uncluttered; the counts follow the staged draft. */}
+              {showHomedLinkedCounts && (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  data-testid="manage-homed-linked-counts"
+                >
+                  {draftHomedCount} {draftHomedCount === 1 ? 'image exists' : 'images exist'} only
+                  in this collection · {draft.length - draftHomedCount}{' '}
+                  {draft.length - draftHomedCount === 1 ? 'image is' : 'images are'}{' '}
+                  <ShareIcon fontSize="inherit" sx={{ verticalAlign: '-0.125em' }} aria-hidden />{' '}
+                  linked from elsewhere
+                </Typography>
+              )}
+              {dirty && (
+                <Typography variant="caption" color="text.secondary">
+                  Unsaved changes — apply with Done.
+                </Typography>
+              )}
+            </Box>
           )}
           <Button
             size="small"

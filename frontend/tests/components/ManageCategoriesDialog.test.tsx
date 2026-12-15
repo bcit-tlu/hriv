@@ -1590,11 +1590,11 @@ describe('ManageCategoriesDialog — collection row menu', () => {
 
     await openLeafMenu(user)
     for (const name of [
-      'Manage',
-      'Move',
+      'Manage images',
+      'Move collection',
       'Convert to personal collection',
       'Convert to category',
-      'Delete',
+      'Delete collection',
     ]) {
       expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
     }
@@ -1640,7 +1640,7 @@ describe('ManageCategoriesDialog — collection row menu', () => {
     renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
 
     await openLeafMenu(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Manage' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Manage images' }))
     expect(callbacks.onCollectionManage).toHaveBeenCalledWith(30)
   })
 
@@ -1650,7 +1650,7 @@ describe('ManageCategoriesDialog — collection row menu', () => {
     renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
 
     await openLeafMenu(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Move' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Move collection' }))
     expect(callbacks.onRequestMoveCollection).toHaveBeenCalledWith(
       expect.objectContaining({ id: 30 }),
     )
@@ -1754,7 +1754,7 @@ describe('ManageCategoriesDialog — collection row menu', () => {
     renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
 
     await openLeafMenu(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete collection' }))
 
     expect(mockFetchCollectionDeleteImpact).toHaveBeenCalledWith(30)
     expect(
@@ -2323,7 +2323,7 @@ describe('ManageCategoriesDialog — destructive confirmation preflights (#2123 
       onDeleteCollection: vi.fn(),
     })
 
-    await openCollectionMenuItem('Delete')
+    await openCollectionMenuItem('Delete collection')
     const deleteButton = screen.getByRole('button', { name: 'Delete' })
     expect(deleteButton).toBeDisabled()
 
@@ -2343,7 +2343,7 @@ describe('ManageCategoriesDialog — destructive confirmation preflights (#2123 
       onDeleteCollection,
     })
 
-    await openCollectionMenuItem('Delete')
+    await openCollectionMenuItem('Delete collection')
     await waitFor(() =>
       expect(
         screen.getByText(/Images that live in this collection move to Recently deleted/),

@@ -83,14 +83,14 @@ export default function MoveCollectionDialog({
     >
       <DialogTitle>
         {/* Epic #2091 decision 12 verb (#2102); legacy title when off. */}
-        {collectionHomesEnabled ? 'Move to a course category' : 'Move Collection'}
+        {collectionHomesEnabled ? 'Move to a different category' : 'Move Collection'}
       </DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
         {collection && (
           <Typography variant="body2" color="text.secondary">
             {collectionHomesEnabled ? (
               <>
-                Choose a course category for &ldquo;{collection.name}&rdquo;. Collections without a
+                Choose a new category for &ldquo;{collection.name}&rdquo;. Collections without a
                 category don&apos;t appear on Browse.
               </>
             ) : (

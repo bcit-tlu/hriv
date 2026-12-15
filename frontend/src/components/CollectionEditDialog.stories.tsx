@@ -235,30 +235,37 @@ export const EditingWithViewCollection: Story = {
   },
 }
 
-/** Legacy contract (collection homes off): a filed collection can't go
- *  Private until it's unfiled (#1982) — the Private option stays visible
- *  but disabled, with the reason spelled out. Under collection homes the
- *  pick itself is the unfile — see PrivateUnfilesOnSave. */
+/** Filed-without-unfile conflict (collection homes off): a filed collection
+ *  can't go Private until it's unfiled (#1982) — under the conflict-notes
+ *  pattern (#2150 follow-up) the Private option stays selectable and the
+ *  reason surfaces as an info note under it once picked, with Save greyed.
+ *  Under collection homes the pick itself is the unfile — see
+ *  PrivateUnfilesOnSave. */
 export const PrivateFilingWarning: Story = {
   args: {
-    collection: { ...existing, categoryId: 1, visibility: 'private' },
+    collection: { ...existing, categoryId: 1, visibility: 'public' },
     categories,
+    accessLevelsEnabled: true,
   },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
+    const privateRadio = body.getByRole('radio', { name: /^Private/ })
+    await expect(privateRadio).toBeEnabled()
+    await userEvent.click(privateRadio)
     await expect(
       await body.findByText(
         'This collection is categorized — remove it from the category to make it Private.',
       ),
     ).toBeInTheDocument()
-    await expect(body.getByRole('radio', { name: /Private — only you/ })).toBeDisabled()
+    await expect(body.getByRole('button', { name: 'Save' })).toBeDisabled()
   },
 }
 
 /** Collection-homes contract (#2102 operator refinement): on a filed edit,
  *  picking Private IS the unfile — the option stays enabled, drops its
- *  "only you" descriptor, spells out the consequence, and the category
- *  picker disappears until the audience is widened again. */
+ *  "only you" descriptor, reveals the consequence in an info box on
+ *  selection, and the category picker disappears until the audience is
+ *  widened again. */
 export const PrivateUnfilesOnSave: Story = {
   name: 'Private Unfiles On Save',
   args: {
@@ -273,11 +280,12 @@ export const PrivateUnfilesOnSave: Story = {
     await expect(body.getByRole('combobox', { name: 'Category' })).toBeInTheDocument()
     const privateRadio = body.getByRole('radio', { name: /^Private/ })
     await expect(privateRadio).toBeEnabled()
-    await expect(
-      body.getByText('Collection will move from this category to the My Collections page'),
-    ).toBeInTheDocument()
+    await expect(body.queryByText(/Personal Collections/)).not.toBeInTheDocument()
     await expect(body.queryByText(/only you/)).not.toBeInTheDocument()
     await userEvent.click(privateRadio)
+    await expect(
+      body.getByText(/Collection will move from this category to your Personal Collections/),
+    ).toBeInTheDocument()
     await expect(body.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
   },
 }

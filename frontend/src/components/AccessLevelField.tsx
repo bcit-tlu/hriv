@@ -6,7 +6,9 @@ import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
 import LockIcon from '@mui/icons-material/Lock'
+import CollectionsIcon from '@mui/icons-material/Collections'
 import type { ReactNode } from 'react'
+import { Fragment } from 'react'
 import { ACCESS_LEVEL_LABELS } from '../accessLevel'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
 import type { CollectionVisibility, Group, Program, Role } from '../types'
@@ -70,8 +72,9 @@ export interface AccessLevelFieldProps {
    * Collection-homes unfiling verb (#2102 operator refinement): on the
    * collection editor, picking Private on a filed collection IS the unfile
    * — the option stays enabled, drops its "only you"/"only owners"
-   * descriptor, and carries the consequence caption instead of the legacy
-   * disabled reason. The staged save unfiles before PATCHing private
+   * descriptor, and reveals the consequence info box on selection instead
+   * of the legacy disabled reason. The staged save unfiles before PATCHing
+   * private
    * (#1982 chain). Pass only when the baseline record is filed; it outranks
    * `filed` but never `holdsImages` (a holder can never be Private).
    */
@@ -80,6 +83,25 @@ export interface AccessLevelFieldProps {
    *  decision 11) — the option stays visible but disabled with the reason.
    *  Takes precedence over `filed`: unfiling alone doesn't lift it. */
   holdsImages?: boolean
+  /**
+   * Conflict-as-note mode (#2150 follow-up): audiences that clash with the
+   * item's current state — filed without the unfile verb, holder, hidden —
+   * stay SELECTABLE; picking one reveals an info note under the option
+   * explaining why the combination can't be saved, and the caller greys its
+   * submit button on the same conditions. Off = the legacy pattern where
+   * conflicting options disable with the reason as their caption.
+   */
+  conflictNotes?: boolean
+  /** Caller-supplied Private conflicts the field can't see (e.g. a
+   *  program-owned-only collection can never be Private) — rendered with
+   *  the computed notes under the selected option. */
+  extraPrivateNotes?: string[]
+  /** Content nested under the selected option, indented to the option
+   *  text — the collection editor passes its Category picker here so the
+   *  filing control reads as part of the audience choice it applies to.
+   *  The caller supplies it only while an audience that can be filed
+   *  (non-Private) is selected. */
+  selectionChildren?: ReactNode
   /** Whole control inert while the dialog is busy. */
   disabled?: boolean
 
@@ -140,6 +162,9 @@ export default function AccessLevelField({
   filed = false,
   unfileOnPrivate = false,
   holdsImages = false,
+  conflictNotes = false,
+  extraPrivateNotes = [],
+  selectionChildren,
   disabled = false,
   programs = [],
   groups = [],
@@ -168,17 +193,20 @@ export default function AccessLevelField({
             // `hidden` greys Private — the other half of the mutual
             // exclusion that keeps private × hidden unreachable (#2028).
             // `unfileOnPrivate` lifts the filed lockout: the pick itself is
-            // the staged unfile (#2102 follow-up).
+            // the staged unfile (#2102 follow-up). Under `conflictNotes`
+            // the state conflicts don't disable at all — they surface as
+            // info notes on selection and the caller's Save gate blocks.
             disabled:
-              disabled || (filed && !unfileOnPrivate) || holdsImages || !canChangeScope || hidden,
-            reason:
-              !disabled && canChangeScope && holdsImages
+              disabled ||
+              !canChangeScope ||
+              (!conflictNotes && ((filed && !unfileOnPrivate) || holdsImages || hidden)),
+            reason: conflictNotes
+              ? null
+              : !disabled && canChangeScope && holdsImages
                 ? `This ${noun} holds images — move its images out first to make it Private.`
-                : !disabled && canChangeScope && unfileOnPrivate
-                  ? 'Collection will move from this category to the My Collections page'
-                  : !disabled && canChangeScope && filed
-                    ? `This ${noun} is categorized — remove it from the category to make it Private.`
-                    : null,
+                : !disabled && canChangeScope && !unfileOnPrivate && filed
+                  ? `This ${noun} is categorized — remove it from the category to make it Private.`
+                  : null,
           },
         ]),
     {
@@ -241,6 +269,26 @@ export default function AccessLevelField({
     inheritedProgramIds.length === 0 &&
     inheritedGroupIds.length === 0
 
+  // Selected-but-unsaveable Private (#2150 follow-up): under `conflictNotes`
+  // the same causes that captioned the disabled option now surface as info
+  // notes under the selected option, and the caller's submit gate blocks on
+  // them. `filed` stays keyed on the caller's current filing — where the
+  // pick itself is the unfile verb it clears, and `unfileOnPrivate` takes
+  // the consequence note instead.
+  const privateConflictNotes: string[] =
+    conflictNotes && audience === 'private'
+      ? [
+          ...(hidden ? [`A Private ${noun} can't be hidden.`] : []),
+          ...(holdsImages
+            ? [`This ${noun} holds images — move its images out first to make it Private.`]
+            : []),
+          ...(filed && !unfileOnPrivate
+            ? [`This ${noun} is categorized — remove it from the category to make it Private.`]
+            : []),
+          ...extraPrivateNotes,
+        ]
+      : []
+
   return (
     <Box>
       <Typography variant="subtitle2" component="p" gutterBottom>
@@ -254,53 +302,89 @@ export default function AccessLevelField({
         {options
           .filter((option) => option.offered || option.audience === audience)
           .map((option) => (
-            <FormControlLabel
-              key={option.audience}
-              value={option.audience}
-              control={<Radio size="small" />}
-              disabled={option.disabled}
-              label={
-                <Box>
-                  {/* A clearly distinguishable grey marks the inactive
+            <Fragment key={option.audience}>
+              <FormControlLabel
+                value={option.audience}
+                control={<Radio size="small" />}
+                disabled={option.disabled}
+                label={
+                  <Box>
+                    {/* A clearly distinguishable grey marks the inactive
                       option — MUI's disabled radio alone reads too close to
                       active (#2028 review). */}
-                  <Typography variant="body2" color={option.disabled ? 'text.disabled' : undefined}>
-                    <strong>{ACCESS_LEVEL_LABELS[option.audience]}</strong>
-                    {LEVEL_ICONS[option.audience] && (
-                      <Box component="span" aria-hidden>
-                        {' ('}
-                        <Box
-                          component="span"
-                          sx={{
-                            display: 'inline-flex',
-                            mx: 0.25,
-                            verticalAlign: '-2px',
-                          }}
-                        >
-                          {LEVEL_ICONS[option.audience]}
+                    <Typography
+                      variant="body2"
+                      color={option.disabled ? 'text.disabled' : undefined}
+                    >
+                      <strong>{ACCESS_LEVEL_LABELS[option.audience]}</strong>
+                      {LEVEL_ICONS[option.audience] && (
+                        <Box component="span" aria-hidden>
+                          {' ('}
+                          <Box
+                            component="span"
+                            sx={{
+                              display: 'inline-flex',
+                              mx: 0.25,
+                              verticalAlign: '-2px',
+                            }}
+                          >
+                            {LEVEL_ICONS[option.audience]}
+                          </Box>
+                          )
                         </Box>
-                        )
-                      </Box>
-                    )}
-                    {/* The unfile verb drops the audience descriptor — the
+                      )}
+                      {/* The unfile verb drops the audience descriptor — the
                         consequence caption below says what the pick does
                         instead (#2102 follow-up). */}
-                    {option.audience === 'private' && unfileOnPrivate
-                      ? null
-                      : ` — ${audienceDescriptions[option.audience]}`}
-                  </Typography>
-                  {option.reason && (
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      {option.reason}
+                      {option.audience === 'private' && unfileOnPrivate
+                        ? null
+                        : ` — ${audienceDescriptions[option.audience]}`}
                     </Typography>
-                  )}
-                </Box>
-              }
-              // Centered, not flex-start: the radio sits mid-label for the
-              // common one-line option and mid-block when a disabled reason
-              // adds a second line.
-              sx={{ alignItems: 'center', mb: 0.5 }}
-            />
+                    {option.reason && (
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        {option.reason}
+                      </Typography>
+                    )}
+                    {option.audience === 'private' &&
+                      audience === 'private' &&
+                      (privateConflictNotes.length > 0 || unfileOnPrivate) && (
+                        <Box sx={{ mt: 0.5, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                          {privateConflictNotes.map((note) => (
+                            <Alert key={note} severity="info">
+                              {note}
+                            </Alert>
+                          ))}
+                          {/* Picking Private on a filed collection IS the
+                            unfile (#2102) — the consequence surfaces as an
+                            info box on selection, the same way Restricted
+                            reveals its scope picks. */}
+                          {unfileOnPrivate && (
+                            <Alert severity="info">
+                              Collection will move from this category to your Personal Collections{' '}
+                              <CollectionsIcon
+                                fontSize="inherit"
+                                sx={{ verticalAlign: '-0.125em', mr: 0.25 }}
+                                aria-hidden
+                              />
+                              page.
+                            </Alert>
+                          )}
+                        </Box>
+                      )}
+                  </Box>
+                }
+                // Centered, not flex-start: the radio sits mid-label for the
+                // common one-line option and mid-block when a disabled reason
+                // adds a second line.
+                sx={{ alignItems: 'center', mb: 0.5 }}
+              />
+              {/* Nested under the selected option, aligned with its label
+                text — the collection editor's Category picker reads as part
+                of the audience choice it applies to. */}
+              {option.audience === audience && selectionChildren != null && (
+                <Box sx={{ pl: '30px', pb: 1 }}>{selectionChildren}</Box>
+              )}
+            </Fragment>
           ))}
       </RadioGroup>
       {!canChangeScope && (

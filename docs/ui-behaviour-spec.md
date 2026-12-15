@@ -505,13 +505,16 @@ returned by the API (UX only — the backend re-checks).
 - **Given** the create/edit dialog, **Then** access is a **Visible to**
   audience radio — `AccessLevelField` (#1982, split in #2028): **Private**
   (only you / only owners), **Restricted** (specific programs and groups)
-  and **Public** (everyone) — plus a **Hide/Show {Item}** text button beside
-  the dialog title (`HideShowButton`, the Edit Image convention: eye +
-  primary ↔ greyscale eye-off). The button toggles `hidden`; the radio
+  and **Public** (everyone) — plus the visibility state trigger beside
+  the dialog title (`VisibilityStateMenu` on the collection and image
+  dialogs, `HideShowButton` on the Board, Marker and category dialogs):
+  **Visible**/**Hidden** opens the Hide/Show menu. The control toggles
+  `hidden`; the radio
   writes `visibility`. Audience and picks stay editable while hidden — the
   flag only suppresses from students. `private × hidden` is unreachable by
-  mutual exclusion: the **Private** radio greys while hidden, the Hide
-  button greys while **Private** is selected — no auto-flip, no captions.
+  mutual exclusion: the **Private** radio greys while hidden, the
+  visibility control greys while **Private** is selected — no auto-flip,
+  no captions.
   Labels carry `AccessCue` glyphs in parentheses — a lock for Private —
   after the bolded level word; none for Restricted or Public.
 - **Given** a student or staff user in the dialog, **Then** the **Restricted**
@@ -534,9 +537,10 @@ returned by the API (UX only — the backend re-checks).
   also has `can_hide` (the hidden-only curatorial carve-out) — with a
   caption naming the roles that can change the audience.
 - **Given** a filed collection's edit dialog, **Then** the **Private**
-  option disables (a Private item never enters Browse) with the caption
-  pointing at the **Category** picker, and picking **Private** on an
-  unfiled one locks the picker itself.
+  option stays selectable (a Private item never enters Browse) and picking
+  it reveals an info note under the option pointing at the **Category**
+  picker while **Save** greys — the conflict-as-note rule; picking
+  **Private** on an unfiled one locks the picker itself.
 - **Given** a collection filed under a hidden category, **Then** the header
   button reports the inherited state disabled as "Hidden by Category" — the
   image edit dialog's locked-state contract.
@@ -695,24 +699,48 @@ returned by the API (UX only — the backend re-checks).
   beyond two ancestors the leading categories hide behind a "…" crumb
   (`Skipped categories:` aria-label + tooltip naming them) and only the
   filed category stays a link; every crumb ellipsizes at the shared
-  `breadcrumbItemTextSx`/`breadcrumbCurrentTextSx` caps. **Then**
-  the actions order: on a synchronized detail,
-  **Graph View** (read-only, shown to everyone, #1630) leads —
-  on a sequence detail it lives in the viewer panel's
-  **Links** tab instead. Then **Manage Images** (`canEdit` —
-  a solid contained button — opens `CollectionManageDialog` for
-  reorder/add/remove, #1566),
-  **Edit** (`canEdit`), and an owners pencil beside the owner name
-  (`canTransfer`). Hiding/showing the collection lives in the Edit
-  dialog's `HideShowButton` (PATCHes `hidden` with the OCC version;
-  **Show** gates Save on `ShowItemConfirmDialog`, naming the audience the
-  show restores — except a Private draft, which restores no student
-  audience and saves directly, #1982) — the header carries no one-click
-  control. The
+  `breadcrumbItemTextSx`/`breadcrumbCurrentTextSx` caps. **Then** the
+  header follows the #2150 authoritative split — state with the metadata,
+  actions right: the one-click hide/show control (#2147) renders as the
+  shared `VisibilityStateMenu` state trigger (`Collection visibility:
+Visible` / `Hidden`, locked "Hidden by Category" under a hidden
+  category, gated on `permissions.canHide`) after the edit pencil and
+  before the restriction chips; the right cell holds the visible action
+  buttons — **Graph View** (outlined;
+  read-only, shown to everyone on a synchronized detail, #1630; on a
+  sequence detail it lives in the viewer panel's **Links** tab instead)
+  and **Manage Images**
+  (`canEdit` — a solid contained button — opens `CollectionManageDialog`
+  for reorder/add/remove, #1566). Upload-into-collection has no header
+  button — it lives in the member manager's title row (#2101). The Manage-structure row-menu verbs
+  (**Move collection**, **Convert to personal collection** →
+  `ConvertToPersonalCollectionDialog`, **Convert to category** —
+  filed sequence + canEdit → `ConvertToCategoryDialog` — the endpoint
+  needs the filed parent as destination and rejects synchronized
+  collections outright), and **Delete collection**
+  (canDelete → `DeleteCollectionDialog`) — all reachable only from the
+  Manage-structure row `⋮`, not the detail header. The header row shares the
+  browse/image headers' metrics exactly — `body2` crumbs, the same
+  collapsed-path "…" treatment, a 36.5px row minimum, and the same
+  action-cluster gap.
+  **Edit** (`canEdit`) is a pencil on the final crumb, and an owners
+  pencil sits beside the owner name
+  (`canTransfer`). The header's visibility control (#2147) is the shared
+  `VisibilityStateMenu` state trigger — sitting after the edit pencil and
+  before the restriction chips, the #2150 metadata column — gated on
+  `permissions.canHide`, locked with a
+  "Hidden by Category" label under a hidden category, and disabled on
+  private collections; its **Hide collection** / **Show collection**
+  menu items PATCH `hidden` with the OCC version and
+  Show still routes through `ShowItemConfirmDialog`, naming the
+  audience the show restores (a Private collection confirms nothing —
+  showing restores no student audience, #1982). The Edit dialog's
+  `VisibilityStateMenu` keeps the same semantics when hiding rides a draft
+  Save instead. The
   table's per-row Visibility switch keeps direct hide/show on the list.
-  The header no longer
-  carries **Move** — filing happens in the edit dialog's category picker
-  (#1566).
+  Filing also stays in the edit dialog's category picker
+  (#1566); the structure row `⋮`'s **Move collection** item opens the same
+  `MoveCollectionDialog`.
 - **Given** a curatorially hidden collection, **Then** non-students see it
   everywhere with the desaturated card treatment and a `VisibilityOff`
   marker (card name, Collections table Name cell); students see it only if they own it — for everyone else it is
@@ -785,7 +813,7 @@ returned by the API (UX only — the backend re-checks).
   reads “${privateCount} of the ${total} selected collections are Private.
   Private collections are only visible to their owners and can't be filed
   in a category.”
-- **Given** a collection is unfiled, **Then** **Add to Collection** remains
+- **Given** a collection is unfiled, **Then** **Add to collection** remains
   available for adding images; students no longer have the former root-tile
   drag-add path onto their own collections.
 - **Given** a collection whose members are all restricted (`member_count > 0`
@@ -928,7 +956,7 @@ image name}` accessible name, including for multiple saved views of one image;
   "Remove image"), a
   **Multi-select** toggle multi-picks members for a staged
   dialog-wide **Remove N Selected Images** button, and a
-  **Choose images** button opens the search picker — all staged in a local
+  **Search for images** button opens the search picker — all staged in a local
   draft that leaves the page behind untouched until **Done** PUTs the whole
   member id list with the collection `version`; **Cancel** closes without
   saving (a dirty draft asks to discard first). Non-editors never see the
@@ -999,12 +1027,20 @@ lists collections the API marks `permissions.can_edit` (UX gate — the backend
 re-checks).
 
 - **Given** the collections flag is on and an image is open, **When** the
-  viewer action bar renders, **Then** an **Add to Collection** button sits
-  between the Hide/Show Image control and **Edit Details** (with **Share
-  View** last) for every role. It is absent when the flag is off, disabled
-  with the "Exit canvas edit mode first" tooltip while canvas edit mode is
-  active, and desaturated (`grayscale(100%)`) when the image is inactive or
-  hidden by category — the same rules as **Edit Details** / **Share View**.
+  viewer action bar renders, **Then** an **ADD TO:** caption pairs with an
+  outlined **Collection** button (accessible name `Add to collection`) —
+  the same caption-plus-button grouping the browse toolbar's **CREATE:**
+  uses (#2150) — beside **Share View** (outlined; present until the Links
+  drawer ships behind the markers flag) for every role. The group
+  is absent when the flag is off and the button is disabled while canvas
+  edit mode is active ("Exit canvas edit mode first" tooltip); the actions
+  desaturate
+  (`grayscale(100%)`) when the image is inactive or hidden by category —
+  the same rules as the breadcrumb's edit pencil and the visibility
+  state trigger. Image deletion is not on the header — it lives inside the
+  Edit
+  Details dialog, which confirms internally before calling the viewer
+  delete path.
 - **Given** the dialog opens, **When** `GET /api/collections` resolves,
   **Then** editable collections render grouped as **My collections**,
   **Program collections** and **Other collections** (empty groups omitted),
@@ -1180,6 +1216,9 @@ tile order among their sibling categories:
   leaf categories with no filed collections; its confirmation states that
   the images become members of a new sequence collection filed where the
   category was, carrying its name, cover, restrictions and visibility.
+  Converting the currently open Browse category truncates the Browse path
+  to its parent — the same handler serves this row menu; the Browse
+  toolbar itself carries no convert verb (#2150).
 - **Collection row menu:** Manage, Move (the Move dialog
   files between course categories only — its root row is blank, greyed out,
   and non-selectable; unfiling is structural), **Convert to
@@ -1253,30 +1292,52 @@ Category and image visibility status is surfaced in a consistent 3-state pattern
 across all editor surfaces. Visibility toggles are **deferred** (local state
 committed on Save) in the edit modals.
 
-#### Category visibility — 3-state button (breadcrumb bar) and the Visible to ladder (dialogs)
+#### Category visibility — state trigger + action menu (breadcrumb bar) and the Visible to ladder (dialogs)
 
-| State                 | Button                      | Behaviour                  |
-| --------------------- | --------------------------- | -------------------------- |
-| Visible               | Primary "Hide Category"     | Clickable — toggles status |
-| Directly hidden       | Grey "Show Category"        | Clickable — toggles status |
-| Inherited from parent | Disabled "Hidden by Parent" | Not clickable              |
+| State                 | Trigger                     | Behaviour                                                                        |
+| --------------------- | --------------------------- | -------------------------------------------------------------------------------- |
+| Visible               | "Visible" + eye + `▾`       | Opens a menu with the single action **Hide category**                            |
+| Directly hidden       | Grey "Hidden" + `▾`         | Opens a menu with the single action **Show category**                            |
+| Inherited from parent | Disabled "Hidden by parent" | Informational — no menu, no Show action; tooltip explains the ancestor is hidden |
 
+- The triggers read as **state**, not verbs (#2150): accessible names are
+  `Category visibility: Visible` / `Hidden` / `Hidden by parent`, while the
+  menu actions keep the verb form **Hide category** / **Show category** and
+  call the same `toggleCategoryVisibility` mutation the old direct buttons
+  used. No control renders at the Browse root.
 - **Given** a category whose ancestor is hidden, **When** the breadcrumb bar
-  renders, **Then** the visibility button shows "Hidden by Parent" and is
-  disabled; "Add Category" and "Add Images" buttons are desaturated
+  renders, **Then** the visibility status shows "Hidden by parent", is
+  disabled, and opens no menu; the other toolbar actions desaturate
   (`grayscale(100%)`).
+- **Browse toolbar hierarchy (#2150).** The toolbar is a CSS grid — at `lg`
+  and up, breadcrumb and actions share one row (`minmax(0, 1fr) auto`);
+  below `lg` the complete action area drops to a second right-aligned row
+  instead of competing with the crumbs mid-wrap. The left cell carries the
+  category's own metadata — crumbs + pencil, then the visibility state
+  trigger, then the restriction chips — while the right cell is the pure
+  action area: **Upload Images** (text variant —
+  deliberately lower emphasis than creation, keeping the upload nudge
+  toward collections), then a button-sized "CREATE:" caption grouping **Category**
+  (outlined, accessible name `Create category`, under the depth limit) and
+  **Collection** (contained — the toolbar's only primary action,
+  accessible name `Create collection`, collections flag). `CREATE:` only
+  renders when at least one creation action is available. Category
+  **Convert to collection** and **Delete category** are not on this
+  toolbar — they live in Manage structure (the row `⋮` and the per-row
+  trash icon) under the same guards.
 - **Given** an editor (`canEditContent`) on a Browse category page with the
-  collections feature enabled, **Then** a "New collection" button sits
-  between the Hide/Show Category control and "Add Category" (with "Add
-  Images" last); clicking it opens
-  `CollectionEditDialog` in create mode with the current Browse category
-  pre-filed (`defaultCategoryId`).
+  collections feature enabled, **When** they press **Collection**, **Then**
+  `CollectionEditDialog` opens in create mode with the current Browse
+  category pre-filed (`defaultCategoryId`); **When** they press
+  **Category**, **Then** the existing `AddCategoryDialog` opens; **When**
+  they press **Upload Images**, **Then** the existing upload flow opens.
 - **Add/EditCategoryDialog** (#1982, split in #2028) carry the same
   `AccessLevelField` "Visible to" audience radio as the collection dialogs —
   minus **Private**, which categories never offer: **Restricted — specific
   programs and groups** to the program/group picks, **Public — everyone** to
-  neither. The header's **Hide/Show Category** button (the same
-  `HideShowButton` pattern as the breadcrumb bar's 3-state control above)
+  neither. The header's **Hide/Show Category** button (`HideShowButton` —
+  the breadcrumb bar's control above is the newer `VisibilityStateMenu`
+  state trigger, #2150)
   maps to `status='hidden'`; the radio is curator-only (admin/instructor).
   Picks stay editable while hidden, so a hidden restricted category keeps
   its audience and a show restores it unchanged. The dialogs commit locally —
@@ -1284,19 +1345,24 @@ committed on Save) in the edit modals.
   fourth arg); an ancestor-hidden category reports the inherited state as a
   disabled "Hidden by parent" button.
 
-#### Image visibility — 3-state button (EditImageModal, Image Viewer header)
+#### Image visibility — 3-state trigger (EditImageModal, Image Viewer header)
 
-| State           | Button                        | Behaviour                            |
-| --------------- | ----------------------------- | ------------------------------------ |
-| Active          | Primary "Hide Image"          | Clickable — toggles `active` locally |
-| Directly hidden | Grey "Show Image"             | Clickable — toggles `active` locally |
-| Category hidden | Disabled "Hidden by Category" | Not clickable                        |
+The shared `VisibilityStateMenu` state trigger (#2150) — the trigger reads
+state, the menu carries the verb:
+
+| State           | Trigger                                                | Menu action    |
+| --------------- | ------------------------------------------------------ | -------------- |
+| Active          | `Image visibility: Visible` — "Visible" + chevron      | **Hide image** |
+| Directly hidden | `Image visibility: Hidden` — grey "Hidden" + chevron   | **Show image** |
+| Category hidden | `Image visibility: Hidden by Category` — disabled pill | None           |
 
 - `categoryHidden` is computed reactively inside `EditImageForm` via
   `isCategoryHiddenInTree(categories, categoryId)`, so it updates when the
   user changes the category in the form.
-- The Image Viewer header buttons ("Edit Details", "Share View",
-  "Add to Collection") desaturate when the image's category is hidden.
+- On the Image Viewer header the trigger sits in the metadata column —
+  after the name crumb's edit pencil, before the restriction chips — and
+  the header controls (pencil, trigger, the **ADD TO:** group and
+  **Share View** buttons) desaturate when the image's category is hidden.
 
 #### Tile desaturation
 
@@ -1362,7 +1428,7 @@ committed on Save) in the edit modals.
 - `CategoryPickerSelect` renders the category tree as an indented,
   collapsible list and shows each category's total descendant sub-category and
   image count in the same `<N sub-categories · M images> / Empty` format used on
-  category tiles. It is used by the Add Images, Edit Image details, and Edit
+  category tiles. It is used by the Upload Images, Edit Image details, and Edit
   Collection dialogs,
   which have the same medium desktop width as the Manage Categories dialog so
   the longer count suffixes still fit. Restricted categories render a lock icon —
@@ -1413,12 +1479,17 @@ committed on Save) in the edit modals.
   root" — with a generic fallback when nothing resolves. Homed members
   are unmarked.
 - **Given** the member manager of a sequence collection, **Then** the
-  header reads "N images live here · M images are linked from elsewhere"
-  and — when the caller may upload — shows an **Upload images** button
+  bottom-left of the dialog (beside the Cancel/Done row) reads "N images
+  exist only in this collection · M images are <share glyph> linked from
+  elsewhere" — the share
+  glyph matching the linked-member badge — and, when the caller may
+  upload, the title row shows an **Upload Images** button
   that opens the upload modal fixed to file into this collection (no
-  destination picker renders — #2102 pre-merge refinement); the
-  sequence viewer header carries the same button. Synchronized
-  collections never surface it.
+  destination picker renders — #2102 pre-merge refinement). The title
+  row's far-right **Search for images** is the contained primary intake
+  action; the collection detail header carries no upload button —
+  intake lives inside the manager. Synchronized collections never
+  surface it.
 - **Given** a homed member in the member manager, **Then** it has no
   remove control and never joins the staged-removal selection; its
   corner menu offers **Move image…** (Move Image dialog with the
@@ -1431,10 +1502,12 @@ committed on Save) in the edit modals.
   **Also in** row lists the other linking collections as real links with
   a plain-text "(+N more)" tail.
 - **Given** the Manage table, **Then** the Category column relabels to
-  **Location** (homed rows show their home collection's filing path) and
-  Collections relabels to **Also in** (excluding the home); the column
-  filter becomes a Location filter with a category tree panel plus a
-  collections facet, and its chips read the resolved labels.
+  **Location** (homed rows show their home collection's filing path) while
+  the Collections column keeps its name and lists every membership — the
+  home included — as links that open the collection; the column filter
+  becomes a Location filter with a category tree panel plus a collections
+  facet that matches the cell's full membership set, and its chips read
+  the resolved labels.
 - **Given** a delete of a homed image (single or in a bulk selection),
   **Then** the confirmation names the home and adds an "also linked in
   …" sentence — up to three linking collections named, the rest counted —
@@ -1492,31 +1565,58 @@ committed on Save) in the edit modals.
   **Open** and **Reassign…** actions — the owners dialog doubles as the
   reassign surface, resolving the write version from a fresh detail read —
   instead of deep-linking into the pre-filtered fleet table.
-- **Given** the move/edit dialogs, **Then** filing verbs
-  read "Move to a course category" (epic decision 12), and the category
+- **Given** the move dialogs, **Then** filing verbs
+  read "Move to a different category" (epic decision 12), and the category
   picker offers only real course categories — the root row is blank,
   greyed out, and non-selectable, the unfiled state reads "No category"
   in muted text, and unfiling is reached through the manage-structure
-  dialog's **Convert to personal collection** verb instead.
+  dialog's **Convert to personal collection** verb instead. The **Edit**
+  collection dialog differs: its picker's root row is the standard
+  selectable **None (top-level) category** — picking it stages the unfile
+  until Save (#2150 follow-up).
 - **Given** the New/Edit Collection dialog (#2102 pre-merge refinement),
   **Then** Visible to sits beneath the description and the category
-  picker renders only while the audience is non-Private — picking Private
-  hides the picker, and on a filed edit the pick itself is
-  the staged unfile (the option carries no "only you" descriptor; its
-  caption reads "Collection will move from this category to the My
-  Collections page"), with the original filing restored if the audience
-  is re-widened before Save. The New dialog's picker opens
-  on the standard selectable root row — **None (top-level) category**,
-  its add-child button on the right like the image pickers — instead of
-  the legacy "+ New top-level category" row, and the collapsed select
-  names the unfiled default with that label rather than a "Select a
-  category" placeholder; a Public/Restricted create still requires a real
-  category, so picking None keeps Create disabled.
-- **Given** the Add/Edit Images dialogs (#2102 pre-merge refinement),
+  picker nests inside the radio group under the selected option —
+  aligned with the option text so the filing reads as part of that
+  audience choice. On edit it renders under Public and Restricted alike
+  (both are filing-capable; a staged pick stays visible and editable
+  across the flip), while picking Private hides the picker, and
+  on a filed edit the pick itself is the staged unfile (the option
+  carries no "only you" descriptor; an info box under the option reads
+  "Collection will move from this category to your Personal Collections
+  page"), with the original filing restored if the audience is
+  re-widened before Save. On create the picker likewise renders under
+  whichever non-Private audience is selected — a curator's Restricted
+  create still requires a filing. Both modes' pickers offer the standard selectable
+  root row — **None (top-level) category**, its add-child button on the
+  right like the image pickers — instead of the legacy "+ New top-level
+  category" row or the blank anchor row, and the collapsed select names
+  the unfiled default with that label rather than a "Select a category"
+  placeholder. Collections never sit top-level: a Public audience plus
+  the None pick shows a note ("Public collections are filed in a
+  category — pick one, or choose a different audience") and greys Save —
+  on edit even when the record already is public and unfiled — while a
+  Public/Restricted create likewise stays disabled until a real category
+  is picked. Audience picks that conflict with the item's state — filed
+  without the unfile verb, a holder, hidden — stay selectable: the pick
+  reveals an info note under the option explaining why it can't be saved
+  (a Private pick on a hidden item reads "A Private collection can't be
+  hidden.") and Save greys until the combination resolves, while the
+  header visibility trigger stays live (it is how a staged hidden
+  resolves). Two staged-state guards sit beside the picker: the Public
+  - None block above, and a holder guard — a filed collection that
+    holds images can never stage the None pick toward a non-Private
+    audience, because the move endpoint forces such an unfile Hidden
+    (epic #2091 decision 12) and would silently reverse a confirmed Show;
+    the note names **Convert to personal collection** as the deliberate
+    path (#2140 review). A baseline-Private pick also clears any staged
+    filing on the way back, so a stale category can't 422 after a rename
+    commits.
+- **Given** the Upload/Edit Images dialogs (#2102 pre-merge refinement),
   **Then** fields order drop zone → name → description → copyright →
   instructor note → category picker → measurement settings → metadata;
-  visibility rides a Hide/Show button in the dialog header (the Edit
-  Image convention) instead of a switch in the form, and the Add Images
+  visibility rides the `VisibilityStateMenu` state trigger in the dialog
+  header (#2150) instead of a switch in the form, and the Upload Images
   dialog renders no category picker when it was opened from a collection
   — the destination is fixed to that collection.
 

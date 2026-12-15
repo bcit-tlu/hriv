@@ -172,6 +172,16 @@ describe('useShareableImageState', () => {
       })
       expect(document.execCommand).toHaveBeenCalledWith('copy')
       expect(result.current.snackOpen).toBe(true)
+      // The fallback removes its temporary focused input — keyboard focus
+      // must return to whatever held it, not drop to <body> (#2140).
+      const anchorButton = document.createElement('button')
+      document.body.appendChild(anchorButton)
+      anchorButton.focus()
+      act(() => {
+        result.current.copyShareLink()
+      })
+      expect(document.activeElement).toBe(anchorButton)
+      document.body.removeChild(anchorButton)
       expect(emitEventMock).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'image.share_selected',

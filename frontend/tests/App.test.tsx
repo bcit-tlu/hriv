@@ -42,6 +42,9 @@ const apiMocks = vi.hoisted(() => ({
   deleteGroup: vi.fn(),
   convertCategoryToCollection: vi.fn(),
   convertCollectionToCategory: vi.fn(),
+  deleteImage: vi.fn(),
+  fetchCategoryDeleteImpact: vi.fn(),
+  fetchLinkedElsewhere: vi.fn(),
 }))
 
 /** Target object the Manage structure mock's collection-action buttons use. */
@@ -205,6 +208,15 @@ function resetFixtures() {
   apiMocks.deleteGroup.mockResolvedValue(undefined)
   apiMocks.convertCategoryToCollection.mockResolvedValue({})
   apiMocks.convertCollectionToCategory.mockResolvedValue({})
+  apiMocks.deleteImage.mockResolvedValue(undefined)
+  apiMocks.fetchCategoryDeleteImpact.mockResolvedValue({
+    subcategory_count: 0,
+    image_count: 0,
+    collection_count: 0,
+    collections: [],
+    linked_elsewhere: [],
+  })
+  apiMocks.fetchLinkedElsewhere.mockResolvedValue({ images: [] })
   structureActionMocks.convertTarget = null
   browseDataFns.refreshCategories.mockResolvedValue([])
   browseDataFns.refreshUncategorizedImages.mockResolvedValue([])
@@ -212,6 +224,8 @@ function resetFixtures() {
   mockImage.categoryId = 1
   mockImage.description = null
   mockImage.instructorNote = null
+  imageActionsMock.selectedApiImage = null
+  imageActionsMock.handleDeleteViewerImage.mockResolvedValue(undefined)
   mockSecondImage.active = true
   mockSecondImage.categoryId = 1
   mockSecondImage.description = null
@@ -1666,12 +1680,12 @@ describe('App breadcrumbs', () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
     fireEvent.click(screen.getByRole('button', { name: 'Enter canvas edit' }))
-    expect(screen.getByRole('button', { name: 'Edit Details' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Edit image details' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Shell tab manage' }))
     fireEvent.click(screen.getByRole('button', { name: 'Shell tab browse' }))
 
-    expect(screen.getByRole('button', { name: 'Edit Details' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit image details' })).toBeEnabled()
   })
 
   it('remounts the canvas editor when navigation selects another image', () => {
@@ -1683,7 +1697,15 @@ describe('App breadcrumbs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select second image from search' }))
 
     expect(screen.getByText(/Image Viewer 102 \/ internal edit: false/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Edit Details' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Edit image details' })).toBeEnabled()
+  })
+
+  it('opens the image edit dialog from the breadcrumb pencil (#2139)', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    const crumb = screen.getByLabelText('image breadcrumb')
+    fireEvent.click(within(crumb).getByRole('button', { name: 'Edit image details' }))
+    expect(imageActionsMock.setImageEditOpen).toHaveBeenCalledWith(true)
   })
 
   it('rechecks the draft guard when a delayed completed-job lookup finishes', async () => {
@@ -1745,7 +1767,7 @@ describe('App breadcrumbs', () => {
     expect(within(imageBreadcrumb as HTMLElement).getByText('Lab A2')).toBeInTheDocument()
   })
 
-  it('desaturates program and group chips in the image breadcrumb when the image is inactive', () => {
+  it('desaturates program and group chips in the image breadcrumb when the image is inactive', async () => {
     mockImage.active = false
 
     render(<App />)
@@ -1761,8 +1783,9 @@ describe('App breadcrumbs', () => {
     const groupChip = within(imageBreadcrumb as HTMLElement)
       .getByText('Lab A2')
       .closest('[data-testid="group-chip"]')
-    const editButton = screen.getByRole('button', { name: 'Edit Details' })
-    const shareButton = screen.getByText('Share View').closest('button')
+    const editButton = screen.getByRole('button', { name: 'Edit image details' })
+    // Share View rides the same inactive-viewer grayscale as the pencil.
+    const shareButton = await screen.findByRole('button', { name: 'Share View' })
 
     expect(programChip).toHaveStyle({ filter: 'grayscale(1)' })
     expect(groupChip).toHaveStyle({ filter: 'grayscale(1)' })
@@ -1810,7 +1833,7 @@ describe('App breadcrumbs', () => {
     ).toBeInTheDocument()
   })
 
-  it('keeps image-view controls fully opaque when category hidden state is inherited', () => {
+  it('keeps image-view controls fully opaque when category hidden state is inherited', async () => {
     mockCategories.splice(0, mockCategories.length, {
       id: 1,
       label: 'Italian',
@@ -1856,9 +1879,11 @@ describe('App breadcrumbs', () => {
     const groupChip = within(imageBreadcrumb as HTMLElement)
       .getByText('Lab A2')
       .closest('[data-testid="group-chip"]')
-    const hiddenButton = screen.getByRole('button', { name: 'Visibility: Hidden by category' })
-    const editButton = screen.getByRole('button', { name: 'Edit Details' })
-    const shareButton = screen.getByText('Share View').closest('button')
+    const hiddenButton = screen.getByRole('button', {
+      name: 'Image visibility: Hidden by Category',
+    })
+    const editButton = screen.getByRole('button', { name: 'Edit image details' })
+    const shareButton = await screen.findByRole('button', { name: 'Share View' })
 
     expect(programChip).toHaveStyle({ filter: 'grayscale(1)' })
     expectEffectiveOpacity(programChip, '1')
@@ -2077,21 +2102,25 @@ describe('App breadcrumbs', () => {
     render(<App />)
 
     expect(
-      await screen.findByRole('button', { name: 'Visibility: Show category' }),
+      await screen.findByRole('button', { name: 'Category visibility: Hidden' }),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'Visibility: Hide category' }),
+      screen.queryByRole('button', { name: 'Category visibility: Visible' }),
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add Category' })).toBeInTheDocument()
+    // The toolbar still offers the visible create/upload actions (#2150).
+    expect(screen.getByRole('button', { name: 'Create category' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
   })
 
-  it('labels the Browse toolbar collection button "New collection"', async () => {
+  it('labels the Browse creation actions "Category"/"Collection" with explicit Create names (#2150)', async () => {
     mockInitialPath = [{ ...mockCategories[0] }]
 
     render(<App />)
 
-    expect(await screen.findByRole('button', { name: 'New collection' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add Collection' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Create collection' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create category' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New collection' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add Category' })).not.toBeInTheDocument()
   })
 
   it('rebases child navigation onto the live ancestry after a reparent', async () => {
@@ -2119,8 +2148,12 @@ describe('App breadcrumbs', () => {
     render(<App />)
 
     await screen.findByLabelText('category breadcrumb')
-    expect(screen.queryByRole('button', { name: /^Visibility: / })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add Category' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Category visibility: / })).not.toBeInTheDocument()
+    // With no live category the category-scoped verbs drop out; the toolbar
+    // still carries Upload Images + the collection creation action (#2150).
+    expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create collection' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create category' })).not.toBeInTheDocument()
   })
 
   it('reconciles the stored path to live ancestry after a background reparent (#1590)', async () => {
@@ -3821,6 +3854,154 @@ describe('App collection browse context (#1529)', () => {
     expect(within(categoryBreadcrumb).getByText('Head Pathologies')).toBeInTheDocument()
   })
 
+  it('renders the #2150 hierarchy: state trigger, text Upload Images, and the Create group', async () => {
+    mockInitialPath = [{ ...mockCategories[0] }]
+    await renderWithCollectionsEnabled()
+
+    const trigger = await screen.findByRole('button', {
+      name: 'Category visibility: Visible',
+    })
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
+    expect(screen.getByRole('button', { name: 'Upload Images' })).toHaveClass('MuiButton-text')
+    expect(screen.getByRole('button', { name: 'Create category' })).toHaveClass(
+      'MuiButton-outlined',
+    )
+    expect(screen.getByRole('button', { name: 'Create collection' })).toHaveClass(
+      'MuiButton-contained',
+    )
+    // The state trigger sits in the crumb-metadata cell — before the scope
+    // chips — while the actions stay on the right.
+    const programChip = screen.getAllByTestId('program-chip')[0]
+    expect(trigger.compareDocumentPosition(programChip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(
+      programChip.compareDocumentPosition(screen.getByRole('button', { name: 'Upload Images' })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    // "CREATE:" visually groups the two creation actions; no overflow
+    // menu exists on this toolbar — convert/delete live in Manage
+    // structure.
+    expect(screen.getByText('CREATE:')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'More browse actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Convert to collection' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Delete category' })).toBeNull()
+  })
+
+  it('opens the shared collection form from the Collection creation action', async () => {
+    mockInitialPath = [{ ...mockCategories[0] }]
+    await renderWithCollectionsEnabled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Create collection' }))
+    expect(await screen.findByLabelText('Collection name')).toBeInTheDocument()
+  })
+
+  it('omits the Create group when neither creation action is available (#2150)', async () => {
+    // A stale path leaves no live category (suppresses Category) and the
+    // flag off suppresses Collection — only Upload Images survives.
+    apiMocks.fetchFeatures.mockResolvedValue({ collections: false })
+    mockInitialPath = [{ ...mockCategories[0], id: 99, label: 'Deleted' }]
+
+    render(<App />)
+    await screen.findByLabelText('category breadcrumb')
+
+    expect(screen.queryByText('CREATE:')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create category' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create collection' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
+  })
+
+  it('offers Hide category from the Visible trigger and reuses the toggle (#2150)', async () => {
+    mockInitialPath = [{ ...mockCategories[0] }]
+    await renderWithCollectionsEnabled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Category visibility: Visible' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide category' }))
+
+    expect(categoryActionsMock.toggleCategoryVisibility).toHaveBeenCalledWith(mockCategories[0].id)
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Hide category' })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('offers Show category from the Hidden trigger and reuses the toggle (#2150)', async () => {
+    mockInitialPath = [{ ...mockCategories[0] }]
+    mockCategories[0].status = 'hidden'
+    await renderWithCollectionsEnabled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Category visibility: Hidden' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Show category' }))
+
+    expect(categoryActionsMock.toggleCategoryVisibility).toHaveBeenCalledWith(mockCategories[0].id)
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Show category' })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('renders Hidden by parent as informational — no menu, no Show action (#2150)', async () => {
+    mockCategories.splice(0, mockCategories.length, {
+      ...mockCategories[0],
+      status: 'hidden',
+      children: [
+        {
+          ...mockCategories[0],
+          id: 2,
+          label: 'Child scope',
+          parentId: mockCategories[0].id,
+          children: [],
+          status: 'active',
+        },
+      ],
+    })
+    mockInitialPath = [mockCategories[0], mockCategories[0].children[0]]
+    await renderWithCollectionsEnabled()
+
+    const status = await screen.findByRole('button', {
+      name: 'Category visibility: Hidden by parent',
+    })
+    expect(status).toBeDisabled()
+    expect(status).not.toHaveAttribute('aria-haspopup')
+    fireEvent.click(status)
+    expect(screen.queryByRole('menuitem', { name: 'Show category' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
+  })
+
+  it('closes the visibility menu when history navigation changes the category (#2150)', async () => {
+    mockCategories.splice(0, mockCategories.length, {
+      ...mockCategories[0],
+      children: [
+        {
+          ...mockCategories[0],
+          id: 2,
+          label: 'Child scope',
+          parentId: mockCategories[0].id,
+          children: [],
+          status: 'active',
+        },
+      ],
+    })
+    mockInitialPath = [mockCategories[0], mockCategories[0].children[0]]
+    await renderWithCollectionsEnabled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Category visibility: Visible' }))
+    expect(await screen.findByRole('menuitem', { name: 'Hide category' })).toBeInTheDocument()
+
+    act(() => {
+      popStateHandler!('browse', [mockCategories[0].id], null)
+    })
+
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Hide category' })).not.toBeInTheDocument(),
+    )
+    expect(categoryActionsMock.toggleCategoryVisibility).not.toHaveBeenCalled()
+  })
+
+  it('renders no category visibility control at the Browse root (#2150)', async () => {
+    await renderWithCollectionsEnabled()
+
+    await screen.findByLabelText('category breadcrumb')
+    expect(screen.queryByRole('button', { name: /^Category visibility: / })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create collection' })).toBeInTheDocument()
+  })
+
   it('converting the open collection to a category lands Browse on the parent scope (#2123 review)', async () => {
     structureActionMocks.convertTarget = { id: 5, categoryId: 1, version: 1 }
     await renderWithCollectionsEnabled()
@@ -4175,38 +4356,61 @@ describe('App "Add to Collection" from the image view (#1415)', () => {
       expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
-    return screen.getByRole('button', { name: 'Add to Collection' })
+    return await screen.findByRole('button', { name: 'Add to collection' })
   }
 
-  it('shows the button next to Share View for a student when the flag is on', async () => {
+  it('offers visible Add to Collection and Share View buttons for a student (#2150 revert)', async () => {
     authState = { ...authState, canEditContent: false, canViewPeople: false }
     const button = await openImageWithCollectionsEnabled()
     expect(button).toBeEnabled()
-    expect(screen.queryByRole('button', { name: 'Edit Details' })).not.toBeInTheDocument()
-    expect(screen.getByText('Share View').closest('button')).toBeInTheDocument()
+    // No curator controls — no edit pencil, and no header delete affordance
+    // (deletion lives inside the edit dialog).
+    expect(screen.queryByRole('button', { name: 'Edit image details' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Share View' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Delete image/ })).not.toBeInTheDocument()
   })
 
-  it('hides the button when the collections flag is off', async () => {
+  it('omits Add to Collection when the flag is off; Share View stays', async () => {
     apiMocks.fetchFeatures.mockResolvedValue({ collections: false })
     render(<App />)
     await waitFor(() => expect(apiMocks.fetchFeatures).toHaveBeenCalled())
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
-    expect(screen.getByText('Share View').closest('button')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add to Collection' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Share View' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add to collection' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Delete image/ })).not.toBeInTheDocument()
   })
 
-  it('disables the button while canvas edit mode is active', async () => {
-    const button = await openImageWithCollectionsEnabled()
+  it('carries no header delete affordance — deletion lives inside Edit Details (#2150 revert)', async () => {
+    render(<App />)
+    await waitFor(() => expect(apiMocks.fetchFeatures).toHaveBeenCalled())
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    expect(screen.queryByRole('button', { name: /Delete image/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit image details' })).toBeInTheDocument()
+  })
+
+  it('disables the Add to Collection button while canvas edit mode is active', async () => {
+    render(<App />)
+    await waitFor(() =>
+      expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
     fireEvent.click(screen.getByRole('button', { name: 'Enter canvas edit' }))
-    expect(button).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add to collection' })).toBeDisabled()
     expect(screen.queryByTestId('add-to-collection-dialog')).not.toBeInTheDocument()
   })
 
-  it('desaturates the button when the image is inactive', async () => {
+  it('desaturates the header buttons when the image is inactive', async () => {
     mockImage.active = false
-    const button = await openImageWithCollectionsEnabled()
-    expect(button).toHaveStyle({ filter: 'grayscale(1)' })
+    render(<App />)
+    await waitFor(() =>
+      expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
+    expect(screen.getByRole('button', { name: 'Add to collection' })).toHaveStyle({
+      filter: 'grayscale(1)',
+    })
   })
 
   it('opens the dialog for the selected image and shows a View collection action on success', async () => {

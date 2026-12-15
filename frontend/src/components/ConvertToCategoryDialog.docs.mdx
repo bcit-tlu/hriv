@@ -1,0 +1,38 @@
+import {
+  Canvas,
+  Controls,
+  Meta,
+  Primary,
+  Stories,
+  Subtitle,
+  Title,
+} from '@storybook/addon-docs/blocks'
+import * as ConvertToCategoryDialogStories from './ConvertToCategoryDialog.stories'
+
+<Meta of={ConvertToCategoryDialogStories} />
+
+<Title />
+
+<Subtitle>
+  Confirms converting a sequence collection into a Browse category — homed images move into the new
+  category, linked members are dropped, and saved views/labels are lost (epic #2091 decision 23).
+</Subtitle>
+
+## When to use
+
+This is the single confirmation for **collection → category** conversion. It self-fetches the
+convert-to-category impact endpoint on open; a failed preflight degrades to count-free wording
+rather than blocking.
+
+- Used by the **Manage structure** dialog's collection row menu (#2099) and the **collection
+  detail** header overflow menu (#2139).
+- Only sequence collections offer the conversion — synchronized collections never see the menu
+  item, so the dialog does not re-check the type.
+
+## Interactive example
+
+<Primary />
+
+<Controls />
+
+<Stories />

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AccessLevelField from '../../src/components/AccessLevelField'
 import type { Group, Program } from '../../src/types'
@@ -162,7 +162,7 @@ describe('AccessLevelField — offered options', () => {
     expect(screen.queryByText(/remove it from the category/)).toBeNull()
   })
 
-  it('offers Private enabled with the unfile consequence caption when unfileOnPrivate is set (#2102 follow-up)', () => {
+  it('offers Private enabled without a caption when unfileOnPrivate is set (#2102 follow-up)', () => {
     render(
       <AccessLevelField
         item="collection"
@@ -175,12 +175,28 @@ describe('AccessLevelField — offered options', () => {
       />,
     )
     expect(audienceRadio(/^Private/)).toBeEnabled()
-    expect(
-      screen.getByText('Collection will move from this category to the My Collections page'),
-    ).toBeVisible()
-    // The audience descriptor is dropped — the caption carries the meaning.
+    // The consequence surfaces in an info box on selection, not a caption —
+    // nothing under the unselected option.
+    expect(screen.queryByText(/Personal Collections/)).toBeNull()
     expect(screen.queryByText(/only you/)).toBeNull()
     expect(screen.queryByText(/remove it from the category/)).toBeNull()
+  })
+
+  it('reveals the unfile info box when Private is selected with unfileOnPrivate', () => {
+    render(
+      <AccessLevelField
+        item="collection"
+        audience="private"
+        hidden={false}
+        onAudienceChange={vi.fn()}
+        role="admin"
+        filed
+        unfileOnPrivate
+      />,
+    )
+    expect(
+      screen.getByText(/Collection will move from this category to your Personal Collections/),
+    ).toBeVisible()
   })
 
   it('keeps a filed holder locked out of Private even with unfileOnPrivate (decision 11)', () => {
@@ -198,14 +214,14 @@ describe('AccessLevelField — offered options', () => {
     )
     expect(audienceRadio(/^Private/)).toBeDisabled()
     expect(screen.getByText(/move its images out first to make it Private/)).toBeVisible()
-    expect(screen.queryByText(/My Collections page/)).toBeNull()
+    expect(screen.queryByText(/Personal Collections/)).toBeNull()
   })
 
   it('drops the co-owner descriptor too when unfileOnPrivate is set', () => {
     render(
       <AccessLevelField
         item="collection"
-        audience="public"
+        audience="private"
         hidden={false}
         onAudienceChange={vi.fn()}
         role="admin"
@@ -216,7 +232,7 @@ describe('AccessLevelField — offered options', () => {
     )
     expect(screen.queryByText(/only owners/)).toBeNull()
     expect(
-      screen.getByText('Collection will move from this category to the My Collections page'),
+      screen.getByText(/Collection will move from this category to your Personal Collections/),
     ).toBeVisible()
   })
 })
@@ -377,5 +393,72 @@ describe('AccessLevelField — restricted picks', () => {
     expect(
       screen.queryByText(/Select at least one program or group, or choose Public instead/),
     ).toBeNull()
+  })
+})
+
+describe('AccessLevelField — conflictNotes (#2150 follow-up)', () => {
+  const field = (extra: Partial<Parameters<typeof AccessLevelField>[0]> = {}) => (
+    <AccessLevelField
+      item="collection"
+      audience="public"
+      hidden={false}
+      onAudienceChange={vi.fn()}
+      role="admin"
+      conflictNotes
+      {...extra}
+    />
+  )
+
+  const privateLabel = () => audienceRadio(/^Private/).closest('label')!
+
+  it('keeps a conflicting Private selectable — the blocker shows as a note on selection', async () => {
+    const onAudienceChange = vi.fn()
+    render(field({ filed: true, onAudienceChange }))
+    const radio = audienceRadio(/^Private/)
+    expect(radio).toBeEnabled()
+    expect(screen.queryByText(/remove it from the category/)).toBeNull()
+    await userEvent.click(radio)
+    expect(onAudienceChange).toHaveBeenCalledWith('private')
+  })
+
+  it('renders the hidden conflict note under the Private option when selected', () => {
+    render(field({ audience: 'private', hidden: true }))
+    expect(
+      within(privateLabel()).getByText(/A Private collection can't be hidden/),
+    ).toBeInTheDocument()
+  })
+
+  it('renders the holder conflict note under the Private option when selected', () => {
+    render(field({ audience: 'private', holdsImages: true }))
+    expect(
+      within(privateLabel()).getByText(/move its images out first to make it Private/),
+    ).toBeInTheDocument()
+  })
+
+  it('renders the filed conflict note under the Private option when selected', () => {
+    render(field({ audience: 'private', filed: true }))
+    expect(
+      within(privateLabel()).getByText(
+        'This collection is categorized — remove it from the category to make it Private.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('renders the unfile note under the Private option when selected', () => {
+    render(field({ audience: 'private', filed: true, unfileOnPrivate: true }))
+    expect(within(privateLabel()).getByText(/Personal Collections/)).toBeInTheDocument()
+    // The unfile verb resolves the filed conflict — no blocker note with it.
+    expect(screen.queryByText(/remove it from the category/)).toBeNull()
+  })
+
+  it('stacks both notes when a conflict and the unfile verb apply together', () => {
+    render(field({ audience: 'private', hidden: true, filed: true, unfileOnPrivate: true }))
+    expect(within(privateLabel()).getByText(/can't be hidden/)).toBeInTheDocument()
+    expect(within(privateLabel()).getByText(/Personal Collections/)).toBeInTheDocument()
+  })
+
+  it('renders no notes for a clean Private selection', () => {
+    render(field({ audience: 'private' }))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

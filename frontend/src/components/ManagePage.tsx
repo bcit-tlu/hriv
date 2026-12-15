@@ -4,12 +4,9 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
 import CircularProgress from '@mui/material/CircularProgress'
-import Dialog from '@mui/material/Dialog'
-import DialogActions from '@mui/material/DialogActions'
-import DialogContent from '@mui/material/DialogContent'
-import DialogTitle from '@mui/material/DialogTitle'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
+import Link from '@mui/material/Link'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
 import Menu from '@mui/material/Menu'
@@ -38,7 +35,6 @@ import ViewColumnIcon from '@mui/icons-material/ViewColumn'
 import {
   fetchImages,
   fetchImageCollectionsMap,
-  fetchLinkedElsewhere,
   updateImage,
   deleteImage,
   replaceImage,
@@ -59,6 +55,7 @@ import { useTableColumnPreferences } from '../useTableColumnPreferences'
 import { useColorMode } from '../useColorMode'
 import BulkEditImagesModal from './BulkEditImagesModal'
 import ColumnVisibilityDialog, { type ColumnVisibilityOption } from './ColumnVisibilityDialog'
+import DeleteImageDialog from './DeleteImageDialog'
 import FailedUploadsDialog from './FailedUploadsDialog'
 import EditImageModal from './EditImageModal'
 import type { ImageFormData, ReplaceImageData } from './EditImageModal'
@@ -154,6 +151,7 @@ const MANAGE_DEFAULT_VISIBLE_COLUMNS: readonly ManageTableColumn[] = [
   'name',
   'category',
   'group',
+  'collections',
   'active',
   'updated_at',
 ]
@@ -174,17 +172,6 @@ function hasCanvasAnnotations(img: ApiImage): boolean {
     Array.isArray(img.metadata_extra?.canvas_annotations) &&
     img.metadata_extra.canvas_annotations.length > 0
   )
-}
-
-/** Up to three collection names, then a remainder count folding in the
- * unviewable ones — mirrors `linkedElsewhereSummary` (#2101 warnings). */
-function formatLinkingCollections(names: string[], hiddenCount = 0): string {
-  const shown = names.slice(0, 3)
-  const remainder = names.length - shown.length + hiddenCount
-  if (shown.length === 0) return `${remainder} other collection${remainder === 1 ? '' : 's'}`
-  let text = shown.join(', ')
-  if (remainder > 0) text += `, and ${remainder} more`
-  return text
 }
 
 type ManageStoredFilters = {
@@ -246,6 +233,7 @@ interface ManagePageProps {
   onViewImage?: (image: ApiImage) => void
   onImageRenewed?: (image: ApiImage) => void
   onNavigateCategory?: (categoryPath: Category[]) => void
+  onOpenCollection?: (collectionId: number) => void
   onCategoriesChanged?: () => void
   onError?: (message: string) => void
   onAddCategory?: (
@@ -295,6 +283,7 @@ export default function ManagePage({
   onViewImage,
   onImageRenewed,
   onNavigateCategory,
+  onOpenCollection,
   onCategoriesChanged,
   onError,
   onAddCategory,
@@ -418,12 +407,11 @@ export default function ManagePage({
       columnOrder
         .map((key) => byKey.get(key))
         .filter((option): option is ColumnVisibilityOption<ManageTableColumn> => option != null)
-        // Under collection homes (#2101) the Category column is Location and
-        // the Collections column is Also in — rename in the chooser too.
+        // Under collection homes (#2101) the Category column is Location —
+        // rename in the chooser too.
         .map((option) => {
           if (!collectionHomesEnabled) return option
           if (option.key === 'category') return { ...option, label: 'Location' }
-          if (option.key === 'collections') return { ...option, label: 'Also in' }
           return option
         })
     )
@@ -457,18 +445,10 @@ export default function ManagePage({
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const [menuImage, setMenuImage] = useState<ApiImage | null>(null)
 
-  // Delete confirmation dialog state
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  // Delete confirmation dialog state — the shared DeleteImageDialog
+  // self-fetches the linked-elsewhere warning on open (#2139).
   const [deleteDialogImage, setDeleteDialogImage] = useState<ApiImage | null>(null)
   const [deleting, setDeleting] = useState(false)
-  // Homed-image delete warning (#2101): collections linking the image,
-  // fetched on dialog open. Tagged with the image id so a late response
-  // for a previously-targeted image renders nothing.
-  const [deleteImageLinks, setDeleteImageLinks] = useState<{
-    imageId: number
-    names: string[]
-    hiddenCount: number
-  } | null>(null)
 
   const loadImages = useCallback(async () => {
     try {
@@ -700,14 +680,11 @@ export default function ManagePage({
     [getGroupNameList],
   )
 
-  // "Also in" (#2101) excludes the image's home — homed membership is the
-  // Location column's content. Flag-off nothing is homed, so the exclusion
-  // is a no-op there.
+  // The Collections column lists every membership, home included —
+  // "Collections" names the full set (the Location column still calls out
+  // the home separately).
   const getCollectionNameList = useCallback(
-    (img: ApiImage): string[] =>
-      (imageCollectionsById[img.id] ?? [])
-        .filter((ref) => ref.id !== img.home_collection_id)
-        .map((ref) => ref.name),
+    (img: ApiImage): string[] => (imageCollectionsById[img.id] ?? []).map((ref) => ref.name),
     [imageCollectionsById],
   )
 
@@ -732,15 +709,11 @@ export default function ManagePage({
 
   // Facet options are the distinct collections present in the table — the
   // map only covers caller-visible memberships, so nothing hidden leaks.
-  // "Also in" semantics (#2101): home memberships are the Location
-  // column's content, so a collection that only ever appears as a row's
-  // home never surfaces as an option. Flag-off nothing is homed, so the
-  // exclusion is a no-op there.
+  // The facet matches the cell: every membership counts, home included.
   const collectionFilterOptions = useMemo(() => {
     const byId = new Map<number, string>()
     for (const img of images) {
       for (const ref of imageCollectionsById[img.id] ?? []) {
-        if (ref.id === img.home_collection_id) continue
         if (!byId.has(ref.id)) byId.set(ref.id, ref.name.trim())
       }
     }
@@ -873,11 +846,9 @@ export default function ManagePage({
         if (![...selectedGroups].some((value) => imageGroups.has(value))) return false
       }
       if (selectedCollections.size > 0) {
-        // Match the same non-home memberships the "Also in" cell renders —
-        // homed rows answer to the Location facet, not this one.
-        const memberIds = (imageCollectionsById[img.id] ?? []).filter(
-          (ref) => ref.id !== img.home_collection_id,
-        )
+        // Match every membership the Collections cell renders — home
+        // included.
+        const memberIds = imageCollectionsById[img.id] ?? []
         if (!memberIds.some((ref) => selectedCollections.has(ref.id))) return false
       }
       if (selectedVisibility.size > 0) {
@@ -1294,27 +1265,7 @@ export default function ManagePage({
     handleMenuClose()
     if (image) {
       setDeleteDialogImage(image)
-      setDeleteDialogOpen(true)
       setDeleting(false)
-      setDeleteImageLinks(null)
-      if (collectionHomesEnabled && image.home_collection_id != null) {
-        // linked-elsewhere names the linking collections the caller may
-        // view AND counts the rest — plain image-collections would silently
-        // drop links into private collections.
-        void fetchLinkedElsewhere(image.home_collection_id)
-          .then(({ images: entries }) => {
-            const entry = entries.find((e) => e.image_id === image.id)
-            const names = (entry?.collections ?? []).map((c) => c.name)
-            // Tagged with the image id — the dialog renders the row only
-            // while it still targets this image.
-            setDeleteImageLinks({
-              imageId: image.id,
-              names,
-              hiddenCount: entry?.hidden_count ?? 0,
-            })
-          })
-          .catch((err) => console.error('Failed to load image collections', err))
-      }
     }
   }
 
@@ -1328,7 +1279,6 @@ export default function ManagePage({
         next.delete(deleteDialogImage.id)
         return next
       })
-      setDeleteDialogOpen(false)
       setDeleteDialogImage(null)
       setDeleting(false)
       await loadImages()
@@ -1340,10 +1290,8 @@ export default function ManagePage({
   }
 
   const handleCloseDeleteDialog = () => {
-    setDeleteDialogOpen(false)
     setDeleteDialogImage(null)
     setDeleting(false)
-    setDeleteImageLinks(null)
   }
 
   if (loading && images.length === 0) {
@@ -1380,10 +1328,7 @@ export default function ManagePage({
     instructor_note: sortableHeaderCell('instructor_note', 'Instructor note'),
     program: sortableHeaderCell('program', 'Program'),
     group: sortableHeaderCell('group', 'Groups'),
-    collections: sortableHeaderCell(
-      'collections',
-      collectionHomesEnabled ? 'Also in' : 'Collections',
-    ),
+    collections: sortableHeaderCell('collections', 'Collections'),
     active: sortableHeaderCell('active', 'Visibility'),
     updated_at: sortableHeaderCell('updated_at', 'Modified'),
     created_at: sortableHeaderCell('created_at', 'Created'),
@@ -1553,7 +1498,7 @@ export default function ManagePage({
     ),
     collections: (
       <FilterPopoverButton
-        label={collectionHomesEnabled ? 'Also in' : 'Collection'}
+        label="Collections"
         activeCount={selectedCollections.size}
         panelWidth={260}
       >
@@ -1627,7 +1572,7 @@ export default function ManagePage({
             startIcon={<AddPhotoAlternateIcon />}
             onClick={() => setUploadOpen(true)}
           >
-            Add Images
+            Upload Images
           </Button>
         </Box>
       </Box>
@@ -1802,7 +1747,7 @@ export default function ManagePage({
                 <Chip
                   key={`collection:${collection.id}`}
                   data-testid="filter-chip"
-                  label={`${collectionHomesEnabled ? 'Also in' : 'Collection'}: ${collection.name}`}
+                  label={`Collection: ${collection.name}`}
                   size="small"
                   onDelete={() => {
                     setSelectedCollections((prev) => {
@@ -2058,33 +2003,40 @@ export default function ManagePage({
                   collections: (
                     <TableCell {...dimAttr} onClick={(e) => e.stopPropagation()}>
                       {(() => {
-                        const refs = (imageCollectionsById[img.id] ?? []).filter(
-                          (ref) => ref.id !== img.home_collection_id,
-                        )
+                        const refs = imageCollectionsById[img.id] ?? []
                         if (refs.length === 0) return '—'
                         return (
-                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                            {refs.map((ref) => (
-                              <Chip
-                                key={ref.id}
-                                data-testid="collection-chip"
-                                label={ref.name}
-                                size="small"
-                                color="secondary"
-                                onClick={() => {
-                                  setSelectedCollections((prev) => new Set(prev).add(ref.id))
-                                  setCurrentPage(0)
-                                }}
-                                sx={{
-                                  cursor: 'pointer',
-                                  ...(img.active
-                                    ? {}
-                                    : {
-                                        bgcolor: visColors.inactiveChipBg,
-                                        color: '#fff',
-                                      }),
-                                }}
-                              />
+                          <Box
+                            component="span"
+                            sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 0.5 }}
+                          >
+                            {refs.map((ref, index) => (
+                              <Fragment key={ref.id}>
+                                {index > 0 && <Box component="span">,</Box>}
+                                {onOpenCollection ? (
+                                  <Link
+                                    component="button"
+                                    variant="body2"
+                                    underline="hover"
+                                    data-testid="collection-link"
+                                    onClick={() => onOpenCollection(ref.id)}
+                                    sx={{
+                                      cursor: 'pointer',
+                                      ...(img.active ? {} : { color: visColors.inactive }),
+                                    }}
+                                  >
+                                    {ref.name}
+                                  </Link>
+                                ) : (
+                                  <Box
+                                    component="span"
+                                    data-testid="collection-link"
+                                    sx={img.active ? undefined : { color: visColors.inactive }}
+                                  >
+                                    {ref.name}
+                                  </Box>
+                                )}
+                              </Fragment>
                             ))}
                           </Box>
                         )
@@ -2460,61 +2412,19 @@ export default function ManagePage({
         }
       />
 
-      {/* Delete confirmation dialog */}
-      <Dialog
-        open={deleteDialogOpen}
-        onClose={() => {
-          if (!deleting) handleCloseDeleteDialog()
-        }}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>Delete Image</DialogTitle>
-        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            You are about to delete <strong>{deleteDialogImage?.name}</strong>.
-          </Typography>
-          {collectionHomesEnabled && deleteDialogImage?.home_collection_id != null && (
-            <Typography variant="body2" color="text.secondary">
-              This image lives in{' '}
-              <strong>{deleteDialogImage.location?.home_collection_name ?? 'a collection'}</strong>{' '}
-              — deleting removes it there.
-              {deleteImageLinks?.imageId === deleteDialogImage.id &&
-                (deleteImageLinks.names.length > 0 || deleteImageLinks.hiddenCount > 0) &&
-                ` It is also linked in ${formatLinkingCollections(deleteImageLinks.names, deleteImageLinks.hiddenCount)} — it disappears from all of them.`}
-            </Typography>
-          )}
-          <Typography variant="body2" color="text.secondary">
-            To delete multiple images at once, select them and use the <strong>Bulk Edit</strong>{' '}
-            option.
-          </Typography>
-          <Divider />
-          <Box>
-            <Button
-              size="small"
-              color="error"
-              variant="contained"
-              onClick={handleConfirmDeleteImage}
-              disabled={deleting}
-              fullWidth
-            >
-              Delete Image
-            </Button>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ display: 'block', mt: 0.5, textAlign: 'center' }}
-            >
-              This moves the image to Recently deleted. An admin can restore it.
-            </Typography>
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button size="small" onClick={handleCloseDeleteDialog} disabled={deleting}>
-            Cancel
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {/* Delete confirmation dialog — shared with the image-view overflow
+          menu (#2139); the bulk-delete hint is Manage-only. Conditional
+          mount = fresh linked-elsewhere preflight per opening. */}
+      {deleteDialogImage != null && (
+        <DeleteImageDialog
+          image={deleteDialogImage}
+          collectionHomesEnabled={collectionHomesEnabled}
+          deleting={deleting}
+          showBulkHint
+          onConfirm={() => void handleConfirmDeleteImage()}
+          onCancel={handleCloseDeleteDialog}
+        />
+      )}
 
       <FailedUploadsDialog
         open={failedUploadsOpen}

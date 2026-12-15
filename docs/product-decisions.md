@@ -162,6 +162,95 @@ specified in detail.
 - Sentence-case headings; copy says "categorize", not "file".
 - Controls the user cannot use are hidden, not rendered translucent.
 - Buttons are themed MUI `Button`s, not pill `Fab`s.
+- Page headers keep actions visible — no `⋮` overflow on page headers
+  (owner ruling, #2150; the #2139 `HeaderActionsMenu` pattern was reverted
+  on Browse, image view, and collection detail). Edit affordances are
+  breadcrumb pencils on the current crumb, not header buttons. The Browse
+  toolbar orders its actions by intent (#2150): the left cell is category
+  metadata — crumbs + pencil, the state-oriented visibility trigger
+  (Visible/Hidden/Hidden by parent → a one-action menu), then the
+  restriction chips — and the right cell is pure action: a low-emphasis
+  text **Upload Images**, then a `CREATE:` group with
+  **Category** (outlined) and **Collection** (contained — the only primary
+  action, so collection creation stays the preferred workflow). Below the
+  `lg` breakpoint the whole action area drops to a right-aligned second
+  row via a CSS grid — no JS width measurement. Structure verbs
+  (category/collection convert, move, delete) live in Manage structure:
+  the category row `⋮`, the collection row `⋮`, and the per-row trash
+  icon. See [`ui-behaviour-spec.md`](ui-behaviour-spec.md).
+- **The visibility state trigger is the shared hide/show surface**
+  (owner ruling, #2150 follow-up): `VisibilityStateMenu` renders the
+  state pill + one-action menu on the Browse toolbar, the
+  collection-detail and image-view headers (metadata column — after the
+  crumb pencil, before the restriction chips), and the collection/image
+  edit dialogs' header slot. Its accessible name is `{Item} visibility:
+{state}` and its menu items are sentence-case verbs (**Hide
+  collection**, **Show image**); ancestor-locked states degrade to a
+  disabled reason pill ("Hidden by parent", "Hidden by Category") and
+  non-inherited locks (Private audience, busy dialog) disable the pill
+  with no chevron. `HideShowButton` survives only on the Board, Marker
+  and category dialogs.
+- **Action groups pair a muted caption with buttons** (#2150): `CREATE:`
+  on the Browse toolbar, `ADD TO:` on the image-view header
+  (`ADD TO:` + outlined **Collection**, accessible name `Add to
+collection`). The caption is `variant="button"` typography at
+  `0.8125rem` (13px — matching `size="small"` button text), in
+  `text.secondary`, outside the button.
+- **"Upload Images" is the image-intake verb** (owner ruling, #2139) —
+  everywhere intake is offered: the upload modal's title, the
+  Manage-images title-row button, the Manage-page header, and the Browse
+  toolbar's text action. Naming the mechanism keeps it
+  unambiguous beside **Search for images**, which adds _existing_ images
+  to a collection draft. Its glyph is `AddPhotoAlternate`. The
+  collection-detail header dropped its button (#2150 follow-up) — intake
+  lives inside the member manager, whose far-right contained **Search
+  for images** is the primary action.
+- **Consequence copy surfaces on selection, not as captions** (owner
+  ruling, #2150 follow-up): picking **Private** on a filed collection
+  reveals an info box under the option ("Collection will move from this
+  category to your Personal Collections ⬚ page") the way Restricted
+  reveals its scope picks — no subtext sits under the unselected option.
+  The member
+  manager's counts line names homes precisely: "N images exist only in
+  this collection · M images are ↗ linked from elsewhere".
+- **Conflicting combinations are selectable, noted, and blocked at Save**
+  (owner ruling, #2150 follow-up): on `CollectionEditDialog` the audience
+  options no longer disable for state conflicts — a filed pick without
+  the unfile verb, a holder going Private, hidden × Private all stay
+  selectable; the pick reveals an info note under the option explaining
+  why the combination can't be saved, and Save greys until it resolves
+  (the header trigger stays live — unhiding is one resolution path).
+  `AccessLevelField`'s `conflictNotes` prop carries the pattern;
+  authority locks (`canChangeScope`) still disable outright. The edit
+  dialog's picker renders under every filing-capable audience (owner
+  ruling, final): Public and Restricted alike — both are filed course
+  collections — so a staged pick stays visible and editable across the
+  flip; only Private hides the control (a private collection can never
+  be filed). Create shows the same under whichever non-Private audience
+  is selected — a curator's Restricted create requires a filing. The
+  picker renders nested under the selected radio
+  option (`AccessLevelField`'s `selectionChildren` slot), not as a
+  sibling section — the filing reads as part of the audience choice it
+  applies to (owner ruling). And collections never sit top-level: a
+  Public audience plus the None pick greys Save with an explanatory note,
+  even on a record that already is public and unfiled — it must file or
+  change audience to save (owner ruling; the gate is waived only for
+  callers without filing authority, who get no picker). The root row
+  follows the same principle: the
+  standard selectable **None (top-level) category** stages the unfile on
+  edit, matching create and the image dialogs — the blank anchor row
+  survives only on the move dialogs, where unfiling is structural, not
+  staged.
+- Glyph conventions: the **Collection** create action uses `LibraryAdd`
+  (a stack with a plus — the collections glyph family, not a bare `+`) and
+  **Add to Collection** uses `AddToPhotos` (the photo-stack-with-plus glyph).
+- Menu-item copy conventions (owner ruling, #2139): `⋮` menu items are
+  sentence case (**Add category**, **Upload images**, **Move collection**,
+  not title case) and destructive verbs name their object (**Delete
+  category**, **Delete image**, **Delete collection**, **Delete marker**).
+  Named features keep their capitalization — **Share View**, **Graph
+  View**. Row-level menus inside dialogs follow the same verbs so the
+  affordance reads identically on both surfaces.
 - On viewer pages at the `md` breakpoint and up, the OpenSeadragon viewer is
   the only flexible element; tile sizes never jump while resizing (fixed
   minimum, then scroll). Plans for layout changes state concrete pixel values.
@@ -624,8 +713,9 @@ removed the rollout flag, making binning unconditional.
     Table/Graph stay as the staff-only fleet toggle beside the tabs),
     and My Collections tiles carry no move affordance (filing happens in
     the Edit dialog). The New/Edit Collection dialog puts Visible to
-    beneath the description and renders the category picker only for a
-    non-Private audience. The Add/Edit Images dialogs order fields
+    beneath the description and renders the category picker nested under
+    the selected option — under Public on edit, under any non-Private
+    audience on create. The Add/Edit Images dialogs order fields
     dropzone → name → description → copyright → instructor note →
     [category picker] → measurement → metadata, move visibility to a
     Hide/Show button in the dialog header (the Edit Image convention),

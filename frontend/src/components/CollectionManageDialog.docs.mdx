@@ -17,8 +17,8 @@ import * as CollectionManageDialogStories from './CollectionManageDialog.stories
   The member-management surface for a collection ("Manage Collection Images") — a miniature Browse:
   every member as a filmstrip-size tile that reorders by drag-and-drop, a corner control that
   removes it (tooltip "Remove image"), a Multi-select mode that multi-picks tiles for staged
-  removal, and a Choose images action that hands off to the global search picker. All edits stage in
-  a local draft and commit once via Done — or are discarded by Cancel.
+  removal, and a Search for images action that hands off to the global search picker. All edits
+  stage in a local draft and commit once via Done — or are discarded by Cancel.
 </Subtitle>
 
 ## When to use
@@ -73,8 +73,9 @@ are added to or removed from a collection outside the global search/Browse add g
   the draft order; a no-change drop or a cancelled drag changes nothing. Drags render through a
   `DragOverlay` replica while the source tile dims in place, keeping the ✕ attached to the dragged
   tile.
-- **Choose images.** The title row's **Choose images** button (Browse's
-  `AddPhotoAlternateIcon` convention) calls `onAddImages`; `App` opens the
+- **Search for images.** The title row's **Search for images** button — the
+  primary (contained) action at the row's far right, Browse's
+  `AddPhotoAlternateIcon` convention — calls `onAddImages`; `App` opens the
   search modal in add-to-collection mode with multi-select already engaged
   (`initialSelectMode`). Search results check individually — and whole
   categories check too, staging every image in their subtree in

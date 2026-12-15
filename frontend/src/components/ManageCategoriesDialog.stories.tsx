@@ -203,11 +203,11 @@ export const CollectionRowMenu: Story = {
     )
     await waitFor(() => expect(body.getByRole('menu')).toBeVisible())
     for (const name of [
-      'Manage',
-      'Move',
+      'Manage images',
+      'Move collection',
       'Convert to personal collection',
       'Convert to category',
-      'Delete',
+      'Delete collection',
     ]) {
       await expect(body.getByRole('menuitem', { name })).toBeInTheDocument()
     }
@@ -249,7 +249,7 @@ export const ConvertToCategoryConfirmation: Story = {
     await waitFor(() => expect(body.getByRole('menu')).toBeVisible())
     await userEvent.click(body.getByRole('menuitem', { name: 'Convert to category' }))
     await waitFor(() =>
-      expect(body.getByRole('dialog', { name: 'Convert to category' })).toBeVisible(),
+      expect(body.getByRole('dialog', { name: /Convert .+ to a category\?/ })).toBeVisible(),
     )
     await expect(body.getByText(/Skull x-ray, Hand x-ray/)).toBeInTheDocument()
     await expect(body.getByText('2 saved views and 3 labels are lost.')).toBeInTheDocument()

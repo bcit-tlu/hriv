@@ -15,7 +15,8 @@ import * as AccessLevelFieldStories from './AccessLevelField.stories'
 
 <Subtitle>
   One "Visible to" audience radio group for collections, Boards and categories — Hidden rides a
-  separate dialog-header Hide/Show button (epic #1975 §10, issue #1982, reworked #2028).
+  separate dialog-header visibility state control (epic #1975 §10, issue #1982, reworked
+  #2028/#2150).
 </Subtitle>
 
 ## When to use
@@ -26,7 +27,8 @@ program/group picks render directly beneath it) — derived from their role,
 the item type and `features.accessLevels`. The item's current audience always renders,
 disabled when the caller cannot choose it. **Hidden is not an audience** — it is a
 curatorial flag over whichever audience is stored, and it rides each dialog's
-`HideShowButton` in the header, not this radio.
+header visibility state trigger (`VisibilityStateMenu`; `HideShowButton` on
+the Board and Marker dialogs), not this radio.
 
 | Option       | Label                                       | Offered when                                                                                                          |
 | ------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -41,6 +43,13 @@ curatorial flag over whichever audience is stored, and it rides each dialog's
   private item can never be hidden, so while the flag is set the Private option
   greys — and the header button greys while Private is selected. Neither side
   auto-flips a stored field.
+- **`conflictNotes` swaps disable-for-note** (#2150 follow-up, the
+  CollectionEditDialog contract): audiences conflicting with the item's
+  state — filed without the unfile verb, holder (`holdsImages`), hidden —
+  stay selectable. Picking one reveals an info note **under the option**
+  explaining why the combination can't be saved; the caller greys its submit
+  button on the same conditions. Authority locks (`canChangeScope`, the
+  busy `disabled` prop) still disable outright.
 - **Restricted reveals the picks.** Program and group chips render with the attach
   rules: admins attach anything, instructors only their own programs and managed groups
   (categories add the ancestor-narrowing rules via `inheritedProgramIds` /
@@ -57,11 +66,18 @@ curatorial flag over whichever audience is stored, and it rides each dialog's
 - **`unfileOnPrivate` turns the pick into the unfile verb** (#2102 operator
   refinement): on a filed collection edit under collection homes the Private
   option stays enabled, drops its "only you / only owners" descriptor, and
-  carries the consequence caption ("Collection will move from this category to
-  the My Collections page") — the staged save unfiles before PATCHing private
-  (#1982 chain). It outranks `filed` but never `holdsImages`.
+  selecting it reveals the consequence in an info box **under the option**
+  ("Collection will move from this category to your Personal Collections ⬚
+  page") — the same reveal-on-selection pattern Restricted uses for its
+  scope picks. The staged save unfiles before PATCHing private (#1982
+  chain). It outranks `filed` but never `holdsImages`.
 - `accessLevelsEnabled={false}` drops the Private option entirely for curators on
   collections (the flag-off rule); Boards and categories ignore it.
+- **`selectionChildren` nests under the selected option** (#2150 follow-up):
+  rendered inside the radio group directly beneath the selected option's
+  label, indented to the option text — the collection editor passes its
+  Category picker there so the filing reads as part of the audience choice
+  (Public on edit, any non-Private audience on create).
 - `children` renders after the picks — the category dialogs pass their
   incompatible-children warnings there.
 
