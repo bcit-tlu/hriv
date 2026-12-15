@@ -68,6 +68,14 @@ holds; do not automatically choose an owner, move originals or republish.
 An authorized `PUT /owners` may explicitly assign one individual, not
 add a co-owner. Program transfer is for Course collections.
 
+**Local demo data only.** `db/seed.sql` files Faculty Working Set (Public,
+Hidden) and Digital Design Review (Restricted to Digital Design) under
+Architecture. Student Private Set remains Personal. Re-seeding upgrades
+only the matching version-1 legacy examples with their original owner and
+scope and no original images or pending home destinations. Edited examples
+need manual review. This is not an Alembic migration or an instruction to
+re-seed a deployment. See [Local collection seed](TESTING.md#local-collection-seed).
+
 `POST /{id}/move` and `PATCH /bulk` reject crossing the filing boundary
 in either direction (422, no partial changes). Convert an eligible leaf
 to a Course sequence in place, keeping its existing restrictions, order

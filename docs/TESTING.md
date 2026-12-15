@@ -756,6 +756,21 @@ independent. The legacy UI cases below assume domains are off.
    and without admin opt-in. Switch domains using the previous ETag; expect
    a fresh response. Turn the switch off and verify previous behavior.
 
+### Local collection seed
+
+On a disposable, migrated PostgreSQL database, run `db/seed.sql` twice.
+Check for three Course sets (Italian Cathedrals in Italian, Faculty Working
+Set and Digital Design Review in Architecture) and one Private Personal set
+(Student Private Set). Only Faculty Working Set is Hidden. Digital Design
+Review still requires Digital Design membership, not just Photography.
+
+Also try the previous seed followed by the new one. Only the two unfiled
+instructor fixtures should gain filing and advance a version. A second pass
+must not bump collection, Browse or tile revisions. Repeat with an edited
+fixture, a co-owner or a changed audience; the edited row must be skipped.
+Verify that re-seeding never restores a removed owner, link or program
+restriction on an existing collection. Do not test on live data.
+
 ## Test Case 10d: Manage Collections (#2154)
 
 1. With domains enabled, open Manage > Collections on desktop and compact

@@ -37,6 +37,14 @@ All use password: `password`
 | 4   | Library of Congress             | Panoramas            | Photography    | Library of Congress    |
 | 5   | Synthetic Monitoring Image      | Synthetic Monitoring | Administration | local seed asset       |
 
+### Collections
+
+- Personal: Student Private Set (2), Private and owned by the student.
+- Course: Italian Cathedrals (1) under Architecture / Italian, with two links.
+- Course: Faculty Working Set (3, Hidden) and Digital Design Review (4,
+  Restricted to Digital Design) under Architecture. Re-seeding only upgrades
+  untouched legacy examples. Do not assume edited demo data was refiled.
+
 ### Direct Image Counts per Category
 
 These are direct (first-child) counts, not subtree sums:
