@@ -770,9 +770,23 @@ independent. The legacy UI cases below assume domains are off.
    the app-bar gallery. Reopen Manage and verify elevation is off. Test
    ownerless recovery independently. Repeat the old URL with domains off.
 
+## Test Case 10e: Personal Collections (#2155)
+
+1. With domains enabled, open the app-bar gallery as each authorized role.
+   Check search, sort, create, edit and Manage Images. No Course tab or
+   inventory controls. A Public sequence has no upload action.
+2. With student access on, share a Public Personal set. As a second student,
+   open it from Search, Also in and a shared link; confirm no card appears
+   in your own gallery. Switch it back to Private as the author. Refresh
+   the discovery surfaces and check that the old link no longer works.
+3. Check that a legacy filed co-ownership counts toward student limits but
+   adds no card. With student access off, check navigation and direct links.
+4. Exercise old `?page=collections` and `?page=my-collections` links, viewer
+   positions, Back, Close and the Manage Images intent from a card.
+
 ## Test Case 11: Collections UI — Create, View, Share, Transfer, Reassign (UI)
 
-**Purpose:** End-to-end walkthrough of the unified Collections page, its
+**Purpose:** With domains off, walk through the unified Collections page, its
 three views, both viewer types, the manage table, and the
 ownership-management UI (#1419, #1554, #1629). Requires `COLLECTIONS_ENABLED=true`
 (default in local dev). See [collections.md](collections.md).

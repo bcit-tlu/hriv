@@ -21,6 +21,7 @@ export function useMyCollectionsShelf(
   enabled: boolean,
   limit?: number,
   userId?: number | null,
+  domain?: 'personal',
 ): {
   collections: CollectionSummary[] | null
   reload: () => void
@@ -40,7 +41,7 @@ export function useMyCollectionsShelf(
     if (!enabled) return
     let cancelled = false
     const owner = userId ?? null
-    fetchCollections({ mine: true, limit })
+    fetchCollections({ mine: true, limit, domain })
       .then((rows) => {
         // A revalidated 304 resolves `undefined` — treat a non-array as a
         // no-op so the loaded shelf is not blanked by a partial read (#1892).
@@ -54,7 +55,7 @@ export function useMyCollectionsShelf(
     return () => {
       cancelled = true
     }
-  }, [enabled, epoch, limit, userId])
+  }, [enabled, epoch, limit, userId, domain])
 
   const mine = enabled && feed != null && feed.userId === (userId ?? null) ? feed : null
   return { collections: mine?.rows ?? null, reload, error: mine?.error ?? false }

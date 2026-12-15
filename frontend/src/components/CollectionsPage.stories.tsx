@@ -220,6 +220,7 @@ const filedDetail: Collection = {
 interface StoryArgs {
   role: Role
   inventory?: boolean
+  personal?: boolean
   /** Seed for the shared Type filter (was the sub-page before #1629). */
   typeFilter?: 'all' | 'sequence' | 'synchronized'
   categories?: Category[]
@@ -270,8 +271,8 @@ function CollectionsPageExample(args: StoryArgs) {
     <AuthContext.Provider value={makeAuth(user)}>
       <Box sx={{ p: 3 }}>
         <CollectionsPage
-          domainsEnabled={args.inventory}
-          accessLevelsEnabled={args.inventory}
+          domainsEnabled={args.inventory || args.personal}
+          accessLevelsEnabled={args.inventory || args.personal}
           onDomainChange={(next) => {
             setDomain(next)
             setPage(0)
@@ -441,6 +442,34 @@ export const Inventory: Story = {
     await userEvent.click(canvas.getByRole('tab', { name: 'All' }))
     await expect(canvas.getByText('Revision set')).toBeInTheDocument()
     await userEvent.click(canvas.getByRole('tab', { name: 'Course' }))
+  },
+}
+
+export const Personal: Story = {
+  name: 'Personal Collections',
+  args: {
+    role: 'instructor',
+    personal: true,
+    collectionHomes: true,
+    myCollections: [
+      makeSummary({ id: 11, name: 'Revision set', categoryId: null, visibility: 'private' }),
+      makeSummary({
+        id: 12,
+        name: 'For discussion',
+        categoryId: null,
+        type: 'sequence',
+        visibility: 'public',
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('heading', { name: 'Personal Collections' })).toBeVisible()
+    await expect(canvas.queryByRole('tab')).not.toBeInTheDocument()
+    const search = canvas.getByLabelText('Search my collections')
+    await userEvent.type(search, 'discussion')
+    await expect(canvas.getAllByTestId('collection-card')).toHaveLength(1)
+    await userEvent.clear(search)
   },
 }
 

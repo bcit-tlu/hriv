@@ -1,3 +1,4 @@
+import { CollectionDomainsContext } from '../useFeatures'
 import {
   useEffect,
   useRef,
@@ -89,6 +90,7 @@ export interface AppShellProps {
   collectionHomesEnabled?: boolean
   onOpenInventory?: () => void
   inventoryActive?: boolean
+  personalCollections?: boolean
   markersEnabled?: boolean
   /** Opens the AppBar Boards popover from the Boards & Markers button;
    *  without it (or on the Boards page) the button navigates to the page. */
@@ -149,6 +151,7 @@ export default function AppShell(props: AppShellProps) {
     collectionHomesEnabled = false,
     onOpenInventory,
     inventoryActive = false,
+    personalCollections = false,
     markersEnabled = false,
     onBoardsMenu,
     currentUser,
@@ -187,6 +190,7 @@ export default function AppShell(props: AppShellProps) {
   // icon, so only Home remains.
   const isCompactViewport = useMediaQuery(theme.breakpoints.down('md'))
   const collectionsTabVisible = collectionsEnabled && !collectionHomesEnabled
+  const galleryLabel = personalCollections ? 'Personal Collections' : 'Collections'
   const inventoryEnabled = collectionsEnabled && currentUser.role !== 'student' && !!onOpenInventory
   const navTabCount =
     1 +
@@ -544,13 +548,9 @@ export default function AppShell(props: AppShellProps) {
               </IconButton>
             </Tooltip>
             {collectionsEnabled && collectionHomesEnabled && (
-              // Collections sits to the right of Search (epic #2091
-              // decision 16). Unlike Boards & Markers it always navigates —
-              // the page it opens is the only collections surface. The
-              // internal page id stays 'collections' (#2102 URL aliasing).
-              <Tooltip title="Collections">
+              <Tooltip title={galleryLabel}>
                 <IconButton
-                  aria-label="Collections"
+                  aria-label={galleryLabel}
                   onClick={() => onTabChange('collections')}
                   sx={{ color: 'inherit', ...appBarIconButtonSx }}
                 >
@@ -732,7 +732,9 @@ export default function AppShell(props: AppShellProps) {
       )}
 
       {/* Main content */}
-      {children}
+      <CollectionDomainsContext.Provider value={personalCollections}>
+        {children}
+      </CollectionDomainsContext.Provider>
 
       {/* Footer dock: the footer and anything docked above it (the My
         collections sheet) form one in-flow block, so when the dock is

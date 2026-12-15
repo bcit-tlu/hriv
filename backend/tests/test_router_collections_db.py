@@ -907,6 +907,41 @@ async def test_domains_course_defaults_and_atomic_moves(session_factory, monkeyp
             assert (await session.get(Collection, personal.id)).category_id is None
 
 
+async def test_personal_peer_discovery_and_withdrawal(session_factory, monkeypatch) -> None:
+    """Search, Also in and shared links follow visibility, not gallery membership."""
+    monkeypatch.setattr(settings, "collections_enabled", True)
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    monkeypatch.setattr(settings, "collections_student_access", True)
+    async with session_factory() as session:
+        author = await _get_user(session, await _new_student(session, "author"))
+        peer = await _get_user(session, await _new_student(session, "peer"))
+        image_id = await _new_image(session, "study")
+        shared = await create_collection(
+            CollectionCreate(
+                name=f"{TEST_PREFIX}study", type="sequence",
+                image_ids=[image_id], visibility="public",
+            ),
+            author, session,
+        )
+        assert shared.category_id is None
+        assert shared.id in {c.id for c in await list_collections(peer, db=session)}
+        assert shared.id in {c.id for c in await list_image_collections(image_id, peer, session)}
+        assert (await get_collection(shared.id, peer, session)).id == shared.id
+        assert not await list_collections(peer, db=session, mine=True, domain="personal")
+
+        await update_collection(
+            shared.id, CollectionUpdate(visibility="private", version=shared.version),
+            author, session,
+        )
+        assert shared.id not in {c.id for c in await list_collections(peer, db=session)}
+        assert shared.id not in {c.id for c in await list_image_collections(image_id, peer, session)}
+        with pytest.raises(HTTPException) as exc:
+            await get_collection(shared.id, peer, session)
+        assert exc.value.status_code == 404
+        mine = await list_collections(author, db=session, mine=True, domain="personal")
+        assert [c.id for c in mine] == [shared.id]
+
+
 async def test_domains_moderation_and_ownership(session_factory, monkeypatch) -> None:
     monkeypatch.setattr(settings, "collection_domains_enabled", True)
     async with session_factory() as session:

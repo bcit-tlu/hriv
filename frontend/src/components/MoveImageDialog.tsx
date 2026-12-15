@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useContext } from 'react'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
 import Dialog from '@mui/material/Dialog'
@@ -8,7 +8,12 @@ import DialogTitle from '@mui/material/DialogTitle'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Typography from '@mui/material/Typography'
 import CategoryPickerSelect from './CategoryPickerSelect'
-import { categoryDestination, type PickerDestination } from './categoryOptionUtils'
+import {
+  categoryDestination,
+  flattenDestinationOptions,
+  type PickerDestination,
+} from './categoryOptionUtils'
+import { CollectionDomainsContext } from '../useFeatures'
 import type { ApiImageLocation } from '../api'
 import type { Category, Group, Program } from '../types'
 
@@ -69,14 +74,24 @@ export default function MoveImageDialog({
   programs,
   groups,
 }: MoveImageDialogProps) {
-  const [destination, setDestination] = useState<PickerDestination>({ kind: 'root' })
+  const domainsEnabled = useContext(CollectionDomainsContext)
+  const [destination, setDestination] = useState<PickerDestination | null>(null)
   const [keepLink, setKeepLink] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const handleEnter = useCallback(() => {
-    setDestination(seedDestination(image))
+    const seed = seedDestination(image)
+    // A legacy home may not be an eligible destination. Never silently
+    // substitute the Browse root when asking where to move an original.
+    const unavailable =
+      domainsEnabled &&
+      seed.kind === 'collection' &&
+      !flattenDestinationOptions(categories).some(
+        (option) => option.collection?.id === seed.collectionId,
+      )
+    setDestination(unavailable ? null : seed)
     setKeepLink(false)
-  }, [image])
+  }, [image, categories, domainsEnabled])
 
   const homeCollectionId = image?.home_collection_id ?? null
   const homeCollectionName = image?.location?.home_collection_name ?? null
@@ -84,10 +99,12 @@ export default function MoveImageDialog({
   // home collection (epic #2091 decision 8) — moving within the home is a
   // no-op, and unhomed images have no membership to keep.
   const movingOutOfHome =
+    destination != null &&
     homeCollectionId != null &&
     !(destination.kind === 'collection' && destination.collectionId === homeCollectionId)
 
   const handleMove = async () => {
+    if (!destination) return
     setSaving(true)
     try {
       await onMove(destination, movingOutOfHome && keepLink)
@@ -110,12 +127,14 @@ export default function MoveImageDialog({
           <Typography variant="body2" color="text.secondary">
             Move &ldquo;{image.name}&rdquo; to a different{' '}
             {collectionHomesEnabled ? 'category or collection' : 'category'}.
+            {domainsEnabled && homeCollectionName && ` Current home: ${homeCollectionName}.`}
           </Typography>
         )}
         <CategoryPickerSelect
           categories={categories}
           value={destination}
-          onChange={(d) => setDestination(d ?? { kind: 'root' })}
+          onChange={setDestination}
+          placeholder={destination == null ? 'Choose a destination' : undefined}
           label="Destination"
           includeCollections={collectionHomesEnabled}
           onAddCategory={onAddCategory}
@@ -149,7 +168,12 @@ export default function MoveImageDialog({
         <Button size="small" onClick={onClose} disabled={saving}>
           Cancel
         </Button>
-        <Button size="small" onClick={handleMove} variant="contained" disabled={saving}>
+        <Button
+          size="small"
+          onClick={handleMove}
+          variant="contained"
+          disabled={saving || !destination}
+        >
           {saving ? 'Moving…' : 'Move'}
         </Button>
       </DialogActions>

@@ -48,6 +48,8 @@ export interface AccessLevelFieldProps {
   onAudienceChange: (audience: CollectionVisibility) => void
   /** Viewer's role — curators (admin/instructor) get Restricted. */
   role?: Role | null
+  /** Personal collections cannot target programs or groups, even for curators. */
+  allowRestricted?: boolean
   /** Viewer's user id — drives the instructor managed-group chip rule. */
   userId?: number
   /**
@@ -133,6 +135,7 @@ export default function AccessLevelField({
   hidden,
   onAudienceChange,
   role = null,
+  allowRestricted = true,
   userId,
   accessLevelsEnabled = true,
   canChangeScope = true,
@@ -191,7 +194,7 @@ export default function AccessLevelField({
     // directly beneath their option instead of burying Public between them.
     {
       audience: 'restricted',
-      offered: isCurator,
+      offered: isCurator && allowRestricted,
       disabled: disabled || !canChangeScope,
       reason: null,
     },
@@ -206,7 +209,7 @@ export default function AccessLevelField({
   // from students, and preparing a restricted audience while hidden is a
   // real workflow (#2028).
   const picksVisible = audience === 'restricted' && isCurator
-  const pickDisabled = disabled || !canChangeScope
+  const pickDisabled = disabled || !canChangeScope || !allowRestricted
   const isProgramDisabled = (programId: number) =>
     pickDisabled ||
     (inheritedProgramIds.length > 0 && !inheritedProgramIds.includes(programId)) ||

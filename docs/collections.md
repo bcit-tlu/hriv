@@ -25,6 +25,28 @@ enabled**. There is no new database column. `GET /api/features` advertises
 `collection_domains` when collections and this switch are both enabled.
 It does not grant student access or change Board permissions.
 
+**Personal Collections (#2155)** is the app-bar gallery, not the Personal
+scope of Manage. It reads `mine=true&domain=personal` without paging. For
+students it reads the complete `mine=true` feed instead: legacy Course
+ownership counts toward the per-type limits even though only unfiled,
+user-owned cards appear. Filter before local search, sorting and empty
+states, but after counting. No inventory, owner facet or elevated list
+request is needed. The gallery creates Private by default and permits
+Public without filing. The legacy two-tab gallery below applies only when
+domains are disabled.
+
+An unfiled legacy collection may still hold originals. Authorized curators
+can move or recycle those images, but cannot upload new ones there. An
+original never offers the link-only Remove action. Destination pickers omit
+unfiled homes. Moving an original out of one requires an explicit choice,
+including when moving to the Browse root.
+
+Detail reads are by ID, independent of the gallery. The server's ordinary
+visibility rules govern Search, **Also in** and shared links. Opening a
+classmate's Public collection never adds it to the gallery or widens access
+to its members. Returning it to Private withdraws those discovery paths for
+other students.
+
 | `POST /api/collections` | Personal: no category            | Course: existing category                                                       |
 | ----------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
 | Creator                 | All roles with collection access | Instructor or admin                                                             |

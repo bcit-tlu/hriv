@@ -834,6 +834,12 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
     expect(screen.queryByTestId('manage-homed-linked-counts')).toBeNull()
   })
 
+  it('never falls back to unlinking an original without image write authority', () => {
+    renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
+    expect(screen.queryByRole('button', { name: 'Remove Slice 1 from collection' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove Slice 2 from collection' })).toBeEnabled()
+  })
+
   it('gives homed members a Move/Delete corner menu instead of a remove X', async () => {
     const user = userEvent.setup()
     renderDialog({

@@ -861,9 +861,15 @@ export default function CollectionsPage({
   // image write endpoints require admin/instructor, so student/staff
   // co-owners (edit authority alone) never see the affordance.
   const canWriteImages = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
-  const detailCanHomeUpload =
+  const personalDetail = domainsEnabled && detail != null && detail.categoryId == null
+  // An unfiled legacy holder can be emptied, but never accept new originals.
+  const canManageOriginals =
     collectionHomesEnabled &&
     canWriteImages &&
+    (!personalDetail || detail.images.some((image) => image.homeCollectionId === detail.id))
+  const detailCanHomeUpload =
+    !personalDetail &&
+    canManageOriginals &&
     detail != null &&
     detail.type === 'sequence' &&
     detail.permissions.canEdit &&
@@ -1025,6 +1031,7 @@ export default function CollectionsPage({
   // staff-only.
   const homesMode = collectionHomesEnabled || domainsEnabled
   const inventory = domainsEnabled && !isStudent && filters.domain != null
+  const personalGallery = domainsEnabled && !inventory
   // Sequence filmstrip visibility — per-user furniture preference, shared
   // by the header toggle and the viewer, and persisted like the drawers.
   const sequenceThumbnails = usePinnedDrawerState(
@@ -1043,7 +1050,7 @@ export default function CollectionsPage({
   // sections even if a persisted pref or a legacy `?page=manage-collections`
   // seed says otherwise.
   const effectiveView: CollectionsView =
-    homesMode && (isStudent || (domainsEnabled && !inventory)) ? 'cards' : viewPrefs.view
+    homesMode && (isStudent || personalGallery) ? 'cards' : viewPrefs.view
   // The shell fills the viewport for the graph view, so it needs the
   // current view reported upward (the pref itself is per-user state).
   useEffect(() => {
@@ -1537,7 +1544,18 @@ export default function CollectionsPage({
   // The personal/course split is a tab strip (#2102 follow-up) rather than
   // stacked sections — in-memory only, defaulting to My Collections.
   const [mineTab, setMineTab] = useState<'my' | 'course'>('my')
-  const mineRows = useMemo(() => myCollections ?? [], [myCollections])
+  // Filter before search and empty-state checks, not before studentTypesAtCap:
+  // legacy Course co-ownership still counts, but never belongs in this grid.
+  const mineRows = useMemo(() => {
+    const rows = myCollections ?? []
+    return personalGallery
+      ? rows.filter(
+          (row) =>
+            row.categoryId == null &&
+            row.owners.some((owner) => owner.kind === 'user' && owner.userId === currentUser?.id),
+        )
+      : rows
+  }, [myCollections, personalGallery, currentUser?.id])
   const visibleMineRows = useMemo(() => {
     const needle = mineSearch.trim().toLowerCase()
     const rows =
@@ -1640,9 +1658,9 @@ export default function CollectionsPage({
               groups={groups}
               categoryPath={detailCategoryPath}
               onNavigateCategory={onNavigateCategory}
-              canFile={canFileCollections}
+              canFile={personalDetail ? detail.permissions.canHide : canFileCollections}
               onEdit={() => void openEdit(detail)}
-              onTransfer={() => setTransferTarget(detail)}
+              onTransfer={personalDetail ? undefined : () => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
               onUpload={
                 detailCanHomeUpload && onRequestCollectionUpload != null
@@ -1690,9 +1708,9 @@ export default function CollectionsPage({
               groups={groups}
               categoryPath={detailCategoryPath}
               onNavigateCategory={onNavigateCategory}
-              canFile={canFileCollections}
+              canFile={personalDetail ? detail.permissions.canHide : canFileCollections}
               onEdit={() => void openEdit(detail)}
-              onTransfer={() => setTransferTarget(detail)}
+              onTransfer={personalDetail ? undefined : () => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
               onOpenGraph={() => setGraphDialogOpen(true)}
               categoryHidden={detailCategoryHidden}
@@ -1838,7 +1856,11 @@ export default function CollectionsPage({
           }}
         >
           <Typography variant="h5" component="h1">
-            {inventory ? 'Manage Collections' : 'Collections'}
+            {inventory
+              ? 'Manage Collections'
+              : personalGallery
+                ? 'Personal Collections'
+                : 'Collections'}
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
             {/* Under collection homes (#2102) the toggle lives beside the
@@ -1864,7 +1886,7 @@ export default function CollectionsPage({
                     onClick={openCreate}
                     disabled={typesAtLimit.size === 2}
                   >
-                    New collection
+                    {personalGallery ? 'New personal collection' : 'New collection'}
                   </Button>
                 </span>
               </Tooltip>
@@ -1878,7 +1900,7 @@ export default function CollectionsPage({
             on the Table/Graph fleet surfaces — no tab is selected there,
             and picking one returns to the cards sections. Students keep
             their flat grid with no strip. */}
-        {homesMode && !isStudent && (
+        {homesMode && !isStudent && !personalGallery && (
           <Box
             sx={{
               display: 'flex',
@@ -1915,7 +1937,7 @@ export default function CollectionsPage({
                 <Tab value="course" label="Course Collections" />
               </Tabs>
             )}
-            {(!domainsEnabled || inventory) && viewToggle}
+            {viewToggle}
           </Box>
         )}
 
@@ -2293,6 +2315,7 @@ export default function CollectionsPage({
                             variant="body2"
                             underline="hover"
                             onClick={openCreate}
+                            disabled={typesAtLimit.size === 2}
                             sx={{ verticalAlign: 'baseline' }}
                           >
                             Create a collection
@@ -2302,9 +2325,7 @@ export default function CollectionsPage({
                       )}
                     </Typography>
                   </Box>
-                ) : isStudent ? (
-                  // Students see one flat grid — filing is curatorial, so
-                  // everything they own is effectively personal (#2102).
+                ) : personalGallery || isStudent ? (
                   <Box
                     data-testid="my-collections-grid"
                     sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}
@@ -2582,6 +2603,7 @@ export default function CollectionsPage({
       />
 
       <CollectionEditDialog
+        personal={domainsEnabled && (editing ? editing.categoryId == null : personalGallery)}
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
         collection={editing}
@@ -2633,10 +2655,8 @@ export default function CollectionsPage({
             ? () => onRequestCollectionUpload(detail)
             : undefined
         }
-        onMoveImage={collectionHomesEnabled && canWriteImages ? handleDialogMoveImage : undefined}
-        onDeleteImage={
-          collectionHomesEnabled && canWriteImages ? handleDialogDeleteImage : undefined
-        }
+        onMoveImage={canManageOriginals ? handleDialogMoveImage : undefined}
+        onDeleteImage={canManageOriginals ? handleDialogDeleteImage : undefined}
         fetchImageLinks={collectionHomesEnabled ? fetchDialogImageLinks : undefined}
         categories={categories}
         programs={programs}

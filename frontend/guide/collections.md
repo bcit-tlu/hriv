@@ -3,24 +3,22 @@
 Collections gather a handful of images into a named set — for example, the
 four views of one specimen, or a sequence that tells a story over time.
 
-Open **Collections** from the app bar — the icon immediately right of
-**Search** — to see the collections you own or co-own, filed and unfiled,
-both types together. Everyone who is signed in,
-including students, can open the page; admins, instructors, staff and students
-can all create their own collections (staff see every collection and, like
-students, edit the ones they own or co-own; with access levels enabled,
-Private collections are visible only to user owners by default). (If
-your HRIV instance doesn't show the Collections icon yet, the feature
-hasn't been switched on there — ask your administrator.)
+Open **Personal Collections** beside **Search** to see your own sets.
+Search by name or description, sort the cards, or choose **Manage Images**
+on a card to add, reorder or remove links. For teaching material, look in
+**Browse**. Instructors, staff and admins can also open **Manage → Collections**.
 
-With access levels enabled, admins can enable **Admin view**
-in the Collections filter bar to include other owners' Private
+If your icon still says **Collections**, you have the earlier layout:
+your own sets and the management views share one page. Student access
+depends on your site's rollout.
+
+Admins can enable **Admin view** in the management filter bar to include other owners' Private
 collections. Opened elevated collections show a notice that only their owners
 can see them. Turning the toggle off restores the ordinary list without
 closing access to an already-open item. The toggle is not persisted, and Add
 to Collection destination choices do not gain others' Private collections.
 
-## Two kinds of collection
+## Two ways to display images
 
 - **Synchronized** – up to four images shown together; pan and zoom move
   all of them together. The four-image limit applies to every role.
@@ -132,6 +130,13 @@ Browse tile.
 
 ## Create a collection
 
+In **Personal Collections**, choose **New personal collection**, enter a
+name and pick a display type. Leave it **Private** for your own use or
+choose **Public** to share. Click **Create**. You don't need a category.
+Personal sets link to images without changing who can see the originals.
+
+If your site still uses the earlier **Collections** page:
+
 1. Click **New collection**.
 2. Give it a name (a description is optional).
    New collections start **Private**, so widening the audience is a
@@ -212,8 +217,9 @@ message at the bottom removes the image again.
 ## Images a collection holds (collection homes)
 
 Adding an image to a collection normally creates a **link** — the image
-still lives in its category, and the collection just points at it. A
-sequence collection owned by an instructor, admin, or program can instead
+keeps its original home, and the collection just points at it. Personal
+collections only contain links. An eligible Course sequence owned by an
+instructor, admin, or program can instead
 **hold** its own images: the image's home is the collection itself, so it
 no longer appears under any category or at the Browse root, and everyone
 who can open the collection can view it.
@@ -221,7 +227,7 @@ who can open the collection can view it.
 - Upload straight into a collection by picking it as the destination in
   **Add Images**, or move existing images in with ⋮ → **Move** or **Bulk
   Edit** — eligible collections appear in the destination picker under
-  their category (your own unfiled ones under **Personal**). While
+  their category (the earlier layout also supports unfiled homes). While
   viewing or managing a sequence collection you can skip the picker
   entirely: the **Upload images** button in the header (and in the
   Manage Images dialog) files the upload into that collection directly.
@@ -254,10 +260,9 @@ collection.
 
 ## Collections in Browse
 
-Collections appear on **Browse** only after a curator files them into a
-category. An unfiled collection is not a Browse tile; it remains available on
-the **Collections** page (in the **My Collections** tab) and in
-the collection-management views. Open a filed tile to
+**Course** collections are filed in Browse categories. Personal collections
+stay outside Browse even when Public. Editing or moving a collection does
+not switch it between Personal and Course. Open a filed tile to
 view the collection; its breadcrumb shows the filed location and links back
 into Browse. To feature a collection near the top of Browse, file it into a
 top-level category such as **Featured**.
@@ -269,7 +274,7 @@ top-level category such as **Featured**.
   card's **Move** action (the folder icon in the cover's top-right corner),
   the **Category** picker in the collection's edit dialog, or by dragging a
   filed tile onto a category tile's _Move here_ zone. Those surfaces only
-  file between course categories — to **unfile** a collection, use
+  move between course categories. **Only in the earlier layout**, to unfile a collection, use
   **Convert to personal collection** in the manage-structure dialog, or
   pick **Private** in the collection's Visible to editor; either way it
   leaves Browse and stays available on the **Collections** page. Filing
@@ -279,7 +284,7 @@ top-level category such as **Featured**.
   show it.
 - A **Private** collection is never a Browse tile — filing one shows a
   warning that only its owners can see it and it cannot be filed in a
-  category. To file it, first give it a non-private level in the editor.
+  category. Making a Personal collection Public does not file it.
 - The **Manage structure** window (**Manage → Categories**) lists filed
   collections where they sit in the tree — see
   [Managing Categories](categories#collections-in-the-tree) for the
@@ -315,15 +320,22 @@ collection, and owners can't hide or unhide their own collections.
 
 ## Find a collection
 
-The **Collections** page lists everything you own or co-own under two
+Use global **Search**, **Also in** on an image, or a shared link to open
+someone else's Public collection. It won't appear in your own gallery.
+Changing your Public collection back to Private stops classmates opening it,
+even with an old link.
+
+The earlier **Collections** page lists everything you own or co-own under two
 tabs — **My Collections** (unfiled) and **Course Collections**
 (filed in a course category, each card captioned with its category path) —
 with a **Search my collections** box and a sort picker above them that
 narrow and reorder the tabs as you type. Students see a single flat
 grid instead of the two tabs.
 
-Other roles can switch the page to its **Table** or **Graph** view to work
-with every collection they can see. There, use the filter bar above the
+In **Manage → Collections**, start with **Course** or select **Personal**
+or **All**. Here Personal includes visible work by others. Use **Owner**
+to narrow the list to your own work. In the earlier layout, switch the
+Collections page to **Table** or **Graph**. Use the filter bar above the
 list — it applies to the Table and Graph views alike:
 
 - **Name** – matches name, description or owner.
@@ -352,22 +364,23 @@ just collections. Choosing a result opens it here.
 
 ## Edit or delete
 
-If you co-own a collection (or teach in the program that owns it), the card
+If you own a collection (or teach in the program that owns it), the card
 shows a **pencil** icon next to its name and the collection page shows a
 **pencil** at the end of its breadcrumb — either one opens the editor. A
-collection can have several user co-owners plus, or instead of, a program
-owner.
+Personal collection has one individual owner. A Course collection can
+have several user co-owners plus, or instead of, a program owner.
 
 - **Edit** lets you change the name, description, visibility, and — for
-  restricted collections — the programs and groups. Admins and instructors
-  also get a **Category** picker that refiles the collection in Browse.
+  restricted collections — the programs and groups. For Course collections,
+  admins and instructors also get a **Category** picker to change the filing.
   Student co-owners can
   change the name, description and images, but the visibility, category and
   program / group scope stay locked (they can only change those on a
   collection they own alone).
 - **Delete Collection** lives inside the edit dialog, at the bottom — click
-  once to arm, then again to confirm. Deleting a collection never deletes
-  the images in it. Co-owned and program-owned collections can't be deleted
+  once to arm, then again to confirm. Linked images keep their original
+  homes. Images held by the collection move to **Recently deleted**.
+  Co-owned and program-owned collections can't be deleted
   by a student co-owner — ask an instructor or administrator.
 
 ::: tip Changed elsewhere?
@@ -377,6 +390,8 @@ picks up their changes so you can re-apply yours.
 :::
 
 ## Manage owners
+
+The shared and program ownership options below do not apply to Personal collections.
 
 If a collection shows an owners affordance (the **Owners** action in the
 card's cover overlay, the transfer icon beside the "Managed by" line on the
@@ -420,12 +435,11 @@ orphaned-collections notice on the **Admin** page.
 
 ## Collections table
 
-Switch the **Collections** page to its **Table** view to list every
-collection you can see — both types together — in sortable columns (all
+Open **Table** to list the collections in your current scope in sortable columns (all
 except Cover, Programs and Groups; sorting and paging are server-side, so
 a column click re-orders the whole list, not just the page shown). The
 filter bar above (name, type, owner, visibility, and category) applies to
-every view. (This replaces the old **Manage → Collections** page.) The **Category** column links into
+both management views. The **Category** column links into
 Browse at that location; the **Programs** and **Groups** columns show each
 collection's restriction scope (including scope inherited from its filed
 category, shown dimmed), and **Created**/**Updated** show how long ago, with

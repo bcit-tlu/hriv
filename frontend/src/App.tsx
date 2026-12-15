@@ -265,8 +265,8 @@ export default function App() {
   // My collections drawer become the My Collections page opened from the
   // app bar. `?page=` spells it `my-collections`, but the internal page id
   // stays `collections` everywhere (history state, popstate, telemetry).
-  const collectionHomesEnabled = features?.collectionHomes === true
   const domainsEnabled = collectionsEnabled && features?.collectionDomains === true
+  const collectionHomesEnabled = domainsEnabled || features?.collectionHomes === true
   const canUseInventory = domainsEnabled && currentUser != null && currentUser.role !== 'student'
 
   // `?collection={id}` implies the Collections page (deep link, #1414);
@@ -693,6 +693,9 @@ export default function App() {
   // so filed Browse collection moves (#1529) keep list/detail state in sync.
   const collectionsData = useCollectionsData({
     inventoryDomain,
+    // The gallery uses the owned feed. Detail and mutation handlers still
+    // serve direct links to both domains, without fetching the inventory.
+    listEnabled: !domainsEnabled || inventoryDomain != null,
     markersEnabled: features?.markers === true,
     enabled: collectionsEnabled && page === 'collections' && currentUser != null,
     currentUser,
@@ -731,6 +734,8 @@ export default function App() {
     myCollectionsFeedEnabled,
     collectionHomesEnabled ? undefined : 8,
     currentUser?.id ?? null,
+    // Legacy filed co-ownership counts towards the student's per-type caps.
+    domainsEnabled && currentUser?.role !== 'student' ? 'personal' : undefined,
   )
   // Drawer-originated collection opens keep the caller's origin: from Browse
   // or the image viewer Close returns to the Browse scope; from a
@@ -3158,6 +3163,7 @@ export default function App() {
       onTabChange={handleTabChange}
       onOpenInventory={canUseInventory ? () => handleTabChange('collections', 'course') : undefined}
       inventoryActive={!!inventoryDomain}
+      personalCollections={domainsEnabled}
       onHomeClick={handleHomeClick}
       canEditContent={canEditContent}
       canManageUsers={canManageUsers}
