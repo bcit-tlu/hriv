@@ -51,7 +51,7 @@ import TuneIcon from '@mui/icons-material/Tune'
 import PreferencesDialog from './PreferencesDialog'
 import FooterBar from './FooterBar'
 import type { Role } from '../types'
-import { getNavigationItems, type NavigationIcon } from '../navigation'
+import { getNavigationItems, INVENTORY_PAGE, type NavigationIcon } from '../navigation'
 import {
   appBarAvatarSx,
   appBarClusterGap,
@@ -87,6 +87,8 @@ export interface AppShellProps {
    *  replaced by a My Collections app-bar icon opening the My Collections
    *  page. Off: tab and no icon, as before. */
   collectionHomesEnabled?: boolean
+  onOpenInventory?: () => void
+  inventoryActive?: boolean
   markersEnabled?: boolean
   /** Opens the AppBar Boards popover from the Boards & Markers button;
    *  without it (or on the Boards page) the button navigates to the page. */
@@ -145,6 +147,8 @@ export default function AppShell(props: AppShellProps) {
     canViewPeople,
     collectionsEnabled,
     collectionHomesEnabled = false,
+    onOpenInventory,
+    inventoryActive = false,
     markersEnabled = false,
     onBoardsMenu,
     currentUser,
@@ -183,13 +187,14 @@ export default function AppShell(props: AppShellProps) {
   // icon, so only Home remains.
   const isCompactViewport = useMediaQuery(theme.breakpoints.down('md'))
   const collectionsTabVisible = collectionsEnabled && !collectionHomesEnabled
+  const inventoryEnabled = collectionsEnabled && currentUser.role !== 'student' && !!onOpenInventory
   const navTabCount =
     1 +
     (collectionsTabVisible ? 1 : 0) +
-    (canEditContent ? 2 : 0) +
+    (canEditContent ? 2 : inventoryEnabled ? 1 : 0) +
     (canViewPeople ? 1 : 0) +
     (canManageUsers ? 1 : 0)
-  const collapseNav = isCompactViewport && navTabCount > 2
+  const collapseNav = isCompactViewport && (navTabCount > 2 || inventoryEnabled)
   // Reset the breakpoint-specific menus on a viewport transition so a resize
   // round-trip doesn't leave one open against an unmounted trigger:
   //  - desktop → the drawer can't apply, so close it;
@@ -245,6 +250,8 @@ export default function AppShell(props: AppShellProps) {
           }
         } else if (item.id === 'images') {
           onTabChange('manage')
+        } else if (item.id === INVENTORY_PAGE) {
+          onOpenInventory?.()
         } else if (item.id === 'categories') {
           onOpenCategories()
         } else if (item.id === 'programs') {
@@ -256,7 +263,7 @@ export default function AppShell(props: AppShellProps) {
         }
       }
 
-      const selected = item.page === page
+      const selected = inventoryActive ? item.id === INVENTORY_PAGE : item.page === page
 
       return (
         <MenuItem key={item.id} selected={selected} onClick={closeThen(handleClick)}>
@@ -273,6 +280,7 @@ export default function AppShell(props: AppShellProps) {
       canViewPeople,
       collectionsEnabled,
       collectionHomesEnabled,
+      inventoryEnabled,
     })) {
       const section = sections.get(item.section) ?? []
       section.push(makeItem(item))
@@ -357,12 +365,14 @@ export default function AppShell(props: AppShellProps) {
               // 'boards' opens from its app-bar icon. Under collection homes
               // 'collections' is the My Collections page, also icon-opened.
               value={
-                page === 'guide' ||
-                page === 'measurement' ||
-                page === 'boards' ||
-                (page === 'collections' && collectionHomesEnabled)
-                  ? false
-                  : page
+                inventoryActive
+                  ? 'manage-menu'
+                  : page === 'guide' ||
+                      page === 'measurement' ||
+                      page === 'boards' ||
+                      (page === 'collections' && collectionHomesEnabled)
+                    ? false
+                    : page
               }
               onChange={(_, v: Page) => {
                 if (
@@ -409,7 +419,7 @@ export default function AppShell(props: AppShellProps) {
                 />
               )}
               {canEditContent && <Tab label="Images" value="manage" />}
-              {canEditContent && (
+              {(canEditContent || inventoryEnabled) && (
                 <Tab
                   label="Manage"
                   // Menu trigger, not navigation — a sentinel string so the
@@ -437,6 +447,17 @@ export default function AppShell(props: AppShellProps) {
                   }}
                 >
                   Categories
+                </MenuItem>
+              )}
+              {inventoryEnabled && (
+                <MenuItem
+                  selected={inventoryActive}
+                  onClick={() => {
+                    setManageMenuAnchor(null)
+                    onOpenInventory?.()
+                  }}
+                >
+                  Collections
                 </MenuItem>
               )}
               {canManageUsers && (

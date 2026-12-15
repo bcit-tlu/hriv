@@ -45,6 +45,7 @@ API for the [password-management validation flow](docs/password-management.md).
 | View image instructor notes                              | Yes   | Yes        | Yes   | No      |
 | Edit image description / instructor note                 | Yes   | Yes        | No    | No      |
 | View collections (API; student deployment gate¶)         | Yes   | Yes        | Yes   | Yes¶    |
+| Manage > Collections inventory (domains enabled)         | Yes   | Yes        | Yes   | No      |
 | Create collections (all roles can create Personal)‖      | Yes   | Yes        | Yes   | Yes     |
 | Edit co-owned collections‖                               | Yes   | Yes        | Yes   | Yes     |
 | Delete own collections‖                                  | Yes   | Yes        | Yes\* | Yes\*   |

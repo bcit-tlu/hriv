@@ -128,6 +128,7 @@ import {
   updateGroup,
   deleteGroup,
   fetchCollections,
+  type CollectionDomain,
   fetchImageCollections,
   bulkUpdateCollections,
   bulkDeleteCollections,
@@ -171,7 +172,12 @@ import { getInheritedRestrictionSx } from './restrictionStyles'
 import { getSurfaceVariant, getVisibilityColors } from './theme'
 import { useNavigationHistory, buildNavHistoryState } from './useNavigationHistory'
 import { parseShareableUrlParams, useShareableImageState } from './useShareableImageState'
-import { collectionsPageUrlParam, parsePageParam } from './navigation'
+import {
+  collectionsPageUrlParam,
+  parsePageParam,
+  INVENTORY_PAGE,
+  inventoryDomainFromUrl,
+} from './navigation'
 import BoardDialog from './components/BoardDialog'
 import BoardsPopover from './components/BoardsPopover'
 import BoardsPage from './components/BoardsPage'
@@ -193,8 +199,6 @@ import { tileOrderingCoordinator } from './tileOrdering'
 import { logDrag } from './dndInstrumentation'
 
 const EMPTY_COLLECTION_TYPES: ReadonlySet<CollectionType> = new Set()
-/** Retired `?page=` value — Manage → Collections merged into the Collections Table view. */
-const LEGACY_MANAGE_COLLECTIONS_PAGE = 'manage-collections'
 
 /** Stable empty-set identity for the admin-access open intent (#2102) — a
  *  fresh `new Set()` per render would retrigger the detail fetch effect. */
@@ -262,6 +266,8 @@ export default function App() {
   // app bar. `?page=` spells it `my-collections`, but the internal page id
   // stays `collections` everywhere (history state, popstate, telemetry).
   const collectionHomesEnabled = features?.collectionHomes === true
+  const domainsEnabled = collectionsEnabled && features?.collectionDomains === true
+  const canUseInventory = domainsEnabled && currentUser != null && currentUser.role !== 'student'
 
   // `?collection={id}` implies the Collections page (deep link, #1414);
   // `&item={image_id}` is the sequence viewer position (#1416).
@@ -344,8 +350,7 @@ export default function App() {
     // surface (#2102) — both spellings parse to the one internal page id,
     // so deep links keep working whichever overlay they were copied from.
     const p = raw == null ? null : parsePageParam(raw)
-    // Manage → Collections merged into the Collections Table view.
-    if (p === LEGACY_MANAGE_COLLECTIONS_PAGE) return 'collections'
+    if (p === INVENTORY_PAGE) return 'collections'
     if (
       p === 'collections' ||
       p === 'boards' ||
@@ -656,6 +661,13 @@ export default function App() {
   // data hook because it selects the list fetch mode: Graph needs the full
   // visible set, Cards/Table one server-paged result (#1631).
   const [collectionsListView, setCollectionsListView] = useState<CollectionsView>('cards')
+  const [requestedDomain, setRequestedDomain] = useState<CollectionDomain | undefined>(() =>
+    new URLSearchParams(window.location.search).get('page') === INVENTORY_PAGE
+      ? inventoryDomainFromUrl()
+      : undefined,
+  )
+  if (requestedDomain && page !== 'collections') setRequestedDomain(undefined)
+  const inventoryDomain = page === 'collections' && canUseInventory ? requestedDomain : undefined
 
   // Ids whose first detail read must carry the admin-access opt-in (#2102
   // review): rows opened from the Admin page's ownerless list were listed
@@ -677,6 +689,7 @@ export default function App() {
   // active; the `move`/`loadCollection` actions are mounted unconditionally
   // so filed Browse collection moves (#1529) keep list/detail state in sync.
   const collectionsData = useCollectionsData({
+    inventoryDomain,
     markersEnabled: features?.markers === true,
     enabled: collectionsEnabled && page === 'collections' && currentUser != null,
     currentUser,
@@ -702,7 +715,11 @@ export default function App() {
     (page === 'browse' || page === 'collections')
   const myCollectionsFeedEnabled =
     myCollectionsDrawerEnabled ||
-    (collectionHomesEnabled && collectionsEnabled && currentUser != null && page === 'collections')
+    (collectionHomesEnabled &&
+      collectionsEnabled &&
+      !inventoryDomain &&
+      currentUser != null &&
+      page === 'collections')
   const {
     collections: myCollectionsShelf,
     reload: reloadMyCollectionsShelf,
@@ -796,25 +813,13 @@ export default function App() {
   // Cards as usual.
   const [collectionsInitialView, setCollectionsInitialView] = useState<CollectionsView | undefined>(
     () =>
-      new URLSearchParams(window.location.search).get('page') === LEGACY_MANAGE_COLLECTIONS_PAGE
+      new URLSearchParams(window.location.search).get('page') === INVENTORY_PAGE
         ? 'table'
         : undefined,
   )
-  if (collectionsInitialView != null && page !== 'collections') {
+  if (collectionsInitialView != null && (page !== 'collections' || domainsEnabled)) {
     setCollectionsInitialView(undefined)
   }
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('page') !== LEGACY_MANAGE_COLLECTIONS_PAGE) return
-    // The continuous URL sync re-spells this `my-collections` once the
-    // collection-homes flag arrives (#2102) — the internal id is what matters here.
-    params.set('page', 'collections')
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${window.location.pathname}?${params.toString()}`,
-    )
-  }, [])
   const onViewerPage =
     (page === 'browse' && selectedImage != null) ||
     (page === 'collections' && (selectedCollectionId != null || collectionsListView === 'graph'))
@@ -1118,6 +1123,7 @@ export default function App() {
     uncategorizedImages,
     uncategorizedLoaded,
     page,
+    inventoryDomain,
     collectionHomesEnabled,
     path,
     collectionId: selectedCollectionId,
@@ -1229,7 +1235,7 @@ export default function App() {
       // an image that only direct resolution can find (homed images).
       clearPending()
       const validPage = (
-        popPage === LEGACY_MANAGE_COLLECTIONS_PAGE
+        popPage === INVENTORY_PAGE
           ? 'collections'
           : [
                 'browse',
@@ -1249,7 +1255,8 @@ export default function App() {
       setBoardLocation(
         validPage === 'boards' ? parseBoardLocation(window.location.search) : { boardId: null },
       )
-      if (popPage === LEGACY_MANAGE_COLLECTIONS_PAGE) setCollectionsInitialView('table')
+      setRequestedDomain(popPage === INVENTORY_PAGE ? inventoryDomainFromUrl() : undefined)
+      if (popPage === INVENTORY_PAGE) setCollectionsInitialView('table')
       // The collection id lives in the URL (`?collection=`), which the browser
       // has already restored by the time popstate fires. `?item=` (sequence
       // position) and `?type=` (type page, #1554) are restored the same way.
@@ -2214,10 +2221,11 @@ export default function App() {
   )
 
   const handleTabChange = useCallback(
-    (v: Page) => {
+    (v: Page, domain?: CollectionDomain) => {
       graphImageEpoch.current++
       runCanvasNavigation(() => {
         if (v === 'collections') setCollectionsRefreshToken((n) => n + 1)
+        setRequestedDomain(domain)
         setPage(v)
         setBoardLocation({ boardId: null })
         setSelectedCollectionId(null)
@@ -2230,7 +2238,12 @@ export default function App() {
           v === 'collections' && collectionsData.filters.type !== 'all'
             ? { type: collectionsData.filters.type }
             : undefined
-        pushNavState(v, [], null, typeParam)
+        pushNavState(
+          domain ? INVENTORY_PAGE : v,
+          [],
+          null,
+          domain ? { ...typeParam, domain } : typeParam,
+        )
         if (v === 'browse') {
           loadCategories()
           loadUncategorizedImages()
@@ -2260,8 +2273,8 @@ export default function App() {
       owner: 'orphaned',
       adminAccess: collectionsData.filters.adminAccess,
     })
-    handleTabChange('collections')
-  }, [collectionsData, handleTabChange])
+    handleTabChange('collections', canUseInventory ? 'all' : undefined)
+  }, [collectionsData, handleTabChange, canUseInventory])
 
   // Called only when already on browse (AppShell gates the click);
   // reloads data and resets to root.
@@ -2276,9 +2289,10 @@ export default function App() {
   }, [clearImage, pushNavState, loadCategories, loadUncategorizedImages, runCanvasNavigation])
 
   const handleOpenCollection = useCallback(
-    (id: number, opts?: { fromBrowse?: boolean; adminAccess?: boolean }) => {
+    (id: number, opts?: { fromBrowse?: boolean; adminAccess?: boolean; fromSearch?: boolean }) => {
       runCanvasNavigation(() => {
         const fromBrowse = opts?.fromBrowse === true
+        if (opts?.fromSearch || fromBrowse) setRequestedDomain(undefined)
         if (opts?.adminAccess === true) {
           const uid = currentUser?.id ?? null
           setElevatedCollectionIntent((prev) => {
@@ -3130,6 +3144,8 @@ export default function App() {
       page={page}
       fillViewport={onViewerPage}
       onTabChange={handleTabChange}
+      onOpenInventory={canUseInventory ? () => handleTabChange('collections', 'course') : undefined}
+      inventoryActive={!!inventoryDomain}
       onHomeClick={handleHomeClick}
       canEditContent={canEditContent}
       canManageUsers={canManageUsers}
@@ -3302,6 +3318,9 @@ export default function App() {
             />
           ) : page === 'collections' && !collectionsEnabled ? null : page === 'collections' ? (
             <CollectionsPage
+              key={inventoryDomain ? 'inventory' : 'collections'}
+              domainsEnabled={domainsEnabled}
+              onDomainChange={inventoryDomain ? setRequestedDomain : undefined}
               markersEnabled={features?.markers === true}
               accessLevelsEnabled={features?.accessLevels === true}
               currentUser={currentUser}
@@ -3397,7 +3416,7 @@ export default function App() {
               onNavigateCategory={handleNavigateBrowseFromCollection}
               onBulkUpdate={handleBulkUpdateCollections}
               onBulkDelete={handleBulkDeleteCollections}
-              initialView={collectionsInitialView}
+              initialView={inventoryDomain ? 'table' : collectionsInitialView}
               onToggleHidden={(collection) =>
                 collectionsData.setHidden(collection.id, !collection.hidden).then((updated) => {
                   // Filed collection tiles live in the category tree, so
@@ -4652,7 +4671,7 @@ export default function App() {
         users={searchUsers}
         collections={searchableCollections.collections}
         collectionsEnabled={collectionsEnabled}
-        onSelectCollection={handleOpenCollection}
+        onSelectCollection={(id) => handleOpenCollection(id, { fromSearch: true })}
         markersEnabled={features?.markers === true}
         onSelectMarker={handleOpenBoardMarker}
         onSelectBoard={(boardId) =>

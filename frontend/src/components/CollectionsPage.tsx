@@ -39,6 +39,7 @@ import {
   updateImage,
   userMessage,
   type ApiCollectionsGraph,
+  type CollectionDomain,
   type ApiImage,
 } from '../api'
 import {
@@ -125,6 +126,8 @@ import SynchronizedCollectionViewer from './SynchronizedCollectionViewer'
 import type { CanvasDraftHandle } from '../useCanvasAnnotations'
 
 export interface CollectionsPageProps {
+  domainsEnabled?: boolean
+  onDomainChange?: (domain: CollectionDomain) => void
   markersEnabled?: boolean
   /** `accessLevels` deployment flag (#1981), threaded to the collection editor. */
   accessLevelsEnabled?: boolean
@@ -773,6 +776,8 @@ function CollectionDetailHeader({
 }
 
 export default function CollectionsPage({
+  domainsEnabled = false,
+  onDomainChange,
   markersEnabled = false,
   accessLevelsEnabled,
   currentUser,
@@ -1018,7 +1023,8 @@ export default function CollectionsPage({
   // caller's own collections — split into the My Collections / Course
   // Collections tabs — and Table/Graph (the old fleet surfaces) become
   // staff-only.
-  const homesMode = collectionHomesEnabled === true
+  const homesMode = collectionHomesEnabled || domainsEnabled
+  const inventory = domainsEnabled && !isStudent && filters.domain != null
   // Sequence filmstrip visibility — per-user furniture preference, shared
   // by the header toggle and the viewer, and persisted like the drawers.
   const sequenceThumbnails = usePinnedDrawerState(
@@ -1030,13 +1036,14 @@ export default function CollectionsPage({
 
   // ── Unified page view state (#1629) ──────────────────────────────
   const [viewPrefs, setViewPrefs] = useCollectionsViewPreference(currentUser?.id ?? null, {
-    initialView,
+    initialView: inventory ? 'table' : initialView,
   })
   // Under collection homes (#2102) the cards view is the My Collections
   // sections and Table/Graph are staff-only — a student never leaves the
   // sections even if a persisted pref or a legacy `?page=manage-collections`
   // seed says otherwise.
-  const effectiveView: CollectionsView = homesMode && isStudent ? 'cards' : viewPrefs.view
+  const effectiveView: CollectionsView =
+    homesMode && (isStudent || (domainsEnabled && !inventory)) ? 'cards' : viewPrefs.view
   // The shell fills the viewport for the graph view, so it needs the
   // current view reported upward (the pref itself is per-user state).
   useEffect(() => {
@@ -1163,6 +1170,13 @@ export default function CollectionsPage({
   const [bulkEditOpen, setBulkEditOpen] = useState(false)
   const [graphPayload, setGraphPayload] = useState<ApiCollectionsGraph | null>(null)
   const [graphError, setGraphError] = useState<string | null>(null)
+  const graphScope = `${currentUser?.id}|${filters.domain}|${filters.adminAccess}`
+  const [previousGraphScope, setPreviousGraphScope] = useState(graphScope)
+  if (previousGraphScope !== graphScope) {
+    setPreviousGraphScope(graphScope)
+    setGraphPayload(null)
+    setGraphError(null)
+  }
 
   // The graph payload fetches lazily the first time Graph is selected,
   // then refetches only when the order or the listed collections change —
@@ -1172,17 +1186,22 @@ export default function CollectionsPage({
   // `collections` is one page, so page flips and background polls must
   // not refetch — entering Graph flips the mode and the resulting full
   // rows swap triggers the one fetch the graph needs.
-  const fetchedGraph = useRef<{ order: number; collections: typeof collections } | null>(null)
+  const fetchedGraph = useRef<{
+    scope: string
+    order: number
+    collections: typeof collections
+  } | null>(null)
   useEffect(() => {
     if (selectedCollectionId != null) return
     if (listMode !== 'full' || effectiveView !== 'graph') return
     const f = fetchedGraph.current
-    if (f != null && f.order === viewPrefs.order && f.collections === collections) return
-    const mine = { order: viewPrefs.order, collections }
+    if (f?.scope === graphScope && f.order === viewPrefs.order && f.collections === collections)
+      return
+    const mine = { scope: graphScope, order: viewPrefs.order, collections }
     fetchedGraph.current = mine
     let cancelled = false
     let settled = false
-    fetchCollectionsGraph(viewPrefs.order, undefined, filters.adminAccess)
+    fetchCollectionsGraph(viewPrefs.order, undefined, filters.adminAccess, filters.domain)
       .then((payload) => {
         settled = true
         if (!cancelled) {
@@ -1211,6 +1230,8 @@ export default function CollectionsPage({
     collections,
     selectedCollectionId,
     filters.adminAccess,
+    filters.domain,
+    graphScope,
   ])
 
   const renewCoverThumb = useMemo(
@@ -1817,7 +1838,7 @@ export default function CollectionsPage({
           }}
         >
           <Typography variant="h5" component="h1">
-            Collections
+            {inventory ? 'Manage Collections' : 'Collections'}
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
             {/* Under collection homes (#2102) the toggle lives beside the
@@ -1833,19 +1854,21 @@ export default function CollectionsPage({
                 Bulk Edit ({selectedIds.size} selected)
               </Button>
             )}
-            <Tooltip title={typesAtLimit.size === 2 ? COLLECTIONS_AT_CAP_TOOLTIP : ''}>
-              <span>
-                <Button
-                  variant="contained"
-                  size="small"
-                  startIcon={<AddIcon />}
-                  onClick={openCreate}
-                  disabled={typesAtLimit.size === 2}
-                >
-                  New collection
-                </Button>
-              </span>
-            </Tooltip>
+            {!inventory && (
+              <Tooltip title={typesAtLimit.size === 2 ? COLLECTIONS_AT_CAP_TOOLTIP : ''}>
+                <span>
+                  <Button
+                    variant="contained"
+                    size="small"
+                    startIcon={<AddIcon />}
+                    onClick={openCreate}
+                    disabled={typesAtLimit.size === 2}
+                  >
+                    New collection
+                  </Button>
+                </span>
+              </Tooltip>
+            )}
           </Box>
         </Box>
 
@@ -1867,20 +1890,32 @@ export default function CollectionsPage({
               flexShrink: 0,
             }}
           >
-            <Tabs
-              value={effectiveView === 'cards' ? mineTab : false}
-              onChange={(_, v: 'my' | 'course') => {
-                setMineTab(v)
-                // Picking a tab from a fleet surface returns to the sections.
-                if (effectiveView !== 'cards') setViewPrefs((p) => ({ ...p, view: 'cards' }))
-              }}
-              aria-label="Collection sections"
-              data-testid="my-collections-tabs"
-            >
-              <Tab value="my" label="My Collections" />
-              <Tab value="course" label="Course Collections" />
-            </Tabs>
-            {viewToggle}
+            {inventory ? (
+              <Tabs
+                value={filters.domain}
+                onChange={(_, domain: CollectionDomain) => onDomainChange?.(domain)}
+                aria-label="Collection inventory"
+              >
+                <Tab value="course" label="Course" />
+                <Tab value="personal" label="Personal" />
+                <Tab value="all" label="All" />
+              </Tabs>
+            ) : (
+              <Tabs
+                value={effectiveView === 'cards' ? mineTab : false}
+                onChange={(_, v: 'my' | 'course') => {
+                  setMineTab(v)
+                  // Picking a tab from a fleet surface returns to the sections.
+                  if (effectiveView !== 'cards') setViewPrefs((p) => ({ ...p, view: 'cards' }))
+                }}
+                aria-label="Collection sections"
+                data-testid="my-collections-tabs"
+              >
+                <Tab value="my" label="My Collections" />
+                <Tab value="course" label="Course Collections" />
+              </Tabs>
+            )}
+            {(!domainsEnabled || inventory) && viewToggle}
           </Box>
         )}
 
@@ -1893,6 +1928,7 @@ export default function CollectionsPage({
             so the fleet facets only apply to Table/Graph. */}
         {!(homesMode && effectiveView === 'cards') && (
           <FilterBar
+            wrap={inventory}
             clearAction={
               hasActiveFilters ? (
                 <Button
@@ -2006,7 +2042,7 @@ export default function CollectionsPage({
                     <Chip
                       key={`scope:${s}`}
                       data-testid="filter-chip"
-                      label={`Scope: ${COLLECTION_SCOPE_LABELS[s]}`}
+                      label={`${inventory ? 'Curator' : 'Scope'}: ${COLLECTION_SCOPE_LABELS[s]}`}
                       size="small"
                       onDelete={() =>
                         onFiltersChange({
@@ -2130,7 +2166,10 @@ export default function CollectionsPage({
             {/* Scope splits the student-curated marker from every other
               curator kind — the rows that carry the scope-cluster badge
               vs the ones that don't. */}
-            <FilterPopoverButton label="Scope" activeCount={filters.scope.length}>
+            <FilterPopoverButton
+              label={inventory ? 'Curator' : 'Scope'}
+              activeCount={filters.scope.length}
+            >
               <FilterOptionPanel
                 options={(['student', 'instructor_admin'] as const).map((s) => ({
                   value: s,
@@ -2315,6 +2354,8 @@ export default function CollectionsPage({
                     <Typography variant="body2" sx={{ mt: 0.5 }}>
                       {hasActiveFilters ? (
                         'No collections match the current filters.'
+                      ) : inventory ? (
+                        'No collections are visible in this scope.'
                       ) : (
                         <>
                           <Link

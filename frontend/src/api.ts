@@ -981,7 +981,10 @@ export interface ApiCollection extends ApiCollectionSummary {
   member_count: number
 }
 
+export type CollectionDomain = 'course' | 'personal' | 'all'
+
 export interface CollectionFilters {
+  domain?: CollectionDomain
   type?: ApiCollectionType
   mine?: boolean
   owner_user_id?: number
@@ -1017,6 +1020,7 @@ export interface CollectionFilters {
 
 function collectionsQueryString(filters: CollectionFilters): string {
   const params = new URLSearchParams()
+  if (filters.domain) params.set('domain', filters.domain)
   if (filters.type) params.set('type', filters.type)
   if (filters.mine) params.set('mine', 'true')
   if (filters.owner_user_id != null) params.set('owner_user_id', String(filters.owner_user_id))
@@ -1133,8 +1137,10 @@ export function fetchCollectionOwners(
   type?: ApiCollectionType,
   init?: RequestInit,
   adminAccess?: boolean,
+  domain?: CollectionDomain,
 ): Promise<ApiCollectionOwner[]> {
   const params = new URLSearchParams()
+  if (domain) params.set('domain', domain)
   if (type) params.set('type', type)
   if (adminAccess) params.set('admin_access', 'true')
   const qs = params.toString()
@@ -1202,8 +1208,12 @@ export function fetchCollectionsGraph(
   order: 1 | 2 | 3 = 1,
   init?: RequestInit,
   adminAccess?: boolean,
+  domain?: CollectionDomain,
 ): Promise<ApiCollectionsGraph> {
-  return request(`/collections/graph?order=${order}${adminAccessQuery(adminAccess, true)}`, init)
+  const params = new URLSearchParams({ order: String(order) })
+  if (domain) params.set('domain', domain)
+  if (adminAccess) params.set('admin_access', 'true')
+  return request(`/collections/graph?${params}`, init)
 }
 
 /**
@@ -3083,6 +3093,7 @@ export interface VersionsResponse {
 export interface ApiFeatures {
   markers?: boolean
   collections_student_access?: boolean
+  collection_domains?: boolean
   collections: boolean
   collections_home_shelf: boolean
   /** Epic #1975 — unified access levels; gates the access *changes* (#1981). */

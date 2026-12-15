@@ -424,6 +424,7 @@ vi.mock('../src/components/AppShell', () => ({
   default: ({
     children,
     onTabChange,
+    onOpenInventory,
     onHomeClick,
     onSearchOpen,
     onOpenPrograms,
@@ -442,6 +443,7 @@ vi.mock('../src/components/AppShell', () => ({
     footerDockSlot?: ReactNode
     fillViewport?: boolean
     onTabChange: (v: string) => void
+    onOpenInventory?: () => void
     onHomeClick: () => void
     onSearchOpen: () => void
     onOpenPrograms: () => void
@@ -475,6 +477,7 @@ vi.mock('../src/components/AppShell', () => ({
       <button type="button" onClick={() => onTabChange('browse')}>
         Shell tab browse
       </button>
+      {onOpenInventory && <button onClick={onOpenInventory}>Shell inventory</button>}
       {collectionsEnabled && (
         <button type="button" onClick={() => onTabChange('collections')}>
           Shell tab collections
@@ -2760,11 +2763,84 @@ describe('App shell interactions', () => {
   })
 
   it('redirects ?page=manage-collections to the Collections table view', async () => {
+    realBoardNavigation.enabled = true
     window.history.replaceState(null, '', '/?page=manage-collections')
     render(<App />)
     expect(await screen.findByTestId('collections-page')).toBeInTheDocument()
     expect(collectionsPageProps.current?.initialView).toBe('table')
     expect(new URLSearchParams(window.location.search).get('page')).toBe('collections')
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('restores inventory scope on close, then drops elevation on the app-bar gallery', async () => {
+    realBoardNavigation.enabled = true
+    collectionsDataMocks.useRealHook = true
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collection_homes: true,
+      collection_domains: true,
+      access_levels: true,
+    })
+    authState = {
+      ...authState,
+      currentUser: { ...mockCurrentUser, role: 'admin' },
+      canManageUsers: true,
+    }
+    render(<App />)
+    fireEvent.click(await screen.findByText('Shell inventory'))
+    await waitFor(() =>
+      expect(apiMocks.fetchCollectionsPaged).toHaveBeenLastCalledWith(
+        expect.objectContaining({ domain: 'course' }),
+      ),
+    )
+    const props = () =>
+      collectionsPageProps.current as unknown as {
+        onDomainChange: (value: string) => void
+        filters: Record<string, unknown>
+        onFiltersChange: (value: Record<string, unknown>) => void
+      }
+    act(() => props().onDomainChange('personal'))
+    act(() => props().onFiltersChange({ ...props().filters, adminAccess: true, q: 'lab' }))
+    fireEvent.click(screen.getByText('Open collection 5'))
+    await waitFor(() => expect(apiMocks.fetchCollection).toHaveBeenCalledWith(5, true))
+    expect(window.history.state.page).toBe('manage-collections')
+    expect(window.location.search).not.toContain('admin')
+    fireEvent.click(screen.getByText('Close collection'))
+    expect(new URLSearchParams(window.location.search).get('domain')).toBe('personal')
+    expect(props().filters).toMatchObject({ domain: 'personal', adminAccess: true, q: 'lab' })
+    fireEvent.click(screen.getByText('Shell tab collections'))
+    expect(props().filters).toMatchObject({ adminAccess: false, q: '' })
+    expect(props().filters.domain).toBeUndefined()
+    expect(new URLSearchParams(window.location.search).get('page')).toBe('my-collections')
+    fireEvent.click(screen.getByText('Shell inventory'))
+    act(() => props().onFiltersChange({ ...props().filters, adminAccess: true }))
+    fireEvent.click(screen.getByText('Shell search'))
+    fireEvent.click(screen.getByText('Select collection 5'))
+    await waitFor(() => expect(apiMocks.fetchCollection).toHaveBeenLastCalledWith(5, false))
+    expect(props().filters.domain).toBeUndefined()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('ignores a management deep link for students', async () => {
+    realBoardNavigation.enabled = true
+    collectionsDataMocks.useRealHook = true
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collection_homes: true,
+      collection_domains: true,
+    })
+    authState = {
+      ...authState,
+      currentUser: { ...mockCurrentUser, role: 'student' },
+      canEditContent: false,
+      canManageUsers: false,
+    }
+    window.history.replaceState(null, '', '/?page=manage-collections&domain=all')
+    render(<App />)
+    await screen.findByTestId('collections-page')
+    expect(collectionsPageProps.current?.onDomainChange).toBeUndefined()
+    expect(screen.queryByText('Shell inventory')).not.toBeInTheDocument()
+    expect(new URLSearchParams(window.location.search).get('page')).toBe('my-collections')
     window.history.replaceState(null, '', '/')
   })
 

@@ -110,6 +110,7 @@ export interface Features {
   /** Collections tab + ``?collection=`` deep links (epic #1409). */
   collections: boolean
   collectionsStudentAccess: boolean
+  collectionDomains: boolean
   /** My collections drawer on Browse (#1583). */
   collectionsHomeShelf: boolean
   /** Unified access levels (epic #1975); gates the access *changes* (#1981). */
@@ -123,6 +124,7 @@ export const DEFAULT_FEATURES: Features = {
   markers: false,
   collections: false,
   collectionsStudentAccess: true,
+  collectionDomains: false,
   collectionsHomeShelf: false,
   accessLevels: false,
   collectionHomes: false,

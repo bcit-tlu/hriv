@@ -46,6 +46,42 @@ function makeProps(overrides: Partial<AppShellProps> = {}): AppShellProps {
 }
 
 describe('AppShell', () => {
+  it.each([false, true])('offers staff only Collections under Manage (compact=%s)', (compact) => {
+    mockUseMediaQuery.mockReturnValue(compact)
+    const props = makeProps({
+      collectionHomesEnabled: true,
+      canEditContent: false,
+      canManageUsers: false,
+      onOpenInventory: vi.fn(),
+    })
+    props.currentUser.role = 'staff'
+    render(<AppShell {...props} />)
+    fireEvent.click(
+      compact
+        ? screen.getByRole('button', { name: 'Open navigation menu' })
+        : screen.getByRole('tab', { name: 'Manage' }),
+    )
+    for (const name of ['Categories', 'Groups', 'Programs', 'Measurement review', 'Images']) {
+      expect(screen.queryByRole('menuitem', { name })).not.toBeInTheDocument()
+    }
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Collections' }))
+    expect(props.onOpenInventory).toHaveBeenCalledOnce()
+    mockUseMediaQuery.mockReturnValue(false)
+  })
+
+  it('does not expose the inventory to students', () => {
+    const props = makeProps({
+      collectionHomesEnabled: true,
+      canEditContent: false,
+      canViewPeople: false,
+      canManageUsers: false,
+      onOpenInventory: vi.fn(),
+    })
+    props.currentUser.role = 'student'
+    render(<AppShell {...props} />)
+    expect(screen.queryByRole('tab', { name: 'Manage' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Collections' })).toBeInTheDocument()
+  })
   it('opens the Boards popover from the AppBar except on the Boards page', () => {
     const onBoardsMenu = vi.fn()
     const props = makeProps({ markersEnabled: true, onBoardsMenu })

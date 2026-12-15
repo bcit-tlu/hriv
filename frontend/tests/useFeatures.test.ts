@@ -12,7 +12,11 @@ describe('useFeatures', () => {
   })
 
   it('is null until the flags arrive, then reflects the response', async () => {
-    fetchFeatures.mockResolvedValue({ collections: true, collections_home_shelf: true })
+    fetchFeatures.mockResolvedValue({
+      collections: true,
+      collections_home_shelf: true,
+      collection_domains: true,
+    })
     const { result } = renderHook(() => useFeatures())
     expect(result.current).toBeNull()
     await waitFor(() =>
@@ -20,6 +24,7 @@ describe('useFeatures', () => {
         accessLevels: false,
         markers: false,
         collections: true,
+        collectionDomains: true,
         collectionsStudentAccess: true,
         collectionsHomeShelf: true,
         collectionHomes: false,
@@ -36,6 +41,7 @@ describe('useFeatures', () => {
         accessLevels: false,
         markers: false,
         collections: false,
+        collectionDomains: false,
         collectionsStudentAccess: true,
         collectionsHomeShelf: false,
         collectionHomes: false,
@@ -51,6 +57,7 @@ describe('useFeatures', () => {
         accessLevels: false,
         markers: false,
         collections: false,
+        collectionDomains: false,
         collectionsStudentAccess: true,
         collectionsHomeShelf: false,
         collectionHomes: false,

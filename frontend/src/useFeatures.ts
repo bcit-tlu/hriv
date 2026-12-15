@@ -23,6 +23,7 @@ export function useFeatures(): Features | null {
             markers: data.markers === true,
             collections: data.collections === true,
             collectionsStudentAccess: data.collections_student_access ?? true,
+            collectionDomains: data.collections === true && data.collection_domains === true,
             collectionsHomeShelf: data.collections === true && data.collections_home_shelf === true,
             accessLevels: data.access_levels === true,
             collectionHomes: data.collection_homes === true,

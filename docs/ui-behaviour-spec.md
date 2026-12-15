@@ -45,21 +45,22 @@ Three capability flags in `AuthContext.tsx` drive all gating:
 
 ### Tab / navigation visibility (`AppShell.tsx` — `AppShell.test.tsx`)
 
-| Surface                        | Student | Staff | Instructor | Admin |
-| ------------------------------ | ------- | ----- | ---------- | ----- |
-| Home                           | ✓       | ✓     | ✓          | ✓     |
-| Collections tab                | ✓       | ✓     | ✓          | ✓     |
-| Images tab                     | —       | —     | ✓          | ✓     |
-| Manage dropdown                | —       | —     | ✓          | ✓     |
-| Manage → Categories            | —       | —     | ✓          | ✓     |
-| Manage → Programs              | —       | —     | —          | ✓     |
-| Manage → Groups                | —       | —     | ✓          | ✓     |
-| Manage → Announcement          | —       | —     | ✓          | ✓     |
-| Announcements bell / page¹     | ✓       | ✓     | ✓          | ✓     |
-| Announcements → filters / New¹ | —       | —     | ✓          | ✓     |
-| Manage → Measurement review    | —       | —     | ✓          | ✓     |
-| People tab                     | —       | ✓     | —          | ✓     |
-| Admin tab                      | —       | —     | —          | ✓     |
+| Surface                        | Student | Staff        | Instructor | Admin |
+| ------------------------------ | ------- | ------------ | ---------- | ----- |
+| Home                           | ✓       | ✓            | ✓          | ✓     |
+| Collections tab                | ✓       | ✓            | ✓          | ✓     |
+| Images tab                     | —       | —            | ✓          | ✓     |
+| Manage dropdown                | —       | Domains only | ✓          | ✓     |
+| Manage → Collections (domains) | —       | ✓            | ✓          | ✓     |
+| Manage → Categories            | —       | —            | ✓          | ✓     |
+| Manage → Programs              | —       | —            | —          | ✓     |
+| Manage → Groups                | —       | —            | ✓          | ✓     |
+| Manage → Announcement          | —       | —            | ✓          | ✓     |
+| Announcements bell / page¹     | ✓       | ✓            | ✓          | ✓     |
+| Announcements → filters / New¹ | —       | —            | ✓          | ✓     |
+| Manage → Measurement review    | —       | —            | ✓          | ✓     |
+| People tab                     | —       | ✓            | —          | ✓     |
+| Admin tab                      | —       | —            | —          | ✓     |
 
 ¹ Epic #1832; the filter chips / New announcement follow `canEditContent`.
 
@@ -71,9 +72,11 @@ Three capability flags in `AuthContext.tsx` drive all gating:
   seeds the shared **Type** filter (a missing/invalid `type` means all
   types). Clicking the tab while already on the page clears an open
   collection and refreshes the list.
-- **Given** a staff user or a student, **Then** no Manage surface renders
-  (every Manage item is edit-content-only; the all-collections table lives
-  in the Collections tab's Table view).
+- **Given** collection domains are enabled, **Then** staff see only Collections
+  under Manage, students see no Manage menu, and instructors and admins keep
+  their other actions. The compact drawer follows the same rules. The app-bar
+  icon opens the gallery without inventory controls. With domains off, staff
+  have no Manage menu and the existing Collections views remain in place.
 - **Given** the deployment has `COLLECTIONS_ENABLED=false` (`GET /api/features`
   → `collections: false`), **Then** the Collections tab/drawer entry is absent
   for every role and `?collection=` / `?page=collections` /

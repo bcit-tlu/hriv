@@ -22,6 +22,14 @@ import * as CollectionsPageStories from './CollectionsPage.stories'
   tab and the owner-centric sections organize under My Collections / Course Collections tabs.
 </Subtitle>
 
+## Manage Collections
+
+With `collection_domains` enabled, **Manage → Collections** opens the Course inventory.
+Personal and All change the data requested for Table and Graph. Admin view requires
+an explicit opt-in. The app-bar gallery does not include these management controls.
+
+<Canvas of={CollectionsPageStories.Inventory} />
+
 ## When to use
 
 `App` renders `CollectionsPage` when the active page is `collections`
