@@ -203,11 +203,11 @@ export const CollectionRowMenu: Story = {
     )
     await waitFor(() => expect(body.getByRole('menu')).toBeVisible())
     for (const name of [
-      'Manage',
-      'Move',
+      'Manage images',
+      'Move collection',
       'Convert to personal collection',
       'Convert to category',
-      'Delete',
+      'Delete collection',
     ]) {
       await expect(body.getByRole('menuitem', { name })).toBeInTheDocument()
     }
