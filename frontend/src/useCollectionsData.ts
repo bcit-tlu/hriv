@@ -26,6 +26,7 @@ import {
   apiCollectionSummaryToSummary,
   apiCollectionToCollection,
   apiImageToItem,
+  collectionCreateFields,
   collectionNeedsAdminAccess,
   collectionScopeKind,
   describeCollectionOwners,
@@ -887,19 +888,8 @@ export function useCollectionsData({
     async (values: CollectionFormValues): Promise<Collection> => {
       const created = apiCollectionToCollection(
         await createCollection({
-          name: values.name,
-          description: values.description,
-          type: values.type,
-          visibility: values.visibility,
-          ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
+          ...collectionCreateFields(values),
           image_ids: [],
-          // `hidden` is sent only when the flag is set — the key itself
-          // requires hide authority (403 otherwise), and callers without it
-          // can never produce a true value (#1982).
-          ...(values.hidden ? { hidden: true } : {}),
-          ...(values.visibility === 'restricted'
-            ? { program_ids: values.programIds, group_ids: values.groupIds }
-            : {}),
         }),
       )
       // Reflect the server's response immediately; the refresh below only

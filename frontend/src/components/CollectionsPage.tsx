@@ -1307,6 +1307,8 @@ export default function CollectionsPage({
   // Filing collections into categories is curatorial: any admin/instructor
   // may move any collection (unlike edit/delete, which are owner-scoped).
   const canFileCollections = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
+  const creationContext = domainsEnabled ? (inventory ? filters.domain : 'personal') : undefined
+  const canCreateHere = creationContext !== 'course' || canFileCollections
   const [typesAtLimit, setTypesAtLimit] = useState<ReadonlySet<CollectionType>>(() => new Set())
 
   useEffect(() => {
@@ -1876,7 +1878,7 @@ export default function CollectionsPage({
                 Bulk Edit ({selectedIds.size} selected)
               </Button>
             )}
-            {!inventory && (
+            {canCreateHere && (
               <Tooltip title={typesAtLimit.size === 2 ? COLLECTIONS_AT_CAP_TOOLTIP : ''}>
                 <span>
                   <Button
@@ -1886,7 +1888,11 @@ export default function CollectionsPage({
                     onClick={openCreate}
                     disabled={typesAtLimit.size === 2}
                   >
-                    {personalGallery ? 'New personal collection' : 'New collection'}
+                    {creationContext === 'course'
+                      ? 'New course collection'
+                      : creationContext === 'personal' || (inventory && !canFileCollections)
+                        ? 'New personal collection'
+                        : 'New collection'}
                   </Button>
                 </span>
               </Tooltip>
@@ -2445,6 +2451,7 @@ export default function CollectionsPage({
                   // hook's step-back reload so the table doesn't flash away.
                   <Box sx={{ display: collections.length > 0 ? undefined : 'none' }}>
                     <CollectionsTable
+                      domainsEnabled={domainsEnabled}
                       collections={collections}
                       categoryPaths={categoryPaths}
                       currentUser={currentUser}
@@ -2603,7 +2610,7 @@ export default function CollectionsPage({
       />
 
       <CollectionEditDialog
-        personal={domainsEnabled && (editing ? editing.categoryId == null : personalGallery)}
+        context={creationContext}
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
         collection={editing}
@@ -2689,6 +2696,7 @@ export default function CollectionsPage({
       {/* Bulk edit (#1578) — curator fields for admin/instructor; delete
           requires single-delete authority on every selected row. */}
       <BulkEditCollectionsDialog
+        domainsEnabled={domainsEnabled}
         open={bulkEditOpen}
         onClose={() => setBulkEditOpen(false)}
         onSave={async (data) => {
@@ -2724,7 +2732,10 @@ export default function CollectionsPage({
         categories={categories}
         selectedCount={selectedIds.size}
         privateSelectedCount={selectedRows.filter((c) => c.visibility === 'private').length}
-        canCurate={canFileCollections}
+        canCurate={
+          canFileCollections &&
+          (!domainsEnabled || selectedRows.every((row) => row.categoryId != null))
+        }
         canDeleteAll={selectedRows.length > 0 && selectedRows.every((c) => c.permissions.canDelete)}
         allCategoryHidden={
           selectedRows.length > 0 &&

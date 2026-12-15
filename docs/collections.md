@@ -78,6 +78,21 @@ import, processing retries and restore must not create Personal homes.
 An ineligible remembered home needs a new restore destination. Linking
 an image never changes access to the original.
 
+**Creation and editing (#2156)** resolve the destination before opening
+the form. Browse starts a Course draft with the current category selected,
+or requires a destination at Home. The gallery starts Personal. Manage uses
+the selected domain, never the owner filter. All, an image, a Board or
+selected Markers let a curator choose; other creators go directly to
+Personal. Creating with sources keeps the original slots and order. Explicit
+Show sends `hidden: false` even for an empty Course draft. Category ancestry
+still limits visibility; it cannot substitute for explicit Restricted targets.
+
+Edit derives the domain from the saved category, not the route. Moving a
+Course collection requires a real category. No structure action converts
+it to Personal. Personal moderation does not grant edit or filing rights.
+Mixed-domain selections never offer bulk filing. The older unfiling flows
+below apply only while domains are disabled.
+
 **Manage > Collections (#2154)** opens on Course in Table view. The compact
 navigation drawer has the same destination. Staff can inspect collections
 without gaining the other Manage actions. Students have no inventory entry.

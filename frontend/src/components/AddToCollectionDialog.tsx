@@ -50,6 +50,7 @@ export interface AddToCollectionDialogProps {
   categories?: Category[]
   /** `accessLevels` deployment flag (#1981), threaded to the create editor. */
   accessLevelsEnabled?: boolean
+  domainsEnabled?: boolean
   onAddCategory?: CollectionEditDialogProps['onAddCategory']
   onEditCategory?: CollectionEditDialogProps['onEditCategory']
   onToggleVisibility?: CollectionEditDialogProps['onToggleVisibility']
@@ -84,6 +85,7 @@ export default function AddToCollectionDialog({
   groups = [],
   categories = [],
   accessLevelsEnabled,
+  domainsEnabled,
   onAddCategory,
   onEditCategory,
   onToggleVisibility,
@@ -308,6 +310,7 @@ export default function AddToCollectionDialog({
         </DialogActions>
       </Dialog>
       <CollectionEditDialog
+        context={domainsEnabled ? 'all' : undefined}
         open={open && createOpen}
         onClose={() => setCreateOpen(false)}
         collection={null}

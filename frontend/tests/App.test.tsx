@@ -2,6 +2,7 @@ import { createRef, useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import App from '../src/App'
+import { AuthContext, type AuthContextValue } from '../src/authContextValue'
 import { MARKER_FIXTURE } from '../src/components/markerFixtures'
 import type { ApiMarker, ImageItem } from '../src/types'
 import type { UseShareableImageStateDeps } from '../src/useShareableImageState'
@@ -640,12 +641,14 @@ vi.mock('../src/components/ManageCategoriesDialog', () => ({
     onReorderComplete,
     onDragActiveChange,
     onConvertCategoryToCollection,
+    onConvertCollectionToPersonal,
     onConvertCollectionToCategory,
     onDeleteCollection,
   }: {
     onReorderComplete: () => Promise<void>
     onDragActiveChange?: (active: boolean) => void
     onConvertCategoryToCollection?: (categoryId: number) => Promise<void>
+    onConvertCollectionToPersonal?: () => void
     onConvertCollectionToCategory?: (collection: {
       id: number
       categoryId: number | null
@@ -670,6 +673,9 @@ vi.mock('../src/components/ManageCategoriesDialog', () => ({
       <button type="button" onClick={() => void onConvertCategoryToCollection?.(3)}>
         Convert category to collection
       </button>
+      {onConvertCollectionToPersonal && (
+        <button type="button">Convert to personal collection</button>
+      )}
       <button
         type="button"
         onClick={() =>
@@ -2086,6 +2092,32 @@ describe('App breadcrumbs', () => {
       screen.queryByRole('button', { name: 'Visibility: Hide category' }),
     ).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add Category' })).toBeInTheDocument()
+  })
+
+  it('creates a Hidden Course draft in the live Browse category without a structure unfile action', async () => {
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collection_domains: true,
+      collection_homes: true,
+      access_levels: true,
+    })
+    mockInitialPath = [{ ...mockCategories[0] }]
+    collectionsDataMocks.create.mockResolvedValue(makeCollection({ id: 42, categoryId: 1 }))
+    render(
+      <AuthContext.Provider value={authState as unknown as AuthContextValue}>
+        <App />
+      </AuthContext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'New course collection' }))
+    expect(screen.queryByText('Convert to personal collection')).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Slides')
+    fireEvent.change(screen.getByLabelText('Collection name'), { target: { value: 'Lab' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() =>
+      expect(collectionsDataMocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Lab', categoryId: 1, visibility: 'public', hidden: true }),
+      ),
+    )
   })
 
   it('labels the Browse toolbar collection button "New collection"', async () => {

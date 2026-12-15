@@ -3280,6 +3280,8 @@ export default function App() {
         >
           {page === 'boards' ? (
             <BoardsPage
+              domainsEnabled={domainsEnabled}
+              onCourseCreated={refreshCategories}
               key={currentUser.id}
               enabled={features?.markers === true}
               currentUser={currentUser}
@@ -4111,7 +4113,7 @@ export default function App() {
                             onClick={openBrowseCollectionCreate}
                             sx={categoryPageHiddenSx}
                           >
-                            New collection
+                            {domainsEnabled ? 'New course collection' : 'New collection'}
                           </Button>
                         )}
                         {(path.length === 0 || liveCategoryPath.length > 0) &&
@@ -4249,7 +4251,7 @@ export default function App() {
           canEditContent ? handleConvertCategoryToCollection : undefined
         }
         onConvertCollectionToPersonal={
-          canEditContent ? handleConvertCollectionToPersonal : undefined
+          canEditContent && !domainsEnabled ? handleConvertCollectionToPersonal : undefined
         }
         onConvertCollectionToCategory={
           canEditContent ? handleConvertCollectionToCategory : undefined
@@ -4289,6 +4291,7 @@ export default function App() {
           the Collections pages' form; filing and hide ride the same
           picker/link conventions (#1566). */}
       <CollectionEditDialog
+        context={domainsEnabled ? 'course' : undefined}
         open={collEditorOpen}
         onClose={() => setCollEditorOpen(false)}
         collection={collEditing}
@@ -4334,6 +4337,7 @@ export default function App() {
       {/* Move collection dialog (#1529) — files a collection into a Browse
           category or removes it from Browse; admin/instructor entry points only. */}
       <MoveCollectionDialog
+        domainsEnabled={domainsEnabled}
         open={moveCollectionOpen}
         onClose={() => {
           setMoveCollectionOpen(false)
@@ -4613,6 +4617,7 @@ export default function App() {
 
       {collectionsEnabled && currentUser && (
         <AddToCollectionDialog
+          domainsEnabled={domainsEnabled}
           open={addToCollectionOpen}
           onClose={() => setAddToCollectionOpen(false)}
           imageIds={addToCollectionImageIds}

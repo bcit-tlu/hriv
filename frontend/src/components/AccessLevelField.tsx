@@ -50,6 +50,7 @@ export interface AccessLevelFieldProps {
   role?: Role | null
   /** Personal collections cannot target programs or groups, even for curators. */
   allowRestricted?: boolean
+  allowPrivate?: boolean
   /** Viewer's user id — drives the instructor managed-group chip rule. */
   userId?: number
   /**
@@ -136,6 +137,7 @@ export default function AccessLevelField({
   onAudienceChange,
   role = null,
   allowRestricted = true,
+  allowPrivate = true,
   userId,
   accessLevelsEnabled = true,
   canChangeScope = true,
@@ -167,7 +169,7 @@ export default function AccessLevelField({
       : [
           {
             audience: 'private' as CollectionVisibility,
-            offered: !curatorPrivateDenied,
+            offered: allowPrivate && !curatorPrivateDenied,
             // `hidden` greys Private — the other half of the mutual
             // exclusion that keeps private × hidden unreachable (#2028).
             // `unfileOnPrivate` lifts the filed lockout: the pick itself is
@@ -202,7 +204,7 @@ export default function AccessLevelField({
   const audienceDescriptions: Record<CollectionVisibility, string> = {
     private: hasCoOwners ? 'only owners' : 'only you',
     restricted: 'specific programs and groups',
-    public: 'everyone',
+    public: allowPrivate ? 'everyone' : 'everyone with access to the category',
   }
 
   // The picks stay editable while hidden — the flag only suppresses the item

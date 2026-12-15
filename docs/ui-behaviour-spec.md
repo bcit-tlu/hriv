@@ -1035,7 +1035,10 @@ re-checks).
   version, 403, 404), **Then** the message goes to the error snackbar and
   the dialog stays open so another collection can be chosen.
 - **Given** **New collection…** is clicked, **Then** the shared
-  `CollectionEditDialog` opens in create mode; creating posts the image id(s)
+  `CollectionEditDialog` opens in create mode. With domains enabled, ask
+  curators for Personal or Course before the form; other roles start
+  Personal. The same rule applies to Boards and Marker selections. Cancel
+  preserves the source selection. Creating posts the image id(s)
   as the initial members, closes both dialogs and shows the same success
   snackbar. Form errors stay inside the create dialog.
 
@@ -1273,7 +1276,10 @@ committed on Save) in the edit modals.
   between the Hide/Show Category control and "Add Category" (with "Add
   Images" last); clicking it opens
   `CollectionEditDialog` in create mode with the current Browse category
-  pre-filed (`defaultCategoryId`).
+  pre-filed (`defaultCategoryId`). With domains enabled the action is
+  **New course collection**. Home requires a category. Default to Public
+  and Hidden; never offer Private or unfiling. Manage follows the domain
+  tab, with a choice on All for curators. Edit follows the record.
 - **Add/EditCategoryDialog** (#1982, split in #2028) carry the same
   `AccessLevelField` "Visible to" audience radio as the collection dialogs —
   minus **Private**, which categories never offer: **Restricted — specific

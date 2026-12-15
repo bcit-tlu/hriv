@@ -281,6 +281,31 @@ describe('AddToCollectionDialog', () => {
     expect(screen.getByRole('button', { name: 'New collection…' })).toBeEnabled()
   })
 
+  it('asks a curator only before creation and preserves the picker on cancel', async () => {
+    const user = userEvent.setup()
+    const { props } = renderDialog({ domainsEnabled: true })
+    await user.type(screen.getByRole('textbox', { name: 'Filter collections' }), 'Skull')
+    await user.click(screen.getByRole('button', { name: 'New collection…' }))
+    expect(screen.queryByLabelText('Collection name')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'New personal collection' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByRole('textbox', { name: 'Filter collections' })).toHaveValue('Skull')
+    expect(props.onCreate).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'New collection…' }))
+    await user.click(screen.getByRole('button', { name: 'New course collection' }))
+    expect(screen.getByRole('combobox', { name: 'Category' })).toBeInTheDocument()
+  })
+
+  it.each(['staff', 'student'] as const)(
+    'starts %s directly in a Private Personal draft',
+    (role) => {
+      renderDialog({ domainsEnabled: true }, makeAuth(role))
+      fireEvent.click(screen.getByRole('button', { name: 'New collection…' }))
+      expect(screen.getByRole('heading', { name: 'New Personal Collection' })).toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
+    },
+  )
+
   it('creates a new collection through CollectionEditDialog and closes both', async () => {
     const user = userEvent.setup()
     const { props } = renderDialog({}, makeAuth('student'))

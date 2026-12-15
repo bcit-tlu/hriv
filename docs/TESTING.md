@@ -784,6 +784,26 @@ independent. The legacy UI cases below assume domains are off.
 4. Exercise old `?page=collections` and `?page=my-collections` links, viewer
    positions, Back, Close and the Manage Images intent from a card.
 
+## Test Case 10f: Contextual collection actions (#2156)
+
+1. Enable domains. As instructor, start at Home, then in a restricted
+   category. Check the required destination, preselection, Hidden default,
+   explicit Show and Restricted target validation. Check as a student
+   inside and outside the category audience.
+2. Compare Course, Personal and All in Manage, including another owner's
+   filter. From an image, Board and selected Markers, cancel then create
+   both kinds. Check the saved views, order and image homes. Staff and
+   students cannot choose Course. Personal sharing needs no category.
+3. Edit from a direct link. Check refile-only, moderation-only and owner
+   permissions separately. Neither Private nor a blank destination unfiles
+   a Course collection. Try a mixed selection and a legacy Personal holder.
+4. On disposable data, convert a non-root leaf with a pinned cover,
+   restricted audience, Hidden status and ordered images. Expect one
+   sequence in the same position under the same parent. Verify the cover,
+   restrictions, Hidden state and image homes. Click the second thumbnail,
+   reload and check the same member is selected. Repeat with domains off
+   to compare conversion and the legacy creation path.
+
 ## Test Case 11: Collections UI — Create, View, Share, Transfer, Reassign (UI)
 
 **Purpose:** With domains off, walk through the unified Collections page, its

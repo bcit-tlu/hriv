@@ -82,6 +82,8 @@ function renderDialog(
   const utils = render(
     <AuthContext.Provider value={authValue}>
       <CollectionEditDialog
+        context={props.context}
+        defaultCategoryId={props.defaultCategoryId}
         open={props.open ?? true}
         onClose={onClose}
         onSave={onSave}
@@ -112,6 +114,89 @@ async function waitForDialogEntryFocus() {
 describe('CollectionEditDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  describe('collection domains', () => {
+    const histology = makeCategory({ id: 10, label: 'Histology' })
+    const course: Partial<CollectionEditDialogProps> = {
+      context: 'course',
+      accessLevelsEnabled: true,
+      collectionHomesEnabled: true,
+      categories: [histology],
+    }
+
+    it('requires a real destination from Home and starts Public but Hidden', async () => {
+      const user = userEvent.setup()
+      const { onSave } = renderDialog(course)
+      await user.type(screen.getByLabelText('Collection name'), 'Lab')
+      expect(screen.getByRole('radio', { name: /^Public/ })).toBeChecked()
+      expect(screen.queryByRole('radio', { name: /Private/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      expect(screen.queryByRole('option', { name: /None|No category/ })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('option', { name: /Histology/ }))
+      await user.click(screen.getByRole('button', { name: 'Create' }))
+      expect(onSave.mock.calls[0][0]).toMatchObject({
+        categoryId: 10,
+        visibility: 'public',
+        hidden: true,
+      })
+    })
+
+    it('keeps category limits independent of Restricted targets and the Show choice', async () => {
+      const user = userEvent.setup()
+      const { onSave } = renderDialog({
+        ...course,
+        defaultCategoryId: 10,
+        categories: [{ ...histology, programIds: [1] }],
+      })
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Histology')
+      expect(screen.getByText(/Category restrictions still apply/)).toBeInTheDocument()
+      await user.type(screen.getByLabelText('Collection name'), 'Lab')
+      await user.click(screen.getByRole('radio', { name: /^Restricted/ }))
+      expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+      await user.click(screen.getByRole('button', { name: /show collection to students/i }))
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      await user.click(screen.getByRole('button', { name: 'Create' }))
+      expect(onSave.mock.calls[0][0]).toMatchObject({
+        categoryId: 10,
+        hidden: false,
+        visibility: 'public',
+      })
+    })
+
+    it('does not offer Private-as-unfile even when a Course record opens from Personal', () => {
+      renderDialog({
+        ...course,
+        context: 'personal',
+        collection: makeCollection({ categoryId: 10, visibility: 'public' }),
+      })
+      expect(screen.getByRole('heading', { name: 'Edit Course Collection' })).toBeInTheDocument()
+      expect(screen.queryByRole('radio', { name: /^Private/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Histology')
+    })
+
+    it('keeps moderation distinct from filing and owner edits on a Public Personal record', async () => {
+      const collection = makeCollection({ categoryId: null, visibility: 'public' })
+      collection.permissions = {
+        ...collection.permissions,
+        canHide: true,
+        canEdit: false,
+        canChangeScope: false,
+      }
+      const { onSave } = renderDialog({ ...course, collection })
+      expect(screen.getByLabelText('Collection name')).toBeDisabled()
+      expect(screen.getByRole('radio', { name: /^Public/ })).toBeDisabled()
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /hide collection from students/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+      expect(onSave.mock.calls[0][0]).toMatchObject({
+        categoryId: null,
+        visibility: 'public',
+        hidden: true,
+      })
+    })
   })
 
   describe('create mode', () => {

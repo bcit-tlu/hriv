@@ -362,6 +362,30 @@ describe('CollectionsPage', () => {
     expect(onDomainChange).toHaveBeenCalledWith('all')
   })
 
+  it.each([
+    ['course', 'New course collection', 'New Course Collection'],
+    ['personal', 'New personal collection', 'New Personal Collection'],
+    ['all', 'New collection', 'New Collection'],
+  ] as const)(
+    'uses %s inventory context rather than the selected owner for creation',
+    async (domain, action, heading) => {
+      renderPage({
+        domainsEnabled: true,
+        currentUser: INSTRUCTOR,
+        accessLevelsEnabled: true,
+        filters: {
+          ...DEFAULT_COLLECTION_FILTERS,
+          domain,
+          owner: { kind: 'user', userId: 88, name: 'Other owner' },
+        },
+      })
+      fireEvent.click(screen.getByRole('button', { name: action }))
+      expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+      if (domain === 'all')
+        expect(screen.getByRole('button', { name: 'New course collection' })).toBeEnabled()
+    },
+  )
+
   it('keeps management actions off the app-bar gallery when domains are enabled', () => {
     renderPage({
       domainsEnabled: true,

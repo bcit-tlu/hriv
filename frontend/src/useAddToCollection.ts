@@ -12,6 +12,7 @@ import type { CollectionFilters } from './api'
 import {
   apiCollectionSummaryToSummary,
   apiCollectionToCollection,
+  collectionCreateFields,
   collectionImageCap,
 } from './collectionUtils'
 import type { CollectionFormValues } from './components/CollectionEditDialog'
@@ -123,20 +124,10 @@ export async function createCollectionWithImages(
 ): Promise<Collection> {
   return apiCollectionToCollection(
     await createCollection({
-      name: values.name,
-      description: values.description,
-      type: values.type,
-      visibility: values.visibility,
-      // A set hide flag must ride the create — dropping it would publish a
-      // curator's Hidden-by-default draft to students.
-      ...(values.hidden ? { hidden: true } : {}),
-      ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
+      ...collectionCreateFields(values),
       ...(markersEnabled
         ? { slots: Array.from(new Set(imageIds)).map((id) => ({ image_id: id })) }
         : { image_ids: Array.from(new Set(imageIds)) }),
-      ...(values.visibility === 'restricted'
-        ? { program_ids: values.programIds, group_ids: values.groupIds }
-        : {}),
     }),
   )
 }
@@ -208,15 +199,7 @@ export async function createCollectionFromSources(
   return apiCollectionToCollection(
     await createCollection(
       {
-        name: values.name,
-        description: values.description,
-        type: values.type,
-        visibility: values.visibility,
-        ...(values.hidden ? { hidden: true } : {}),
-        ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
-        ...(values.visibility === 'restricted'
-          ? { program_ids: values.programIds, group_ids: values.groupIds }
-          : {}),
+        ...collectionCreateFields(values),
         ...sources,
       },
       adminAccess,

@@ -135,6 +135,25 @@ name and pick a display type. Leave it **Private** for your own use or
 choose **Public** to share. Click **Create**. You don't need a category.
 Personal sets link to images without changing who can see the originals.
 
+To prepare a lab, open its **Browse** category and choose **New course
+collection**. Starting from **Home** also works; choose a category before
+saving. Course drafts start **Hidden** with a **Public** audience. Choose
+**Restricted** and select at least one program or group for a narrower
+audience. Choose **Show Collection** when ready. Students must still have
+access to the category, including its parents.
+
+In **Manage → Collections**, the Course and Personal tabs start the
+corresponding kind of collection. Filtering by owner never changes who
+creates it. From **All**, an image, a Board or selected Markers, instructors
+and admins choose the destination first. Students and staff go straight to
+Personal creation where available. Cancel to return without adding anything.
+
+To replace a category with a sequence, use **Manage → Categories** and
+**Convert to collection** on a non-root category containing only images.
+The sequence takes the category's place, retaining image order, cover,
+restrictions and Hidden state. Unlike adding links, this changes the
+original images' home.
+
 If your site still uses the earlier **Collections** page:
 
 1. Click **New collection**.
@@ -298,6 +317,10 @@ top-level category such as **Featured**.
   entirely — existing placements are kept and return with the flag.
 
 ## Hide or show a collection (instructors and admins)
+
+In the new layout, this control is for Course collections and moderation
+of students' Public Personal collections, not for hiding your own Personal
+sets. Use **Private** for your own unshared work.
 
 Curators hide a collection from the edit dialog — click the pencil beside
 the collection name, then the **Hide Collection** button beside the
