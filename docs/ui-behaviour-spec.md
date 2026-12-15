@@ -1299,10 +1299,12 @@ committed on Save) in the edit modals.
 - **Browse toolbar hierarchy (#2150).** The toolbar is a CSS grid — at `lg`
   and up, breadcrumb and actions share one row (`minmax(0, 1fr) auto`);
   below `lg` the complete action area drops to a second right-aligned row
-  instead of competing with the crumbs mid-wrap. Left to right the action
-  area is: the visibility state trigger, **Upload Images** (text variant —
+  instead of competing with the crumbs mid-wrap. The left cell carries the
+  category's own metadata — crumbs + pencil, then the visibility state
+  trigger, then the restriction chips — while the right cell is the pure
+  action area: **Upload Images** (text variant —
   deliberately lower emphasis than creation, keeping the upload nudge
-  toward collections), then a "CREATE:" caption grouping **Category**
+  toward collections), then a button-sized "CREATE:" caption grouping **Category**
   (outlined, accessible name `Create category`, under the depth limit) and
   **Collection** (contained — the toolbar's only primary action,
   accessible name `Create collection`, collections flag). `CREATE:` only

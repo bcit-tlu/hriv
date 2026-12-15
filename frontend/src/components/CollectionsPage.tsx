@@ -504,14 +504,14 @@ function CollectionDetailHeader({
             maxWidth: '100%',
           }}
         >
-          {/* `flex: 1` lets the breadcrumb consume the slack so the
-              restriction chips land flush-left of the action buttons —
-              the exact mechanism the image/category headers use (#1567). */}
+          {/* Shrink-only breadcrumbs so the restriction chips hug the
+              collection name — the slack sits between the chips and the
+              action cluster (#2150 parity with the image/category headers). */}
           <Breadcrumbs
             aria-label="collection breadcrumb"
             data-testid="collection-breadcrumb"
             sx={{
-              flex: '1 1 auto',
+              flex: '0 1 auto',
               minWidth: 0,
               maxWidth: '100%',
               '& .MuiBreadcrumbs-ol': {

@@ -906,6 +906,15 @@ export default function App() {
         : undefined,
     [currentCategoryHiddenState.hidden],
   )
+  // The open Browse leaf and its visibility state — shared by the crumb-cell
+  // state trigger and the action cell's gate checks.
+  const browseLeafCategory =
+    liveCategoryPath.length > 0 ? liveCategoryPath[liveCategoryPath.length - 1] : null
+  const browseCategoryDirectlyHidden = currentCategoryHiddenState.directlyHidden
+  const browseCategoryInheritedHidden =
+    browseLeafCategory != null &&
+    !browseCategoryDirectlyHidden &&
+    currentCategoryHiddenState.hiddenByAncestor
   const inactiveViewerActionSx = useMemo(
     () =>
       selectedImage?.active && !imageViewerHiddenByCategory
@@ -3520,7 +3529,7 @@ export default function App() {
                   <MuiBreadcrumbs
                     aria-label="image breadcrumb"
                     sx={{
-                      flex: '1 1 auto',
+                      flex: '0 1 auto',
                       minWidth: 0,
                       maxWidth: '100%',
                       '& .MuiBreadcrumbs-ol': {
@@ -3912,7 +3921,9 @@ export default function App() {
                   <MuiBreadcrumbs
                     aria-label="category breadcrumb"
                     sx={{
-                      flex: '1 1 auto',
+                      // Shrink-only — the visibility trigger and scope chips
+                      // hug the leaf name; the slack sits before the actions.
+                      flex: '0 1 auto',
                       minWidth: 0,
                       maxWidth: '100%',
                       '& .MuiBreadcrumbs-ol': {
@@ -4039,25 +4050,88 @@ export default function App() {
                     })}
                   </MuiBreadcrumbs>
 
+                  {/* #2150 state trigger lives with the category metadata —
+                      leaf name + pencil, then visibility state, then scope
+                      chips; actions stay on the right. */}
+                  {canEditContent &&
+                    browseLeafCategory != null &&
+                    (browseCategoryInheritedHidden ? (
+                      <Tooltip title="This category is hidden because a parent category is hidden.">
+                        <span>
+                          <Button
+                            variant="text"
+                            size="small"
+                            startIcon={<VisibilityOff />}
+                            disabled
+                            aria-label="Category visibility: Hidden by parent"
+                            sx={{
+                              '&.Mui-disabled': { color: visColors.inactive },
+                              ...categoryPageHiddenSx,
+                            }}
+                          >
+                            Hidden by parent
+                          </Button>
+                        </span>
+                      </Tooltip>
+                    ) : (
+                      <>
+                        <Button
+                          variant="text"
+                          size="small"
+                          startIcon={
+                            browseCategoryDirectlyHidden ? <VisibilityOff /> : <Visibility />
+                          }
+                          endIcon={<ArrowDropDownIcon fontSize="small" />}
+                          onClick={(event) =>
+                            setCategoryVisMenu({
+                              anchor: event.currentTarget,
+                              categoryId: browseLeafCategory.id,
+                            })
+                          }
+                          aria-label={
+                            browseCategoryDirectlyHidden
+                              ? 'Category visibility: Hidden'
+                              : 'Category visibility: Visible'
+                          }
+                          aria-haspopup="menu"
+                          aria-expanded={categoryVisMenu?.categoryId === browseLeafCategory.id}
+                          color="primary"
+                          sx={
+                            browseCategoryDirectlyHidden
+                              ? { color: visColors.inactive, filter: 'grayscale(100%)' }
+                              : categoryPageHiddenSx
+                          }
+                        >
+                          {browseCategoryDirectlyHidden ? 'Hidden' : 'Visible'}
+                        </Button>
+                        <Menu
+                          anchorEl={categoryVisMenu?.anchor ?? null}
+                          open={categoryVisMenu?.categoryId === browseLeafCategory.id}
+                          onClose={() => setCategoryVisMenu(null)}
+                        >
+                          <MenuItem
+                            onClick={() => {
+                              setCategoryVisMenu(null)
+                              toggleCategoryVisibility(browseLeafCategory.id)
+                            }}
+                          >
+                            {browseCategoryDirectlyHidden ? 'Show category' : 'Hide category'}
+                          </MenuItem>
+                        </Menu>
+                      </>
+                    ))}
+
                   {renderBreadcrumbChips(breadcrumbProgramItems, 'program', categoryPageHiddenSx)}
                   {renderBreadcrumbChips(breadcrumbGroupItems, 'group', categoryPageHiddenSx)}
                 </Box>
                 {canEditContent &&
                   (() => {
-                    // #2150 action hierarchy: a state-oriented visibility
-                    // trigger, a low-emphasis text upload action, then the
-                    // "CREATE:" group where Collection is the only contained
-                    // (primary) action. Category Convert/Delete live in
-                    // Manage structure (row ⋮ / per-row trash icon).
-                    const current =
-                      liveCategoryPath.length > 0
-                        ? liveCategoryPath[liveCategoryPath.length - 1]
-                        : null
-                    const isDirectlyHidden = currentCategoryHiddenState.directlyHidden
-                    const inheritedHidden =
-                      current != null &&
-                      !isDirectlyHidden &&
-                      currentCategoryHiddenState.hiddenByAncestor
+                    // #2150 action hierarchy: a low-emphasis text upload
+                    // action, then the "CREATE:" group where Collection is
+                    // the only contained (primary) action. The state-oriented
+                    // visibility trigger lives left with the crumbs/chips;
+                    // Category Convert/Delete live in Manage structure
+                    // (row ⋮ / per-row trash icon).
                     const showCreateCategory =
                       (path.length === 0 || liveCategoryPath.length > 0) &&
                       liveCategoryPath.length < MAX_DEPTH
@@ -4074,54 +4148,6 @@ export default function App() {
                           minWidth: 0,
                         }}
                       >
-                        {current != null &&
-                          (inheritedHidden ? (
-                            <Tooltip title="This category is hidden because a parent category is hidden.">
-                              <span>
-                                <Button
-                                  variant="text"
-                                  size="small"
-                                  startIcon={<VisibilityOff />}
-                                  disabled
-                                  aria-label="Category visibility: Hidden by parent"
-                                  sx={{
-                                    '&.Mui-disabled': { color: visColors.inactive },
-                                    ...categoryPageHiddenSx,
-                                  }}
-                                >
-                                  Hidden by parent
-                                </Button>
-                              </span>
-                            </Tooltip>
-                          ) : (
-                            <Button
-                              variant="text"
-                              size="small"
-                              startIcon={isDirectlyHidden ? <VisibilityOff /> : <Visibility />}
-                              endIcon={<ArrowDropDownIcon fontSize="small" />}
-                              onClick={(event) =>
-                                setCategoryVisMenu({
-                                  anchor: event.currentTarget,
-                                  categoryId: current.id,
-                                })
-                              }
-                              aria-label={
-                                isDirectlyHidden
-                                  ? 'Category visibility: Hidden'
-                                  : 'Category visibility: Visible'
-                              }
-                              aria-haspopup="menu"
-                              aria-expanded={categoryVisMenu?.categoryId === current.id}
-                              color="primary"
-                              sx={
-                                isDirectlyHidden
-                                  ? { color: visColors.inactive, filter: 'grayscale(100%)' }
-                                  : categoryPageHiddenSx
-                              }
-                            >
-                              {isDirectlyHidden ? 'Hidden' : 'Visible'}
-                            </Button>
-                          ))}
                         <Button
                           variant="text"
                           size="small"
@@ -4140,7 +4166,7 @@ export default function App() {
                               gap: 1,
                             }}
                           >
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="button" color="text.secondary">
                               CREATE:
                             </Typography>
                             {showCreateCategory && (
@@ -4168,22 +4194,6 @@ export default function App() {
                               </Button>
                             )}
                           </Box>
-                        )}
-                        {current != null && !inheritedHidden && (
-                          <Menu
-                            anchorEl={categoryVisMenu?.anchor ?? null}
-                            open={categoryVisMenu?.categoryId === current.id}
-                            onClose={() => setCategoryVisMenu(null)}
-                          >
-                            <MenuItem
-                              onClick={() => {
-                                setCategoryVisMenu(null)
-                                toggleCategoryVisibility(current.id)
-                              }}
-                            >
-                              {isDirectlyHidden ? 'Show category' : 'Hide category'}
-                            </MenuItem>
-                          </Menu>
                         )}
                       </Box>
                     )

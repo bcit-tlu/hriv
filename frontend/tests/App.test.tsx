@@ -3867,6 +3867,13 @@ describe('App collection browse context (#1529)', () => {
     expect(screen.getByRole('button', { name: 'Create collection' })).toHaveClass(
       'MuiButton-contained',
     )
+    // The state trigger sits in the crumb-metadata cell — before the scope
+    // chips — while the actions stay on the right.
+    const programChip = screen.getAllByTestId('program-chip')[0]
+    expect(trigger.compareDocumentPosition(programChip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(
+      programChip.compareDocumentPosition(screen.getByRole('button', { name: 'Upload Images' })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     // "CREATE:" visually groups the two creation actions; no overflow
     // menu exists on this toolbar — convert/delete live in Manage
     // structure.

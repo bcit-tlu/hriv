@@ -166,9 +166,11 @@ specified in detail.
   (owner ruling, #2150; the #2139 `HeaderActionsMenu` pattern was reverted
   on Browse, image view, and collection detail). Edit affordances are
   breadcrumb pencils on the current crumb, not header buttons. The Browse
-  toolbar orders its actions by intent (#2150): a state-oriented
-  visibility trigger (Visible/Hidden/Hidden by parent → a one-action
-  menu), a low-emphasis text **Upload Images**, then a `CREATE:` group with
+  toolbar orders its actions by intent (#2150): the left cell is category
+  metadata — crumbs + pencil, the state-oriented visibility trigger
+  (Visible/Hidden/Hidden by parent → a one-action menu), then the
+  restriction chips — and the right cell is pure action: a low-emphasis
+  text **Upload Images**, then a `CREATE:` group with
   **Category** (outlined) and **Collection** (contained — the only primary
   action, so collection creation stays the preferred workflow). Below the
   `lg` breakpoint the whole action area drops to a right-aligned second
