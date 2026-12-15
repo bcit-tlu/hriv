@@ -17,7 +17,7 @@ import ListSubheader from '@mui/material/ListSubheader'
 import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import AddIcon from '@mui/icons-material/Add'
+import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import SearchIcon from '@mui/icons-material/Search'
 import { AuthContext } from '../authContextValue'
 import {
@@ -296,7 +296,7 @@ export default function AddToCollectionDialog({
             <span>
               <Button
                 size="small"
-                startIcon={<AddIcon />}
+                startIcon={<LibraryAddIcon />}
                 onClick={() => setCreateOpen(true)}
                 disabled={busy || bothTypesAtLimit}
               >

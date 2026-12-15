@@ -33,7 +33,7 @@ import { findCategoryPath, isCategoryHiddenInTree } from '../treeUtils'
 import AccessLevelField from './AccessLevelField'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
-import HideShowButton from './HideShowButton'
+import VisibilityStateMenu from './VisibilityStateMenu'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { CollectionTypeChip } from './CollectionCard'
 import type {
@@ -534,26 +534,16 @@ function CollectionForm({
                 : 'New Collection'}
         </DialogTitle>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', ml: 'auto' }}>
-          {/* Hidden rides this header button (#2028) — the "Visible to" group
-              below only lists audiences. A collection filed inside a hidden
-              category reports the inherited state as a disabled button, the
-              EditImageModal "Hidden by Category" convention; Private greys it
-              (the flag can never pair with private). */}
-          {(canHideCollection || hidden || categoryHidden) && (
-            <HideShowButton
-              noun="Collection"
+          {visibility !== 'private' && (canHideCollection || hidden || categoryHidden) && (
+            <VisibilityStateMenu
+              noun="collection"
+              contextKey={collection?.id}
               hidden={hidden}
               onToggle={setHidden}
-              disabled={
-                saving ||
-                deleting ||
-                visibility === 'private' ||
-                !canHideCollection ||
-                categoryHidden
-              }
-              disabledLabel={
-                categoryHidden ? 'Hidden by Category' : !canHideCollection ? 'Hidden' : undefined
-              }
+              inheritedHidden={categoryHidden}
+              inheritedLabel="Hidden by Category"
+              inheritedTooltip="This collection is hidden because its category is hidden."
+              disabled={saving || deleting || !canHideCollection}
             />
           )}
           {isEdit && onViewCollection && (
@@ -662,13 +652,16 @@ function CollectionForm({
             {categoryHidden
               ? 'Hidden by category. Students cannot see this collection.'
               : hidden
-                ? 'Hidden from students. Choose Show Collection to share with the selected audience.'
+                ? canHideCollection
+                  ? 'Students cannot see this collection until you choose Hidden → Show collection.'
+                  : 'Hidden from students.'
                 : 'Shown to students who meet both the category and audience requirements.'}
           </Typography>
         )}
         <Box sx={{ mt: 2 }}>
           <AccessLevelField
             item="collection"
+            audienceLabel={course ? 'Audience' : undefined}
             allowRestricted={!personal}
             allowPrivate={!course}
             audience={visibility}
@@ -751,6 +744,11 @@ function CollectionForm({
               programs={programs}
               groups={groups}
             />
+            {course && categoryId == null && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                Choose a category to place this collection in Browse.
+              </Typography>
+            )}
             {inheritedScope && (
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                 Category restrictions still apply. Students must also have access to this category.

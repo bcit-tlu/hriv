@@ -1478,16 +1478,15 @@ visible list also polls every 30 seconds; detail views do not.
 
 **Create / edit (`CollectionEditDialog`).** Name (required), description,
 type (radio on create; read-only chip on edit — the API rejects type changes
-with 422), and access split across two controls (#2028): the **Visible to**
-audience radio — `AccessLevelField` (epic #1975 §10, #1982) offering
-**Private** (only you / only owners), **Restricted** (specific programs and
-groups) and **Public** (everyone) — and a **Hide/Show Collection** text
-button beside the dialog title (`HideShowButton`, the Edit Image
-convention). The radio writes `visibility`; the button writes `hidden`.
+with 422), and access split across two controls (#2028). **Audience** on
+Course drafts offers **Public** or **Restricted**. **Visible to** on
+Personal drafts offers **Private** or **Public**. The header menu reports
+the current state (**Visible**, **Hidden**, or **Hidden by Category**)
+for curators. The radio writes `visibility`; the menu stages `hidden`.
 Audience and picks stay editable while hidden — the flag only suppresses
 from students. `private × hidden` is unreachable by mutual exclusion (the
-**Private** radio greys while hidden; the Hide button greys while **Private**
-is selected) — no auto-flip, no captions. `restricted` is only offered to
+**Private** radio greys while hidden; the menu is omitted while **Private**
+is selected). `restricted` is only offered to
 admins and instructors; students/staff see Private / Public. A curator is
 offered Private on a collection only while `access_levels` is on
 (`useFeatures` — fetched once at App mount and threaded into the
@@ -1500,9 +1499,9 @@ required for `restricted`; `program_ids` / `group_ids` are sent as `[]`
 for any other audience. Create from a Collections page posts `image_ids: []`;
 create from
 the image view (#1415, below) posts the selected image id(s); create from
-the Browse toolbar's **New collection** button (between **Add Category**
-and **Add Images**, `canEditContent` + the collections flag — the same
-gate as its neighbours) seeds the current Browse category via
+the Browse toolbar's primary **Create: Course collection** button
+(after **Upload Images** and **Category**, `canEditContent` + the
+collections flag) seeds the current Browse category via
 `defaultCategoryId` and posts it as `category_id`. Every role —
 staff included — gets the **New collection** button and the unfiltered
 empty-state create link (#1531).
@@ -1522,11 +1521,12 @@ On edits the dialog is the wider variant (same width as the Edit Image and
 Manage Categories dialogs) so the **Category** picker fits (#1566 —
 `CategoryPickerSelect`, admins/instructors only — filing stays
 curatorial): a changed filing turns into a move call after the PATCH. The
-title-row **Hide Collection** / **Show Collection** link is back (#2028) —
-`hidden` rides the header `HideShowButton` while the **Visible to** radio
+title-row **Visible** / **Hidden** menu controls the draft state.
+`hidden` rides the header `VisibilityStateMenu` while the audience radio
 carries only audiences, and hide authority shows as the enabled button
 (`can_hide` on edit; the curator roles on create). Visible to sits beneath
-the description, and the picker depends on the audience (#2102 pre-merge
+the description. The following unfiling behavior is **legacy only**, with
+domains disabled. The picker depends on the audience (#2102 pre-merge
 refinement): it renders only while the audience is non-Private — picking
 Private hides the picker and clears the filing, and widening again
 restores the record's own filing (edit) or the Browse scope the dialog
@@ -1587,15 +1587,14 @@ sequence detail it lives in the viewer panel's **Links** tab) and **Manage Image
 manager: drag to
 reorder, the corner remove control (tooltip "Remove image"),
 **Multi-select** + the bottom **Remove N Selected Images** to bulk-remove,
-**Choose images** to
+**Search for images** to
 add via the search flow — all staged locally until **Done** commits the
 staged list once or **Cancel** discards it; #1566/#1567). Hiding/showing
-the collection lives in the Edit dialog's header (`HideShowButton`,
-including the locked **Hidden by Category** state when a filed category or
-ancestor is hidden; unhiding a non-Private draft gates **Save** behind
-`ShowItemConfirmDialog`, naming the audience it restores, while a Private
-draft saves directly without confirmation, #1982, #2051, #2052) — the detail header carries
-no one-click Hide/Show button, while the Collections table's per-row
+the collection uses `VisibilityStateMenu` beside the breadcrumb or in
+the Edit dialog. **Hidden by Category** is locked. On detail, Hide
+applies immediately; in Edit, changes wait for Save. Showing an existing
+hidden collection confirms the restored audience with `ShowItemConfirmDialog`
+unless the draft is Private. The Collections table's per-row
 Visibility switch keeps direct hide/show on the list. **Edit** is a pencil on the final
 breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
 `canEdit` or filing rights (`canFile`), and the owners affordance is the
@@ -2323,7 +2322,7 @@ pane order) and the member's caption. Slots are local `useDraggable` +
 `useDroppable` pairs (`cmi-` sources, `cms-` targets) in the dialog's own
 `DragDropProvider`; dropping a member on another **swaps** the two
 positions, so the rest of the map never shifts. Removal, Multi-select and
-Choose images work as below (a removal closes the gap; an addition takes
+Search for images work as below (a removal closes the gap; an addition takes
 the next empty position), and Done commits the slot order as the same
 whole-list `PUT …/images`. The dialog uses MUI `maxWidth="sm"` for
 synchronized collections so the two-column map isn't stranded in
@@ -2483,7 +2482,7 @@ and no Collections chip appears.
 
 **Multi-select (image and category results) — picker mode only.** The
 select layer exists only when the modal opens as a collection-image picker
-(`initialSelectMode` — currently the Manage dialog's **Choose images** flow,
+(`initialSelectMode` — currently the Manage dialog's **Search for images** flow,
 `requestCollectionImageSearch`); the normal search never shows a Select
 toggle, checkboxes, or the footer. The picker also narrows the chip row to
 just the two addable kinds — **Categories** and **Images**, pre-applied —

@@ -31,6 +31,7 @@ const LEVEL_ICONS: Partial<Record<CollectionVisibility, ReactNode>> = {
 
 export interface AccessLevelFieldProps {
   item: AccessLevelItem
+  audienceLabel?: string
   /**
    * The stored audience (`visibility` on collections and Boards; the
    * picks-presence on categories — 'restricted' when the item carries
@@ -132,6 +133,7 @@ interface AudienceOption {
  */
 export default function AccessLevelField({
   item,
+  audienceLabel,
   audience,
   hidden,
   onAudienceChange,
@@ -249,10 +251,10 @@ export default function AccessLevelField({
   return (
     <Box>
       <Typography variant="subtitle2" component="p" gutterBottom>
-        Visible to
+        {audienceLabel ?? 'Visible to'}
       </Typography>
       <RadioGroup
-        aria-label="Visibility"
+        aria-label={audienceLabel ?? 'Visibility'}
         value={audience}
         onChange={(e) => onAudienceChange(e.target.value as CollectionVisibility)}
       >

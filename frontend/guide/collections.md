@@ -111,7 +111,7 @@ visible but can't be changed here.
   it out of the collection. To remove several at once,
   click **Multi-select** in the dialog header: thumbnails gain checkboxes —
   tick the ones you want gone and click the **Remove N Selected Images**
-  button at the bottom. Click **Choose images** to pick
+  button at the bottom. Click **Search for images** to pick
   through search — the search opens as a picker with checkboxes already on:
   tick individual images or a whole category (its images, and its
   sub-categories' images, are added in their order in the category), or use
@@ -135,11 +135,11 @@ name and pick a display type. Leave it **Private** for your own use or
 choose **Public** to share. Click **Create**. You don't need a category.
 Personal sets link to images without changing who can see the originals.
 
-To prepare a lab, open its **Browse** category and choose **New course
+To prepare a lab, open its **Browse** category and choose **Create: Course
 collection**. Starting from **Home** also works; choose a category before
 saving. Course drafts start **Hidden** with a **Public** audience. Choose
 **Restricted** and select at least one program or group for a narrower
-audience. Choose **Show Collection** when ready. Students must still have
+audience. Choose **Hidden → Show collection** when ready. Students must still have
 access to the category, including its parents.
 
 In **Manage → Collections**, the Course and Personal tabs start the
@@ -168,9 +168,8 @@ If your site still uses the earlier **Collections** page:
      Instructors can choose from the programs they belong to and the groups
      they manage; this option isn't offered to students or staff.
    - **Public** – everyone who can sign in.
-     Instructors and admins also see a **Hide Collection** button next to the
-     title — hidden collections are visible to admins, staff, and instructors
-     only, not students.
+     Instructors and admins with permission can use the visibility menu
+     beside the title to hide the collection from students.
 4. Click **Create**.
 
 Students can own up to 10 collections of each type. Co-owned collections
@@ -183,7 +182,7 @@ limit is reached.
 
 ## Add an image to a collection
 
-While viewing an image, click **Add to Collection** and pick one of your collections
+While viewing an image, click **Add to: Collection** and pick one of your collections
 — or one owned by a program you teach in. It sits next to **Share View**
 when the legacy viewer is active. With Markers enabled, Add to Collection stays
 in the header and sharing moves to the right panel's **Links** tab.
@@ -206,7 +205,7 @@ finish or cancel that first.
 
 ### Add several images at once (search picker)
 
-From the collection's **Manage Images** dialog, click **Choose images** —
+From the collection's **Manage Images** dialog, click **Search for images** —
 the search opens
 as a picker with checkboxes already on. Only the **Categories** and
 **Images** filter chips are shown — both on to start; untick a chip to
@@ -244,12 +243,12 @@ no longer appears under any category or at the Browse root, and everyone
 who can open the collection can view it.
 
 - Upload straight into a collection by picking it as the destination in
-  **Add Images**, or move existing images in with ⋮ → **Move** or **Bulk
+  **Upload Images**, or move existing images in with ⋮ → **Move** or **Bulk
   Edit** — eligible collections appear in the destination picker under
   their category (the earlier layout also supports unfiled homes). While
-  viewing or managing a sequence collection you can skip the picker
-  entirely: the **Upload images** button in the header (and in the
-  Manage Images dialog) files the upload into that collection directly.
+  viewing an eligible sequence, choose **Manage Images → Upload Images**
+  to file new originals directly in the collection. **Search for images**
+  adds links to existing images instead.
 - Moving a held image elsewhere normally removes it from the collection;
   the Move dialog's **Keep a link** option leaves it behind as an
   ordinary linked member.
@@ -260,8 +259,8 @@ who can open the collection can view it.
 **Telling held from linked.** An image the collection only _points at_
 carries a small share-icon badge at the top-left of its tile — hover it
 to see where the image actually lives. Images the collection holds have
-no badge. The Manage Images dialog counts both kinds in its header
-("5 images live here · 3 images are linked from elsewhere") and treats
+no badge. The Manage Images dialog counts both kinds in its footer
+("5 originals here · 3 linked from elsewhere") and treats
 them differently: linked images keep the ordinary remove control (that
 only detaches them from this collection — the image itself is untouched),
 while a held image has no remove control — use its corner menu to **Move
@@ -322,9 +321,11 @@ In the new layout, this control is for Course collections and moderation
 of students' Public Personal collections, not for hiding your own Personal
 sets. Use **Private** for your own unshared work.
 
-Curators hide a collection from the edit dialog — click the pencil beside
-the collection name, then the **Hide Collection** button beside the
-dialog's title. A hidden collection:
+The menu beside the collection name shows its current state.
+Choose **Visible → Hide collection** to hide it immediately. To stage
+the change alongside other edits, click the pencil and use the same
+menu in the dialog, then **Save**. **Hidden by Category** means the
+category must be shown first. A hidden collection:
 
 - disappears from students' lists, Browse tiles, and search results —
   **except for its owners**, who keep full access to their own work;
@@ -333,13 +334,11 @@ dialog's title. A hidden collection:
   itself greys its controls — no separate marker);
 - keeps its place in the category structure and tile order — nothing moves.
 
-In the editor the button becomes **Show Collection** — click it to make the
-collection visible again; a confirmation first names the audience it
+Choose **Hidden → Show collection** to make the
+collection visible again. A confirmation first names the audience it
 returns to ("everyone", or the programs and groups a Restricted collection
 keeps). The Collections table's Visibility switch also hides/shows a row
-directly. Hiding
-is curatorial, not ownership-bound: any admin or instructor can hide any
-collection, and owners can't hide or unhide their own collections.
+directly. Owning a collection does not by itself grant moderation rights.
 
 ## Find a collection
 

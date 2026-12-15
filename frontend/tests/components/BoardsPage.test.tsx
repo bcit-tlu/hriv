@@ -1993,7 +1993,8 @@ it('keeps the Board source and explicit Show when creating a Course sequence', a
   fireEvent.change(screen.getByLabelText('Collection name'), { target: { value: 'Study' } })
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Category' }))
   fireEvent.click(await screen.findByRole('option', { name: /Studies/ }))
-  fireEvent.click(screen.getByRole('button', { name: /show collection to students/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Collection visibility: Hidden' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Show collection' }))
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
   await waitFor(() => expect(onCourseCreated).toHaveBeenCalledOnce())
   expect(api.createCollection).toHaveBeenCalledWith(

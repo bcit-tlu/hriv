@@ -706,12 +706,12 @@ returned by the API (UX only — the backend re-checks).
   a solid contained button — opens `CollectionManageDialog` for
   reorder/add/remove, #1566),
   **Edit** (`canEdit`), and an owners pencil beside the owner name
-  (`canTransfer`). Hiding/showing the collection lives in the Edit
-  dialog's `HideShowButton` (PATCHes `hidden` with the OCC version;
+  (`canTransfer`). The breadcrumb and Edit dialog use `VisibilityStateMenu`.
+  The former applies Hide directly; the latter stages it until Save
+  (PATCHes `hidden` with the OCC version;
   **Show** gates Save on `ShowItemConfirmDialog`, naming the audience the
   show restores — except a Private draft, which restores no student
-  audience and saves directly, #1982) — the header carries no one-click
-  control. The
+  audience and saves directly, #1982). The
   table's per-row Visibility switch keeps direct hide/show on the list.
   The header no longer
   carries **Move** — filing happens in the edit dialog's category picker
@@ -931,7 +931,7 @@ image name}` accessible name, including for multiple saved views of one image;
   "Remove image"), a
   **Multi-select** toggle multi-picks members for a staged
   dialog-wide **Remove N Selected Images** button, and a
-  **Choose images** button opens the search picker — all staged in a local
+  **Search for images** button opens the search picker — all staged in a local
   draft that leaves the page behind untouched until **Done** PUTs the whole
   member id list with the collection `version`; **Cancel** closes without
   saving (a dirty draft asks to discard first). Non-editors never see the
@@ -1002,9 +1002,9 @@ lists collections the API marks `permissions.can_edit` (UX gate — the backend
 re-checks).
 
 - **Given** the collections flag is on and an image is open, **When** the
-  viewer action bar renders, **Then** an **Add to Collection** button sits
-  between the Hide/Show Image control and **Edit Details** (with **Share
-  View** last) for every role. It is absent when the flag is off, disabled
+  viewer action bar renders, **Then** **Add to: Collection** sits on the
+  right before **Share View** (when present). The edit pencil and state
+  menu sit beside the image name. Add is absent when the flag is off, disabled
   with the "Exit canvas edit mode first" tooltip while canvas edit mode is
   active, and desaturated (`grayscale(100%)`) when the image is inactive or
   hidden by category — the same rules as **Edit Details** / **Share View**.
@@ -1261,31 +1261,32 @@ committed on Save) in the edit modals.
 
 #### Category visibility — 3-state button (breadcrumb bar) and the Visible to ladder (dialogs)
 
-| State                 | Button                      | Behaviour                  |
-| --------------------- | --------------------------- | -------------------------- |
-| Visible               | Primary "Hide Category"     | Clickable — toggles status |
-| Directly hidden       | Grey "Show Category"        | Clickable — toggles status |
-| Inherited from parent | Disabled "Hidden by Parent" | Not clickable              |
+| State                 | Button                      | Behaviour           |
+| --------------------- | --------------------------- | ------------------- |
+| Visible               | Visible                     | Menu: Hide category |
+| Directly hidden       | Hidden                      | Menu: Show category |
+| Inherited from parent | Disabled "Hidden by Parent" | Not clickable       |
 
 - **Given** a category whose ancestor is hidden, **When** the breadcrumb bar
   renders, **Then** the visibility button shows "Hidden by Parent" and is
-  disabled; "Add Category" and "Add Images" buttons are desaturated
+  disabled; the creation and upload buttons are desaturated
   (`grayscale(100%)`).
 - **Given** an editor (`canEditContent`) on a Browse category page with the
-  collections feature enabled, **Then** a "New collection" button sits
-  between the Hide/Show Category control and "Add Category" (with "Add
-  Images" last); clicking it opens
+  collections feature enabled, **Then** the breadcrumb carries the edit
+  pencil and visibility menu before the chips. The actions follow in
+  order: **Upload Images**, **Create: Category**, **Course collection**.
+  Only the last is contained; clicking it opens
   `CollectionEditDialog` in create mode with the current Browse category
   pre-filed (`defaultCategoryId`). With domains enabled the action is
-  **New course collection**. Home requires a category. Default to Public
+  **Create course collection**. Home requires a category. Default to Public
   and Hidden; never offer Private or unfiling. Manage follows the domain
   tab, with a choice on All for curators. Edit follows the record.
 - **Add/EditCategoryDialog** (#1982, split in #2028) carry the same
   `AccessLevelField` "Visible to" audience radio as the collection dialogs —
   minus **Private**, which categories never offer: **Restricted — specific
   programs and groups** to the program/group picks, **Public — everyone** to
-  neither. The header's **Hide/Show Category** button (the same
-  `HideShowButton` pattern as the breadcrumb bar's 3-state control above)
+  neither. The header's **Visible** / **Hidden** menu (the same
+  `VisibilityStateMenu` as the breadcrumb bar's 3-state control above)
   maps to `status='hidden'`; the radio is curator-only (admin/instructor).
   Picks stay editable while hidden, so a hidden restricted category keeps
   its audience and a show restores it unchanged. The dialogs commit locally —
@@ -1295,11 +1296,11 @@ committed on Save) in the edit modals.
 
 #### Image visibility — 3-state button (EditImageModal, Image Viewer header)
 
-| State           | Button                        | Behaviour                            |
-| --------------- | ----------------------------- | ------------------------------------ |
-| Active          | Primary "Hide Image"          | Clickable — toggles `active` locally |
-| Directly hidden | Grey "Show Image"             | Clickable — toggles `active` locally |
-| Category hidden | Disabled "Hidden by Category" | Not clickable                        |
+| State           | Button                        | Behaviour        |
+| --------------- | ----------------------------- | ---------------- |
+| Active          | Visible                       | Menu: Hide image |
+| Directly hidden | Hidden                        | Menu: Show image |
+| Category hidden | Disabled "Hidden by Category" | Not clickable    |
 
 - `categoryHidden` is computed reactively inside `EditImageForm` via
   `isCategoryHiddenInTree(categories, categoryId)`, so it updates when the
@@ -1422,11 +1423,11 @@ committed on Save) in the edit modals.
   root" — with a generic fallback when nothing resolves. Homed members
   are unmarked.
 - **Given** the member manager of a sequence collection, **Then** the
-  header reads "N images live here · M images are linked from elsewhere"
-  and — when the caller may upload — shows an **Upload images** button
+  footer reads "N originals here · M linked from elsewhere".
+  When the caller may upload, the header shows an **Upload Images** button
   that opens the upload modal fixed to file into this collection (no
-  destination picker renders — #2102 pre-merge refinement); the
-  sequence viewer header carries the same button. Synchronized
+  destination picker renders — #2102 pre-merge refinement). The
+  viewer header links to **Manage Images** instead. Synchronized
   collections never surface it.
 - **Given** a homed member in the member manager, **Then** it has no
   remove control and never joins the staged-removal selection; its

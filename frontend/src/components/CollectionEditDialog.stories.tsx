@@ -225,7 +225,7 @@ export const CourseDraft: Story = {
     await userEvent.click(body.getByRole('combobox', { name: 'Category' }))
     await userEvent.click(await body.findByRole('option', { name: /Histology/ }))
     await expect(
-      await body.findByRole('button', { name: 'Show Collection to students' }),
+      await body.findByRole('button', { name: 'Collection visibility: Hidden' }),
     ).toBeEnabled()
     await expect(body.getByRole('radio', { name: /^Public/ })).toBeChecked()
     await expect(body.getByRole('button', { name: 'Create' })).toBeEnabled()

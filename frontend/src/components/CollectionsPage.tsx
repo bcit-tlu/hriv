@@ -18,7 +18,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import AddIcon from '@mui/icons-material/Add'
+import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import CollectionsIcon from '@mui/icons-material/Collections'
 import EditIcon from '@mui/icons-material/Edit'
 import HubIcon from '@mui/icons-material/Hub'
@@ -28,7 +28,6 @@ import TableRowsIcon from '@mui/icons-material/TableRows'
 import ViewColumnIcon from '@mui/icons-material/ViewColumn'
 import ViewModuleIcon from '@mui/icons-material/ViewModule'
 import HomeIcon from '@mui/icons-material/Home'
-import UploadIcon from '@mui/icons-material/Upload'
 import {
   ApiError,
   deleteImage,
@@ -78,6 +77,7 @@ import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
+import VisibilityStateMenu from './VisibilityStateMenu'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { buildCategoryPaths } from './CategoryBreadcrumb'
 import {
@@ -280,7 +280,7 @@ export interface CollectionsPageProps {
    *  dialog opens once the detail loads. */
   onManageCollection?: (collectionId: number) => void
   /**
-   * "Upload images" affordance (#2101): opens the upload modal with the
+   * "Upload Images" affordance (#2101): opens the upload modal with the
    *  collection pre-set as the destination. Invoked only when the open
    *  collection can be a home and the caller may edit it. */
   onRequestCollectionUpload?: (collection: Collection) => void
@@ -355,8 +355,8 @@ function CollectionDetailHeader({
   onEdit,
   onTransfer,
   onManage,
-  onUpload,
   onOpenGraph,
+  onToggleHidden,
   canFile,
   categoryHidden,
   syncActionsRef,
@@ -380,12 +380,11 @@ function CollectionDetailHeader({
   onTransfer?: () => void
   /** Opens the member Manage dialog (#1566) — replaces the Reorder toggle. */
   onManage?: () => void
-  /** Upload straight into the collection (#2101) — the upload modal opens
-   *  with the destination pre-set. Passed only for home-capable sequence
-   *  collections the caller may edit. */
-  onUpload?: () => void
   /** Opens the Graph View dialog (#1630) — read-only, shown to everyone. */
   onOpenGraph?: () => void
+  /** Visibility menu on the page itself (#2147) — Show still confirms
+   *  the restored audience at page level via `handleToggleHidden`. */
+  onToggleHidden?: (collection: Collection) => void
   /** The filed category (or an ancestor) is hidden — the collection is
    *  invisible to students regardless of its own `hidden` flag, so the
    *  header desaturates like the image view (and `CollectionEditDialog`
@@ -461,7 +460,12 @@ function CollectionDetailHeader({
     viewer: currentUser,
     owned: ownedByViewer,
   }
-  const visibilityPillSuppressed = !accessCueRenders(cueProps)
+  const showVisibilityMenu =
+    onToggleHidden != null &&
+    collection.visibility !== 'private' &&
+    (collection.permissions.canHide || categoryHidden)
+  const visibilityPillSuppressed =
+    !accessCueRenders(cueProps) || (showVisibilityMenu && collection.hidden)
   return (
     <>
       {/* Admin view-all (#1985): an elevated row is Private to owners the
@@ -483,7 +487,12 @@ function CollectionDetailHeader({
           justifyContent: 'space-between',
           flexWrap: 'wrap',
           mb: 1,
-          gap: 1,
+          // gap matches the action cluster's so the chips→buttons boundary
+          // spacing equals the button→⋮ spacing (#2139).
+          gap: 2,
+          // size="small" buttons are 30.75px — same 36.5px row the
+          // browse/image headers keep so the rows line up (#2139).
+          minHeight: 36.5,
         }}
       >
         <Box
@@ -497,13 +506,29 @@ function CollectionDetailHeader({
             maxWidth: '100%',
           }}
         >
-          {/* `flex: 1` lets the breadcrumb consume the slack so the
-              restriction chips land flush-left of the action buttons —
-              the exact mechanism the image/category headers use (#1567). */}
+          {/* Shrink-only breadcrumbs so the restriction chips hug the
+              collection name — the slack sits between the chips and the
+              action cluster (#2150 parity with the image/category headers). */}
           <Breadcrumbs
             aria-label="collection breadcrumb"
             data-testid="collection-breadcrumb"
-            sx={{ flex: '1 1 auto', minWidth: 0 }}
+            sx={{
+              flex: '0 1 auto',
+              minWidth: 0,
+              maxWidth: '100%',
+              '& .MuiBreadcrumbs-ol': {
+                flexWrap: 'nowrap',
+              },
+              '& .MuiBreadcrumbs-li': {
+                display: 'flex',
+                alignItems: 'center',
+                minWidth: 0,
+                '&:first-of-type': { flexShrink: 0 },
+              },
+              '& .MuiBreadcrumbs-separator': {
+                flexShrink: 0,
+              },
+            }}
           >
             <Link
               component="button"
@@ -511,12 +536,15 @@ function CollectionDetailHeader({
               underline="hover"
               color="inherit"
               onClick={() => onNavigateCategory([])}
-              sx={{ cursor: 'pointer' }}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.5,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
             >
-              {/* Text-height icon on the shared baseline — a taller icon
-                  can't fit the crumb's line strut at any vertical-align,
-                  so its overflow drags this crumb's text off the others'. */}
-              <HomeIcon fontSize="inherit" sx={{ verticalAlign: '-0.125em', mr: 0.5 }} />
+              <HomeIcon fontSize="small" />
               Home
             </Link>
             {collapsedPath.hiddenCategories.length > 0 && (
@@ -549,7 +577,7 @@ function CollectionDetailHeader({
                 </Link>
               )
             })}
-            <Box component="span" sx={{ minWidth: 0 }}>
+            <Box component="span" sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
               <Typography
                 component="span"
                 variant="body2"
@@ -562,7 +590,7 @@ function CollectionDetailHeader({
                 component="span"
                 variant="body2"
                 color="text.secondary"
-                sx={{ ml: 0.5, fontSize: '0.9em' }}
+                sx={{ ml: 0.5, fontSize: '0.9em', whiteSpace: 'nowrap' }}
               >
                 ({collection.images.length} {collection.images.length === 1 ? 'image' : 'images'})
               </Typography>
@@ -577,13 +605,27 @@ function CollectionDetailHeader({
                   size="small"
                   onClick={onEdit}
                   aria-label="Edit collection"
-                  sx={{ ml: 0.25, p: 0, verticalAlign: 'middle', ...hiddenSx }}
+                  sx={{ ml: 0.25, ...hiddenSx }}
                 >
                   <EditIcon sx={{ fontSize: 16 }} />
                 </IconButton>
               )}
             </Box>
           </Breadcrumbs>
+          {/* Private is an audience, not a Visible item that can be hidden. */}
+          {showVisibilityMenu && (
+            <VisibilityStateMenu
+              noun="collection"
+              hidden={collection.hidden}
+              inheritedHidden={categoryHidden === true}
+              inheritedLabel="Hidden by Category"
+              inheritedTooltip="This collection is hidden because its category is hidden."
+              onToggle={() => onToggleHidden(collection)}
+              disabled={!collection.permissions.canHide}
+              contextKey={collection.id}
+              sx={hiddenSx}
+            />
+          )}
           {/* Restriction chips sit right after the breadcrumb — the same
               slot the image view renders them in: the collection's own
               scope solid, the filed category's scope at inherited opacity
@@ -609,10 +651,16 @@ function CollectionDetailHeader({
             />
           ))}
         </Box>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-          {/* Hiding lives in the Edit dialog's header (HideShowButton),
-              which also shows the locked "Hidden by Category" state — no
-              one-click control on the page itself. */}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+            ml: 'auto',
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+          }}
+        >
           {/* Graph View — read-only, shown to everyone on a synchronized
               collection. On a sequence collection it lives in the viewer
               panel's Links tab instead. */}
@@ -628,25 +676,10 @@ function CollectionDetailHeader({
               Graph View
             </Button>
           )}
-          {/* Upload straight into the collection (#2101) — destination
-              pre-set in the upload modal. Only home-capable sequence
-              collections offer it (the parent decides). */}
-          {onUpload && collection.permissions.canEdit && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<UploadIcon />}
-              onClick={onUpload}
-              data-testid="collection-upload-open"
-              sx={hiddenSx}
-            >
-              Upload images
-            </Button>
-          )}
           {/* Manage opens the member dialog (reorder/add/remove, #1566) — it
               replaces the old sequence-only Reorder toggle and applies to
               both collection types. Solid red like the header's other
-              primary action. */}
+              primary action — rightmost. */}
           {onManage && collection.permissions.canEdit && (
             <Button
               variant="contained"
@@ -665,10 +698,7 @@ function CollectionDetailHeader({
       {/* Second row (#1564): access cue + student-curated badge on the
           left; the owner line, its owners-edit glyph and the sequence
           thumbnails toggle sit right-aligned on the row's right — the
-          toggle at the far edge. Public items render no cue (#1979); a
-          hidden collection's grey
-          eye-off chip rides the same greyscale treatment as the rest of
-          the header. */}
+          toggle at the far edge. Don't duplicate Hidden under its menu. */}
       <Box
         sx={{
           display: 'flex',
@@ -1011,9 +1041,7 @@ export default function CollectionsPage({
       .catch((err: unknown) => onViewerError(userMessage(err, 'Failed to update the collection.')))
       .finally(() => setTogglingHidden(false))
   }
-  // Hide stays one-click; Show names the audience it restores before it
-  // commits (epic #1975 §4, #1982) — from the table's visibility toggle;
-  // on a detail page hiding happens in the Edit dialog's header instead.
+  // Table and detail both confirm the audience before restoring visibility.
   const handleToggleHidden = (target: CollectionSummary): Promise<unknown> => {
     if (target.hidden) {
       setShowConfirm(target)
@@ -1664,11 +1692,7 @@ export default function CollectionsPage({
               onEdit={() => void openEdit(detail)}
               onTransfer={personalDetail ? undefined : () => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
-              onUpload={
-                detailCanHomeUpload && onRequestCollectionUpload != null
-                  ? () => onRequestCollectionUpload(detail)
-                  : undefined
-              }
+              onToggleHidden={(c) => void handleToggleHidden(c)}
               categoryHidden={detailCategoryHidden}
               thumbnailsVisible={sequenceThumbnails.open}
               onToggleThumbnails={() => sequenceThumbnails.setOpen((open) => !open)}
@@ -1715,6 +1739,7 @@ export default function CollectionsPage({
               onTransfer={personalDetail ? undefined : () => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
               onOpenGraph={() => setGraphDialogOpen(true)}
+              onToggleHidden={(c) => void handleToggleHidden(c)}
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
               currentUser={currentUser}
@@ -1884,7 +1909,7 @@ export default function CollectionsPage({
                   <Button
                     variant="contained"
                     size="small"
-                    startIcon={<AddIcon />}
+                    startIcon={<LibraryAddIcon />}
                     onClick={openCreate}
                     disabled={typesAtLimit.size === 2}
                   >

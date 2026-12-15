@@ -26,6 +26,7 @@ import { MAX_DEPTH } from '../types'
 import { useColorMode } from '../useColorMode'
 import AccessCue from './AccessCue'
 import AddCategoryDialog from './AddCategoryDialog'
+import { isCategoryHiddenInTree } from '../treeUtils'
 import CategoryRestrictionIcons from './CategoryRestrictionIcons'
 import EditCategoryDialog from './EditCategoryDialog'
 import { fetchCollections } from '../api'
@@ -731,6 +732,7 @@ export default function CategoryPickerSelect({
           onClose={() => setAddDialogOpen(false)}
           onAdd={handleAddCategory}
           parentLabel={addParentLabel}
+          ancestorHidden={addDialogOpen && isCategoryHiddenInTree(categories, addParentId)}
           siblingNames={addSiblingNames}
           programs={programs}
           inheritedProgramIds={addInheritedProgramIds}
