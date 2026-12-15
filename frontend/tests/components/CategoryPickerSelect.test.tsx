@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { CollectionDomainsContext } from '../../src/useFeatures'
 
 vi.mock('../../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/api')>()
@@ -17,6 +18,7 @@ vi.mock('../../src/api', async (importOriginal) => {
 })
 
 import CategoryPickerSelect from '../../src/components/CategoryPickerSelect'
+import MoveImageDialog from '../../src/components/MoveImageDialog'
 import ManageCategoriesDialog from '../../src/components/ManageCategoriesDialog'
 import { fetchCollections } from '../../src/api'
 import { resetCategoryTreeExpansionPreferencesForTests } from '../../src/useCategoryTreeExpansionPreferences'
@@ -795,6 +797,41 @@ describe('CategoryPickerSelect — Personal group', () => {
     category_id: null,
     homed_count: 1,
     owners: [{ user_id: 1, name: 'Casey Curator', role: 'instructor' }],
+  })
+
+  it('requires an explicit new home and never lists a legacy Personal holder', async () => {
+    vi.mocked(fetchCollections).mockClear().mockResolvedValue([myHome])
+    const onMove = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <CollectionDomainsContext.Provider value>
+        <MoveImageDialog
+          open
+          onClose={vi.fn()}
+          onMove={onMove}
+          collectionHomesEnabled
+          categories={[makeCategory({ id: 7, label: 'Course slides' })]}
+          image={{
+            name: 'Original',
+            home_collection_id: 31,
+            location: {
+              category_path: null,
+              home_collection_id: 31,
+              home_collection_name: 'My teaching set',
+            },
+          }}
+        />
+      </CollectionDomainsContext.Provider>,
+    )
+    expect(screen.getByText(/Current home: My teaching set/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled()
+    expect(screen.getByRole('combobox')).toHaveTextContent('Choose a destination')
+    await user.click(screen.getByRole('combobox'))
+    expect(fetchCollections).not.toHaveBeenCalled()
+    expect(screen.queryByRole('option', { name: /My teaching set/ })).toBeNull()
+    await user.click(screen.getByRole('option', { name: /Course slides/ }))
+    await user.click(await screen.findByRole('button', { name: 'Move' }))
+    expect(onMove).toHaveBeenCalledWith({ kind: 'category', categoryId: 7 }, false)
   })
 
   it('lists the caller’s own unfiled home collections under a Personal group', async () => {

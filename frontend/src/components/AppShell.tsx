@@ -1,3 +1,4 @@
+import { CollectionDomainsContext } from '../useFeatures'
 import {
   useEffect,
   useRef,
@@ -731,7 +732,9 @@ export default function AppShell(props: AppShellProps) {
       )}
 
       {/* Main content */}
-      {children}
+      <CollectionDomainsContext.Provider value={personalCollections}>
+        {children}
+      </CollectionDomainsContext.Provider>
 
       {/* Footer dock: the footer and anything docked above it (the My
         collections sheet) form one in-flow block, so when the dock is

@@ -37,7 +37,9 @@ domains are disabled.
 
 An unfiled legacy collection may still hold originals. Authorized curators
 can move or recycle those images, but cannot upload new ones there. An
-original never offers the link-only Remove action.
+original never offers the link-only Remove action. Destination pickers omit
+unfiled homes. Moving an original out of one requires an explicit choice,
+including when moving to the Browse root.
 
 Detail reads are by ID, independent of the gallery. The server's ordinary
 visibility rules govern Search, **Also in** and shared links. Opening a

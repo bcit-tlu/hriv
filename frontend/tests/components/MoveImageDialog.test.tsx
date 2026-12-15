@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import MoveImageDialog from '../../src/components/MoveImageDialog'
+import { CollectionDomainsContext } from '../../src/useFeatures'
 import type { PickerDestination } from '../../src/components/categoryOptionUtils'
 import type { ApiImage } from '../../src/api'
 import type { Category } from '../../src/types'
@@ -200,6 +201,31 @@ describe('MoveImageDialog', () => {
   })
 
   describe('moving out of a home collection (epic #2091 decision 8)', () => {
+    it('requires an explicit destination when the original has an unfiled legacy home', async () => {
+      const user = userEvent.setup()
+      const onMove = vi.fn()
+      render(
+        <CollectionDomainsContext.Provider value>
+          <MoveImageDialog
+            open
+            onClose={vi.fn()}
+            image={homedImage}
+            categories={categories}
+            collectionHomesEnabled
+            onMove={onMove}
+          />
+        </CollectionDomainsContext.Provider>,
+      )
+      const move = screen.getByRole('button', { name: 'Move' })
+      expect(move).toBeDisabled()
+      expect(screen.getByRole('combobox')).toHaveValue('')
+      expect(screen.queryByRole('checkbox')).toBeNull()
+      await user.selectOptions(screen.getByRole('combobox'), 'cat:7')
+      await user.click(screen.getByRole('checkbox'))
+      await user.click(move)
+      expect(onMove).toHaveBeenCalledWith({ kind: 'category', categoryId: 7 }, true)
+    })
+
     it('seeds the home collection as the destination and hides keep-link while unchanged', () => {
       renderDialog({ image: homedImage, collectionHomesEnabled: true })
       expect(screen.getByTestId('category-picker')).toHaveValue('col:12')
