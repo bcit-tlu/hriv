@@ -702,11 +702,16 @@ async def test_features_reports_student_access_per_request(monkeypatch):
     from app.main import features
 
     assert Settings().collections_student_access is True
+    assert Settings().collection_domains_enabled is False
     for enabled in (False, True):
         monkeypatch.setattr(settings, "collections_enabled", enabled)
         for student_access in (False, True):
             monkeypatch.setattr(settings, "collections_student_access", student_access)
-            assert (await features()).collections_student_access is student_access
+            for domains in (False, True):
+                monkeypatch.setattr(settings, "collection_domains_enabled", domains)
+                result = await features()
+                assert result.collections_student_access is student_access
+                assert result.collection_domains is (enabled and domains)
 
 
 def test_otel_route_details_resolves_included_routes() -> None:

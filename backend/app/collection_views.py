@@ -29,6 +29,7 @@ from .authz import (
     can_edit_collection,
     can_hide_collection,
     can_transfer_collection,
+    collection_scope_locked,
     can_view_collection,
 )
 from .database import settings
@@ -387,9 +388,8 @@ def _permissions_for(user: User, collection: Collection) -> CollectionPermission
         # The hidden level-lock (epic #1975 §4) enforced in
         # ``update_collection`` must be reported here too, or clients send
         # the scope fields a hidden collection would 403 on.
-        can_change_scope=can_change_collection_scope(user, collection) and not (
-            collection.hidden and not can_hide_collection(user, collection)
-        ),
+        can_change_scope=can_change_collection_scope(user, collection)
+        and not collection_scope_locked(user, collection),
         can_delete=can_delete_collection(user, collection),
         can_transfer=can_transfer_collection(user, collection),
         can_hide=can_hide_collection(user, collection),

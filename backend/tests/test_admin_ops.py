@@ -2067,6 +2067,49 @@ def _home_update_calls(mock_session: AsyncMock) -> list[dict]:
     ]
 
 
+async def test_domains_archive_rejected_before_replacement(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    dump = {
+        "access_model": "access_levels", "categories": [],
+        "users": [{"id": 1, "role": "instructor"}, {"id": 2, "role": "student"}],
+        "images": [{"id": 9, "home_collection_id": 7}],
+        "collections": [
+            {"id": 7, "type": "sequence", "owner_ids": [1], "visibility": "public",
+             "slots": [{"image_id": 9}]},
+            {"id": 8, "owner_ids": [1, 2], "visibility": "public"},
+            {"id": 10, "user_id": 2, "visibility": "public", "hidden": True},
+        ],
+    }
+    path = tmp_path / "archive.json"
+    path.write_text(json.dumps(dump))
+    task = _make_import_task(str(path))
+    session, factory = _make_import_session(task)
+    with patch("app.admin_ops.get_async_session", return_value=factory):
+        await run_db_import(1)
+    assert task.status == "failed"
+    assert "review required before import: 2 collections" in task.error_message
+    assert not any("DELETE FROM" in str(c.args[0]) for c in session.execute.call_args_list)
+
+
+def test_domains_archive_legacy_and_modern_ownership() -> None:
+    row = {"id": 8, "user_id": 1, "type": "sequence", "visibility": "private"}
+    dump = {
+        "users": [{"id": 1, "role": "instructor"}, {"id": 2, "role": "student"}],
+        "images": [], "collections": [row], "categories": [{"id": 3}],
+    }
+    with pytest.raises(ValueError, match="domain review"):
+        admin_ops._validate_collection_domains(dump)
+    row["user_id"] = 2
+    admin_ops._validate_collection_domains(dump)
+    dump["access_model"] = "access_levels"
+    row.update(owner_ids=[1], visibility="public", category_id=3)
+    dump["images"] = [{"home_collection_id": 8}]
+    admin_ops._validate_collection_domains(dump)
+    row["owner_ids"] = [2]
+    with pytest.raises(ValueError, match="domain review"):
+        admin_ops._validate_collection_domains(dump)
+
+
 async def test_run_db_import_restores_collection_home(tmp_path, monkeypatch) -> None:
     """Collection homes round-trip (epic #2091). Images flush before
     collections exist, so the home is written in a second pass after the

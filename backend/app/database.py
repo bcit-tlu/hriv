@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     # collections router answers 404 and the frontend hides the tab; the chart
     # defaults it off and the `latest` overlay turns it on (docs/collections.md).
     collections_enabled: bool = False
+    collection_domains_enabled: bool = False
     markers_enabled: bool = False
     collections_student_access: bool = True
 

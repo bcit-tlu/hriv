@@ -466,6 +466,23 @@ async def test_restore_returns_to_original_home_collection(
         ) == 0
 
 
+async def test_domains_restore_does_not_rehome_in_personal(session_factory, monkeypatch) -> None:
+    async with session_factory() as session:
+        admin = await _get_user(session, await _new_user(session, "admin"))
+        coll_id = await _new_collection(session, admin.id)
+        img_id = await _homed_image(session, coll_id)
+        await session.commit()
+        await delete_image(img_id, admin, False, session)
+        await session.commit()
+        monkeypatch.setattr(settings, "collection_domains_enabled", True)
+        with pytest.raises(HTTPException) as exc:
+            await restore_recycle_bin_images(
+                RecycleBinRestoreRequest(image_ids=[img_id]), admin, session,
+            )
+        assert exc.value.detail == "original_category_missing"
+        assert (await _binned(session, img_id)).home_collection_id is None
+
+
 async def test_restore_orphaned_home_collection_fallback(session_factory) -> None:
     """With the original home collection deleted, restore without a
     destination is 422; a fallback category files the orphans."""
@@ -550,11 +567,13 @@ async def test_restore_destination_modes_mutually_exclusive() -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("domains", [False, True])
 async def test_convert_category_to_collection_preserves_everything(
-    session_factory,
+    session_factory, monkeypatch, domains,
 ) -> None:
     """Order, restrictions, cover, position and hidden state carry across;
     images home in tile order; the category is gone."""
+    monkeypatch.setattr(settings, "collection_domains_enabled", domains)
     async with session_factory() as session:
         instructor = await _get_user(
             session, await _new_user(session, "instructor")
@@ -893,6 +912,21 @@ async def test_convert_collection_rejections(session_factory) -> None:
             ConvertToCategoryRequest(parent_category_id=parent + 99998),
             "Invalid category ID",
         )
+
+
+async def test_domains_cannot_convert_personal_to_category(session_factory, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    async with session_factory() as session:
+        instructor = await _get_user(session, await _new_user(session, "instructor"))
+        parent = await _new_category(session)
+        coll_id = await _new_collection(session, instructor.id)
+        await session.commit()
+        with pytest.raises(HTTPException) as exc:
+            await convert_collection_to_category_endpoint(
+                coll_id, ConvertToCategoryRequest(parent_category_id=parent), instructor, session,
+            )
+        assert exc.value.status_code == 422
+        assert (await session.get(Collection, coll_id)).category_id is None
 
 
 async def test_convert_personal_collection_with_parent_succeeds(

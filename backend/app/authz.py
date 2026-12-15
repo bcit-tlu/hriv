@@ -259,12 +259,33 @@ def can_transfer_collection(user, collection) -> bool:
 
 
 def can_hide_collection(user, collection) -> bool:
-    """Hide/unhide (#1559): curatorial — admins and instructors may hide
-    any collection, mirroring the global edit authority they hold over
-    images and categories. Owners cannot unhide their own collection: an
-    instructor's hide is a deliberate content decision.
-    """
-    return user.role in ("admin", "instructor")
+    """Course curation or moderation of a student's Public set."""
+    if user.role not in ("admin", "instructor"):
+        return False
+    if not settings.collection_domains_enabled or collection is None:
+        return True
+    if collection.category_id is not None:
+        return True
+    return (
+        collection.visibility == "public"
+        and collection.owner_program_id is None
+        and len(collection.owners) == 1
+        and collection.owners[0].role == "student"
+        and not collection.programs and not collection.groups
+    )
+
+
+def collection_scope_locked(user, collection) -> bool:
+    """Keep legacy Personal exceptions accessible without changing their audience."""
+    if settings.collection_domains_enabled and collection.category_id is None:
+        return (
+            collection.hidden
+            or collection.visibility == "restricted"
+            or bool(collection.programs or collection.groups)
+            or collection.owner_program_id is not None
+            or len(collection.owners) != 1
+        )
+    return collection.hidden and not can_hide_collection(user, collection)
 
 
 def can_attach_program_to_collection(user, program_id: int) -> bool:

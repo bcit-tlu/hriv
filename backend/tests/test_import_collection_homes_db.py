@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import (
 from unittest.mock import patch
 
 from app.admin_ops import run_db_import
+from app.database import settings
 from app.models import (
     AdminTask,
     BulkImportJob,
@@ -222,8 +223,9 @@ async def test_restore_without_homes_over_homed_image(session_factory, tmp_path)
         assert image.category_id is None
 
 
+@pytest.mark.parametrize("domains", [False, True])
 async def test_restore_rehomes_images_over_homed_image(
-    session_factory, tmp_path, monkeypatch
+    session_factory, tmp_path, monkeypatch, domains
 ) -> None:
     """Restoring an archive that carries homes over existing homed state:
     the wipe clears homes, the collections import recreates the home, and
@@ -232,7 +234,15 @@ async def test_restore_rehomes_images_over_homed_image(
     async with factory() as session:
         await _seed_homed_image(session)
 
-    task = await _run_import(factory, task_ids, _archive(with_homes=True), tmp_path)
+    monkeypatch.setattr(settings, "collection_domains_enabled", domains)
+    archive = _archive(with_homes=True)
+    if domains:
+        rejected = await _run_import(factory, task_ids, archive, tmp_path)
+        assert rejected.status == "failed"
+        async with factory() as session:
+            assert await session.scalar(select(Image.home_collection_id)) is not None
+        archive["collections"][0]["category_id"] = 1
+    task = await _run_import(factory, task_ids, archive, tmp_path)
 
     assert task.status == "completed", task.error_message
     async with factory() as session:

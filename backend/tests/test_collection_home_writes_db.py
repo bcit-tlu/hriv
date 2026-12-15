@@ -30,6 +30,7 @@ from app.collection_homes import (
     COLLECTION_HOLDS_IMAGES,
     INVALID_HOME_COLLECTION,
     MOVE_REQUIRED,
+    ensure_home_membership,
     validate_home_collection,
 )
 from app.database import settings
@@ -348,11 +349,32 @@ async def test_validate_home_collection_rejects_without_edit_authority(
 # ---------------------------------------------------------------------------
 
 
+async def test_domains_unfiled_sequence_cannot_receive_originals(session_factory, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    async with session_factory() as session:
+        owner_id = await _new_user(session, "instructor")
+        home = await _new_collection(session, owner_id)
+        image_id = await _new_image(session)
+        await session.commit()
+        owner = await _get_user(session, owner_id)
+        with pytest.raises(HTTPException) as exc:
+            await validate_home_collection(session, owner, home)
+        assert exc.value.detail["code"] == INVALID_HOME_COLLECTION
+        # An old queued source may already have passed the initial check.
+        image = await session.get(Image, image_id)
+        with pytest.raises(HTTPException) as exc:
+            await ensure_home_membership(session, image, home)
+        assert exc.value.detail["code"] == INVALID_HOME_COLLECTION
+        assert await _member_ids(session, home) == []
+
+
+@pytest.mark.parametrize("domains", [False, True])
 async def test_move_image_into_collection_appends_membership(
-    session_factory,
+    session_factory, monkeypatch, domains,
 ) -> None:
     """Category-filed image → collection home: unfiled, homed, and appended
     to the end of the member order in the same transaction (rule 6)."""
+    monkeypatch.setattr(settings, "collection_domains_enabled", domains)
     async with session_factory() as session:
         admin_id = await _new_user(session, "admin")
         cat_id = await _new_category(session)
@@ -361,6 +383,8 @@ async def test_move_image_into_collection_appends_membership(
         coll_id = await _new_collection(
             session, admin_id, member_image_ids=[existing_id]
         )
+        if domains:
+            (await session.get(Collection, coll_id)).category_id = cat_id
         await session.commit()
         admin = await _get_user(session, admin_id)
         version_before = await _collection_version(session, coll_id)

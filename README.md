@@ -45,7 +45,7 @@ API for the [password-management validation flow](docs/password-management.md).
 | View image instructor notes                              | Yes   | Yes        | Yes   | No      |
 | Edit image description / instructor note                 | Yes   | Yes        | No    | No      |
 | View collections (API; student deployment gate¶)         | Yes   | Yes        | Yes   | Yes¶    |
-| Create collections‖                                      | Yes   | Yes        | Yes   | Yes     |
+| Create collections (all roles can create Personal)‖      | Yes   | Yes        | Yes   | Yes     |
 | Edit co-owned collections‖                               | Yes   | Yes        | Yes   | Yes     |
 | Delete own collections‖                                  | Yes   | Yes        | Yes\* | Yes\*   |
 | Restrict collections to programs/groups‖                 | Yes   | Yes\*      | No    | No      |
@@ -114,7 +114,14 @@ all non-Private Boards; Private Boards are user-owners-only by default, and
 admins can opt in per request with `admin_access=true` (see ¹). Students see owned Boards, or non-hidden public/restricted Boards
 whose audience admits them. See [docs/markers-and-boards.md](docs/markers-and-boards.md).
 
-‖ Collections support multiple user co-owners plus, or instead of, a program
+‖ With [collection domains](docs/collections.md#collection-domains-2153)
+enabled, shared ownership, program ownership, Restricted audiences and new
+image homes are Course-only. Instructors and admins create Course collections.
+Personal collections have one individual owner, start Private, and can be
+shared publicly without filing. Curators can moderate Public student sets;
+owners cannot hide Personal sets.
+
+By default, collections support multiple user co-owners plus, or instead of, a program
 owner. Every role may create collections (the creator becomes the first user
 owner). Students may own at most 10 collections of each type and may add at
 most 20 images to a sequence collection; synchronized collections keep the

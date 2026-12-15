@@ -15,9 +15,10 @@ The read side ("may this viewer open this image") lives in
 from fastapi import HTTPException
 from sqlalchemy import func, or_, select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import lazyload, selectinload
 
 from .authz import can_edit_collection, can_view_collection
+from .database import settings
 from .models import (
     BulkImportJob,
     Collection,
@@ -76,13 +77,18 @@ def home_eligibility_error(collection: Collection) -> str | None:
     by a program) that are not Private may hold images. Pure predicate so
     the picker-side checks and the validator share one rule.
     """
+    if settings.collection_domains_enabled and collection.category_id is None:
+        return "Personal collections can link images but cannot hold originals"
     if collection.type != "sequence":
         return "Only sequence collections can hold images"
     if collection.visibility == "private":
         return "A collection that holds images can never be Private"
     if collection.owner_program_id is not None:
         return None
-    if any(o.role in ("admin", "instructor") for o in collection.owners):
+    if any(
+        o.role in ("admin", "instructor") and (not settings.collection_domains_enabled or o.active)
+        for o in collection.owners
+    ):
         return None
     return (
         "Only collections owned by an admin or instructor (or by a "
@@ -319,6 +325,10 @@ async def apply_reassignment(
     advances like ``PUT …/owners`` so a member/scope write validated
     against the old version fails its concurrency check.
     """
+    if settings.collection_domains_enabled and any(
+        c.category_id is None for c in collections
+    ):
+        raise HTTPException(409, "Review legacy unfiled image homes before reassignment")
     for collection in collections:
         if all(o.id != target.id for o in collection.owners):
             collection.owners.append(target)
@@ -338,6 +348,19 @@ async def ensure_home_membership(
     or that edit's optimistic-concurrency check cannot fail and the
     newly homed image could be dropped from its own home.
     """
+    # A queue retry or remembered restore destination can predate the
+    # rollout. Check again at the actual home write, not just at enqueue.
+    if settings.collection_domains_enabled:
+        home = await db.scalar(
+            select(Collection)
+            .where(Collection.id == collection_id)
+            .options(lazyload("*"), selectinload(Collection.owners))
+            .execution_options(populate_existing=True)
+            .with_for_update(key_share=True)
+        )
+        reason = home_eligibility_error(home) if home else "Missing home collection"
+        if reason:
+            raise HTTPException(422, invalid_home_collection_detail(reason, collection_id))
     link = await db.scalar(
         select(CollectionImage.id).where(
             CollectionImage.collection_id == collection_id,

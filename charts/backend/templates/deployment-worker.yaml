@@ -73,6 +73,8 @@ spec:
               value: {{ .Values.redis.url | quote }}
             - name: TASK_EXECUTION_MODE
               value: {{ .Values.tasks.executionMode | quote }}
+            - name: COLLECTION_DOMAINS_ENABLED
+              value: {{ .Values.collections.domainsEnabled | quote }}
             - name: REBUILD_PARALLEL_ENABLED
               value: {{ .Values.tasks.rebuild.parallelEnabled | quote }}
             - name: REBUILD_PARALLELISM

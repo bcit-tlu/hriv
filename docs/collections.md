@@ -16,6 +16,60 @@ Epic: [#1409](https://github.com/bcit-tlu/hriv/issues/1409). This page is
 extended as each child issue lands; sections marked _planned_ are not yet
 implemented.
 
+## Collection domains (#2153)
+
+`COLLECTION_DOMAINS_ENABLED` (Helm `collections.domainsEnabled`, default
+`false`) switches the API and worker to the rules below. They supersede
+the original filing, ownership and home rules on this page **only while
+enabled**. There is no new database column. `GET /api/features` advertises
+`collection_domains` when collections and this switch are both enabled.
+It does not grant student access or change Board permissions.
+
+| `POST /api/collections` | Personal: no category            | Course: existing category                                                       |
+| ----------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
+| Creator                 | All roles with collection access | Instructor or admin                                                             |
+| Audience                | Private by default, or Public    | Public by default, or Restricted with authorized targets                        |
+| Student visibility      | Omit `hidden`; no owner Hide     | Hidden by default, even with an explicit audience; send `hidden: false` to show |
+| Owners                  | Exactly one individual           | Existing user, shared and program ownership                                     |
+| Images                  | Links only                       | Links and eligible sequence homes                                               |
+
+Public Personal sets never need filing. A curator may hide or release
+a Public set owned by a student with a `hidden`-only PATCH and version.
+This uses current ownership, not the original creator. Moderation locks
+the audience, not content edits. Never treat a Hidden legacy record as
+evidence of moderation. Review exceptions before enabling, including
+any pending upload destinations. Preserve access, links, owners and
+holds; do not automatically choose an owner, move originals or republish.
+An authorized `PUT /owners` may explicitly assign one individual, not
+add a co-owner. Program transfer is for Course collections.
+
+`POST /{id}/move` and `PATCH /bulk` reject crossing the filing boundary
+in either direction (422, no partial changes). Convert an eligible leaf
+to a Course sequence in place, keeping its existing restrictions, order
+and Hidden state. Only Course sequences can convert back. Upload, bulk
+import, processing retries and restore must not create Personal homes.
+An ineligible remembered home needs a new restore destination. Linking
+an image never changes access to the original.
+
+For inventory, pass `domain=course`, `personal` or `all` to
+`GET /api/collections`, `/api/collections/owners` and `/api/collections/graph`.
+Missing means `all`; the management UI should request `course` explicitly.
+Filtering precedes counting and pagination. The list ETag includes domain.
+The scoped graph only links visible members within that domain; the
+single-collection graph and contextual discovery remain cross-domain.
+`mine`, owner, student-curated and `admin_access` are independent. Private
+records still require ownership or explicit per-request admin opt-in.
+
+**Cutover:** keep off until the instructor walkthrough, exception review,
+compatible UI and an updated read-only audit are complete. Drain queued
+work and coordinate a write pause across old clients, API and workers.
+Refresh clients before resuming: the old form can send separate hide,
+unfile and edit requests; atomicity is per request, not per form.
+For rollback, pause writes and disable the switch on both workloads.
+Recheck Public unfiled curator sets with the previous client; some legacy
+forms may require filing to save. Do not refile or alter the audience
+to make a client happy. No migration or data rewrite is required.
+
 ## Feature flags (`COLLECTIONS_ENABLED`, `COLLECTIONS_STUDENT_ACCESS`)
 
 The independent Markers and Boards dark launch uses `MARKERS_ENABLED`

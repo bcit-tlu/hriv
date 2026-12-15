@@ -29,6 +29,7 @@ from .collection_homes import (
     collection_holds_images_detail,
     detach_terminal_home_writes,
 )
+from .database import settings
 from .models import (
     BulkImportJob,
     Category,
@@ -333,6 +334,12 @@ async def convert_collection_to_category(
     writes homed to the collection block the conversion (422) exactly as
     they block deletion; terminal upload/import records are detached.
     """
+    if settings.collection_domains_enabled and collection.category_id is None:
+        raise _not_convertible(
+            COLLECTION_NOT_CONVERTIBLE,
+            "Personal collections cannot become categories",
+            collection_id=collection.id,
+        )
     if collection.type != "sequence":
         raise _not_convertible(
             COLLECTION_NOT_CONVERTIBLE,

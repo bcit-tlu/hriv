@@ -1629,6 +1629,69 @@ def _write_file(path: str, content: str) -> None:
 # ── Database Import ────────────────────────────────────────
 
 
+def _archive_owner_ids(row: dict) -> list[int]:
+    if row.get("owner_ids") is not None:
+        return row["owner_ids"]
+    return [row["user_id"]] if row.get("user_id") is not None else []
+
+
+def _validate_collection_domains(dump: dict) -> None:
+    """Fail before replacement rather than guessing how to repair an old archive."""
+    roles = {u["id"]: u.get("role", "student") for u in dump["users"]}
+    active = {u["id"] for u in dump["users"] if u.get("active", True)}
+    categories = {c["id"] for c in dump["categories"]}
+    programs = {p["id"] for p in dump.get("programs", [])}
+    groups = {g["id"] for g in dump.get("groups", [])}
+    homes = {
+        i["home_collection_id"] for i in dump["images"]
+        if i.get("home_collection_id") is not None
+    }
+    legacy = dump.get("access_model") is None
+    invalid = 0
+    for row in dump.get("collections", []):
+        owners = set(_archive_owner_ids(row))
+        program = row.get("owner_program_id")
+        curators = {uid for uid in owners if roles.get(uid) in ("admin", "instructor")}
+        visibility = row.get("visibility", "private")
+        hidden = row.get("hidden", False)
+        filed = row.get("category_id") is not None
+        holds = row["id"] in homes
+        targets = set(row.get("program_ids", []))
+        group_targets = set(row.get("group_ids", []))
+        if (
+            not owners.issubset(roles)
+            or not targets.issubset(programs)
+            or not group_targets.issubset(groups)
+            or (program is not None and program not in programs)
+            or (visibility == "restricted") != bool(targets or group_targets)
+        ):
+            invalid += 1
+            continue
+        if filed:
+            if (
+                row["category_id"] not in categories
+                or visibility not in ("public", "restricted")
+                or (holds and row["type"] != "sequence")
+                or (holds and program is None and not (curators & active))
+            ):
+                invalid += 1
+            continue
+        # Legacy replay turns a curator's Private row into Hidden. Stop
+        # instead of silently creating that exception during restore.
+        student_owned = len(owners) == 1 and roles[next(iter(owners))] == "student"
+        if (
+            len(owners) != 1
+            or program is not None
+            or holds
+            or visibility not in ("private", "public")
+            or (legacy and visibility == "private" and curators)
+            or (hidden and not (visibility == "public" and student_owned))
+        ):
+            invalid += 1
+    if invalid:
+        raise ValueError(f"Collection domain review required before import: {invalid} collections")
+
+
 def _validate_image_home_rows(dump: dict) -> None:
     """Validate collection-home rows in an import archive (epic #2091).
 
@@ -1720,6 +1783,8 @@ async def run_db_import(task_id: int) -> None:
                 # Fail fast on invalid collection-home rows before the
                 # destructive deletes below (epic #2091).
                 _validate_image_home_rows(dump)
+                if settings.collection_domains_enabled:
+                    _validate_collection_domains(dump)
 
                 # Archives written before the unified access model (epic
                 # #1975) lack this marker; their rows get the section-12
@@ -2187,9 +2252,7 @@ async def run_db_import(task_id: int) -> None:
                     # Owner rows (#1531): new-format dumps carry owner_ids;
                     # older dumps only have the single-owner user_id, which
                     # backfills one owner row (it also remains the creator).
-                    owner_ids = c.get("owner_ids")
-                    if owner_ids is None:
-                        owner_ids = [c["user_id"]] if c.get("user_id") is not None else []
+                    owner_ids = _archive_owner_ids(c)
                     if owner_ids:
                         owners = (await data_session.execute(
                             select(User).where(User.id.in_(owner_ids))
