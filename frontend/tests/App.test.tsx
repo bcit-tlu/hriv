@@ -2818,7 +2818,15 @@ describe('App shell interactions', () => {
     )
     render(<App />)
     const detail = await screen.findByTestId('collections-page')
+    // The feature response mounts the page before the URL-sync effect
+    // replaces the initial generic collections entry with the inventory.
+    await waitFor(() => expect(window.history.state?.page).toBe('manage-collections'))
+    expect(detail).toHaveAttribute('data-item', '99')
+    const initialUrl = window.location.href
+    const initialIndex = window.history.state.historyIndex
     fireEvent.click(screen.getByText('Select item 99'))
+    expect(window.history.state.historyIndex).toBe(initialIndex)
+    expect(window.location.href).toBe(initialUrl)
     expect(window.history.state.page).toBe('manage-collections')
     expect(new URLSearchParams(window.location.search).get('domain')).toBe('personal')
     fireEvent.click(screen.getByText('Close collection'))
