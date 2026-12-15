@@ -56,6 +56,20 @@ import, processing retries and restore must not create Personal homes.
 An ineligible remembered home needs a new restore destination. Linking
 an image never changes access to the original.
 
+**Manage > Collections (#2154)** opens on Course in Table view. The compact
+navigation drawer has the same destination. Staff can inspect collections
+without gaining the other Manage actions. Students have no inventory entry.
+Personal includes the **visible inventory**, not just your own work. Use
+Owner to narrow it. All combines both domains. Changing Table/Graph or
+clearing facets keeps the selected domain. Table selections clear when the
+domain changes. The app-bar gallery has no inventory controls.
+
+`?page=manage-collections&domain=personal` restores that scope. Missing or
+invalid domains default to Course. Closing a collection returns to its
+inventory view and filters; Admin view is never encoded in a link and
+resets on leaving management. Admin recovery stays on the Admin page.
+With domains disabled, the old management URL still opens the legacy table.
+
 For inventory, pass `domain=course`, `personal` or `all` to
 `GET /api/collections`, `/api/collections/owners` and `/api/collections/graph`.
 Missing means `all`; the management UI should request `course` explicitly.

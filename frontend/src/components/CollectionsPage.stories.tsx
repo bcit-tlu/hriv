@@ -219,6 +219,7 @@ const filedDetail: Collection = {
 
 interface StoryArgs {
   role: Role
+  inventory?: boolean
   /** Seed for the shared Type filter (was the sub-page before #1629). */
   typeFilter?: 'all' | 'sequence' | 'synchronized'
   categories?: Category[]
@@ -238,6 +239,9 @@ interface StoryArgs {
 }
 
 function CollectionsPageExample(args: StoryArgs) {
+  const [domain, setDomain] = useState<CollectionListFilters['domain']>(
+    args.inventory ? 'course' : undefined,
+  )
   const [filters, setFilters] = useState<CollectionListFilters>({
     type: args.typeFilter ?? 'all',
     mine: false,
@@ -256,7 +260,8 @@ function CollectionsPageExample(args: StoryArgs) {
   const user = makeUser(args.role)
   // The real page receives a server-filtered/sorted/paged list; mirror that
   // here so the filter bar and pagination have effect.
-  const all = args.collections.filter((c) => matchesCollectionFilters(c, filters, user))
+  const scopedFilters = { ...filters, domain }
+  const all = args.collections.filter((c) => matchesCollectionFilters(c, scopedFilters, user))
   // Fixture order stands in for the server's ordering — the sort state is
   // still tracked so header clicks respond, but rows are not reordered.
   void sort
@@ -265,6 +270,12 @@ function CollectionsPageExample(args: StoryArgs) {
     <AuthContext.Provider value={makeAuth(user)}>
       <Box sx={{ p: 3 }}>
         <CollectionsPage
+          domainsEnabled={args.inventory}
+          accessLevelsEnabled={args.inventory}
+          onDomainChange={(next) => {
+            setDomain(next)
+            setPage(0)
+          }}
           currentUser={user}
           programs={programs}
           groups={[]}
@@ -282,7 +293,7 @@ function CollectionsPageExample(args: StoryArgs) {
           listMode="full"
           loading={args.loading}
           error={args.error}
-          filters={filters}
+          filters={scopedFilters}
           onFiltersChange={(next) => {
             setFilters(next)
             setPage(0)
@@ -393,6 +404,43 @@ export const Filtered: Story = {
     await expect(cards).toHaveLength(1)
     await expect(cards[0]).toHaveTextContent('Skull comparison')
     await expect(canvas.getAllByRole('button', { name: /^Edit / })).not.toHaveLength(0)
+  },
+}
+
+export const Inventory: Story = {
+  name: 'Manage Collections',
+  args: {
+    inventory: true,
+    collectionHomes: true,
+    categories: browseTree,
+    collections: [
+      makeSummary({ id: 11, name: 'Revision set' }),
+      makeSummary({
+        id: 12,
+        name: 'Lab 3 slides',
+        type: 'sequence',
+        visibility: 'public',
+        categoryId: 30,
+      }),
+      makeSummary({
+        id: 13,
+        name: 'Fracture healing',
+        visibility: 'public',
+        hidden: true,
+        categoryId: 30,
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('tab', { name: 'Course' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await expect(canvas.queryByText('Revision set')).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('tab', { name: 'All' }))
+    await expect(canvas.getByText('Revision set')).toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('tab', { name: 'Course' }))
   },
 }
 

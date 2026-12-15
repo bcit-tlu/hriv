@@ -338,6 +338,41 @@ describe('CollectionsPage', () => {
     })
   })
 
+  it('keeps scope independent of Table/Graph and never offers Cards in Manage', async () => {
+    const onDomainChange = vi.fn()
+    renderPage({
+      domainsEnabled: true,
+      onDomainChange,
+      filters: { ...DEFAULT_COLLECTION_FILTERS, domain: 'personal' },
+      accessLevelsEnabled: true,
+    })
+    expect(screen.getByRole('heading', { name: 'Manage Collections' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cards view' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Table view' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByText('Admin view')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
+    await waitFor(() =>
+      expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, false, 'personal'),
+    )
+    expect(screen.getByRole('tab', { name: 'Personal' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('tab', { name: 'All' }))
+    expect(onDomainChange).toHaveBeenCalledWith('all')
+  })
+
+  it('keeps management actions off the app-bar gallery when domains are enabled', () => {
+    renderPage({
+      domainsEnabled: true,
+      accessLevelsEnabled: true,
+      myCollections: [],
+      initialView: 'table',
+    })
+    expect(screen.queryByTestId('collections-view-toggle')).not.toBeInTheDocument()
+    expect(screen.queryByText('Admin view')).not.toBeInTheDocument()
+  })
+
   describe('views (#1629)', () => {
     it('switches between Cards, Table and Graph via the view toggle', async () => {
       renderPage({ collections: [makeCollectionSummary({ id: 1 })] })
@@ -350,7 +385,7 @@ describe('CollectionsPage', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
       await waitFor(() =>
-        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, false),
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, false, undefined),
       )
       expect(await screen.findByTestId('collections-graph')).toBeInTheDocument()
 
@@ -373,16 +408,16 @@ describe('CollectionsPage', () => {
       renderPage({ collections: [makeCollectionSummary({ id: 1 })] })
       fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
       await waitFor(() =>
-        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, false),
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, false, undefined),
       )
 
       fireEvent.click(screen.getByRole('button', { name: '2nd order' }))
       await waitFor(() =>
-        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(2, undefined, false),
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(2, undefined, false, undefined),
       )
       fireEvent.click(screen.getByRole('button', { name: '3rd order' }))
       await waitFor(() =>
-        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(3, undefined, false),
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(3, undefined, false, undefined),
       )
     })
 
@@ -390,7 +425,7 @@ describe('CollectionsPage', () => {
       renderPage({ collections: [makeCollectionSummary({ id: 1 })] })
       fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
       await waitFor(() =>
-        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, false),
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, false, undefined),
       )
       expect(screen.getByRole('button', { name: 'Shared only' })).toBeDisabled()
     })
@@ -489,7 +524,7 @@ describe('CollectionsPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
       fireEvent.click(await screen.findByRole('button', { name: '3rd order' }))
       await waitFor(() =>
-        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(3, undefined, false),
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(3, undefined, false, undefined),
       )
 
       // Isolated categories still have a graph — the collection empty
@@ -2808,7 +2843,7 @@ describe('CollectionsPage', () => {
       })
       fireEvent.click(screen.getByRole('button', { name: 'Graph view' }))
       await waitFor(() =>
-        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, true),
+        expect(fetchCollectionsGraphMock).toHaveBeenCalledWith(1, undefined, true, undefined),
       )
     })
   })

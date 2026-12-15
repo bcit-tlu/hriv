@@ -756,6 +756,20 @@ independent. The legacy UI cases below assume domains are off.
    and without admin opt-in. Switch domains using the previous ETag; expect
    a fresh response. Turn the switch off and verify previous behavior.
 
+## Test Case 10d: Manage Collections (#2154)
+
+1. With domains enabled, open Manage > Collections on desktop and compact
+   layouts. Check staff have no other Manage actions, instructors retain
+   Categories, and students have no inventory even via `?page=manage-collections`.
+2. Expect Course and Table. Select rows, switch to Personal and verify
+   selection, page, count and owners reset. Compare All. Filter by owner,
+   switch to Graph, open a collection and close it. Verify scope and view
+   remain. Check Back, Forward and a reload of the inventory link.
+3. As admin, check another user's Private set is absent until Admin view
+   is selected. Confirm it stays out of search, destination pickers and
+   the app-bar gallery. Reopen Manage and verify elevation is off. Test
+   ownerless recovery independently. Repeat the old URL with domains off.
+
 ## Test Case 11: Collections UI — Create, View, Share, Transfer, Reassign (UI)
 
 **Purpose:** End-to-end walkthrough of the unified Collections page, its

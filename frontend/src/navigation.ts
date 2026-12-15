@@ -1,3 +1,12 @@
+import type { CollectionDomain } from './api'
+
+export const INVENTORY_PAGE = 'manage-collections'
+
+export function inventoryDomainFromUrl(): CollectionDomain {
+  const value = new URLSearchParams(window.location.search).get('domain')
+  return value === 'personal' || value === 'all' ? value : 'course'
+}
+
 export type NavigationPage =
   'browse' | 'collections' | 'manage' | 'measurement' | 'people' | 'admin'
 export type NavigationSection = 'primary' | 'manage' | 'account'
@@ -23,6 +32,7 @@ export interface NavigationItem {
   requiresViewPeople?: boolean
   /** Hidden unless the deployment's `collections` feature flag is on. */
   requiresCollections?: boolean
+  requiresInventory?: boolean
   /** Hidden once `collection_homes` replaces the tab with the My
    *  Collections page reached from the app bar (epic #2091, #2102). */
   hiddenUnderCollectionHomes?: boolean
@@ -76,6 +86,13 @@ const navigationItems: readonly NavigationItem[] = [
     requiresEditContent: true,
   },
   {
+    id: INVENTORY_PAGE,
+    label: 'Collections',
+    section: 'manage',
+    icon: 'collections',
+    requiresInventory: true,
+  },
+  {
     id: 'programs',
     label: 'Programs',
     section: 'manage',
@@ -122,12 +139,14 @@ export function getNavigationItems({
   canViewPeople,
   collectionsEnabled,
   collectionHomesEnabled = false,
+  inventoryEnabled = false,
 }: {
   canEditContent: boolean
   canManageUsers: boolean
   canViewPeople: boolean
   collectionsEnabled: boolean
   collectionHomesEnabled?: boolean
+  inventoryEnabled?: boolean
 }): NavigationItem[] {
   return navigationItems.filter(
     (item) =>
@@ -135,6 +154,7 @@ export function getNavigationItems({
       (!item.requiresManageUsers || canManageUsers) &&
       (!item.requiresViewPeople || canViewPeople) &&
       (!item.requiresCollections || collectionsEnabled) &&
+      (!item.requiresInventory || inventoryEnabled) &&
       (!item.hiddenUnderCollectionHomes || !collectionHomesEnabled),
   )
 }

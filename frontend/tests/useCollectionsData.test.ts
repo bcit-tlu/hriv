@@ -654,7 +654,52 @@ describe('useCollectionsData', () => {
       ]),
     )
     expect(fetchCollectionsMock).toHaveBeenCalledWith({})
-    expect(fetchCollectionOwnersMock).toHaveBeenCalledWith(undefined, undefined, false)
+    expect(fetchCollectionOwnersMock).toHaveBeenCalledWith(undefined, undefined, false, undefined)
+  })
+
+  it('scopes rows, paging and owners and drops elevation outside the inventory', async () => {
+    fetchCollectionsMock.mockResolvedValue([])
+    const { result, rerender } = renderData(
+      { inventoryDomain: 'course', listMode: 'paged', accessLevelsEnabled: true },
+      makeUser({ role: 'admin' }),
+    )
+    await waitFor(() =>
+      expect(fetchCollectionOwnersMock).toHaveBeenLastCalledWith(
+        undefined,
+        undefined,
+        false,
+        'course',
+      ),
+    )
+    act(() => result.current.setFilters({ ...result.current.filters, adminAccess: true, q: 'lab' }))
+    act(() => result.current.setPage(2))
+    await waitFor(() =>
+      expect(fetchCollectionsPagedMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ domain: 'course', admin_access: true, page: 3 }),
+      ),
+    )
+    rerender({ inventoryDomain: 'personal' })
+    await waitFor(() =>
+      expect(fetchCollectionOwnersMock).toHaveBeenLastCalledWith(
+        undefined,
+        undefined,
+        true,
+        'personal',
+      ),
+    )
+    expect(fetchCollectionsPagedMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ domain: 'personal', page: 1, q: 'lab' }),
+    )
+    rerender({ inventoryDomain: undefined })
+    await waitFor(() =>
+      expect(fetchCollectionOwnersMock).toHaveBeenLastCalledWith(
+        undefined,
+        undefined,
+        false,
+        undefined,
+      ),
+    )
+    expect(result.current.filters).toEqual(DEFAULT_COLLECTION_FILTERS)
   })
 
   it('does not duplicate the initial list request when StrictMode replays effects', async () => {
@@ -851,7 +896,12 @@ describe('useCollectionsData', () => {
     )
     await waitFor(() => expect(result.current.collections).toHaveLength(1))
     await waitFor(() =>
-      expect(fetchCollectionOwnersMock).toHaveBeenLastCalledWith(undefined, undefined, false),
+      expect(fetchCollectionOwnersMock).toHaveBeenLastCalledWith(
+        undefined,
+        undefined,
+        false,
+        undefined,
+      ),
     )
     expect(result.current.ownerOptions).toHaveLength(2)
   })
@@ -868,7 +918,7 @@ describe('useCollectionsData', () => {
   it('passes the active type facet to the owners endpoint', async () => {
     const { result } = renderData({ type: 'sequence' })
     await waitFor(() => expect(result.current.loading).toBe(false))
-    expect(fetchCollectionOwnersMock).toHaveBeenCalledWith('sequence', undefined, false)
+    expect(fetchCollectionOwnersMock).toHaveBeenCalledWith('sequence', undefined, false, undefined)
   })
 
   it('sends admin_access on list, detail and writes only after an admin opts in', async () => {
