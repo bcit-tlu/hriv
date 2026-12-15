@@ -1220,11 +1220,8 @@ export default function SearchModal({
         {(savedViews.error || stageError) && (
           <Alert severity="error">{stageError || savedViews.error}</Alert>
         )}
-        {selectMode && markersEnabled && (
-          <Typography variant="body2">
-            Click a Board or Marker result to add its saved views to the draft.
-          </Typography>
-        )}
+        {/* Board/Marker draft hint removed — the picker results carry their
+            own affordance labels (#2139 copy pass). */}
         <TextField
           autoFocus
           fullWidth

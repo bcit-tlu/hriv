@@ -63,7 +63,7 @@ export default function ConvertToPersonalCollectionDialog({
       <DialogTitle>Convert to personal collection</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          Convert <strong>{collection?.name}</strong> to a personal collection? It is no longer
+          Convert <strong>{collection?.name}</strong> to a personal collection? It will no longer be
           available within categories but can be opened from the{' '}
           <CollectionsIcon
             fontSize="inherit"

@@ -864,7 +864,7 @@ describe('CollectionEditDialog', () => {
     })
 
     // Epic #2091 decision 12 verbs (#2102) — filing mode becomes "move to a
-    // course category" once collection homes replace filing vocabulary.
+    // different category" once collection homes replace filing vocabulary.
     it('titles filing mode with the decision-12 verb under collection homes (#2102)', () => {
       renderDialog(
         {
@@ -884,7 +884,7 @@ describe('CollectionEditDialog', () => {
         },
         makeAuth('instructor'),
       )
-      expect(screen.getByText('Move to a course category')).toBeInTheDocument()
+      expect(screen.getByText('Move to a different category')).toBeInTheDocument()
       expect(screen.queryByText('File Collection')).not.toBeInTheDocument()
     })
 

@@ -1262,16 +1262,7 @@ export default function CollectionManageDialog({
               {selecting
                 ? 'Click thumbnails to select them, then use the button below to stage the ' +
                   'removal. Choose Multi-select again to go back to reordering.'
-                : positional
-                  ? 'Drag an image over another to swap positions. Remove images with the X. ' +
-                    'Changes apply when you choose Done.'
-                  : collectionHomesEnabled
-                    ? 'Drag thumbnails to reorder. A linked image’s corner X removes it from ' +
-                      'this collection only — the image stays where it lives; an image that ' +
-                      'lives here has no X — use its corner menu to Move or Delete it. ' +
-                      'Changes apply when you choose Done.'
-                    : 'Drag thumbnails to reorder, or use a tile’s corner control to remove an image ' +
-                      'from the collection. Changes apply when you choose Done.'}
+                : 'Drag thumbnails to reorder or X to delete. Changes apply when you choose Done.'}
             </Typography>
           )}
           {/* Homed/linked split (#2101) — the counts follow the staged list,

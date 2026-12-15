@@ -192,10 +192,10 @@ describe('MoveCollectionDialog', () => {
       />,
     )
 
-    expect(screen.getByText('Move to a course category')).toBeInTheDocument()
+    expect(screen.getByText('Move to a different category')).toBeInTheDocument()
     expect(screen.queryByText('Move Collection')).not.toBeInTheDocument()
     expect(
-      screen.getByText(/Choose a category for “Epithelia”\. Collections without a/),
+      screen.getByText(/Choose a new category for “Epithelia”\. Collections without a/),
     ).toBeInTheDocument()
   })
 

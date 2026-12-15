@@ -1530,7 +1530,7 @@ committed on Save) in the edit modals.
   reassign surface, resolving the write version from a fresh detail read —
   instead of deep-linking into the pre-filtered fleet table.
 - **Given** the move/edit dialogs, **Then** filing verbs
-  read "Move to a course category" (epic decision 12), and the category
+  read "Move to a different category" (epic decision 12), and the category
   picker offers only real course categories — the root row is blank,
   greyed out, and non-selectable, the unfiled state reads "No category"
   in muted text, and unfiling is reached through the manage-structure

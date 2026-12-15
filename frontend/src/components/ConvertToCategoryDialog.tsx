@@ -58,14 +58,13 @@ export default function ConvertToCategoryDialog({
 
   return (
     <Dialog open={collection != null} onClose={onCancel}>
-      <DialogTitle>Convert to category</DialogTitle>
+      <DialogTitle>
+        Convert <strong>{collection?.name}</strong> to a category?
+      </DialogTitle>
       <DialogContent>
         <DialogContentText>
-          Convert <strong>{collection?.name}</strong> to a category?
-        </DialogContentText>
-        <DialogContentText sx={{ mt: 1 }}>
-          Images that live in this collection move into a new category filed where the collection is
-          now. The collection is removed.
+          Images that live in this collection move into a new category with the name{' '}
+          <strong>{collection?.name}</strong>.
         </DialogContentText>
         {(convertToCategoryImpact?.linked_members.length ?? 0) > 0 && (
           <DialogContentText sx={{ mt: 1 }}>

@@ -88,7 +88,7 @@ export const Basic: Story = {
     }),
   play: async ({ canvasElement, args }) => {
     const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Convert to category' })
+    const dialog = await body.findByRole('dialog', { name: /Convert .+ to a category\?/ })
     await waitFor(() => expect(within(dialog).getByText(/Slide 9, Slide 10/)).toBeVisible())
     await expect(within(dialog).getByText(/1 saved view and 2 labels are lost/)).toBeVisible()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Convert' }))

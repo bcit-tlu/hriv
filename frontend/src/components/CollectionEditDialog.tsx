@@ -472,7 +472,7 @@ export default function CollectionEditDialog({
             ? canEditMeta
               ? 'Edit Collection'
               : collectionHomesEnabled
-                ? 'Move to a course category'
+                ? 'Move to a different category'
                 : 'File Collection'
             : 'New Collection'}
         </DialogTitle>

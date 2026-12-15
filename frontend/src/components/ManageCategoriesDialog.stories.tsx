@@ -249,7 +249,7 @@ export const ConvertToCategoryConfirmation: Story = {
     await waitFor(() => expect(body.getByRole('menu')).toBeVisible())
     await userEvent.click(body.getByRole('menuitem', { name: 'Convert to category' }))
     await waitFor(() =>
-      expect(body.getByRole('dialog', { name: 'Convert to category' })).toBeVisible(),
+      expect(body.getByRole('dialog', { name: /Convert .+ to a category\?/ })).toBeVisible(),
     )
     await expect(body.getByText(/Skull x-ray, Hand x-ray/)).toBeInTheDocument()
     await expect(body.getByText('2 saved views and 3 labels are lost.')).toBeInTheDocument()

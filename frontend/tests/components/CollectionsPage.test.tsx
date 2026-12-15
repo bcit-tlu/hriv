@@ -2305,7 +2305,9 @@ describe('CollectionsPage', () => {
 
       await user.click(screen.getByRole('button', { name: 'More collection actions' }))
       await user.click(await screen.findByRole('menuitem', { name: 'Convert to category' }))
-      const convDialog = await screen.findByRole('dialog', { name: 'Convert to category' })
+      const convDialog = await screen.findByRole('dialog', {
+        name: /Convert .+ to a category\?/,
+      })
       await waitFor(() =>
         expect(within(convDialog).getByRole('button', { name: 'Convert' })).toBeEnabled(),
       )
