@@ -1879,7 +1879,9 @@ describe('App breadcrumbs', () => {
     const groupChip = within(imageBreadcrumb as HTMLElement)
       .getByText('Lab A2')
       .closest('[data-testid="group-chip"]')
-    const hiddenButton = screen.getByRole('button', { name: 'Visibility: Hidden by category' })
+    const hiddenButton = screen.getByRole('button', {
+      name: 'Image visibility: Hidden by Category',
+    })
     const editButton = screen.getByRole('button', { name: 'Edit image details' })
     const shareButton = await screen.findByRole('button', { name: 'Share View' })
 
@@ -4354,7 +4356,7 @@ describe('App "Add to Collection" from the image view (#1415)', () => {
       expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
-    return await screen.findByRole('button', { name: 'Add to Collection' })
+    return await screen.findByRole('button', { name: 'Add to collection' })
   }
 
   it('offers visible Add to Collection and Share View buttons for a student (#2150 revert)', async () => {
@@ -4375,7 +4377,7 @@ describe('App "Add to Collection" from the image view (#1415)', () => {
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
     expect(await screen.findByRole('button', { name: 'Share View' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add to Collection' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add to collection' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Delete image/ })).not.toBeInTheDocument()
   })
 
@@ -4395,7 +4397,7 @@ describe('App "Add to Collection" from the image view (#1415)', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
     fireEvent.click(screen.getByRole('button', { name: 'Enter canvas edit' }))
-    expect(screen.getByRole('button', { name: 'Add to Collection' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add to collection' })).toBeDisabled()
     expect(screen.queryByTestId('add-to-collection-dialog')).not.toBeInTheDocument()
   })
 
@@ -4406,7 +4408,7 @@ describe('App "Add to Collection" from the image view (#1415)', () => {
       expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('true'),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
-    expect(screen.getByRole('button', { name: 'Add to Collection' })).toHaveStyle({
+    expect(screen.getByRole('button', { name: 'Add to collection' })).toHaveStyle({
       filter: 'grayscale(1)',
     })
   })

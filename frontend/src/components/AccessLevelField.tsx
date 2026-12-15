@@ -6,6 +6,7 @@ import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
 import LockIcon from '@mui/icons-material/Lock'
+import CollectionsIcon from '@mui/icons-material/Collections'
 import type { ReactNode } from 'react'
 import { ACCESS_LEVEL_LABELS } from '../accessLevel'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
@@ -70,8 +71,9 @@ export interface AccessLevelFieldProps {
    * Collection-homes unfiling verb (#2102 operator refinement): on the
    * collection editor, picking Private on a filed collection IS the unfile
    * — the option stays enabled, drops its "only you"/"only owners"
-   * descriptor, and carries the consequence caption instead of the legacy
-   * disabled reason. The staged save unfiles before PATCHing private
+   * descriptor, and reveals the consequence info box on selection instead
+   * of the legacy disabled reason. The staged save unfiles before PATCHing
+   * private
    * (#1982 chain). Pass only when the baseline record is filed; it outranks
    * `filed` but never `holdsImages` (a holder can never be Private).
    */
@@ -174,11 +176,9 @@ export default function AccessLevelField({
             reason:
               !disabled && canChangeScope && holdsImages
                 ? `This ${noun} holds images — move its images out first to make it Private.`
-                : !disabled && canChangeScope && unfileOnPrivate
-                  ? 'Collection will move from this category to the My Collections page'
-                  : !disabled && canChangeScope && filed
-                    ? `This ${noun} is categorized — remove it from the category to make it Private.`
-                    : null,
+                : !disabled && canChangeScope && !unfileOnPrivate && filed
+                  ? `This ${noun} is categorized — remove it from the category to make it Private.`
+                  : null,
           },
         ]),
     {
@@ -307,6 +307,22 @@ export default function AccessLevelField({
         <Typography variant="caption" color="text.secondary" display="block">
           Only an owner can change who this {noun} is visible to.
         </Typography>
+      )}
+
+      {/* Picking Private on a filed collection IS the unfile (#2102) — the
+          consequence surfaces as an info box on selection, the same way
+          Restricted reveals its scope picks, instead of a caption under the
+          option. */}
+      {audience === 'private' && unfileOnPrivate && (
+        <Alert severity="info" sx={{ mt: 1 }}>
+          Collection will move from this category to your Personal Collections{' '}
+          <CollectionsIcon
+            fontSize="inherit"
+            sx={{ verticalAlign: '-0.125em', mr: 0.25 }}
+            aria-hidden
+          />
+          page.
+        </Alert>
       )}
 
       {picksVisible && (

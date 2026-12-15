@@ -2168,7 +2168,9 @@ describe('CollectionsPage', () => {
 
     it('hides upload/move/delete image actions from student co-owners (#2101)', async () => {
       // Home-capable sequence (instructor co-owner keeps eligibility) that
-      // the signed-in student may EDIT — but image writes need staff.
+      // the signed-in student may EDIT — but image writes need staff. The
+      // header carries no upload button at all (#2150 follow-up) — intake
+      // lives in the Manage dialog, which must not offer it either.
       const user = userEvent.setup()
       const detail = makeCollection({
         id: 9,
@@ -2187,7 +2189,6 @@ describe('CollectionsPage', () => {
         onRequestCollectionUpload: vi.fn(),
       })
 
-      expect(screen.queryByRole('button', { name: 'Upload Images' })).not.toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeUndefined()
@@ -2195,7 +2196,7 @@ describe('CollectionsPage', () => {
       expect(props.onDeleteImage).toBeUndefined()
     })
 
-    it('offers upload/move/delete image actions to instructor owners (#2101)', async () => {
+    it('offers upload/move/delete image actions to instructor owners via the Manage dialog (#2101)', async () => {
       const user = userEvent.setup()
       const detail = makeCollection({ id: 9, type: 'sequence', visibility: 'public' })
       renderPage({
@@ -2206,7 +2207,9 @@ describe('CollectionsPage', () => {
         onRequestCollectionUpload: vi.fn(),
       })
 
-      expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
+      // Upload lives only inside Manage Images now — the detail header's
+      // actions are Graph View (synchronized) + Manage Images.
+      expect(screen.queryByRole('button', { name: 'Upload Images' })).not.toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeDefined()
@@ -2382,17 +2385,26 @@ describe('CollectionsPage', () => {
       expect(sequenceViewerProps.current?.hidden).toBe(true)
     })
 
-    it('shows no hide/show control in the detail header — hiding lives in Edit', () => {
+    it('carries the visibility state trigger in the detail header (#2147/#2150)', async () => {
+      const user = userEvent.setup()
+      const onToggleHidden = vi.fn().mockResolvedValue(undefined)
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
           id: 9,
+          // Public — Private can never pair with hidden, so it greys the
+          // trigger (#2028).
+          visibility: 'public',
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
+        onToggleHidden,
       })
-      expect(screen.queryByTestId('collection-hide-toggle')).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Hide collection' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Show collection' })).not.toBeInTheDocument()
+      // The state trigger reports Visible and offers "Hide collection" —
+      // the verb rides the menu, not the header.
+      const trigger = screen.getByRole('button', { name: 'Collection visibility: Visible' })
+      await user.click(trigger)
+      await user.click(await screen.findByRole('menuitem', { name: 'Hide collection' }))
+      await waitFor(() => expect(onToggleHidden).toHaveBeenCalled())
     })
 
     it('calls onToggleHidden from the table visibility switch', async () => {
@@ -2778,9 +2790,12 @@ describe('CollectionsPage', () => {
         onMoveCollectionToCategory,
       })
       await user.click(screen.getByRole('button', { name: 'Edit collection' }))
-      // The header Hide button is the curatorial carve-out, clickable
+      // The header state trigger is the curatorial carve-out, clickable
       // without scope authority (#1982/#2028).
-      await user.click(await screen.findByRole('button', { name: /hide \w+ from students/i }))
+      await user.click(
+        await screen.findByRole('button', { name: 'Collection visibility: Visible' }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Hide collection' }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       // {hidden, version} rides the backend's curatorial hidden-only path.

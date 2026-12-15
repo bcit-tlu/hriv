@@ -755,7 +755,7 @@ it('merges a concurrent slot removal without removing another view of the same i
 
 describe('CollectionManageDialog — homed/linked members (#2101)', () => {
   // manageCollection's id is 1 (fixture default): members with
-  // homeCollectionId 1 live here; anything else is linked.
+  // homeCollectionId 1 exist only here; anything else is linked.
   const mixedCollection = () =>
     manageCollection({
       images: [
@@ -819,10 +819,10 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
     expect(screen.queryByTestId('linked-member-badge')).toBeNull()
   })
 
-  it('counts the staged homed/linked split in the header', () => {
+  it('counts the staged homed/linked split in the footer', () => {
     renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
     expect(screen.getByTestId('manage-homed-linked-counts')).toHaveTextContent(
-      '2 images live here · 1 image is linked from elsewhere',
+      '2 images exist only in this collection · 1 image is linked from elsewhere',
     )
   })
 

@@ -18,7 +18,6 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
 import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import CollectionsIcon from '@mui/icons-material/Collections'
 import EditIcon from '@mui/icons-material/Edit'
@@ -77,7 +76,7 @@ import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
-import HideShowButton from './HideShowButton'
+import VisibilityStateMenu from './VisibilityStateMenu'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { buildCategoryPaths } from './CategoryBreadcrumb'
 import {
@@ -353,7 +352,6 @@ function CollectionDetailHeader({
   onEdit,
   onTransfer,
   onManage,
-  onUpload,
   onOpenGraph,
   onToggleHidden,
   canFile,
@@ -379,10 +377,6 @@ function CollectionDetailHeader({
   onTransfer?: () => void
   /** Opens the member Manage dialog (#1566) — replaces the Reorder toggle. */
   onManage?: () => void
-  /** Upload straight into the collection (#2101) — the upload modal opens
-   *  with the destination pre-set. Passed only for home-capable sequence
-   *  collections the caller may edit. */
-  onUpload?: () => void
   /** Opens the Graph View dialog (#1630) — read-only, shown to everyone. */
   onOpenGraph?: () => void
   /** One-click hide/show on the page itself (#2147) — Show still confirms
@@ -602,13 +596,34 @@ function CollectionDetailHeader({
                   size="small"
                   onClick={onEdit}
                   aria-label="Edit collection"
-                  sx={{ ml: 0.25, p: 0, verticalAlign: 'middle', ...hiddenSx }}
+                  sx={{ ml: 0.25, ...hiddenSx }}
                 >
                   <EditIcon sx={{ fontSize: 16 }} />
                 </IconButton>
               )}
             </Box>
           </Breadcrumbs>
+          {/* One-click hide/show (#2147) — the #2150 state trigger sits with
+              the collection's metadata, before the scope chips: hide
+              authority comes from `permissions.canHide`, a collection under
+              a hidden category reports the locked "Hidden by Category"
+              state, and private can't pair with hidden. The trigger carries
+              its own hidden styling so it stays out of the grayscale
+              cluster. */}
+          {onToggleHidden &&
+            (collection.permissions.canHide || collection.hidden || categoryHidden) && (
+              <VisibilityStateMenu
+                noun="collection"
+                hidden={collection.hidden}
+                inheritedHidden={categoryHidden === true}
+                inheritedLabel="Hidden by Category"
+                inheritedTooltip="This collection is hidden because its category is hidden."
+                onToggle={() => onToggleHidden(collection)}
+                disabled={!collection.permissions.canHide || collection.visibility === 'private'}
+                contextKey={collection.id}
+                sx={hiddenSx}
+              />
+            )}
           {/* Restriction chips sit right after the breadcrumb — the same
               slot the image view renders them in: the collection's own
               scope solid, the filed category's scope at inherited opacity
@@ -635,32 +650,6 @@ function CollectionDetailHeader({
           ))}
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
-          {/* One-click hide/show (#2147) — mirrors the Edit dialog's
-              HideShowButton rules: hide authority comes from
-              `permissions.canHide`, a collection under a hidden category
-              reports the locked "Hidden by Category" state, and private
-              can't pair with hidden. The button carries its own hidden
-              styling so it stays out of the grayscale cluster. */}
-          {onToggleHidden &&
-            (collection.permissions.canHide || collection.hidden || categoryHidden) && (
-              <HideShowButton
-                noun="Collection"
-                hidden={collection.hidden}
-                onToggle={() => onToggleHidden(collection)}
-                disabled={
-                  !collection.permissions.canHide ||
-                  collection.visibility === 'private' ||
-                  categoryHidden === true
-                }
-                disabledLabel={
-                  categoryHidden
-                    ? 'Hidden by Category'
-                    : !collection.permissions.canHide
-                      ? 'Hidden'
-                      : undefined
-                }
-              />
-            )}
           {/* Graph View — read-only, shown to everyone on a synchronized
               collection. On a sequence collection it lives in the viewer
               panel's Links tab instead. */}
@@ -674,22 +663,6 @@ function CollectionDetailHeader({
               sx={hiddenSx}
             >
               Graph View
-            </Button>
-          )}
-          {/* Upload straight into the collection (#2101) — destination
-              pre-set in the upload modal. Only home-capable sequence
-              collections offer it (the parent decides). Structure verbs
-              (Move/convert/delete) live on the Manage-structure row ⋮. */}
-          {onUpload && collection.permissions.canEdit && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<AddPhotoAlternateIcon />}
-              onClick={onUpload}
-              data-testid="collection-upload-open"
-              sx={hiddenSx}
-            >
-              Upload Images
             </Button>
           )}
           {/* Manage opens the member dialog (reorder/add/remove, #1566) — it
@@ -1675,11 +1648,6 @@ export default function CollectionsPage({
               onEdit={() => void openEdit(detail)}
               onTransfer={() => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
-              onUpload={
-                detailCanHomeUpload && onRequestCollectionUpload != null
-                  ? () => onRequestCollectionUpload(detail)
-                  : undefined
-              }
               onToggleHidden={(c) => void handleToggleHidden(c)}
               categoryHidden={detailCategoryHidden}
               thumbnailsVisible={sequenceThumbnails.open}

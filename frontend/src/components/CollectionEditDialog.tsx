@@ -32,7 +32,7 @@ import { isCategoryHiddenInTree } from '../treeUtils'
 import AccessLevelField from './AccessLevelField'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
-import HideShowButton from './HideShowButton'
+import VisibilityStateMenu from './VisibilityStateMenu'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { CollectionTypeChip } from './CollectionCard'
 import type {
@@ -477,26 +477,21 @@ export default function CollectionEditDialog({
             : 'New Collection'}
         </DialogTitle>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, ml: 'auto' }}>
-          {/* Hidden rides this header button (#2028) — the "Visible to" group
-              below only lists audiences. A collection filed inside a hidden
-              category reports the inherited state as a disabled button, the
-              EditImageModal "Hidden by Category" convention; Private greys it
-              (the flag can never pair with private). */}
+          {/* Hidden rides this header control (#2028) — the #2150 state
+              trigger, same as the page headers. The "Visible to" group below
+              only lists audiences. A collection filed inside a hidden
+              category reports the locked "Hidden by Category" state;
+              Private greys the trigger (the flag can never pair with
+              private). */}
           {(canHideCollection || hidden || categoryHidden) && (
-            <HideShowButton
-              noun="Collection"
+            <VisibilityStateMenu
+              noun="collection"
               hidden={hidden}
+              inheritedHidden={categoryHidden}
+              inheritedLabel="Hidden by Category"
+              inheritedTooltip="This collection is hidden because its category is hidden."
               onToggle={setHidden}
-              disabled={
-                saving ||
-                deleting ||
-                visibility === 'private' ||
-                !canHideCollection ||
-                categoryHidden
-              }
-              disabledLabel={
-                categoryHidden ? 'Hidden by Category' : !canHideCollection ? 'Hidden' : undefined
-              }
+              disabled={saving || deleting || visibility === 'private' || !canHideCollection}
             />
           )}
           {isEdit && onViewCollection && (

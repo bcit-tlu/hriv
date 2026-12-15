@@ -162,7 +162,7 @@ describe('AccessLevelField — offered options', () => {
     expect(screen.queryByText(/remove it from the category/)).toBeNull()
   })
 
-  it('offers Private enabled with the unfile consequence caption when unfileOnPrivate is set (#2102 follow-up)', () => {
+  it('offers Private enabled without a caption when unfileOnPrivate is set (#2102 follow-up)', () => {
     render(
       <AccessLevelField
         item="collection"
@@ -175,12 +175,28 @@ describe('AccessLevelField — offered options', () => {
       />,
     )
     expect(audienceRadio(/^Private/)).toBeEnabled()
-    expect(
-      screen.getByText('Collection will move from this category to the My Collections page'),
-    ).toBeVisible()
-    // The audience descriptor is dropped — the caption carries the meaning.
+    // The consequence surfaces in an info box on selection, not a caption —
+    // nothing under the unselected option.
+    expect(screen.queryByText(/Personal Collections/)).toBeNull()
     expect(screen.queryByText(/only you/)).toBeNull()
     expect(screen.queryByText(/remove it from the category/)).toBeNull()
+  })
+
+  it('reveals the unfile info box when Private is selected with unfileOnPrivate', () => {
+    render(
+      <AccessLevelField
+        item="collection"
+        audience="private"
+        hidden={false}
+        onAudienceChange={vi.fn()}
+        role="admin"
+        filed
+        unfileOnPrivate
+      />,
+    )
+    expect(
+      screen.getByText(/Collection will move from this category to your Personal Collections/),
+    ).toBeVisible()
   })
 
   it('keeps a filed holder locked out of Private even with unfileOnPrivate (decision 11)', () => {
@@ -198,14 +214,14 @@ describe('AccessLevelField — offered options', () => {
     )
     expect(audienceRadio(/^Private/)).toBeDisabled()
     expect(screen.getByText(/move its images out first to make it Private/)).toBeVisible()
-    expect(screen.queryByText(/My Collections page/)).toBeNull()
+    expect(screen.queryByText(/Personal Collections/)).toBeNull()
   })
 
   it('drops the co-owner descriptor too when unfileOnPrivate is set', () => {
     render(
       <AccessLevelField
         item="collection"
-        audience="public"
+        audience="private"
         hidden={false}
         onAudienceChange={vi.fn()}
         role="admin"
@@ -216,7 +232,7 @@ describe('AccessLevelField — offered options', () => {
     )
     expect(screen.queryByText(/only owners/)).toBeNull()
     expect(
-      screen.getByText('Collection will move from this category to the My Collections page'),
+      screen.getByText(/Collection will move from this category to your Personal Collections/),
     ).toBeVisible()
   })
 })

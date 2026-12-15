@@ -1230,19 +1230,6 @@ export default function CollectionManageDialog({
                 Add from Board
               </Button>
             )}
-            {onAddImages && (
-              /* Labeled button with the Browse toolbar's Add-Images icon (#1567). */
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<AddPhotoAlternateIcon />}
-                onClick={() => onAddImages(stageAdd)}
-                disabled={saving}
-                data-testid="collection-manage-add"
-              >
-                Search for images
-              </Button>
-            )}
             {/* Upload straight into the collection (#2101) — the modal opens
                 with the destination pre-set; new files land as homed members. */}
             {onUploadImages && (
@@ -1255,6 +1242,20 @@ export default function CollectionManageDialog({
                 data-testid="collection-manage-upload"
               >
                 Upload Images
+              </Button>
+            )}
+            {onAddImages && (
+              /* The primary intake action — contained, rightmost (#2150
+                 follow-up). Labeled with the intake icon family (#1567). */
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={<AddPhotoAlternateIcon />}
+                onClick={() => onAddImages(stageAdd)}
+                disabled={saving}
+                data-testid="collection-manage-add"
+              >
+                Search for images
               </Button>
             )}
           </Box>
@@ -1447,8 +1448,8 @@ export default function CollectionManageDialog({
                   color="text.secondary"
                   data-testid="manage-homed-linked-counts"
                 >
-                  {draftHomedCount} {draftHomedCount === 1 ? 'image lives' : 'images live'} here ·{' '}
-                  {draft.length - draftHomedCount}{' '}
+                  {draftHomedCount} {draftHomedCount === 1 ? 'image exists' : 'images exist'} only
+                  in this collection · {draft.length - draftHomedCount}{' '}
                   {draft.length - draftHomedCount === 1 ? 'image is' : 'images are'}{' '}
                   <ShareIcon fontSize="inherit" sx={{ verticalAlign: '-0.125em' }} aria-hidden />{' '}
                   linked from elsewhere

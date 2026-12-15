@@ -178,13 +178,40 @@ specified in detail.
   (category/collection convert, move, delete) live in Manage structure:
   the category row `⋮`, the collection row `⋮`, and the per-row trash
   icon. See [`ui-behaviour-spec.md`](ui-behaviour-spec.md).
+- **The visibility state trigger is the shared hide/show surface**
+  (owner ruling, #2150 follow-up): `VisibilityStateMenu` renders the
+  state pill + one-action menu on the Browse toolbar, the
+  collection-detail and image-view headers (metadata column — after the
+  crumb pencil, before the restriction chips), and the collection/image
+  edit dialogs' header slot. Its accessible name is `{Item} visibility:
+{state}` and its menu items are sentence-case verbs (**Hide
+  collection**, **Show image**); ancestor-locked states degrade to a
+  disabled reason pill ("Hidden by parent", "Hidden by Category") and
+  non-inherited locks (Private audience, busy dialog) disable the pill
+  with no chevron. `HideShowButton` survives only on the Board, Marker
+  and category dialogs.
+- **Action groups pair a muted caption with buttons** (#2150): `CREATE:`
+  on the Browse toolbar, `ADD TO:` on the image-view header
+  (`ADD TO:` + outlined **Collection**, accessible name `Add to
+collection`). The caption is `variant="button"` typography at
+  `0.8125rem` (13px — matching `size="small"` button text), in
+  `text.secondary`, outside the button.
 - **"Upload Images" is the image-intake verb** (owner ruling, #2139) —
   everywhere intake is offered: the upload modal's title, the
-  Manage-images header button, the Manage-page header, and the
-  collection-detail header. Naming the mechanism keeps it
+  Manage-images title-row button, the Manage-page header, and the Browse
+  toolbar's text action. Naming the mechanism keeps it
   unambiguous beside **Search for images**, which adds _existing_ images
-  to a collection draft. Its glyph is `AddPhotoAlternate`; the header
-  row-menu and the Browse toolbar's text **Upload Images** action match.
+  to a collection draft. Its glyph is `AddPhotoAlternate`. The
+  collection-detail header dropped its button (#2150 follow-up) — intake
+  lives inside the member manager, whose far-right contained **Search
+  for images** is the primary action.
+- **Consequence copy surfaces on selection, not as captions** (owner
+  ruling, #2150 follow-up): picking **Private** on a filed collection
+  reveals an info box ("Collection will move from this category to your
+  Personal Collections ⬚ page") the way Restricted reveals its scope
+  picks — no subtext sits under the unselected option. The member
+  manager's counts line names homes precisely: "N images exist only in
+  this collection · M images are ↗ linked from elsewhere".
 - Glyph conventions: the **Collection** create action uses `LibraryAdd`
   (a stack with a plus — the collections glyph family, not a bare `+`) and
   **Add to Collection** uses `AddToPhotos` (the photo-stack-with-plus glyph).

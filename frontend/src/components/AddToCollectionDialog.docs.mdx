@@ -20,9 +20,10 @@ import * as AddToCollectionDialogStories from './AddToCollectionDialog.stories'
 
 ## When to use
 
-`App` opens this dialog from the **Add to Collection** button in the image view header
-(beside **Share View**, only while the `COLLECTIONS_ENABLED` deployment flag is on).
-When Markers is enabled, sharing moves into the
+`App` opens this dialog from the **Collection** button under the **ADD TO:** caption in the
+image view header (beside **Share View**, only while the `COLLECTIONS_ENABLED` deployment
+flag is on — the same caption-plus-button pattern the browse toolbar's **CREATE:** group
+uses, #2150). When Markers is enabled, sharing moves into the
 right panel's **Share View** tab, leaving Add to Collection the header's only secondary action.
 The dialog takes `imageIds` so it serves the single-image viewer today and the multi-select flow
 planned in #1418.

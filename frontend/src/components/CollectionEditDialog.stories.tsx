@@ -257,8 +257,9 @@ export const PrivateFilingWarning: Story = {
 
 /** Collection-homes contract (#2102 operator refinement): on a filed edit,
  *  picking Private IS the unfile — the option stays enabled, drops its
- *  "only you" descriptor, spells out the consequence, and the category
- *  picker disappears until the audience is widened again. */
+ *  "only you" descriptor, reveals the consequence in an info box on
+ *  selection, and the category picker disappears until the audience is
+ *  widened again. */
 export const PrivateUnfilesOnSave: Story = {
   name: 'Private Unfiles On Save',
   args: {
@@ -273,11 +274,12 @@ export const PrivateUnfilesOnSave: Story = {
     await expect(body.getByRole('combobox', { name: 'Category' })).toBeInTheDocument()
     const privateRadio = body.getByRole('radio', { name: /^Private/ })
     await expect(privateRadio).toBeEnabled()
-    await expect(
-      body.getByText('Collection will move from this category to the My Collections page'),
-    ).toBeInTheDocument()
+    await expect(body.queryByText(/Personal Collections/)).not.toBeInTheDocument()
     await expect(body.queryByText(/only you/)).not.toBeInTheDocument()
     await userEvent.click(privateRadio)
+    await expect(
+      body.getByText(/Collection will move from this category to your Personal Collections/),
+    ).toBeInTheDocument()
     await expect(body.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
   },
 }

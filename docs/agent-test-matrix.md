@@ -125,7 +125,7 @@ fail, in stories marked `a11y.test: 'todo'`).
 - Frontend: `npx vitest run --config vite.config.ts tests/components/AccessLevelField.test.tsx tests/components/ShowItemConfirmDialog.test.tsx tests/components/CollectionEditDialog.test.tsx tests/components/BoardEditDialog.test.tsx tests/components/MarkerFormDialog.test.tsx tests/components/AddCategoryDialog.test.tsx tests/components/EditCategoryDialog.test.tsx tests/components/CollectionsPage.test.tsx tests/components/BoardsPage.test.tsx tests/components/BulkEditCollectionsDialog.test.tsx tests/collectionUtils.test.ts tests/useAddToCollection.test.tsx tests/useCategoryActions.test.ts`.
 - Check role/flag/filing option gates, category absence of Private,
   audience-only radio choices (no Hidden option), and the separate header
-  `HideShowButton`. Run `npx vitest run --config vite.config.ts tests/components/HideShowButton.test.tsx tests/components/EditImageModal.test.tsx`
+  `HideShowButton`/`VisibilityStateMenu`. Run `npx vitest run --config vite.config.ts tests/components/HideShowButton.test.tsx tests/components/EditImageModal.test.tsx`
   alongside the frontend targets above. Check Private disables Hide and hidden
   disables Private without automatic Private-to-Public conversion; audience
   changes preserve hidden and authorized curators can edit hidden scope picks.
@@ -256,7 +256,8 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   thumbnails** header toggle with an always-on full-screen top-band filmstrip
   that insets the image container, corner toggles, info drawer and side panel
   below it (`viewportTopInset` / `topInset`; #2048, #2051). Also verify
-  collection detail headers omit the one-click Hide/Show button and unhiding in
+  collection detail headers carry the `VisibilityStateMenu` visibility
+  trigger (#2147/#2150) and unhiding in
   `CollectionEditDialog` gates Save behind `ShowItemConfirmDialog` only for
   non-Private audiences (Private drafts save directly; #2051, #2052).
 - Synchronized collection viewer (#1417: `SynchronizedCollectionViewer.tsx`,

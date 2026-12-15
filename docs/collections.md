@@ -1480,19 +1480,21 @@ reorder, the corner remove control (tooltip "Remove image"),
 **Multi-select** + the bottom **Remove N Selected Images** to bulk-remove,
 **Search for images** to
 add via the search flow — all staged locally until **Done** commits the
-staged list once or **Cancel** discards it; #1566/#1567). The secondary
+staged list once or **Cancel** discards it; #1566/#1567). The right cell's
 actions — **Graph View** (synchronized only — on a sequence detail it lives
-in the viewer panel's **Links** tab) and **Upload Images** (#2101) —
-render as outlined buttons ahead of the contained **Manage Images**
-(#2150: no overflow menu on page headers). The header also carries the
-one-click **Hide Collection** / **Show Collection** control (#2147) left
-of the action buttons — the Edit dialog's `HideShowButton` reused on the page,
+in the viewer panel's **Links** tab), outlined, ahead of the contained
+**Manage Images** (#2150: no overflow menu on page headers; header upload
+was dropped — intake lives in the manager). The metadata column carries the
+one-click visibility control (#2147) after the edit pencil and before the
+restriction chips — the shared `VisibilityStateMenu` state trigger
+(`Collection visibility: Visible` / `Hidden`, menu items **Hide
+collection** / **Show collection**),
 gated on `permissions.canHide`, locked **Hidden by Category** when a filed
 category or ancestor is hidden, and disabled on private collections;
 unhiding a non-Private collection routes through
 `ShowItemConfirmDialog`, naming the audience it restores (a Private
 collection confirms nothing — showing restores no student audience,
-#1982, #2051, #2052). The Edit dialog's `HideShowButton` keeps the same
+#1982, #2051, #2052). The Edit dialog's `VisibilityStateMenu` keeps the same
 semantics when hiding rides a draft Save, and the Collections table's
 per-row Visibility switch keeps direct hide/show on the list. **Edit** is a pencil on the final
 breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
@@ -1865,21 +1867,24 @@ collection" when no home can be resolved. In the member manager the disc
 is 22px and mirrors the corner control at the top-right; in the viewer
 filmstrip it is 18px and sits clear of the bottom-right position chip.
 
-**Member manager.** The counts line ("5 images live here · 3 images are
+**Member manager.** The counts line ("5 images exist only in this
+collection · 3 images are
 <share glyph> linked from elsewhere") pins to the dialog's bottom-left
 beside the Cancel/Done row — the glyph matching the linked-member badge —
 and, for sequence collections when the caller may upload, the title row
 carries an **Upload Images** button that opens the
-upload modal pre-set to file into this collection. Linked members keep
+upload modal pre-set to file into this collection. The row's far-right
+**Search for images** is the contained primary intake action. Linked members keep
 the remove control (removal is collection-local, decision 10); homed
 members have no remove control — their corner menu offers **Move
 image…** (the Move Image dialog; keeping a link is offered there) and
 **Delete image…** (recycle-bin delete with the homed warning). Homed
 members never join the staged-removal selection.
 
-**Upload into a collection.** A sequence collection's detail header also
-carries **Upload Images** — an outlined button between Graph View and
-Manage Images (#2150). Both affordances open `UploadImageModal` with
+**Upload into a collection.** The member manager's title row carries
+**Upload Images** (#2101) — the detail header no longer does (#2150
+follow-up: intake lives inside the manager). The button opens
+`UploadImageModal` with
 its destination fixed to `{kind: 'collection'}` (the `collectionId` prop
 wins over `categoryId` seeding) — and with the destination fixed the
 modal renders no category picker at all (#2102 pre-merge refinement) — so
@@ -1946,8 +1951,10 @@ a collection re-homes the image there. See
 `createCollectionWithImages`, `fitsCollectionCapacity`). Reuses the #1414
 API wrappers — no new endpoints.
 
-**Header action.** An outlined **Add to Collection** button sits beside
-**Share View** in the image view header for
+**Header action.** An **ADD TO:** caption pairs with an outlined
+**Collection** button (accessible name `Add to collection`) beside
+**Share View** in the image view header — the same caption-plus-button
+grouping the browse toolbar's `CREATE:` uses (#2150) — for
 every authenticated role (students included) and only while the deployment
 flag is on. It shares the viewer-action rules: the button desaturates when
 the image is inactive or hidden by category, and disables while

@@ -73,8 +73,9 @@ are added to or removed from a collection outside the global search/Browse add g
   the draft order; a no-change drop or a cancelled drag changes nothing. Drags render through a
   `DragOverlay` replica while the source tile dims in place, keeping the ✕ attached to the dragged
   tile.
-- **Search for images.** The title row's **Search for images** button (Browse's
-  `AddPhotoAlternateIcon` convention) calls `onAddImages`; `App` opens the
+- **Search for images.** The title row's **Search for images** button — the
+  primary (contained) action at the row's far right, Browse's
+  `AddPhotoAlternateIcon` convention — calls `onAddImages`; `App` opens the
   search modal in add-to-collection mode with multi-select already engaged
   (`initialSelectMode`). Search results check individually — and whole
   categories check too, staging every image in their subtree in

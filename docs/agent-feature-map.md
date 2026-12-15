@@ -180,9 +180,13 @@ item switches and collection close.
 - **Unified Visible to controls** (#1982): `components/AccessLevelField.tsx`
   owns the role/flag/filing-aware audience radio and Restricted scope chips in category,
   collection and Board dialogs (including Marker-form Board creation).
-  `components/HideShowButton.tsx` owns the separate hidden-state control, hosted
-  by `AddCategoryDialog.tsx`, `EditCategoryDialog.tsx`, `CollectionEditDialog.tsx`,
-  `BoardEditDialog.tsx`, `MarkerFormDialog.tsx` and `EditImageModal.tsx`.
+  `components/VisibilityStateMenu.tsx` owns the hidden-state control on the
+  page headers (Browse toolbar, collection detail, image view) and the
+  collection/image edit dialogs (`CollectionEditDialog.tsx`,
+  `EditImageModal.tsx`) — a state pill plus one-action Hide/Show menu
+  (#2150). `components/HideShowButton.tsx` keeps the verb-style variant on
+  `AddCategoryDialog.tsx`, `EditCategoryDialog.tsx`, `BoardEditDialog.tsx`
+  and `MarkerFormDialog.tsx`.
   Authorized curators can edit audience/scope while hidden; Private and Hide
   disable each other without automatic audience conversion.
   `ShowItemConfirmDialog.tsx` confirms direct collection/Board Show controls with the
