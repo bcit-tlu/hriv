@@ -70,6 +70,7 @@ export interface CollectionFormValues {
 }
 
 export interface CollectionEditDialogProps {
+  personal?: boolean
   open: boolean
   onClose: () => void
   /** Existing collection to edit (type is locked). Omit / null to create a new one. */
@@ -150,6 +151,7 @@ const TYPE_HELP: Record<CollectionType, string> = {
 }
 
 export default function CollectionEditDialog({
+  personal = false,
   open,
   onClose,
   collection = null,
@@ -173,7 +175,7 @@ export default function CollectionEditDialog({
   const currentUser = auth?.currentUser ?? null
   // Filing into a category is curatorial (admin/instructor), matching the
   // move endpoint's authority — owners of other roles get no picker (#1566).
-  const canFile = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
+  const canFile = !personal && (currentUser?.role === 'admin' || currentUser?.role === 'instructor')
   // A curator may choose Private only while the access-levels flag is on
   // (#1981); students/staff always may. `accessLevelsEnabled` is threaded
   // from the App-level features — the dialog never refetches it.
@@ -315,6 +317,7 @@ export default function CollectionEditDialog({
     // null pick is deliberate (the legacy picker's selectable None) and an
     // audience flip must not undo it (#2126 review).
     else if (
+      !personal &&
       categoryId === null &&
       (!isEdit || (collectionHomesEnabled === true && visibility === 'private'))
     ) {
@@ -468,13 +471,17 @@ export default function CollectionEditDialog({
         <DialogTitle sx={{ flex: 1, minWidth: 0 }}>
           {/* "File Collection" is the curator-without-edit-rights case — the
               epic #2091 decision-12 verb under collection homes (#2102). */}
-          {isEdit
-            ? canEditMeta
-              ? 'Edit Collection'
-              : collectionHomesEnabled
-                ? 'Move to a course category'
-                : 'File Collection'
-            : 'New Collection'}
+          {personal
+            ? isEdit
+              ? 'Edit Personal Collection'
+              : 'New Personal Collection'
+            : isEdit
+              ? canEditMeta
+                ? 'Edit Collection'
+                : collectionHomesEnabled
+                  ? 'Move to a course category'
+                  : 'File Collection'
+              : 'New Collection'}
         </DialogTitle>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, ml: 'auto' }}>
           {/* Hidden rides this header button (#2028) — the "Visible to" group
@@ -604,12 +611,13 @@ export default function CollectionEditDialog({
         <Box sx={{ mt: 2 }}>
           <AccessLevelField
             item="collection"
+            allowRestricted={!personal}
             audience={visibility}
             hidden={hidden}
             onAudienceChange={applyAudience}
             role={currentUser?.role}
             userId={currentUser?.id}
-            accessLevelsEnabled={accessLevelsEnabled === true}
+            accessLevelsEnabled={personal || accessLevelsEnabled === true}
             canChangeScope={canEditMeta && canChangeScope}
             hasCoOwners={(collection?.owners.length ?? 0) > 1}
             // Legacy contract (homes off): on edit a filed collection can't

@@ -869,6 +869,58 @@ describe('CollectionsPage', () => {
       categories: [anatomy],
     }
 
+    it('keeps only owned Personal cards searchable and manageable under domains', () => {
+      const peer = makeCollectionSummary({
+        id: 9,
+        name: 'Peer revision set',
+        visibility: 'public',
+        categoryId: null,
+        owners: [{ kind: 'user', userId: 2, name: 'Student', role: 'student' }],
+      })
+      const onManageCollection = vi.fn()
+      renderPage({
+        ...homesProps,
+        domainsEnabled: true,
+        onManageCollection,
+        myCollections: [personal, course, peer],
+      })
+      expect(screen.getByRole('heading', { name: 'Personal Collections' })).toBeInTheDocument()
+      expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+      expect(screen.getAllByTestId('collection-card')).toHaveLength(1)
+      fireEvent.click(screen.getByRole('button', { name: 'Manage My revision set images' }))
+      expect(onManageCollection).toHaveBeenCalledWith(personal.id)
+      fireEvent.change(screen.getByLabelText('Search my collections'), {
+        target: { value: 'Peer' },
+      })
+      expect(screen.getByText('No matching collections')).toBeInTheDocument()
+    })
+
+    it('lets a curator share a Personal collection without filing or hiding it', async () => {
+      const user = userEvent.setup()
+      const onCreate = vi.fn().mockResolvedValue(makeCollection({ id: 19 }))
+      renderPage({
+        ...homesProps,
+        domainsEnabled: true,
+        accessLevelsEnabled: true,
+        onCreate,
+        myCollections: [course],
+      })
+      expect(screen.getByText('No collections yet')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'New personal collection' }))
+      expect(screen.getByRole('radio', { name: /Private/ })).toBeChecked()
+      await user.click(screen.getByRole('radio', { name: /Public/ }))
+      expect(screen.queryByRole('radio', { name: /Restricted/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Hide Collection/i })).not.toBeInTheDocument()
+      await user.type(screen.getByLabelText('Collection name'), 'Review')
+      await user.click(screen.getByRole('button', { name: 'Create' }))
+      expect(onCreate.mock.calls[0][0]).toMatchObject({
+        name: 'Review',
+        categoryId: null,
+        visibility: 'public',
+        hidden: false,
+      })
+    })
+
     it('renders the My Collections / Course Collections tabs with the category path, and no fleet facets', async () => {
       renderPage(homesProps)
 
@@ -1015,25 +1067,29 @@ describe('CollectionsPage', () => {
       expect(within(empty).getByRole('button', { name: 'Create a collection' }))
     })
 
-    it('computes the student caps from the feed without a duplicate mine fetch', async () => {
-      const owned = Array.from({ length: 20 }, (_, i) =>
-        makeCollectionSummary({
-          id: 100 + i,
-          name: `Set ${i}`,
-          type: i < 10 ? 'sequence' : 'synchronized',
-          categoryId: null,
-          owners: [{ kind: 'user', userId: 2, name: 'Student', role: 'student' }],
-        }),
-      )
-      renderPage({ ...homesProps, currentUser: STUDENT, myCollections: owned })
+    it.each([false, true])(
+      'counts legacy filed ownership toward student caps (domains=%s)',
+      async (domainsEnabled) => {
+        const owned = Array.from({ length: 20 }, (_, i) =>
+          makeCollectionSummary({
+            id: 100 + i,
+            name: `Set ${i}`,
+            type: i < 10 ? 'sequence' : 'synchronized',
+            categoryId: i === 0 ? 10 : null,
+            owners: [{ kind: 'user', userId: 2, name: 'Student', role: 'student' }],
+          }),
+        )
+        renderPage({ ...homesProps, domainsEnabled, currentUser: STUDENT, myCollections: owned })
 
-      expect(await screen.findByTestId('my-collections-grid')).toBeInTheDocument()
-      await waitFor(() =>
-        expect(screen.getByRole('button', { name: 'New collection' })).toBeDisabled(),
-      )
-      // The caps effect reuses the App-owned feed — no duplicate request.
-      expect(fetchCollectionsMock).not.toHaveBeenCalled()
-    })
+        expect(await screen.findByTestId('my-collections-grid')).toBeInTheDocument()
+        expect(screen.getAllByTestId('collection-card')).toHaveLength(domainsEnabled ? 19 : 20)
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: /New (personal )?collection/ })).toBeDisabled(),
+        )
+        // The caps effect reuses the App-owned feed — no duplicate request.
+        expect(fetchCollectionsMock).not.toHaveBeenCalled()
+      },
+    )
   })
 
   describe('merged table (Manage → Collections)', () => {
@@ -2201,6 +2257,28 @@ describe('CollectionsPage', () => {
       expect(props.onUploadImages).toBeUndefined()
       expect(props.onMoveImage).toBeUndefined()
       expect(props.onDeleteImage).toBeUndefined()
+    })
+
+    it('only offers linked membership for a Public Personal sequence', async () => {
+      const detail = makeCollection({
+        id: 9,
+        type: 'sequence',
+        categoryId: null,
+        visibility: 'public',
+      })
+      renderPage({
+        selectedCollectionId: 9,
+        detail,
+        currentUser: INSTRUCTOR,
+        collectionHomesEnabled: true,
+        domainsEnabled: true,
+        onRequestCollectionUpload: vi.fn(),
+      })
+      expect(screen.queryByRole('button', { name: 'Upload images' })).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Manage Images' }))
+      expect(manageDialogProps.current!.onUploadImages).toBeUndefined()
+      expect(manageDialogProps.current!.onMoveImage).toBeUndefined()
+      expect(manageDialogProps.current!.onDeleteImage).toBeUndefined()
     })
 
     it('offers upload/move/delete image actions to instructor owners (#2101)', async () => {

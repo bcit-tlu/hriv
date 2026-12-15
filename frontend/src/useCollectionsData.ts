@@ -327,6 +327,8 @@ export function matchesCollectionFilters(
 }
 
 export interface UseCollectionsDataOptions {
+  /** Skip inventory reads when a separate owned feed supplies the gallery. */
+  listEnabled?: boolean
   inventoryDomain?: CollectionDomain
   markersEnabled?: boolean
   /** Only fetch while the Collections tab is active. */
@@ -371,6 +373,7 @@ export interface UseCollectionsDataOptions {
 }
 
 export function useCollectionsData({
+  listEnabled = true,
   inventoryDomain,
   markersEnabled = false,
   enabled,
@@ -553,6 +556,7 @@ export function useCollectionsData({
     filters.type === 'all' ? undefined : filters.type
 
   const load = useCallback(async () => {
+    if (!listEnabled) return
     const seq = ++loadSeq.current
     foregroundLoadInFlight.current = seq
     invalidateRef.current?.()
@@ -636,6 +640,7 @@ export function useCollectionsData({
     pageSize,
     ownersType,
     inventoryDomain,
+    listEnabled,
     role,
     userId,
     filters.adminAccess,
@@ -781,7 +786,7 @@ export function useCollectionsData({
 
   const invalidateBackground = useBackgroundRefresh(
     pollRows,
-    enabled && currentUser != null && backgroundRefresh,
+    listEnabled && enabled && currentUser != null && backgroundRefresh,
   )
   useEffect(() => {
     invalidateRef.current = invalidateBackground

@@ -4163,6 +4163,37 @@ describe('App collections feature flag (COLLECTIONS_ENABLED)', () => {
     expect(screen.getByTestId('shell-collections-enabled')).toHaveTextContent('false')
   })
 
+  it.each(['instructor', 'student'] as const)(
+    'opens a shared detail outside the owned gallery without loading inventory (%s)',
+    async (role) => {
+      collectionsDataMocks.useRealHook = true
+      realBoardNavigation.enabled = true
+      authState.currentUser = { ...mockCurrentUser, role }
+      apiMocks.fetchFeatures.mockResolvedValue({
+        collections: true,
+        collection_domains: true,
+        collection_homes: true,
+        collections_student_access: true,
+      })
+      apiMocks.fetchCollection.mockResolvedValue(
+        makeApiCollection({ id: 12, visibility: 'public', category_id: 15 }),
+      )
+      window.history.replaceState(null, '', '/?collection=12')
+      render(<App />)
+      await waitFor(() => expect(apiMocks.fetchCollection).toHaveBeenCalledWith(12, false))
+      fireEvent.click(screen.getByText('Close collection'))
+      expect(window.location.search).toBe('?page=my-collections')
+      expect(apiMocks.fetchCollections).toHaveBeenCalledWith({
+        mine: true,
+        domain: role === 'student' ? undefined : 'personal',
+        limit: undefined,
+      })
+      expect(apiMocks.fetchCollectionsPaged).not.toHaveBeenCalled()
+      expect(apiMocks.fetchCollectionOwners).not.toHaveBeenCalled()
+      expect(collectionsPageProps.current?.myCollections).toEqual([])
+    },
+  )
+
   it('hides collections navigation and falls back to Browse for a gated student', async () => {
     authState.currentUser = { ...mockCurrentUser, role: 'student' }
     authState.canEditContent = false
@@ -4170,6 +4201,7 @@ describe('App collections feature flag (COLLECTIONS_ENABLED)', () => {
     apiMocks.fetchFeatures.mockResolvedValue({
       collections: true,
       collections_student_access: false,
+      collection_domains: true,
       collections_home_shelf: true,
     })
     window.history.replaceState(null, '', '/?collection=12')

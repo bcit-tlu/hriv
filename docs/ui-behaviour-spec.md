@@ -1459,7 +1459,18 @@ committed on Save) in the edit modals.
   image there (`collection_id`), while a picked category or the Browse
   root keeps the per-image fallback semantics (`fallback_category_id`).
 
-### My Collections page (#2102)
+### Personal Collections (#2155, domains enabled)
+
+- **Given** collection access, **Then** the app-bar icon opens Personal
+  Collections: one searchable, sortable gallery of the caller's own Personal
+  cards. No Course tab, management filters, Table, Graph or Admin view.
+- **Given** a new Personal collection, **Then** Private is selected. Public
+  requires no filing. Manage Images edits links, not originals.
+- **Given** a permitted deep link, **Then** open the viewer even for a Course
+  collection or another person's Public collection. Preserve item, slot,
+  history and return destination. Opening a link never changes ownership.
+
+### My Collections page (#2102, domains disabled)
 
 - **Given** a signed-in user, **Then** the Collections tab is gone from the app
   bar and the compact drawer, a **Collections** icon button sits in the

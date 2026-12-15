@@ -69,6 +69,18 @@ describe('AppShell', () => {
     mockUseMediaQuery.mockReturnValue(false)
   })
 
+  it('labels the app-bar gallery separately from the inventory', () => {
+    const props = makeProps({
+      collectionHomesEnabled: true,
+      personalCollections: true,
+      onOpenInventory: vi.fn(),
+    })
+    render(<AppShell {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Personal Collections' }))
+    expect(props.onTabChange).toHaveBeenCalledWith('collections')
+    expect(props.onOpenInventory).not.toHaveBeenCalled()
+  })
+
   it('does not expose the inventory to students', () => {
     const props = makeProps({
       collectionHomesEnabled: true,
