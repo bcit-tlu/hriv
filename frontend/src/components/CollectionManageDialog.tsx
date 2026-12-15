@@ -713,7 +713,7 @@ function SortableMemberTile({
             )}
           </Menu>
         </>
-      ) : (
+      ) : homesEnabled && homedHere ? null : (
         <Tooltip
           title={
             homesEnabled

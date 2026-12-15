@@ -35,6 +35,10 @@ request is needed. The gallery creates Private by default and permits
 Public without filing. The legacy two-tab gallery below applies only when
 domains are disabled.
 
+An unfiled legacy collection may still hold originals. Authorized curators
+can move or recycle those images, but cannot upload new ones there. An
+original never offers the link-only Remove action.
+
 Detail reads are by ID, independent of the gallery. The server's ordinary
 visibility rules govern Search, **Also in** and shared links. Opening a
 classmate's Public collection never adds it to the gallery or widens access

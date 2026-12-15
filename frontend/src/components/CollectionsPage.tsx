@@ -862,8 +862,13 @@ export default function CollectionsPage({
   // co-owners (edit authority alone) never see the affordance.
   const canWriteImages = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
   const personalDetail = domainsEnabled && detail != null && detail.categoryId == null
-  const canManageOriginals = collectionHomesEnabled && !personalDetail && canWriteImages
+  // An unfiled legacy holder can be emptied, but never accept new originals.
+  const canManageOriginals =
+    collectionHomesEnabled &&
+    canWriteImages &&
+    (!personalDetail || detail.images.some((image) => image.homeCollectionId === detail.id))
   const detailCanHomeUpload =
+    !personalDetail &&
     canManageOriginals &&
     detail != null &&
     detail.type === 'sequence' &&

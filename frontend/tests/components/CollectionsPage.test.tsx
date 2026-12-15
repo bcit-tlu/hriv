@@ -2281,6 +2281,29 @@ describe('CollectionsPage', () => {
       expect(manageDialogProps.current!.onDeleteImage).toBeUndefined()
     })
 
+    it('allows cleanup but not uploads for a legacy unfiled holder', () => {
+      const detail = makeCollection({
+        id: 9,
+        type: 'sequence',
+        categoryId: null,
+        visibility: 'public',
+        images: [makeImage({ homeCollectionId: 9 })],
+      })
+      renderPage({
+        selectedCollectionId: 9,
+        detail,
+        currentUser: INSTRUCTOR,
+        collectionHomesEnabled: true,
+        domainsEnabled: true,
+        onRequestCollectionUpload: vi.fn(),
+      })
+      expect(screen.queryByRole('button', { name: 'Upload images' })).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Manage Images' }))
+      expect(manageDialogProps.current!.onUploadImages).toBeUndefined()
+      expect(manageDialogProps.current!.onMoveImage).toBeDefined()
+      expect(manageDialogProps.current!.onDeleteImage).toBeDefined()
+    })
+
     it('offers upload/move/delete image actions to instructor owners (#2101)', async () => {
       const user = userEvent.setup()
       const detail = makeCollection({ id: 9, type: 'sequence', visibility: 'public' })
