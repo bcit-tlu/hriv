@@ -2011,7 +2011,7 @@ describe('CollectionsPage', () => {
       expect(within(crumb).queryByRole('button', { name: 'Hematology' })).not.toBeInTheDocument()
     })
 
-    it('offers Move Collection on the detail header for filed collections (#2139)', async () => {
+    it('offers Move collection on the detail header for filed collections (#2139)', async () => {
       const user = userEvent.setup()
       const onMoveCollection = vi.fn()
       renderPage({
@@ -2021,7 +2021,7 @@ describe('CollectionsPage', () => {
       })
       // Synchronized detail always offers Graph View too — real ⋮ menu.
       await user.click(screen.getByRole('button', { name: 'More collection actions' }))
-      await user.click(await screen.findByRole('menuitem', { name: 'Move Collection' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Move collection' }))
       expect(onMoveCollection).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
     })
 
@@ -2187,7 +2187,7 @@ describe('CollectionsPage', () => {
         onRequestCollectionUpload: vi.fn(),
       })
 
-      expect(screen.queryByRole('button', { name: 'Add Images' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Upload images' })).not.toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeUndefined()
@@ -2206,7 +2206,7 @@ describe('CollectionsPage', () => {
         onRequestCollectionUpload: vi.fn(),
       })
 
-      expect(screen.getByRole('button', { name: 'Add Images' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Upload images' })).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeDefined()
@@ -2300,7 +2300,7 @@ describe('CollectionsPage', () => {
       })
 
       await user.click(screen.getByRole('button', { name: 'More collection actions' }))
-      await user.click(await screen.findByRole('menuitem', { name: 'Move Collection' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Move collection' }))
       expect(onMoveCollection).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
 
       await user.click(screen.getByRole('button', { name: 'More collection actions' }))
@@ -2318,7 +2318,7 @@ describe('CollectionsPage', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
       await user.click(screen.getByRole('button', { name: 'More collection actions' }))
-      await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Delete collection' }))
       const delDialog = await screen.findByRole('dialog', { name: 'Delete Collection' })
       await waitFor(() =>
         expect(within(delDialog).getByRole('button', { name: 'Delete' })).toBeEnabled(),
@@ -2355,14 +2355,14 @@ describe('CollectionsPage', () => {
       expect(
         screen.queryByRole('button', { name: 'More collection actions' }),
       ).not.toBeInTheDocument()
-      expect(screen.queryByRole('menuitem', { name: 'Move Collection' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Move collection' })).not.toBeInTheDocument()
       expect(
         screen.queryByRole('menuitem', { name: 'Convert to personal collection' }),
       ).not.toBeInTheDocument()
       expect(
         screen.queryByRole('menuitem', { name: 'Convert to category' }),
       ).not.toBeInTheDocument()
-      expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Delete collection' })).not.toBeInTheDocument()
     })
 
     it('never offers Convert to category on a synchronized detail — the endpoint rejects that type (#2139)', () => {

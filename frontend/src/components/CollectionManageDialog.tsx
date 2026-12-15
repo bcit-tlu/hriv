@@ -53,8 +53,8 @@ import type { PickerDestination } from './categoryOptionUtils'
  * Member-management surface for a collection (#1566) — a miniature Browse:
  * the full member list as filmstrip-size tiles (72×72 thumbs) that reorder
  * by drag-and-drop, a per-tile remove control, and a Multi-select mode that
- * picks members for a staged bulk remove (#1567). "Choose images" opens the
- * global search modal so picked images join through the standard add flow.
+ * picks members for a staged bulk remove (#1567). "Search for images" opens
+ * the global search modal so picked images join through the standard add flow.
  *
  * All membership edits are **staged** (#1567): reorders, removals and search
  * additions mutate a local draft only — the detail page and filmstrip behind
@@ -88,7 +88,7 @@ export interface CollectionManageDialogProps {
    */
   onSaveMembers: (imageIds: number[], members?: ImageItem[]) => Promise<unknown>
   /**
-   * "Choose images" opens the global search modal; the dialog hands over
+   * "Search for images" opens the global search modal; the dialog hands over
    * its staging channel so picks land in the draft instead of persisting
    * immediately.
    */
@@ -1240,7 +1240,7 @@ export default function CollectionManageDialog({
                 disabled={saving}
                 data-testid="collection-manage-add"
               >
-                Choose images
+                Search for images
               </Button>
             )}
             {/* Upload straight into the collection (#2101) — the modal opens
@@ -1254,7 +1254,7 @@ export default function CollectionManageDialog({
                 disabled={saving}
                 data-testid="collection-manage-upload"
               >
-                Add Images
+                Upload Images
               </Button>
             )}
           </Box>
@@ -1284,7 +1284,7 @@ export default function CollectionManageDialog({
             <>
               {draft.length === 0 ? (
                 <Typography variant="body2" color="text.secondary" data-testid="manage-empty">
-                  No images in this collection yet — use Choose images to pick some.
+                  No images in this collection yet — use Search for images to pick some.
                 </Typography>
               ) : positional ? (
                 <Box

@@ -1305,7 +1305,7 @@ export default function ManageCategoriesDialog({
                   <ListItemIcon sx={{ minWidth: 32 }}>
                     <ViewModuleIcon fontSize="small" />
                   </ListItemIcon>
-                  Manage
+                  Manage images
                 </MenuItem>
               ) : null,
               onRequestMoveCollection != null ? (
@@ -1319,7 +1319,7 @@ export default function ManageCategoriesDialog({
                   <ListItemIcon sx={{ minWidth: 32 }}>
                     <DriveFileMoveIcon fontSize="small" />
                   </ListItemIcon>
-                  Move
+                  Move collection
                 </MenuItem>
               ) : null,
               onConvertCollectionToPersonal != null ? (
@@ -1345,7 +1345,7 @@ export default function ManageCategoriesDialog({
                   <ListItemIcon sx={{ minWidth: 32 }}>
                     <DeleteIcon fontSize="small" color="error" />
                   </ListItemIcon>
-                  Delete
+                  Delete collection
                 </MenuItem>
               ) : null,
             ]

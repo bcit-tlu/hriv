@@ -150,6 +150,7 @@ const MANAGE_DEFAULT_VISIBLE_COLUMNS: readonly ManageTableColumn[] = [
   'name',
   'category',
   'group',
+  'collections',
   'active',
   'updated_at',
 ]
@@ -1581,7 +1582,7 @@ export default function ManagePage({
             startIcon={<AddPhotoAlternateIcon />}
             onClick={() => setUploadOpen(true)}
           >
-            Add Images
+            Upload Images
           </Button>
         </Box>
       </Box>

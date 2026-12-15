@@ -293,7 +293,7 @@ export interface CollectionsPageProps {
    *  dialog opens once the detail loads. */
   onManageCollection?: (collectionId: number) => void
   /**
-   * "Add Images" affordance (#2101): opens the upload modal with the
+   * "Upload Images" affordance (#2101): opens the upload modal with the
    *  collection pre-set as the destination. Invoked only when the open
    *  collection can be a home and the caller may edit it. */
   onRequestCollectionUpload?: (collection: Collection) => void
@@ -742,8 +742,8 @@ function CollectionDetailHeader({
               if (onUpload && collection.permissions.canEdit) {
                 items.push({
                   key: 'upload',
-                  // "Add Images" — the standard intake verb (#2139).
-                  label: 'Add Images',
+                  // Upload verb; menu items use sentence case (#2139).
+                  label: 'Upload images',
                   icon: <AddPhotoAlternateIcon fontSize="small" />,
                   testId: 'collection-upload-open',
                 })
@@ -752,7 +752,7 @@ function CollectionDetailHeader({
               if (onMove) {
                 structure.push({
                   key: 'move-collection',
-                  label: 'Move Collection',
+                  label: 'Move collection',
                   icon: <DriveFileMoveIcon fontSize="small" />,
                 })
               }
@@ -773,7 +773,7 @@ function CollectionDetailHeader({
               if (onDeleteCollection) {
                 structure.push({
                   key: 'delete-collection',
-                  label: 'Delete',
+                  label: 'Delete collection',
                   icon: <DeleteIcon fontSize="small" color="error" />,
                 })
               }

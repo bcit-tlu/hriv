@@ -234,7 +234,7 @@ describe('CollectionManageDialog', () => {
 
   it('hands its staging channel to onAddImages from the + affordance', () => {
     const { props } = renderDialog()
-    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
     expect(props.onAddImages).toHaveBeenCalled()
     const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
     expect(typeof stageAdd).toBe('function')
@@ -242,12 +242,12 @@ describe('CollectionManageDialog', () => {
 
   it('omits the + affordance when no onAddImages is wired', () => {
     renderDialog({ onAddImages: undefined })
-    expect(screen.queryByRole('button', { name: 'Choose images' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Search for images' })).not.toBeInTheDocument()
   })
 
   it('staged search picks appear in the draft without persisting', () => {
     const { props } = renderDialog()
-    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
     const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
     let result: ReturnType<StageAddImages>
     act(() => {
@@ -261,7 +261,7 @@ describe('CollectionManageDialog', () => {
 
   it('reports already/full outcomes for staged picks', () => {
     const { props, unmount } = renderDialog()
-    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
     const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
     act(() => {
       // Every pick already a member → 'already'.
@@ -274,7 +274,7 @@ describe('CollectionManageDialog', () => {
       images: [1, 2, 3, 4].map((id) => makeImage({ id, name: `Img ${id}` })),
     })
     const full = renderDialog({ collection: sync })
-    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
     const stageFull = full.props.onAddImages.mock.calls[0][0] as StageAddImages
     act(() => {
       expect(stageFull([makeImage({ id: 300 })]).status).toBe('full')
@@ -290,7 +290,7 @@ describe('CollectionManageDialog', () => {
       markersEnabled: true,
       collection: manageCollection({ images: [image] }),
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
     const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
     act(() => {
       expect(stageAdd([makeImage({ id: 100 })])).toEqual({ status: 'already' })
@@ -320,7 +320,7 @@ describe('CollectionManageDialog', () => {
       images: [1, 2, 3].map((id) => makeImage({ id, name: `Img ${id}` })),
     })
     const { props } = renderDialog({ collection: sync })
-    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
     const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
     act(() => {
       expect(stageAdd([makeImage({ id: 300 })]).status).toBe('full')
@@ -335,7 +335,7 @@ describe('CollectionManageDialog', () => {
       memberCount: 20,
     })
     const { props } = renderDialog({ collection: sequence }, 'student')
-    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
     const stageAdd = props.onAddImages!.mock.calls[0][0] as StageAddImages
     act(() => {
       expect(stageAdd([makeImage({ id: 21, name: 'New image' })]).status).toBe('full')
@@ -430,7 +430,7 @@ describe('CollectionManageDialog', () => {
   it('Done commits the full staged list once — reorder + removal + additions', async () => {
     const { props } = renderDialog()
     // Stage: reorder (100 → end) + remove 102 + add 200.
-    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
     const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
     act(() => {
       stageAdd([makeImage({ id: 200, name: 'Picked' })])
@@ -676,7 +676,7 @@ describe('CollectionManageDialog — synchronized position map (#1614)', () => {
 
   it('a staged addition takes the next empty position', () => {
     const { props } = renderDialog({ collection: syncCollection(3) })
-    fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
     const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
     act(() => {
       stageAdd([makeImage({ id: 9, name: 'Picked' })])
@@ -868,7 +868,7 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
     expect(screen.queryByRole('checkbox', { name: 'Select Slice 3' })).toBeNull()
   })
 
-  it('offers Add Images when the upload wiring is passed', async () => {
+  it('offers Upload Images when the upload wiring is passed', async () => {
     const user = userEvent.setup()
     const onUploadImages = vi.fn()
     renderDialog({
@@ -881,7 +881,7 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
     expect(onUploadImages).toHaveBeenCalledTimes(1)
   })
 
-  it('omits Add Images when no upload wiring is passed', () => {
+  it('omits Upload Images when no upload wiring is passed', () => {
     renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
     expect(screen.queryByTestId('collection-manage-upload')).toBeNull()
   })
@@ -1130,7 +1130,7 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
         collection: base,
         collectionHomesEnabled: true,
       })
-      fireEvent.click(screen.getByRole('button', { name: 'Choose images' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
       const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
       act(() => {
         stageAdd([makeImage({ id: 42, name: 'Staged pick' })])

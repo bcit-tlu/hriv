@@ -1196,10 +1196,10 @@ updated`.
 **Graph View dialog (#1630).** On a synchronized detail the header carries
 **Graph View** (`collection-graph-open`) in the right-edge overflow slot —
 it renders as its button while it is the only item there (#2139 — the same
-overflow also carries **Add Images** on home-capable sequence details
+overflow also carries **Upload images** on home-capable sequence details
 and, behind the collection-homes flag, the structure row-menu verbs
-**Move Collection** / **Convert to personal collection** / **Convert to
-category** / **Delete** with their own confirming dialogs); on a
+**Move collection** / **Convert to personal collection** / **Convert to
+category** / **Delete collection** with their own confirming dialogs); on a
 sequence detail the same button lives in the viewer panel's **Links** tab —
 read-only, shown to
 every viewer on both collection types. It opens `components/CollectionGraphDialog.tsx`
@@ -1481,11 +1481,11 @@ renders them. The primary action is **Manage Images**
 manager: drag to
 reorder, the corner remove control (tooltip "Remove image"),
 **Multi-select** + the bottom **Remove N Selected Images** to bulk-remove,
-**Choose images** to
+**Search for images** to
 add via the search flow — all staged locally until **Done** commits the
 staged list once or **Cancel** discards it; #1566/#1567). The secondary
 verbs — **Graph View** (synchronized only — on a sequence detail it lives
-in the viewer panel's **Links** tab) and **Add Images** (#2101) —
+in the viewer panel's **Links** tab) and **Upload Images** (#2101) —
 collapse into the right-edge `⋮` overflow (#2139); the two never co-occur,
 so the survivor renders as its button. The header also carries the
 one-click **Hide Collection** / **Show Collection** control (#2147) left
@@ -1806,15 +1806,15 @@ no filed collections (eligibility is enforced server-side — the menu is
 a courtesy, not the gate), behind a confirmation that states the
 images-to-members conversion. The Browse header overflow menu offers the
 same verb for the currently open category under the identical guard and
-shares the `ConvertToCollectionDialog` confirmation (#2139). Leaf rows offer **Manage** (member
-manager), **Move** (the Move Collection dialog — which files between
+shares the `ConvertToCollectionDialog` confirmation (#2139). Leaf rows offer **Manage images** (member
+manager), **Move collection** (the Move Collection dialog — which files between
 course categories only; its root row is blank, greyed out, and
 non-selectable with the flag on, since unfiling is structural),
 **Convert to personal collection** (direct — reversible by re-filing),
 **Convert to category** (sequence only; the confirmation lists the
 linked images that
 will be dropped and states that saved views and labels are lost, backed
-by `GET …/convert-to-category-impact`), and **Delete** (the confirmation
+by `GET …/convert-to-category-impact`), and **Delete collection** (the confirmation
 states where homed images go — Recently deleted — and that linked
 members die with the collection, backed by `GET …/delete-impact`),
 each gated on the collection's permissions.
@@ -1872,7 +1872,7 @@ filmstrip it is 18px and sits clear of the bottom-right position chip.
 <share glyph> linked from elsewhere") pins to the dialog's bottom-left
 beside the Cancel/Done row — the glyph matching the linked-member badge —
 and, for sequence collections when the caller may upload, the title row
-carries an **Add Images** button that opens the
+carries an **Upload Images** button that opens the
 upload modal pre-set to file into this collection. Linked members keep
 the remove control (removal is collection-local, decision 10); homed
 members have no remove control — their corner menu offers **Move
@@ -1881,7 +1881,7 @@ image…** (the Move Image dialog; keeping a link is offered there) and
 members never join the staged-removal selection.
 
 **Upload into a collection.** A sequence collection's detail header also
-carries **Add Images** — in the right-edge overflow slot, rendered as
+carries **Upload images** — in the right-edge overflow slot, rendered as
 its button while it is the only item (#2139). Both affordances open `UploadImageModal` with
 its destination fixed to `{kind: 'collection'}` (the `collectionId` prop
 wins over `categoryId` seeding) — and with the destination fixed the
@@ -1949,7 +1949,7 @@ a collection re-homes the image there. See
 `createCollectionWithImages`, `fitsCollectionCapacity`). Reuses the #1414
 API wrappers — no new endpoints.
 
-**Menu item.** An **Add to Collection** item sits beside **Share View** in
+**Menu item.** An **Add to collection** item sits beside **Share View** in
 the image view header's `⋮` overflow (`More image actions`, #2139) for
 every authenticated role (students included) and only while the deployment
 flag is on. It shares the viewer-action rules: the trigger desaturates when
@@ -2231,7 +2231,7 @@ pane order) and the member's caption. Slots are local `useDraggable` +
 `useDroppable` pairs (`cmi-` sources, `cms-` targets) in the dialog's own
 `DragDropProvider`; dropping a member on another **swaps** the two
 positions, so the rest of the map never shifts. Removal, Multi-select and
-Choose images work as below (a removal closes the gap; an addition takes
+Search for images work as below (a removal closes the gap; an addition takes
 the next empty position), and Done commits the slot order as the same
 whole-list `PUT …/images`. The dialog uses MUI `maxWidth="sm"` for
 synchronized collections so the two-column map isn't stranded in
@@ -2391,7 +2391,7 @@ and no Collections chip appears.
 
 **Multi-select (image and category results) — picker mode only.** The
 select layer exists only when the modal opens as a collection-image picker
-(`initialSelectMode` — currently the Manage dialog's **Choose images** flow,
+(`initialSelectMode` — currently the Manage dialog's **Search for images** flow,
 `requestCollectionImageSearch`); the normal search never shows a Select
 toggle, checkboxes, or the footer. The picker also narrows the chip row to
 just the two addable kinds — **Categories** and **Images**, pre-applied —
@@ -2432,7 +2432,7 @@ collections feature flag is off, the modal hides collection results, the
 Collections chip, and the collections wording in the placeholder.
 
 **Image ids.** `App` keeps `addToCollectionImageIds` as state for the
-viewer's **Add to Collection** menu item (`[selectedImage.id]`); the search
+viewer's **Add to collection** menu item (`[selectedImage.id]`); the search
 picker's footer feeds `handleSearchAddToCollection`, which stages into the
 Manage dialog's draft when that flow launched the modal (and otherwise
 opens `AddToCollectionDialog`). The dialog renders whenever

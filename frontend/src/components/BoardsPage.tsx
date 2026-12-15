@@ -2311,7 +2311,7 @@ export default function BoardsPage({
           <ListItemIcon>
             <VisibilityIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>View Marker</ListItemText>
+          <ListItemText>View marker</ListItemText>
         </MenuItem>
         {(menuItem?.permissions.can_edit || board?.permissions.can_edit) && (
           <MenuItem
@@ -2328,7 +2328,7 @@ export default function BoardsPage({
             <ListItemIcon>
               <Edit fontSize="small" />
             </ListItemIcon>
-            <ListItemText>Edit Details</ListItemText>
+            <ListItemText>Edit details</ListItemText>
           </MenuItem>
         )}
         {menuItem && (menuItem.permissions.can_edit || pointerMoveAllowed(menuItem)) && (
@@ -2347,7 +2347,7 @@ export default function BoardsPage({
             <ListItemIcon>
               <DriveFileMove fontSize="small" />
             </ListItemIcon>
-            <ListItemText>Move/Save to Board</ListItemText>
+            <ListItemText>Move/save to board</ListItemText>
           </MenuItem>
         )}
         {menuItem && isPointerSave(menuItem) && !pointerMoveAllowed(menuItem) && (
@@ -2366,7 +2366,7 @@ export default function BoardsPage({
             <ListItemIcon>
               <PlaylistAdd fontSize="small" />
             </ListItemIcon>
-            <ListItemText>Add to Board</ListItemText>
+            <ListItemText>Add to board</ListItemText>
           </MenuItem>
         )}
         {menuItem?.permissions.can_delete && (
@@ -2384,7 +2384,7 @@ export default function BoardsPage({
             <ListItemIcon>
               <DeleteIcon fontSize="small" color="primary" />
             </ListItemIcon>
-            <ListItemText sx={{ color: 'primary.main' }}>Delete</ListItemText>
+            <ListItemText sx={{ color: 'primary.main' }}>Delete marker</ListItemText>
           </MenuItem>
         )}
       </Menu>

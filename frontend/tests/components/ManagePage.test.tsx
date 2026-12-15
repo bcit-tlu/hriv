@@ -803,7 +803,7 @@ describe('ManagePage', () => {
     expect(fetchImageCollectionsMap).not.toHaveBeenCalled()
   })
 
-  it('lists collection memberships in an opt-in column with a matching filter', async () => {
+  it('lists collection memberships in a default column with a matching filter', async () => {
     const user = userEvent.setup()
     vi.mocked(fetchImages).mockResolvedValue([
       makeManageImage(101, 'Blood Smear'),
@@ -818,19 +818,10 @@ describe('ManagePage', () => {
 
     await screen.findByText('Blood Smear')
 
-    // Opt-in and lazily fetched: no column, no membership call yet.
-    expect(screen.queryByRole('columnheader', { name: 'Collections' })).not.toBeInTheDocument()
-    expect(fetchImageCollectionsMap).not.toHaveBeenCalled()
-
-    await user.click(screen.getByRole('button', { name: 'Choose columns' }))
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Choose image table columns',
-    })
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Collections' }))
-    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
-
-    await waitFor(() => expect(fetchImageCollectionsMap).toHaveBeenCalled())
+    // Default-visible (#2139): the column renders on first paint and the
+    // membership map fetches lazily behind it.
     expect(await screen.findByRole('columnheader', { name: 'Collections' })).toBeInTheDocument()
+    await waitFor(() => expect(fetchImageCollectionsMap).toHaveBeenCalled())
 
     const memberRow = screen.getByText('Blood Smear').closest('tr')!
     expect(within(memberRow).getByTestId('collection-chip')).toHaveTextContent('Case Studies')
@@ -863,13 +854,7 @@ describe('ManagePage', () => {
     await screen.findByText('Blood Smear')
     const filterBar = screen.getByRole('region', { name: 'Filter by' })
 
-    await user.click(screen.getByRole('button', { name: 'Choose columns' }))
-    let dialog = await screen.findByRole('dialog', {
-      name: 'Choose image table columns',
-    })
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Collections' }))
-    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
-
+    // The column is default-visible (#2139) — the facet is already there.
     await user.click(await within(filterBar).findByRole('button', { name: 'Collection' }))
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Case Studies' }))
     expect(await screen.findByText('Collection: Case Studies')).toBeInTheDocument()
@@ -877,7 +862,7 @@ describe('ManagePage', () => {
 
     // Hiding the column clears the selection along with the facet button.
     await user.click(screen.getByRole('button', { name: 'Choose columns' }))
-    dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
+    const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
     await user.click(within(dialog).getByRole('checkbox', { name: 'Collections' }))
     await user.click(within(dialog).getByRole('button', { name: 'Done' }))
 
@@ -2197,15 +2182,10 @@ describe('ManagePage — Location and Also in columns (#2101)', () => {
   })
 
   it('excludes the home from the Also in column', async () => {
-    const user = userEvent.setup()
     renderHomes()
     await screen.findByText('Blood Smear')
 
-    await user.click(screen.getByRole('button', { name: 'Choose columns' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Also in' }))
-    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
-
+    // Also in is default-visible (#2139) — no chooser step needed.
     expect(await screen.findByRole('columnheader', { name: 'Also in' })).toBeInTheDocument()
     const homedRow = screen.getByText('Epithelium scan').closest('tr') as HTMLElement
     await waitFor(() =>

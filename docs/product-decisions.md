@@ -167,18 +167,27 @@ specified in detail.
   overflow at the row's far right (`HeaderActionsMenu`), and a lone
   surviving item renders back as its button — never a one-item menu. Edit
   affordances are breadcrumb pencils on the current crumb, not header
-  buttons. Exception: Browse demotes the upload CTA too — **Add Images**
-  lives in the category page overflow, nudging image intake toward
-  collections over categories (owner ruling, #2139). See
+  buttons. Exception: Browse demotes the upload CTA too — **Upload
+  Images** lives in the category page overflow, nudging image intake
+  toward collections over categories (owner ruling, #2139). See
   [`ui-behaviour-spec.md`](ui-behaviour-spec.md).
-- **"Add Images" is the image-intake verb** — never "Upload images" —
-  everywhere intake is offered (owner ruling, #2139): Manage-images
-  header, the collection detail and Manage-structure ⋮s, and the modal
-  title itself. Its glyph is `AddPhotoAlternate`; the header row-menu and
-  page-⋮ item icons match.
+- **"Upload Images" is the image-intake verb** (owner ruling, #2139) —
+  everywhere intake is offered: the upload modal's title, the
+  Manage-images header button, the Manage-page header, and the
+  category/collection ⋮ items. Naming the mechanism keeps it
+  unambiguous beside **Search for images**, which adds _existing_ images
+  to a collection draft. Its glyph is `AddPhotoAlternate`; the header
+  row-menu and page-⋮ item icons match.
 - Glyph conventions: **New collection** uses `LibraryAdd` (a stack with a
   plus — the collections glyph family, not a bare `+`) and **Add to
-  Collection** uses `AddToPhotos` (the photo-stack-with-plus glyph).
+  collection** uses `AddToPhotos` (the photo-stack-with-plus glyph).
+- Overflow-menu copy conventions (owner ruling, #2139): ⋮ items are
+  sentence case (**Add category**, **Upload images**, **Move collection**,
+  not title case) and destructive verbs name their object (**Delete
+  category**, **Delete image**, **Delete collection**, **Delete marker**).
+  Named features keep their capitalization — **Share View**, **Graph
+  View**. Row-level menus inside dialogs follow the same verbs so the
+  affordance reads identically on both surfaces.
 - On viewer pages at the `md` breakpoint and up, the OpenSeadragon viewer is
   the only flexible element; tile sizes never jump while resizing (fixed
   minimum, then scroll). Plans for layout changes state concrete pixel values.

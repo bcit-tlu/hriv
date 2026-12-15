@@ -702,14 +702,14 @@ returned by the API (UX only — the backend re-checks).
   collapse into the right-edge `⋮` overflow (#2139) — **Graph View**
   (read-only, shown to everyone on a synchronized detail, #1630; on a
   sequence detail it lives in the viewer panel's **Links** tab instead),
-  **Add Images** (when the caller may upload into a home-capable
+  **Upload images** (when the caller may upload into a home-capable
   sequence collection, #2101), and the Manage-structure row-menu verbs
-  (collection-homes flag): **Move Collection** (filed collections),
+  (collection-homes flag): **Move collection** (filed collections),
   **Convert to personal collection** (filed collections →
   `ConvertToPersonalCollectionDialog`), **Convert to category**
   (filed sequence + canEdit → `ConvertToCategoryDialog` — the endpoint
   needs the filed parent as destination and rejects synchronized
-  collections outright), and **Delete**
+  collections outright), and **Delete collection**
   (canDelete → `DeleteCollectionDialog`). A lone surviving item renders
   as its button rather than a one-item menu. The header row shares the
   browse/image headers' metrics exactly — `body2` crumbs, the same
@@ -729,7 +729,7 @@ returned by the API (UX only — the backend re-checks).
   Save instead. The
   table's per-row Visibility switch keeps direct hide/show on the list.
   Filing also stays in the edit dialog's category picker
-  (#1566); the header's **Move Collection** item opens the same
+  (#1566); the header's **Move collection** item opens the same
   `MoveCollectionDialog` as the structure row menu.
 - **Given** a curatorially hidden collection, **Then** non-students see it
   everywhere with the desaturated card treatment and a `VisibilityOff`
@@ -803,7 +803,7 @@ returned by the API (UX only — the backend re-checks).
   reads “${privateCount} of the ${total} selected collections are Private.
   Private collections are only visible to their owners and can't be filed
   in a category.”
-- **Given** a collection is unfiled, **Then** **Add to Collection** remains
+- **Given** a collection is unfiled, **Then** **Add to collection** remains
   available for adding images; students no longer have the former root-tile
   drag-add path onto their own collections.
 - **Given** a collection whose members are all restricted (`member_count > 0`
@@ -946,7 +946,7 @@ image name}` accessible name, including for multiple saved views of one image;
   "Remove image"), a
   **Multi-select** toggle multi-picks members for a staged
   dialog-wide **Remove N Selected Images** button, and a
-  **Choose images** button opens the search picker — all staged in a local
+  **Search for images** button opens the search picker — all staged in a local
   draft that leaves the page behind untouched until **Done** PUTs the whole
   member id list with the collection `version`; **Cancel** closes without
   saving (a dirty draft asks to discard first). Non-editors never see the
@@ -1017,7 +1017,7 @@ lists collections the API marks `permissions.can_edit` (UX gate — the backend
 re-checks).
 
 - **Given** the collections flag is on and an image is open, **When** the
-  viewer action bar renders, **Then** an **Add to Collection** item sits in
+  viewer action bar renders, **Then** an **Add to collection** item sits in
   the header's `⋮` overflow (`More image actions`, #2139) beside **Share
   View** — and **Delete image** for curators (`canEditContent` — confirms
   with `DeleteImageDialog`, which preflights `linked-elsewhere` when the
@@ -1293,8 +1293,8 @@ committed on Save) in the edit modals.
 - **Browse action overflow (#2139).** The breadcrumb bar keeps only the
   Hide/Show Category control visible; every other verb lives in the `⋮`
   overflow menu at the row's far right (`HeaderActionsMenu`) — **New
-  collection** (collections flag), **Add Category** (under the depth
-  limit), **Add Images** (the upload CTA moved into the menu to nudge
+  collection** (collections flag), **Add category** (under the depth
+  limit), **Upload images** (the upload CTA moved into the menu to nudge
   image intake toward collections over categories), then a divider and
   **Convert to collection** (collection-homes flag; only while the open
   category is a non-root leaf holding no filed collections — the same
@@ -1403,7 +1403,7 @@ committed on Save) in the edit modals.
 - `CategoryPickerSelect` renders the category tree as an indented,
   collapsible list and shows each category's total descendant sub-category and
   image count in the same `<N sub-categories · M images> / Empty` format used on
-  category tiles. It is used by the Add Images, Edit Image details, and Edit
+  category tiles. It is used by the Upload Images, Edit Image details, and Edit
   Collection dialogs,
   which have the same medium desktop width as the Manage Categories dialog so
   the longer count suffixes still fit. Restricted categories render a lock icon —
@@ -1457,7 +1457,7 @@ committed on Save) in the edit modals.
   bottom-left of the dialog (beside the Cancel/Done row) reads "N images
   live here · M images are <share glyph> linked from elsewhere" — the share
   glyph matching the linked-member badge — and, when the caller may
-  upload, the title row shows an **Add Images** button
+  upload, the title row shows an **Upload Images** button
   that opens the upload modal fixed to file into this collection (no
   destination picker renders — #2102 pre-merge refinement); the
   sequence viewer header offers the same entry in its ⋮. Synchronized
@@ -1555,11 +1555,11 @@ committed on Save) in the edit modals.
   names the unfiled default with that label rather than a "Select a
   category" placeholder; a Public/Restricted create still requires a real
   category, so picking None keeps Create disabled.
-- **Given** the Add/Edit Images dialogs (#2102 pre-merge refinement),
+- **Given** the Upload/Edit Images dialogs (#2102 pre-merge refinement),
   **Then** fields order drop zone → name → description → copyright →
   instructor note → category picker → measurement settings → metadata;
   visibility rides a Hide/Show button in the dialog header (the Edit
-  Image convention) instead of a switch in the form, and the Add Images
+  Image convention) instead of a switch in the form, and the Upload Images
   dialog renders no category picker when it was opened from a collection
   — the destination is fixed to that collection.
 

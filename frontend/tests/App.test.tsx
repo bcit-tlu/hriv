@@ -2113,7 +2113,7 @@ describe('App breadcrumbs', () => {
       screen.queryByRole('button', { name: 'Visibility: Hide category' }),
     ).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'More browse actions' }))
-    expect(await screen.findByRole('menuitem', { name: 'Add Category' })).toBeInTheDocument()
+    expect(await screen.findByRole('menuitem', { name: 'Add category' })).toBeInTheDocument()
   })
 
   it('labels the Browse overflow collection item "New collection" (#2139)', async () => {
@@ -2153,11 +2153,11 @@ describe('App breadcrumbs', () => {
     await screen.findByLabelText('category breadcrumb')
     expect(screen.queryByRole('button', { name: /^Visibility: / })).not.toBeInTheDocument()
     // With no live category the category-scoped verbs drop out; the ⋮
-    // still carries New collection + Add Images (#2139).
+    // still carries New collection + Upload images (#2139).
     fireEvent.click(screen.getByRole('button', { name: 'More browse actions' }))
     expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Add Images' })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Add Category' })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Upload images' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Add category' })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Delete category' })).not.toBeInTheDocument()
   })
 
@@ -3889,8 +3889,8 @@ describe('App collection browse context (#1529)', () => {
 
     fireEvent.click(overflow)
     expect(await screen.findByRole('menuitem', { name: 'New collection' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Add Category' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Add Images' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Add category' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Upload images' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Convert to collection' }))
 
     const confirm = await screen.findByRole('dialog', { name: 'Convert to collection' })
@@ -3955,7 +3955,7 @@ describe('App collection browse context (#1529)', () => {
     await renderWithCollectionsEnabled()
 
     fireEvent.click(await screen.findByRole('button', { name: 'More browse actions' }))
-    expect(await screen.findByRole('menuitem', { name: 'Add Category' })).toBeInTheDocument()
+    expect(await screen.findByRole('menuitem', { name: 'Add category' })).toBeInTheDocument()
     expect(
       screen.queryByRole('menuitem', { name: 'Convert to collection' }),
     ).not.toBeInTheDocument()
@@ -3982,7 +3982,7 @@ describe('App collection browse context (#1529)', () => {
     await renderWithCollectionsEnabled()
 
     fireEvent.click(await screen.findByRole('button', { name: 'More browse actions' }))
-    expect(await screen.findByRole('menuitem', { name: 'Add Category' })).toBeInTheDocument()
+    expect(await screen.findByRole('menuitem', { name: 'Add category' })).toBeInTheDocument()
     expect(
       screen.queryByRole('menuitem', { name: 'Convert to collection' }),
     ).not.toBeInTheDocument()
@@ -4399,7 +4399,7 @@ describe('App "Add to Collection" from the image view (#1415)', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
     fireEvent.click(screen.getByRole('button', { name: 'More image actions' }))
-    return await screen.findByRole('menuitem', { name: 'Add to Collection' })
+    return await screen.findByRole('menuitem', { name: 'Add to collection' })
   }
 
   it('offers the ⋮ menu with Add to Collection and Share View for a student (#2139)', async () => {
@@ -4420,7 +4420,7 @@ describe('App "Add to Collection" from the image view (#1415)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More image actions' }))
     expect(await screen.findByRole('menuitem', { name: 'Share View' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Delete image' })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Add to Collection' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Add to collection' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Share View' })).not.toBeInTheDocument()
   })
 
@@ -4475,7 +4475,7 @@ describe('App "Add to Collection" from the image view (#1415)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open image' }))
     fireEvent.click(screen.getByRole('button', { name: 'Enter canvas edit' }))
     fireEvent.click(screen.getByRole('button', { name: 'More image actions' }))
-    expect(await screen.findByRole('menuitem', { name: 'Add to Collection' })).toHaveAttribute(
+    expect(await screen.findByRole('menuitem', { name: 'Add to collection' })).toHaveAttribute(
       'aria-disabled',
       'true',
     )

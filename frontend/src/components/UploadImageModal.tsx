@@ -421,7 +421,7 @@ export default function UploadImageModal({
       {/* The actions sit beside the title, not inside the h2 — a button in
           the heading would leak into the dialog's accessible name. */}
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
-        <DialogTitle sx={{ flex: 1, minWidth: 0 }}>Add Images</DialogTitle>
+        <DialogTitle sx={{ flex: 1, minWidth: 0 }}>Upload Images</DialogTitle>
         <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, ml: 'auto' }}>
           {/* Visibility rides this header button (#2028 convention) — it
               replaced the inline switch (#2102 follow-up). */}

@@ -29,6 +29,7 @@ import EditIcon from '@mui/icons-material/Edit'
 import HomeIcon from '@mui/icons-material/Home'
 import LinkIcon from '@mui/icons-material/Link'
 import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
+import MoreVertIcon from '@mui/icons-material/MoreVert'
 import ImageViewer from './components/ImageViewer'
 import { useViewerEdgeNav } from './components/ViewerEdgeNav'
 import { getBrowseImageNavigation } from './browseImageNavigation'
@@ -3772,7 +3773,7 @@ export default function App() {
                       if (collectionsEnabled) {
                         items.push({
                           key: 'add-to-collection',
-                          label: 'Add to Collection',
+                          label: 'Add to collection',
                           icon: <AddToPhotosIcon fontSize="small" />,
                           disabled: canvasEditActive,
                           tooltip: canvasEditActive
@@ -4125,7 +4126,7 @@ export default function App() {
                     if (showAddCategoryItem) {
                       actionItems.push({
                         key: 'add-category',
-                        label: 'Add Category',
+                        label: 'Add category',
                         icon: <CreateNewFolderIcon fontSize="small" />,
                       })
                     }
@@ -4133,7 +4134,7 @@ export default function App() {
                     // toward collections rather than categories (#2139).
                     actionItems.push({
                       key: 'add-images',
-                      label: 'Add Images',
+                      label: 'Upload images',
                       icon: <AddPhotoAlternateIcon fontSize="small" />,
                     })
                     if (browseConvertTarget != null) {
@@ -4299,9 +4300,19 @@ export default function App() {
                     color="text.secondary"
                     sx={{ mt: 4, textAlign: 'center' }}
                   >
-                    {canEditContent
-                      ? 'This category is empty. Add an image or sub-category to get started.'
-                      : 'This category is empty.'}
+                    {canEditContent ? (
+                      <>
+                        This category is empty. Click the{' '}
+                        <MoreVertIcon
+                          fontSize="inherit"
+                          sx={{ verticalAlign: '-0.125em' }}
+                          aria-hidden
+                        />{' '}
+                        in the top right to add a collection, an image, or sub-category.
+                      </>
+                    ) : (
+                      'This category is empty.'
+                    )}
                   </Typography>
                 )
               )}

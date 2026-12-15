@@ -34,7 +34,7 @@ type Story = StoryObj<typeof meta>
 const twoItems = [
   {
     key: 'add',
-    label: 'Add to Collection',
+    label: 'Add to collection',
     icon: <AddToPhotosIcon fontSize="small" />,
     tooltip: 'Add this image to a collection',
   },
@@ -56,7 +56,7 @@ export const Basic: Story = {
     await waitFor(() =>
       expect(within(menu).getByRole('menuitem', { name: 'Share View' })).toBeVisible(),
     )
-    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Add to Collection' }))
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Add to collection' }))
     await expect(args.onSelect).toHaveBeenCalledWith('add')
   },
 }
@@ -90,7 +90,7 @@ export const SingleItemCollapses: Story = {
     items: [
       {
         key: 'add-category',
-        label: 'Add Category',
+        label: 'Add category',
         icon: <CreateNewFolderIcon fontSize="small" />,
       },
     ],
@@ -98,7 +98,7 @@ export const SingleItemCollapses: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await expect(canvas.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
-    await userEvent.click(canvas.getByRole('button', { name: 'Add Category' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Add category' }))
     await expect(args.onSelect).toHaveBeenCalledWith('add-category')
   },
 }
