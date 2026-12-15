@@ -4169,7 +4169,11 @@ export default function App() {
                               gap: 1,
                             }}
                           >
-                            <Typography variant="button" color="text.secondary">
+                            <Typography
+                              variant="button"
+                              color="text.secondary"
+                              sx={{ fontSize: '0.8125rem' }}
+                            >
                               CREATE:
                             </Typography>
                             {showCreateCategory && (
