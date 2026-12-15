@@ -23,6 +23,26 @@ export const COLLECTION_TYPE_LABELS: Record<CollectionType, string> = {
   sequence: 'Sequence',
 }
 
+// Show was confirmed for the destination, never for the old category.
+// A failed move must leave the collection hidden. A category-only Undo
+// would target a version superseded by the subsequent visibility PATCH.
+export async function refileBeforeShow(
+  record: Collection,
+  categoryId: number,
+  move?: (
+    collection: CollectionSummary,
+    categoryId: number,
+    options: { snackbar: boolean },
+  ) => Promise<Collection | Error | undefined>,
+): Promise<Collection> {
+  const moved = await move?.(record, categoryId, { snackbar: false })
+  if (moved instanceof Error) throw moved
+  if (!moved || moved.categoryId !== categoryId || !moved.hidden) {
+    throw new Error('Could not confirm the new category. Reload the collection before showing it.')
+  }
+  return moved
+}
+
 /** A filed create defaults to Hidden on the server, so Show must send false.
  * Personal creates must omit the key entirely, including for curators. */
 export function collectionCreateFields(values: CollectionFormValues) {

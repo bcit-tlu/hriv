@@ -885,6 +885,10 @@ function CollectionForm({
       <ShowItemConfirmDialog
         open={confirmShow}
         item="collection"
+        name={name.trim()}
+        domainsEnabled={course || personal}
+        categoryId={categoryId}
+        categories={categories}
         visibility={visibility}
         programIds={restricted ? Array.from(selectedProgramIds) : []}
         groupIds={restricted ? Array.from(selectedGroupIds) : []}

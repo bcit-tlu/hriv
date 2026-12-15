@@ -21,9 +21,9 @@ import * as ShowItemConfirmDialogStories from './ShowItemConfirmDialog.stories'
 ## When to use
 
 Unhiding a collection or Board asks for confirmation before the PATCH fires, naming the
-audience it restores: "Students in all programs will see this" for a Public audience, or
-"Students in X and Y will see this" for a Restricted one — X and Y are the program and
-group names the `hidden` flag kept (`restoredAudienceSentence` in `src/accessLevel.ts`).
+audience it restores. `restoredAudience` lists the requirements of the item and each
+category on its path. All rows must pass, with alternatives within a row. An unknown
+category never implies unrestricted access. Edit uses the pending destination.
 
 - Used by the collection detail header, the Collections table visibility switch and the
   Board dialog header shortcut — every immediate show path. Hide stays one click.

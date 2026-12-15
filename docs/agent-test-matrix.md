@@ -256,9 +256,11 @@ TEST_DATABASE_URL=postgresql+asyncpg://hriv:hriv@localhost:5432/hriv`),
   thumbnails** header toggle with an always-on full-screen top-band filmstrip
   that insets the image container, corner toggles, info drawer and side panel
   below it (`viewportTopInset` / `topInset`; #2048, #2051). Also verify
-  collection detail headers omit the one-click Hide/Show button and unhiding in
-  `CollectionEditDialog` gates Save behind `ShowItemConfirmDialog` only for
-  non-Private audiences (Private drafts save directly; #2051, #2052).
+  collection details, table and `CollectionEditDialog` confirm Show with
+  `ShowItemConfirmDialog` only for non-Private audiences. Check the proposed
+  category path, inherited and own requirements, missing labels and failed
+  refile without Show. For the image picker run `AddToCollectionDialog.test.tsx`
+  and check domain order, path labels, access cues and empty sections.
 - Synchronized collection viewer (#1417: `SynchronizedCollectionViewer.tsx`,
   `onViewerReady` in `ImageViewer.tsx`, `viewportStateFromSaved` in
   `imageViewerUtils.ts`, `saveViewport` in `useCollectionsData.ts`, detail

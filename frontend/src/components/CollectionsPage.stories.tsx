@@ -395,11 +395,11 @@ export const Filtered: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // Owner popover → "My collections".
+    // Owner popover → "Owned by me".
     await userEvent.click(canvas.getByRole('button', { name: 'Owner' }))
     const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('menuitemradio', { name: 'My collections' }))
-    await expect(canvas.getByText('Owner: My collections')).toBeInTheDocument()
+    await userEvent.click(await body.findByRole('menuitemradio', { name: 'Owned by me' }))
+    await expect(canvas.getByText('Owner: Owned by me')).toBeInTheDocument()
     // Only Ada's collection remains — id 1 (id 4 is Sam Student's since #1698).
     const cards = canvas.getAllByTestId('collection-card')
     await expect(cards).toHaveLength(1)
@@ -466,7 +466,7 @@ export const Personal: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('heading', { name: 'Personal Collections' })).toBeVisible()
     await expect(canvas.queryByRole('tab')).not.toBeInTheDocument()
-    const search = canvas.getByLabelText('Search my collections')
+    const search = canvas.getByLabelText('Search personal collections')
     await userEvent.type(search, 'discussion')
     await expect(canvas.getAllByTestId('collection-card')).toHaveLength(1)
     await userEvent.clear(search)

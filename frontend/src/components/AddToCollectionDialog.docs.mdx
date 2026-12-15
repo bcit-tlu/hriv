@@ -29,7 +29,7 @@ planned in #1418.
 
 ## Interactive example
 
-Use the `role` control to change who is signed in; the grouping and the **New collection…**
+Use the `role` control to change who is signed in; the grouping and the **New Collection…**
 form's visibility options follow the role.
 
 <Primary />
@@ -41,9 +41,10 @@ form's visibility options follow the role.
 - **Data comes in through props.** `collections` is the caller's already-filtered
   `permissions.canEdit` list (`useEditableCollections` in `useAddToCollection.ts` loads it each
   time the dialog opens); `loading` / `error` render the spinner and a plain error `Alert`.
-- **Grouping.** Rows are split into _My collections_ (owner is the signed-in user), _Program
-  collections_ and _Other collections_ (anything else an admin may edit, including orphaned
-  collections). Empty groups are omitted; a client-side name filter narrows all three.
+- **Grouping.** With domains enabled, instructors and administrators see Course Collections
+  first, students and staff Personal Collections first. Filing determines the section, not
+  ownership. Course rows include the category path. Both sections use the same name
+  filter and access cues. The legacy picker groups by ownership. Empty sections are omitted.
 - **Capacity.** A `synchronized` row is disabled with the `CAP_REACHED_TOOLTIP` tooltip at
   `SYNCHRONIZED_MAX_IMAGES` (4) for every role. A student's `sequence` row is disabled at 20
   images. Borderline rows stay clickable because the summary count cannot see which `imageIds`
@@ -55,10 +56,10 @@ form's visibility options follow the role.
   its own snackbars: success with a **View collection** action, an informational
   "already in" no-op, or an error for 409/403/404 / a full synchronized collection. Resolving
   `true` closes the dialog; `false` keeps it open so another collection can be picked.
-- **New collection…** reuses `CollectionEditDialog` in create mode; `onCreate` receives the form
+- **New Collection…** reuses `CollectionEditDialog` in create mode; `onCreate` receives the form
   values and the caller posts them with `image_ids` preset (`createCollectionWithImages`).
   Students may own at most 10 collections of each type; at both limits, the button is disabled.
-  Curators must choose a category; creating from this flow keeps the user on the image.
+  Only Course drafts require a category. Creating here keeps the user on the image.
   Rejections render inside the create form, as they do on the Collections tab.
 - **Permissions are UX gates only.** The backend re-checks edit authority and image visibility
   on every write.

@@ -93,6 +93,7 @@ import {
   parseCollectionIdParam,
   parseCollectionItemParam,
   parseCollectionSlotParam,
+  refileBeforeShow,
   studentTypesAtCap,
 } from './collectionUtils'
 import type { StageAddImages } from './components/CollectionManageDialog'
@@ -2727,6 +2728,13 @@ export default function App() {
           canEditContent && values.categoryId !== (baseline?.categoryId ?? null)
             ? values.categoryId
             : undefined
+        if (pendingMove != null && record.hidden && !values.hidden) {
+          record = await refileBeforeShow(record, pendingMove, moveCollectionTo)
+          setCollEditing(record)
+          patchBaseline = record
+          patchVersion = record.version
+          pendingMove = undefined
+        }
         // A program-owned-only collection can never be Private — the final
         // PATCH rejects it — so the hide/unfile prequel must not run; skip
         // straight to the PATCH and surface the real error (#2126 review).
@@ -3702,49 +3710,30 @@ export default function App() {
                     alignItems: 'center',
                   }}
                 >
-                  {/* ADD TO: caption group — the same metadata-caption +
-                      action-button pairing the browse toolbar's CREATE: uses
-                      (#2150), with Collection as the single target. */}
                   {collectionsEnabled && (
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1,
-                        flexWrap: 'nowrap',
-                      }}
+                    <Tooltip
+                      title={
+                        canvasEditActive
+                          ? 'Exit canvas edit mode first'
+                          : 'Add this image to a collection'
+                      }
                     >
-                      <Typography
-                        variant="button"
-                        sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}
-                      >
-                        ADD TO:
-                      </Typography>
-                      <Tooltip
-                        title={
-                          canvasEditActive
-                            ? 'Exit canvas edit mode first'
-                            : 'Add this image to a collection'
-                        }
-                      >
-                        <span>
-                          <Button
-                            variant="outlined"
-                            size="small"
-                            startIcon={<AddToPhotosIcon />}
-                            onClick={() => {
-                              setAddToCollectionImageIds([selectedImage.id])
-                              setAddToCollectionOpen(true)
-                            }}
-                            disabled={canvasEditActive}
-                            aria-label="Add to collection"
-                            sx={inactiveViewerActionSx}
-                          >
-                            Collection
-                          </Button>
-                        </span>
-                      </Tooltip>
-                    </Box>
+                      <span>
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          startIcon={<AddToPhotosIcon />}
+                          onClick={() => {
+                            setAddToCollectionImageIds([selectedImage.id])
+                            setAddToCollectionOpen(true)
+                          }}
+                          disabled={canvasEditActive}
+                          sx={inactiveViewerActionSx}
+                        >
+                          Add to Collection
+                        </Button>
+                      </span>
+                    </Tooltip>
                   )}
                   {features?.markers !== true && (
                     <Tooltip title="Copy shareable link to clipboard">

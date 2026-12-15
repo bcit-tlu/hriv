@@ -51,6 +51,7 @@ import {
   collectionScopeKind,
   describeCollectionOwner,
   describeCollectionOwners,
+  refileBeforeShow,
   studentTypesAtCap,
 } from '../collectionUtils'
 import { ACCESS_LEVEL_LABELS } from '../accessLevel'
@@ -1412,16 +1413,20 @@ export default function CollectionsPage({
     baseline: Collection | null,
   ) => {
     if (editing && version != null) {
-      // Order for the one combined transition that can't PATCH first:
-      // staging Private + unfiling in the same save must unfile BEFORE the
-      // visibility PATCH, because the API rejects `private` on a filed
-      // collection (422 private_collection_filed). The PATCH then chains
-      // the moved record's fresh version (#1982).
+      // Refile before Show and unfile before Private. Both must PATCH
+      // against the version returned by the move.
       let record: Collection = baseline ?? editing
       let patchVersion = version
       let patchBaseline: Collection | null = baseline
       let pendingMove: number | null | undefined =
         values.categoryId !== (baseline?.categoryId ?? null) ? values.categoryId : undefined
+      if (pendingMove != null && record.hidden && !values.hidden) {
+        record = await refileBeforeShow(record, pendingMove, onMoveCollectionToCategory)
+        setEditing(record)
+        patchBaseline = record
+        patchVersion = record.version
+        pendingMove = undefined
+      }
       // A program-owned-only collection can never be Private — the final
       // PATCH rejects it — so the hide/unfile prequel must not run; skip
       // straight to the PATCH and surface the real error (#2126 review).
@@ -1504,7 +1509,7 @@ export default function CollectionsPage({
     }
   }
 
-  // Owner facet options for the FilterBar popover: "My collections" first
+  // Owner facet options for the FilterBar popover: "Owned by me" first
   // (every role), then the known owners for non-students and the
   // admin-only orphaned state — the same choices the old Select/chips row
   // exposed (#1629 follow-up).
@@ -1514,7 +1519,7 @@ export default function CollectionsPage({
     labelNode?: ReactNode
     filter: CollectionOwnerFilter | 'mine'
   }[] = [
-    { value: 'mine', label: 'My collections', filter: 'mine' },
+    { value: 'mine', label: 'Owned by me', filter: 'mine' },
     ...(showOwnerFilter
       ? ownerOptions.map((o) => ({
           value: ownerFilterKey(o),
@@ -1570,6 +1575,9 @@ export default function CollectionsPage({
   // student caps and personal by construction — so search and sort run
   // client-side rather than through the fleet facets.
   const [mineSearch, setMineSearch] = useState('')
+  const gallerySearchLabel = personalGallery
+    ? 'Search personal collections'
+    : 'Search my collections'
   const [mineSort, setMineSort] = useState<'updated' | 'name' | 'created' | 'images'>('updated')
   // The personal/course split is a tab strip (#2102 follow-up) rather than
   // stacked sections — in-memory only, defaulting to My Collections.
@@ -1823,7 +1831,7 @@ export default function CollectionsPage({
       onFiltersChange({ ...filters, categoryIds: next.sort((a, b) => a - b) })
     }
     const ownerSummaryLabel = filters.mine
-      ? 'My collections'
+      ? 'Owned by me'
       : filters.owner === 'orphaned'
         ? 'No owner'
         : filters.owner === 'any'
@@ -2286,9 +2294,9 @@ export default function CollectionsPage({
                     size="small"
                     value={mineSearch}
                     onChange={(e) => setMineSearch(e.target.value)}
-                    placeholder="Search my collections"
+                    placeholder={gallerySearchLabel}
                     slotProps={{
-                      htmlInput: { 'aria-label': 'Search my collections' },
+                      htmlInput: { 'aria-label': gallerySearchLabel },
                       input: {
                         startAdornment: (
                           <InputAdornment position="start">
@@ -2307,7 +2315,9 @@ export default function CollectionsPage({
                     slotProps={{
                       select: {
                         SelectDisplayProps: {
-                          'aria-label': 'Sort my collections',
+                          'aria-label': personalGallery
+                            ? 'Sort personal collections'
+                            : 'Sort my collections',
                         } as object,
                       },
                     }}
@@ -2790,6 +2800,10 @@ export default function CollectionsPage({
       <ShowItemConfirmDialog
         open={showConfirm != null}
         item="collection"
+        name={showConfirm?.name}
+        domainsEnabled={domainsEnabled}
+        categoryId={showConfirm?.categoryId}
+        categories={categories}
         visibility={showConfirm?.visibility ?? 'public'}
         programIds={showConfirm?.programIds ?? []}
         groupIds={showConfirm?.groupIds ?? []}

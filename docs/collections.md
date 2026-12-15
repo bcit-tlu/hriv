@@ -1343,12 +1343,12 @@ deletable summary chips:
 - **Type** — single-select Sequence/Synchronized over the server-side
   `filters.type` (`all` when nothing is picked); still synced with
   `?type=` as before.
-- **Owner** — single-select: **My collections** first (`mine=true`,
+- **Owner** — single-select: **Owned by me** first (`mine=true`,
   clears the owner facet), then — admin, instructor and staff only — the
   distinct owners returned by `GET /api/collections/owners` for the
   active type (#1631; the endpoint replaced deriving options from the
   loaded list once the list became paged), plus _No owner (orphaned)_
-  for admins (`orphaned=true`). Students only ever see My collections.
+  for admins (`orphaned=true`). Students only ever see Owned by me.
 - **Visibility** — multi-select Private/Public/Restricted (never
   persisted): server-side (`visibility=` repeated) in Cards/Table; in
   the graph it joins the search dimming (`filterActive`), so
@@ -1441,7 +1441,7 @@ as a pill (detail header, edit dialog, manage table) it is the shared
 the type's icon (#1567). Filters — the shared `FilterBar` popovers
 described under **Filters** above drive the server-side facets: **Type**
 (the sub-pages of #1554 became this facet; empty means `all`), **Owner →
-My collections** (`mine=true`; clears the owner facet) and — for admin,
+Owned by me** (`mine=true`; clears the owner facet) and — for admin,
 instructor and staff only — the owners from `GET /api/collections/owners`
 (`owner_user_id` / `owner_program_id`). Students never get named-owner
 options and `toCollectionApiFilters` never emits `owner_*` for them. Admins
@@ -1594,7 +1594,13 @@ the collection uses `VisibilityStateMenu` beside the breadcrumb or in
 the Edit dialog. **Hidden by Category** is locked. On detail, Hide
 applies immediately; in Edit, changes wait for Save. Showing an existing
 hidden collection confirms the restored audience with `ShowItemConfirmDialog`
-unless the draft is Private. The Collections table's per-row
+unless the draft is Private. The confirmation uses the proposed category
+path and item scope. Each ancestor's program and group requirements are
+independent of the others: show alternatives within each row, require
+every row. An unresolved path must not imply unrestricted access.
+When Show and refile are combined, the move runs first while Hidden;
+the subsequent PATCH uses the moved version. A failed move cannot
+publish under the old category. The Collections table's per-row
 Visibility switch keeps direct hide/show on the list. **Edit** is a pencil on the final
 breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
 `canEdit` or filing rights (`canFile`), and the owners affordance is the
@@ -2042,17 +2048,19 @@ a collection re-homes the image there. See
 `createCollectionWithImages`, `fitsCollectionCapacity`). Reuses the #1414
 API wrappers — no new endpoints.
 
-**Button.** An **Add to Collection** action sits after **Share View** in the
+**Button.** One **Add to Collection** button sits before **Share View** (when present) in the
 image viewer action bar for every authenticated role (students included) and
 only while the deployment flag is on. It shares the viewer-action rules:
 desaturated when the image is inactive or hidden by category, disabled with
 the "Exit canvas edit mode first" tooltip while canvas edit mode is active.
 
 **Dialog.** Opening it loads `GET /api/collections` (unfiltered) and keeps
-rows with `permissions.can_edit`, grouped as _My collections_ (owner is the
-signed-in user), _Program collections_ (program-owned) and _Other
-collections_ (anything else an admin may edit, e.g. orphaned). A client-side
-name filter narrows the list. Rows show name, image count and a type chip.
+rows with `permissions.can_edit`. With domains enabled, filing determines
+the section: **Course Collections** (with category path) or **Personal
+Collections**. Instructors and admins see Course first; staff and students
+see Personal first. Empty sections disappear. Rows show name, image count,
+type and the shared access cue. The legacy layout groups by ownership.
+One client-side name filter narrows all sections.
 The dialog takes `imageIds: number[]` so the multi-select flow (#1418) can
 reuse it; the viewer passes the selected image.
 
@@ -2079,7 +2087,7 @@ whole-replace `PUT /api/collections/{id}/images` with `[...existing,
 **View collection** navigates with `handleOpenCollection` → `?collection={id}`
 (same history entry as opening a card), so back returns to the image.
 
-**New collection…** opens the shared `CollectionEditDialog` in create mode;
+**New Collection…** opens the shared `CollectionEditDialog` in create mode;
 `createCollectionWithImages` posts the form with `image_ids` preset to the
 selected image(s) and the success snackbar offers **View collection**. Form
 errors stay inside the create dialog as on the collections pages.
@@ -2581,7 +2589,7 @@ Versions are resolved by `useCollectionsData.saveOwners` / `.transfer`,
 which serialize with reorder/viewport saves through the shared mutation
 queue and fetch the freshest record first when the collection is not the
 open detail (e.g. card-level reassignment). A saved row that no longer
-matches the current filters — reassigned away under **My collections**, or
+matches the current filters — reassigned away under **Owned by me**, or
 adopted out of **No owner (orphaned)** — leaves the list.
 
 **Detail header.** The owner line reads "Managed by …" for both management

@@ -182,8 +182,10 @@ limit is reached.
 
 ## Add an image to a collection
 
-While viewing an image, click **Add to: Collection** and pick one of your collections
-— or one owned by a program you teach in. It sits next to **Share View**
+While viewing an image, click **Add to Collection** and choose a collection
+you can edit. Course Collections show their Browse path. Personal Collections
+stay in their own section, even when Public. One filter searches both lists.
+The button sits next to **Share View**
 when the legacy viewer is active. With Markers enabled, Add to Collection stays
 in the header and sharing moves to the right panel's **Links** tab.
 Type in the filter box to narrow a long list.
@@ -195,7 +197,7 @@ Type in the filter box to narrow a long list.
 - For students, a sequence collection holding 20 images is also greyed out.
   Existing over-cap sequences can still be reordered or have images removed,
   but students cannot add images while the collection remains over its limit.
-- Use **New collection…** in the dialog to create a collection that starts
+- Use **New Collection…** in the dialog to create a collection that starts
   with this image.
 - After adding, the message at the bottom offers **View collection** to jump
   straight to it. Your browser's back button returns you to the image.
@@ -335,9 +337,12 @@ category must be shown first. A hidden collection:
 - keeps its place in the category structure and tile order — nothing moves.
 
 Choose **Hidden → Show collection** to make the
-collection visible again. A confirmation first names the audience it
-returns to ("everyone", or the programs and groups a Restricted collection
-keeps). The Collections table's Visibility switch also hides/shows a row
+collection visible again. The confirmation lists the collection's requirements
+and those of its category and parent categories. Students must meet each
+requirement. For example, **Digital Design or Photography** on one row and
+**Studio A** on another means either program **and** the Studio A group.
+If you change categories at the same time, the confirmation describes the
+new location. The Collections table's Visibility switch also hides/shows a row
 directly. Owning a collection does not by itself grant moderation rights.
 
 ## Find a collection
@@ -362,7 +367,7 @@ list — it applies to the Table and Graph views alike:
 
 - **Name** – matches name, description or owner.
 - **Type** – **Sequence** or **Synchronized** only.
-- **Owner** – **My collections** (just the ones you co-own), or collections
+- **Owner** – **Owned by me** (sets you own or co-own), or collections
   co-owned by a particular person or owned by a program (named owners are
   not shown to students).
 - **Visibility** – private, public or restricted.

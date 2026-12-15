@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ShowItemConfirmDialog from '../../src/components/ShowItemConfirmDialog'
 import type { Group, Program } from '../../src/types'
+import { makeCategory } from '../helpers/fixtures'
 
 const PROGRAMS: Program[] = [
   { id: 1, name: 'Program A', oidc_group: null, created_at: '', updated_at: '' },
@@ -64,12 +65,79 @@ describe('ShowItemConfirmDialog', () => {
         onCancel={vi.fn()}
       />,
     )
-    expect(
-      screen.getByText('Students in Program A, Program B and Cohort 1 will see this.'),
-    ).toBeVisible()
+    expect(screen.getByText(/meet all/)).toBeVisible()
+    expect(screen.getByText('Collection · Program')).toBeVisible()
+    expect(screen.getByText('Program A')).toBeVisible()
+    expect(screen.getByText('or')).toBeVisible()
+    expect(screen.getByText('Program B')).toBeVisible()
+    expect(screen.getByText('Collection · Group')).toBeVisible()
+    expect(screen.getByText('Cohort 1')).toBeVisible()
   })
 
-  it('falls back to the Public wording when stored ids no longer resolve', () => {
+  it('keeps independent ancestor, child and collection membership requirements', () => {
+    render(
+      <ShowItemConfirmDialog
+        open
+        item="collection"
+        visibility="restricted"
+        categoryId={2}
+        categories={[
+          makeCategory({
+            label: 'Design',
+            programIds: [1],
+            children: [makeCategory({ id: 2, parentId: 1, label: 'Studio', programIds: [2] })],
+          }),
+        ]}
+        groupIds={[10]}
+        programs={PROGRAMS}
+        groups={GROUPS}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    )
+    for (const name of [
+      'Design · Program',
+      'Studio · Program',
+      'Program A',
+      'Program B',
+      'Collection · Group',
+      'Cohort 1',
+    ]) {
+      expect(screen.getByText(name)).toBeVisible()
+    }
+    expect(screen.getByText(/meet all/)).toBeInTheDocument()
+    expect(screen.queryByText(/all programs/)).toBeNull()
+  })
+
+  it('does not promise access for an unresolved category or hidden ancestor', () => {
+    const props = {
+      open: true,
+      item: 'collection' as const,
+      visibility: 'public' as const,
+      categoryId: 2,
+      onConfirm: vi.fn(),
+      onCancel: vi.fn(),
+    }
+    const { rerender } = render(<ShowItemConfirmDialog {...props} />)
+    expect(screen.getByText(/could not be determined/)).toBeVisible()
+    expect(screen.queryByText(/all programs/)).toBeNull()
+    rerender(
+      <ShowItemConfirmDialog
+        {...props}
+        categories={[
+          makeCategory({
+            status: 'hidden',
+            label: 'Design',
+            children: [makeCategory({ id: 2, parentId: 1 })],
+          }),
+        ]}
+      />,
+    )
+    expect(screen.getByText(/"Design" is hidden/)).toBeVisible()
+    expect(screen.queryByText(/all programs/)).toBeNull()
+  })
+
+  it('keeps unresolved scope IDs restrictive instead of promising all programs', () => {
     render(
       <ShowItemConfirmDialog
         open
@@ -82,7 +150,8 @@ describe('ShowItemConfirmDialog', () => {
         onCancel={vi.fn()}
       />,
     )
-    expect(screen.getByText('Students in all programs will see this.')).toBeVisible()
+    expect(screen.getByText('Program 99')).toBeVisible()
+    expect(screen.queryByText(/all programs/)).toBeNull()
   })
 
   it('fires onConfirm and onCancel from the action buttons', async () => {

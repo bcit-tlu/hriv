@@ -803,6 +803,16 @@ independent. The legacy UI cases below assume domains are off.
    restrictions, Hidden state and image homes. Click the second thumbnail,
    reload and check the same member is selected. Repeat with domains off
    to compare conversion and the legacy creation path.
+5. Open **Add to Collection** from an image. Verify editable Course and
+   Personal destinations share a filter, Course rows show their full path,
+   and only nonempty sections appear. A curator's own filed set belongs
+   under Course, a Public unfiled set under Personal. Repeat as staff or
+   student and check Personal comes first.
+6. Show a Hidden, Public collection under a restricted category from
+   detail, Manage and Edit. Verify program alternatives, group requirements
+   and ancestor restrictions. Cancel without changes. On disposable data,
+   combine refile and Show: check the destination audience, move while
+   Hidden, and only then show. A failed move must not publish.
 
 ## Test Case 11: Collections UI — Create, View, Share, Transfer, Reassign (UI)
 

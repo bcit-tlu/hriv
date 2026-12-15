@@ -441,7 +441,7 @@ returned by the API (UX only — the backend re-checks).
   above the Cards/Table/Graph views with popover facets: **Name** (debounced
   server-side `q=` text over name/description/owner in Cards/Table — dims
   non-matching graph nodes), **Type** (single-select; `?type=` still seeds
-  it), **Owner** (**My collections**, named owners for non-students from
+  it), **Owner** (**Owned by me**, named owners for non-students from
   `GET /api/collections/owners`, _No owner (orphaned)_ for admins),
   **Visibility** (multi-select
   Private/Public/Restricted, server-side `visibility=`, also dims
@@ -490,12 +490,12 @@ returned by the API (UX only — the backend re-checks).
   **Then** the rebuilt model refits the view (animated); the page-level graph
   keeps its transform on model rebuilds.
 - **Given** the list, **When** the user picks
-  **My collections** or a named owner in the **Owner** popover, **Then** the
+  **Owned by me** or a named owner in the **Owner** popover, **Then** the
   list re-fetches with `mine=true` / `owner_user_id=` or `owner_program_id=`;
-  the facet is single-select, so selecting **My collections** clears any owner
+  the facet is single-select, so selecting **Owned by me** clears any owner
   choice (nothing is disabled).
 - **Given** a student, **Then** the **Owner** popover contains only
-  **My collections** — no named-owner options — and `owner_user_id` /
+  **Owned by me** — no named-owner options — and `owner_user_id` /
   `owner_program_id` are never sent; admin, instructor and staff get the
   named-owner options.
 - **Given** an admin, **Then** the Owner popover also offers _No owner
@@ -711,7 +711,9 @@ returned by the API (UX only — the backend re-checks).
   (PATCHes `hidden` with the OCC version;
   **Show** gates Save on `ShowItemConfirmDialog`, naming the audience the
   show restores — except a Private draft, which restores no student
-  audience and saves directly, #1982). The
+  audience and saves directly, #1982). Show lists alternatives within each
+  program or group requirement and requires every row, including those of
+  the destination category and ancestors. The
   table's per-row Visibility switch keeps direct hide/show on the list.
   The header no longer
   carries **Move** — filing happens in the edit dialog's category picker
@@ -1002,16 +1004,17 @@ lists collections the API marks `permissions.can_edit` (UX gate — the backend
 re-checks).
 
 - **Given** the collections flag is on and an image is open, **When** the
-  viewer action bar renders, **Then** **Add to: Collection** sits on the
+  viewer action bar renders, **Then** a single **Add to Collection** button sits on the
   right before **Share View** (when present). The edit pencil and state
   menu sit beside the image name. Add is absent when the flag is off, disabled
   with the "Exit canvas edit mode first" tooltip while canvas edit mode is
   active, and desaturated (`grayscale(100%)`) when the image is inactive or
   hidden by category — the same rules as **Edit Details** / **Share View**.
 - **Given** the dialog opens, **When** `GET /api/collections` resolves,
-  **Then** editable collections render grouped as **My collections**,
-  **Program collections** and **Other collections** (empty groups omitted),
-  each row showing name, image count and type chip, with a name filter above;
+  **Then** domains group editable destinations by **Course Collections**
+  and **Personal Collections** (empty groups omitted). Course comes first
+  for curators, Personal otherwise. Show category paths on Course rows,
+  shared access cues, name, image count and type, with one name filter above;
   a spinner, a plain error `Alert`, and an empty state ("You don't have a
   collection you can add to yet.") follow the usual patterns. The filter and
   busy state reset each time the dialog opens.
@@ -1034,7 +1037,7 @@ re-checks).
 - **Given** the collection turns out to be full or the API fails (409 stale
   version, 403, 404), **Then** the message goes to the error snackbar and
   the dialog stays open so another collection can be chosen.
-- **Given** **New collection…** is clicked, **Then** the shared
+- **Given** **New Collection…** is clicked, **Then** the shared
   `CollectionEditDialog` opens in create mode. With domains enabled, ask
   curators for Personal or Course before the form; other roles start
   Personal. The same rule applies to Boards and Marker selections. Cancel
