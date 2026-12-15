@@ -235,23 +235,29 @@ export const EditingWithViewCollection: Story = {
   },
 }
 
-/** Legacy contract (collection homes off): a filed collection can't go
- *  Private until it's unfiled (#1982) — the Private option stays visible
- *  but disabled, with the reason spelled out. Under collection homes the
- *  pick itself is the unfile — see PrivateUnfilesOnSave. */
+/** Filed-without-unfile conflict (collection homes off): a filed collection
+ *  can't go Private until it's unfiled (#1982) — under the conflict-notes
+ *  pattern (#2150 follow-up) the Private option stays selectable and the
+ *  reason surfaces as an info note under it once picked, with Save greyed.
+ *  Under collection homes the pick itself is the unfile — see
+ *  PrivateUnfilesOnSave. */
 export const PrivateFilingWarning: Story = {
   args: {
-    collection: { ...existing, categoryId: 1, visibility: 'private' },
+    collection: { ...existing, categoryId: 1, visibility: 'public' },
     categories,
+    accessLevelsEnabled: true,
   },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
+    const privateRadio = body.getByRole('radio', { name: /^Private/ })
+    await expect(privateRadio).toBeEnabled()
+    await userEvent.click(privateRadio)
     await expect(
       await body.findByText(
         'This collection is categorized — remove it from the category to make it Private.',
       ),
     ).toBeInTheDocument()
-    await expect(body.getByRole('radio', { name: /Private — only you/ })).toBeDisabled()
+    await expect(body.getByRole('button', { name: 'Save' })).toBeDisabled()
   },
 }
 

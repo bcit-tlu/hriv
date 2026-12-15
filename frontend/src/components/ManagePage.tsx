@@ -6,6 +6,7 @@ import Checkbox from '@mui/material/Checkbox'
 import CircularProgress from '@mui/material/CircularProgress'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
+import Link from '@mui/material/Link'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
 import Menu from '@mui/material/Menu'
@@ -232,6 +233,7 @@ interface ManagePageProps {
   onViewImage?: (image: ApiImage) => void
   onImageRenewed?: (image: ApiImage) => void
   onNavigateCategory?: (categoryPath: Category[]) => void
+  onOpenCollection?: (collectionId: number) => void
   onCategoriesChanged?: () => void
   onError?: (message: string) => void
   onAddCategory?: (
@@ -281,6 +283,7 @@ export default function ManagePage({
   onViewImage,
   onImageRenewed,
   onNavigateCategory,
+  onOpenCollection,
   onCategoriesChanged,
   onError,
   onAddCategory,
@@ -404,12 +407,11 @@ export default function ManagePage({
       columnOrder
         .map((key) => byKey.get(key))
         .filter((option): option is ColumnVisibilityOption<ManageTableColumn> => option != null)
-        // Under collection homes (#2101) the Category column is Location and
-        // the Collections column is Also in — rename in the chooser too.
+        // Under collection homes (#2101) the Category column is Location —
+        // rename in the chooser too.
         .map((option) => {
           if (!collectionHomesEnabled) return option
           if (option.key === 'category') return { ...option, label: 'Location' }
-          if (option.key === 'collections') return { ...option, label: 'Also in' }
           return option
         })
     )
@@ -678,14 +680,11 @@ export default function ManagePage({
     [getGroupNameList],
   )
 
-  // "Also in" (#2101) excludes the image's home — homed membership is the
-  // Location column's content. Flag-off nothing is homed, so the exclusion
-  // is a no-op there.
+  // The Collections column lists every membership, home included —
+  // "Collections" names the full set (the Location column still calls out
+  // the home separately).
   const getCollectionNameList = useCallback(
-    (img: ApiImage): string[] =>
-      (imageCollectionsById[img.id] ?? [])
-        .filter((ref) => ref.id !== img.home_collection_id)
-        .map((ref) => ref.name),
+    (img: ApiImage): string[] => (imageCollectionsById[img.id] ?? []).map((ref) => ref.name),
     [imageCollectionsById],
   )
 
@@ -710,15 +709,11 @@ export default function ManagePage({
 
   // Facet options are the distinct collections present in the table — the
   // map only covers caller-visible memberships, so nothing hidden leaks.
-  // "Also in" semantics (#2101): home memberships are the Location
-  // column's content, so a collection that only ever appears as a row's
-  // home never surfaces as an option. Flag-off nothing is homed, so the
-  // exclusion is a no-op there.
+  // The facet matches the cell: every membership counts, home included.
   const collectionFilterOptions = useMemo(() => {
     const byId = new Map<number, string>()
     for (const img of images) {
       for (const ref of imageCollectionsById[img.id] ?? []) {
-        if (ref.id === img.home_collection_id) continue
         if (!byId.has(ref.id)) byId.set(ref.id, ref.name.trim())
       }
     }
@@ -851,11 +846,9 @@ export default function ManagePage({
         if (![...selectedGroups].some((value) => imageGroups.has(value))) return false
       }
       if (selectedCollections.size > 0) {
-        // Match the same non-home memberships the "Also in" cell renders —
-        // homed rows answer to the Location facet, not this one.
-        const memberIds = (imageCollectionsById[img.id] ?? []).filter(
-          (ref) => ref.id !== img.home_collection_id,
-        )
+        // Match every membership the Collections cell renders — home
+        // included.
+        const memberIds = imageCollectionsById[img.id] ?? []
         if (!memberIds.some((ref) => selectedCollections.has(ref.id))) return false
       }
       if (selectedVisibility.size > 0) {
@@ -1335,10 +1328,7 @@ export default function ManagePage({
     instructor_note: sortableHeaderCell('instructor_note', 'Instructor note'),
     program: sortableHeaderCell('program', 'Program'),
     group: sortableHeaderCell('group', 'Groups'),
-    collections: sortableHeaderCell(
-      'collections',
-      collectionHomesEnabled ? 'Also in' : 'Collections',
-    ),
+    collections: sortableHeaderCell('collections', 'Collections'),
     active: sortableHeaderCell('active', 'Visibility'),
     updated_at: sortableHeaderCell('updated_at', 'Modified'),
     created_at: sortableHeaderCell('created_at', 'Created'),
@@ -1508,7 +1498,7 @@ export default function ManagePage({
     ),
     collections: (
       <FilterPopoverButton
-        label={collectionHomesEnabled ? 'Also in' : 'Collection'}
+        label="Collections"
         activeCount={selectedCollections.size}
         panelWidth={260}
       >
@@ -1757,7 +1747,7 @@ export default function ManagePage({
                 <Chip
                   key={`collection:${collection.id}`}
                   data-testid="filter-chip"
-                  label={`${collectionHomesEnabled ? 'Also in' : 'Collection'}: ${collection.name}`}
+                  label={`Collection: ${collection.name}`}
                   size="small"
                   onDelete={() => {
                     setSelectedCollections((prev) => {
@@ -2013,33 +2003,40 @@ export default function ManagePage({
                   collections: (
                     <TableCell {...dimAttr} onClick={(e) => e.stopPropagation()}>
                       {(() => {
-                        const refs = (imageCollectionsById[img.id] ?? []).filter(
-                          (ref) => ref.id !== img.home_collection_id,
-                        )
+                        const refs = imageCollectionsById[img.id] ?? []
                         if (refs.length === 0) return '—'
                         return (
-                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                            {refs.map((ref) => (
-                              <Chip
-                                key={ref.id}
-                                data-testid="collection-chip"
-                                label={ref.name}
-                                size="small"
-                                color="secondary"
-                                onClick={() => {
-                                  setSelectedCollections((prev) => new Set(prev).add(ref.id))
-                                  setCurrentPage(0)
-                                }}
-                                sx={{
-                                  cursor: 'pointer',
-                                  ...(img.active
-                                    ? {}
-                                    : {
-                                        bgcolor: visColors.inactiveChipBg,
-                                        color: '#fff',
-                                      }),
-                                }}
-                              />
+                          <Box
+                            component="span"
+                            sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 0.5 }}
+                          >
+                            {refs.map((ref, index) => (
+                              <Fragment key={ref.id}>
+                                {index > 0 && <Box component="span">,</Box>}
+                                {onOpenCollection ? (
+                                  <Link
+                                    component="button"
+                                    variant="body2"
+                                    underline="hover"
+                                    data-testid="collection-link"
+                                    onClick={() => onOpenCollection(ref.id)}
+                                    sx={{
+                                      cursor: 'pointer',
+                                      ...(img.active ? {} : { color: visColors.inactive }),
+                                    }}
+                                  >
+                                    {ref.name}
+                                  </Link>
+                                ) : (
+                                  <Box
+                                    component="span"
+                                    data-testid="collection-link"
+                                    sx={img.active ? undefined : { color: visColors.inactive }}
+                                  >
+                                    {ref.name}
+                                  </Box>
+                                )}
+                              </Fragment>
                             ))}
                           </Box>
                         )

@@ -3450,6 +3450,7 @@ export default function App() {
                   pushNavState('browse', catPath?.map((c) => c.id) ?? [], img.id)
                 })
               }}
+              onOpenCollection={handleOpenCollection}
               onNavigateCategory={(categoryPath) => {
                 runCanvasNavigation(() => {
                   setPath(categoryPath)

@@ -537,9 +537,10 @@ returned by the API (UX only — the backend re-checks).
   also has `can_hide` (the hidden-only curatorial carve-out) — with a
   caption naming the roles that can change the audience.
 - **Given** a filed collection's edit dialog, **Then** the **Private**
-  option disables (a Private item never enters Browse) with the caption
-  pointing at the **Category** picker, and picking **Private** on an
-  unfiled one locks the picker itself.
+  option stays selectable (a Private item never enters Browse) and picking
+  it reveals an info note under the option pointing at the **Category**
+  picker while **Save** greys — the conflict-as-note rule; picking
+  **Private** on an unfiled one locks the picker itself.
 - **Given** a collection filed under a hidden category, **Then** the header
   button reports the inherited state disabled as "Hidden by Category" — the
   image edit dialog's locked-state contract.
@@ -1501,10 +1502,12 @@ state, the menu carries the verb:
   **Also in** row lists the other linking collections as real links with
   a plain-text "(+N more)" tail.
 - **Given** the Manage table, **Then** the Category column relabels to
-  **Location** (homed rows show their home collection's filing path) and
-  Collections relabels to **Also in** (excluding the home); the column
-  filter becomes a Location filter with a category tree panel plus a
-  collections facet, and its chips read the resolved labels.
+  **Location** (homed rows show their home collection's filing path) while
+  the Collections column keeps its name and lists every membership — the
+  home included — as links that open the collection; the column filter
+  becomes a Location filter with a category tree panel plus a collections
+  facet that matches the cell's full membership set, and its chips read
+  the resolved labels.
 - **Given** a delete of a homed image (single or in a bulk selection),
   **Then** the confirmation names the home and adds an "also linked in
   …" sentence — up to three linking collections named, the rest counted —
@@ -1562,26 +1565,45 @@ state, the menu carries the verb:
   **Open** and **Reassign…** actions — the owners dialog doubles as the
   reassign surface, resolving the write version from a fresh detail read —
   instead of deep-linking into the pre-filtered fleet table.
-- **Given** the move/edit dialogs, **Then** filing verbs
+- **Given** the move dialogs, **Then** filing verbs
   read "Move to a different category" (epic decision 12), and the category
   picker offers only real course categories — the root row is blank,
   greyed out, and non-selectable, the unfiled state reads "No category"
   in muted text, and unfiling is reached through the manage-structure
-  dialog's **Convert to personal collection** verb instead.
+  dialog's **Convert to personal collection** verb instead. The **Edit**
+  collection dialog differs: its picker's root row is the standard
+  selectable **None (top-level) category** — picking it stages the unfile
+  until Save (#2150 follow-up).
 - **Given** the New/Edit Collection dialog (#2102 pre-merge refinement),
   **Then** Visible to sits beneath the description and the category
-  picker renders only while the audience is non-Private — picking Private
-  hides the picker, and on a filed edit the pick itself is
-  the staged unfile (the option carries no "only you" descriptor; its
-  caption reads "Collection will move from this category to the My
-  Collections page"), with the original filing restored if the audience
-  is re-widened before Save. The New dialog's picker opens
-  on the standard selectable root row — **None (top-level) category**,
-  its add-child button on the right like the image pickers — instead of
-  the legacy "+ New top-level category" row, and the collapsed select
-  names the unfiled default with that label rather than a "Select a
-  category" placeholder; a Public/Restricted create still requires a real
-  category, so picking None keeps Create disabled.
+  picker nests inside the radio group under the selected option —
+  aligned with the option text so the filing reads as part of that
+  audience choice. On edit it renders under Public and Restricted alike
+  (both are filing-capable; a staged pick stays visible and editable
+  across the flip), while picking Private hides the picker, and
+  on a filed edit the pick itself is the staged unfile (the option
+  carries no "only you" descriptor; an info box under the option reads
+  "Collection will move from this category to your Personal Collections
+  page"), with the original filing restored if the audience is
+  re-widened before Save. On create the picker likewise renders under
+  whichever non-Private audience is selected — a curator's Restricted
+  create still requires a filing. Both modes' pickers offer the standard selectable
+  root row — **None (top-level) category**, its add-child button on the
+  right like the image pickers — instead of the legacy "+ New top-level
+  category" row or the blank anchor row, and the collapsed select names
+  the unfiled default with that label rather than a "Select a category"
+  placeholder. Collections never sit top-level: a Public audience plus
+  the None pick shows a note ("Public collections are filed in a
+  category — pick one, or choose a different audience") and greys Save —
+  on edit even when the record already is public and unfiled — while a
+  Public/Restricted create likewise stays disabled until a real category
+  is picked. Audience picks that conflict with the item's state — filed
+  without the unfile verb, a holder, hidden — stay selectable: the pick
+  reveals an info note under the option explaining why it can't be saved
+  (a Private pick on a hidden item reads "A Private collection can't be
+  hidden.") and Save greys until the combination resolves, while the
+  header visibility trigger stays live (it is how a staged hidden
+  resolves).
 - **Given** the Upload/Edit Images dialogs (#2102 pre-merge refinement),
   **Then** fields order drop zone → name → description → copyright →
   instructor note → category picker → measurement settings → metadata;

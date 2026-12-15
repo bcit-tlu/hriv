@@ -1372,13 +1372,18 @@ type (radio on create; read-only chip on edit — the API rejects type changes
 with 422), and access split across two controls (#2028): the **Visible to**
 audience radio — `AccessLevelField` (epic #1975 §10, #1982) offering
 **Private** (only you / only owners), **Restricted** (specific programs and
-groups) and **Public** (everyone) — and a **Hide/Show Collection** text
-button beside the dialog title (`HideShowButton`, the Edit Image
-convention). The radio writes `visibility`; the button writes `hidden`.
+groups) and **Public** (everyone) — and the shared visibility state trigger
+beside the dialog title (`VisibilityStateMenu`, the #2150 header pattern).
+The radio writes `visibility`; the trigger writes `hidden`.
 Audience and picks stay editable while hidden — the flag only suppresses
-from students. `private × hidden` is unreachable by mutual exclusion (the
-**Private** radio greys while hidden; the Hide button greys while **Private**
-is selected) — no auto-flip, no captions. `restricted` is only offered to
+from students. `private × hidden` is a conflict the dialog explains rather
+than locks out (#2150 follow-up): the **Private** radio and the header
+trigger stay live either way, and whichever pick creates the combination
+reveals an info note under the Private option ("A Private collection can't
+be hidden.") while **Save** greys — no auto-flip. The same conflict-as-note
+rule covers the other unsaveable combinations — a holder going Private and
+a filed pick without the unfile verb — all selectable, noted under the
+option, and blocked at Save until resolved. `restricted` is only offered to
 admins and instructors; students/staff see Private / Public. A curator is
 offered Private on a collection only while `access_levels` is on
 (`useFeatures` — fetched once at App mount and threaded into the
@@ -1414,29 +1419,45 @@ On edits the dialog is the wider variant (same width as the Edit Image and
 Manage Categories dialogs) so the **Category** picker fits (#1566 —
 `CategoryPickerSelect`, admins/instructors only — filing stays
 curatorial): a changed filing turns into a move call after the PATCH. The
-title-row **Hide Collection** / **Show Collection** link is back (#2028) —
-`hidden` rides the header `HideShowButton` while the **Visible to** radio
-carries only audiences, and hide authority shows as the enabled button
+title-row visibility state trigger is the shared `VisibilityStateMenu`
+(#2150) — `hidden` rides it while the **Visible to** radio carries only
+audiences, and hide authority shows as the enabled trigger
 (`can_hide` on edit; the curator roles on create). Visible to sits beneath
 the description, and the picker depends on the audience (#2102 pre-merge
-refinement): it renders only while the audience is non-Private — picking
-Private hides the picker and clears the filing, and widening again
-restores the record's own filing (edit) or the Browse scope the dialog
-opened from (create). The same rules shape both controls: the button
+refinement, #2150 follow-up): on edit it nests inside the radio group
+under the selected option and renders under **Public** and
+**Restricted** alike — both are filing-capable, and a staged pick stays
+visible and editable across the flip — while picking **Private** hides it
+(filing a private collection is structural work, reached through the
+manage-structure dialog). Where the Private pick itself is the staged unfile it clears
+the filing on the way in; widening again restores the record's own
+filing (edit) or the Browse scope the dialog opened from (create). On
+create the picker renders for every non-Private audience — a curator's
+Restricted create still requires a filing. The same rules shape both controls: the trigger
 reports the inherited state disabled as "Hidden by Category" when the
 filing category is hidden (the Edit Image contract), and a **Private**
 collection is never in Browse (epic #1975 §5). On a filed edit the
 **Private** pick itself IS the unfile (#2102
 operator refinement) — the option stays enabled with no "only you"
-descriptor, captioned "Collection will move from this category to the My
-Collections page", and Save chains the hide-first shield, the unfile move,
-and the visibility PATCH (#1982). The create picker opens on the
-standard selectable root row — **None (top-level) category**, with its
-add-child button on the right as in the image pickers — instead of the
-legacy "+ New top-level category" row, and the collapsed select names the
+descriptor, an info box under the option reading "Collection will move
+from this category to your Personal Collections page", and Save chains
+the hide-first shield, the unfile move,
+and the visibility PATCH (#1982). The picker nests inside the radio
+group under the selected option (#2150 operator refinement), so the
+filing reads as part of the audience choice — on edit under **Public**
+or **Restricted**, on create under whichever non-Private audience is
+selected. Collections never sit top-level: a Public audience with the
+None pick shows "Public collections are filed in a category — pick one,
+or choose a different audience" and greys Save — including a record that
+already is public and unfiled (it must file or change audience to save).
+Both the create and edit pickers offer
+the standard selectable root row — **None (top-level) category**, with its
+add-child button on the right as in the image pickers (picking it on edit
+stages the unfile until Save) — and the collapsed select names the
 unfiled default with that label rather than a "Select a category"
 placeholder (#2102 operator refinement); a Public/Restricted create still
-requires a real category, so picking None leaves Create disabled. The
+requires a real category, so picking None leaves Create disabled — and on
+edit a Public audience with the None pick is likewise unsaveable. The
 shared picker default label was standardized to "None (top-level)
 category" across the image and collection pickers in the same pass.
 
@@ -1850,7 +1871,7 @@ badge — the share-glyph disc chosen in #2100), `components/
 CollectionManageDialog.tsx` (member treatment, upload affordance, homed
 corner menu), `components/SequenceThumbnailStrip.tsx` (filmstrip badges),
 `components/ImageDetailsDrawer.tsx` / `ViewerImageDetails.tsx` (Location /
-Also in rows), `components/ManagePage.tsx` (Location / Also in columns,
+Also in rows), `components/ManagePage.tsx` (Location / Collections columns,
 the Location filter, the homed-delete warning), `components/
 AccessLevelField.tsx` (the Private gate), `components/
 RecentlyDeletedSection.tsx` (collection-aware restore picker), and
@@ -1909,10 +1930,12 @@ drawer alike; the Also in source is `GET /api/images/{id}/collections`
 filtered to collections other than the home.
 
 **Manage table.** With the flag on, the Category column relabels to
-**Location** (homed rows show their home collection's filing path) and
-the Collections column relabels to **Also in**, excluding the home from
-each row's linking list. The column filter becomes a Location filter: a
-category tree panel plus a collections facet, so curators can filter to
+**Location** (homed rows show their home collection's filing path). The
+Collections column keeps its name and lists every membership — the home
+included — as links that open the collection (#2150 operator
+refinement). The column filter becomes a Location filter: a
+category tree panel plus a collections facet matching the cell's full
+membership set, so curators can filter to
 images living in — or linked from — a particular collection. The active
 filter chips read the same resolved labels.
 

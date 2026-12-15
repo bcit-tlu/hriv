@@ -298,21 +298,46 @@ export default function CollectionEditDialog({
     })
   }
 
+  // Epic #2091 decision 11: a holder can never be Private — even unfiled
+  // (unfiling a holder lands Hidden, not Private-eligible).
+  const holdsImages = (collection?.homedCount ?? 0) > 0
+  // `private_no_owners` (epic #1975): a program-owned-only record can never
+  // be Private — program ownership never grants Private access.
+  const hasUserOwner = (collection?.owners ?? []).some((owner) => owner.kind === 'user')
+  // Collection-homes unfiling verb (#2102 follow-up): the Private pick on a
+  // filed collection IS the staged unfile — keyed on the baseline filing so
+  // the consequence note survives the staged clear. The combined action is
+  // curators-only (students/staff get no move handler, so their staged
+  // unfile could never run — #2126 review) and needs a user owner: a
+  // program-owned-only collection can never be Private, and the chain would
+  // otherwise hide + unfile it before the final PATCH rejects (#2126
+  // review).
+  const unfileOnPrivate =
+    collectionHomesEnabled === true &&
+    canFile &&
+    isEdit &&
+    hasUserOwner &&
+    (baseline?.categoryId ?? null) != null
+
   // The audience radio writes `visibility` only — `hidden` rides the header
-  // button (#2028), and the Private radio is unreachable while it is set.
-  // Picking Private clears the filing rather than 422ing on a filed Private
-  // write: on create the pick is cleared on the way in (the create picker
-  // offers no 'None' to clear with), and on a filed edit under collection
-  // homes the pick IS the unfile verb — staged until Save (#2102 follow-up).
-  // Widening again restores the record's own filing on edit, or the Browse
-  // scope the dialog was opened from on create (the pre-#1986 default) —
-  // never a stale pick.
+  // state trigger (#2028). Where the Private pick is itself the staged
+  // unfile (the homes verb) or the form is a create — where Private is
+  // always unfiled — it clears the filing on the way in. Elsewhere on edit
+  // it keeps the pick so the filed state surfaces as a conflict note under
+  // the option rather than silently unfiled on save (#2150 follow-up).
+  // On edit the picker nests under every filing-capable audience — Public
+  // and Restricted (a Restricted collection is as much a filed course
+  // collection as a Public one; only Private is barred from filing) — so a
+  // staged pick stays visible and editable while moving between them, and
+  // Private remains the only picker-less audience.
   const applyAudience = (next: CollectionVisibility) => {
     setVisibility(next)
-    if (next === 'private') setCategoryId(null)
+    if (next === 'private') {
+      if (!isEdit || unfileOnPrivate) setCategoryId(null)
+    }
     // Restore the Browse scope on create, or the record's own filing when
     // leaving the staged-Private unfile under collection homes. Otherwise a
-    // null pick is deliberate (the legacy picker's selectable None) and an
+    // null pick is deliberate (the picker's selectable None) and an
     // audience flip must not undo it (#2126 review).
     else if (
       categoryId === null &&
@@ -338,10 +363,35 @@ export default function CollectionEditDialog({
   // `[...str]` iterates code points like the API's max_length — `str.length`
   // counts UTF-16 units and would reject 255-point names with emoji.
   const nameTooLong = [...name.trim()].length > 255
+  // Conflict-as-note (#2150 follow-up): an unsaveable Private pick stays
+  // selected and names its blocker under the option — Save greys until the
+  // combination resolves (unhide, empty the holder, unfile). The conditions
+  // mirror the notes AccessLevelField renders under `conflictNotes`. The
+  // staged `hidden` flag always conflicts (private × hidden can never be a
+  // stored state), while the state conflicts only apply to a NEW Private
+  // choice — a baseline-Private record (a legacy filed-private row, or a
+  // private holder after uploads homed into it) must not have its
+  // name/description edits held hostage.
+  const privateIsNew = baseline?.visibility !== 'private'
+  const privateBlocked =
+    visibility === 'private' &&
+    (hidden ||
+      (privateIsNew &&
+        ((isEdit && !hasUserOwner) ||
+          holdsImages ||
+          (isEdit && categoryId != null && !unfileOnPrivate))))
+  // Collections never sit top-level: a Public audience without a category
+  // can't be saved — the picker offers 'None (top-level) category' as a
+  // legitimate staging state (a Private pick needs it) but Save greys
+  // while the combination stands. Gated on `canFile` — the picker is the
+  // only in-dialog fix, so a non-filing editor isn't held hostage.
+  const unfiledPublicBlocked = canFile && visibility === 'public' && categoryId == null
   const canSubmit =
     name.trim().length > 0 &&
     !nameTooLong &&
     !scopeMissing &&
+    !privateBlocked &&
+    !unfiledPublicBlocked &&
     // On create a curator's Private collection stays unfiled (epic #1975
     // §5), so the category requirement is waived for it. On edit the API's
     // machine-readable 422 explains a filed→Private move.
@@ -480,9 +530,11 @@ export default function CollectionEditDialog({
           {/* Hidden rides this header control (#2028) — the #2150 state
               trigger, same as the page headers. The "Visible to" group below
               only lists audiences. A collection filed inside a hidden
-              category reports the locked "Hidden by Category" state;
-              Private greys the trigger (the flag can never pair with
-              private). */}
+              category reports the locked "Hidden by Category" state. The
+              trigger stays live while Private is selected — a staged
+              private × hidden combination is the caller's conflict note +
+              greyed Save, and the trigger is how it resolves (#2150
+              follow-up). */}
           {(canHideCollection || hidden || categoryHidden) && (
             <VisibilityStateMenu
               noun="collection"
@@ -491,7 +543,7 @@ export default function CollectionEditDialog({
               inheritedLabel="Hidden by Category"
               inheritedTooltip="This collection is hidden because its category is hidden."
               onToggle={setHidden}
-              disabled={saving || deleting || visibility === 'private' || !canHideCollection}
+              disabled={saving || deleting || !canHideCollection}
             />
           )}
           {isEdit && onViewCollection && (
@@ -607,27 +659,67 @@ export default function CollectionEditDialog({
             accessLevelsEnabled={accessLevelsEnabled === true}
             canChangeScope={canEditMeta && canChangeScope}
             hasCoOwners={(collection?.owners.length ?? 0) > 1}
-            // Legacy contract (homes off): on edit a filed collection can't
-            // go Private until it's unfiled; on create the pick is cleared
-            // instead. Under collection homes the pick itself is the staged
-            // unfile (#2102 follow-up) — keyed on the baseline filing so the
-            // consequence caption survives the staged clear. The combined
-            // action is curators-only (students/staff get no move handler,
-            // so their staged unfile could never run — #2126 review) and
-            // needs a user owner: a program-owned-only collection can never
-            // be Private, and the chain would otherwise hide + unfile it
-            // before the final PATCH rejects (#2126 review).
-            filed={isEdit && categoryId != null}
-            unfileOnPrivate={
-              collectionHomesEnabled === true &&
-              canFile &&
-              isEdit &&
-              (collection?.owners ?? []).some((owner) => owner.kind === 'user') &&
-              (baseline?.categoryId ?? null) != null
+            // Conflict-as-note mode (#2150 follow-up): state conflicts —
+            // filed without the unfile verb, holder, hidden — stay
+            // selectable; the pick names its blocker in an info note and
+            // Save greys until it resolves, instead of a disabled radio.
+            // The state conflicts only describe a NEW Private pick — a
+            // baseline-Private record isn't warned about a state it already
+            // legitimately holds (a private holder is normal once uploads
+            // home into it).
+            conflictNotes
+            filed={isEdit && categoryId != null && privateIsNew && hasUserOwner}
+            unfileOnPrivate={unfileOnPrivate}
+            holdsImages={holdsImages && privateIsNew}
+            extraPrivateNotes={
+              privateIsNew && isEdit && !hasUserOwner
+                ? ["A collection owned only by a program can't be Private."]
+                : undefined
             }
-            // Epic #2091 decision 11: a holder can never be Private — even
-            // unfiled (unfiling a holder lands Hidden, not Private-eligible).
-            holdsImages={(collection?.homedCount ?? 0) > 0}
+            // The Category picker nests under the selected audience so the
+            // filing reads as part of that choice (#2150 follow-up). It
+            // renders under Public and Restricted alike — on edit both are
+            // filing-capable (only Private can never be filed), on create a
+            // curator's Restricted filing is required — while picking
+            // Private hides it (and a filed Private pick is itself the
+            // staged unfile).
+            selectionChildren={
+              canFile && visibility !== 'private' ? (
+                <Box sx={{ mt: 1 }}>
+                  {/* Under homes both modes render the standard root row
+                      (#2102 follow-up): selectable 'None (top-level)
+                      category' — picking it on edit stages the unfile —
+                      with the add-child button on the right, matching the
+                      image dialogs. The flag-off layout keeps the legacy
+                      'None. Access in Collections.' label. */}
+                  <CategoryPickerSelect
+                    categories={categories}
+                    value={categoryId == null ? null : categoryDestination(categoryId)}
+                    onChange={(d) => setCategoryId(destinationToCategoryId(d))}
+                    includeRoot={isEdit || collectionHomesEnabled === true}
+                    rootLabel={
+                      collectionHomesEnabled === true
+                        ? 'None (top-level) category'
+                        : 'None. Access in Collections.'
+                    }
+                    placeholder={
+                      isEdit || collectionHomesEnabled === true ? undefined : 'Select a category'
+                    }
+                    onAddCategory={onAddCategory}
+                    onEditCategory={onEditCategory}
+                    onToggleVisibility={onToggleVisibility}
+                    programs={programs}
+                    groups={groups}
+                  />
+                  {unfiledPublicBlocked && (
+                    <Alert severity="info" sx={{ mt: 1 }}>
+                      Public collections are filed in a category — pick one, or choose a different
+                      audience.
+                    </Alert>
+                  )}
+                </Box>
+              ) : undefined
+            }
             programs={programs}
             groups={groups}
             selectedProgramIds={selectedProgramIds}
@@ -639,45 +731,6 @@ export default function CollectionEditDialog({
             currentGroupIds={currentGroupIds}
           />
         </Box>
-
-        {/* Category filing follows the audience and renders only for roles
-            the move endpoint allows (#1566). The picker's inline
-            add/rename/hide affordances match the shared move dialog's. A
-            Private collection is never in Browse (epic #1975 §5), so the
-            picker does not render while the audience is Private — picking
-            Private clears the staged filing on the way in. */}
-        {canFile && visibility !== 'private' && (
-          <Box sx={{ mt: 2 }}>
-            {/* Under homes the create picker renders the standard root row
-                (#2102 follow-up): selectable, the shared 'None (top-level)
-                category' label, add-child button on the right — matching the
-                image dialogs instead of the legacy '+ New top-level
-                category' row. Edit keeps the blank non-selectable anchor row
-                (unfiling is structural); the flag-off layout is unchanged. */}
-            <CategoryPickerSelect
-              categories={categories}
-              value={categoryId == null ? null : categoryDestination(categoryId)}
-              onChange={(d) => setCategoryId(destinationToCategoryId(d))}
-              includeRoot={isEdit || collectionHomesEnabled === true}
-              rootLabel={
-                collectionHomesEnabled === true
-                  ? isEdit
-                    ? 'No category'
-                    : 'None (top-level) category'
-                  : 'None. Access in Collections.'
-              }
-              blankRootRow={collectionHomesEnabled === true && isEdit}
-              placeholder={
-                isEdit || collectionHomesEnabled === true ? undefined : 'Select a category'
-              }
-              onAddCategory={onAddCategory}
-              onEditCategory={onEditCategory}
-              onToggleVisibility={onToggleVisibility}
-              programs={programs}
-              groups={groups}
-            />
-          </Box>
-        )}
 
         {error && (
           <Alert

@@ -143,9 +143,10 @@ describe('CollectionEditDialog', () => {
       renderDialog({ accessLevelsEnabled: true })
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
-      // Private × hidden is unreachable (#2028): the state trigger greys
-      // while the Private audience is selected.
-      expect(screen.getByRole('button', { name: 'Collection visibility: Visible' })).toBeDisabled()
+      // Private × hidden is a noted conflict, not a lockout (#2150
+      // follow-up): the state trigger stays live while Private is
+      // selected — staging Hidden would grey Create with the note.
+      expect(screen.getByRole('button', { name: 'Collection visibility: Visible' })).toBeEnabled()
     })
 
     it('keeps a Private create unfiled — the picker never renders, null categoryId (#1981)', async () => {
@@ -421,9 +422,13 @@ describe('CollectionEditDialog', () => {
         description: 'Frontal vs lateral',
         type: 'synchronized',
         visibility: 'public',
+        categoryId: 10,
         version: 4,
       })
-      const { onSave } = renderDialog({ collection })
+      const { onSave } = renderDialog({
+        collection,
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+      })
       expect(screen.getByText('Edit Collection')).toBeInTheDocument()
       expect(screen.getByDisplayValue('Skull comparison')).toBeInTheDocument()
       expect(screen.getByTestId('collection-type-chip')).toHaveTextContent('Synchronized')
@@ -475,7 +480,7 @@ describe('CollectionEditDialog', () => {
       expect(onSave.mock.calls[0][0]).toMatchObject({ categoryId: 20 })
     })
 
-    it('disables Private on a filed collection and frees it when unfiled (#1982)', async () => {
+    it('keeps a filed collection unsaveable on Private until unfiled — selectable, noted (#2150 follow-up)', async () => {
       const user = userEvent.setup()
       // Private is only offered to a curator while the flag is on (#1981) —
       // off, the option isn't rendered for a filed Public collection at all.
@@ -485,21 +490,32 @@ describe('CollectionEditDialog', () => {
         categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
 
-      // A filed collection cannot be Private — the option stays visible but
-      // disabled, with the reason as its caption (epic #1975 §5).
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+      // A filed collection cannot be Private — but the option stays
+      // selectable; the pick names the blocker in an info note and Save
+      // greys until the combination resolves (#2150 follow-up).
+      const privateRadio = screen.getByRole('radio', { name: /^Private/ })
+      expect(privateRadio).toBeEnabled()
+      await user.click(privateRadio)
       expect(
         screen.getByText(
           'This collection is categorized — remove it from the category to make it Private.',
         ),
       ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
 
+      // Resolve via the picker: Public re-renders it, None stages the
+      // unfile, and the next Private pick is saveable.
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       const unfiledOption = await screen.findByRole('option', {
         name: /None. Access in Collections./,
       })
       await user.click(unfiledOption)
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
+      await user.click(privateRadio)
+      expect(
+        screen.queryByText(/remove it from the category to make it Private/),
+      ).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     })
 
     it('does not render the category picker while the level is Private (#2102 follow-up)', async () => {
@@ -563,7 +579,8 @@ describe('CollectionEditDialog', () => {
       expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Histology')
     })
 
-    it('keeps Private disabled on a filed holder under collection homes (decision 11)', () => {
+    it('keeps Private unsaveable on a filed holder under collection homes (decision 11)', async () => {
+      const user = userEvent.setup()
       renderDialog({
         accessLevelsEnabled: true,
         collectionHomesEnabled: true,
@@ -575,13 +592,19 @@ describe('CollectionEditDialog', () => {
         }),
         categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+      // Selectable now — the pick reveals the blocker note and Save greys.
+      const privateRadio = screen.getByRole('radio', { name: /^Private/ })
+      expect(privateRadio).toBeEnabled()
+      await user.click(privateRadio)
       expect(screen.getByText(/move its images out first to make it Private/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     })
 
-    it('keeps Private disabled on a filed program-only collection under collection homes (#2126 review)', () => {
-      // A program-owned-only collection can never be Private — the combined
-      // unfile action would hide + unfile it before the final PATCH rejects.
+    it('keeps Private unsaveable on a program-only collection — the ownership note, not the filed one (#2126 review)', async () => {
+      const user = userEvent.setup()
+      // A program-owned-only collection can never be Private — the real
+      // blocker is ownership, so unfiling can't resolve it and the note
+      // says so (a filed state adds no misleading "unfile first" note).
       renderDialog({
         accessLevelsEnabled: true,
         collectionHomesEnabled: true,
@@ -593,14 +616,33 @@ describe('CollectionEditDialog', () => {
         }),
         categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
-      expect(screen.getByText(/remove it from the category to make it Private/)).toBeInTheDocument()
+      const privateRadio = screen.getByRole('radio', { name: /^Private/ })
+      expect(privateRadio).toBeEnabled()
+      await user.click(privateRadio)
+      expect(
+        screen.getByText("A collection owned only by a program can't be Private."),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByText(/remove it from the category to make it Private/),
+      ).not.toBeInTheDocument()
       expect(screen.queryByText(/Personal Collections/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+
+      // Unfiling doesn't lift it — program-only is blocked either way.
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      await user.click(await screen.findByRole('option', { name: /None \(top-level\) category/ }))
+      await user.click(privateRadio)
+      expect(
+        screen.getByText("A collection owned only by a program can't be Private."),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     })
 
-    it('keeps the legacy filed lockout for a student owner under collection homes (#2126 review)', () => {
+    it('keeps the filed conflict noted for a student owner under collection homes (#2126 review)', async () => {
+      const user = userEvent.setup()
       // Students get no move handler — a staged unfile could never run, so
-      // the combined action stays locked out.
+      // no unfile verb: the filed conflict note explains instead.
       renderDialog(
         {
           accessLevelsEnabled: true,
@@ -615,11 +657,14 @@ describe('CollectionEditDialog', () => {
         },
         makeAuth('student'),
       )
-      expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+      const privateRadio = screen.getByRole('radio', { name: /^Private/ })
+      expect(privateRadio).toBeEnabled()
+      await user.click(privateRadio)
       expect(screen.getByText(/remove it from the category to make it Private/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     })
 
-    it('keeps an explicit unfile when the audience flips between non-Private levels (homes off, #2126 review)', async () => {
+    it('keeps the picker and a staged pick when the audience flips between non-Private levels (homes off, #2126 review)', async () => {
       const user = userEvent.setup()
       renderDialog({
         accessLevelsEnabled: true,
@@ -632,10 +677,15 @@ describe('CollectionEditDialog', () => {
       await user.click(await screen.findByRole('option', { name: /None. Access in Collections./ }))
       expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent(/None/)
 
-      // Flipping Public → Restricted must not silently refile — the None
-      // pick was deliberate, not a staged Private unfile.
+      // On edit the picker nests under every filing-capable audience —
+      // Public and Restricted alike — so a staged pick stays visible (and
+      // editable) across the flip; only Private hides the control.
       await user.click(screen.getByRole('radio', { name: /^Restricted/ }))
       expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent(/None/)
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent(/None/)
+      await user.click(screen.getByRole('radio', { name: /^Private/ }))
+      expect(screen.queryByRole('combobox', { name: 'Category' })).not.toBeInTheDocument()
     })
 
     it('does not warn when a public collection is filed', () => {
@@ -690,8 +740,10 @@ describe('CollectionEditDialog', () => {
         collection: makeCollection({
           name: 'Mine',
           visibility: 'public',
+          categoryId: 10,
           permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: true },
         }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
       // Hidden rides the dialog-header state control, not the audience radio.
       await user.click(screen.getByRole('button', { name: 'Collection visibility: Visible' }))
@@ -710,8 +762,10 @@ describe('CollectionEditDialog', () => {
           name: 'Mine',
           visibility: 'public',
           hidden: true,
+          categoryId: 10,
           permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: true },
         }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
       await user.click(screen.getByRole('button', { name: 'Collection visibility: Hidden' }))
       await user.click(screen.getByRole('menuitem', { name: 'Show collection' }))
@@ -734,8 +788,10 @@ describe('CollectionEditDialog', () => {
           name: 'Mine',
           visibility: 'public',
           hidden: true,
+          categoryId: 10,
           permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: true },
         }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
       })
       await user.click(screen.getByRole('button', { name: 'Collection visibility: Hidden' }))
       await user.click(screen.getByRole('menuitem', { name: 'Show collection' }))
@@ -788,7 +844,8 @@ describe('CollectionEditDialog', () => {
       expect(screen.queryByRole('dialog', { name: 'Show collection?' })).not.toBeInTheDocument()
     })
 
-    it('greys the Hide button while Private is selected — no auto-flip (#2028)', () => {
+    it('keeps the visibility trigger live while Private is selected — hiding notes the conflict (#2028/#2150)', async () => {
+      const user = userEvent.setup()
       renderDialog({
         collection: makeCollection({
           name: 'Mine',
@@ -796,10 +853,48 @@ describe('CollectionEditDialog', () => {
           permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: true },
         }),
       })
-      // Private × hidden is unreachable, not auto-corrected: the state
-      // trigger greys while the Private audience is selected.
-      expect(screen.getByRole('button', { name: 'Collection visibility: Visible' })).toBeDisabled()
+      // Private × hidden is a conflict, not a lockout: the trigger stays
+      // live, staging Hidden reveals the note, and Save greys until it
+      // resolves — the trigger is also how it resolves.
+      const trigger = screen.getByRole('button', { name: 'Collection visibility: Visible' })
+      expect(trigger).toBeEnabled()
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
+      await user.click(trigger)
+      await user.click(screen.getByRole('menuitem', { name: 'Hide collection' }))
+      expect(screen.getByText(/^A Private collection can't be hidden\.$/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      // Unhiding clears the note and frees Save.
+      await user.click(screen.getByRole('button', { name: 'Collection visibility: Hidden' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Show collection' }))
+      expect(screen.queryByText(/can't be hidden/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    })
+
+    it('selecting Private while hidden stages the same noted conflict (#2150 follow-up)', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      renderDialog({
+        onSave,
+        accessLevelsEnabled: true,
+        collection: makeCollection({
+          name: 'Mine',
+          visibility: 'public',
+          categoryId: null,
+          permissions: {
+            canEdit: true,
+            canDelete: false,
+            canTransfer: false,
+            canHide: true,
+            canChangeScope: true,
+          },
+        }),
+      })
+      await user.click(screen.getByRole('button', { name: 'Collection visibility: Visible' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Hide collection' }))
+      await user.click(screen.getByRole('radio', { name: /^Private/ }))
+      expect(screen.getByText(/A Private collection can't be hidden/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      expect(onSave).not.toHaveBeenCalled()
     })
 
     it('reports inherited hiding when the filing category is hidden (#1566/#2028)', () => {
@@ -895,32 +990,71 @@ describe('CollectionEditDialog', () => {
       expect(screen.queryByText('File Collection')).not.toBeInTheDocument()
     })
 
-    it('offers no unfile entry under collection homes — the blank root row is not selectable (#2102)', async () => {
+    it('offers the standard selectable root row on edit under collection homes — Public + None notes the block, Private frees it (#2150 follow-up)', async () => {
       const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
       renderDialog({
+        onSave,
+        accessLevelsEnabled: true,
         collection: makeCollection({ categoryId: 10, visibility: 'public' }),
         categories: [makeCategory({ id: 10, label: 'Histology' })],
         collectionHomesEnabled: true,
+        onAddCategory: vi.fn(),
       })
-      await user.click(screen.getByRole('combobox', { name: 'Category' }))
-      // Unfiling lives in the manage-structure dialog: no destination entry
-      // here, only the blank disabled row anchoring the add button.
-      expect(screen.queryByRole('option', { name: 'No category' })).not.toBeInTheDocument()
-      expect(
-        screen.queryByRole('option', { name: /None\. Access in Collections/ }),
-      ).not.toBeInTheDocument()
-      expect(
-        screen.getByRole('listbox').querySelector('li[role="option"][aria-disabled="true"]'),
-      ).not.toBeNull()
+      const combo = screen.getByRole('combobox', { name: 'Category' })
+      await user.click(combo)
+      // The shared 'None (top-level) category' row — selectable, with its
+      // add-child button on the right, same as create and the image dialogs.
+      const rootRow = screen.getByRole('option', { name: /None \(top-level\) category/ })
+      expect(rootRow).not.toHaveAttribute('aria-disabled', 'true')
+      expect(within(rootRow).getByRole('button', { name: 'Add child category' })).toBeVisible()
+      await user.click(rootRow)
+      expect(combo).toHaveTextContent('None (top-level) category')
+      // A Public collection is never top-level — the pick stages but the
+      // note names the block and Save greys.
+      expect(screen.getByText(/Public collections are filed in a category/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      // Private is the unfile's legal destination — the pick clears the
+      // block and the staged None commits.
+      await user.click(screen.getByRole('radio', { name: /^Private/ }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+      expect(onSave.mock.calls[0][0]).toMatchObject({ categoryId: null, visibility: 'private' })
     })
 
-    it('names the unfiled state "No category" in the collapsed picker under collection homes (#2102)', () => {
+    it('blocks name edits on a baseline unfiled Public collection — it must file or change audience (#2150 follow-up)', async () => {
+      const user = userEvent.setup()
+      const onSave = vi.fn().mockResolvedValue(undefined)
+      // A legacy unfiled public record opens already blocked — the note is
+      // up immediately and nothing saves until a category is picked.
+      renderDialog({
+        onSave,
+        collection: makeCollection({ categoryId: null, visibility: 'public' }),
+        categories: [makeCategory({ id: 10, label: 'Histology' })],
+        collectionHomesEnabled: true,
+      })
+      await user.clear(screen.getByLabelText('Collection name'))
+      await user.type(screen.getByLabelText('Collection name'), 'Renamed')
+      expect(screen.getByText(/Public collections are filed in a category/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      await user.click(await screen.findByRole('option', { name: /Histology/ }))
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+      expect(onSave.mock.calls[0][0]).toMatchObject({ name: 'Renamed', categoryId: 10 })
+    })
+
+    it('names the unfiled state "None (top-level) category" in the collapsed picker under collection homes', () => {
       renderDialog({
         collection: makeCollection({ categoryId: null, visibility: 'public' }),
         categories: [makeCategory({ id: 10, label: 'Histology' })],
         collectionHomesEnabled: true,
       })
-      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('No category')
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent(
+        'None (top-level) category',
+      )
     })
 
     it('create mode under collection homes renders the standard selectable root row (#2102)', async () => {
@@ -1127,6 +1261,7 @@ describe('CollectionEditDialog', () => {
         name: 'Renamed elsewhere',
         description: 'Fresh description',
         visibility: 'public',
+        category_id: 10,
         version: 9,
       })
       const onSave = vi
@@ -1334,15 +1469,44 @@ describe('CollectionEditDialog', () => {
     })
   })
 
-  it('disables Private with an explanation when the collection holds images (#2101)', () => {
+  it('leaves a baseline-Private holder unblocked — the conflict notes describe new picks only (#2150)', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    renderDialog({
+      onSave,
+      collection: makeCollection({
+        name: 'Holder',
+        visibility: 'private',
+        homedCount: 2,
+        categoryId: null,
+      }),
+      accessLevelsEnabled: true,
+      collectionHomesEnabled: true,
+    })
+
+    // A private holder is a legitimate stored state (uploads home into it)
+    // — no notes under the option and name edits stay saveable.
+    await user.type(screen.getByLabelText('Collection name'), ' renamed')
+    expect(screen.queryByText(/move its images out first/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0][0]).toMatchObject({ visibility: 'private' })
+  })
+
+  it('keeps Private unsaveable with a note when the collection holds images (#2101/#2150)', async () => {
+    const user = userEvent.setup()
     renderDialog({
       collection: makeCollection({ name: 'Holder', visibility: 'public', homedCount: 2 }),
       accessLevelsEnabled: true,
       collectionHomesEnabled: true,
     })
 
-    expect(screen.getByRole('radio', { name: /^Private/ })).toBeDisabled()
+    const privateRadio = screen.getByRole('radio', { name: /^Private/ })
+    expect(privateRadio).toBeEnabled()
+    await user.click(privateRadio)
     expect(screen.getByText(/move its images out first to make it Private/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('leaves Private available when the collection holds no images', () => {

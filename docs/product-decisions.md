@@ -207,11 +207,40 @@ collection`). The caption is `variant="button"` typography at
   for images** is the primary action.
 - **Consequence copy surfaces on selection, not as captions** (owner
   ruling, #2150 follow-up): picking **Private** on a filed collection
-  reveals an info box ("Collection will move from this category to your
-  Personal Collections ⬚ page") the way Restricted reveals its scope
-  picks — no subtext sits under the unselected option. The member
+  reveals an info box under the option ("Collection will move from this
+  category to your Personal Collections ⬚ page") the way Restricted
+  reveals its scope picks — no subtext sits under the unselected option.
+  The member
   manager's counts line names homes precisely: "N images exist only in
   this collection · M images are ↗ linked from elsewhere".
+- **Conflicting combinations are selectable, noted, and blocked at Save**
+  (owner ruling, #2150 follow-up): on `CollectionEditDialog` the audience
+  options no longer disable for state conflicts — a filed pick without
+  the unfile verb, a holder going Private, hidden × Private all stay
+  selectable; the pick reveals an info note under the option explaining
+  why the combination can't be saved, and Save greys until it resolves
+  (the header trigger stays live — unhiding is one resolution path).
+  `AccessLevelField`'s `conflictNotes` prop carries the pattern;
+  authority locks (`canChangeScope`) still disable outright. The edit
+  dialog's picker renders under every filing-capable audience (owner
+  ruling, final): Public and Restricted alike — both are filed course
+  collections — so a staged pick stays visible and editable across the
+  flip; only Private hides the control (a private collection can never
+  be filed). Create shows the same under whichever non-Private audience
+  is selected — a curator's Restricted create requires a filing. The
+  picker renders nested under the selected radio
+  option (`AccessLevelField`'s `selectionChildren` slot), not as a
+  sibling section — the filing reads as part of the audience choice it
+  applies to (owner ruling). And collections never sit top-level: a
+  Public audience plus the None pick greys Save with an explanatory note,
+  even on a record that already is public and unfiled — it must file or
+  change audience to save (owner ruling; the gate is waived only for
+  callers without filing authority, who get no picker). The root row
+  follows the same principle: the
+  standard selectable **None (top-level) category** stages the unfile on
+  edit, matching create and the image dialogs — the blank anchor row
+  survives only on the move dialogs, where unfiling is structural, not
+  staged.
 - Glyph conventions: the **Collection** create action uses `LibraryAdd`
   (a stack with a plus — the collections glyph family, not a bare `+`) and
   **Add to Collection** uses `AddToPhotos` (the photo-stack-with-plus glyph).
@@ -684,8 +713,9 @@ removed the rollout flag, making binning unconditional.
     Table/Graph stay as the staff-only fleet toggle beside the tabs),
     and My Collections tiles carry no move affordance (filing happens in
     the Edit dialog). The New/Edit Collection dialog puts Visible to
-    beneath the description and renders the category picker only for a
-    non-Private audience. The Add/Edit Images dialogs order fields
+    beneath the description and renders the category picker nested under
+    the selected option — under Public on edit, under any non-Private
+    audience on create. The Add/Edit Images dialogs order fields
     dropzone → name → description → copyright → instructor note →
     [category picker] → measurement → metadata, move visibility to a
     Hide/Show button in the dialog header (the Edit Image convention),

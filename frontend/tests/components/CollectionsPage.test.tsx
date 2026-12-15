@@ -2567,6 +2567,10 @@ describe('CollectionsPage', () => {
       const nameField = await screen.findByRole('textbox', { name: 'Collection name' })
       await user.clear(nameField)
       await user.type(nameField, 'Draft rename')
+      // The picker only renders under the Public audience (#2150 follow-up)
+      // — flip to Public, pick the top-level row, then Private stages the
+      // unfile that triggers the shield chain.
+      await user.click(await screen.findByRole('radio', { name: /^Public/ }))
       await user.click(await screen.findByRole('combobox', { name: 'Category' }))
       await user.click(await screen.findByRole('option', { name: /None\. Access in Collections/ }))
       await user.click(await screen.findByRole('radio', { name: /^Private/ }))
@@ -2605,11 +2609,12 @@ describe('CollectionsPage', () => {
       ).toBe(true)
     })
 
-    it('never hides or unfiles a filed program-only collection when the Private PATCH must fail (#2126 review)', async () => {
+    it('blocks Private on a filed program-only collection — note plus disabled Save (#2126 review)', async () => {
       const user = userEvent.setup()
       // A program-owned-only collection can never be Private (Private is
-      // owners-only). The hide-first/unfile prequel must not run — the save
-      // surfaces the visibility PATCH's own rejection instead.
+      // owners-only). Under conflict-notes (#2150 follow-up) the pick is
+      // allowed but unsaveable — the ownership note names the blocker and
+      // Save greys, so no PATCH or move ever fires.
       const baseline = makeCollection({
         id: 9,
         name: 'Program set',
@@ -2626,9 +2631,7 @@ describe('CollectionsPage', () => {
           canChangeScope: true,
         },
       })
-      const onUpdate = vi
-        .fn()
-        .mockRejectedValue(new ApiError(422, 'Private collections require a user owner'))
+      const onUpdate = vi.fn()
       const onMoveCollectionToCategory = vi.fn()
       renderPage({
         selectedCollectionId: 9,
@@ -2639,23 +2642,14 @@ describe('CollectionsPage', () => {
         accessLevelsEnabled: true,
       })
       await user.click(screen.getByRole('button', { name: 'Edit collection' }))
-      // Legacy mode (homes off): None frees the filed lockout, so Private is
-      // pickable — the guard, not the dialog, is what protects this save.
-      await user.click(await screen.findByRole('combobox', { name: 'Category' }))
-      await user.click(await screen.findByRole('option', { name: /None\. Access in Collections/ }))
       await user.click(await screen.findByRole('radio', { name: /^Private/ }))
-      await user.click(screen.getByRole('button', { name: 'Save' }))
 
-      // Exactly one PATCH — the real update, which rejects — and no move.
-      await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1))
-      expect(onUpdate.mock.calls[0][1]).toMatchObject({
-        visibility: 'private',
-        hidden: false,
-      })
-      expect(onMoveCollectionToCategory).not.toHaveBeenCalled()
       expect(
-        await screen.findByText(/Private collections require a user owner/),
+        await screen.findByText(/owned only by a program can't be Private/),
       ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(onMoveCollectionToCategory).not.toHaveBeenCalled()
     })
 
     it('lets a filing-only curator refile a collection they cannot edit (#1567)', async () => {
