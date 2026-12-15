@@ -83,10 +83,6 @@ const mockSecondImage = {
 
 let currentImagesMock = [mockImage]
 let uncategorizedImagesMock: ImageItem[] = []
-// Browse scope overrides for the useBrowseData mock — null/[] keeps the
-// historical defaults (root categories, no filed collections).
-let currentCategoriesMock: MockCategory[] | null = null
-let currentCollectionsMock: { id: number }[] = []
 
 const mockPrograms = [
   { id: 1, name: 'Pathology', oidc_group: null, created_at: '', updated_at: '' },
@@ -235,8 +231,6 @@ function resetFixtures() {
   mockSecondImage.description = null
   currentImagesMock = [mockImage]
   uncategorizedImagesMock = []
-  currentCategoriesMock = null
-  currentCollectionsMock = []
   authState = {
     currentUser: mockCurrentUser,
     loading: false,
@@ -1134,7 +1128,7 @@ vi.mock('../src/useBrowseData', async () => {
         uncategorizedImages: uncategorizedImagesMock,
         uncategorizedLoaded: true,
         setUncategorizedImages: vi.fn(),
-        currentCollections: currentCollectionsMock,
+        currentCollections: [],
         programs: mockPrograms,
         groups: mockGroups,
         ...browseDataFns,
@@ -1142,7 +1136,7 @@ vi.mock('../src/useBrowseData', async () => {
         liveCategoryPath,
         ancestorProgramIds: path.length > 0 ? narrowProgramIds(liveCategoryPath) : [1],
         ancestorGroupIds: path.length > 0 ? narrowGroupIds(liveCategoryPath) : [10],
-        currentCategories: currentCategoriesMock ?? mockCategories,
+        currentCategories: mockCategories,
       }
     },
   }
@@ -3958,6 +3952,36 @@ describe('App collection browse context (#1529)', () => {
     fireEvent.click(status)
     expect(screen.queryByRole('menuitem', { name: 'Show category' })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
+  })
+
+  it('closes the visibility menu when history navigation changes the category (#2150)', async () => {
+    mockCategories.splice(0, mockCategories.length, {
+      ...mockCategories[0],
+      children: [
+        {
+          ...mockCategories[0],
+          id: 2,
+          label: 'Child scope',
+          parentId: mockCategories[0].id,
+          children: [],
+          status: 'active',
+        },
+      ],
+    })
+    mockInitialPath = [mockCategories[0], mockCategories[0].children[0]]
+    await renderWithCollectionsEnabled()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Category visibility: Visible' }))
+    expect(await screen.findByRole('menuitem', { name: 'Hide category' })).toBeInTheDocument()
+
+    act(() => {
+      popStateHandler!('browse', [mockCategories[0].id], null)
+    })
+
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Hide category' })).not.toBeInTheDocument(),
+    )
+    expect(categoryActionsMock.toggleCategoryVisibility).not.toHaveBeenCalled()
   })
 
   it('renders no category visibility control at the Browse root (#2150)', async () => {

@@ -2676,8 +2676,13 @@ export default function App() {
   )
 
   // Category-visibility state menu (#2150) — the trigger reports state
-  // (Visible/Hidden); its one menu action reuses the direct toggle.
-  const [categoryVisAnchor, setCategoryVisAnchor] = useState<HTMLElement | null>(null)
+  // (Visible/Hidden); its one menu action reuses the direct toggle. The
+  // category id rides along so a history navigation that swaps the open
+  // category also closes the menu instead of retargeting its action.
+  const [categoryVisMenu, setCategoryVisMenu] = useState<{
+    anchor: HTMLElement
+    categoryId: number
+  } | null>(null)
 
   const openBrowseCollectionCreate = useCallback(() => {
     // Supersede any Edit fetch still in flight so it cannot replace this form.
@@ -4094,14 +4099,19 @@ export default function App() {
                               size="small"
                               startIcon={isDirectlyHidden ? <VisibilityOff /> : <Visibility />}
                               endIcon={<ArrowDropDownIcon fontSize="small" />}
-                              onClick={(event) => setCategoryVisAnchor(event.currentTarget)}
+                              onClick={(event) =>
+                                setCategoryVisMenu({
+                                  anchor: event.currentTarget,
+                                  categoryId: current.id,
+                                })
+                              }
                               aria-label={
                                 isDirectlyHidden
                                   ? 'Category visibility: Hidden'
                                   : 'Category visibility: Visible'
                               }
                               aria-haspopup="menu"
-                              aria-expanded={categoryVisAnchor != null}
+                              aria-expanded={categoryVisMenu?.categoryId === current.id}
                               color="primary"
                               sx={
                                 isDirectlyHidden
@@ -4161,13 +4171,13 @@ export default function App() {
                         )}
                         {current != null && !inheritedHidden && (
                           <Menu
-                            anchorEl={categoryVisAnchor}
-                            open={categoryVisAnchor != null}
-                            onClose={() => setCategoryVisAnchor(null)}
+                            anchorEl={categoryVisMenu?.anchor ?? null}
+                            open={categoryVisMenu?.categoryId === current.id}
+                            onClose={() => setCategoryVisMenu(null)}
                           >
                             <MenuItem
                               onClick={() => {
-                                setCategoryVisAnchor(null)
+                                setCategoryVisMenu(null)
                                 toggleCategoryVisibility(current.id)
                               }}
                             >
