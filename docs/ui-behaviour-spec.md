@@ -673,11 +673,13 @@ returned by the API (UX only — the backend re-checks).
   second row shows the visibility cue on the left — there is no type pill
   on the detail header (tiles and the manage table still carry the shared
   `CollectionTypeChip`) — and — when `restricted` — a chip per
-  attached program and group sits right after the breadcrumb; the owner
-  line ("Managed by program _X_" or "Managed by _A, B_" —
-  `describeCollectionOwners`, `No owner` when orphaned, with the
-  transfer-horizontal owners icon beside it
-  when `canTransfer`) sits right-aligned on the header's second row — the
+  attached program and group sits right after the breadcrumb. With domains
+  enabled, Personal details say "Personal Collection owned by …" (or
+  "Personal Collection · No owner") without an owners icon. Course details
+  retain "Managed by …" or "No owner" and the transfer icon when `canTransfer`.
+  In either domain a sole owner viewing their own set sees a neutral **You**
+  chip instead of their name. Co-owners and programs remain named.
+  The owner line sits right-aligned on the header's second row — the
   sequence-only text **Show/Hide thumbnails** toggle
   (persisted per user) at the far right —
   and the description renders on the left beside the cue. **Edit** is a

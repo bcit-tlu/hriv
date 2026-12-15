@@ -1825,6 +1825,73 @@ describe('CollectionsPage', () => {
   })
 
   describe('ownership and transfer (#1419)', () => {
+    const self = { kind: 'user', userId: INSTRUCTOR.id, name: INSTRUCTOR.name } as const
+    const peer = { kind: 'user', userId: STUDENT.id, name: 'Sam Student', role: 'student' } as const
+    const program = { kind: 'program', programId: INSTRUCTOR.id, name: 'Radiography' } as const
+
+    it.each(['sequence', 'synchronized'] as const)(
+      'identifies a legacy restricted Personal %s in the All inventory without offering transfer',
+      (type) => {
+        renderPage({
+          domainsEnabled: true,
+          currentUser: INSTRUCTOR,
+          filters: { ...DEFAULT_COLLECTION_FILTERS, domain: 'all' },
+          selectedCollectionId: 9,
+          detail: makeCollection({
+            id: 9,
+            type,
+            categoryId: null,
+            owners: [self],
+            visibility: 'restricted',
+            programIds: [1],
+            permissions: { ...makeCollection().permissions, canTransfer: true },
+          }),
+        })
+        const line = screen.getByText(/owned by/)
+        expect(line).toHaveTextContent('Personal Collection owned by You')
+        expect(within(line).queryByText(self.name)).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Manage owners' })).toBeNull()
+      },
+    )
+
+    it('keeps a filed collection managed by You even when its breadcrumb path is unavailable', () => {
+      renderPage({
+        domainsEnabled: true,
+        currentUser: INSTRUCTOR,
+        selectedCollectionId: 9,
+        detail: makeCollection({
+          id: 9,
+          categoryId: 20,
+          owners: [self],
+          visibility: 'public',
+          permissions: { ...makeCollection().permissions, canTransfer: true },
+        }),
+      })
+      expect(screen.getByText(/Managed by/)).toHaveTextContent('Managed by You')
+      expect(screen.queryByText('Personal Collection')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Manage owners' })).toBeEnabled()
+    })
+
+    it.each([
+      { owners: [peer], expected: 'owned by Sam Student' },
+      { owners: [self, peer], expected: 'owned by Instructor, Sam Student' },
+      { owners: [program], expected: 'owned by program Radiography' },
+      { owners: [], expected: '· No owner' },
+    ])('keeps the Personal owner line accurate: $expected', ({ owners, expected }) => {
+      renderPage({
+        domainsEnabled: true,
+        currentUser: INSTRUCTOR,
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, categoryId: null, owners, visibility: 'public' }),
+      })
+      const line = screen.getByText('Personal Collection').closest('p')!
+      expect(line).toHaveTextContent(`Personal Collection ${expected}`)
+      expect(within(line).queryByText('You')).toBeNull()
+      if (owners.some((owner) => owner === peer)) {
+        expect(within(line).getByLabelText('Student')).toBeVisible()
+      }
+    })
+
     it('shows a Managed by program hint for program-owned collections', () => {
       renderPage({
         selectedCollectionId: 9,

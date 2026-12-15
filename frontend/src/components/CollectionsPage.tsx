@@ -349,6 +349,7 @@ function ownerFilterKey(owner: CollectionOwnerFilter): string {
  */
 function CollectionDetailHeader({
   collection,
+  domain,
   programs,
   groups,
   categoryPath,
@@ -367,6 +368,7 @@ function CollectionDetailHeader({
   accessLevelsEnabled,
 }: {
   collection: Collection
+  domain: 'personal' | 'course' | undefined
   programs: Program[]
   groups: Group[]
   /** Signed-in viewer — the access cue shows to students only on items
@@ -402,18 +404,16 @@ function CollectionDetailHeader({
   /** `accessLevels` deployment flag — gates the admin view-all banner (#1985). */
   accessLevelsEnabled?: boolean
 }) {
-  const programOwner = collection.owners.find((o) => o.kind === 'program')
-  // 'Managed by …' for program- and user-managed collections alike (#1567);
-  // an ownerless collection keeps the bare 'No owner' readout.
-  const ownerLabel = programOwner ? (
-    `Managed by program ${programOwner.name}`
-  ) : collection.owners.length > 0 ? (
-    <>
-      Managed by <OwnerNames owners={collection.owners} />
-    </>
-  ) : (
-    'No owner'
-  )
+  const { owners } = collection
+  const soleOwner = owners.length === 1 ? owners[0] : undefined
+  const ownerLabel =
+    domain && soleOwner?.kind === 'user' && soleOwner.userId === currentUser?.id ? (
+      <Chip component="span" size="small" label="You" />
+    ) : soleOwner?.kind === 'program' ? (
+      `program ${soleOwner.name}`
+    ) : (
+      <OwnerNames owners={owners} />
+    )
   // Hidden collections desaturate their controls like the hidden-image view's
   // `inactiveViewerActionSx` (#1566) — chips, Manage/Edit/Owners, and the
   // Hide link; the viewer imagery stays in color (same as the image page).
@@ -757,8 +757,18 @@ function CollectionDetailHeader({
             gap: 1.5,
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
+          <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+              {domain === 'personal' ? (
+                <>
+                  <Box component="span" sx={{ fontWeight: 'medium' }}>
+                    Personal Collection
+                  </Box>
+                  {owners.length ? ' owned by ' : ' · '}
+                </>
+              ) : owners.length ? (
+                'Managed by '
+              ) : null}
               {ownerLabel}
             </Typography>
             {/* Owners management lives on the owner line — the
@@ -892,7 +902,9 @@ export default function CollectionsPage({
   // image write endpoints require admin/instructor, so student/staff
   // co-owners (edit authority alone) never see the affordance.
   const canWriteImages = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
-  const personalDetail = domainsEnabled && detail != null && detail.categoryId == null
+  const detailDomain =
+    domainsEnabled && detail ? (detail.categoryId == null ? 'personal' : 'course') : undefined
+  const personalDetail = detail != null && detailDomain === 'personal'
   // An unfiled legacy holder can be emptied, but never accept new originals.
   const canManageOriginals =
     collectionHomesEnabled &&
@@ -1692,6 +1704,7 @@ export default function CollectionsPage({
           <Box sx={{ flexShrink: 0 }}>
             <CollectionDetailHeader
               collection={detail}
+              domain={detailDomain}
               programs={programs}
               groups={groups}
               categoryPath={detailCategoryPath}
@@ -1738,6 +1751,7 @@ export default function CollectionsPage({
           <Box sx={{ flexShrink: 0 }}>
             <CollectionDetailHeader
               collection={detail}
+              domain={detailDomain}
               programs={programs}
               groups={groups}
               categoryPath={detailCategoryPath}

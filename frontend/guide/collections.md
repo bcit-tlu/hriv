@@ -418,6 +418,10 @@ picks up their changes so you can re-apply yours.
 
 ## Manage owners
 
+Look below the collection name for **Personal Collection owned by** or,
+for a Course Collection, **Managed by**. If you're the only owner, you'll
+see **You** instead of your name. Shared collections list the owners by name.
+
 The shared and program ownership options below do not apply to Personal collections.
 
 If a collection shows an owners affordance (the **Owners** action in the

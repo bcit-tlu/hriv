@@ -538,7 +538,7 @@ export const LoadError: Story = {
 }
 
 export const Detail: Story = {
-  args: { selectedCollectionId: 1, detail },
+  args: { personal: true, selectedCollectionId: 1, detail },
   parameters: {
     a11y: { test: 'todo' },
     // The synchronized detail mounts real OpenSeadragon viewers whose tile
@@ -547,6 +547,7 @@ export const Detail: Story = {
   },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
+    await expect(canvas.getByText(/owned by/)).toHaveTextContent('Personal Collection owned by You')
     const buttons = canvas.getAllByRole('button', { name: /^Open Skull/ })
     await expect(buttons).toHaveLength(2)
     await userEvent.click(buttons[0])
@@ -561,6 +562,7 @@ export const DetailFiled: Story = {
   // image count as its trailing item) on the left and the action buttons on
   // the right; the type/visibility pills sit above the description.
   args: {
+    inventory: true,
     categories: browseTree,
     selectedCollectionId: 5,
     detail: filedDetail,

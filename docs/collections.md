@@ -2592,11 +2592,15 @@ open detail (e.g. card-level reassignment). A saved row that no longer
 matches the current filters — reassigned away under **Owned by me**, or
 adopted out of **No owner (orphaned)** — leaves the list.
 
-**Detail header.** The owner line reads "Managed by …" for both management
-styles (#1567) — "Managed by program _X_" for program-owned collections and
-"Managed by _A, B_" for user-owned ones (names joined via
-`describeCollectionOwners`) — with _No owner_ left bare for orphans. The
-`canTransfer` owners affordance beside it is the transfer-horizontal
+**Detail header.** With domains enabled, unfiled records read "Personal
+Collection owned by …" even when a legacy program restriction is present.
+An orphan reads "Personal Collection · No owner". Course collections and
+the legacy layout retain "Managed by …" or the bare "No owner".
+Both domains use the table's neutral **You** chip instead of the viewer's
+name only when the viewer is the sole individual owner. Otherwise the
+line lists the actual names, including legacy co-owners and programs.
+Personal details omit the owners action. Where available, the
+`canTransfer` owners affordance beside the line is the transfer-horizontal
 (`SwapHoriz`) icon, not a pencil. The line sits right-aligned on the
 header's second row — the sequence-only thumbnails toggle at the far
 right — while the access cue and — for `restricted` — a chip per
