@@ -4143,7 +4143,10 @@ export default function App() {
                           alignItems: 'center',
                           justifyContent: 'flex-end',
                           flexWrap: 'wrap',
-                          gap: 1,
+                          // Two children — Upload Images and the CREATE:
+                          // group — so this gap is the single boundary that
+                          // separates intake from creation (#2150).
+                          gap: 2,
                           justifySelf: 'end',
                           minWidth: 0,
                         }}
