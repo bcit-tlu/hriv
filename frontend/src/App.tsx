@@ -661,6 +661,9 @@ export default function App() {
   // data hook because it selects the list fetch mode: Graph needs the full
   // visible set, Cards/Table one server-paged result (#1631).
   const [collectionsListView, setCollectionsListView] = useState<CollectionsView>('cards')
+  // Only a fresh Manage menu entry resets the view, not a scope change
+  // or a round-trip through collection detail.
+  const [inventoryEntry, setInventoryEntry] = useState(0)
   const [requestedDomain, setRequestedDomain] = useState<CollectionDomain | undefined>(() =>
     new URLSearchParams(window.location.search).get('page') === INVENTORY_PAGE
       ? inventoryDomainFromUrl()
@@ -2225,6 +2228,10 @@ export default function App() {
       graphImageEpoch.current++
       runCanvasNavigation(() => {
         if (v === 'collections') setCollectionsRefreshToken((n) => n + 1)
+        if (domain) {
+          setInventoryEntry((n) => n + 1)
+          setCollectionsListView('table')
+        }
         setRequestedDomain(domain)
         setPage(v)
         setBoardLocation({ boardId: null })
@@ -2843,6 +2850,9 @@ export default function App() {
   // shareable and in history, so back steps through viewed items (#1416).
   const handleSelectCollectionItem = useCallback(
     (imageId: number, slotId?: number) => {
+      // No state change means URL sync will not rewrite a redundant push.
+      if (imageId === selectedCollectionItemId && (slotId ?? null) === selectedCollectionSlotId)
+        return
       runCanvasNavigation(() => {
         setSelectedCollectionItemId(imageId)
         setSelectedCollectionSlotId(slotId ?? null)
@@ -2866,6 +2876,8 @@ export default function App() {
       path,
       pushNavState,
       selectedCollectionId,
+      selectedCollectionItemId,
+      selectedCollectionSlotId,
       runCanvasNavigation,
       features?.markers,
     ],
@@ -3318,7 +3330,7 @@ export default function App() {
             />
           ) : page === 'collections' && !collectionsEnabled ? null : page === 'collections' ? (
             <CollectionsPage
-              key={inventoryDomain ? 'inventory' : 'collections'}
+              key={inventoryDomain ? `inventory-${inventoryEntry}` : 'collections'}
               domainsEnabled={domainsEnabled}
               onDomainChange={inventoryDomain ? setRequestedDomain : undefined}
               markersEnabled={features?.markers === true}

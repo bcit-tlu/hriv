@@ -2772,6 +2772,33 @@ describe('App shell interactions', () => {
     window.history.replaceState(null, '', '/')
   })
 
+  it('keeps the same inventory through item reselection, but starts fresh on Manage entry', async () => {
+    realBoardNavigation.enabled = true
+    apiMocks.fetchFeatures.mockResolvedValue({
+      collections: true,
+      collection_domains: true,
+      collection_homes: true,
+    })
+    window.history.replaceState(
+      null,
+      '',
+      '/?page=manage-collections&domain=personal&collection=5&item=99',
+    )
+    render(<App />)
+    const detail = await screen.findByTestId('collections-page')
+    fireEvent.click(screen.getByText('Select item 99'))
+    expect(window.history.state.page).toBe('manage-collections')
+    expect(new URLSearchParams(window.location.search).get('domain')).toBe('personal')
+    fireEvent.click(screen.getByText('Close collection'))
+    expect(screen.getByTestId('collections-page')).toBe(detail)
+    act(() => (collectionsPageProps.current?.onViewChange as (view: string) => void)('graph'))
+    fireEvent.click(screen.getByText('Shell inventory'))
+    expect(screen.getByTestId('collections-page')).not.toBe(detail)
+    expect(collectionsPageProps.current?.initialView).toBe('table')
+    expect(new URLSearchParams(window.location.search).get('domain')).toBe('course')
+    window.history.replaceState(null, '', '/')
+  })
+
   it('restores inventory scope on close, then drops elevation on the app-bar gallery', async () => {
     realBoardNavigation.enabled = true
     collectionsDataMocks.useRealHook = true
