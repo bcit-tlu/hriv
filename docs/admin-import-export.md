@@ -20,7 +20,8 @@ owners, targets, filing and image homes before replacing existing rows.
 Missing `owner_ids` uses the legacy creator fallback, not an explicit
 empty owner list. The check rejects incompatible archives, including
 unfiled originals and legacy Private records that would become Hidden.
-Public student sets with an existing hold retain it. The error reports
+Public Personal sets with an existing hold retain it even if the owner
+changed roles. Import never infers the reason for a hold. The error reports
 an aggregate count. Keep the archive, review it on an isolated copy with
 the original access rules and agree any repairs before retrying. Do not
 discard owners, unhide, or relocate images to force an import. No archive

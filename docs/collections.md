@@ -37,7 +37,10 @@ Public Personal sets never need filing. A curator may hide or release
 a Public set owned by a student with a `hidden`-only PATCH and version.
 This uses current ownership, not the original creator. Moderation locks
 the audience, not content edits. Never treat a Hidden legacy record as
-evidence of moderation. Review exceptions before enabling, including
+evidence of moderation. If the owner is no longer a student, a non-owner
+admin can explicitly release an existing hold after review, but cannot
+start a new one. Promotion never releases a hold or lets the owner bypass it.
+Review exceptions before enabling, including
 any pending upload destinations. Preserve access, links, owners and
 holds; do not automatically choose an owner, move originals or republish.
 An authorized `PUT /owners` may explicitly assign one individual, not
@@ -46,7 +49,9 @@ add a co-owner. Program transfer is for Course collections.
 `POST /{id}/move` and `PATCH /bulk` reject crossing the filing boundary
 in either direction (422, no partial changes). Convert an eligible leaf
 to a Course sequence in place, keeping its existing restrictions, order
-and Hidden state. Only Course sequences can convert back. Upload, bulk
+and Hidden state. Only Course sequences can convert back. Absorbing a
+duplicate category requires an active curator owner or an owning program
+and still disallows student or staff co-owners. Upload, bulk
 import, processing retries and restore must not create Personal homes.
 An ineligible remembered home needs a new restore destination. Linking
 an image never changes access to the original.

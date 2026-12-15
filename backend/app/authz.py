@@ -266,12 +266,18 @@ def can_hide_collection(user, collection) -> bool:
         return True
     if collection.category_id is not None:
         return True
-    return (
-        collection.visibility == "public"
-        and collection.owner_program_id is None
-        and len(collection.owners) == 1
-        and collection.owners[0].role == "student"
-        and not collection.programs and not collection.groups
+    if (
+        collection.visibility != "public"
+        or collection.owner_program_id is not None
+        or len(collection.owners) != 1
+        or collection.programs or collection.groups
+    ):
+        return False
+    owner = collection.owners[0]
+    # An existing hold can outlive a student's role. Its origin is not
+    # recorded, so reserve non-student recovery for a different admin.
+    return owner.id != user.id and (
+        owner.role == "student" or (collection.hidden and user.role == "admin")
     )
 
 

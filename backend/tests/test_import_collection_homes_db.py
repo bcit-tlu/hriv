@@ -16,9 +16,11 @@ collection uploads/imports completes. Gated on ``TEST_DATABASE_URL`` like
 
 import json
 import os
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
@@ -26,7 +28,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from unittest.mock import patch
 
-from app.admin_ops import run_db_import
+from app.admin_ops import run_db_export, run_db_import
 from app.database import settings
 from app.models import (
     AdminTask,
@@ -41,6 +43,9 @@ from app.models import (
     User,
     collection_owners,
 )
+from app.routers.collections import update_collection
+from app.routers.users import update_user
+from app.schemas import CollectionUpdate, UserUpdate
 
 DB_URL = os.environ.get("TEST_DATABASE_URL", "")
 TEST_PREFIX = "dbtest-"
@@ -201,6 +206,48 @@ async def _run_import(factory, task_ids, archive: dict, tmp_path) -> AdminTask:
         await run_db_import(task_id)
     async with factory() as session:
         return await session.get(AdminTask, task_id)
+
+
+async def test_personal_hold_survives_promotion_and_archive_round_trip(
+    session_factory, tmp_path, monkeypatch,
+) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    monkeypatch.setattr(settings, "source_images_dir", str(tmp_path))
+    monkeypatch.setattr("app.admin_ops._TASKS_DIR", str(tmp_path))
+    factory, task_ids = session_factory
+    archive = _archive(with_homes=False)
+    archive["users"].append({
+        "id": 2, "name": f"{TEST_PREFIX}author",
+        "email": f"{TEST_PREFIX}author@example.test", "role": "student",
+    })
+    archive["collections"][0]["owner_ids"] = [2]
+    task = await _run_import(factory, task_ids, archive, tmp_path)
+    assert task.status == "completed", task.error_message
+    async with factory() as session:
+        admin = await session.get(User, 1)
+        held = await update_collection(7, CollectionUpdate(hidden=True, version=1), admin, session)
+        await update_user(2, UserUpdate(role="instructor"), admin, session)
+        export = AdminTask(task_type="db_export", status="pending")
+        session.add(export)
+        await session.commit()
+        task_ids.append(export.id)
+        with patch("app.admin_ops.get_async_session", return_value=factory):
+            await run_db_export(export.id)
+        await session.refresh(export)
+        assert export.status == "completed", export.error_message
+        dump = json.loads(Path(export.result_path).read_text())
+    restored = await _run_import(factory, task_ids, dump, tmp_path)
+    assert restored.status == "completed", restored.error_message
+    async with factory() as session:
+        owner = await session.get(User, 2)
+        assert owner.role == "instructor" and (await session.get(Collection, 7)).hidden
+        release = CollectionUpdate(hidden=False, version=held.version)
+        with pytest.raises(HTTPException) as exc:
+            await update_collection(7, release, owner, session)
+        assert exc.value.status_code == 403
+        admin = await session.get(User, 1)
+        shown = await update_collection(7, release, admin, session)
+        assert not shown.hidden and not shown.permissions.can_hide
 
 
 async def test_restore_without_homes_over_homed_image(session_factory, tmp_path) -> None:

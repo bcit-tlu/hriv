@@ -11,7 +11,9 @@ this page owns the item-level model and its write rules.
 With [collection domains](collections.md#collection-domains-2153) enabled,
 the collection write rules below are narrowed: Personal sets are single-owner,
 Private or Public and links only. Hide is reserved for curator moderation of
-Public student sets, not an owner control. Course sets require filing and
+Public student sets, not an owner control. If the owner's role changes,
+only a non-owner admin may release the existing Personal hold after review.
+Course sets require filing and
 start Public + Hidden; unfiling is rejected rather than converting to Hidden.
 Existing homes retain their read checks. Boards are unchanged.
 

@@ -2210,6 +2210,41 @@ async def test_absorb_category_rejections(session_factory) -> None:
         assert excinfo.value.status_code == 404
 
 
+async def test_absorb_rechecks_active_steward_before_moving_originals(
+    session_factory, monkeypatch,
+) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    async with session_factory() as session:
+        admin = await _get_user(session, await _new_user(session, "admin"))
+        owner = await _get_user(session, await _new_user(session, "instructor"))
+        parent = await _new_category(session)
+        category = await _new_category(session, parent_id=parent)
+        image_id = await _new_image(session, category_id=category)
+        coll_id = await _new_collection(session, owner.id, category_id=parent)
+        await _link(session, coll_id, image_id, 0)
+        await session.commit()
+        assert any(
+            r.collection_id == coll_id and r.exact_copy
+            for r in await conversions_mod.duplicates_report(session)
+        )
+        async with session_factory() as other:
+            (await _get_user(other, owner.id)).active = False
+            await other.commit()
+        with pytest.raises(HTTPException) as exc:
+            await absorb_category_endpoint(
+                coll_id, AbsorbCategoryRequest(category_id=category), admin, session,
+            )
+        assert exc.value.status_code == 422
+        await session.rollback()
+        assert await session.get(Category, category) is not None
+        image = await session.get(Image, image_id)
+        assert image.category_id == category and image.home_collection_id is None
+        assert not any(
+            r.collection_id == coll_id and r.exact_copy
+            for r in await conversions_mod.duplicates_report(session)
+        )
+
+
 async def test_absorb_category_widening_guards(session_factory) -> None:
     """Non-widening guards: filing must be beside the category, user
     owners must all be curators, and the collection's own gate must be

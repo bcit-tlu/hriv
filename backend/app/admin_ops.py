@@ -1676,16 +1676,15 @@ def _validate_collection_domains(dump: dict) -> None:
             ):
                 invalid += 1
             continue
-        # Legacy replay turns a curator's Private row into Hidden. Stop
-        # instead of silently creating that exception during restore.
-        student_owned = len(owners) == 1 and roles[next(iter(owners))] == "student"
+        # Preserve existing Public holds regardless of the owner's current
+        # role, but reject legacy replay that would turn Private into Hidden.
         if (
             len(owners) != 1
             or program is not None
             or holds
             or visibility not in ("private", "public")
             or (legacy and visibility == "private" and curators)
-            or (hidden and not (visibility == "public" and student_owned))
+            or (hidden and visibility != "public")
         ):
             invalid += 1
     if invalid:

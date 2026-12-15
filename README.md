@@ -119,7 +119,8 @@ enabled, shared ownership, program ownership, Restricted audiences and new
 image homes are Course-only. Instructors and admins create Course collections.
 Personal collections have one individual owner, start Private, and can be
 shared publicly without filing. Curators can moderate Public student sets;
-owners cannot hide Personal sets.
+owners cannot hide Personal sets. A non-owner admin can release a hold
+that remains after the student changes roles.
 
 By default, collections support multiple user co-owners plus, or instead of, a program
 owner. Every role may create collections (the creator becomes the first user
