@@ -21,12 +21,8 @@ import Typography from '@mui/material/Typography'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
 import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import CollectionsIcon from '@mui/icons-material/Collections'
-import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
-import DeleteIcon from '@mui/icons-material/Delete'
-import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove'
 import EditIcon from '@mui/icons-material/Edit'
 import HubIcon from '@mui/icons-material/Hub'
-import PersonOutlineIcon from '@mui/icons-material/PersonOutline'
 import SearchIcon from '@mui/icons-material/Search'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 import TableRowsIcon from '@mui/icons-material/TableRows'
@@ -81,7 +77,6 @@ import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
-import HeaderActionsMenu, { type HeaderActionItem } from './HeaderActionsMenu'
 import HideShowButton from './HideShowButton'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { buildCategoryPaths } from './CategoryBreadcrumb'
@@ -126,9 +121,6 @@ import CollectionGraphDialog from './CollectionGraphDialog'
 import CollectionManageDialog, { type StageAddImages } from './CollectionManageDialog'
 import type { PickerDestination } from './categoryOptionUtils'
 import CollectionOwnersDialog from './CollectionOwnersDialog'
-import ConvertToCategoryDialog from './ConvertToCategoryDialog'
-import ConvertToPersonalCollectionDialog from './ConvertToPersonalCollectionDialog'
-import DeleteCollectionDialog from './DeleteCollectionDialog'
 import SequenceCollectionViewer from './SequenceCollectionViewer'
 import SynchronizedCollectionViewer from './SynchronizedCollectionViewer'
 import type { CanvasDraftHandle } from '../useCanvasAnnotations'
@@ -262,13 +254,6 @@ export interface CollectionsPageProps {
     options?: { snackbar?: boolean },
   ) => Promise<Collection | Error | undefined>
   /**
-   * Row-menu structure verbs for the open collection's header ⋮ (#2139):
-   * Move refiles within Browse; convert/delete run through App's shared
-   * handlers, which already land the open detail correctly (#2123). */
-  onConvertCollectionToPersonal?: (collection: CollectionSummary) => Promise<void>
-  onConvertCollectionToCategory?: (collection: CollectionSummary) => Promise<void>
-  onDeleteCollection?: (collection: CollectionSummary) => Promise<void>
-  /**
    * Manage dialog "+" affordance (#1566): opens the global search modal so
    * picked images land in this collection through the standard add flow.
    */
@@ -370,10 +355,6 @@ function CollectionDetailHeader({
   onManage,
   onUpload,
   onOpenGraph,
-  onMove,
-  onConvertPersonal,
-  onConvertCategory,
-  onDeleteCollection,
   onToggleHidden,
   canFile,
   categoryHidden,
@@ -404,13 +385,6 @@ function CollectionDetailHeader({
   onUpload?: () => void
   /** Opens the Graph View dialog (#1630) — read-only, shown to everyone. */
   onOpenGraph?: () => void
-  /** Structure verbs mirrored from the Manage-structure row menu (#2139):
-   *  the page wires each only when the matching gate passes (filed, type,
-   *  canEdit/canDelete) — presence is the menu's gate. */
-  onMove?: () => void
-  onConvertPersonal?: () => void
-  onConvertCategory?: () => void
-  onDeleteCollection?: () => void
   /** One-click hide/show on the page itself (#2147) — Show still confirms
    *  the restored audience at page level via `handleToggleHidden`. */
   onToggleHidden?: (collection: Collection) => void
@@ -687,11 +661,41 @@ function CollectionDetailHeader({
                 }
               />
             )}
+          {/* Graph View — read-only, shown to everyone on a synchronized
+              collection. On a sequence collection it lives in the viewer
+              panel's Links tab instead. */}
+          {onOpenGraph && collection.type === 'synchronized' && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<HubIcon />}
+              onClick={onOpenGraph}
+              data-testid="collection-graph-open"
+              sx={hiddenSx}
+            >
+              Graph View
+            </Button>
+          )}
+          {/* Upload straight into the collection (#2101) — destination
+              pre-set in the upload modal. Only home-capable sequence
+              collections offer it (the parent decides). Structure verbs
+              (Move/convert/delete) live on the Manage-structure row ⋮. */}
+          {onUpload && collection.permissions.canEdit && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<AddPhotoAlternateIcon />}
+              onClick={onUpload}
+              data-testid="collection-upload-open"
+              sx={hiddenSx}
+            >
+              Upload Images
+            </Button>
+          )}
           {/* Manage opens the member dialog (reorder/add/remove, #1566) — it
               replaces the old sequence-only Reorder toggle and applies to
               both collection types. Solid red like the header's other
-              primary action — it stays visible while the secondary verbs
-              collapse into the right-edge ⋮ (#2139). */}
+              primary action — rightmost. */}
           {onManage && collection.permissions.canEdit && (
             <Button
               variant="contained"
@@ -704,82 +708,6 @@ function CollectionDetailHeader({
               Manage Images
             </Button>
           )}
-          {/* Overflow (#2139): Graph View — read-only, shown to everyone on
-              a synchronized collection (on a sequence collection it lives
-              in the viewer panel's Links tab) — and Upload straight into
-              the collection (#2101), which only home-capable sequence
-              collections offer (the parent decides). The Manage-structure
-              row-menu verbs (Move Collection / convert / delete) follow.
-              A single surviving item renders as its button. */}
-          <HeaderActionsMenu
-            label="More collection actions"
-            sx={hiddenSx}
-            onSelect={(key) => {
-              if (key === 'graph-view') {
-                onOpenGraph?.()
-              } else if (key === 'upload') {
-                onUpload?.()
-              } else if (key === 'move-collection') {
-                onMove?.()
-              } else if (key === 'convert-personal') {
-                onConvertPersonal?.()
-              } else if (key === 'convert-category') {
-                onConvertCategory?.()
-              } else if (key === 'delete-collection') {
-                onDeleteCollection?.()
-              }
-            }}
-            items={(() => {
-              const items: HeaderActionItem[] = []
-              if (onOpenGraph && collection.type === 'synchronized') {
-                items.push({
-                  key: 'graph-view',
-                  label: 'Graph View',
-                  icon: <HubIcon fontSize="small" />,
-                  testId: 'collection-graph-open',
-                })
-              }
-              if (onUpload && collection.permissions.canEdit) {
-                items.push({
-                  key: 'upload',
-                  // Upload verb; menu items use sentence case (#2139).
-                  label: 'Upload images',
-                  icon: <AddPhotoAlternateIcon fontSize="small" />,
-                  testId: 'collection-upload-open',
-                })
-              }
-              const structure: HeaderActionItem[] = []
-              if (onMove) {
-                structure.push({
-                  key: 'move-collection',
-                  label: 'Move collection',
-                  icon: <DriveFileMoveIcon fontSize="small" />,
-                })
-              }
-              if (onConvertPersonal) {
-                structure.push({
-                  key: 'convert-personal',
-                  label: 'Convert to personal collection',
-                  icon: <PersonOutlineIcon fontSize="small" />,
-                })
-              }
-              if (onConvertCategory) {
-                structure.push({
-                  key: 'convert-category',
-                  label: 'Convert to category',
-                  icon: <CreateNewFolderIcon fontSize="small" />,
-                })
-              }
-              if (onDeleteCollection) {
-                structure.push({
-                  key: 'delete-collection',
-                  label: 'Delete collection',
-                  icon: <DeleteIcon fontSize="small" color="error" />,
-                })
-              }
-              return [...items, ...structure]
-            })()}
-          />
         </Box>
       </Box>
 
@@ -946,9 +874,6 @@ export default function CollectionsPage({
   onPickCoverImage,
   onMoveCollection,
   onMoveCollectionToCategory,
-  onConvertCollectionToPersonal,
-  onConvertCollectionToCategory,
-  onDeleteCollection,
   onRequestCollectionImageSearch,
   collectionHomesEnabled = false,
   myCollections = null,
@@ -978,11 +903,6 @@ export default function CollectionsPage({
   // Member-management dialog (#1566) — reorder/add/remove live here now that
   // the sequence viewer's inline reorder mode is gone.
   const [manageOpen, setManageOpen] = useState(false)
-  // Header ⋮ structure verbs (#2139) — the shared dialogs self-fetch their
-  // impact while the pending subject is set.
-  const [pendingConvertPersonal, setPendingConvertPersonal] = useState<Collection | null>(null)
-  const [pendingConvertToCategory, setPendingConvertToCategory] = useState<Collection | null>(null)
-  const [pendingDeleteCollection, setPendingDeleteCollection] = useState<Collection | null>(null)
   // Upload-into-collection (#2101): only a home-capable sequence collection
   // the caller may edit offers it — never synchronized collections. The
   // image write endpoints require admin/instructor, so student/staff
@@ -1760,29 +1680,6 @@ export default function CollectionsPage({
                   ? () => onRequestCollectionUpload(detail)
                   : undefined
               }
-              onMove={
-                detail.categoryId != null && onMoveCollection != null
-                  ? () => onMoveCollection(detail)
-                  : undefined
-              }
-              onConvertPersonal={
-                detail.categoryId != null && onConvertCollectionToPersonal != null
-                  ? () => setPendingConvertPersonal(detail)
-                  : undefined
-              }
-              onConvertCategory={
-                detail.type === 'sequence' &&
-                detail.categoryId != null &&
-                detail.permissions.canEdit &&
-                onConvertCollectionToCategory != null
-                  ? () => setPendingConvertToCategory(detail)
-                  : undefined
-              }
-              onDeleteCollection={
-                detail.permissions.canDelete && onDeleteCollection != null
-                  ? () => setPendingDeleteCollection(detail)
-                  : undefined
-              }
               onToggleHidden={(c) => void handleToggleHidden(c)}
               categoryHidden={detailCategoryHidden}
               thumbnailsVisible={sequenceThumbnails.open}
@@ -1830,24 +1727,6 @@ export default function CollectionsPage({
               onTransfer={() => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
               onOpenGraph={() => setGraphDialogOpen(true)}
-              onMove={
-                detail.categoryId != null && onMoveCollection != null
-                  ? () => onMoveCollection(detail)
-                  : undefined
-              }
-              onConvertPersonal={
-                detail.categoryId != null && onConvertCollectionToPersonal != null
-                  ? () => setPendingConvertPersonal(detail)
-                  : undefined
-              }
-              // The endpoint rejects synchronized collections outright —
-              // no convert-to-category item on this header at all.
-              onConvertCategory={undefined}
-              onDeleteCollection={
-                detail.permissions.canDelete && onDeleteCollection != null
-                  ? () => setPendingDeleteCollection(detail)
-                  : undefined
-              }
               onToggleHidden={(c) => void handleToggleHidden(c)}
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
@@ -2864,45 +2743,6 @@ export default function CollectionsPage({
         onSaveOwners={onSaveOwners}
         onTransfer={onTransfer}
       />
-
-      {/* Header ⋮ structure verbs (#2139) — the shared confirms self-fetch
-          their impact; App's handlers land the open detail correctly after
-          convert/delete (#2123). Conditional mount gives each opening a
-          fresh preflight — a same-subject reopen can never confirm on the
-          previous run's stale impact (devin-review). */}
-      {pendingConvertPersonal != null && (
-        <ConvertToPersonalCollectionDialog
-          collection={pendingConvertPersonal}
-          onCancel={() => setPendingConvertPersonal(null)}
-          onConfirm={() => {
-            const col = pendingConvertPersonal
-            setPendingConvertPersonal(null)
-            if (col) void onConvertCollectionToPersonal?.(col)
-          }}
-        />
-      )}
-      {pendingConvertToCategory != null && (
-        <ConvertToCategoryDialog
-          collection={pendingConvertToCategory}
-          onCancel={() => setPendingConvertToCategory(null)}
-          onConfirm={() => {
-            const col = pendingConvertToCategory
-            setPendingConvertToCategory(null)
-            if (col) void onConvertCollectionToCategory?.(col)
-          }}
-        />
-      )}
-      {pendingDeleteCollection != null && (
-        <DeleteCollectionDialog
-          collection={pendingDeleteCollection}
-          onCancel={() => setPendingDeleteCollection(null)}
-          onConfirm={() => {
-            const col = pendingDeleteCollection
-            setPendingDeleteCollection(null)
-            if (col) void onDeleteCollection?.(col)
-          }}
-        />
-      )}
 
       <ShowItemConfirmDialog
         open={showConfirm != null}

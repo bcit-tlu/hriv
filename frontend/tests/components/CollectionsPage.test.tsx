@@ -2011,18 +2011,18 @@ describe('CollectionsPage', () => {
       expect(within(crumb).queryByRole('button', { name: 'Hematology' })).not.toBeInTheDocument()
     })
 
-    it('offers Move collection on the detail header for filed collections (#2139)', async () => {
-      const user = userEvent.setup()
-      const onMoveCollection = vi.fn()
+    it('carries no structure-verb overflow on the detail header — Move/convert/delete live in Manage structure (#2150 revert)', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({ id: 9, name: 'Filed one', categoryId: 10 }),
-        onMoveCollection,
+        collectionHomesEnabled: true,
+        onMoveCollection: vi.fn(),
       })
-      // Synchronized detail always offers Graph View too — real ⋮ menu.
-      await user.click(screen.getByRole('button', { name: 'More collection actions' }))
-      await user.click(await screen.findByRole('menuitem', { name: 'Move collection' }))
-      expect(onMoveCollection).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
+      expect(
+        screen.queryByRole('button', { name: 'More collection actions' }),
+      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Move collection' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Delete collection' })).not.toBeInTheDocument()
     })
 
     it('offers Move on list cards for instructors and calls onMoveCollection', async () => {
@@ -2187,7 +2187,7 @@ describe('CollectionsPage', () => {
         onRequestCollectionUpload: vi.fn(),
       })
 
-      expect(screen.queryByRole('button', { name: 'Upload images' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Upload Images' })).not.toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeUndefined()
@@ -2206,7 +2206,7 @@ describe('CollectionsPage', () => {
         onRequestCollectionUpload: vi.fn(),
       })
 
-      expect(screen.getByRole('button', { name: 'Upload images' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeDefined()
@@ -2214,18 +2214,18 @@ describe('CollectionsPage', () => {
       expect(props.onDeleteImage).toBeDefined()
     })
 
-    it('renders the lone Graph View item after Manage on a synchronized detail (#1630, #2139)', async () => {
+    it('renders the Graph View button before Manage on a synchronized detail (#1630)', async () => {
       const detail = makeCollection({
         id: 9,
         type: 'synchronized',
         permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
       })
       renderPage({ selectedCollectionId: 9, detail })
-      // The overflow slot sits at the row's far right; a single surviving
-      // item (no upload on synchronized) renders as its button.
+      // Graph View is a visible header button again (#2150 revert) — no
+      // upload on synchronized, so it precedes the contained Manage action.
       const graph = screen.getByTestId('collection-graph-open')
       const manage = screen.getByRole('button', { name: 'Manage Images' })
-      expect(manage.compareDocumentPosition(graph) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(graph.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(
         screen.queryByRole('button', { name: 'More collection actions' }),
       ).not.toBeInTheDocument()
@@ -2283,97 +2283,13 @@ describe('CollectionsPage', () => {
       expect(screen.queryByRole('button', { name: 'Manage Images' })).not.toBeInTheDocument()
     })
 
-    it('routes the header ⋮ structure verbs through the shared confirms (#2139)', async () => {
-      const user = userEvent.setup()
-      const onMoveCollection = vi.fn()
-      const onConvertPersonal = vi.fn().mockResolvedValue(undefined)
-      const onConvertCategory = vi.fn().mockResolvedValue(undefined)
-      const onDeleteCollection = vi.fn().mockResolvedValue(undefined)
-      renderPage({
-        selectedCollectionId: 9,
-        detail: makeCollection({ id: 9, type: 'sequence', categoryId: 3 }),
-        collectionHomesEnabled: true,
-        onMoveCollection,
-        onConvertCollectionToPersonal: onConvertPersonal,
-        onConvertCollectionToCategory: onConvertCategory,
-        onDeleteCollection,
-      })
-
-      await user.click(screen.getByRole('button', { name: 'More collection actions' }))
-      await user.click(await screen.findByRole('menuitem', { name: 'Move collection' }))
-      expect(onMoveCollection).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
-
-      await user.click(screen.getByRole('button', { name: 'More collection actions' }))
-      await user.click(await screen.findByRole('menuitem', { name: 'Convert to category' }))
-      const convDialog = await screen.findByRole('dialog', {
-        name: /Convert .+ to a category\?/,
-      })
-      await waitFor(() =>
-        expect(within(convDialog).getByRole('button', { name: 'Convert' })).toBeEnabled(),
-      )
-      await user.click(within(convDialog).getByRole('button', { name: 'Convert' }))
-      expect(onConvertCategory).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
-      // The closing dialog's exit transition keeps the page aria-hidden —
-      // wait for it to unmount before reopening the overflow.
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-
-      await user.click(screen.getByRole('button', { name: 'More collection actions' }))
-      await user.click(await screen.findByRole('menuitem', { name: 'Delete collection' }))
-      const delDialog = await screen.findByRole('dialog', { name: 'Delete Collection' })
-      await waitFor(() =>
-        expect(within(delDialog).getByRole('button', { name: 'Delete' })).toBeEnabled(),
-      )
-      await user.click(within(delDialog).getByRole('button', { name: 'Delete' }))
-      expect(onDeleteCollection).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }))
-    })
-
-    it('omits row-menu verbs whose gates fail — unfiled hides Move/convert verbs, no canDelete hides Delete (#2139)', async () => {
-      renderPage({
-        selectedCollectionId: 9,
-        detail: makeCollection({
-          id: 9,
-          type: 'sequence',
-          categoryId: null,
-          permissions: {
-            canEdit: true,
-            canDelete: false,
-            canChangeScope: true,
-            canTransfer: false,
-            canHide: true,
-          },
-        }),
-        collectionHomesEnabled: true,
-        onMoveCollection: vi.fn(),
-        onConvertCollectionToPersonal: vi.fn(),
-        onConvertCollectionToCategory: vi.fn(),
-        onDeleteCollection: vi.fn(),
-      })
-
-      // Unfiled sequence: Move/convert-personal need a filed parent and
-      // convert-to-category needs the parent as destination — nothing
-      // survives, so no ⋮ renders at all.
-      expect(
-        screen.queryByRole('button', { name: 'More collection actions' }),
-      ).not.toBeInTheDocument()
-      expect(screen.queryByRole('menuitem', { name: 'Move collection' })).not.toBeInTheDocument()
-      expect(
-        screen.queryByRole('menuitem', { name: 'Convert to personal collection' }),
-      ).not.toBeInTheDocument()
-      expect(
-        screen.queryByRole('menuitem', { name: 'Convert to category' }),
-      ).not.toBeInTheDocument()
-      expect(screen.queryByRole('menuitem', { name: 'Delete collection' })).not.toBeInTheDocument()
-    })
-
-    it('never offers Convert to category on a synchronized detail — the endpoint rejects that type (#2139)', () => {
+    it('carries no ⋮ overflow on the synchronized detail header either (#2150 revert)', () => {
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({ id: 9, type: 'synchronized', categoryId: 10 }),
         collectionHomesEnabled: true,
-        onConvertCollectionToCategory: vi.fn(),
       })
-      // Graph View is the only item — it collapses to its button, and the
-      // menu it would have joined never offers conversion.
+      // Graph View is the only non-edit action — no overflow trigger exists.
       expect(screen.getByRole('button', { name: 'Graph View' })).toBeInTheDocument()
       expect(
         screen.queryByRole('button', { name: 'More collection actions' }),

@@ -162,26 +162,32 @@ specified in detail.
 - Sentence-case headings; copy says "categorize", not "file".
 - Controls the user cannot use are hidden, not rendered translucent.
 - Buttons are themed MUI `Button`s, not pill `Fab`s.
-- Page headers share one action pattern (#2139): status controls and the
-  primary CTA stay visible; the remaining verbs collapse into a `⋮`
-  overflow at the row's far right (`HeaderActionsMenu`), and a lone
-  surviving item renders back as its button — never a one-item menu. Edit
-  affordances are breadcrumb pencils on the current crumb, not header
-  buttons. Exception: Browse demotes the upload CTA too — **Upload
-  Images** lives in the category page overflow, nudging image intake
-  toward collections over categories (owner ruling, #2139). See
-  [`ui-behaviour-spec.md`](ui-behaviour-spec.md).
+- Page headers keep actions visible — no `⋮` overflow on page headers
+  (owner ruling, #2150; the #2139 `HeaderActionsMenu` pattern was reverted
+  on Browse, image view, and collection detail). Edit affordances are
+  breadcrumb pencils on the current crumb, not header buttons. The Browse
+  toolbar orders its actions by intent (#2150): a state-oriented
+  visibility trigger (Visible/Hidden/Hidden by parent → a one-action
+  menu), a low-emphasis text **Add images**, then a `Create:` group with
+  **Category** (outlined) and **Collection** (contained — the only primary
+  action, so collection creation stays the preferred workflow). Below the
+  `lg` breakpoint the whole action area drops to a right-aligned second
+  row via a CSS grid — no JS width measurement. Structure verbs
+  (category/collection convert, move, delete) live in Manage structure:
+  the category row `⋮`, the collection row `⋮`, and the per-row trash
+  icon. See [`ui-behaviour-spec.md`](ui-behaviour-spec.md).
 - **"Upload Images" is the image-intake verb** (owner ruling, #2139) —
   everywhere intake is offered: the upload modal's title, the
   Manage-images header button, the Manage-page header, and the
-  category/collection ⋮ items. Naming the mechanism keeps it
+  collection-detail header. Naming the mechanism keeps it
   unambiguous beside **Search for images**, which adds _existing_ images
   to a collection draft. Its glyph is `AddPhotoAlternate`; the header
-  row-menu and page-⋮ item icons match.
-- Glyph conventions: **New collection** uses `LibraryAdd` (a stack with a
-  plus — the collections glyph family, not a bare `+`) and **Add to
-  collection** uses `AddToPhotos` (the photo-stack-with-plus glyph).
-- Overflow-menu copy conventions (owner ruling, #2139): ⋮ items are
+  row-menu and the Browse toolbar's text **Add images** action match
+  (sentence case there per #2150).
+- Glyph conventions: the **Collection** create action uses `LibraryAdd`
+  (a stack with a plus — the collections glyph family, not a bare `+`) and
+  **Add to Collection** uses `AddToPhotos` (the photo-stack-with-plus glyph).
+- Menu-item copy conventions (owner ruling, #2139): `⋮` menu items are
   sentence case (**Add category**, **Upload images**, **Move collection**,
   not title case) and destructive verbs name their object (**Delete
   category**, **Delete image**, **Delete collection**, **Delete marker**).

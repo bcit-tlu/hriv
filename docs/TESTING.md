@@ -864,12 +864,16 @@ Italian_, public, instructor-owned). See
     type-logo placeholder like an uncovered category. Reopen, pick
     **Automatic** → **Save** — **Assert:** the cover falls back to the first
     member.
-12. On the Browse toolbar, click **New collection** (between **Add category**
-    and **Upload images**). **Assert:** `CollectionEditDialog` opens in create
+12. On the Browse toolbar, click **Collection** in the `Create:` group
+    (right of the outlined **Category** button; **Add images** sits further
+    left as a text action, #2150). **Assert:** `CollectionEditDialog` opens in create
     mode with **Visible to** defaulting to **Private** and no category filed
     (#2047). Pick **Public** — **Assert:** the current
     category is filed in the **Category** picker; create — **Assert:** the new
-    tile lands in this Browse scope.
+    tile lands in this Browse scope. Also verify the visibility state
+    control: a **Visible ▾** trigger opens a menu carrying **Hide
+    category**; a hidden category shows **Hidden ▾** → **Show category**;
+    under a hidden ancestor it reads a disabled **Hidden by parent**.
 13. Login as `student@example.ca` and browse to _Italian_. **Assert:** the
     public collection tile is visible and opens, but no **Move** affordance
     renders on it (filing is curatorial); students no longer have a root-tile

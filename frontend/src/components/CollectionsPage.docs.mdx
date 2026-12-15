@@ -110,19 +110,16 @@ with deterministic fixtures.
   Deleting the currently open collection returns to the list.
 - **Detail.** The header leads with a `CategoryBreadcrumb` of the collection's filed location
   (category ancestors, or just **Home** at the root) instead of a back link (#1559); each link
-  navigates Browse to that spot via `onNavigateCategory`. The top-right row keeps
-  **Manage Images** (`canEdit` — a solid contained
+  navigates Browse to that spot via `onNavigateCategory`. The top-right row carries the one-click
+  **Hide Collection** / **Show Collection** control (#2147) — the Edit dialog's `HideShowButton`
+  reused on the page, gated on `permissions.canHide` and locked "Hidden by Category" under a
+  hidden category; Show still confirms the audience it restores via `ShowItemConfirmDialog` —
+  then the visible action buttons: **Graph View** (outlined; synchronized only — the sequence
+  one lives in the viewer panel's Links tab), **Upload Images** (outlined, #2101; home-capable
+  sequence collections only), and **Manage Images** (`canEdit` — a solid contained
   button opening
-  `CollectionManageDialog` for reorder/add/remove, #1566) visible while the
-  secondary verbs collapse into the right-edge `⋮` overflow (`HeaderActionsMenu`,
-  #2139): **Graph View** (synchronized only; the sequence one lives in the viewer
-  panel's Links tab) and **Upload images** (#2101). The two never co-occur, so the
-  lone item renders as its button. The header also carries the one-click
-  **Hide Collection** / **Show Collection** control (#2147) left of Manage
-  Images — the Edit dialog's `HideShowButton` reused on the page, gated on
-  `permissions.canHide` and locked "Hidden by Category" under a hidden
-  category; Show still confirms the audience it restores via
-  `ShowItemConfirmDialog`.
+  `CollectionManageDialog` for reorder/add/remove, #1566). Structure verbs
+  (Move/convert/delete) live on the Manage-structure row `⋮`, not this header.
   **Edit** is a pencil on the final breadcrumb item; the access cue and
   left-aligned description sit on the second row while the "Managed by …"
   owner line (with a `canTransfer` transfer affordance) sits right-aligned

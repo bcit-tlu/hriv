@@ -696,22 +696,23 @@ returned by the API (UX only — the backend re-checks).
   (`Skipped categories:` aria-label + tooltip naming them) and only the
   filed category stays a link; every crumb ellipsizes at the shared
   `breadcrumbItemTextSx`/`breadcrumbCurrentTextSx` caps. **Then**
-  the actions order: **Manage Images** (`canEdit` —
-  a solid contained button — opens `CollectionManageDialog` for
-  reorder/add/remove, #1566) stays visible while the secondary verbs
-  collapse into the right-edge `⋮` overflow (#2139) — **Graph View**
-  (read-only, shown to everyone on a synchronized detail, #1630; on a
+  the actions order: the one-click **Hide Collection** / **Show
+  Collection** control (#2147 — the edit dialog's `HideShowButton` gated
+  on `permissions.canHide`, locked "Hidden by Category" under a hidden
+  category), then the visible action buttons — **Graph View** (outlined;
+  read-only, shown to everyone on a synchronized detail, #1630; on a
   sequence detail it lives in the viewer panel's **Links** tab instead),
-  **Upload images** (when the caller may upload into a home-capable
-  sequence collection, #2101), and the Manage-structure row-menu verbs
-  (collection-homes flag): **Move collection** (filed collections),
-  **Convert to personal collection** (filed collections →
-  `ConvertToPersonalCollectionDialog`), **Convert to category**
-  (filed sequence + canEdit → `ConvertToCategoryDialog` — the endpoint
+  **Upload Images** (outlined; when the caller may upload into a
+  home-capable sequence collection, #2101), and **Manage Images**
+  (`canEdit` — a solid contained button — opens `CollectionManageDialog`
+  for reorder/add/remove, #1566). The Manage-structure row-menu verbs
+  (**Move collection**, **Convert to personal collection** →
+  `ConvertToPersonalCollectionDialog`, **Convert to category** —
+  filed sequence + canEdit → `ConvertToCategoryDialog` — the endpoint
   needs the filed parent as destination and rejects synchronized
   collections outright), and **Delete collection**
-  (canDelete → `DeleteCollectionDialog`). A lone surviving item renders
-  as its button rather than a one-item menu. The header row shares the
+  (canDelete → `DeleteCollectionDialog`) — all reachable only from the
+  Manage-structure row `⋮`, not the detail header. The header row shares the
   browse/image headers' metrics exactly — `body2` crumbs, the same
   collapsed-path "…" treatment, a 36.5px row minimum, and the same
   action-cluster gap.
@@ -729,8 +730,8 @@ returned by the API (UX only — the backend re-checks).
   Save instead. The
   table's per-row Visibility switch keeps direct hide/show on the list.
   Filing also stays in the edit dialog's category picker
-  (#1566); the header's **Move collection** item opens the same
-  `MoveCollectionDialog` as the structure row menu.
+  (#1566); the structure row `⋮`'s **Move collection** item opens the same
+  `MoveCollectionDialog`.
 - **Given** a curatorially hidden collection, **Then** non-students see it
   everywhere with the desaturated card treatment and a `VisibilityOff`
   marker (card name, Collections table Name cell); students see it only if they own it — for everyone else it is
@@ -1017,17 +1018,16 @@ lists collections the API marks `permissions.can_edit` (UX gate — the backend
 re-checks).
 
 - **Given** the collections flag is on and an image is open, **When** the
-  viewer action bar renders, **Then** an **Add to collection** item sits in
-  the header's `⋮` overflow (`More image actions`, #2139) beside **Share
-  View** — and **Delete image** for curators (`canEditContent` — confirms
-  with `DeleteImageDialog`, which preflights `linked-elsewhere` when the
-  image is homed in a collection, then calls the viewer delete path) —
-  for every role; a lone surviving item renders as its button. It
-  is absent when the flag is off, disabled while canvas edit mode is
-  active (the "Exit canvas edit mode first" tooltip rides the collapsed
-  button), and the trigger desaturates (`grayscale(100%)`) when the image
-  is inactive or hidden by category — the same rules as the breadcrumb's
-  edit pencil and the Hide/Show control.
+  viewer action bar renders, **Then** an outlined **Add to Collection**
+  button sits beside **Share View** (outlined; present until the Links
+  drawer ships behind the markers flag) for every role. Add to Collection
+  is absent when the flag is off and disabled while canvas edit mode is
+  active ("Exit canvas edit mode first" tooltip); both buttons desaturate
+  (`grayscale(100%)`) when the image is inactive or hidden by category —
+  the same rules as the breadcrumb's edit pencil and the Hide/Show
+  control. Image deletion is not on the header — it lives inside the Edit
+  Details dialog, which confirms internally before calling the viewer
+  delete path.
 - **Given** the dialog opens, **When** `GET /api/collections` resolves,
   **Then** editable collections render grouped as **My collections**,
   **Program collections** and **Other collections** (empty groups omitted),
@@ -1202,9 +1202,10 @@ tile order among their sibling categories:
 - **Category row menu:** **Convert to collection** appears only on non-root
   leaf categories with no filed collections; its confirmation states that
   the images become members of a new sequence collection filed where the
-  category was, carrying its name, cover, restrictions and visibility. The
-  Browse header overflow menu offers the same verb for the currently open
-  category under the identical guard (#2139).
+  category was, carrying its name, cover, restrictions and visibility.
+  Converting the currently open Browse category truncates the Browse path
+  to its parent — the same handler serves this row menu; the Browse
+  toolbar itself carries no convert verb (#2150).
 - **Collection row menu:** Manage, Move (the Move dialog
   files between course categories only — its root row is blank, greyed out,
   and non-selectable; unfiling is structural), **Convert to
@@ -1278,39 +1279,43 @@ Category and image visibility status is surfaced in a consistent 3-state pattern
 across all editor surfaces. Visibility toggles are **deferred** (local state
 committed on Save) in the edit modals.
 
-#### Category visibility — 3-state button (breadcrumb bar) and the Visible to ladder (dialogs)
+#### Category visibility — state trigger + action menu (breadcrumb bar) and the Visible to ladder (dialogs)
 
-| State                 | Button                      | Behaviour                  |
-| --------------------- | --------------------------- | -------------------------- |
-| Visible               | Primary "Hide Category"     | Clickable — toggles status |
-| Directly hidden       | Grey "Show Category"        | Clickable — toggles status |
-| Inherited from parent | Disabled "Hidden by Parent" | Not clickable              |
+| State                 | Trigger                     | Behaviour                                                                        |
+| --------------------- | --------------------------- | -------------------------------------------------------------------------------- |
+| Visible               | "Visible" + eye + `▾`       | Opens a menu with the single action **Hide category**                            |
+| Directly hidden       | Grey "Hidden" + `▾`         | Opens a menu with the single action **Show category**                            |
+| Inherited from parent | Disabled "Hidden by parent" | Informational — no menu, no Show action; tooltip explains the ancestor is hidden |
 
+- The triggers read as **state**, not verbs (#2150): accessible names are
+  `Category visibility: Visible` / `Hidden` / `Hidden by parent`, while the
+  menu actions keep the verb form **Hide category** / **Show category** and
+  call the same `toggleCategoryVisibility` mutation the old direct buttons
+  used. No control renders at the Browse root.
 - **Given** a category whose ancestor is hidden, **When** the breadcrumb bar
-  renders, **Then** the visibility button shows "Hidden by Parent" and is
-  disabled; the actions overflow trigger is desaturated
+  renders, **Then** the visibility status shows "Hidden by parent", is
+  disabled, and opens no menu; the other toolbar actions desaturate
   (`grayscale(100%)`).
-- **Browse action overflow (#2139).** The breadcrumb bar keeps only the
-  Hide/Show Category control visible; every other verb lives in the `⋮`
-  overflow menu at the row's far right (`HeaderActionsMenu`) — **New
-  collection** (collections flag), **Add category** (under the depth
-  limit), **Upload images** (the upload CTA moved into the menu to nudge
-  image intake toward collections over categories), then a divider and
-  **Convert to collection** (collection-homes flag; only while the open
-  category is a non-root leaf holding no filed collections — the same
-  guard as the Manage structure row menu) and **Delete category** (any
-  open category, confirming with `DeleteCategoryDialog` — subtree
-  collections block inside the confirm). Zero items render nothing; a
-  single surviving item renders as its outlined button instead of a
-  one-item menu.
+- **Browse toolbar hierarchy (#2150).** The toolbar is a CSS grid — at `lg`
+  and up, breadcrumb and actions share one row (`minmax(0, 1fr) auto`);
+  below `lg` the complete action area drops to a second right-aligned row
+  instead of competing with the crumbs mid-wrap. Left to right the action
+  area is: the visibility state trigger, **Add images** (text variant —
+  deliberately lower emphasis than creation, keeping the upload nudge
+  toward collections), then a `Create:` caption grouping **Category**
+  (outlined, accessible name `Create category`, under the depth limit) and
+  **Collection** (contained — the toolbar's only primary action,
+  accessible name `Create collection`, collections flag). `Create:` only
+  renders when at least one creation action is available. Category
+  **Convert to collection** and **Delete category** are not on this
+  toolbar — they live in Manage structure (the row `⋮` and the per-row
+  trash icon) under the same guards.
 - **Given** an editor (`canEditContent`) on a Browse category page with the
-  collections feature enabled, **When** they pick **New collection** in the
-  overflow menu, **Then** `CollectionEditDialog` opens in create mode with
-  the current Browse category pre-filed (`defaultCategoryId`).
-- **Convert to collection** in the overflow menu confirms with the same
-  `ConvertToCollectionDialog` as the Manage structure row menu; converting
-  the open category drops Browse back to the parent scope, matching the
-  structure-dialog conversion's path truncation.
+  collections feature enabled, **When** they press **Collection**, **Then**
+  `CollectionEditDialog` opens in create mode with the current Browse
+  category pre-filed (`defaultCategoryId`); **When** they press
+  **Category**, **Then** the existing `AddCategoryDialog` opens; **When**
+  they press **Add images**, **Then** the existing upload flow opens.
 - **Add/EditCategoryDialog** (#1982, split in #2028) carry the same
   `AccessLevelField` "Visible to" audience radio as the collection dialogs —
   minus **Private**, which categories never offer: **Restricted — specific
@@ -1335,9 +1340,9 @@ committed on Save) in the edit modals.
 - `categoryHidden` is computed reactively inside `EditImageForm` via
   `isCategoryHiddenInTree(categories, categoryId)`, so it updates when the
   user changes the category in the form.
-- The Image Viewer header controls (the name crumb's edit pencil, the `⋮`
-  actions trigger or its collapsed button) desaturate when the image's
-  category is hidden.
+- The Image Viewer header controls (the name crumb's edit pencil, the
+  **Add to Collection** and **Share View** buttons) desaturate when the
+  image's category is hidden.
 
 #### Tile desaturation
 
@@ -1460,8 +1465,8 @@ committed on Save) in the edit modals.
   upload, the title row shows an **Upload Images** button
   that opens the upload modal fixed to file into this collection (no
   destination picker renders — #2102 pre-merge refinement); the
-  sequence viewer header offers the same entry in its ⋮. Synchronized
-  collections never surface it.
+  collection detail header offers the same entry as an outlined button.
+  Synchronized collections never surface it.
 - **Given** a homed member in the member manager, **Then** it has no
   remove control and never joins the staged-removal selection; its
   corner menu offers **Move image…** (Move Image dialog with the

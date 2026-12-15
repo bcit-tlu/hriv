@@ -1194,12 +1194,9 @@ updated`.
   to zoom, and drag to pan."
 
 **Graph View dialog (#1630).** On a synchronized detail the header carries
-**Graph View** (`collection-graph-open`) in the right-edge overflow slot —
-it renders as its button while it is the only item there (#2139 — the same
-overflow also carries **Upload images** on home-capable sequence details
-and, behind the collection-homes flag, the structure row-menu verbs
-**Move collection** / **Convert to personal collection** / **Convert to
-category** / **Delete collection** with their own confirming dialogs); on a
+an outlined **Graph View** button (`collection-graph-open`) — uploads into
+the collection never apply there, so it stands alone between the
+Hide/Show control and **Manage Images**; on a
 sequence detail the same button lives in the viewer panel's **Links** tab —
 read-only, shown to
 every viewer on both collection types. It opens `components/CollectionGraphDialog.tsx`
@@ -1394,7 +1391,7 @@ required for `restricted`; `program_ids` / `group_ids` are sent as `[]`
 for any other audience. Create from a Collections page posts `image_ids: []`;
 create from
 the image view (#1415, below) posts the selected image id(s); create from
-the Browse header overflow menu's **New collection** item (`canEditContent`
+the Browse toolbar's **Collection** action (`canEditContent`
 
 - the collections flag — the same gate as the other actions, #2139) seeds
   the current Browse category via `defaultCategoryId` and posts it as
@@ -1484,12 +1481,12 @@ reorder, the corner remove control (tooltip "Remove image"),
 **Search for images** to
 add via the search flow — all staged locally until **Done** commits the
 staged list once or **Cancel** discards it; #1566/#1567). The secondary
-verbs — **Graph View** (synchronized only — on a sequence detail it lives
+actions — **Graph View** (synchronized only — on a sequence detail it lives
 in the viewer panel's **Links** tab) and **Upload Images** (#2101) —
-collapse into the right-edge `⋮` overflow (#2139); the two never co-occur,
-so the survivor renders as its button. The header also carries the
+render as outlined buttons ahead of the contained **Manage Images**
+(#2150: no overflow menu on page headers). The header also carries the
 one-click **Hide Collection** / **Show Collection** control (#2147) left
-of Manage Images — the Edit dialog's `HideShowButton` reused on the page,
+of the action buttons — the Edit dialog's `HideShowButton` reused on the page,
 gated on `permissions.canHide`, locked **Hidden by Category** when a filed
 category or ancestor is hidden, and disabled on private collections;
 unhiding a non-Private collection routes through
@@ -1803,10 +1800,10 @@ loads).
 **Row menus.** Overflow menus carry the structure actions. Category rows
 offer **Convert to collection** only for non-root leaf categories with
 no filed collections (eligibility is enforced server-side — the menu is
-a courtesy, not the gate), behind a confirmation that states the
-images-to-members conversion. The Browse header overflow menu offers the
-same verb for the currently open category under the identical guard and
-shares the `ConvertToCollectionDialog` confirmation (#2139). Leaf rows offer **Manage images** (member
+a courtesy, not the gate), behind a `ConvertToCollectionDialog`
+confirmation that states the
+images-to-members conversion; converting the currently open Browse
+category truncates the Browse path to its parent. Leaf rows offer **Manage images** (member
 manager), **Move collection** (the Move Collection dialog — which files between
 course categories only; its root row is blank, greyed out, and
 non-selectable with the flag on, since unfiling is structural),
@@ -1881,8 +1878,8 @@ image…** (the Move Image dialog; keeping a link is offered there) and
 members never join the staged-removal selection.
 
 **Upload into a collection.** A sequence collection's detail header also
-carries **Upload images** — in the right-edge overflow slot, rendered as
-its button while it is the only item (#2139). Both affordances open `UploadImageModal` with
+carries **Upload Images** — an outlined button between Graph View and
+Manage Images (#2150). Both affordances open `UploadImageModal` with
 its destination fixed to `{kind: 'collection'}` (the `collectionId` prop
 wins over `categoryId` seeding) — and with the destination fixed the
 modal renders no category picker at all (#2102 pre-merge refinement) — so
@@ -1949,13 +1946,12 @@ a collection re-homes the image there. See
 `createCollectionWithImages`, `fitsCollectionCapacity`). Reuses the #1414
 API wrappers — no new endpoints.
 
-**Menu item.** An **Add to collection** item sits beside **Share View** in
-the image view header's `⋮` overflow (`More image actions`, #2139) for
+**Header action.** An outlined **Add to Collection** button sits beside
+**Share View** in the image view header for
 every authenticated role (students included) and only while the deployment
-flag is on. It shares the viewer-action rules: the trigger desaturates when
-the image is inactive or hidden by category, and the item disables while
-canvas edit mode is active (the "Exit canvas edit mode first" tooltip rides
-the collapsed button).
+flag is on. It shares the viewer-action rules: the button desaturates when
+the image is inactive or hidden by category, and disables while
+canvas edit mode is active ("Exit canvas edit mode first" tooltip).
 
 **Dialog.** Opening it loads `GET /api/collections` (unfiltered) and keeps
 rows with `permissions.can_edit`, grouped as _My collections_ (owner is the

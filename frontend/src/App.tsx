@@ -16,20 +16,21 @@ import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import MuiBreadcrumbs from '@mui/material/Breadcrumbs'
 import Link from '@mui/material/Link'
+import Menu from '@mui/material/Menu'
+import MenuItem from '@mui/material/MenuItem'
 import Snackbar from '@mui/material/Snackbar'
 import Tooltip from '@mui/material/Tooltip'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
 import AddToPhotosIcon from '@mui/icons-material/AddToPhotos'
+import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
 import CloseIcon from '@mui/icons-material/Close'
 import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
-import DeleteIcon from '@mui/icons-material/Delete'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import Visibility from '@mui/icons-material/Visibility'
 import EditIcon from '@mui/icons-material/Edit'
 import HomeIcon from '@mui/icons-material/Home'
 import LinkIcon from '@mui/icons-material/Link'
 import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
-import MoreVertIcon from '@mui/icons-material/MoreVert'
 import ImageViewer from './components/ImageViewer'
 import { useViewerEdgeNav } from './components/ViewerEdgeNav'
 import { getBrowseImageNavigation } from './browseImageNavigation'
@@ -163,19 +164,12 @@ import type {
 } from './types'
 import { MAX_DEPTH } from './types'
 import AddCategoryDialog from './components/AddCategoryDialog'
-import ConvertToCollectionDialog from './components/ConvertToCollectionDialog'
-import DeleteCategoryDialog, { type DeleteCategorySubject } from './components/DeleteCategoryDialog'
-import DeleteImageDialog from './components/DeleteImageDialog'
-import HeaderActionsMenu, { type HeaderActionItem } from './components/HeaderActionsMenu'
 import EditCategoryDialog from './components/EditCategoryDialog'
 import { useColorMode } from './useColorMode'
 import { useBrowseData } from './useBrowseData'
 import { emitEvent, emitSessionStartedOnce, setTelemetryPage } from './observability'
 import type { FrontendPage, TelemetryNavDirection } from './observability'
-import {
-  countDescendantSubcategories,
-  formatCategoryItemCountsForCategory,
-} from './components/categoryOptionUtils'
+import { formatCategoryItemCountsForCategory } from './components/categoryOptionUtils'
 import { getInheritedRestrictionSx } from './restrictionStyles'
 import { getSurfaceVariant, getVisibilityColors } from './theme'
 import { useNavigationHistory, buildNavHistoryState } from './useNavigationHistory'
@@ -582,10 +576,6 @@ export default function App() {
   const fileDragCounter = useRef(0)
   const [manageUploadOpen, setManageUploadOpen] = useState(false)
   const [addCatOpen, setAddCatOpen] = useState(false)
-  const [pendingConvertCategory, setPendingConvertCategory] = useState<Category | null>(null)
-  const [pendingDeleteCategory, setPendingDeleteCategory] = useState<DeleteCategorySubject | null>(
-    null,
-  )
   const [programsPopoverAnchor, setProgramsPopoverAnchor] = useState<HTMLElement | null>(null)
   const [groupsPopoverAnchor, setGroupsPopoverAnchor] = useState<HTMLElement | null>(null)
   const [editNameCategory, setEditNameCategory] = useState<Category | null>(null)
@@ -2685,6 +2675,10 @@ export default function App() {
     [loadCollectionDetail],
   )
 
+  // Category-visibility state menu (#2150) — the trigger reports state
+  // (Visible/Hidden); its one menu action reuses the direct toggle.
+  const [categoryVisAnchor, setCategoryVisAnchor] = useState<HTMLElement | null>(null)
+
   const openBrowseCollectionCreate = useCallback(() => {
     // Supersede any Edit fetch still in flight so it cannot replace this form.
     collEditRequestRef.current++
@@ -2692,39 +2686,6 @@ export default function App() {
     setCollCreateCategoryId(liveCategoryPath.length > 0 ? liveCategoryPath.at(-1)!.id : null)
     setCollEditorOpen(true)
   }, [liveCategoryPath])
-
-  // Browse ⋮ dispatch (#2139) — hoisted to a useCallback so the compiler's
-  // refs rule can prove these calls run on events, not during render.
-  const openBrowseCategory =
-    liveCategoryPath.length > 0 ? liveCategoryPath[liveCategoryPath.length - 1] : null
-  const browseConvertTarget =
-    collectionHomesEnabled &&
-    openBrowseCategory != null &&
-    openBrowseCategory.parentId != null &&
-    currentCategories.length === 0 &&
-    currentCollections.length === 0
-      ? openBrowseCategory
-      : null
-  const handleBrowseActionsSelect = useCallback(
-    (key: string) => {
-      if (key === 'new-collection') {
-        openBrowseCollectionCreate()
-      } else if (key === 'add-category') {
-        setAddCatOpen(true)
-      } else if (key === 'add-images') {
-        setUploadOpen(true)
-      } else if (key === 'convert-to-collection' && browseConvertTarget != null) {
-        setPendingConvertCategory(browseConvertTarget)
-      } else if (key === 'delete-category' && openBrowseCategory != null) {
-        setPendingDeleteCategory({
-          id: openBrowseCategory.id,
-          label: openBrowseCategory.label,
-          childCount: countDescendantSubcategories(openBrowseCategory),
-        })
-      }
-    },
-    [openBrowseCollectionCreate, browseConvertTarget, openBrowseCategory],
-  )
 
   const handleBrowseCollectionSave = useCallback(
     async (values: CollectionFormValues, version: number | null, baseline: Collection | null) => {
@@ -2928,11 +2889,9 @@ export default function App() {
   // "Add to Collection" from the image view (#1415) and from search
   // multi-select (#1418) — both paths set the target image ids before opening.
   const [addToCollectionOpen, setAddToCollectionOpen] = useState(false)
-  // Header ⋮ "Delete image" (#2139) — shared DeleteImageDialog confirms
-  // before handleDeleteViewerImage runs (the edit modal's delete confirms
-  // internally, the menu item does not).
-  const [viewerDeleteOpen, setViewerDeleteOpen] = useState(false)
-  const [viewerDeleteBusy, setViewerDeleteBusy] = useState(false)
+  // The viewer header no longer offers a direct Delete (#2150-era
+  // revert) — image deletion lives inside the edit modal, which
+  // confirms internally via handleDeleteViewerImage.
   const [addToCollectionImageIds, setAddToCollectionImageIds] = useState<number[]>([])
   const addToCollectionActive =
     collectionsEnabled &&
@@ -3433,21 +3392,6 @@ export default function App() {
               onPickCoverImage={(col) => void openBrowseCoverPicker(col)}
               onMoveCollection={canEditContent ? handleRequestMoveCollection : undefined}
               onMoveCollectionToCategory={canEditContent ? moveCollectionTo : undefined}
-              onConvertCollectionToPersonal={
-                canEditContent && collectionHomesEnabled
-                  ? handleConvertCollectionToPersonal
-                  : undefined
-              }
-              onConvertCollectionToCategory={
-                canEditContent && collectionHomesEnabled
-                  ? handleConvertCollectionToCategory
-                  : undefined
-              }
-              onDeleteCollection={
-                canEditContent && collectionHomesEnabled
-                  ? handleDeleteCollectionFromStructure
-                  : undefined
-              }
               onRequestCollectionImageSearch={requestCollectionImageSearch}
               collectionHomesEnabled={features?.collectionHomes === true}
               myCollections={collectionHomesEnabled ? myCollectionsShelf : undefined}
@@ -3752,62 +3696,48 @@ export default function App() {
                         </Button>
                       )
                     })()}
-                  <HeaderActionsMenu
-                    label="More image actions"
-                    sx={inactiveViewerActionSx}
-                    onSelect={(key) => {
-                      if (key === 'add-to-collection') {
-                        setAddToCollectionImageIds([selectedImage.id])
-                        setAddToCollectionOpen(true)
-                      } else if (key === 'share-view') {
-                        copyShareLink()
-                      } else if (key === 'delete-image') {
-                        setViewerDeleteOpen(true)
+                  {collectionsEnabled && (
+                    <Tooltip
+                      title={
+                        canvasEditActive
+                          ? 'Exit canvas edit mode first'
+                          : 'Add this image to a collection'
                       }
-                    }}
-                    items={(() => {
-                      // #2139: secondary verbs collapse into the ⋮ — Edit
-                      // Details moved to the breadcrumb pencil so the only
-                      // standing control besides the menu is Hide/Show.
-                      const items: HeaderActionItem[] = []
-                      if (collectionsEnabled) {
-                        items.push({
-                          key: 'add-to-collection',
-                          label: 'Add to collection',
-                          icon: <AddToPhotosIcon fontSize="small" />,
-                          disabled: canvasEditActive,
-                          tooltip: canvasEditActive
-                            ? 'Exit canvas edit mode first'
-                            : 'Add this image to a collection',
-                        })
-                      }
-                      if (features?.markers !== true) {
-                        // Until the Links drawer ships behind the markers
-                        // flag, Share View lives here.
-                        items.push({
-                          key: 'share-view',
-                          label: 'Share View',
-                          icon: <LinkIcon fontSize="small" />,
-                          tooltip: 'Copy shareable link to clipboard',
-                        })
-                      }
-                      // Delete mirrors the Manage-images row icon (#2139) —
-                      // curator-only like the edit pencil.
-                      if (canEditContent) {
-                        items.push({
-                          key: 'delete-image',
-                          label: 'Delete image',
-                          icon: <DeleteIcon fontSize="small" color="error" />,
-                          dividerBefore: items.length > 0,
-                          disabled: canvasEditActive,
-                          tooltip: canvasEditActive
-                            ? 'Exit canvas edit mode first'
-                            : 'Move this image to Recently deleted',
-                        })
-                      }
-                      return items
-                    })()}
-                  />
+                    >
+                      <span>
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          startIcon={<AddToPhotosIcon />}
+                          onClick={() => {
+                            setAddToCollectionImageIds([selectedImage.id])
+                            setAddToCollectionOpen(true)
+                          }}
+                          disabled={canvasEditActive}
+                          sx={inactiveViewerActionSx}
+                        >
+                          Add to Collection
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  )}
+                  {features?.markers !== true && (
+                    <Tooltip title="Copy shareable link to clipboard">
+                      {/* The span keeps the tooltip's injected aria-label off
+                          the button so its accessible name stays "Share View". */}
+                      <span>
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          startIcon={<LinkIcon />}
+                          onClick={copyShareLink}
+                          sx={inactiveViewerActionSx}
+                        >
+                          Share View
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  )}
                 </Box>
               </Box>
 
@@ -3944,17 +3874,21 @@ export default function App() {
                   onMarkSeen={announcementsFeed.markSeen}
                 />
               )}
-              {/* Breadcrumbs + action buttons */}
+              {/* Breadcrumbs + action buttons. CSS grid (#2150): at lg+ the
+                  crumbs and actions share one row; below lg the whole action
+                  area drops to a right-aligned second row instead of the
+                  crumbs and buttons competing for width mid-wrap. */}
               <Box
                 sx={{
-                  display: 'flex',
+                  display: 'grid',
+                  gridTemplateColumns: {
+                    xs: 'minmax(0, 1fr)',
+                    lg: 'minmax(0, 1fr) auto',
+                  },
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
+                  columnGap: 2,
+                  rowGap: 1,
                   mb: 2,
-                  // gap matches the action cluster's so the chips→buttons
-                  // boundary spacing equals the button→⋮ spacing (#2139).
-                  gap: 2,
                   // Buttons are size="small" (30.75px) — keep the row at the
                   // historical 36.5px so content position doesn't shift.
                   minHeight: 36.5,
@@ -3966,7 +3900,6 @@ export default function App() {
                     alignItems: 'center',
                     flexWrap: 'wrap',
                     gap: 1,
-                    flex: '1 1 240px',
                     minWidth: 0,
                     maxWidth: '100%',
                   }}
@@ -4106,120 +4039,142 @@ export default function App() {
                 </Box>
                 {canEditContent &&
                   (() => {
-                    // Overflow-menu (#2139) item gates: New collection rides
-                    // the collections flag; Add Category keeps its depth
-                    // guard; Convert mirrors the Manage-structure row-menu
-                    // rule (#2099) — a non-root leaf holding no filed
-                    // collections (in-flight writes still 422 server-side).
-                    const showNewCollectionItem = collectionsEnabled
-                    const showAddCategoryItem =
+                    // #2150 action hierarchy: a state-oriented visibility
+                    // trigger, a low-emphasis text upload action, then the
+                    // "Create:" group where Collection is the only contained
+                    // (primary) action. Category Convert/Delete live in
+                    // Manage structure (row ⋮ / per-row trash icon).
+                    const current =
+                      liveCategoryPath.length > 0
+                        ? liveCategoryPath[liveCategoryPath.length - 1]
+                        : null
+                    const isDirectlyHidden = currentCategoryHiddenState.directlyHidden
+                    const inheritedHidden =
+                      current != null &&
+                      !isDirectlyHidden &&
+                      currentCategoryHiddenState.hiddenByAncestor
+                    const showCreateCategory =
                       (path.length === 0 || liveCategoryPath.length > 0) &&
                       liveCategoryPath.length < MAX_DEPTH
-                    const actionItems: HeaderActionItem[] = []
-                    if (showNewCollectionItem) {
-                      actionItems.push({
-                        key: 'new-collection',
-                        label: 'New collection',
-                        icon: <LibraryAddIcon fontSize="small" />,
-                      })
-                    }
-                    if (showAddCategoryItem) {
-                      actionItems.push({
-                        key: 'add-category',
-                        label: 'Add category',
-                        icon: <CreateNewFolderIcon fontSize="small" />,
-                      })
-                    }
-                    // Uploads demoted into the ⋮ to nudge image intake
-                    // toward collections rather than categories (#2139).
-                    actionItems.push({
-                      key: 'add-images',
-                      label: 'Upload images',
-                      icon: <AddPhotoAlternateIcon fontSize="small" />,
-                    })
-                    if (browseConvertTarget != null) {
-                      actionItems.push({
-                        key: 'convert-to-collection',
-                        label: 'Convert to collection',
-                        dividerBefore: actionItems.length > 0,
-                      })
-                    }
-                    // Delete mirrors the Manage-structure row icon (#2139):
-                    // any open category, any depth; subtree collections
-                    // block it inside the confirm dialog.
-                    if (openBrowseCategory != null) {
-                      actionItems.push({
-                        key: 'delete-category',
-                        label: 'Delete category',
-                        icon: <DeleteIcon fontSize="small" color="error" />,
-                        dividerBefore: browseConvertTarget == null && actionItems.length > 0,
-                      })
-                    }
+                    const showCreateCollection = collectionsEnabled
                     return (
                       <Box
                         sx={{
                           display: 'flex',
-                          gap: 2,
-                          flexShrink: 0,
                           alignItems: 'center',
+                          justifyContent: 'flex-end',
+                          flexWrap: 'wrap',
+                          gap: 1,
+                          justifySelf: 'end',
+                          minWidth: 0,
                         }}
                       >
-                        {liveCategoryPath.length > 0 &&
-                          (() => {
-                            const current = liveCategoryPath[liveCategoryPath.length - 1]
-                            const isDirectlyHidden = currentCategoryHiddenState.directlyHidden
-                            const inheritedHidden =
-                              !isDirectlyHidden && currentCategoryHiddenState.hiddenByAncestor
-                            if (inheritedHidden) {
-                              return (
+                        {current != null &&
+                          (inheritedHidden ? (
+                            <Tooltip title="This category is hidden because a parent category is hidden.">
+                              <span>
                                 <Button
                                   variant="text"
                                   size="small"
                                   startIcon={<VisibilityOff />}
                                   disabled
-                                  aria-label="Visibility: Hidden by parent category"
+                                  aria-label="Category visibility: Hidden by parent"
                                   sx={{
                                     '&.Mui-disabled': { color: visColors.inactive },
                                     ...categoryPageHiddenSx,
                                   }}
                                 >
-                                  Hidden by Parent
+                                  Hidden by parent
                                 </Button>
-                              )
-                            }
-                            if (isDirectlyHidden) {
-                              return (
-                                <Button
-                                  variant="text"
-                                  size="small"
-                                  startIcon={<VisibilityOff />}
-                                  onClick={() => toggleCategoryVisibility(current.id)}
-                                  aria-label="Visibility: Show category"
-                                  sx={{ color: visColors.inactive, filter: 'grayscale(100%)' }}
-                                >
-                                  Show Category
-                                </Button>
-                              )
-                            }
-                            return (
-                              <Button
-                                variant="text"
-                                size="small"
-                                startIcon={<Visibility />}
-                                onClick={() => toggleCategoryVisibility(current.id)}
-                                aria-label="Visibility: Hide category"
-                                color="primary"
-                              >
-                                Hide Category
-                              </Button>
-                            )
-                          })()}
-                        <HeaderActionsMenu
-                          label="More browse actions"
+                              </span>
+                            </Tooltip>
+                          ) : (
+                            <Button
+                              variant="text"
+                              size="small"
+                              startIcon={isDirectlyHidden ? <VisibilityOff /> : <Visibility />}
+                              endIcon={<ArrowDropDownIcon fontSize="small" />}
+                              onClick={(event) => setCategoryVisAnchor(event.currentTarget)}
+                              aria-label={
+                                isDirectlyHidden
+                                  ? 'Category visibility: Hidden'
+                                  : 'Category visibility: Visible'
+                              }
+                              aria-haspopup="menu"
+                              aria-expanded={categoryVisAnchor != null}
+                              color="primary"
+                              sx={
+                                isDirectlyHidden
+                                  ? { color: visColors.inactive, filter: 'grayscale(100%)' }
+                                  : categoryPageHiddenSx
+                              }
+                            >
+                              {isDirectlyHidden ? 'Hidden' : 'Visible'}
+                            </Button>
+                          ))}
+                        <Button
+                          variant="text"
+                          size="small"
+                          startIcon={<AddPhotoAlternateIcon />}
+                          onClick={() => setUploadOpen(true)}
                           sx={categoryPageHiddenSx}
-                          items={actionItems}
-                          onSelect={handleBrowseActionsSelect}
-                        />
+                        >
+                          Add images
+                        </Button>
+                        {(showCreateCategory || showCreateCollection) && (
+                          <Box
+                            sx={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              flexWrap: 'nowrap',
+                              gap: 1,
+                            }}
+                          >
+                            <Typography variant="caption" color="text.secondary">
+                              Create:
+                            </Typography>
+                            {showCreateCategory && (
+                              <Button
+                                variant="outlined"
+                                size="small"
+                                startIcon={<CreateNewFolderIcon />}
+                                onClick={() => setAddCatOpen(true)}
+                                aria-label="Create category"
+                                sx={categoryPageHiddenSx}
+                              >
+                                Category
+                              </Button>
+                            )}
+                            {showCreateCollection && (
+                              <Button
+                                variant="contained"
+                                size="small"
+                                startIcon={<LibraryAddIcon />}
+                                onClick={openBrowseCollectionCreate}
+                                aria-label="Create collection"
+                                sx={categoryPageHiddenSx}
+                              >
+                                Collection
+                              </Button>
+                            )}
+                          </Box>
+                        )}
+                        {current != null && !inheritedHidden && (
+                          <Menu
+                            anchorEl={categoryVisAnchor}
+                            open={categoryVisAnchor != null}
+                            onClose={() => setCategoryVisAnchor(null)}
+                          >
+                            <MenuItem
+                              onClick={() => {
+                                setCategoryVisAnchor(null)
+                                toggleCategoryVisibility(current.id)
+                              }}
+                            >
+                              {isDirectlyHidden ? 'Show category' : 'Hide category'}
+                            </MenuItem>
+                          </Menu>
+                        )}
                       </Box>
                     )
                   })()}
@@ -4300,19 +4255,9 @@ export default function App() {
                     color="text.secondary"
                     sx={{ mt: 4, textAlign: 'center' }}
                   >
-                    {canEditContent ? (
-                      <>
-                        This category is empty. Click the{' '}
-                        <MoreVertIcon
-                          fontSize="inherit"
-                          sx={{ verticalAlign: '-0.125em' }}
-                          aria-hidden
-                        />{' '}
-                        in the top right to add a collection, an image, or sub-category.
-                      </>
-                    ) : (
-                      'This category is empty.'
-                    )}
+                    {canEditContent
+                      ? 'This category is empty. Add a collection, an image, or a sub-category to get started.'
+                      : 'This category is empty.'}
                   </Typography>
                 )
               )}
@@ -4354,30 +4299,6 @@ export default function App() {
           canEditContent && collectionsEnabled ? () => setDuplicatesReportOpen(true) : undefined
         }
       />
-
-      {/* Browse overflow menu convert (#2139): converting the open category
-          truncates the Browse path to its parent inside the handler. */}
-      <ConvertToCollectionDialog
-        open={pendingConvertCategory != null}
-        categoryLabel={pendingConvertCategory?.label}
-        onCancel={() => setPendingConvertCategory(null)}
-        onConfirm={() => {
-          const cat = pendingConvertCategory
-          setPendingConvertCategory(null)
-          if (cat) void handleConvertCategoryToCollection(cat.id)
-        }}
-      />
-      {pendingDeleteCategory != null && (
-        <DeleteCategoryDialog
-          category={pendingDeleteCategory}
-          onCancel={() => setPendingDeleteCategory(null)}
-          onConfirm={() => {
-            const cat = pendingDeleteCategory
-            setPendingDeleteCategory(null)
-            if (cat) void deleteCategoryInline(cat.id)
-          }}
-        />
-      )}
 
       {/* One-category duplicates report (#2103) */}
       <CollectionDuplicatesReportDialog
@@ -4522,32 +4443,6 @@ export default function App() {
           </Button>
         </DialogActions>
       </Dialog>
-
-      {/* Delete confirm for the viewer header ⋮ (#2139) — the linked-
-          elsewhere warning only applies to homed images under the
-          collection-homes flag. Conditional mount = fresh preflight per
-          opening (no stale impact on reopen). */}
-      {viewerDeleteOpen && selectedApiImage != null && (
-        <DeleteImageDialog
-          image={selectedApiImage}
-          collectionHomesEnabled={collectionHomesEnabled}
-          deleting={viewerDeleteBusy}
-          onConfirm={() => {
-            void (async () => {
-              setViewerDeleteBusy(true)
-              try {
-                await handleDeleteViewerImage()
-                setViewerDeleteOpen(false)
-              } catch (err) {
-                console.error('Failed to delete image', err)
-              } finally {
-                setViewerDeleteBusy(false)
-              }
-            })()
-          }}
-          onCancel={() => setViewerDeleteOpen(false)}
-        />
-      )}
 
       {/* Image edit modal (viewer page) — no View Image button since we're already viewing */}
       <EditImageModal
