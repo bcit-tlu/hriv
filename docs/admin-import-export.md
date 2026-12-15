@@ -13,6 +13,20 @@ In the frontend admin UI, these controls live under the Admin page's
 - Runners: `backend/app/admin_ops.py`
 - Model: `AdminTask` in `backend/app/models.py` (see [Domain model](domain-model.md))
 
+## Collection domain preflight
+
+With `COLLECTION_DOMAINS_ENABLED=true`, database import checks collection
+owners, targets, filing and image homes before replacing existing rows.
+Missing `owner_ids` uses the legacy creator fallback, not an explicit
+empty owner list. The check rejects incompatible archives, including
+unfiled originals and legacy Private records that would become Hidden.
+Public Personal sets with an existing hold retain it even if the owner
+changed roles. Import never infers the reason for a hold. The error reports
+an aggregate count. Keep the archive, review it on an isolated copy with
+the original access rules and agree any repairs before retrying. Do not
+discard owners, unhide, or relocate images to force an import. No archive
+format change; flag-off imports retain the existing conversion logic.
+
 ## Task lifecycle
 
 `AdminTask.task_type` is one of `db_export`, `db_import`, `files_export`,

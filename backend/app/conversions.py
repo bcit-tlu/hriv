@@ -28,7 +28,9 @@ from .collection_homes import (
     collection_delete_blocker,
     collection_holds_images_detail,
     detach_terminal_home_writes,
+    home_eligibility_error,
 )
+from .database import settings
 from .models import (
     BulkImportJob,
     Category,
@@ -333,6 +335,12 @@ async def convert_collection_to_category(
     writes homed to the collection block the conversion (422) exactly as
     they block deletion; terminal upload/import records are detached.
     """
+    if settings.collection_domains_enabled and collection.category_id is None:
+        raise _not_convertible(
+            COLLECTION_NOT_CONVERTIBLE,
+            "Personal collections cannot become categories",
+            collection_id=collection.id,
+        )
     if collection.type != "sequence":
         raise _not_convertible(
             COLLECTION_NOT_CONVERTIBLE,
@@ -727,6 +735,10 @@ async def duplicates_report(db: AsyncSession) -> list[DuplicatesReportRow]:
             and subcategories == 0
             and filed_collections == 0
             and category.parent_id is not None
+            and (
+                not settings.collection_domains_enabled
+                or home_eligibility_error(collection) is None
+            )
         )
         rows.append(
             DuplicatesReportRow(
@@ -848,6 +860,18 @@ async def absorb_category_into_collection(
     blocker = await _category_write_blocker(db, cat.id)
     if blocker is not None:
         raise _not_exact_copy(blocker, collection.id, cat.id)
+    if settings.collection_domains_enabled:
+        # Refresh ownership after the folder/category locks. A links-only
+        # set may have lost its last active steward since the report ran.
+        locked = await db.get(
+            Collection, collection.id, populate_existing=True, with_for_update=True
+        )
+        if locked is None:
+            raise HTTPException(404, "Collection not found")
+        collection = locked
+        reason = home_eligibility_error(collection)
+        if reason:
+            raise _not_exact_copy(reason, collection.id, cat.id)
     # Ownership gate: homing course images into the collection hands its
     # owners bin authority over them (deleting a collection recycles its
     # homed members), and a student co-owner would bypass a carried

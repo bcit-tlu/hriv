@@ -265,6 +265,8 @@ spec:
               value: {{ .Values.markers.enabled | quote }}
             - name: COLLECTIONS_ENABLED
               value: {{ .Values.collections.enabled | quote }}
+            - name: COLLECTION_DOMAINS_ENABLED
+              value: {{ .Values.collections.domainsEnabled | quote }}
             - name: COLLECTIONS_STUDENT_ACCESS
               value: {{ .Values.collections.studentAccess | quote }}
             - name: TASK_EXECUTION_MODE
