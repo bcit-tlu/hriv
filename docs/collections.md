@@ -1196,7 +1196,7 @@ updated`.
 **Graph View dialog (#1630).** On a synchronized detail the header carries
 **Graph View** (`collection-graph-open`) in the right-edge overflow slot —
 it renders as its button while it is the only item there (#2139 — the same
-overflow also carries **Upload images** on home-capable sequence details
+overflow also carries **Add Images** on home-capable sequence details
 and, behind the collection-homes flag, the structure row-menu verbs
 **Move Collection** / **Convert to personal collection** / **Convert to
 category** / **Delete** with their own confirming dialogs); on a
@@ -1485,16 +1485,19 @@ reorder, the corner remove control (tooltip "Remove image"),
 add via the search flow — all staged locally until **Done** commits the
 staged list once or **Cancel** discards it; #1566/#1567). The secondary
 verbs — **Graph View** (synchronized only — on a sequence detail it lives
-in the viewer panel's **Links** tab) and **Upload images** (#2101) —
+in the viewer panel's **Links** tab) and **Add Images** (#2101) —
 collapse into the right-edge `⋮` overflow (#2139); the two never co-occur,
-so the survivor renders as its button. Hiding/showing
-the collection lives in the Edit dialog's header (`HideShowButton`,
-including the locked **Hidden by Category** state when a filed category or
-ancestor is hidden; unhiding a non-Private draft gates **Save** behind
-`ShowItemConfirmDialog`, naming the audience it restores, while a Private
-draft saves directly without confirmation, #1982, #2051, #2052) — the detail header carries
-no one-click Hide/Show button, while the Collections table's per-row
-Visibility switch keeps direct hide/show on the list. **Edit** is a pencil on the final
+so the survivor renders as its button. The header also carries the
+one-click **Hide Collection** / **Show Collection** control (#2147) left
+of Manage Images — the Edit dialog's `HideShowButton` reused on the page,
+gated on `permissions.canHide`, locked **Hidden by Category** when a filed
+category or ancestor is hidden, and disabled on private collections;
+unhiding a non-Private collection routes through
+`ShowItemConfirmDialog`, naming the audience it restores (a Private
+collection confirms nothing — showing restores no student audience,
+#1982, #2051, #2052). The Edit dialog's `HideShowButton` keeps the same
+semantics when hiding rides a draft Save, and the Collections table's
+per-row Visibility switch keeps direct hide/show on the list. **Edit** is a pencil on the final
 breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
 `canEdit` or filing rights (`canFile`), and the owners affordance is the
 transfer-horizontal (`SwapHoriz`) icon beside the
@@ -1865,9 +1868,11 @@ collection" when no home can be resolved. In the member manager the disc
 is 22px and mirrors the corner control at the top-right; in the viewer
 filmstrip it is 18px and sits clear of the bottom-right position chip.
 
-**Member manager.** The header gains a counts line ("5 images live here
-· 3 images are linked from elsewhere") and — for sequence collections
-when the caller may upload — an **Upload images** button that opens the
+**Member manager.** The counts line ("5 images live here · 3 images are
+<share glyph> linked from elsewhere") pins to the dialog's bottom-left
+beside the Cancel/Done row — the glyph matching the linked-member badge —
+and, for sequence collections when the caller may upload, the title row
+carries an **Add Images** button that opens the
 upload modal pre-set to file into this collection. Linked members keep
 the remove control (removal is collection-local, decision 10); homed
 members have no remove control — their corner menu offers **Move
@@ -1876,7 +1881,7 @@ image…** (the Move Image dialog; keeping a link is offered there) and
 members never join the staged-removal selection.
 
 **Upload into a collection.** A sequence collection's detail header also
-carries **Upload images** — in the right-edge overflow slot, rendered as
+carries **Add Images** — in the right-edge overflow slot, rendered as
 its button while it is the only item (#2139). Both affordances open `UploadImageModal` with
 its destination fixed to `{kind: 'collection'}` (the `collectionId` prop
 wins over `categoryId` seeding) — and with the destination fixed the

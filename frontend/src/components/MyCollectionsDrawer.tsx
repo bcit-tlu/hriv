@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import AddIcon from '@mui/icons-material/Add'
+import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import CloseIcon from '@mui/icons-material/Close'
 import CollectionsIcon from '@mui/icons-material/Collections'
 import PushPinIcon from '@mui/icons-material/PushPin'
@@ -337,7 +337,7 @@ export default function MyCollectionsDrawer({
                 <Tooltip title={newCollectionDisabled ? COLLECTIONS_AT_CAP_TOOLTIP : ''}>
                   <span>
                     <Button
-                      startIcon={<AddIcon />}
+                      startIcon={<LibraryAddIcon />}
                       onClick={onNewCollection}
                       disabled={newCollectionDisabled}
                     >

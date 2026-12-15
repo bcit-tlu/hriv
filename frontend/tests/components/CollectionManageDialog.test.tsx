@@ -868,7 +868,7 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
     expect(screen.queryByRole('checkbox', { name: 'Select Slice 3' })).toBeNull()
   })
 
-  it('offers Upload images when the upload wiring is passed', async () => {
+  it('offers Add Images when the upload wiring is passed', async () => {
     const user = userEvent.setup()
     const onUploadImages = vi.fn()
     renderDialog({
@@ -881,7 +881,7 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
     expect(onUploadImages).toHaveBeenCalledTimes(1)
   })
 
-  it('omits Upload images when no upload wiring is passed', () => {
+  it('omits Add Images when no upload wiring is passed', () => {
     renderDialog({ collection: mixedCollection(), collectionHomesEnabled: true })
     expect(screen.queryByTestId('collection-manage-upload')).toBeNull()
   })

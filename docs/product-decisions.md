@@ -171,6 +171,14 @@ specified in detail.
   lives in the category page overflow, nudging image intake toward
   collections over categories (owner ruling, #2139). See
   [`ui-behaviour-spec.md`](ui-behaviour-spec.md).
+- **"Add Images" is the image-intake verb** — never "Upload images" —
+  everywhere intake is offered (owner ruling, #2139): Manage-images
+  header, the collection detail and Manage-structure ⋮s, and the modal
+  title itself. Its glyph is `AddPhotoAlternate`; the header row-menu and
+  page-⋮ item icons match.
+- Glyph conventions: **New collection** uses `LibraryAdd` (a stack with a
+  plus — the collections glyph family, not a bare `+`) and **Add to
+  Collection** uses `AddToPhotos` (the photo-stack-with-plus glyph).
 - On viewer pages at the `md` breakpoint and up, the OpenSeadragon viewer is
   the only flexible element; tile sizes never jump while resizing (fixed
   minimum, then scroll). Plans for layout changes state concrete pixel values.

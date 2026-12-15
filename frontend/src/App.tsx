@@ -19,7 +19,7 @@ import Link from '@mui/material/Link'
 import Snackbar from '@mui/material/Snackbar'
 import Tooltip from '@mui/material/Tooltip'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
-import AddIcon from '@mui/icons-material/Add'
+import AddToPhotosIcon from '@mui/icons-material/AddToPhotos'
 import CloseIcon from '@mui/icons-material/Close'
 import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
 import DeleteIcon from '@mui/icons-material/Delete'
@@ -28,7 +28,7 @@ import Visibility from '@mui/icons-material/Visibility'
 import EditIcon from '@mui/icons-material/Edit'
 import HomeIcon from '@mui/icons-material/Home'
 import LinkIcon from '@mui/icons-material/Link'
-import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd'
+import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import ImageViewer from './components/ImageViewer'
 import { useViewerEdgeNav } from './components/ViewerEdgeNav'
 import { getBrowseImageNavigation } from './browseImageNavigation'
@@ -3773,7 +3773,7 @@ export default function App() {
                         items.push({
                           key: 'add-to-collection',
                           label: 'Add to Collection',
-                          icon: <PlaylistAddIcon fontSize="small" />,
+                          icon: <AddToPhotosIcon fontSize="small" />,
                           disabled: canvasEditActive,
                           tooltip: canvasEditActive
                             ? 'Exit canvas edit mode first'
@@ -4119,7 +4119,7 @@ export default function App() {
                       actionItems.push({
                         key: 'new-collection',
                         label: 'New collection',
-                        icon: <AddIcon fontSize="small" />,
+                        icon: <LibraryAddIcon fontSize="small" />,
                       })
                     }
                     if (showAddCategoryItem) {

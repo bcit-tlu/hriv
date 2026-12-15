@@ -15,11 +15,15 @@ import Typography from '@mui/material/Typography'
 import AddIcon from '@mui/icons-material/Add'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CollectionsIcon from '@mui/icons-material/Collections'
+import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
 import DeleteIcon from '@mui/icons-material/Delete'
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
+import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove'
 import EditIcon from '@mui/icons-material/Edit'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline'
+import ViewModuleIcon from '@mui/icons-material/ViewModule'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import Visibility from '@mui/icons-material/Visibility'
 import Menu from '@mui/material/Menu'
@@ -1275,6 +1279,11 @@ export default function ManageCategoriesDialog({
           rowMenu.row.kind === 'category' &&
           onConvertCategoryToCollection != null && (
             <MenuItem onClick={() => handleConvertCategoryClick(rowMenu.row)}>
+              {/* Row-menu verbs carry the same icons as the page ⋮ menus
+                  (#2139) so the affordance reads the same on both surfaces. */}
+              <ListItemIcon sx={{ minWidth: 32 }}>
+                <CollectionsIcon fontSize="small" />
+              </ListItemIcon>
               Convert to collection
             </MenuItem>
           )}
@@ -1292,6 +1301,10 @@ export default function ManageCategoriesDialog({
                     onCollectionManage(collection.id)
                   }}
                 >
+                  {/* Icons mirror the detail-page ⋮ (#2139). */}
+                  <ListItemIcon sx={{ minWidth: 32 }}>
+                    <ViewModuleIcon fontSize="small" />
+                  </ListItemIcon>
                   Manage
                 </MenuItem>
               ) : null,
@@ -1303,11 +1316,17 @@ export default function ManageCategoriesDialog({
                     onRequestMoveCollection(collection)
                   }}
                 >
+                  <ListItemIcon sx={{ minWidth: 32 }}>
+                    <DriveFileMoveIcon fontSize="small" />
+                  </ListItemIcon>
                   Move
                 </MenuItem>
               ) : null,
               onConvertCollectionToPersonal != null ? (
                 <MenuItem key="personal" onClick={() => void handleConvertToPersonal(collection)}>
+                  <ListItemIcon sx={{ minWidth: 32 }}>
+                    <PersonOutlineIcon fontSize="small" />
+                  </ListItemIcon>
                   Convert to personal collection
                 </MenuItem>
               ) : null,
@@ -1315,6 +1334,9 @@ export default function ManageCategoriesDialog({
               collection.permissions.canEdit &&
               onConvertCollectionToCategory != null ? (
                 <MenuItem key="convert" onClick={() => handleConvertToCategoryClick(collection)}>
+                  <ListItemIcon sx={{ minWidth: 32 }}>
+                    <CreateNewFolderIcon fontSize="small" />
+                  </ListItemIcon>
                   Convert to category
                 </MenuItem>
               ) : null,

@@ -2187,7 +2187,7 @@ describe('CollectionsPage', () => {
         onRequestCollectionUpload: vi.fn(),
       })
 
-      expect(screen.queryByRole('button', { name: 'Upload images' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Add Images' })).not.toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeUndefined()
@@ -2206,7 +2206,7 @@ describe('CollectionsPage', () => {
         onRequestCollectionUpload: vi.fn(),
       })
 
-      expect(screen.getByRole('button', { name: 'Upload images' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Add Images' })).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeDefined()

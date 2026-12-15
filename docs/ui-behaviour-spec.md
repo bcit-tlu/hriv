@@ -702,7 +702,7 @@ returned by the API (UX only — the backend re-checks).
   collapse into the right-edge `⋮` overflow (#2139) — **Graph View**
   (read-only, shown to everyone on a synchronized detail, #1630; on a
   sequence detail it lives in the viewer panel's **Links** tab instead),
-  **Upload images** (when the caller may upload into a home-capable
+  **Add Images** (when the caller may upload into a home-capable
   sequence collection, #2101), and the Manage-structure row-menu verbs
   (collection-homes flag): **Move Collection** (filed collections),
   **Convert to personal collection** (filed collections →
@@ -717,12 +717,16 @@ returned by the API (UX only — the backend re-checks).
   action-cluster gap.
   **Edit** (`canEdit`) is a pencil on the final crumb, and an owners
   pencil sits beside the owner name
-  (`canTransfer`). Hiding/showing the collection lives in the Edit
-  dialog's `HideShowButton` (PATCHes `hidden` with the OCC version;
-  **Show** gates Save on `ShowItemConfirmDialog`, naming the audience the
-  show restores — except a Private draft, which restores no student
-  audience and saves directly, #1982) — the header carries no one-click
-  control. The
+  (`canTransfer`). The header's **Hide Collection** / **Show Collection**
+  control (#2147) sits left of Manage Images — the same `HideShowButton`
+  the Edit dialog carries, gated on `permissions.canHide`, locked with a
+  "Hidden by Category" label under a hidden category, and disabled on
+  private collections; it PATCHes `hidden` with the OCC version and
+  **Show** still routes through `ShowItemConfirmDialog`, naming the
+  audience the show restores (a Private collection confirms nothing —
+  showing restores no student audience, #1982). The Edit dialog's
+  `HideShowButton` keeps the same semantics when hiding rides a draft
+  Save instead. The
   table's per-row Visibility switch keeps direct hide/show on the list.
   Filing also stays in the edit dialog's category picker
   (#1566); the header's **Move Collection** item opens the same
@@ -1450,11 +1454,13 @@ committed on Save) in the edit modals.
   root" — with a generic fallback when nothing resolves. Homed members
   are unmarked.
 - **Given** the member manager of a sequence collection, **Then** the
-  header reads "N images live here · M images are linked from elsewhere"
-  and — when the caller may upload — shows an **Upload images** button
+  bottom-left of the dialog (beside the Cancel/Done row) reads "N images
+  live here · M images are <share glyph> linked from elsewhere" — the share
+  glyph matching the linked-member badge — and, when the caller may
+  upload, the title row shows an **Add Images** button
   that opens the upload modal fixed to file into this collection (no
   destination picker renders — #2102 pre-merge refinement); the
-  sequence viewer header carries the same button. Synchronized
+  sequence viewer header offers the same entry in its ⋮. Synchronized
   collections never surface it.
 - **Given** a homed member in the member manager, **Then** it has no
   remove control and never joins the staged-removal selection; its

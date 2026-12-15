@@ -18,7 +18,8 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import AddIcon from '@mui/icons-material/Add'
+import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
+import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import CollectionsIcon from '@mui/icons-material/Collections'
 import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
 import DeleteIcon from '@mui/icons-material/Delete'
@@ -32,7 +33,6 @@ import TableRowsIcon from '@mui/icons-material/TableRows'
 import ViewColumnIcon from '@mui/icons-material/ViewColumn'
 import ViewModuleIcon from '@mui/icons-material/ViewModule'
 import HomeIcon from '@mui/icons-material/Home'
-import UploadIcon from '@mui/icons-material/Upload'
 import {
   ApiError,
   deleteImage,
@@ -82,6 +82,7 @@ import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
 import HeaderActionsMenu, { type HeaderActionItem } from './HeaderActionsMenu'
+import HideShowButton from './HideShowButton'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { buildCategoryPaths } from './CategoryBreadcrumb'
 import {
@@ -292,7 +293,7 @@ export interface CollectionsPageProps {
    *  dialog opens once the detail loads. */
   onManageCollection?: (collectionId: number) => void
   /**
-   * "Upload images" affordance (#2101): opens the upload modal with the
+   * "Add Images" affordance (#2101): opens the upload modal with the
    *  collection pre-set as the destination. Invoked only when the open
    *  collection can be a home and the caller may edit it. */
   onRequestCollectionUpload?: (collection: Collection) => void
@@ -373,6 +374,7 @@ function CollectionDetailHeader({
   onConvertPersonal,
   onConvertCategory,
   onDeleteCollection,
+  onToggleHidden,
   canFile,
   categoryHidden,
   syncActionsRef,
@@ -409,6 +411,9 @@ function CollectionDetailHeader({
   onConvertPersonal?: () => void
   onConvertCategory?: () => void
   onDeleteCollection?: () => void
+  /** One-click hide/show on the page itself (#2147) — Show still confirms
+   *  the restored audience at page level via `handleToggleHidden`. */
+  onToggleHidden?: (collection: Collection) => void
   /** The filed category (or an ancestor) is hidden — the collection is
    *  invisible to students regardless of its own `hidden` flag, so the
    *  header desaturates like the image view (and `CollectionEditDialog`
@@ -656,9 +661,32 @@ function CollectionDetailHeader({
           ))}
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
-          {/* Hiding lives in the Edit dialog's header (HideShowButton),
-              which also shows the locked "Hidden by Category" state — no
-              one-click control on the page itself. */}
+          {/* One-click hide/show (#2147) — mirrors the Edit dialog's
+              HideShowButton rules: hide authority comes from
+              `permissions.canHide`, a collection under a hidden category
+              reports the locked "Hidden by Category" state, and private
+              can't pair with hidden. The button carries its own hidden
+              styling so it stays out of the grayscale cluster. */}
+          {onToggleHidden &&
+            (collection.permissions.canHide || collection.hidden || categoryHidden) && (
+              <HideShowButton
+                noun="Collection"
+                hidden={collection.hidden}
+                onToggle={() => onToggleHidden(collection)}
+                disabled={
+                  !collection.permissions.canHide ||
+                  collection.visibility === 'private' ||
+                  categoryHidden === true
+                }
+                disabledLabel={
+                  categoryHidden
+                    ? 'Hidden by Category'
+                    : !collection.permissions.canHide
+                      ? 'Hidden'
+                      : undefined
+                }
+              />
+            )}
           {/* Manage opens the member dialog (reorder/add/remove, #1566) — it
               replaces the old sequence-only Reorder toggle and applies to
               both collection types. Solid red like the header's other
@@ -714,8 +742,9 @@ function CollectionDetailHeader({
               if (onUpload && collection.permissions.canEdit) {
                 items.push({
                   key: 'upload',
-                  label: 'Upload images',
-                  icon: <UploadIcon fontSize="small" />,
+                  // "Add Images" — the standard intake verb (#2139).
+                  label: 'Add Images',
+                  icon: <AddPhotoAlternateIcon fontSize="small" />,
                   testId: 'collection-upload-open',
                 })
               }
@@ -1754,6 +1783,7 @@ export default function CollectionsPage({
                   ? () => setPendingDeleteCollection(detail)
                   : undefined
               }
+              onToggleHidden={(c) => void handleToggleHidden(c)}
               categoryHidden={detailCategoryHidden}
               thumbnailsVisible={sequenceThumbnails.open}
               onToggleThumbnails={() => sequenceThumbnails.setOpen((open) => !open)}
@@ -1818,6 +1848,7 @@ export default function CollectionsPage({
                   ? () => setPendingDeleteCollection(detail)
                   : undefined
               }
+              onToggleHidden={(c) => void handleToggleHidden(c)}
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
               currentUser={currentUser}
@@ -1982,7 +2013,7 @@ export default function CollectionsPage({
                 <Button
                   variant="contained"
                   size="small"
-                  startIcon={<AddIcon />}
+                  startIcon={<LibraryAddIcon />}
                   onClick={openCreate}
                   disabled={typesAtLimit.size === 2}
                 >

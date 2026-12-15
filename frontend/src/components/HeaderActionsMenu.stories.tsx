@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
 import LinkIcon from '@mui/icons-material/Link'
-import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd'
+import AddToPhotosIcon from '@mui/icons-material/AddToPhotos'
 import HeaderActionsMenu from './HeaderActionsMenu'
 
 const meta = {
@@ -35,7 +35,7 @@ const twoItems = [
   {
     key: 'add',
     label: 'Add to Collection',
-    icon: <PlaylistAddIcon fontSize="small" />,
+    icon: <AddToPhotosIcon fontSize="small" />,
     tooltip: 'Add this image to a collection',
   },
   {

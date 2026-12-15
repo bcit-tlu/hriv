@@ -64,6 +64,7 @@ import SelectAll from '@mui/icons-material/SelectAll'
 import Star from '@mui/icons-material/Star'
 import StarBorder from '@mui/icons-material/StarBorder'
 import DriveFileMove from '@mui/icons-material/DriveFileMove'
+import AddToPhotos from '@mui/icons-material/AddToPhotos'
 import PlaylistAdd from '@mui/icons-material/PlaylistAdd'
 import ViewModule from '@mui/icons-material/ViewModule'
 import TableRows from '@mui/icons-material/TableRows'
@@ -1349,6 +1350,7 @@ export default function BoardsPage({
           <Button
             variant="outlined"
             size="small"
+            startIcon={<AddToPhotos />}
             disabled={selectedItems.length === 0}
             onClick={() => beginCollection(selectedItems, 'sequence', true)}
           >
