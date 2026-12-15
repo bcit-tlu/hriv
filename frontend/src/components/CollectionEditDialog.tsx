@@ -169,17 +169,17 @@ export default function CollectionEditDialog(props: CollectionEditDialogProps) {
       return (
         <Dialog open={props.open} onClose={props.onClose} maxWidth="xs" fullWidth>
           <DialogTitle>New Collection</DialogTitle>
-          <DialogContent sx={{ display: 'grid', gap: 2 }}>
+          <DialogContent sx={{ display: 'grid', gap: 2, '& .MuiButton-root': { mx: -1 } }}>
             <Box>
               <Button onClick={() => setChoice('personal')}>New personal collection</Button>
               <Typography variant="body2" color="text.secondary">
-                Organize linked images for yourself. Starts Private.
+                Organize linked images for yourself. Starts&nbsp;Private.
               </Typography>
             </Box>
             <Box>
               <Button onClick={() => setChoice('course')}>New course collection</Button>
               <Typography variant="body2" color="text.secondary">
-                Prepare teaching material in a Browse category. Starts Hidden.
+                Prepare teaching material in a Browse category. Starts&nbsp;Hidden.
               </Typography>
             </Box>
           </DialogContent>
