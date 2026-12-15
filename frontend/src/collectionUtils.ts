@@ -5,6 +5,7 @@ import type {
   ApiImage,
   LinkedElsewhereImage,
 } from './api'
+import type { CollectionFormValues } from './components/CollectionEditDialog'
 import type {
   Collection,
   CollectionOwner,
@@ -20,6 +21,42 @@ import type {
 export const COLLECTION_TYPE_LABELS: Record<CollectionType, string> = {
   synchronized: 'Synchronized',
   sequence: 'Sequence',
+}
+
+// Show was confirmed for the destination, never for the old category.
+// A failed move must leave the collection hidden. A category-only Undo
+// would target a version superseded by the subsequent visibility PATCH.
+export async function refileBeforeShow(
+  record: Collection,
+  categoryId: number,
+  move?: (
+    collection: CollectionSummary,
+    categoryId: number,
+    options: { snackbar: boolean },
+  ) => Promise<Collection | Error | undefined>,
+): Promise<Collection> {
+  const moved = await move?.(record, categoryId, { snackbar: false })
+  if (moved instanceof Error) throw moved
+  if (!moved || moved.categoryId !== categoryId || !moved.hidden) {
+    throw new Error('Could not confirm the new category. Reload the collection before showing it.')
+  }
+  return moved
+}
+
+/** A filed create defaults to Hidden on the server, so Show must send false.
+ * Personal creates must omit the key entirely, including for curators. */
+export function collectionCreateFields(values: CollectionFormValues) {
+  return {
+    name: values.name,
+    description: values.description,
+    type: values.type,
+    visibility: values.visibility,
+    ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
+    ...(values.categoryId != null || values.hidden ? { hidden: values.hidden } : {}),
+    ...(values.visibility === 'restricted'
+      ? { program_ids: values.programIds, group_ids: values.groupIds }
+      : {}),
+  }
 }
 
 export const COLLECTION_VISIBILITY_LABELS: Record<CollectionVisibility, string> = {

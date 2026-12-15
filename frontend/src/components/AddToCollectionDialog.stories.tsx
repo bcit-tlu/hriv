@@ -159,6 +159,40 @@ export const Basic: Story = {
   },
 }
 
+export const ByDomain: Story = {
+  args: {
+    domainsEnabled: true,
+    categories: [
+      {
+        id: 10,
+        label: 'Anatomy',
+        parentId: null,
+        programIds: [1],
+        groupIds: [],
+        children: [],
+        collections: [],
+        images: [],
+        version: 1,
+        sortOrder: 0,
+      },
+    ],
+    collections: [
+      populated[0],
+      { ...populated[1], categoryId: 10, hidden: true },
+      { ...populated[2], categoryId: 10, programIds: [1] },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const course = await body.findByRole('list', { name: 'Course Collections' })
+    await waitFor(() => expect(course).toBeVisible())
+    await expect(within(course).getByRole('img', { name: 'Hidden' })).toBeVisible()
+    await expect(within(course).getByRole('img', { name: 'Restricted' })).toBeVisible()
+    const personal = body.getByRole('list', { name: 'Personal Collections' })
+    await expect(within(personal).getByRole('img', { name: 'Private' })).toBeVisible()
+  },
+}
+
 /** Student with no editable collections yet — only the create path remains. */
 export const Empty: Story = {
   args: { role: 'student', collections: [] },
@@ -213,7 +247,7 @@ export const StudentAtCaps: Story = {
     await expect(
       await body.findByText('Students can add at most 20 images to a sequence collection.'),
     ).toBeInTheDocument()
-    const create = await body.findByRole('button', { name: 'New collection…' })
+    const create = await body.findByRole('button', { name: 'New Collection…' })
     await expect(create).toBeDisabled()
     await userEvent.hover(create.parentElement as HTMLElement)
     await expect(
@@ -238,12 +272,12 @@ export const Filtered: Story = {
   },
 }
 
-/** "New collection…" opens the shared create form with the image preselected. */
+/** "New Collection…" opens the shared create form with the image preselected. */
 export const CreateNew: Story = {
   args: { role: 'student' },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('button', { name: 'New collection…' }))
+    await userEvent.click(await body.findByRole('button', { name: 'New Collection…' }))
     const heading = await body.findByRole('heading', { name: 'New Collection' })
     await waitFor(() => expect(heading).toBeVisible())
   },

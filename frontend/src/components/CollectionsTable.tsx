@@ -147,6 +147,7 @@ export interface CollectionsTableProps {
   onNavigateCategory?: (categoryPath: Category[]) => void
   /** Row menu Edit — owners (`canEdit`) and curators who can categorize. */
   onEdit?: (collection: CollectionSummary) => void
+  domainsEnabled?: boolean
   /** Row menu Manage owners — `canTransfer`-gated. */
   onManageOwners?: (collection: CollectionSummary) => void
   /** Visibility switch — curatorial hide/show, `canHide`-gated. */
@@ -192,6 +193,7 @@ export default function CollectionsTable({
   groups = [],
   onNavigateCategory,
   onEdit,
+  domainsEnabled,
   onManageOwners,
   onToggleHidden,
   onError,
@@ -247,7 +249,9 @@ export default function CollectionsTable({
 
   // Curators may bulk refile/hide any row; everyone else can only select
   // rows they could delete singly (sole-owner students/staff).
-  const rowSelectable = (c: CollectionSummary) => canFileCollections || c.permissions.canDelete
+  const canRefile = (c: CollectionSummary) =>
+    canFileCollections && (!domainsEnabled || c.categoryId != null)
+  const rowSelectable = (c: CollectionSummary) => canRefile(c) || c.permissions.canDelete
   const selectedIds = selected ?? new Set<number>()
   const selectionEnabled =
     onSelectedChange != null &&
@@ -676,32 +680,38 @@ export default function CollectionsTable({
           </ListItemIcon>
           <ListItemText>View</ListItemText>
         </MenuItem>
-        {onEdit && (menuCollection?.permissions.canEdit || canFileCollections) && (
-          <MenuItem
-            onClick={() => {
-              if (menuCollection) onEdit(menuCollection)
-              handleMenuClose()
-            }}
-          >
-            <ListItemIcon>
-              <EditIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Edit</ListItemText>
-          </MenuItem>
-        )}
-        {onManageOwners && menuCollection?.permissions.canTransfer && (
-          <MenuItem
-            onClick={() => {
-              if (menuCollection) onManageOwners(menuCollection)
-              handleMenuClose()
-            }}
-          >
-            <ListItemIcon>
-              <SwapHorizIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Manage owners</ListItemText>
-          </MenuItem>
-        )}
+        {onEdit &&
+          menuCollection &&
+          (menuCollection.permissions.canEdit ||
+            canRefile(menuCollection) ||
+            menuCollection.permissions.canHide) && (
+            <MenuItem
+              onClick={() => {
+                if (menuCollection) onEdit(menuCollection)
+                handleMenuClose()
+              }}
+            >
+              <ListItemIcon>
+                <EditIcon fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Edit</ListItemText>
+            </MenuItem>
+          )}
+        {onManageOwners &&
+          menuCollection?.permissions.canTransfer &&
+          (!domainsEnabled || menuCollection.categoryId != null) && (
+            <MenuItem
+              onClick={() => {
+                if (menuCollection) onManageOwners(menuCollection)
+                handleMenuClose()
+              }}
+            >
+              <ListItemIcon>
+                <SwapHorizIcon fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Manage owners</ListItemText>
+            </MenuItem>
+          )}
       </Menu>
     </Box>
   )

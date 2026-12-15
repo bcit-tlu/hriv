@@ -28,12 +28,16 @@ export function copyViewLink(
     })
   }
   const fallbackCopy = () => {
+    // Removing a focused node drops keyboard focus on <body> — remember who
+    // had it and hand it back afterwards (devin-review on #2140).
+    const restoreTo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const input = document.createElement('input')
     input.value = url
     document.body.appendChild(input)
     input.select()
     const copied = document.execCommand('copy')
     document.body.removeChild(input)
+    if (restoreTo?.isConnected) restoreTo.focus({ preventScroll: true })
     if (copied) {
       onCopied()
       emitShareEvent('success')

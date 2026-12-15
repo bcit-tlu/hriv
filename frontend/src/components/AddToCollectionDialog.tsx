@@ -17,7 +17,7 @@ import ListSubheader from '@mui/material/ListSubheader'
 import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import AddIcon from '@mui/icons-material/Add'
+import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import SearchIcon from '@mui/icons-material/Search'
 import { AuthContext } from '../authContextValue'
 import {
@@ -29,6 +29,8 @@ import {
   SYNCHRONIZED_MAX_IMAGES,
 } from '../collectionUtils'
 import type { Category, CollectionSummary, CollectionType, Group, Program } from '../types'
+import AccessCue from './AccessCue'
+import { buildCategoryPaths } from './CategoryBreadcrumb'
 import CollectionEditDialog, {
   type CollectionEditDialogProps,
   type CollectionFormValues,
@@ -50,6 +52,7 @@ export interface AddToCollectionDialogProps {
   categories?: Category[]
   /** `accessLevels` deployment flag (#1981), threaded to the create editor. */
   accessLevelsEnabled?: boolean
+  domainsEnabled?: boolean
   onAddCategory?: CollectionEditDialogProps['onAddCategory']
   onEditCategory?: CollectionEditDialogProps['onEditCategory']
   onToggleVisibility?: CollectionEditDialogProps['onToggleVisibility']
@@ -63,7 +66,7 @@ export interface AddToCollectionDialogProps {
 }
 
 interface CollectionGroup {
-  key: 'mine' | 'program' | 'other'
+  key: 'personal' | 'course' | 'mine' | 'program' | 'other'
   label: string
   items: CollectionSummary[]
 }
@@ -84,6 +87,7 @@ export default function AddToCollectionDialog({
   groups = [],
   categories = [],
   accessLevelsEnabled,
+  domainsEnabled,
   onAddCategory,
   onEditCategory,
   onToggleVisibility,
@@ -109,11 +113,31 @@ export default function AddToCollectionDialog({
     prevOpen.current = open
   }, [open])
 
+  const paths = useMemo(
+    () => (open && domainsEnabled ? buildCategoryPaths(categories) : null),
+    [open, domainsEnabled, categories],
+  )
   const sections = useMemo<CollectionGroup[]>(() => {
     const needle = query.trim().toLowerCase()
     const matching = collections.filter(
       (c) => needle.length === 0 || c.name.toLowerCase().includes(needle),
     )
+    if (domainsEnabled) {
+      const course: CollectionGroup = {
+        key: 'course',
+        label: 'Course Collections',
+        items: matching.filter((c) => c.categoryId != null),
+      }
+      const personal: CollectionGroup = {
+        key: 'personal',
+        label: 'Personal Collections',
+        items: matching.filter((c) => c.categoryId == null),
+      }
+      const courseFirst = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
+      return (courseFirst ? [course, personal] : [personal, course]).filter(
+        (s) => s.items.length > 0,
+      )
+    }
     const mine: CollectionSummary[] = []
     const program: CollectionSummary[] = []
     const other: CollectionSummary[] = []
@@ -123,11 +147,11 @@ export default function AddToCollectionDialog({
       else other.push(c)
     }
     return [
-      { key: 'mine' as const, label: 'My collections', items: mine },
+      { key: 'mine' as const, label: 'Owned by me', items: mine },
       { key: 'program' as const, label: 'Program collections', items: program },
       { key: 'other' as const, label: 'Other collections', items: other },
     ].filter((s) => s.items.length > 0)
-  }, [collections, currentUser?.id, query])
+  }, [collections, currentUser?.id, currentUser?.role, domainsEnabled, query])
 
   const busy = busyId !== null
   const imageWord = imageIds.length === 1 ? 'image' : `${imageIds.length} images`
@@ -157,7 +181,7 @@ export default function AddToCollectionDialog({
       <Dialog
         open={open}
         onClose={busy ? undefined : onClose}
-        maxWidth="xs"
+        maxWidth={domainsEnabled ? 'sm' : 'xs'}
         fullWidth
         TransitionProps={{
           // Skip the filter autofocus if the create dialog already opened on
@@ -171,7 +195,7 @@ export default function AddToCollectionDialog({
         <DialogTitle id="add-to-collection-title">Add to Collection</DialogTitle>
         <DialogContent sx={{ pt: 0 }}>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-            Choose a collection for this {imageWord}.
+            Choose a collection for {imageIds.length === 1 ? 'this' : 'these'} {imageWord}.
           </Typography>
           <TextField
             inputRef={inputRef}
@@ -230,7 +254,16 @@ export default function AddToCollectionDialog({
                   disablePadding
                   aria-label={section.label}
                   subheader={
-                    <ListSubheader disableSticky disableGutters sx={{ lineHeight: '32px' }}>
+                    <ListSubheader
+                      disableGutters
+                      sx={{
+                        lineHeight: '36px',
+                        fontWeight: 600,
+                        color: 'text.primary',
+                        borderBottom: 1,
+                        borderColor: 'divider',
+                      }}
+                    >
                       {section.label}
                     </ListSubheader>
                   }
@@ -250,6 +283,16 @@ export default function AddToCollectionDialog({
                     const countText = `${collection.imageCount} ${
                       collection.imageCount === 1 ? 'image' : 'images'
                     }`
+                    const segment =
+                      collection.categoryId == null ? undefined : paths?.get(collection.categoryId)
+                    const path = segment
+                      ? [...segment.ancestors, segment.category].map((c) => c.label).join(' / ')
+                      : section.key === 'course'
+                        ? 'Category unavailable'
+                        : null
+                    const owned = collection.owners.some(
+                      (o) => o.kind === 'user' && o.userId === currentUser?.id,
+                    )
                     return (
                       <ListItem key={collection.id} disablePadding>
                         <Tooltip title={full ? fullTooltip : ''}>
@@ -257,15 +300,57 @@ export default function AddToCollectionDialog({
                             <ListItemButton
                               disabled={disabled}
                               onClick={() => void handlePick(collection)}
-                              aria-label={`Add to ${collection.name}`}
-                              sx={{ borderRadius: 1 }}
+                              aria-label={`Add to ${collection.name}${path ? ` in ${path}` : ''}`}
+                              sx={{ borderRadius: 1, px: { xs: 0.5, sm: 1.5 }, gap: 1 }}
                             >
                               <ListItemText
                                 primary={collection.name}
-                                secondary={countText}
+                                secondary={
+                                  <Box
+                                    component="span"
+                                    sx={{
+                                      display: 'flex',
+                                      alignItems: { xs: 'flex-start', sm: 'center' },
+                                      flexDirection: { xs: 'column', sm: 'row' },
+                                      gap: 0.5,
+                                      flexWrap: 'wrap',
+                                    }}
+                                  >
+                                    {path && <span>{path}</span>}
+                                    {path && (
+                                      <Box
+                                        component="span"
+                                        aria-hidden
+                                        sx={{ display: { xs: 'none', sm: 'inline' } }}
+                                      >
+                                        ·
+                                      </Box>
+                                    )}
+                                    <Box
+                                      component="span"
+                                      sx={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 0.5,
+                                      }}
+                                    >
+                                      {domainsEnabled && (
+                                        <AccessCue
+                                          variant="icon"
+                                          viewer={currentUser}
+                                          owned={owned}
+                                          visibility={collection.visibility}
+                                          hidden={collection.hidden}
+                                          accessLevel={collection.accessLevel}
+                                        />
+                                      )}
+                                      {countText}
+                                    </Box>
+                                  </Box>
+                                }
                                 slotProps={{
-                                  primary: { noWrap: true },
-                                  secondary: { noWrap: true },
+                                  primary: { sx: { overflowWrap: 'anywhere' } },
+                                  secondary: { sx: { overflowWrap: 'anywhere' } },
                                 }}
                               />
                               {busyId === collection.id ? (
@@ -276,7 +361,7 @@ export default function AddToCollectionDialog({
                                   size="small"
                                   variant="outlined"
                                   color="primary"
-                                  sx={{ ml: 1 }}
+                                  sx={{ flexShrink: 0 }}
                                 />
                               )}
                             </ListItemButton>
@@ -294,11 +379,11 @@ export default function AddToCollectionDialog({
             <span>
               <Button
                 size="small"
-                startIcon={<AddIcon />}
+                startIcon={<LibraryAddIcon />}
                 onClick={() => setCreateOpen(true)}
                 disabled={busy || bothTypesAtLimit}
               >
-                New collection…
+                New Collection…
               </Button>
             </span>
           </Tooltip>
@@ -308,6 +393,7 @@ export default function AddToCollectionDialog({
         </DialogActions>
       </Dialog>
       <CollectionEditDialog
+        context={domainsEnabled ? 'all' : undefined}
         open={open && createOpen}
         onClose={() => setCreateOpen(false)}
         collection={null}

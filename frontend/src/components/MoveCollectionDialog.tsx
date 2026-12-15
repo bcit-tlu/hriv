@@ -36,6 +36,7 @@ interface MoveCollectionDialogProps {
    *  blank, non-selectable root row (#2102) — unfiling lives in the
    *  manage-structure dialog, not here. */
   collectionHomesEnabled?: boolean
+  domainsEnabled?: boolean
 }
 
 /**
@@ -56,6 +57,7 @@ export default function MoveCollectionDialog({
   programs,
   groups,
   collectionHomesEnabled = false,
+  domainsEnabled = false,
 }: MoveCollectionDialogProps) {
   const [newCategoryId, setNewCategoryId] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
@@ -88,7 +90,9 @@ export default function MoveCollectionDialog({
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
         {collection && (
           <Typography variant="body2" color="text.secondary">
-            {collectionHomesEnabled ? (
+            {domainsEnabled ? (
+              <>Choose a course category for &ldquo;{collection.name}&rdquo;.</>
+            ) : collectionHomesEnabled ? (
               <>
                 Choose a course category for &ldquo;{collection.name}&rdquo;. Collections without a
                 category don&apos;t appear on Browse.
@@ -103,6 +107,7 @@ export default function MoveCollectionDialog({
         )}
         <CategoryPickerSelect
           categories={categories}
+          includeRoot={!domainsEnabled}
           value={categoryDestination(newCategoryId)}
           onChange={(d) => setNewCategoryId(destinationToCategoryId(d))}
           label="Destination"
@@ -122,7 +127,14 @@ export default function MoveCollectionDialog({
         <Button size="small" onClick={onClose} disabled={saving}>
           Cancel
         </Button>
-        <Button size="small" onClick={handleMove} variant="contained" disabled={saving}>
+        <Button
+          size="small"
+          onClick={handleMove}
+          variant="contained"
+          disabled={
+            saving || (domainsEnabled && (collection?.categoryId == null || newCategoryId == null))
+          }
+        >
           {saving ? 'Moving…' : 'Move'}
         </Button>
       </DialogActions>

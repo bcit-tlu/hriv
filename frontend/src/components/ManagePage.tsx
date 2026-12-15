@@ -1627,7 +1627,7 @@ export default function ManagePage({
             startIcon={<AddPhotoAlternateIcon />}
             onClick={() => setUploadOpen(true)}
           >
-            Add Images
+            Upload Images
           </Button>
         </Box>
       </Box>

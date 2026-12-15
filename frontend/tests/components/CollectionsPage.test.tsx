@@ -362,6 +362,30 @@ describe('CollectionsPage', () => {
     expect(onDomainChange).toHaveBeenCalledWith('all')
   })
 
+  it.each([
+    ['course', 'New course collection', 'New Course Collection'],
+    ['personal', 'New personal collection', 'New Personal Collection'],
+    ['all', 'New collection', 'New Collection'],
+  ] as const)(
+    'uses %s inventory context rather than the selected owner for creation',
+    async (domain, action, heading) => {
+      renderPage({
+        domainsEnabled: true,
+        currentUser: INSTRUCTOR,
+        accessLevelsEnabled: true,
+        filters: {
+          ...DEFAULT_COLLECTION_FILTERS,
+          domain,
+          owner: { kind: 'user', userId: 88, name: 'Other owner' },
+        },
+      })
+      fireEvent.click(screen.getByRole('button', { name: action }))
+      expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+      if (domain === 'all')
+        expect(screen.getByRole('button', { name: 'New course collection' })).toBeEnabled()
+    },
+  )
+
   it('keeps management actions off the app-bar gallery when domains are enabled', () => {
     renderPage({
       domainsEnabled: true,
@@ -628,7 +652,7 @@ describe('CollectionsPage', () => {
       })
     })
 
-    it('selecting My collections from the Owner popover sets mine and clears the owner facet', async () => {
+    it('selecting Owned by me from the Owner popover sets mine and clears the owner facet', async () => {
       const user = userEvent.setup()
       const onFiltersChange = vi.fn()
       renderPage({
@@ -636,7 +660,7 @@ describe('CollectionsPage', () => {
         filters: { ...DEFAULT_COLLECTION_FILTERS, owner: { kind: 'user', userId: 5, name: 'X' } },
       })
       await user.click(screen.getByRole('button', { name: 'Owner' }))
-      await user.click(await screen.findByRole('menuitemradio', { name: 'My collections' }))
+      await user.click(await screen.findByRole('menuitemradio', { name: 'Owned by me' }))
       expect(onFiltersChange).toHaveBeenCalledWith({
         ...DEFAULT_COLLECTION_FILTERS,
         mine: true,
@@ -654,7 +678,7 @@ describe('CollectionsPage', () => {
       })
       await user.click(screen.getByRole('button', { name: 'Owner' }))
       const menu = await screen.findByRole('menu')
-      expect(within(menu).getByText('My collections')).toBeInTheDocument()
+      expect(within(menu).getByText('Owned by me')).toBeInTheDocument()
       expect(within(menu).getByText('Radiography (program)')).toBeInTheDocument()
       await user.click(within(menu).getByRole('menuitemradio', { name: 'Ada Lovelace' }))
       expect(onFiltersChange).toHaveBeenCalledWith({
@@ -681,7 +705,7 @@ describe('CollectionsPage', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('students get the My collections option but no named owners', async () => {
+    it('students get the Owned by me option but no named owners', async () => {
       const user = userEvent.setup()
       renderPage({
         currentUser: STUDENT,
@@ -689,7 +713,7 @@ describe('CollectionsPage', () => {
       })
       await user.click(screen.getByRole('button', { name: 'Owner' }))
       const menu = await screen.findByRole('menu')
-      expect(within(menu).getByText('My collections')).toBeInTheDocument()
+      expect(within(menu).getByText('Owned by me')).toBeInTheDocument()
       expect(within(menu).queryByText('Ada Lovelace')).not.toBeInTheDocument()
     })
 
@@ -889,7 +913,7 @@ describe('CollectionsPage', () => {
       expect(screen.getAllByTestId('collection-card')).toHaveLength(1)
       fireEvent.click(screen.getByRole('button', { name: 'Manage My revision set images' }))
       expect(onManageCollection).toHaveBeenCalledWith(personal.id)
-      fireEvent.change(screen.getByLabelText('Search my collections'), {
+      fireEvent.change(screen.getByLabelText('Search personal collections'), {
         target: { value: 'Peer' },
       })
       expect(screen.getByText('No matching collections')).toBeInTheDocument()
@@ -1801,6 +1825,73 @@ describe('CollectionsPage', () => {
   })
 
   describe('ownership and transfer (#1419)', () => {
+    const self = { kind: 'user', userId: INSTRUCTOR.id, name: INSTRUCTOR.name } as const
+    const peer = { kind: 'user', userId: STUDENT.id, name: 'Sam Student', role: 'student' } as const
+    const program = { kind: 'program', programId: INSTRUCTOR.id, name: 'Radiography' } as const
+
+    it.each(['sequence', 'synchronized'] as const)(
+      'identifies a legacy restricted Personal %s in the All inventory without offering transfer',
+      (type) => {
+        renderPage({
+          domainsEnabled: true,
+          currentUser: INSTRUCTOR,
+          filters: { ...DEFAULT_COLLECTION_FILTERS, domain: 'all' },
+          selectedCollectionId: 9,
+          detail: makeCollection({
+            id: 9,
+            type,
+            categoryId: null,
+            owners: [self],
+            visibility: 'restricted',
+            programIds: [1],
+            permissions: { ...makeCollection().permissions, canTransfer: true },
+          }),
+        })
+        const line = screen.getByText(/owned by/)
+        expect(line).toHaveTextContent('Personal Collection owned by You')
+        expect(within(line).queryByText(self.name)).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Manage owners' })).toBeNull()
+      },
+    )
+
+    it('keeps a filed collection managed by You even when its breadcrumb path is unavailable', () => {
+      renderPage({
+        domainsEnabled: true,
+        currentUser: INSTRUCTOR,
+        selectedCollectionId: 9,
+        detail: makeCollection({
+          id: 9,
+          categoryId: 20,
+          owners: [self],
+          visibility: 'public',
+          permissions: { ...makeCollection().permissions, canTransfer: true },
+        }),
+      })
+      expect(screen.getByText(/Managed by/)).toHaveTextContent('Managed by You')
+      expect(screen.queryByText('Personal Collection')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Manage owners' })).toBeEnabled()
+    })
+
+    it.each([
+      { owners: [peer], expected: 'owned by Sam Student' },
+      { owners: [self, peer], expected: 'owned by Instructor, Sam Student' },
+      { owners: [program], expected: 'owned by program Radiography' },
+      { owners: [], expected: '· No owner' },
+    ])('keeps the Personal owner line accurate: $expected', ({ owners, expected }) => {
+      renderPage({
+        domainsEnabled: true,
+        currentUser: INSTRUCTOR,
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, categoryId: null, owners, visibility: 'public' }),
+      })
+      const line = screen.getByText('Personal Collection').closest('p')!
+      expect(line).toHaveTextContent(`Personal Collection ${expected}`)
+      expect(within(line).queryByText('You')).toBeNull()
+      if (owners.some((owner) => owner === peer)) {
+        expect(within(line).getByLabelText('Student')).toBeVisible()
+      }
+    })
+
     it('shows a Managed by program hint for program-owned collections', () => {
       renderPage({
         selectedCollectionId: 9,
@@ -2080,13 +2171,18 @@ describe('CollectionsPage', () => {
       expect(within(crumb).queryByRole('button', { name: 'Hematology' })).not.toBeInTheDocument()
     })
 
-    it('has no Move button on the detail header — filing moved into Edit (#1566)', () => {
+    it('carries no structure-verb overflow on the detail header — Move/convert/delete live in Manage structure (#2150 revert)', () => {
       renderPage({
         selectedCollectionId: 9,
-        detail: makeCollection({ id: 9, name: 'Filed one' }),
+        detail: makeCollection({ id: 9, name: 'Filed one', categoryId: 10 }),
+        collectionHomesEnabled: true,
         onMoveCollection: vi.fn(),
       })
-      expect(screen.queryByRole('button', { name: 'Move' })).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'More collection actions' }),
+      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Move collection' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Delete collection' })).not.toBeInTheDocument()
     })
 
     it('offers Move on list cards for instructors and calls onMoveCollection', async () => {
@@ -2232,7 +2328,9 @@ describe('CollectionsPage', () => {
 
     it('hides upload/move/delete image actions from student co-owners (#2101)', async () => {
       // Home-capable sequence (instructor co-owner keeps eligibility) that
-      // the signed-in student may EDIT — but image writes need staff.
+      // the signed-in student may EDIT — but image writes need staff. The
+      // header carries no upload button at all (#2150 follow-up) — intake
+      // lives in the Manage dialog, which must not offer it either.
       const user = userEvent.setup()
       const detail = makeCollection({
         id: 9,
@@ -2251,7 +2349,6 @@ describe('CollectionsPage', () => {
         onRequestCollectionUpload: vi.fn(),
       })
 
-      expect(screen.queryByRole('button', { name: 'Upload images' })).not.toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeUndefined()
@@ -2315,7 +2412,9 @@ describe('CollectionsPage', () => {
         onRequestCollectionUpload: vi.fn(),
       })
 
-      expect(screen.getByRole('button', { name: 'Upload images' })).toBeInTheDocument()
+      // Upload lives only inside Manage Images now — the detail header's
+      // actions are Graph View (synchronized) + Manage Images.
+      expect(screen.queryByRole('button', { name: 'Upload Images' })).not.toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeDefined()
@@ -2323,16 +2422,21 @@ describe('CollectionsPage', () => {
       expect(props.onDeleteImage).toBeDefined()
     })
 
-    it('renders Graph View before Manage on a synchronized detail (#1630)', async () => {
+    it('renders the Graph View button before Manage on a synchronized detail (#1630)', async () => {
       const detail = makeCollection({
         id: 9,
         type: 'synchronized',
         permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
       })
       renderPage({ selectedCollectionId: 9, detail })
+      // Graph View is a visible header button again (#2150 revert) — no
+      // upload on synchronized, so it precedes the contained Manage action.
       const graph = screen.getByTestId('collection-graph-open')
       const manage = screen.getByRole('button', { name: 'Manage Images' })
       expect(graph.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(
+        screen.queryByRole('button', { name: 'More collection actions' }),
+      ).not.toBeInTheDocument()
 
       fireEvent.click(graph)
       expect(await screen.findByTestId('collection-graph-dialog')).toBeInTheDocument()
@@ -2387,6 +2491,19 @@ describe('CollectionsPage', () => {
       expect(screen.queryByRole('button', { name: 'Manage Images' })).not.toBeInTheDocument()
     })
 
+    it('carries no ⋮ overflow on the synchronized detail header either (#2150 revert)', () => {
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({ id: 9, type: 'synchronized', categoryId: 10 }),
+        collectionHomesEnabled: true,
+      })
+      // Graph View is the only non-edit action — no overflow trigger exists.
+      expect(screen.getByRole('button', { name: 'Graph View' })).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'More collection actions' }),
+      ).not.toBeInTheDocument()
+    })
+
     it('keeps the actions on the breadcrumb row and the cue above the description (#1564)', () => {
       renderPage({
         selectedCollectionId: 9,
@@ -2416,11 +2533,22 @@ describe('CollectionsPage', () => {
       expect(screen.queryByTestId('access-cue')).not.toBeInTheDocument()
     })
 
-    it('desaturates a hidden collection and cues it with the grey eye-off chip (#1566/#1979)', () => {
+    it('shows Hidden only once and confirms the audience before showing a collection', async () => {
+      const user = userEvent.setup()
+      const onToggleHidden = vi.fn().mockResolvedValue(undefined)
       renderPage({
+        onToggleHidden,
+        domainsEnabled: true,
+        categories: [makeCategory({ id: 10, label: 'Architecture', programIds: [1, 2] })],
+        programs: [
+          { id: 1, name: 'Digital Design' },
+          { id: 2, name: 'Photography' },
+        ],
         selectedCollectionId: 9,
         detail: makeCollection({
           id: 9,
+          categoryId: 10,
+          name: 'Course lab',
           type: 'sequence',
           // Hidden is stored over the audience (Public or Restricted) —
           // a private row is never hidden (epic #1975 §11).
@@ -2429,9 +2557,19 @@ describe('CollectionsPage', () => {
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
       })
-      // Hidden is a level in the unified model: the header shows the grey
-      // eye-off cue beside the type chip, inside the same greyscale row.
-      expect(screen.getByTestId('access-cue')).toHaveTextContent('Hidden')
+      expect(screen.queryByTestId('access-cue')).toBeNull()
+      await user.click(screen.getByRole('button', { name: 'Collection visibility: Hidden' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Show collection' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Show Course Collection?' })
+      expect(dialog).toHaveTextContent('Course lab')
+      expect(dialog).toHaveTextContent('Architecture · Program')
+      expect(dialog).toHaveTextContent('Digital Design')
+      expect(dialog).toHaveTextContent('Photography')
+      expect(dialog).not.toHaveTextContent('all programs')
+      expect(onToggleHidden).not.toHaveBeenCalled()
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(dialog).not.toBeInTheDocument())
+      expect(onToggleHidden).not.toHaveBeenCalled()
       // The action buttons greyscale like the hidden image view's controls.
       expect(screen.getByRole('button', { name: 'Manage Images' })).toHaveStyle({
         filter: 'grayscale(1)',
@@ -2450,6 +2588,7 @@ describe('CollectionsPage', () => {
           id: 9,
           type: 'sequence',
           categoryId: 11,
+          visibility: 'public',
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
         categories: [
@@ -2461,8 +2600,9 @@ describe('CollectionsPage', () => {
           }),
         ],
       })
-      // Header controls desaturate like an own-hidden collection (#1567) —
-      // the locked "Hidden by Category" state itself lives in the Edit dialog.
+      expect(
+        screen.getByRole('button', { name: 'Collection visibility: Hidden by Category' }),
+      ).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Manage Images' })).toHaveStyle({
         filter: 'grayscale(1)',
       })
@@ -2473,17 +2613,26 @@ describe('CollectionsPage', () => {
       expect(sequenceViewerProps.current?.hidden).toBe(true)
     })
 
-    it('shows no hide/show control in the detail header — hiding lives in Edit', () => {
+    it('carries the visibility state trigger in the detail header (#2147/#2150)', async () => {
+      const user = userEvent.setup()
+      const onToggleHidden = vi.fn().mockResolvedValue(undefined)
       renderPage({
         selectedCollectionId: 9,
         detail: makeCollection({
           id: 9,
+          // Public — Private can never pair with hidden, so it greys the
+          // trigger (#2028).
+          visibility: 'public',
           permissions: { canEdit: true, canDelete: true, canTransfer: true, canHide: true },
         }),
+        onToggleHidden,
       })
-      expect(screen.queryByTestId('collection-hide-toggle')).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Hide collection' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Show collection' })).not.toBeInTheDocument()
+      // The state trigger reports Visible and offers "Hide collection" —
+      // the verb rides the menu, not the header.
+      const trigger = screen.getByRole('button', { name: 'Collection visibility: Visible' })
+      await user.click(trigger)
+      await user.click(await screen.findByRole('menuitem', { name: 'Hide collection' }))
+      await waitFor(() => expect(onToggleHidden).toHaveBeenCalled())
     })
 
     it('calls onToggleHidden from the table visibility switch', async () => {
@@ -2737,6 +2886,75 @@ describe('CollectionsPage', () => {
       ).toBeInTheDocument()
     })
 
+    it.each([true, false])(
+      'only shows in the confirmed destination (move succeeds: %s)',
+      async (succeeds) => {
+        const user = userEvent.setup()
+        const detail = makeCollection({
+          id: 9,
+          name: 'Course lab',
+          categoryId: 10,
+          hidden: true,
+          visibility: 'public',
+          permissions: { canHide: true, canEdit: true, canDelete: false, canTransfer: false },
+        })
+        const moved = { ...detail, categoryId: 20, version: detail.version + 1 }
+        const onMoveCollectionToCategory = vi
+          .fn()
+          .mockResolvedValue(succeeds ? moved : new Error('Move failed'))
+        const onUpdate = vi
+          .fn()
+          .mockResolvedValue({ ...moved, hidden: false, version: moved.version + 1 })
+        renderPage({
+          currentUser: INSTRUCTOR,
+          selectedCollectionId: 9,
+          detail,
+          domainsEnabled: true,
+          collectionHomesEnabled: true,
+          categories: [
+            makeCategory({ id: 10, label: 'Old category' }),
+            makeCategory({ id: 20, label: 'Studio', programIds: [2] }),
+          ],
+          programs: [{ id: 2, name: 'Photography' }],
+          onUpdate,
+          onMoveCollectionToCategory,
+        })
+        await user.click(screen.getByRole('button', { name: 'Edit collection' }))
+        const editor = await screen.findByRole('dialog', { name: 'Edit Course Collection' })
+        await user.click(within(editor).getByRole('combobox', { name: 'Category' }))
+        await user.click(await screen.findByRole('option', { name: /Studio/ }))
+        await user.click(
+          within(editor).getByRole('button', { name: 'Collection visibility: Hidden' }),
+        )
+        await user.click(screen.getByRole('menuitem', { name: 'Show collection' }))
+        await user.click(within(editor).getByRole('button', { name: 'Save' }))
+        const confirm = await screen.findByRole('dialog', { name: 'Show Course Collection?' })
+        expect(confirm).toHaveTextContent('Photography')
+        expect(onMoveCollectionToCategory).not.toHaveBeenCalled()
+        await user.click(within(confirm).getByRole('button', { name: 'Show' }))
+        expect(onMoveCollectionToCategory).toHaveBeenCalledWith(
+          expect.objectContaining({ hidden: true }),
+          20,
+          { snackbar: false },
+        )
+        if (succeeds) {
+          await waitFor(() =>
+            expect(onUpdate).toHaveBeenCalledWith(
+              9,
+              expect.objectContaining({ hidden: false }),
+              moved.version,
+              moved,
+            ),
+          )
+        } else {
+          await waitFor(() =>
+            expect(within(editor).getByRole('button', { name: 'Save' })).toBeEnabled(),
+          )
+          expect(onUpdate).not.toHaveBeenCalled()
+        }
+      },
+    )
+
     it('lets a filing-only curator refile a collection they cannot edit (#1567)', async () => {
       const user = userEvent.setup()
       const onUpdate = vi.fn()
@@ -2869,9 +3087,12 @@ describe('CollectionsPage', () => {
         onMoveCollectionToCategory,
       })
       await user.click(screen.getByRole('button', { name: 'Edit collection' }))
-      // The header Hide button is the curatorial carve-out, clickable
+      // The header state trigger is the curatorial carve-out, clickable
       // without scope authority (#1982/#2028).
-      await user.click(await screen.findByRole('button', { name: /hide \w+ from students/i }))
+      await user.click(
+        await screen.findByRole('button', { name: 'Collection visibility: Visible' }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Hide collection' }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
       // {hidden, version} rides the backend's curatorial hidden-only path.

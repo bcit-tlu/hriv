@@ -756,6 +756,21 @@ independent. The legacy UI cases below assume domains are off.
    and without admin opt-in. Switch domains using the previous ETag; expect
    a fresh response. Turn the switch off and verify previous behavior.
 
+### Local collection seed
+
+On a disposable, migrated PostgreSQL database, run `db/seed.sql` twice.
+Check for three Course sets (Italian Cathedrals in Italian, Faculty Working
+Set and Digital Design Review in Architecture) and one Private Personal set
+(Student Private Set). Only Faculty Working Set is Hidden. Digital Design
+Review still requires Digital Design membership, not just Photography.
+
+Also try the previous seed followed by the new one. Only the two unfiled
+instructor fixtures should gain filing and advance a version. A second pass
+must not bump collection, Browse or tile revisions. Repeat with an edited
+fixture, a co-owner or a changed audience; the edited row must be skipped.
+Verify that re-seeding never restores a removed owner, link or program
+restriction on an existing collection. Do not test on live data.
+
 ## Test Case 10d: Manage Collections (#2154)
 
 1. With domains enabled, open Manage > Collections on desktop and compact
@@ -783,6 +798,36 @@ independent. The legacy UI cases below assume domains are off.
    adds no card. With student access off, check navigation and direct links.
 4. Exercise old `?page=collections` and `?page=my-collections` links, viewer
    positions, Back, Close and the Manage Images intent from a card.
+
+## Test Case 10f: Contextual collection actions (#2156)
+
+1. Enable domains. As instructor, start at Home, then in a restricted
+   category. Check the required destination, preselection, Hidden default,
+   explicit Show and Restricted target validation. Check as a student
+   inside and outside the category audience.
+2. Compare Course, Personal and All in Manage, including another owner's
+   filter. From an image, Board and selected Markers, cancel then create
+   both kinds. Check the saved views, order and image homes. Staff and
+   students cannot choose Course. Personal sharing needs no category.
+3. Edit from a direct link. Check refile-only, moderation-only and owner
+   permissions separately. Neither Private nor a blank destination unfiles
+   a Course collection. Try a mixed selection and a legacy Personal holder.
+4. On disposable data, convert a non-root leaf with a pinned cover,
+   restricted audience, Hidden status and ordered images. Expect one
+   sequence in the same position under the same parent. Verify the cover,
+   restrictions, Hidden state and image homes. Click the second thumbnail,
+   reload and check the same member is selected. Repeat with domains off
+   to compare conversion and the legacy creation path.
+5. Open **Add to Collection** from an image. Verify editable Course and
+   Personal destinations share a filter, Course rows show their full path,
+   and only nonempty sections appear. A curator's own filed set belongs
+   under Course, a Public unfiled set under Personal. Repeat as staff or
+   student and check Personal comes first.
+6. Show a Hidden, Public collection under a restricted category from
+   detail, Manage and Edit. Verify program alternatives, group requirements
+   and ancestor restrictions. Cancel without changes. On disposable data,
+   combine refile and Show: check the destination audience, move while
+   Hidden, and only then show. A failed move must not publish.
 
 ## Test Case 11: Collections UI — Create, View, Share, Transfer, Reassign (UI)
 

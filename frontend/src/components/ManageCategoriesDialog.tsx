@@ -38,7 +38,7 @@ import {
 } from '../api'
 import { narrowGroupIds, narrowProgramIds } from '../categoryUtils'
 import { linkedElsewhereSummary } from '../collectionUtils'
-import { findCategoryPath } from '../treeUtils'
+import { findCategoryPath, isCategoryHiddenInTree } from '../treeUtils'
 import { getVisibilityColors } from '../theme'
 import { MAX_DEPTH } from '../types'
 import { useColorMode } from '../useColorMode'
@@ -1303,6 +1303,7 @@ export default function ManageCategoriesDialog({
         onClose={() => setAddDialogOpen(false)}
         onAdd={handleAddCategory}
         parentLabel={addParentLabel}
+        ancestorHidden={addDialogOpen && isCategoryHiddenInTree(categories, addParentId)}
         siblingNames={addSiblingNames}
         programs={programs}
         inheritedProgramIds={addInheritedProgramIds}

@@ -17,6 +17,7 @@ import {
   collectionConflictCurrent,
   fetchCollectionDeleteImpact,
   userMessage,
+  type CollectionDomain,
   type CollectionDeleteImpact,
 } from '../api'
 import { AuthContext } from '../authContextValue'
@@ -28,11 +29,11 @@ import {
   linkedElsewhereSummary,
 } from '../collectionUtils'
 import { getAttachableProgramIds } from '../programAttach'
-import { isCategoryHiddenInTree } from '../treeUtils'
+import { findCategoryPath, isCategoryHiddenInTree } from '../treeUtils'
 import AccessLevelField from './AccessLevelField'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
-import HideShowButton from './HideShowButton'
+import VisibilityStateMenu from './VisibilityStateMenu'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { CollectionTypeChip } from './CollectionCard'
 import type {
@@ -70,7 +71,8 @@ export interface CollectionFormValues {
 }
 
 export interface CollectionEditDialogProps {
-  personal?: boolean
+  /** Omit for legacy behavior. "all" asks curators before opening a new form. */
+  context?: CollectionDomain
   open: boolean
   onClose: () => void
   /** Existing collection to edit (type is locked). Omit / null to create a new one. */
@@ -150,8 +152,48 @@ const TYPE_HELP: Record<CollectionType, string> = {
   sequence: 'An ordered set of images stepped through one at a time.',
 }
 
-export default function CollectionEditDialog({
-  personal = false,
+export default function CollectionEditDialog(props: CollectionEditDialogProps) {
+  const role = useContext(AuthContext)?.currentUser?.role
+  const [choice, setChoice] = useState<'personal' | 'course' | null>(null)
+  if (!props.open && choice != null) setChoice(null)
+
+  // Edit follows the record, including when opened from a cross-domain link.
+  // A neutral source supplies the members, never the audience or filing.
+  let domain = props.context
+  if (domain && props.collection)
+    domain = props.collection.categoryId == null ? 'personal' : 'course'
+  else if (domain === 'all') {
+    if (role !== 'admin' && role !== 'instructor') domain = 'personal'
+    else if (choice) domain = choice
+    else
+      return (
+        <Dialog open={props.open} onClose={props.onClose} maxWidth="xs" fullWidth>
+          <DialogTitle>New Collection</DialogTitle>
+          <DialogContent sx={{ display: 'grid', gap: 2, '& .MuiButton-root': { mx: -1 } }}>
+            <Box>
+              <Button onClick={() => setChoice('personal')}>New personal collection</Button>
+              <Typography variant="body2" color="text.secondary">
+                Organize linked images for yourself. Starts&nbsp;Private.
+              </Typography>
+            </Box>
+            <Box>
+              <Button onClick={() => setChoice('course')}>New course collection</Button>
+              <Typography variant="body2" color="text.secondary">
+                Prepare teaching material in a Browse category. Starts&nbsp;Hidden.
+              </Typography>
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={props.onClose}>Cancel</Button>
+          </DialogActions>
+        </Dialog>
+      )
+  }
+  return <CollectionForm {...props} context={domain} />
+}
+
+function CollectionForm({
+  context,
   open,
   onClose,
   collection = null,
@@ -171,6 +213,8 @@ export default function CollectionEditDialog({
   onViewCollection,
 }: CollectionEditDialogProps) {
   const isEdit = collection != null
+  const personal = context === 'personal'
+  const course = context === 'course'
   const auth = useContext(AuthContext)
   const currentUser = auth?.currentUser ?? null
   // Filing into a category is curatorial (admin/instructor), matching the
@@ -224,11 +268,9 @@ export default function CollectionEditDialog({
           : 'sequence'
         : defaultType)
     setType(initialType)
-    // Create default: Private — a wider audience is a deliberate pick. The
-    // exception is a curator while the access-levels flag is off, whose
-    // Private writes the API still rejects (#1981): that create keeps the
-    // older Hidden default — `visibility='public'` with `hidden` set.
-    const hiddenDefault = source == null && canFile && accessLevelsEnabled !== true
+    // Course drafts start Hidden with a Public audience. A legacy curator
+    // without access levels has the same defaults.
+    const hiddenDefault = source == null && canFile && (course || accessLevelsEnabled !== true)
     setVisibility(source?.visibility ?? (hiddenDefault ? 'public' : 'private'))
     setCategoryId(source ? source.categoryId : hiddenDefault ? defaultCategoryId : null)
     setHidden(source?.hidden ?? hiddenDefault)
@@ -342,6 +384,7 @@ export default function CollectionEditDialog({
   // counts UTF-16 units and would reject 255-point names with emoji.
   const nameTooLong = [...name.trim()].length > 255
   const canSubmit =
+    (!course || (categoryId != null && visibility !== 'private' && (isEdit || canFile))) &&
     name.trim().length > 0 &&
     !nameTooLong &&
     !scopeMissing &&
@@ -367,7 +410,10 @@ export default function CollectionEditDialog({
   // A collection filed inside a hidden category is hidden by ancestry, so
   // picking Hidden itself is redundant — the option disables with the reason,
   // the EditImageModal "Hidden by category" convention (#1566).
-  const categoryHidden = isEdit && isCategoryHiddenInTree(categories, categoryId)
+  const categoryHidden = (course || isEdit) && isCategoryHiddenInTree(categories, categoryId)
+  const categoryPath =
+    course && categoryId != null ? findCategoryPath(categories, categoryId) : null
+  const inheritedScope = categoryPath?.some((cat) => cat.programIds.length || cat.groupIds.length)
 
   const handleViewCollection = () => {
     if (!onViewCollection) return
@@ -468,42 +514,36 @@ export default function CollectionEditDialog({
       {/* The actions sit beside the title, not inside the h2 — a button in
           the heading would leak into the dialog's accessible name. */}
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
-        <DialogTitle sx={{ flex: 1, minWidth: 0 }}>
+        <DialogTitle sx={{ flex: context ? '1 1 max-content' : 1, minWidth: 0 }}>
           {/* "File Collection" is the curator-without-edit-rights case — the
               epic #2091 decision-12 verb under collection homes (#2102). */}
-          {personal
+          {course
             ? isEdit
-              ? 'Edit Personal Collection'
-              : 'New Personal Collection'
-            : isEdit
-              ? canEditMeta
-                ? 'Edit Collection'
-                : collectionHomesEnabled
-                  ? 'Move to a course category'
-                  : 'File Collection'
-              : 'New Collection'}
+              ? 'Edit Course Collection'
+              : 'New Course Collection'
+            : personal
+              ? isEdit
+                ? 'Edit Personal Collection'
+                : 'New Personal Collection'
+              : isEdit
+                ? canEditMeta
+                  ? 'Edit Collection'
+                  : collectionHomesEnabled
+                    ? 'Move to a course category'
+                    : 'File Collection'
+                : 'New Collection'}
         </DialogTitle>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, ml: 'auto' }}>
-          {/* Hidden rides this header button (#2028) — the "Visible to" group
-              below only lists audiences. A collection filed inside a hidden
-              category reports the inherited state as a disabled button, the
-              EditImageModal "Hidden by Category" convention; Private greys it
-              (the flag can never pair with private). */}
-          {(canHideCollection || hidden || categoryHidden) && (
-            <HideShowButton
-              noun="Collection"
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', ml: 'auto' }}>
+          {visibility !== 'private' && (canHideCollection || hidden || categoryHidden) && (
+            <VisibilityStateMenu
+              noun="collection"
+              contextKey={collection?.id}
               hidden={hidden}
               onToggle={setHidden}
-              disabled={
-                saving ||
-                deleting ||
-                visibility === 'private' ||
-                !canHideCollection ||
-                categoryHidden
-              }
-              disabledLabel={
-                categoryHidden ? 'Hidden by Category' : !canHideCollection ? 'Hidden' : undefined
-              }
+              inheritedHidden={categoryHidden}
+              inheritedLabel="Hidden by Category"
+              inheritedTooltip="This collection is hidden because its category is hidden."
+              disabled={saving || deleting || !canHideCollection}
             />
           )}
           {isEdit && onViewCollection && (
@@ -522,7 +562,9 @@ export default function CollectionEditDialog({
       <DialogContent>
         {!canEditMeta && (
           <Alert severity="info" sx={{ mb: 1 }} data-testid="filing-only-note">
-            You can categorize or hide this collection; only its owner can edit the details.
+            {personal
+              ? 'You can moderate student visibility. Only the owner can edit the details.'
+              : 'You can categorize or hide this collection; only its owner can edit the details.'}
           </Alert>
         )}
         {/* Type leads — it's the most consequential option and immutable
@@ -605,13 +647,23 @@ export default function CollectionEditDialog({
           onChange={(e) => setDescription(e.target.value)}
         />
 
-        {/* Visible to sits directly beneath the description (#2102
-            follow-up) — the audience decides whether a filing control even
-            appears below it. */}
+        {course && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            {categoryHidden
+              ? 'Hidden by category. Students cannot see this collection.'
+              : hidden
+                ? canHideCollection
+                  ? 'Students cannot see this collection until you choose Hidden → Show collection.'
+                  : 'Hidden from students.'
+                : 'Shown to students who meet both the category and audience requirements.'}
+          </Typography>
+        )}
         <Box sx={{ mt: 2 }}>
           <AccessLevelField
             item="collection"
+            audienceLabel={course ? 'Audience' : undefined}
             allowRestricted={!personal}
+            allowPrivate={!course}
             audience={visibility}
             hidden={hidden}
             onAudienceChange={applyAudience}
@@ -632,6 +684,7 @@ export default function CollectionEditDialog({
             // before the final PATCH rejects (#2126 review).
             filed={isEdit && categoryId != null}
             unfileOnPrivate={
+              !course &&
               collectionHomesEnabled === true &&
               canFile &&
               isEdit &&
@@ -671,7 +724,7 @@ export default function CollectionEditDialog({
               categories={categories}
               value={categoryId == null ? null : categoryDestination(categoryId)}
               onChange={(d) => setCategoryId(destinationToCategoryId(d))}
-              includeRoot={isEdit || collectionHomesEnabled === true}
+              includeRoot={!course && (isEdit || collectionHomesEnabled === true)}
               rootLabel={
                 collectionHomesEnabled === true
                   ? isEdit
@@ -681,7 +734,9 @@ export default function CollectionEditDialog({
               }
               blankRootRow={collectionHomesEnabled === true && isEdit}
               placeholder={
-                isEdit || collectionHomesEnabled === true ? undefined : 'Select a category'
+                !course && (isEdit || collectionHomesEnabled === true)
+                  ? undefined
+                  : 'Select a category'
               }
               onAddCategory={onAddCategory}
               onEditCategory={onEditCategory}
@@ -689,6 +744,16 @@ export default function CollectionEditDialog({
               programs={programs}
               groups={groups}
             />
+            {course && categoryId == null && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                Choose a category to place this collection in Browse.
+              </Typography>
+            )}
+            {inheritedScope && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                Category restrictions still apply. Students must also have access to this category.
+              </Typography>
+            )}
           </Box>
         )}
 
@@ -820,6 +885,10 @@ export default function CollectionEditDialog({
       <ShowItemConfirmDialog
         open={confirmShow}
         item="collection"
+        name={name.trim()}
+        domainsEnabled={course || personal}
+        categoryId={categoryId}
+        categories={categories}
         visibility={visibility}
         programIds={restricted ? Array.from(selectedProgramIds) : []}
         groupIds={restricted ? Array.from(selectedGroupIds) : []}

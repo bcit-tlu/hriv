@@ -18,7 +18,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import AddIcon from '@mui/icons-material/Add'
+import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import CollectionsIcon from '@mui/icons-material/Collections'
 import EditIcon from '@mui/icons-material/Edit'
 import HubIcon from '@mui/icons-material/Hub'
@@ -28,7 +28,6 @@ import TableRowsIcon from '@mui/icons-material/TableRows'
 import ViewColumnIcon from '@mui/icons-material/ViewColumn'
 import ViewModuleIcon from '@mui/icons-material/ViewModule'
 import HomeIcon from '@mui/icons-material/Home'
-import UploadIcon from '@mui/icons-material/Upload'
 import {
   ApiError,
   deleteImage,
@@ -52,6 +51,7 @@ import {
   collectionScopeKind,
   describeCollectionOwner,
   describeCollectionOwners,
+  refileBeforeShow,
   studentTypesAtCap,
 } from '../collectionUtils'
 import { ACCESS_LEVEL_LABELS } from '../accessLevel'
@@ -78,6 +78,7 @@ import FilterBar from './FilterBar'
 import FilterOptionPanel from './FilterOptionPanel'
 import FilterPopoverButton from './FilterPopoverButton'
 import FilterTextPanel from './FilterTextPanel'
+import VisibilityStateMenu from './VisibilityStateMenu'
 import ShowItemConfirmDialog from './ShowItemConfirmDialog'
 import { buildCategoryPaths } from './CategoryBreadcrumb'
 import {
@@ -280,7 +281,7 @@ export interface CollectionsPageProps {
    *  dialog opens once the detail loads. */
   onManageCollection?: (collectionId: number) => void
   /**
-   * "Upload images" affordance (#2101): opens the upload modal with the
+   * "Upload Images" affordance (#2101): opens the upload modal with the
    *  collection pre-set as the destination. Invoked only when the open
    *  collection can be a home and the caller may edit it. */
   onRequestCollectionUpload?: (collection: Collection) => void
@@ -348,6 +349,7 @@ function ownerFilterKey(owner: CollectionOwnerFilter): string {
  */
 function CollectionDetailHeader({
   collection,
+  domain,
   programs,
   groups,
   categoryPath,
@@ -355,8 +357,8 @@ function CollectionDetailHeader({
   onEdit,
   onTransfer,
   onManage,
-  onUpload,
   onOpenGraph,
+  onToggleHidden,
   canFile,
   categoryHidden,
   syncActionsRef,
@@ -366,6 +368,7 @@ function CollectionDetailHeader({
   accessLevelsEnabled,
 }: {
   collection: Collection
+  domain: 'personal' | 'course' | undefined
   programs: Program[]
   groups: Group[]
   /** Signed-in viewer — the access cue shows to students only on items
@@ -380,12 +383,11 @@ function CollectionDetailHeader({
   onTransfer?: () => void
   /** Opens the member Manage dialog (#1566) — replaces the Reorder toggle. */
   onManage?: () => void
-  /** Upload straight into the collection (#2101) — the upload modal opens
-   *  with the destination pre-set. Passed only for home-capable sequence
-   *  collections the caller may edit. */
-  onUpload?: () => void
   /** Opens the Graph View dialog (#1630) — read-only, shown to everyone. */
   onOpenGraph?: () => void
+  /** Visibility menu on the page itself (#2147) — Show still confirms
+   *  the restored audience at page level via `handleToggleHidden`. */
+  onToggleHidden?: (collection: Collection) => void
   /** The filed category (or an ancestor) is hidden — the collection is
    *  invisible to students regardless of its own `hidden` flag, so the
    *  header desaturates like the image view (and `CollectionEditDialog`
@@ -402,18 +404,16 @@ function CollectionDetailHeader({
   /** `accessLevels` deployment flag — gates the admin view-all banner (#1985). */
   accessLevelsEnabled?: boolean
 }) {
-  const programOwner = collection.owners.find((o) => o.kind === 'program')
-  // 'Managed by …' for program- and user-managed collections alike (#1567);
-  // an ownerless collection keeps the bare 'No owner' readout.
-  const ownerLabel = programOwner ? (
-    `Managed by program ${programOwner.name}`
-  ) : collection.owners.length > 0 ? (
-    <>
-      Managed by <OwnerNames owners={collection.owners} />
-    </>
-  ) : (
-    'No owner'
-  )
+  const { owners } = collection
+  const soleOwner = owners.length === 1 ? owners[0] : undefined
+  const ownerLabel =
+    domain && soleOwner?.kind === 'user' && soleOwner.userId === currentUser?.id ? (
+      <Chip component="span" size="small" label="You" />
+    ) : soleOwner?.kind === 'program' ? (
+      `program ${soleOwner.name}`
+    ) : (
+      <OwnerNames owners={owners} />
+    )
   // Hidden collections desaturate their controls like the hidden-image view's
   // `inactiveViewerActionSx` (#1566) — chips, Manage/Edit/Owners, and the
   // Hide link; the viewer imagery stays in color (same as the image page).
@@ -461,7 +461,12 @@ function CollectionDetailHeader({
     viewer: currentUser,
     owned: ownedByViewer,
   }
-  const visibilityPillSuppressed = !accessCueRenders(cueProps)
+  const showVisibilityMenu =
+    onToggleHidden != null &&
+    collection.visibility !== 'private' &&
+    (collection.permissions.canHide || categoryHidden)
+  const visibilityPillSuppressed =
+    !accessCueRenders(cueProps) || (showVisibilityMenu && collection.hidden)
   return (
     <>
       {/* Admin view-all (#1985): an elevated row is Private to owners the
@@ -483,7 +488,12 @@ function CollectionDetailHeader({
           justifyContent: 'space-between',
           flexWrap: 'wrap',
           mb: 1,
-          gap: 1,
+          // gap matches the action cluster's so the chips→buttons boundary
+          // spacing equals the button→⋮ spacing (#2139).
+          gap: 2,
+          // size="small" buttons are 30.75px — same 36.5px row the
+          // browse/image headers keep so the rows line up (#2139).
+          minHeight: 36.5,
         }}
       >
         <Box
@@ -497,13 +507,29 @@ function CollectionDetailHeader({
             maxWidth: '100%',
           }}
         >
-          {/* `flex: 1` lets the breadcrumb consume the slack so the
-              restriction chips land flush-left of the action buttons —
-              the exact mechanism the image/category headers use (#1567). */}
+          {/* Shrink-only breadcrumbs so the restriction chips hug the
+              collection name — the slack sits between the chips and the
+              action cluster (#2150 parity with the image/category headers). */}
           <Breadcrumbs
             aria-label="collection breadcrumb"
             data-testid="collection-breadcrumb"
-            sx={{ flex: '1 1 auto', minWidth: 0 }}
+            sx={{
+              flex: '0 1 auto',
+              minWidth: 0,
+              maxWidth: '100%',
+              '& .MuiBreadcrumbs-ol': {
+                flexWrap: 'nowrap',
+              },
+              '& .MuiBreadcrumbs-li': {
+                display: 'flex',
+                alignItems: 'center',
+                minWidth: 0,
+                '&:first-of-type': { flexShrink: 0 },
+              },
+              '& .MuiBreadcrumbs-separator': {
+                flexShrink: 0,
+              },
+            }}
           >
             <Link
               component="button"
@@ -511,12 +537,15 @@ function CollectionDetailHeader({
               underline="hover"
               color="inherit"
               onClick={() => onNavigateCategory([])}
-              sx={{ cursor: 'pointer' }}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.5,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
             >
-              {/* Text-height icon on the shared baseline — a taller icon
-                  can't fit the crumb's line strut at any vertical-align,
-                  so its overflow drags this crumb's text off the others'. */}
-              <HomeIcon fontSize="inherit" sx={{ verticalAlign: '-0.125em', mr: 0.5 }} />
+              <HomeIcon fontSize="small" />
               Home
             </Link>
             {collapsedPath.hiddenCategories.length > 0 && (
@@ -549,7 +578,7 @@ function CollectionDetailHeader({
                 </Link>
               )
             })}
-            <Box component="span" sx={{ minWidth: 0 }}>
+            <Box component="span" sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
               <Typography
                 component="span"
                 variant="body2"
@@ -562,7 +591,7 @@ function CollectionDetailHeader({
                 component="span"
                 variant="body2"
                 color="text.secondary"
-                sx={{ ml: 0.5, fontSize: '0.9em' }}
+                sx={{ ml: 0.5, fontSize: '0.9em', whiteSpace: 'nowrap' }}
               >
                 ({collection.images.length} {collection.images.length === 1 ? 'image' : 'images'})
               </Typography>
@@ -577,13 +606,27 @@ function CollectionDetailHeader({
                   size="small"
                   onClick={onEdit}
                   aria-label="Edit collection"
-                  sx={{ ml: 0.25, p: 0, verticalAlign: 'middle', ...hiddenSx }}
+                  sx={{ ml: 0.25, ...hiddenSx }}
                 >
                   <EditIcon sx={{ fontSize: 16 }} />
                 </IconButton>
               )}
             </Box>
           </Breadcrumbs>
+          {/* Private is an audience, not a Visible item that can be hidden. */}
+          {showVisibilityMenu && (
+            <VisibilityStateMenu
+              noun="collection"
+              hidden={collection.hidden}
+              inheritedHidden={categoryHidden === true}
+              inheritedLabel="Hidden by Category"
+              inheritedTooltip="This collection is hidden because its category is hidden."
+              onToggle={() => onToggleHidden(collection)}
+              disabled={!collection.permissions.canHide}
+              contextKey={collection.id}
+              sx={hiddenSx}
+            />
+          )}
           {/* Restriction chips sit right after the breadcrumb — the same
               slot the image view renders them in: the collection's own
               scope solid, the filed category's scope at inherited opacity
@@ -609,10 +652,16 @@ function CollectionDetailHeader({
             />
           ))}
         </Box>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-          {/* Hiding lives in the Edit dialog's header (HideShowButton),
-              which also shows the locked "Hidden by Category" state — no
-              one-click control on the page itself. */}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+            ml: 'auto',
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+          }}
+        >
           {/* Graph View — read-only, shown to everyone on a synchronized
               collection. On a sequence collection it lives in the viewer
               panel's Links tab instead. */}
@@ -628,25 +677,10 @@ function CollectionDetailHeader({
               Graph View
             </Button>
           )}
-          {/* Upload straight into the collection (#2101) — destination
-              pre-set in the upload modal. Only home-capable sequence
-              collections offer it (the parent decides). */}
-          {onUpload && collection.permissions.canEdit && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<UploadIcon />}
-              onClick={onUpload}
-              data-testid="collection-upload-open"
-              sx={hiddenSx}
-            >
-              Upload images
-            </Button>
-          )}
           {/* Manage opens the member dialog (reorder/add/remove, #1566) — it
               replaces the old sequence-only Reorder toggle and applies to
               both collection types. Solid red like the header's other
-              primary action. */}
+              primary action — rightmost. */}
           {onManage && collection.permissions.canEdit && (
             <Button
               variant="contained"
@@ -665,10 +699,7 @@ function CollectionDetailHeader({
       {/* Second row (#1564): access cue + student-curated badge on the
           left; the owner line, its owners-edit glyph and the sequence
           thumbnails toggle sit right-aligned on the row's right — the
-          toggle at the far edge. Public items render no cue (#1979); a
-          hidden collection's grey
-          eye-off chip rides the same greyscale treatment as the rest of
-          the header. */}
+          toggle at the far edge. Don't duplicate Hidden under its menu. */}
       <Box
         sx={{
           display: 'flex',
@@ -726,8 +757,18 @@ function CollectionDetailHeader({
             gap: 1.5,
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
+          <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+              {domain === 'personal' ? (
+                <>
+                  <Box component="span" sx={{ fontWeight: 'medium' }}>
+                    Personal Collection
+                  </Box>
+                  {owners.length ? ' owned by ' : ' · '}
+                </>
+              ) : owners.length ? (
+                'Managed by '
+              ) : null}
               {ownerLabel}
             </Typography>
             {/* Owners management lives on the owner line — the
@@ -861,7 +902,9 @@ export default function CollectionsPage({
   // image write endpoints require admin/instructor, so student/staff
   // co-owners (edit authority alone) never see the affordance.
   const canWriteImages = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
-  const personalDetail = domainsEnabled && detail != null && detail.categoryId == null
+  const detailDomain =
+    domainsEnabled && detail ? (detail.categoryId == null ? 'personal' : 'course') : undefined
+  const personalDetail = detail != null && detailDomain === 'personal'
   // An unfiled legacy holder can be emptied, but never accept new originals.
   const canManageOriginals =
     collectionHomesEnabled &&
@@ -1011,9 +1054,7 @@ export default function CollectionsPage({
       .catch((err: unknown) => onViewerError(userMessage(err, 'Failed to update the collection.')))
       .finally(() => setTogglingHidden(false))
   }
-  // Hide stays one-click; Show names the audience it restores before it
-  // commits (epic #1975 §4, #1982) — from the table's visibility toggle;
-  // on a detail page hiding happens in the Edit dialog's header instead.
+  // Table and detail both confirm the audience before restoring visibility.
   const handleToggleHidden = (target: CollectionSummary): Promise<unknown> => {
     if (target.hidden) {
       setShowConfirm(target)
@@ -1307,6 +1348,8 @@ export default function CollectionsPage({
   // Filing collections into categories is curatorial: any admin/instructor
   // may move any collection (unlike edit/delete, which are owner-scoped).
   const canFileCollections = currentUser?.role === 'admin' || currentUser?.role === 'instructor'
+  const creationContext = domainsEnabled ? (inventory ? filters.domain : 'personal') : undefined
+  const canCreateHere = creationContext !== 'course' || canFileCollections
   const [typesAtLimit, setTypesAtLimit] = useState<ReadonlySet<CollectionType>>(() => new Set())
 
   useEffect(() => {
@@ -1382,16 +1425,20 @@ export default function CollectionsPage({
     baseline: Collection | null,
   ) => {
     if (editing && version != null) {
-      // Order for the one combined transition that can't PATCH first:
-      // staging Private + unfiling in the same save must unfile BEFORE the
-      // visibility PATCH, because the API rejects `private` on a filed
-      // collection (422 private_collection_filed). The PATCH then chains
-      // the moved record's fresh version (#1982).
+      // Refile before Show and unfile before Private. Both must PATCH
+      // against the version returned by the move.
       let record: Collection = baseline ?? editing
       let patchVersion = version
       let patchBaseline: Collection | null = baseline
       let pendingMove: number | null | undefined =
         values.categoryId !== (baseline?.categoryId ?? null) ? values.categoryId : undefined
+      if (pendingMove != null && record.hidden && !values.hidden) {
+        record = await refileBeforeShow(record, pendingMove, onMoveCollectionToCategory)
+        setEditing(record)
+        patchBaseline = record
+        patchVersion = record.version
+        pendingMove = undefined
+      }
       // A program-owned-only collection can never be Private — the final
       // PATCH rejects it — so the hide/unfile prequel must not run; skip
       // straight to the PATCH and surface the real error (#2126 review).
@@ -1474,7 +1521,7 @@ export default function CollectionsPage({
     }
   }
 
-  // Owner facet options for the FilterBar popover: "My collections" first
+  // Owner facet options for the FilterBar popover: "Owned by me" first
   // (every role), then the known owners for non-students and the
   // admin-only orphaned state — the same choices the old Select/chips row
   // exposed (#1629 follow-up).
@@ -1484,7 +1531,7 @@ export default function CollectionsPage({
     labelNode?: ReactNode
     filter: CollectionOwnerFilter | 'mine'
   }[] = [
-    { value: 'mine', label: 'My collections', filter: 'mine' },
+    { value: 'mine', label: 'Owned by me', filter: 'mine' },
     ...(showOwnerFilter
       ? ownerOptions.map((o) => ({
           value: ownerFilterKey(o),
@@ -1540,6 +1587,9 @@ export default function CollectionsPage({
   // student caps and personal by construction — so search and sort run
   // client-side rather than through the fleet facets.
   const [mineSearch, setMineSearch] = useState('')
+  const gallerySearchLabel = personalGallery
+    ? 'Search personal collections'
+    : 'Search my collections'
   const [mineSort, setMineSort] = useState<'updated' | 'name' | 'created' | 'images'>('updated')
   // The personal/course split is a tab strip (#2102 follow-up) rather than
   // stacked sections — in-memory only, defaulting to My Collections.
@@ -1654,6 +1704,7 @@ export default function CollectionsPage({
           <Box sx={{ flexShrink: 0 }}>
             <CollectionDetailHeader
               collection={detail}
+              domain={detailDomain}
               programs={programs}
               groups={groups}
               categoryPath={detailCategoryPath}
@@ -1662,11 +1713,7 @@ export default function CollectionsPage({
               onEdit={() => void openEdit(detail)}
               onTransfer={personalDetail ? undefined : () => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
-              onUpload={
-                detailCanHomeUpload && onRequestCollectionUpload != null
-                  ? () => onRequestCollectionUpload(detail)
-                  : undefined
-              }
+              onToggleHidden={(c) => void handleToggleHidden(c)}
               categoryHidden={detailCategoryHidden}
               thumbnailsVisible={sequenceThumbnails.open}
               onToggleThumbnails={() => sequenceThumbnails.setOpen((open) => !open)}
@@ -1704,6 +1751,7 @@ export default function CollectionsPage({
           <Box sx={{ flexShrink: 0 }}>
             <CollectionDetailHeader
               collection={detail}
+              domain={detailDomain}
               programs={programs}
               groups={groups}
               categoryPath={detailCategoryPath}
@@ -1713,6 +1761,7 @@ export default function CollectionsPage({
               onTransfer={personalDetail ? undefined : () => setTransferTarget(detail)}
               onManage={() => setManageOpen(true)}
               onOpenGraph={() => setGraphDialogOpen(true)}
+              onToggleHidden={(c) => void handleToggleHidden(c)}
               categoryHidden={detailCategoryHidden}
               syncActionsRef={setSyncActionsEl}
               currentUser={currentUser}
@@ -1796,7 +1845,7 @@ export default function CollectionsPage({
       onFiltersChange({ ...filters, categoryIds: next.sort((a, b) => a - b) })
     }
     const ownerSummaryLabel = filters.mine
-      ? 'My collections'
+      ? 'Owned by me'
       : filters.owner === 'orphaned'
         ? 'No owner'
         : filters.owner === 'any'
@@ -1876,17 +1925,21 @@ export default function CollectionsPage({
                 Bulk Edit ({selectedIds.size} selected)
               </Button>
             )}
-            {!inventory && (
+            {canCreateHere && (
               <Tooltip title={typesAtLimit.size === 2 ? COLLECTIONS_AT_CAP_TOOLTIP : ''}>
                 <span>
                   <Button
                     variant="contained"
                     size="small"
-                    startIcon={<AddIcon />}
+                    startIcon={<LibraryAddIcon />}
                     onClick={openCreate}
                     disabled={typesAtLimit.size === 2}
                   >
-                    {personalGallery ? 'New personal collection' : 'New collection'}
+                    {creationContext === 'course'
+                      ? 'New course collection'
+                      : creationContext === 'personal' || (inventory && !canFileCollections)
+                        ? 'New personal collection'
+                        : 'New collection'}
                   </Button>
                 </span>
               </Tooltip>
@@ -2255,9 +2308,9 @@ export default function CollectionsPage({
                     size="small"
                     value={mineSearch}
                     onChange={(e) => setMineSearch(e.target.value)}
-                    placeholder="Search my collections"
+                    placeholder={gallerySearchLabel}
                     slotProps={{
-                      htmlInput: { 'aria-label': 'Search my collections' },
+                      htmlInput: { 'aria-label': gallerySearchLabel },
                       input: {
                         startAdornment: (
                           <InputAdornment position="start">
@@ -2276,7 +2329,9 @@ export default function CollectionsPage({
                     slotProps={{
                       select: {
                         SelectDisplayProps: {
-                          'aria-label': 'Sort my collections',
+                          'aria-label': personalGallery
+                            ? 'Sort personal collections'
+                            : 'Sort my collections',
                         } as object,
                       },
                     }}
@@ -2445,6 +2500,7 @@ export default function CollectionsPage({
                   // hook's step-back reload so the table doesn't flash away.
                   <Box sx={{ display: collections.length > 0 ? undefined : 'none' }}>
                     <CollectionsTable
+                      domainsEnabled={domainsEnabled}
                       collections={collections}
                       categoryPaths={categoryPaths}
                       currentUser={currentUser}
@@ -2603,7 +2659,7 @@ export default function CollectionsPage({
       />
 
       <CollectionEditDialog
-        personal={domainsEnabled && (editing ? editing.categoryId == null : personalGallery)}
+        context={creationContext}
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
         collection={editing}
@@ -2689,6 +2745,7 @@ export default function CollectionsPage({
       {/* Bulk edit (#1578) — curator fields for admin/instructor; delete
           requires single-delete authority on every selected row. */}
       <BulkEditCollectionsDialog
+        domainsEnabled={domainsEnabled}
         open={bulkEditOpen}
         onClose={() => setBulkEditOpen(false)}
         onSave={async (data) => {
@@ -2724,7 +2781,10 @@ export default function CollectionsPage({
         categories={categories}
         selectedCount={selectedIds.size}
         privateSelectedCount={selectedRows.filter((c) => c.visibility === 'private').length}
-        canCurate={canFileCollections}
+        canCurate={
+          canFileCollections &&
+          (!domainsEnabled || selectedRows.every((row) => row.categoryId != null))
+        }
         canDeleteAll={selectedRows.length > 0 && selectedRows.every((c) => c.permissions.canDelete)}
         allCategoryHidden={
           selectedRows.length > 0 &&
@@ -2754,6 +2814,10 @@ export default function CollectionsPage({
       <ShowItemConfirmDialog
         open={showConfirm != null}
         item="collection"
+        name={showConfirm?.name}
+        domainsEnabled={domainsEnabled}
+        categoryId={showConfirm?.categoryId}
+        categories={categories}
         visibility={showConfirm?.visibility ?? 'public'}
         programIds={showConfirm?.programIds ?? []}
         groupIds={showConfirm?.groupIds ?? []}

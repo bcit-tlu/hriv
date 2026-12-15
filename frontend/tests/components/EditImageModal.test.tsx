@@ -637,26 +637,26 @@ describe('EditImageModal – visibility button states', () => {
     images: [],
   }
 
-  it('shows "Hide Image" button when image is active and category is visible', () => {
+  it('shows the "Visible" state trigger when image is active and category is visible', () => {
     renderModal({
       image: { ...baseImage, active: true, category_id: 20 },
       categories: [visibleCategory],
     })
 
-    const btn = screen.getByRole('button', { name: /hide \w+ from students/i })
+    const btn = screen.getByRole('button', { name: 'Image visibility: Visible' })
     expect(btn).toBeEnabled()
-    expect(btn).toHaveTextContent('Hide Image')
+    expect(btn).toHaveTextContent('Visible')
   })
 
-  it('shows "Show Image" button when image is directly hidden', () => {
+  it('shows the "Hidden" state trigger when image is directly hidden', () => {
     renderModal({
       image: { ...baseImage, active: false, category_id: 20 },
       categories: [visibleCategory],
     })
 
-    const btn = screen.getByRole('button', { name: /show \w+ to students/i })
+    const btn = screen.getByRole('button', { name: 'Image visibility: Hidden' })
     expect(btn).toBeEnabled()
-    expect(btn).toHaveTextContent('Show Image')
+    expect(btn).toHaveTextContent('Hidden')
   })
 
   it('shows disabled "Hidden by Category" when image category is hidden', () => {
@@ -665,7 +665,7 @@ describe('EditImageModal – visibility button states', () => {
       categories: [hiddenCategory],
     })
 
-    const btn = screen.getByRole('button', { name: /hidden by category/i })
+    const btn = screen.getByRole('button', { name: 'Image visibility: Hidden by Category' })
     expect(btn).toBeDisabled()
     expect(btn).toHaveTextContent('Hidden by Category')
   })
@@ -679,9 +679,10 @@ describe('EditImageModal – visibility button states', () => {
       categories: [visibleCategory],
     })
 
-    // Click "Hide Image" — should flip to "Show Image" locally
-    await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
-    expect(screen.getByRole('button', { name: /show \w+ to students/i })).toBeInTheDocument()
+    // "Hide image" from the state menu — the trigger flips to "Hidden" locally
+    await user.click(screen.getByRole('button', { name: 'Image visibility: Visible' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Hide image' }))
+    expect(screen.getByRole('button', { name: 'Image visibility: Hidden' })).toBeInTheDocument()
 
     // Click Save — onSave should receive active: false
     await user.click(screen.getByRole('button', { name: /^save$/i }))
@@ -698,8 +699,10 @@ describe('EditImageModal – visibility button states', () => {
     })
 
     // Toggle off then back on
-    await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
-    await user.click(screen.getByRole('button', { name: /show \w+ to students/i }))
+    await user.click(screen.getByRole('button', { name: 'Image visibility: Visible' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Hide image' }))
+    await user.click(screen.getByRole('button', { name: 'Image visibility: Hidden' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Show image' }))
 
     await user.click(screen.getByRole('button', { name: /^save$/i }))
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ active: true }))
