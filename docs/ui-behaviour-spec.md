@@ -1300,12 +1300,12 @@ committed on Save) in the edit modals.
   and up, breadcrumb and actions share one row (`minmax(0, 1fr) auto`);
   below `lg` the complete action area drops to a second right-aligned row
   instead of competing with the crumbs mid-wrap. Left to right the action
-  area is: the visibility state trigger, **Add images** (text variant —
+  area is: the visibility state trigger, **Upload Images** (text variant —
   deliberately lower emphasis than creation, keeping the upload nudge
-  toward collections), then a `Create:` caption grouping **Category**
+  toward collections), then a "CREATE:" caption grouping **Category**
   (outlined, accessible name `Create category`, under the depth limit) and
   **Collection** (contained — the toolbar's only primary action,
-  accessible name `Create collection`, collections flag). `Create:` only
+  accessible name `Create collection`, collections flag). `CREATE:` only
   renders when at least one creation action is available. Category
   **Convert to collection** and **Delete category** are not on this
   toolbar — they live in Manage structure (the row `⋮` and the per-row
@@ -1315,7 +1315,7 @@ committed on Save) in the edit modals.
   `CollectionEditDialog` opens in create mode with the current Browse
   category pre-filed (`defaultCategoryId`); **When** they press
   **Category**, **Then** the existing `AddCategoryDialog` opens; **When**
-  they press **Add images**, **Then** the existing upload flow opens.
+  they press **Upload Images**, **Then** the existing upload flow opens.
 - **Add/EditCategoryDialog** (#1982, split in #2028) carry the same
   `AccessLevelField` "Visible to" audience radio as the collection dialogs —
   minus **Private**, which categories never offer: **Restricted — specific

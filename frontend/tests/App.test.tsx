@@ -2107,7 +2107,7 @@ describe('App breadcrumbs', () => {
     ).not.toBeInTheDocument()
     // The toolbar still offers the visible create/upload actions (#2150).
     expect(screen.getByRole('button', { name: 'Create category' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add images' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
   })
 
   it('labels the Browse creation actions "Category"/"Collection" with explicit Create names (#2150)', async () => {
@@ -2148,8 +2148,8 @@ describe('App breadcrumbs', () => {
     await screen.findByLabelText('category breadcrumb')
     expect(screen.queryByRole('button', { name: /^Category visibility: / })).not.toBeInTheDocument()
     // With no live category the category-scoped verbs drop out; the toolbar
-    // still carries Add images + the collection creation action (#2150).
-    expect(screen.getByRole('button', { name: 'Add images' })).toBeInTheDocument()
+    // still carries Upload Images + the collection creation action (#2150).
+    expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create collection' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Create category' })).not.toBeInTheDocument()
   })
@@ -3852,7 +3852,7 @@ describe('App collection browse context (#1529)', () => {
     expect(within(categoryBreadcrumb).getByText('Head Pathologies')).toBeInTheDocument()
   })
 
-  it('renders the #2150 hierarchy: state trigger, text Add images, and the Create group', async () => {
+  it('renders the #2150 hierarchy: state trigger, text Upload Images, and the Create group', async () => {
     mockInitialPath = [{ ...mockCategories[0] }]
     await renderWithCollectionsEnabled()
 
@@ -3860,17 +3860,17 @@ describe('App collection browse context (#1529)', () => {
       name: 'Category visibility: Visible',
     })
     expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
-    expect(screen.getByRole('button', { name: 'Add images' })).toHaveClass('MuiButton-text')
+    expect(screen.getByRole('button', { name: 'Upload Images' })).toHaveClass('MuiButton-text')
     expect(screen.getByRole('button', { name: 'Create category' })).toHaveClass(
       'MuiButton-outlined',
     )
     expect(screen.getByRole('button', { name: 'Create collection' })).toHaveClass(
       'MuiButton-contained',
     )
-    // "Create:" visually groups the two creation actions; no overflow
+    // "CREATE:" visually groups the two creation actions; no overflow
     // menu exists on this toolbar — convert/delete live in Manage
     // structure.
-    expect(screen.getByText('Create:')).toBeInTheDocument()
+    expect(screen.getByText('CREATE:')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'More browse actions' })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Convert to collection' })).toBeNull()
     expect(screen.queryByRole('menuitem', { name: 'Delete category' })).toBeNull()
@@ -3886,17 +3886,17 @@ describe('App collection browse context (#1529)', () => {
 
   it('omits the Create group when neither creation action is available (#2150)', async () => {
     // A stale path leaves no live category (suppresses Category) and the
-    // flag off suppresses Collection — only Add images survives.
+    // flag off suppresses Collection — only Upload Images survives.
     apiMocks.fetchFeatures.mockResolvedValue({ collections: false })
     mockInitialPath = [{ ...mockCategories[0], id: 99, label: 'Deleted' }]
 
     render(<App />)
     await screen.findByLabelText('category breadcrumb')
 
-    expect(screen.queryByText('Create:')).not.toBeInTheDocument()
+    expect(screen.queryByText('CREATE:')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Create category' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Create collection' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add images' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
   })
 
   it('offers Hide category from the Visible trigger and reuses the toggle (#2150)', async () => {
@@ -3989,7 +3989,7 @@ describe('App collection browse context (#1529)', () => {
 
     await screen.findByLabelText('category breadcrumb')
     expect(screen.queryByRole('button', { name: /^Category visibility: / })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add images' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create collection' })).toBeInTheDocument()
   })
 

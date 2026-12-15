@@ -168,7 +168,7 @@ specified in detail.
   breadcrumb pencils on the current crumb, not header buttons. The Browse
   toolbar orders its actions by intent (#2150): a state-oriented
   visibility trigger (Visible/Hidden/Hidden by parent → a one-action
-  menu), a low-emphasis text **Add images**, then a `Create:` group with
+  menu), a low-emphasis text **Upload Images**, then a `CREATE:` group with
   **Category** (outlined) and **Collection** (contained — the only primary
   action, so collection creation stays the preferred workflow). Below the
   `lg` breakpoint the whole action area drops to a right-aligned second
@@ -182,8 +182,7 @@ specified in detail.
   collection-detail header. Naming the mechanism keeps it
   unambiguous beside **Search for images**, which adds _existing_ images
   to a collection draft. Its glyph is `AddPhotoAlternate`; the header
-  row-menu and the Browse toolbar's text **Add images** action match
-  (sentence case there per #2150).
+  row-menu and the Browse toolbar's text **Upload Images** action match.
 - Glyph conventions: the **Collection** create action uses `LibraryAdd`
   (a stack with a plus — the collections glyph family, not a bare `+`) and
   **Add to Collection** uses `AddToPhotos` (the photo-stack-with-plus glyph).

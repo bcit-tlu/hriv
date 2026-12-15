@@ -4046,7 +4046,7 @@ export default function App() {
                   (() => {
                     // #2150 action hierarchy: a state-oriented visibility
                     // trigger, a low-emphasis text upload action, then the
-                    // "Create:" group where Collection is the only contained
+                    // "CREATE:" group where Collection is the only contained
                     // (primary) action. Category Convert/Delete live in
                     // Manage structure (row ⋮ / per-row trash icon).
                     const current =
@@ -4129,7 +4129,7 @@ export default function App() {
                           onClick={() => setUploadOpen(true)}
                           sx={categoryPageHiddenSx}
                         >
-                          Add images
+                          Upload Images
                         </Button>
                         {(showCreateCategory || showCreateCollection) && (
                           <Box
@@ -4141,7 +4141,7 @@ export default function App() {
                             }}
                           >
                             <Typography variant="caption" color="text.secondary">
-                              Create:
+                              CREATE:
                             </Typography>
                             {showCreateCategory && (
                               <Button

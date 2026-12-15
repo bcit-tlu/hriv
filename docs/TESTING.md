@@ -864,8 +864,8 @@ Italian_, public, instructor-owned). See
     type-logo placeholder like an uncovered category. Reopen, pick
     **Automatic** → **Save** — **Assert:** the cover falls back to the first
     member.
-12. On the Browse toolbar, click **Collection** in the `Create:` group
-    (right of the outlined **Category** button; **Add images** sits further
+12. On the Browse toolbar, click **Collection** in the `CREATE:` group
+    (right of the outlined **Category** button; **Upload Images** sits further
     left as a text action, #2150). **Assert:** `CollectionEditDialog` opens in create
     mode with **Visible to** defaulting to **Private** and no category filed
     (#2047). Pick **Public** — **Assert:** the current
