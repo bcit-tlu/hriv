@@ -60,8 +60,9 @@ single-collection graph and contextual discovery remain cross-domain.
 `mine`, owner, student-curated and `admin_access` are independent. Private
 records still require ownership or explicit per-request admin opt-in.
 
-**Cutover:** keep off until the instructor walkthrough, exception review,
-compatible UI and an updated read-only audit are complete. Drain queued
+**Cutover:** test on staging with disposable collections. Keep production
+off until the instructor walkthrough, exception review, compatible UI and
+an updated read-only audit are complete. Drain queued
 work and coordinate a write pause across old clients, API and workers.
 Refresh clients before resuming: the old form can send separate hide,
 unfile and edit requests; atomicity is per request, not per form.
