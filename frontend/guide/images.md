@@ -16,6 +16,9 @@ fastest way to find, fix, or tidy a set of images.
 - **Choose columns** — the **column icon** shows/hides columns.
   Turn on **Uploaded by** to see who uploaded each image (`—` when it
   isn't known).
+- **Location** shows where the original lives. **Linked Collections** lists
+  other collections that include it. Follow a name to open that collection,
+  or use the **Linked Collection** filter to narrow the table instead.
 - Tick the **checkboxes** on the left to select images for bulk actions.
 
 ![Bulk actions](images/images-bulk.png)
@@ -39,9 +42,11 @@ to open **Edit Details**.
 ## Move an image to a different category or collection
 
 - **Drag** the image tile onto a category (on Home or in the Manage list).
-- Or use ⋮ → **Move** in the table to pick a destination from a list. The list also offers sequence collections
-  that can hold their own images — filed ones sit under their category,
-  and your own unfiled ones appear under **Personal**.
+- Or use ⋮ → **Move** in the table. Eligible Course sequences appear under
+  their category. To include the image in a Personal collection, use
+  **Add to Collection** in the viewer instead. That adds a link, leaving
+  the original in place. Only the earlier layout allows unfiled collections
+  as destinations for originals.
 - Or change **Category** inside **Edit Details** (category destinations
   only there).
 - **Bulk:** select rows in the table → **Bulk Edit** → the destination

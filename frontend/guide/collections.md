@@ -135,6 +135,24 @@ name and pick a display type. Leave it **Private** for your own use or
 choose **Public** to share. Click **Create**. You don't need a category.
 Personal sets link to images without changing who can see the originals.
 
+### Share a study set with classmates
+
+1. Open **Personal Collections** beside **Search**. Choose **New personal
+   collection**, name your set and click **Create** to start Private.
+2. Open an image and choose **Add to Collection**. Pick your set under
+   **Personal Collections**. Repeat for each image.
+3. Open your set, click the pencil beside its name, choose **Public** and
+   save. Copy the address from your browser and send it to classmates.
+   **Public** means other signed-in users can find the set too, not only
+   the people you send the link to.
+4. Classmates can follow the link or use **Search**. The set won't appear
+   in their personal galleries. They might see fewer images than you do:
+   sharing a set doesn't give anyone access to a hidden or restricted original.
+5. To stop sharing, edit the set and save it as **Private**. Classmates
+   can no longer open it, even with the same link.
+
+### Prepare a Course collection
+
 To prepare a lab, open its **Browse** category and choose **Create: Course
 collection**. Starting from **Home** also works; choose a category before
 saving. Course collections start **Visible** with a **Public** audience. Choose
@@ -146,8 +164,10 @@ collection out of student view until the category is shown.
 To prepare a draft, choose **Visible → Hide collection**, then **Create Hidden**.
 Choose **Hidden → Show collection** when you're ready.
 
-In **Manage → Collections**, the Course and Personal tabs start the
-corresponding kind of collection. Filtering by owner never changes who
+In **Manage → Collections**, instructors and admins can start the
+corresponding kind of collection from the Course and Personal tabs.
+Staff can find Course collections here but can create only Personal
+collections. Filtering by owner never changes who
 creates it. From **All**, an image, a Board or selected Markers, instructors
 and admins choose the destination first. Students and staff go straight to
 Personal creation where available. Cancel to return without adding anything.
@@ -300,16 +320,16 @@ top-level category such as **Featured**.
   the **Category** picker in the collection's edit dialog, or by dragging a
   filed tile onto a category tile's _Move here_ zone. Those surfaces only
   move between course categories. **Only in the earlier layout**, to unfile a collection, use
-  **Convert to personal collection** in the manage-structure dialog, or
+  **Convert to personal collection** in **Manage Categories**, or
   pick **Private** in the collection's Visible to editor; either way it
   leaves Browse and stays available on the **Collections** page. Filing
-  is curatorial, not ownership-bound — any admin/instructor can file any
-  collection. Unfiling a collection that holds images lands it as
+  is a curator action, not an ownership permission. In that earlier
+  layout, unfiling a collection that holds images leaves it
   **Hidden** — it stays hidden if you file it again until you explicitly
   show it.
-- A **Private** collection is never a Browse tile — filing one shows a
-  warning that only its owners can see it and it cannot be filed in a
-  category. Making a Personal collection Public does not file it.
+- A **Private** collection is never a Browse tile. Making a Personal
+  collection Public lets others find it without filing it in a category.
+  It remains a Personal collection.
 - The **Manage Categories** window (**Manage → Categories**) lists filed
   collections where they sit in the tree — see
   [Managing Categories](categories#collections-in-the-tree) for the
@@ -492,8 +512,9 @@ you need them. Rows offer actions through a single **actions** (⋮) menu
 where you have permission: **View**, **Edit**, and **Manage owners**.
 Categorizing lives in the edit dialog's Category picker, and delete stays
 inside the edit dialog. Tick rows to **Bulk Edit** them: admins and
-instructors can categorize or hide any selection; anyone can delete
-collections they could delete one by one.
+instructors can change the category for Course collections, not move
+Personal sets into Browse. Hide is available only for eligible collections.
+You can delete only collections you could delete one by one.
 
 ## Share a link
 

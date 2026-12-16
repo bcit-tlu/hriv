@@ -2,16 +2,17 @@
 
 ### Tabs by Role
 
-- **admin:** Home, Collections, Images, Manage, People, Admin
-- **instructor:** Home, Collections, Images, Manage
-- **staff:** Home, Collections, Manage (Collections only), People (read-only)
-- **student:** Home, Collections
+- **admin:** Home, Images, Manage, People, Admin
+- **instructor:** Home, Images, Manage
+- **staff:** Home, Manage (Collections only with domains on), People (read-only)
+- **student:** Home
 
-(Collections appears for every role when `COLLECTIONS_ENABLED=true` — the
-compose default. The Collections tab opens a sub-menu: **Sequence** and
-**Synchronized**, each a separate page (`?page=collections&type=`). Staff
-get Manage only for its **Collections** item — they keep Images/Manage-level
-read access through visibility, not the Images tab or other Manage items.)
+With collections and domains enabled, **Personal Collections** is a button
+beside **Search**, not a tab. It opens `?page=my-collections` for each
+eligible role. The older `?page=collections` link reaches the same gallery.
+Use **Manage → Collections** for the non-student inventory. On a compact
+screen use **Open navigation menu** instead of the Manage tab.
+With domains off, **Collections** opens the earlier combined page instead.
 
 ### Browse (Home)
 
@@ -27,7 +28,8 @@ Test Case 9b for the 404 API contract and owner/re-enablement checks.
 - The seeded **Italian Cathedrals** sequence lives at _Architecture →
   Italian_. Admins/instructors can file it via the card **Move** action
   (`MoveCollectionDialog`) or by dragging the filed tile onto a category's
-  near-half **Move here** zone; **Not on Browse** unfiles it. See
+  near-half **Move here** zone. With domains on, moves stay within Course;
+  only the earlier workflow allows unfiling. See
   `references/drag-and-drop.md` for the move/reorder/add contract.
 - Click a tile to drill down; click an image tile to open the OpenSeadragon
   viewer; click a collection tile to open that collection's viewer

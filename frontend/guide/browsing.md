@@ -13,15 +13,15 @@ The **Home** tab is the image library — the same view your students get
 - **Collection tiles** appear inside a category only after a curator files
   the collection there. Unfiled collections do not appear as Browse tiles;
   use a top-level category such as **Featured** to highlight one near the top.
-- When enabled, a bottom-left **My collections** button appears on the top level of Browse,
-  inside categories, in the image viewer, and on the Collections pages when you
-  own a visible collection. Open the bottom
-  drawer to create or visit a collection, use **See all** for your collections
-  list, or pin it while you continue browsing. The drawer is not reorderable.
+- Open **Personal Collections** beside **Search** to create or visit your own
+  sets. In the earlier layout this icon is called **Collections**.
+  Public sets shared by classmates don't appear in your personal gallery.
+  Find them through **Search**, a shared link, or **Also in** under
+  **Image details** on an image you can both see.
 - Use the **breadcrumbs** at the top to jump back up, or **Home** to return
   to the top level.
 - The **search icon** in the top bar searches across images by name,
-  description and other details — plus your collections by name and
+  description and other details — plus collections you can see by name and
   description. Wrap words in `"quotes"` to match an exact phrase instead of
   each word on its own — `"lung 2"` finds only the string "lung 2", not everything
   containing "lung" or "2".
