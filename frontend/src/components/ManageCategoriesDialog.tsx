@@ -257,7 +257,9 @@ interface ManageCategoriesDialogProps {
   /** Epic #2091: collection leaves, structure menus and conversion actions.
    *  Off — the dialog is exactly the legacy Manage Categories dialog. */
   collectionHomesEnabled?: boolean
-  /** Open a collection's Manage dialog (navigates to the collection). */
+  /** Follow the name to the collection detail, without editing it. */
+  onCollectionNavigate?: (collectionId: number) => void
+  /** Explicit Manage Images action in the row menu. */
   onCollectionManage?: (collectionId: number) => void
   /** Open the Move Collection dialog for a collection row. */
   onRequestMoveCollection?: (collection: CollectionSummary) => void
@@ -285,6 +287,7 @@ export default function ManageCategoriesDialog({
   programs = [],
   groups = [],
   collectionHomesEnabled = false,
+  onCollectionNavigate,
   onCollectionManage,
   onRequestMoveCollection,
   onConvertCategoryToCollection,
@@ -911,7 +914,7 @@ export default function ManageCategoriesDialog({
   return (
     <>
       <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-        <DialogTitle>Manage structure</DialogTitle>
+        <DialogTitle>Manage Categories</DialogTitle>
         <DialogContent>
           <List
             dense
@@ -1138,13 +1141,13 @@ export default function ManageCategoriesDialog({
                           />
                         )}
                         {isLeaf ? (
-                          onCollectionManage ? (
+                          onCollectionNavigate && collection ? (
                             <Link
                               component="button"
                               type="button"
                               underline="hover"
                               color={effectivelyHidden ? visColors.inactive : 'inherit'}
-                              onClick={() => onCollectionManage(-opt.id)}
+                              onClick={() => onCollectionNavigate(collection.id)}
                               sx={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
@@ -1357,7 +1360,7 @@ export default function ManageCategoriesDialog({
                     onCollectionManage(collection.id)
                   }}
                 >
-                  Manage
+                  Manage Images
                 </MenuItem>
               ) : null,
               onRequestMoveCollection != null ? (

@@ -7,6 +7,12 @@ specified in detail.
 
 ## Access and visibility
 
+- With collection domains enabled, new Course collections start Visible
+  like new categories (2026-12-15). The creator can explicitly hide a draft.
+  Category and audience restrictions still apply. This replaces the initial
+  Hidden default in #2151; it never republishes an existing collection.
+  See [Collection domains](collections.md#collection-domains-2153).
+
 - Board Sections were shelved; saved-view organization is by Boards only. See
   [`markers-and-boards.md`](markers-and-boards.md).
 

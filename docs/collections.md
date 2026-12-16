@@ -47,13 +47,13 @@ classmate's Public collection never adds it to the gallery or widens access
 to its members. Returning it to Private withdraws those discovery paths for
 other students.
 
-| `POST /api/collections` | Personal: no category            | Course: existing category                                                       |
-| ----------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
-| Creator                 | All roles with collection access | Instructor or admin                                                             |
-| Audience                | Private by default, or Public    | Public by default, or Restricted with authorized targets                        |
-| Student visibility      | Omit `hidden`; no owner Hide     | Hidden by default, even with an explicit audience; send `hidden: false` to show |
-| Owners                  | Exactly one individual           | Existing user, shared and program ownership                                     |
-| Images                  | Links only                       | Links and eligible sequence homes                                               |
+| `POST /api/collections` | Personal: no category            | Course: existing category                                                |
+| ----------------------- | -------------------------------- | ------------------------------------------------------------------------ |
+| Creator                 | All roles with collection access | Instructor or admin                                                      |
+| Audience                | Private by default, or Public    | Public by default, or Restricted with authorized targets                 |
+| Student visibility      | Omit `hidden`; no owner Hide     | Visible within category and audience limits; send `hidden: true` to hide |
+| Owners                  | Exactly one individual           | Existing user, shared and program ownership                              |
+| Images                  | Links only                       | Links and eligible sequence homes                                        |
 
 Public Personal sets never need filing. A curator may hide or release
 a Public set owned by a student with a `hidden`-only PATCH and version.
@@ -91,8 +91,9 @@ the form. Browse starts a Course draft with the current category selected,
 or requires a destination at Home. The gallery starts Personal. Manage uses
 the selected domain, never the owner filter. All, an image, a Board or
 selected Markers let a curator choose; other creators go directly to
-Personal. Creating with sources keeps the original slots and order. Explicit
-Show sends `hidden: false` even for an empty Course draft. Category ancestry
+Personal. Creating with sources keeps the original slots and order.
+Course creation sends `hidden: false` by default, even to older servers.
+**Create Hidden** explicitly sets `hidden: true`. Category ancestry
 still limits visibility; it cannot substitute for explicit Restricted targets.
 
 Edit derives the domain from the saved category, not the route. Moving a
@@ -741,7 +742,7 @@ The write paths enforce which access level a role may choose; see
 | `restricted` | yes (needs a target — below) | no              |
 | `public`     | yes                          | yes             |
 
-When `visibility`
+With collection domains disabled, when `visibility`
 is omitted on create, a **curator's** collection is created Hidden
 (`visibility='public'`, `hidden=true`) instead of Private — curators file
 what they publish, and every other new collection is Private. The create
@@ -1907,20 +1908,20 @@ collection icon, the shared `AccessCue`, the inherited-restriction cue
 the way a sub-category shows it, and their image count; category rows
 count filed collections in the count line (`2 sub-categories · 1
 collection · 14 images`). Personal (unfiled) collections are never
-listed — they are not part of the Browse structure. Clicking a leaf's
-label navigates to the collection on the Collections page and opens its
-member manager (a one-shot request the page consumes once the detail
-loads).
+listed — they are not part of the Browse structure. In **Manage Categories**,
+clicking a leaf's label closes the tree and opens just the collection page.
+Only **Manage Images** requests the member manager when the detail loads.
+Both routes respect the canvas navigation guard.
 
 **Row menus.** Overflow menus carry the structure actions. Category rows
 offer **Convert to collection** only for non-root leaf categories with
 no filed collections (eligibility is enforced server-side — the menu is
 a courtesy, not the gate), behind a confirmation that states the
-images-to-members conversion. Leaf rows offer **Manage** (member
+images-to-members conversion. Leaf rows offer **Manage Images** (member
 manager), **Move** (the Move Collection dialog — which files between
 course categories only; its root row is blank, greyed out, and
 non-selectable with the flag on, since unfiling is structural),
-**Convert to personal collection** (direct — reversible by re-filing),
+**Convert to personal collection** (legacy only, domains disabled),
 **Convert to category** (sequence only; the confirmation lists the
 linked images that
 will be dropped and states that saved views and labels are lost, backed
@@ -1961,7 +1962,7 @@ badge — the share-glyph disc chosen in #2100), `components/
 CollectionManageDialog.tsx` (member treatment, upload affordance, homed
 corner menu), `components/SequenceThumbnailStrip.tsx` (filmstrip badges),
 `components/ImageDetailsDrawer.tsx` / `ViewerImageDetails.tsx` (Location /
-Also in rows), `components/ManagePage.tsx` (Location / Also in columns,
+Also in rows), `components/ManagePage.tsx` (Location / Linked Collections columns,
 the Location filter, the homed-delete warning), `components/
 AccessLevelField.tsx` (the Private gate), `components/
 RecentlyDeletedSection.tsx` (collection-aware restore picker), and
@@ -2015,8 +2016,10 @@ filtered to collections other than the home.
 
 **Manage table.** With the flag on, the Category column relabels to
 **Location** (homed rows show their home collection's filing path) and
-the Collections column relabels to **Also in**, excluding the home from
-each row's linking list. The column filter becomes a Location filter: a
+the Collections column relabels to **Linked Collections**, excluding the home from
+each row's linking list and the **Linked Collection** filter. Each name
+opens the collection directly, without adding a filter or opening the image.
+The Location filter has a
 category tree panel plus a collections facet, so curators can filter to
 images living in — or linked from — a particular collection. The active
 filter chips read the same resolved labels.

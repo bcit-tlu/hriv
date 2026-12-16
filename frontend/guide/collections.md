@@ -137,10 +137,14 @@ Personal sets link to images without changing who can see the originals.
 
 To prepare a lab, open its **Browse** category and choose **Create: Course
 collection**. Starting from **Home** also works; choose a category before
-saving. Course drafts start **Hidden** with a **Public** audience. Choose
+saving. Course collections start **Visible** with a **Public** audience. Choose
 **Restricted** and select at least one program or group for a narrower
-audience. Choose **Hidden → Show collection** when ready. Students must still have
-access to the category, including its parents.
+audience. **Create & Show** makes the collection available to students who
+meet the audience and category requirements. A hidden category keeps the
+collection out of student view until the category is shown.
+
+To prepare a draft, choose **Visible → Hide collection**, then **Create Hidden**.
+Choose **Hidden → Show collection** when you're ready.
 
 In **Manage → Collections**, the Course and Personal tabs start the
 corresponding kind of collection. Filtering by owner never changes who
@@ -274,9 +278,10 @@ deleted and detaches it everywhere it is linked).
 or the ordinary category path for images that live in a category. Below
 it, **Also in** lists the other collections that point at the image, each
 a link you can follow. On the Manage page the same idea becomes columns:
-**Location** replaces Category, and **Also in** replaces Collections, so
-you can filter the table to the images living in — or linked from — one
-collection.
+**Location** shows where the original lives. **Linked Collections** lists
+other collections that refer to the image. Click a name to open its
+collection, or open the link in a new tab. Use the **Linked Collection**
+filter to find those links without including originals stored there.
 
 ## Collections in Browse
 
@@ -305,7 +310,7 @@ top-level category such as **Featured**.
 - A **Private** collection is never a Browse tile — filing one shows a
   warning that only its owners can see it and it cannot be filed in a
   category. Making a Personal collection Public does not file it.
-- The **Manage structure** window (**Manage → Categories**) lists filed
+- The **Manage Categories** window (**Manage → Categories**) lists filed
   collections where they sit in the tree — see
   [Managing Categories](categories#collections-in-the-tree) for the
   row menus, conversions, and drag rules.

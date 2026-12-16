@@ -60,10 +60,15 @@ Only a curator starting without a destination sees this choice.
 
 ### Course draft
 
-Home requires a category. Starting inside a category preselects it. Public
-does not mean shown: students cannot see the draft until a curator shows it.
+Home requires a category. Starting inside a category preselects it. New
+Course collections start Visible with a Public audience. The footer describes
+student access; a hidden ancestor prevents **Create & Show**.
 
 <Canvas of={CollectionEditDialogStories.CourseDraft} />
+
+Choose **Visible → Hide collection** to create a draft without showing it.
+
+<Canvas of={CollectionEditDialogStories.HiddenCourseDraft} />
 
 ### Personal draft
 

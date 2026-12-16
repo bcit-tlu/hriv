@@ -119,6 +119,7 @@ const categories: Category[] = [
 
 interface StoryArgs {
   context?: CollectionDomain
+  defaultCategoryId?: number
   role: Role
   collection: Collection | null
   defaultType?: CollectionType
@@ -133,6 +134,7 @@ interface StoryArgs {
 
 function CollectionEditDialogExample({
   context,
+  defaultCategoryId,
   role,
   collection,
   defaultType,
@@ -148,6 +150,7 @@ function CollectionEditDialogExample({
     <AuthContext.Provider value={makeAuth(role)}>
       <CollectionEditDialog
         context={context}
+        defaultCategoryId={defaultCategoryId}
         open
         onClose={onClose}
         onSave={onSave}
@@ -221,14 +224,28 @@ export const CourseDraft: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.type(body.getByLabelText('Collection name'), 'Histology lab')
-    await expect(body.getByRole('button', { name: 'Create' })).toBeDisabled()
+    await expect(body.getByRole('button', { name: 'Create & Show' })).toBeDisabled()
     await userEvent.click(body.getByRole('combobox', { name: 'Category' }))
     await userEvent.click(await body.findByRole('option', { name: /Histology/ }))
     await expect(
-      await body.findByRole('button', { name: 'Collection visibility: Hidden' }),
+      await body.findByRole('button', { name: 'Collection visibility: Visible' }),
     ).toBeEnabled()
     await expect(body.getByRole('radio', { name: /^Public/ })).toBeChecked()
-    await expect(body.getByRole('button', { name: 'Create' })).toBeEnabled()
+    await expect(body.getByRole('button', { name: 'Create & Show' })).toBeEnabled()
+  },
+}
+
+export const HiddenCourseDraft: Story = {
+  args: { ...CourseDraft.args, defaultCategoryId: 1 },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(
+      await body.findByRole('button', { name: 'Collection visibility: Visible' }),
+    )
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Hide collection' }))
+    await expect(body.getByRole('button', { name: 'Create Hidden' })).toHaveAccessibleDescription(
+      /Hidden from students/,
+    )
   },
 }
 

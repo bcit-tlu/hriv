@@ -1354,7 +1354,8 @@ async def create_collection(
     """Create a collection owned by the caller.
 
     With collection domains, unfiled creates default to Private for all
-    roles, filed creates to Public + Hidden. Otherwise the legacy rules
+    roles, filed creates to Public and visible within their category.
+    Otherwise the legacy rules
     below apply.
 
     Levels by role (epic #1975 §3): every role may create Private or
@@ -1386,11 +1387,8 @@ async def create_collection(
         if body.category_id is None:
             if visibility == "restricted" or body.hidden is not None:
                 raise HTTPException(422, "Personal collections only support Private or Public")
-        elif is_curator:
-            if "visibility" not in fields:
-                visibility = "public"
-            if body.hidden is None:
-                hidden = True
+        elif is_curator and "visibility" not in fields:
+            visibility = "public"
     elif is_curator and "visibility" not in fields:
         # A curator's visibility-omitted collection is created Hidden; the
         # stored audience defaults to public.

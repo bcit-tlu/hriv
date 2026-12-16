@@ -833,9 +833,12 @@ describe('ManagePage', () => {
     expect(await screen.findByRole('columnheader', { name: 'Collections' })).toBeInTheDocument()
 
     const memberRow = screen.getByText('Blood Smear').closest('tr')!
-    expect(within(memberRow).getByTestId('collection-chip')).toHaveTextContent('Case Studies')
+    expect(within(memberRow).getByRole('link', { name: 'Case Studies' })).toHaveAttribute(
+      'href',
+      '/?collection=5',
+    )
     const otherRow = screen.getByText('Gram Stain').closest('tr')!
-    expect(within(otherRow).queryByTestId('collection-chip')).not.toBeInTheDocument()
+    expect(within(otherRow).queryByRole('link', { name: 'Case Studies' })).not.toBeInTheDocument()
 
     // The Collection facet appears only while the column is visible.
     const filterBar = screen.getByRole('region', { name: 'Filter by' })
@@ -2089,7 +2092,7 @@ describe('ManagePage — collection home destinations (epic #2091/#2098)', () =>
   })
 })
 
-describe('ManagePage — Location and Also in columns (#2101)', () => {
+describe('ManagePage — Location and Linked Collections columns (#2101)', () => {
   function imageFor(
     id: number,
     name: string,
@@ -2144,12 +2147,16 @@ describe('ManagePage — Location and Also in columns (#2101)', () => {
     home_collection_name: null,
   })
 
-  const renderHomes = (images: ApiImage[] = [categoryImage, homedImage, rootImage]) => {
+  const renderHomes = (
+    images: ApiImage[] = [categoryImage, homedImage, rootImage],
+    onOpenCollection?: (id: number) => void,
+  ) => {
     vi.mocked(fetchImages).mockResolvedValue(images)
     vi.mocked(fetchImageCollectionsMap).mockResolvedValue({
       102: [
         { id: 12, name: 'Epithelium atlas' },
         { id: 5, name: 'Case Studies' },
+        { id: 15, name: 'Lab practical' },
       ],
     })
     return render(
@@ -2159,11 +2166,12 @@ describe('ManagePage — Location and Also in columns (#2101)', () => {
         groups={groups}
         collectionsEnabled
         collectionHomesEnabled
+        onOpenCollection={onOpenCollection}
       />,
     )
   }
 
-  it('renames the Category column and filter to Location, and Collections to Also in', async () => {
+  it('offers Location and Linked Collections in the column chooser', async () => {
     const user = userEvent.setup()
     renderHomes()
     await screen.findByText('Blood Smear')
@@ -2177,7 +2185,7 @@ describe('ManagePage — Location and Also in columns (#2101)', () => {
     await user.click(screen.getByRole('button', { name: 'Choose columns' }))
     const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
     expect(within(dialog).getByRole('checkbox', { name: 'Location' })).toBeInTheDocument()
-    expect(within(dialog).getByRole('checkbox', { name: 'Also in' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: 'Linked Collections' })).toBeInTheDocument()
     expect(within(dialog).queryByRole('checkbox', { name: 'Category' })).not.toBeInTheDocument()
     expect(within(dialog).queryByRole('checkbox', { name: 'Collections' })).not.toBeInTheDocument()
   })
@@ -2196,23 +2204,32 @@ describe('ManagePage — Location and Also in columns (#2101)', () => {
     expect(rootRow).not.toHaveTextContent('Microscopy')
   })
 
-  it('excludes the home from the Also in column', async () => {
+  it('links each non-home membership without filtering or opening the image row', async () => {
     const user = userEvent.setup()
-    renderHomes()
+    const open = vi.fn()
+    renderHomes(undefined, open)
     await screen.findByText('Blood Smear')
 
     await user.click(screen.getByRole('button', { name: 'Choose columns' }))
     const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Also in' }))
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Linked Collections' }))
     await user.click(within(dialog).getByRole('button', { name: 'Done' }))
 
-    expect(await screen.findByRole('columnheader', { name: 'Also in' })).toBeInTheDocument()
-    const homedRow = screen.getByText('Epithelium scan').closest('tr') as HTMLElement
-    await waitFor(() =>
-      expect(within(homedRow).getByTestId('collection-chip')).toHaveTextContent('Case Studies'),
+    const header = await screen.findByRole('columnheader', { name: 'Linked Collections' })
+    expect(within(header).getByRole('button')).toHaveAccessibleDescription(
+      /Location shows where the original lives/,
     )
-    // The home itself never chips in Also in.
+    const homedRow = screen.getByText('Epithelium scan').closest('tr') as HTMLElement
+    const first = await within(homedRow).findByRole('link', { name: 'Case Studies' })
+    const second = within(homedRow).getByRole('link', { name: 'Lab practical' })
+    expect(first).toHaveAttribute('href', '/?collection=5')
+    expect(second).toHaveAttribute('href', '/?collection=15')
     expect(within(homedRow).queryByText('Epithelium atlas')).not.toBeInTheDocument()
+    await user.click(second)
+    expect(open).toHaveBeenCalledExactlyOnceWith(15)
+    expect(screen.getByText('Blood Smear')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByText('Linked Collection: Lab practical')).not.toBeInTheDocument()
   }, 30_000)
 
   it('filters by collection home through the Location facet, with a removable chip', async () => {
@@ -2318,7 +2335,7 @@ describe('ManagePage — Location and Also in columns (#2101)', () => {
     expect(screen.getByText('Loose slide')).toBeInTheDocument()
   }, 30_000)
 
-  it('matches the Also in facet on non-home memberships only', async () => {
+  it('matches the Linked Collection facet on non-home memberships only', async () => {
     const user = userEvent.setup()
     // The atlas homes image 102 AND links image 101; Case Studies links 102.
     vi.mocked(fetchImages).mockResolvedValue([{ ...categoryImage }, { ...homedImage }])
@@ -2340,20 +2357,20 @@ describe('ManagePage — Location and Also in columns (#2101)', () => {
     )
     await screen.findByText('Blood Smear')
 
-    // Enable the Also in column so its facet appears. Column visibility
+    // Enable the Linked Collections column so its facet appears. Column visibility
     // persists across tests, so click only when it is not already on.
     await user.click(screen.getByRole('button', { name: 'Choose columns' }))
     const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
-    const alsoInCheckbox = within(dialog).getByRole('checkbox', {
-      name: 'Also in',
+    const linked = within(dialog).getByRole('checkbox', {
+      name: 'Linked Collections',
     }) as HTMLInputElement
-    if (!alsoInCheckbox.checked) await user.click(alsoInCheckbox)
+    if (!linked.checked) await user.click(linked)
     await user.click(within(dialog).getByRole('button', { name: 'Done' }))
     await waitFor(() => expect(fetchImageCollectionsMap).toHaveBeenCalled())
-    await screen.findByRole('columnheader', { name: 'Also in' })
+    await screen.findByRole('columnheader', { name: 'Linked Collections' })
 
     const filterBar = screen.getByRole('region', { name: 'Filter by' })
-    await user.click(await within(filterBar).findByRole('button', { name: 'Also in' }))
+    await user.click(await within(filterBar).findByRole('button', { name: 'Linked Collection' }))
     // Both collections surface as options — each links at least one row…
     await screen.findByRole('menuitemcheckbox', { name: 'Case Studies' })
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Epithelium atlas' }))
@@ -2362,10 +2379,11 @@ describe('ManagePage — Location and Also in columns (#2101)', () => {
     // …but selecting the atlas matches only the row it LINKS (101), not the
     // row it homes (102) — homed rows answer to the Location facet.
     await waitFor(() => expect(screen.queryByText('Epithelium scan')).not.toBeInTheDocument())
+    expect(screen.getByText('Linked Collection: Epithelium atlas')).toBeInTheDocument()
     expect(screen.getByText('Blood Smear')).toBeInTheDocument()
   }, 30_000)
 
-  it('never offers a home-only collection as an Also in option', async () => {
+  it('never offers a home-only collection as a Linked Collection option', async () => {
     const user = userEvent.setup()
     // The atlas's ONLY membership in the table is as image 102's home.
     vi.mocked(fetchImages).mockResolvedValue([{ ...homedImage }])
@@ -2388,16 +2406,16 @@ describe('ManagePage — Location and Also in columns (#2101)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Choose columns' }))
     const dialog = await screen.findByRole('dialog', { name: 'Choose image table columns' })
-    const alsoInCheckbox2 = within(dialog).getByRole('checkbox', {
-      name: 'Also in',
+    const linked = within(dialog).getByRole('checkbox', {
+      name: 'Linked Collections',
     }) as HTMLInputElement
-    if (!alsoInCheckbox2.checked) await user.click(alsoInCheckbox2)
+    if (!linked.checked) await user.click(linked)
     await user.click(within(dialog).getByRole('button', { name: 'Done' }))
     await waitFor(() => expect(fetchImageCollectionsMap).toHaveBeenCalled())
-    await screen.findByRole('columnheader', { name: 'Also in' })
+    await screen.findByRole('columnheader', { name: 'Linked Collections' })
 
     const filterBar = screen.getByRole('region', { name: 'Filter by' })
-    await user.click(await within(filterBar).findByRole('button', { name: 'Also in' }))
+    await user.click(await within(filterBar).findByRole('button', { name: 'Linked Collection' }))
     await screen.findByRole('menuitemcheckbox', { name: 'Case Studies' })
     expect(
       screen.queryByRole('menuitemcheckbox', { name: 'Epithelium atlas' }),

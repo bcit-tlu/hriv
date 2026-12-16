@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -29,7 +29,7 @@ import {
   linkedElsewhereSummary,
 } from '../collectionUtils'
 import { getAttachableProgramIds } from '../programAttach'
-import { findCategoryPath, isCategoryHiddenInTree } from '../treeUtils'
+import { isCategoryHiddenInTree } from '../treeUtils'
 import AccessLevelField from './AccessLevelField'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
@@ -179,7 +179,7 @@ export default function CollectionEditDialog(props: CollectionEditDialogProps) {
             <Box>
               <Button onClick={() => setChoice('course')}>New course collection</Button>
               <Typography variant="body2" color="text.secondary">
-                Prepare teaching material in a Browse category. Starts&nbsp;Hidden.
+                Prepare teaching material in a Browse category. Starts&nbsp;Visible.
               </Typography>
             </Box>
           </DialogContent>
@@ -268,12 +268,10 @@ function CollectionForm({
           : 'sequence'
         : defaultType)
     setType(initialType)
-    // Course drafts start Hidden with a Public audience. A legacy curator
-    // without access levels has the same defaults.
-    const hiddenDefault = source == null && canFile && (course || accessLevelsEnabled !== true)
-    setVisibility(source?.visibility ?? (hiddenDefault ? 'public' : 'private'))
-    setCategoryId(source ? source.categoryId : hiddenDefault ? defaultCategoryId : null)
-    setHidden(source?.hidden ?? hiddenDefault)
+    const startFiled = canFile && (course || accessLevelsEnabled !== true)
+    setVisibility(source?.visibility ?? (startFiled ? 'public' : 'private'))
+    setCategoryId(source ? source.categoryId : startFiled ? defaultCategoryId : null)
+    setHidden(source?.hidden ?? (startFiled && !course))
     setSelectedProgramIds(new Set(source?.programIds ?? []))
     setSelectedGroupIds(new Set(source?.groupIds ?? []))
     setVersion(source?.version ?? null)
@@ -411,9 +409,18 @@ function CollectionForm({
   // picking Hidden itself is redundant — the option disables with the reason,
   // the EditImageModal "Hidden by category" convention (#1566).
   const categoryHidden = (course || isEdit) && isCategoryHiddenInTree(categories, categoryId)
-  const categoryPath =
-    course && categoryId != null ? findCategoryPath(categories, categoryId) : null
-  const inheritedScope = categoryPath?.some((cat) => cat.programIds.length || cat.groupIds.length)
+  const visibilityHintId = useId()
+  let submitLabel = isEdit ? 'Save' : 'Create'
+  if (course && !isEdit && !categoryHidden) {
+    submitLabel = hidden ? 'Create Hidden' : 'Create & Show'
+  }
+  const visibilityHint = hidden
+    ? 'Hidden from students until a curator shows the collection.'
+    : categoryHidden
+      ? 'Hidden from students while the category is hidden.'
+      : restricted
+        ? 'Students must meet both the category and audience requirements.'
+        : 'Visible to students with access to the category.'
 
   const handleViewCollection = () => {
     if (!onViewCollection) return
@@ -647,17 +654,6 @@ function CollectionForm({
           onChange={(e) => setDescription(e.target.value)}
         />
 
-        {course && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            {categoryHidden
-              ? 'Hidden by category. Students cannot see this collection.'
-              : hidden
-                ? canHideCollection
-                  ? 'Students cannot see this collection until you choose Hidden → Show collection.'
-                  : 'Hidden from students.'
-                : 'Shown to students who meet both the category and audience requirements.'}
-          </Typography>
-        )}
         <Box sx={{ mt: 2 }}>
           <AccessLevelField
             item="collection"
@@ -747,11 +743,6 @@ function CollectionForm({
             {course && categoryId == null && (
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                 Choose a category to place this collection in Browse.
-              </Typography>
-            )}
-            {inheritedScope && (
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                Category restrictions still apply. Students must also have access to this category.
               </Typography>
             )}
           </Box>
@@ -870,12 +861,33 @@ function CollectionForm({
           </Box>
         </Box>
       )}
-      <DialogActions>
+      <DialogActions
+        sx={
+          course ? { flexWrap: 'wrap', rowGap: 1, borderTop: 1, borderColor: 'divider' } : undefined
+        }
+      >
+        {course && (
+          <Typography
+            id={visibilityHintId}
+            role="status"
+            variant="body2"
+            color="text.secondary"
+            sx={{ flexGrow: 1, flexBasis: { xs: '100%', sm: 0 }, px: 2 }}
+          >
+            {visibilityHint}
+          </Typography>
+        )}
         <Button size="small" onClick={onClose} disabled={saving || deleting}>
           Cancel
         </Button>
-        <Button size="small" onClick={handleSubmit} variant="contained" disabled={!canSubmit}>
-          {isEdit ? 'Save' : 'Create'}
+        <Button
+          size="small"
+          onClick={handleSubmit}
+          variant="contained"
+          disabled={!canSubmit}
+          aria-describedby={course ? visibilityHintId : undefined}
+        >
+          {submitLabel}
         </Button>
       </DialogActions>
       {/* Unhiding gates Save behind the table flow's ShowItemConfirmDialog —

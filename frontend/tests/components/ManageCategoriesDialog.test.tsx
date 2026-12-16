@@ -128,6 +128,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
         programs={overrides.programs ?? programs}
         groups={overrides.groups ?? []}
         collectionHomesEnabled={overrides.collectionHomesEnabled}
+        onCollectionNavigate={overrides.onCollectionNavigate}
         onCollectionManage={onCollectionManage}
         onRequestMoveCollection={onRequestMoveCollection}
         onConvertCategoryToCollection={onConvertCategoryToCollection}
@@ -147,7 +148,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
 describe('ManageCategoriesDialog — basics', () => {
   it('renders dialog title and close button', () => {
     renderDialog()
-    expect(screen.getByText('Manage structure')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Manage Categories' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
   })
 
@@ -1532,17 +1533,20 @@ describe('ManageCategoriesDialog — collection leaf rows', () => {
     expect(leafRow.querySelector('svg[data-testid="LockIcon"]')).not.toBeNull()
   })
 
-  it('opens the collection member manager when the leaf label is clicked', async () => {
+  it('opens only the detail when the collection name is clicked', async () => {
     const user = userEvent.setup()
     const onCollectionManage = vi.fn()
+    const onCollectionNavigate = vi.fn()
     renderDialog({
       categories: treeWithLeaf(),
       collectionHomesEnabled: true,
+      onCollectionNavigate,
       onCollectionManage,
     })
 
     await user.click(screen.getByRole('button', { name: 'Practical set' }))
-    expect(onCollectionManage).toHaveBeenCalledWith(30)
+    expect(onCollectionNavigate).toHaveBeenCalledWith(30)
+    expect(onCollectionManage).not.toHaveBeenCalled()
   })
 
   it('renders no collection rows when the flag is off', () => {
@@ -1590,7 +1594,7 @@ describe('ManageCategoriesDialog — collection row menu', () => {
 
     await openLeafMenu(user)
     for (const name of [
-      'Manage',
+      'Manage Images',
       'Move',
       'Convert to personal collection',
       'Convert to category',
@@ -1634,13 +1638,13 @@ describe('ManageCategoriesDialog — collection row menu', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('opens the member manager from the Manage item', async () => {
+  it('opens the member manager from the Manage Images item', async () => {
     const user = userEvent.setup()
     const callbacks = allCallbacks()
     renderDialog({ categories: tree(), collectionHomesEnabled: true, ...callbacks })
 
     await openLeafMenu(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Manage' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Manage Images' }))
     expect(callbacks.onCollectionManage).toHaveBeenCalledWith(30)
   })
 
