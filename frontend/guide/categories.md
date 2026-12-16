@@ -39,48 +39,25 @@ order students see it. You can also drag tiles on the **Home** page.
 
 ## Collections in the tree
 
-The **Manage Categories** window also lists the collections filed in each
-category, in the same order they appear on Home — with a collection icon,
-a lock or eye-off cue when the collection is Private or Hidden, and its
-image count. Click a collection's name to open its page. To edit the
-images instead, choose **⋮ → Manage Images**.
+Click a collection name to open it. Choose **⋮ → Manage Images** to
+change its contents, or **Move** to file it in another category.
 
-- Drag a collection to reorder it among its siblings or nest it under a
-  different category. A collection is always a leaf: nothing can go inside
-  one, and dragging it to the top level is not possible. **Move** changes
-  the category, not the collection's ownership or type. Only the legacy
-  layout offers **Convert to personal collection**.
-- Depending on your permissions, the collection's **⋮** menu offers
-  **Manage Images**, **Move**, **Convert to category** (sequence collections —
-  linked images are dropped and saved views and labels are lost, so read
-  the confirmation), and **Delete** (images that live in it go to
-  **Recently deleted**).
-- A leaf category's **⋮** menu offers **Convert to collection** — its
-  images become the members of a new collection filed in the same spot,
-  keeping the name, cover and restrictions.
+![The collection row menu with Manage Images, Move, Convert to category and Delete](images/category-collection-menu.png)
+
+- Drag a collection to change its position within a category.
+- **Convert to category** drops links, saved views and labels. Check the
+  confirmation before you proceed.
+- **Delete** sends originals held by the collection to **Recently deleted**.
 
 ## Turning a category into a collection
 
-Some collections end up duplicating the category their images live in —
-the same set of images in both places, one as a Browse folder and one as
-a collection. The **One-category duplicates…** button at the bottom of
-the **Manage Categories** window opens a report of these pairs: every
-collection whose members all live in a single category.
+For a category containing only images, choose **⋮ → Convert to collection**.
+The new Course sequence takes the category's place and holds the originals
+in order. It keeps the cover, restrictions and Hidden state.
 
-- A pair where the collection is an **exact copy** of the category —
-  the same images, and the category has no sub-categories or other
-  collections — offers **Convert**. Converting moves the images into the
-  collection (keeping their order, saved views and labels), carries the
-  category's restrictions and Hidden state onto the collection, files
-  the collection where the category sat, and deletes the emptied
-  category. Students see exactly the same images before and after.
-  Convert refuses — saying what to adjust first — when converting could
-  widen access: the collection must sit beside the category, have no
-  student or staff owners, and have an audience that is open or already
-  matches the category's.
-- Every other pair describes what differs — extra images in the
-  category, sub-categories, or other collections the category holds —
-  so you can tidy it by hand first. Nothing is converted automatically.
+Already made a collection with the same images? **One-category duplicates…**
+lists matching pairs. Review the differences before choosing **Convert**.
+This moves the originals into the matching collection and removes the empty category.
 
 ## Move a category (make it a sub-category)
 
@@ -101,11 +78,9 @@ it — the **Visible to** radio:
   limits the category to students in them (see
   [Managing Groups](groups)).
 
-To hide a category from students, click **Hide Category** next to the
-dialog title: hidden categories (and everything inside them) disappear for
-students but stay visible to you in grey. A hidden restricted category
-keeps its program and group picks — showing it again restores them
-unchanged.
+Choose **Visible → Hide category** and save. The category and its contents
+disappear for students but stay visible to you in grey. Showing it again
+keeps the same program and group restrictions.
 
 You can also click the **eye** in the list to hide or show a category
 directly.
