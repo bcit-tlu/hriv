@@ -828,7 +828,8 @@ orphaned), `student_curated` (`true` when the creator (`user_id`, which
 survives ownership edits) or any user-owner is a student — drives the
 scope-cluster badge (tile, table Scope cell, detail header) and the
 graph legend), `image_count` (visible-to-caller), `cover_thumb`
-(pinned `cover_image_id` thumb when it resolves to a member visible to the
+(standalone thumbnail if `has_custom_cover` is true, otherwise the
+pinned `cover_image_id` thumb when it resolves to a member visible to the
 caller, else the first visible image thumb; `null` while `cover_blank` is
 set), `cover_image_id` (the honored
 pin, or `null` when the stored pin is unset or invisible to the caller),
@@ -1443,6 +1444,13 @@ collection's visible members and PATCHes the cover fields: the leading
 **None** row sets `cover_blank` (the tile renders the type-logo placeholder
 like an uncovered category), the **Automatic** row clears both states back
 to the first-member fallback, and a member row pins `cover_image_id`.
+Each of those choices removes a previous custom upload. Instructors and
+admins with edit authority also have **Upload cover** / **Replace cover**.
+The same versioned PATCH accepts `custom_cover` instead of a pin or blank
+flag, including on empty collections. It clears the pin and blank flag;
+membership changes leave it intact. See
+[standalone Browse covers](category-visibility-and-programs.md#standalone-browse-covers).
+
 Everywhere the type renders
 as a pill (detail header, edit dialog, manage table) it is the shared
 `CollectionTypeChip`: red (primary) outline and text on a white fill with

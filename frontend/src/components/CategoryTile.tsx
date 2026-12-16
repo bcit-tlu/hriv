@@ -62,7 +62,7 @@ interface CategoryTileProps {
   category: Category
   onClick: (category: Category) => void
   onMove?: (category: Category) => void
-  onSetCardImage?: (categoryId: number, imageId: number | null) => void
+  onSetCardImage?: (categoryId: number, imageId: number | null, customCover?: string) => void
   onEditName?: (category: Category) => void
   onImageRenewed?: (image: ApiImage) => void
   programs: Program[]
@@ -463,8 +463,8 @@ function CategoryTile({
         <CardImagePickerModal
           open
           onClose={() => setPickerOpen(false)}
-          onSave={(imageId) => {
-            onSetCardImage(category.id, imageId)
+          onSave={(...args) => {
+            onSetCardImage(category.id, ...args)
             setPickerOpen(false)
           }}
           category={category}

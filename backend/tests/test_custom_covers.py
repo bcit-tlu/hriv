@@ -1,0 +1,48 @@
+import base64
+from unittest.mock import AsyncMock
+
+import pytest
+import pyvips
+from fastapi import HTTPException
+
+from app.custom_covers import MAX_BYTES, export_cover, import_cover, prepare_cover
+from app.models import Category, Collection
+from app.routers.covers import get_cover
+
+
+@pytest.mark.parametrize("format", ["png", "jpeg", "webp"])
+async def test_cover_round_trip(format: str) -> None:
+    image = pyvips.Image.black(64, 32, bands=3)
+    raw = image.write_to_buffer(f".{format}")
+    jpeg = await prepare_cover(f"data:image/{format};base64," + base64.b64encode(raw).decode())
+    assert jpeg.startswith(b"\xff\xd8\xff")
+    cat = Category(custom_cover_jpeg=jpeg, custom_cover_key="old")
+    restored = Collection()
+    import_cover(restored, export_cover(cat))
+    assert restored.custom_cover_jpeg == jpeg
+    assert restored.custom_cover_key and restored.custom_cover_key != cat.custom_cover_key
+
+
+@pytest.mark.parametrize("data", [
+    "https://example.org/image.jpg", "data:image/svg+xml;base64,AAAA",
+    "data:image/png;base64,invalid!", "data:image/jpeg;base64,AAAA",
+])
+async def test_invalid_cover(data: str) -> None:
+    with pytest.raises(HTTPException) as exc:
+        await prepare_cover(data)
+    assert exc.value.status_code == 422
+
+
+async def test_cover_size_limit() -> None:
+    oversized = "data:image/png;base64," + "A" * (4 * ((MAX_BYTES + 2) // 3) + 4)
+    with pytest.raises(HTTPException) as exc:
+        await prepare_cover(oversized)
+    assert exc.value.status_code == 413
+
+
+async def test_cover_requires_signed_url() -> None:
+    db = AsyncMock()
+    with pytest.raises(HTTPException) as exc:
+        await get_cover("categories", 1, db=db)
+    assert exc.value.status_code == 401
+    db.scalar.assert_not_awaited()

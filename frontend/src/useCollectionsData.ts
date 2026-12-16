@@ -1272,13 +1272,17 @@ export function useCollectionsData({
   )
 
   /**
-   * Pin a member image as the tile cover (`null` restores the first-member
-   * fallback) — the tile's cover-picker save. Serialized with the other
+   * Save a custom cover, member pin, blank or automatic fallback. Serialized with the other
    * versioned writes through `mutationQueue` and merged-on-409 like
    * `setHidden`; `canEdit`-gated like the other content fields.
    */
   const setCoverImage = useCallback(
-    (id: number, imageId: number | null, blank = false): Promise<Collection> => {
+    (
+      id: number,
+      imageId: number | null,
+      blank = false,
+      customCover?: string,
+    ): Promise<Collection> => {
       const run = async (prior: Collection | null): Promise<Collection> => {
         let baseline = baselineFor(id, prior)
         if (!baseline || baseline.id !== id) {
@@ -1289,8 +1293,9 @@ export function useCollectionsData({
             await updateCollection(
               id,
               {
-                cover_image_id: imageId,
-                cover_blank: blank,
+                ...(customCover
+                  ? { custom_cover: customCover }
+                  : { cover_image_id: imageId, cover_blank: blank }),
                 version: baseline.version,
               },
               followupAdminAccess(baseline),

@@ -453,6 +453,7 @@ class CategoryCreate(CategoryBase):
 
 
 class CategoryUpdate(BaseModel):
+    custom_cover: str | None = None
     label: str | None = None
     parent_id: int | None = None
     program_ids: list[int] | None = None
@@ -505,6 +506,7 @@ class CategoryOut(CategoryBase):
     # thumbnail-only token so it cannot unlock the full tile set.
     card_image_id: int | None = None
     card_thumb: str | None = None
+    has_custom_cover: bool = False
 
     model_config = {"from_attributes": True, "populate_by_name": True}
 
@@ -545,6 +547,7 @@ class CategoryOut(CategoryBase):
                 result["metadata_extra"] = metadata_override
             result["card_image_id"] = getattr(data, "_card_image_id", None)
             result["card_thumb"] = getattr(data, "_card_thumb", None)
+            result["has_custom_cover"] = bool(getattr(data, "custom_cover_key", None))
             return result
         return data
 
@@ -1190,9 +1193,9 @@ class CollectionSummaryOut(BaseModel):
     homed_count: int = 0
     linked_count: int = 0
     cover_thumb: str | None = None
+    has_custom_cover: bool = False
     # Pinned cover member (``collections.cover_image_id``) when it resolves
-    # to an image visible to the caller; ``None`` means the tile uses the
-    # first-member fallback.
+    # to an image visible to the caller and no custom cover is set.
     cover_image_id: int | None = None
     # Explicit "no cover" pick: the tile renders the type-logo placeholder
     # and ``cover_thumb`` is ``None`` even with members present.
@@ -1599,6 +1602,7 @@ class CollectionUpdate(BaseModel):
     # any pinned member; a ``cover_image_id`` write clears the flag — the
     # two states are mutually exclusive.
     cover_blank: bool | None = None
+    custom_cover: str | None = None
     version: int
 
     _validate_name = field_validator("name", mode="before")(normalize_optional_nonblank_value)

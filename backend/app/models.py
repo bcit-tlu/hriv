@@ -156,7 +156,13 @@ class Group(Base):
     )
 
 
-class Category(Base):
+class CustomCover:
+    # Only the key travels with Browse queries. The JPEG is fetched on demand.
+    custom_cover_key: Mapped[str | None] = mapped_column(String(32))
+    custom_cover_jpeg: Mapped[bytes | None] = mapped_column(deferred=True)
+
+
+class Category(CustomCover, Base):
     __tablename__ = "categories"
     __table_args__ = (
         # Named explicitly (matches the Alembic baseline) so that
@@ -970,7 +976,7 @@ class BoardMarker(Base):
     marker: Mapped["Marker"] = relationship("Marker", lazy="selectin")
 
 
-class Collection(Base):
+class Collection(CustomCover, Base):
     """A user- and/or program-owned grouping of existing images.
 
     Collections never duplicate image or category rows; they reference

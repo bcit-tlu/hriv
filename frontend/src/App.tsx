@@ -2856,8 +2856,8 @@ export default function App() {
   )
 
   const handleSetCollectionCoverImage = useCallback(
-    (collection: { id: number }, imageId: number | null, blank = false) => {
-      void setCollectionCoverImage(collection.id, imageId, blank)
+    (collection: { id: number }, imageId: number | null, blank = false, customCover?: string) => {
+      void setCollectionCoverImage(collection.id, imageId, blank, customCover)
         .then(() => {
           refreshCategories()
           reloadMyCollectionsShelf()
@@ -4349,11 +4349,13 @@ export default function App() {
         <CollectionCoverPickerModal
           open
           onClose={() => setCoverPickerFor(null)}
-          onSave={(imageId, blank) => {
+          onSave={(...args) => {
             const target = coverPickerFor
             setCoverPickerFor(null)
-            handleSetCollectionCoverImage(target, imageId, blank)
+            handleSetCollectionCoverImage(target, ...args)
           }}
+          canUpload={canEditContent}
+          currentCustomCover={coverPickerFor.hasCustomCover ? coverPickerFor.coverThumb : null}
           images={coverPickerFor.images}
           currentImageId={coverPickerFor.coverImageId}
           currentBlank={coverPickerFor.coverBlank}

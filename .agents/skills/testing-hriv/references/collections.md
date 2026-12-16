@@ -89,6 +89,10 @@ Collection destination list must not inherit elevated rows from this toggle.
   thumbnails in disposable local fixtures, make and save the selection through
   the UI, then verify the card and its cover after reload. Restore any seed
   thumbnail you change.
+- **Standalone covers:** On an empty collection and category, use **Upload
+  cover** with a small local PNG, then replace it. Confirm the signed
+  thumbnail changes after Save and the image count stays zero. See
+  [test case 6b](../../../../docs/TESTING.md#test-case-6b-standalone-browse-covers).
 - **Drawer layout:** Use a genuinely overflowing Browse category, not only a
   short root page. The footer is sticky wherever the drawer is enabled: Browse
   root and category pages, the image viewer, and the Collections pages.

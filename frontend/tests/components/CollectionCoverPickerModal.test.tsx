@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import CollectionCoverPickerModal from '../../src/components/CollectionCoverPickerModal'
 import { makeImage } from '../helpers/fixtures'
 
@@ -20,6 +21,39 @@ function renderPicker(overrides: Partial<Parameters<typeof CollectionCoverPicker
 }
 
 describe('CollectionCoverPickerModal', () => {
+  it('replaces a custom cover without adding a member', async () => {
+    const user = userEvent.setup()
+    const props = renderPicker({ images: [], currentCustomCover: '/cover', canUpload: true })
+    expect(screen.getByRole('button', { name: 'Replace cover' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await user.upload(
+      screen.getByLabelText('Custom cover file'),
+      new File(['photo'], 'tile.jpg', { type: 'image/jpeg' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(props.onSave).toHaveBeenCalledWith(null, false, 'data:image/jpeg;base64,cGhvdG8=')
+  })
+
+  it('keeps member and fallback choices available without upload privileges', () => {
+    const props = renderPicker({ currentCustomCover: '/cover' })
+    expect(screen.queryByLabelText('Custom cover file')).toBeNull()
+    expect(screen.getByRole('radio', { name: 'Use custom cover' })).toBeChecked()
+    fireEvent.click(screen.getByText('Automatic'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(props.onSave).toHaveBeenCalledWith(null, false)
+  })
+
+  it('rejects an oversized upload without changing the selection', async () => {
+    const user = userEvent.setup()
+    const props = renderPicker({ canUpload: true, currentImageId: 11 })
+    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' })
+    await user.upload(screen.getByLabelText('Custom cover file'), big)
+    expect(screen.getByRole('alert')).toHaveTextContent('5 MB')
+    expect(screen.getByRole('radio', { name: /Frontal/ })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(props.onSave).not.toHaveBeenCalled()
+  })
+
   it('saves the picked member id and clears the blank flag', () => {
     const props = renderPicker()
     const modal = screen.getByRole('dialog')

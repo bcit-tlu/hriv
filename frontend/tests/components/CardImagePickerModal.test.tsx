@@ -148,6 +148,48 @@ const emptyCategory: Category = {
 }
 
 describe('CardImagePickerModal', () => {
+  it('previews a standalone cover on an empty category and waits for Save', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    render(
+      <CardImagePickerModal
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        category={emptyCategory}
+        currentImageId={null}
+      />,
+    )
+    await user.upload(
+      screen.getByLabelText('Custom cover file'),
+      new File(['photo'], 'tile.png', { type: 'image/png' }),
+    )
+    const preview = await screen.findByAltText('Custom cover preview')
+    expect(preview).toHaveAttribute('src', 'data:image/png;base64,cGhvdG8=')
+    expect(onSave).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith(null, preview.getAttribute('src'))
+  })
+
+  it('clears an existing upload even without a member pin', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    render(
+      <CardImagePickerModal
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        category={{ ...emptyCategory, hasCustomCover: true, cardThumb: '/cover' }}
+        currentImageId={null}
+      />,
+    )
+    expect(screen.getByRole('radio', { name: 'Use custom cover' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith(null)
+  })
+
   it('renders image list from category and children', () => {
     render(
       <CardImagePickerModal

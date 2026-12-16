@@ -389,6 +389,17 @@ Collections also appear in the top-bar **Search** — both name and
 description are searched, and the **Collections** chip narrows results to
 just collections. Choosing a result opens it here.
 
+## Choose a tile cover
+
+Click **Set cover image** on an editable collection tile. Instructors
+and admins can select **Upload cover** or **Replace cover**, choose a
+JPEG, PNG or WebP up to 5 MB, check the preview and click **Save**.
+This works even with no members. The cover is visible to everyone who
+can see the collection and does not become a library image.
+
+To remove the upload, pick a member, **Automatic** (first visible image)
+or **None** (collection icon), then **Save**.
+
 ## Edit or delete
 
 If you own a collection (or teach in the program that owns it), the card

@@ -18,10 +18,15 @@ course ↔ personal conversion, and the decision-24 category-delete block:
 Gated on ``TEST_DATABASE_URL`` like ``test_collection_home_writes_db.py``.
 """
 
+import base64
+import json
 import os
+from unittest.mock import Mock
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import pytest
+import pyvips
 from fastapi import HTTPException
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import (
@@ -48,9 +53,11 @@ from app.models import (
     user_programs,
 )
 from app.routers.categories import (
+    _load_tree,
     category_delete_impact,
     convert_category_to_collection_endpoint,
     delete_category,
+    update_category,
 )
 from app.routers.collections import (
     absorb_category_endpoint,
@@ -62,15 +69,19 @@ from app.routers.collections import (
     convert_to_category_impact,
     delete_collection,
     move_collection,
+    update_collection,
 )
+from app.routers.covers import get_cover
 from app.routers.images import delete_image
 from app.routers.recycle_bin import restore_recycle_bin_images
 from app.tile_order import load_scope_tiles
 from app.schemas import (
     AbsorbCategoryRequest,
+    CategoryUpdate,
     CollectionBulkDelete,
     CollectionBulkUpdate,
     CollectionMove,
+    CollectionUpdate,
     ConvertToCategoryRequest,
     RecycleBinRestoreRequest,
 )
@@ -565,6 +576,72 @@ async def test_restore_destination_modes_mutually_exclusive() -> None:
 # ---------------------------------------------------------------------------
 # Convert category to collection (issue §3)
 # ---------------------------------------------------------------------------
+
+
+async def test_standalone_cover_on_empty_tiles(session_factory) -> None:
+    def upload(value: int) -> str:
+        png = (pyvips.Image.black(1024, 512) + value).cast("uchar").pngsave_buffer()
+        return "data:image/png;base64," + base64.b64encode(png).decode()
+
+    def token(url: str) -> str:
+        return parse_qs(urlsplit(url).query)["token"][0]
+
+    async with session_factory() as db:
+        instructor = await _get_user(db, await _new_user(db, "instructor"))
+        parent = await _new_category(db)
+        cid = await _new_category(db, parent_id=parent)
+        cat = await db.get(Category, cid)
+        cat.metadata_ = {"card_image_id": 999, "other": "keep"}
+        await db.commit()
+        response = await update_category(
+            cid, CategoryUpdate(custom_cover=upload(0)),
+            Mock(headers={"If-Match": '"1"'}), instructor, db,
+        )
+        saved = json.loads(response.body)
+        assert saved["version"] == 2 and saved["has_custom_cover"]
+        assert saved["metadata_extra"] == {"other": "keep"}
+        assert saved["card_image_id"] is None
+        original = token(saved["card_thumb"])
+        jpeg = (await get_cover("categories", cid, original, db)).body
+        image = pyvips.Image.new_from_buffer(jpeg, "")
+        assert (image.width, image.height) == (512, 256)
+        with pytest.raises(HTTPException) as mismatch:
+            await get_cover("collections", cid, original, db)
+        assert mismatch.value.status_code == 403
+
+    async with session_factory() as db:
+        tree = await _load_tree(db, parent, user_role="student",
+                                user_program_ids=set(), user_group_ids=set())
+        tile = next(row for row in tree if row.id == cid)
+        assert tile.has_custom_cover and not tile.images
+        assert (await get_cover("categories", cid, token(tile.card_thumb), db)).body == jpeg
+        coll = await convert_category_to_collection_endpoint(cid, instructor, db)
+        assert coll.has_custom_cover and coll.image_count == 0
+        old = token(coll.cover_thumb)
+        assert (await get_cover("collections", coll.id, old, db)).body == jpeg
+
+    async with session_factory() as db:
+        updated = await update_collection(
+            coll.id, CollectionUpdate(version=coll.version, custom_cover=upload(255)), instructor, db,
+        )
+        assert updated.has_custom_cover and not updated.images and not updated.cover_blank
+        assert updated.cover_image_id is None
+        with pytest.raises(HTTPException) as replaced:
+            await get_cover("collections", coll.id, old, db)
+        assert replaced.value.status_code == 404
+        new_jpeg = (await get_cover("collections", coll.id, token(updated.cover_thumb), db)).body
+        assert new_jpeg != jpeg
+        result = await convert_collection_to_category_endpoint(
+            coll.id, ConvertToCategoryRequest(), instructor, db,
+        )
+        restored = result.category
+        assert restored.has_custom_cover
+        assert (await get_cover("categories", restored.id, token(restored.card_thumb), db)).body == new_jpeg
+        clear = await update_category(
+            restored.id, CategoryUpdate(metadata_extra={"card_image_id": None}),
+            Mock(headers={}), instructor, db,
+        )
+        assert json.loads(clear.body)["card_thumb"] is None
 
 
 @pytest.mark.parametrize("domains", [False, True])

@@ -1,0 +1,111 @@
+import { useRef, useState } from 'react'
+import UploadIcon from '@mui/icons-material/Upload'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Radio from '@mui/material/Radio'
+import Typography from '@mui/material/Typography'
+
+interface CustomCoverFieldProps {
+  canUpload: boolean
+  current?: string | null
+  selected: boolean
+  onSelect: (upload?: string) => void
+  onReading: (reading: boolean) => void
+}
+
+const formats = ['image/jpeg', 'image/png', 'image/webp']
+
+export default function CustomCoverField({
+  canUpload,
+  current,
+  selected,
+  onSelect,
+  onReading,
+}: CustomCoverFieldProps) {
+  const input = useRef<HTMLInputElement>(null)
+  const [upload, setUpload] = useState<string>()
+  const [error, setError] = useState('')
+  const preview = upload ?? current
+  if (!canUpload && !preview) return null
+
+  const read = (file: File) => {
+    if (!formats.includes(file.type) || file.size > 5 * 1024 * 1024 || !file.size) {
+      setError('Choose a JPEG, PNG or WebP file up to 5 MB.')
+      return
+    }
+    setError('')
+    onReading(true)
+    const reader = new FileReader()
+    reader.onloadend = () => {
+      onReading(false)
+      if (typeof reader.result !== 'string') {
+        setError('Could not read that file. Choose another image.')
+        return
+      }
+      setUpload(reader.result)
+      onSelect(reader.result)
+    }
+    reader.readAsDataURL(file)
+  }
+
+  return (
+    <Box sx={{ mb: 2 }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+        {preview && (
+          <Box
+            component="label"
+            sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}
+          >
+            <Radio
+              size="small"
+              checked={selected}
+              onChange={() => onSelect(upload)}
+              inputProps={{ 'aria-label': 'Use custom cover' }}
+            />
+            <Box
+              component="img"
+              src={preview}
+              alt="Custom cover preview"
+              sx={{ width: 100, height: 60, objectFit: 'cover', borderRadius: 1 }}
+            />
+            <Typography variant="body2">{upload ? 'New cover' : 'Custom cover'}</Typography>
+          </Box>
+        )}
+        {canUpload && (
+          <>
+            <input
+              hidden
+              ref={input}
+              type="file"
+              accept={formats.join(',')}
+              aria-label="Custom cover file"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) read(file)
+              }}
+            />
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<UploadIcon />}
+              onClick={() => input.current?.click()}
+            >
+              {preview ? 'Replace cover' : 'Upload cover'}
+            </Button>
+          </>
+        )}
+      </Box>
+      {canUpload && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          JPEG, PNG or WebP up to 5 MB. Used only on the tile, not added to the image library.
+        </Typography>
+      )}
+      {error && (
+        <Typography role="alert" variant="body2" color="error">
+          {error}
+        </Typography>
+      )}
+    </Box>
+  )
+}

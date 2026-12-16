@@ -16,6 +16,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import type { Category, ImageItem } from '../types'
+import CustomCoverField from './CustomCoverField'
 
 interface FlatImage {
   image: ImageItem
@@ -56,7 +57,7 @@ function collectImages(
 interface CardImagePickerModalProps {
   open: boolean
   onClose: () => void
-  onSave: (imageId: number | null) => void
+  onSave: (imageId: number | null, customCover?: string) => void
   category: Category
   currentImageId: number | null
 }
@@ -68,19 +69,34 @@ export default function CardImagePickerModal({
   category,
   currentImageId,
 }: CardImagePickerModalProps) {
-  const [selectedId, setSelectedId] = useState<number | null>(currentImageId)
+  const [selectedId, setSelectedId] = useState<number | null | 'custom'>(
+    category.hasCustomCover ? 'custom' : currentImageId,
+  )
+  const [upload, setUpload] = useState<string>()
+  const [reading, setReading] = useState(false)
 
   const allImages = useMemo(() => collectImages(category, ''), [category])
   const anyLimited = allImages.some((row) => row.hidden || row.restricted)
 
   const handleSave = () => {
-    onSave(selectedId)
+    if (selectedId === 'custom') onSave(null, upload)
+    else onSave(selectedId)
   }
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>Choose Card Image</DialogTitle>
       <DialogContent>
+        <CustomCoverField
+          canUpload
+          current={category.hasCustomCover ? category.cardThumb : null}
+          selected={selectedId === 'custom'}
+          onSelect={(value) => {
+            setUpload(value)
+            setSelectedId('custom')
+          }}
+          onReading={setReading}
+        />
         {anyLimited && (
           <Typography variant="body2" color="text.secondary" sx={{ pb: 1 }}>
             {LIMITED_VISIBILITY_NOTE}
@@ -155,7 +171,12 @@ export default function CardImagePickerModal({
         <Button size="small" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="small" variant="contained" onClick={handleSave}>
+        <Button
+          size="small"
+          variant="contained"
+          disabled={reading || (selectedId === 'custom' && !upload)}
+          onClick={handleSave}
+        >
           Save
         </Button>
       </DialogActions>

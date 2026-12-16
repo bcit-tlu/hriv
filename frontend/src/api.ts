@@ -456,6 +456,7 @@ export interface ApiCategory {
    *  thumbnail-only token so it renders even when the pinned image is not
    *  otherwise visible to the caller. */
   card_thumb?: string | null
+  has_custom_cover?: boolean
 }
 
 export interface ApiCategoryTree extends ApiCategory {
@@ -627,6 +628,7 @@ export function updateCategory(
     group_ids?: number[]
     status?: string
     metadata_extra?: Record<string, unknown>
+    custom_cover?: string
   },
   /** Pass the current category version for optimistic concurrency control */
   version?: number,
@@ -950,7 +952,8 @@ export interface ApiCollectionSummary {
   homed_count?: number
   linked_count?: number
   cover_thumb: string | null
-  /** Pinned cover member; `null` = first-member fallback. */
+  has_custom_cover?: boolean
+  /** Pinned cover member, if any. */
   cover_image_id: number | null
   /** Explicit "no cover" pick — the tile renders the type-logo placeholder. */
   cover_blank: boolean
@@ -1327,6 +1330,7 @@ export function updateCollection(
     cover_image_id?: number | null
     /** Explicit "no cover" pick — clears any pin when `true`. */
     cover_blank?: boolean
+    custom_cover?: string
     version: number
   },
   adminAccess?: boolean,

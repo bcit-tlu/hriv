@@ -196,6 +196,7 @@ export function apiCollectionSummaryToSummary(api: ApiCollectionSummary): Collec
     linkedCount: api.linked_count ?? 0,
     coverThumb: api.cover_thumb,
     coverImageId: api.cover_image_id,
+    hasCustomCover: api.has_custom_cover,
     coverBlank: api.cover_blank,
     version: api.version,
     categoryId: api.category_id,

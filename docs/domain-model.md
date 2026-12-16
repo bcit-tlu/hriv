@@ -113,6 +113,15 @@ the schema** — change the model _and_ generate a migration in the same PR (see
   deleted.
 - See [Groups](groups.md) for membership/lifecycle invariants.
 
+### Standalone covers (`0059_custom_covers`)
+
+Category and Collection each store a nullable `custom_cover_key` and
+`custom_cover_jpeg` (deferred `bytea`, longest edge 512 px). Only the key
+is needed to sign the thumbnail URL on list and tree reads. Replacing an
+upload rotates the key; clearing or choosing an existing image removes
+both fields. Conversion carries the thumbnail to the new tile, not to
+an image row. No separate file cleanup or image processing job is needed.
+
 ### Collection _(added in `0030_collections`; multi-owner in `0032`; `hidden` in `0033`; `cover_image_id` in `0034`; `cover_blank` in `0035`)_
 
 - **Purpose:** user- or program-owned grouping of existing images for

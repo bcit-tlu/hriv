@@ -15,17 +15,20 @@ import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { visuallyHidden } from '@mui/utils'
 import type { ImageItem } from '../types'
+import CustomCoverField from './CustomCoverField'
 
 /** The picker's staged choice: the blank tile, the first-member
  *  fallback, or a pinned member. */
-type CoverChoice = 'blank' | 'auto' | number
+type CoverChoice = 'blank' | 'auto' | 'custom' | number
 
 interface CollectionCoverPickerModalProps {
   open: boolean
   onClose: () => void
   /** Called with the picked member id (`null` when the fallback or the
    *  blank tile is picked) and whether the explicit blank tile is wanted. */
-  onSave: (imageId: number | null, blank: boolean) => void
+  onSave: (imageId: number | null, blank: boolean, customCover?: string) => void
+  canUpload?: boolean
+  currentCustomCover?: string | null
   /** Collection members visible to the caller, in member order — the
    *  detail record's `images` (summaries carry none, so the caller loads
    *  the collection before opening this). */
@@ -53,13 +56,18 @@ export default function CollectionCoverPickerModal({
   images,
   currentImageId,
   currentBlank,
+  canUpload = false,
+  currentCustomCover,
 }: CollectionCoverPickerModalProps) {
   const [choice, setChoice] = useState<CoverChoice>(
-    currentBlank ? 'blank' : (currentImageId ?? 'auto'),
+    currentCustomCover ? 'custom' : currentBlank ? 'blank' : (currentImageId ?? 'auto'),
   )
+  const [upload, setUpload] = useState<string>()
+  const [reading, setReading] = useState(false)
 
   const handleSave = () => {
-    if (choice === 'blank') onSave(null, true)
+    if (choice === 'custom') onSave(null, false, upload)
+    else if (choice === 'blank') onSave(null, true)
     else if (choice === 'auto') onSave(null, false)
     else onSave(choice, false)
   }
@@ -92,6 +100,16 @@ export default function CollectionCoverPickerModal({
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>Choose Cover Image</DialogTitle>
       <DialogContent>
+        <CustomCoverField
+          canUpload={canUpload}
+          current={currentCustomCover}
+          selected={choice === 'custom'}
+          onSelect={(value) => {
+            setUpload(value)
+            setChoice('custom')
+          }}
+          onReading={setReading}
+        />
         {images.length === 0 && (
           <Typography variant="body2" color="text.secondary" sx={{ pb: 1 }}>
             No images available in this collection.
@@ -147,7 +165,12 @@ export default function CollectionCoverPickerModal({
         <Button size="small" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="small" variant="contained" onClick={handleSave}>
+        <Button
+          size="small"
+          variant="contained"
+          disabled={reading || (choice === 'custom' && !upload)}
+          onClick={handleSave}
+        >
           Save
         </Button>
       </DialogActions>

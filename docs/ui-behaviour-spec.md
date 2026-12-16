@@ -1330,6 +1330,17 @@ committed on Save) in the edit modals.
 - Category tile titles expose the full category name in a hover tooltip.
 - Image tiles expose the full image name in a hover tooltip.
 
+#### Custom category and collection covers
+
+- **Given** an instructor or admin editing a tile, **When** they choose
+  **Upload cover** or **Replace cover**, **Then** the picker previews the
+  file even if the tile has no images. **Cancel** discards the draft.
+  **Save** replaces the cover without changing membership or image counts.
+- **Given** an uploaded cover, **When** the editor saves a member,
+  category **Clear**, collection **None** or **Automatic**, **Then** the
+  new selection replaces the upload. Other collection editors retain their
+  regular choices but cannot upload files.
+
 #### Category card covers (#1609)
 
 - **Given** a category whose card pin resolves to an **inactive** image, an

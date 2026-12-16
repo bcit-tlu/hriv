@@ -30,6 +30,7 @@ from .collection_homes import (
     detach_terminal_home_writes,
     home_eligibility_error,
 )
+from .custom_covers import copy_cover
 from .database import settings
 from .models import (
     BulkImportJob,
@@ -282,7 +283,9 @@ async def convert_category_to_collection(
     # Carry the cover pin only when it points at an image that becomes a
     # member — a dangling pin would silently fall back to the first member.
     pin = (cat.metadata_ or {}).get("card_image_id")
-    if isinstance(pin, int) and pin in member_ids:
+    if cat.custom_cover_key:
+        await copy_cover(db, cat, collection)
+    elif isinstance(pin, int) and pin in member_ids:
         collection.cover_image_id = pin
     # Substitute the collection tile at the category's index in the parent
     # scope and persist contiguous positions: copying sort_order alone
@@ -528,7 +531,9 @@ async def convert_collection_to_category(
     # members keep their rows' identity only as images in the new scope.
     cover_image_id: int | None = None
     cover_thumb: str | None = None
-    if collection.cover_image_id in homed:
+    if collection.custom_cover_key:
+        await copy_cover(db, collection, category)
+    elif collection.cover_image_id in homed:
         category.metadata_ = {"card_image_id": collection.cover_image_id}
         cover_image_id = collection.cover_image_id
         cover_thumb = homed[collection.cover_image_id].thumb
@@ -1052,11 +1057,14 @@ async def absorb_category_into_collection(
     # collection's existing cover wins.
     pin = (cat.metadata_ or {}).get("card_image_id")
     if (
-        collection.cover_image_id is None
-        and isinstance(pin, int)
-        and pin in member_ids
+        not collection.custom_cover_key
+        and collection.cover_image_id is None
+        and not collection.cover_blank
     ):
-        collection.cover_image_id = pin
+        if cat.custom_cover_key:
+            await copy_cover(db, cat, collection)
+        elif isinstance(pin, int) and pin in member_ids:
+            collection.cover_image_id = pin
     await db.flush()
     # Substitute the collection tile at the category's index in the parent
     # scope and persist contiguous positions (copying sort_order alone

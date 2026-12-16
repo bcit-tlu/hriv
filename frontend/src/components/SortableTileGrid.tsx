@@ -307,7 +307,7 @@ export interface SortableTileGridProps {
 
   onCategoryClick: (cat: Category) => void
   onMoveCategory?: (cat: Category) => void
-  onSetCardImage?: (categoryId: number, imageId: number | null) => void
+  onSetCardImage?: (categoryId: number, imageId: number | null, customCover?: string) => void
   onEditCategoryName?: (cat: Category) => void
   onDropImageOnCategory?: (imageId: number, categoryId: number) => void
   onDropCategoryOnCategory?: (categoryId: number, targetCategoryId: number) => void

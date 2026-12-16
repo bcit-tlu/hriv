@@ -2658,6 +2658,27 @@ describe('useCollectionsData', () => {
       expect(result.current.detail?.hidden).toBe(true)
     })
 
+    it('saves a custom thumbnail through the versioned collection write', async () => {
+      fetchCollectionsMock.mockResolvedValue([makeApiCollectionSummary({ id: 1, version: 3 })])
+      fetchCollectionMock.mockResolvedValueOnce(makeApiCollection({ id: 1, version: 3 }))
+      updateCollectionMock.mockResolvedValueOnce(
+        makeApiCollection({ id: 1, version: 4, has_custom_cover: true, cover_thumb: '/cover' }),
+      )
+      const { result } = renderData({ selectedCollectionId: 1 })
+      await waitFor(() => expect(result.current.detail?.version).toBe(3))
+      const cover = 'data:image/png;base64,cGhvdG8='
+      await act(async () => {
+        await result.current.setCoverImage(1, null, false, cover)
+      })
+      expect(updateCollectionMock).toHaveBeenCalledWith(
+        1,
+        { custom_cover: cover, version: 3 },
+        false,
+      )
+      expect(result.current.detail?.hasCustomCover).toBe(true)
+      expect(result.current.detail?.coverThumb).toBe('/cover')
+    })
+
     it('setCoverImage PATCHes the pinned member with the detail version', async () => {
       fetchCollectionsMock.mockResolvedValue([makeApiCollectionSummary({ id: 1, version: 3 })])
       fetchCollectionMock.mockResolvedValueOnce(makeApiCollection({ id: 1, version: 3 }))
