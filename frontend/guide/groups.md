@@ -29,7 +29,7 @@ from those categories first.
 3. Tick the checkbox for each student — the header checkbox selects everyone
    on the page — then click **Add to group**.
 
-Members appear with a **Member** chip; use the trash icon to remove one.
+Members appear with a **Member** chip. Choose **Remove** to take someone out.
 
 ## Add instructors
 
@@ -43,16 +43,13 @@ last one.
 
 ## Restrict a category to a group
 
-Groups don't do anything until you attach them to a category:
-
-1. Open **Manage → Categories**.
-2. Click the **pencil** on the category.
-3. Under **Groups**, choose **Specific groups** and tick your group.
+Open **Manage → Categories** and click the pencil beside a category.
+Choose **Restricted**, select your group and save.
 
 ![Restricting a category to a group](images/category-edit.png)
 
-Now only students in that group (and in any required programs) can see the
-category and its images.
+In this example, a student must belong to **Studio A** and either
+**Digital Design** or **Photography**.
 
 ::: warning Restrictions combine
 If a category has both program and group restrictions, students need to be

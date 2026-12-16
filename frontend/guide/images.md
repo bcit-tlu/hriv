@@ -9,13 +9,13 @@ fastest way to find, fix, or tidy a set of images.
 
 ![Filtering the table](images/images-filters.png)
 
-- **Filter** — the **FILTER BY** row above the table has a button per column.
-  Click one (e.g. _Category_) and type or tick values to narrow the list.
-  Active filters show as removable chips.
+- **Filter** — choose **Location** to narrow the list by category.
+  Remove a filter by clicking the × on its chip.
 - **Sort** — click a column heading to sort; click again to reverse.
-- **Choose columns** — the **column icon** shows/hides columns.
-  Turn on **Uploaded by** to see who uploaded each image (`—` when it
-  isn't known).
+- **Choose columns** — turn on **Uploaded by** to see who added each image.
+- **Location** shows where the original lives. **Linked Collections** lists
+  other collections that include it. Follow a name to open that collection,
+  or use the **Linked Collection** filter to narrow the table instead.
 - Tick the **checkboxes** on the left to select images for bulk actions.
 
 ![Bulk actions](images/images-bulk.png)
@@ -39,9 +39,10 @@ to open **Edit Details**.
 ## Move an image to a different category or collection
 
 - **Drag** the image tile onto a category (on Home or in the Manage list).
-- Or use ⋮ → **Move** in the table to pick a destination from a list. The list also offers sequence collections
-  that can hold their own images — filed ones sit under their category,
-  and your own unfiled ones appear under **Personal**.
+- Or use ⋮ → **Move** in the table. Eligible Course sequences appear under
+  their category. To include the image in a Personal collection, use
+  **Add to Collection** in the viewer instead. That adds a link, leaving
+  the original in place.
 - Or change **Category** inside **Edit Details** (category destinations
   only there).
 - **Bulk:** select rows in the table → **Bulk Edit** → the destination
@@ -71,9 +72,7 @@ A box you draw stays private until you save or share it:
 - **Padlock** — saves your boxes to the image so everyone who views it sees
   them (and can't move them). Unlock to edit again. It only appears when
   there are boxes to lock, or while boxes are locked.
-- **Share View** — copies a link that opens the image with your boxes drawn.
-  With Markers enabled, open the viewer's right panel and choose its middle
-  link icon (**Links**), then the **Share View** button, instead of the header button.
+- **Share View** copies a link to the image with your boxes drawn.
 - **X** — clears all boxes. It only appears when there are unlocked boxes to clear.
 
 ## Annotating an image
@@ -114,13 +113,14 @@ hide, and the keyboard mirrors the toolbar: **L** toggles the laser, **I** the p
 
 ## Hide an image
 
-Open **Edit Details** and click **Hide Image** (top right). Hidden images
-turn grey for you and disappear for students. Click again to show it.
+Open the **Visible** menu beside the image name and choose **Hide image**.
+Hidden images turn grey for you and disappear for students.
 
 ## Delete images
 
 - **One image:** ⋮ → **Delete** in the table (or inside Edit Details).
-- **Many:** select the checkboxes → **Delete Selected**.
+- **Many:** select the images, open **Bulk Edit** and choose **Delete**.
+  Check the number of images before confirming.
 
 ![Deleting an image](images/image-delete.png)
 
