@@ -30,7 +30,7 @@ interface FlatImage {
 
 const HIDDEN_NOTE = 'Hidden images cannot be selected as covers.'
 const RESTRICTED_NOTE =
-  'Cover images are visible to everyone who can view this category. Choosing a cover does not change access to the original image.'
+  'Access to this image is restricted by program or group. Everyone who can view this category can see the cover. This does not change who can open the original image.'
 
 function collectImages(
   cat: Category,
@@ -144,9 +144,7 @@ export default function CardImagePickerModal({
                             <Box
                               component="span"
                               role="img"
-                              aria-label={
-                                hidden ? HIDDEN_NOTE : `Limited visibility. ${RESTRICTED_NOTE}`
-                              }
+                              aria-label={hidden ? HIDDEN_NOTE : RESTRICTED_NOTE}
                               data-testid="limited-visibility-icon"
                               sx={{ display: 'inline-flex', color: 'text.secondary' }}
                             >

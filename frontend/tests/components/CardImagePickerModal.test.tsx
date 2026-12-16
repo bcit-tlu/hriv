@@ -350,9 +350,9 @@ describe('CardImagePickerModal', () => {
       />,
     )
     const explanation =
-      'Cover images are visible to everyone who can view this category. Choosing a cover does not change access to the original image.'
+      'Access to this image is restricted by program or group. Everyone who can view this category can see the cover. This does not change who can open the original image.'
     expect(screen.queryByText(explanation)).not.toBeInTheDocument()
-    await user.hover(screen.getAllByRole('img', { name: /Limited visibility/ })[0])
+    await user.hover(screen.getByRole('img', { name: explanation }))
     expect(await screen.findByRole('tooltip')).toHaveTextContent(explanation)
   })
 

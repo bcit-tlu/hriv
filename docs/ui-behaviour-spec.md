@@ -1362,8 +1362,9 @@ committed on Save) in the edit modals.
   carry a `VisibilityOff` icon explaining why they cannot be selected.
   Images restricted only by program or group remain selectable and
   carry a lock icon, as in Manage Categories, with the tooltip
-  "Cover images are visible to everyone who can view this category.
-  Choosing a cover does not change access to the original image."
+  "Access to this image is restricted by program or group.
+  Everyone who can view this category can see the cover.
+  This does not change who can open the original image."
   This explanation appears only on the relevant rows, not above the list.
 - **Given** a rendered cover whose thumbnail token expired, **When** the
   `<img>` errors, **Then** it renews via `GET /api/categories/{id}` (which
