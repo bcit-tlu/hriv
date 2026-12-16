@@ -10,10 +10,10 @@ publish — you decide what they see and how it's organized.
 
 ## The layout at a glance
 
-- **Home** – browse the image library
-- **Collections** – named sets of images (everyone can create their own)
+- **Home** – browse categories, images and Course collections
+- **Personal Collections** beside **Search** – your own study sets
 - **Images** – a table of every image, with filters and bulk actions
-- **Manage** – categories, programs, and groups
+- **Manage** – categories, collections, programs, and groups
 - **Bell icon** – your announcements stream
 - **Your avatar** – account details, Documentation (this guide), app info,
   and sign out
@@ -24,12 +24,12 @@ publish — you decide what they see and how it's organized.
 - [Managing Categories](categories) — organize the library into folders
 - [Managing Images](images) — details, annotations, moving, deleting
 - [Managing Groups](groups) — control which students see which categories
-- [Collections](collections) — gather images into synchronized or sequence sets
-- [Markers & Boards](markers-and-boards) — save precise image views and arrange studies
+- [Collections](collections) — share a study set or prepare a Course collection
 - [Announcements](announcements) — notices, events, and release notes in one stream
 - [Getting Help](help) — questions and feedback
 
-::: tip Students?
-Students only see the **Home** and **Collections** tabs and the categories
-you make visible to them. Everything in this guide is for instructors and administrators.
+::: tip Helping students
+Students can make and share their own collections. Copy
+[these steps](collections#share-a-study-set-with-classmates) into your course.
+Students can't open the instructor guide itself.
 :::

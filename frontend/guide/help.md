@@ -2,8 +2,7 @@
 
 ## Send feedback
 
-Click **Send Feedback** at the bottom of any page — found in the footer
-next to the version numbers.
+Click **Send Feedback** at the bottom right of any page.
 
 ![The Send Feedback form](images/feedback.png)
 
