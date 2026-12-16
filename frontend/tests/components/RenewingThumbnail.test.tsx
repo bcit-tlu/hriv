@@ -56,7 +56,43 @@ describe('RenewingThumbnail', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     resetTileTokenRenewalCacheForTests()
+  })
+
+  it('renews custom covers by owner without sending credentials in URLs or rendering them in the DOM', async () => {
+    const path = '/api/covers/categories/7/0123456789abcdef0123456789abcdef'
+    const fetchCover = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response('jpeg', { headers: { 'Content-Type': 'image/jpeg' } }))
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('fetch', fetchCover)
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL = () => 'blob:cover'
+        static revokeObjectURL = revokeObjectURL
+      },
+    )
+    const renew = vi.fn().mockResolvedValue({ id: 7, thumb: `${path}#token=fresh` })
+    const { unmount } = render(
+      <RenewingThumbnail
+        image={{ id: 7, thumb: `${path}#token=expired` }}
+        renewThumb={renew}
+        alt="Cover"
+      />,
+    )
+    expect(screen.getByAltText('Cover')).not.toHaveAttribute('src')
+    await waitFor(() => expect(screen.getByAltText('Cover')).toHaveAttribute('src', 'blob:cover'))
+    expect(renew).toHaveBeenCalledWith(7)
+    expect(apiMocks.fetchImage).not.toHaveBeenCalled()
+    expect(fetchCover.mock.calls.map(([url, init]) => [url, init.headers.Authorization])).toEqual([
+      [path, 'Bearer expired'],
+      [path, 'Bearer fresh'],
+    ])
+    unmount()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:cover')
   })
 
   it('swaps to a freshly tokenized thumbnail after an image load error', async () => {

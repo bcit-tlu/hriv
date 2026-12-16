@@ -3,6 +3,7 @@ export interface ImageLocationRef {
   categoryPath: string | null
   homeCollectionId: number | null
   homeCollectionName: string | null
+  homeCollectionHidden?: boolean | null
 }
 
 export interface ImageItem {
@@ -55,6 +56,7 @@ export interface Category {
    *  thumbnail-only tile token, so it renders for students even when the
    *  pinned image is inactive or hidden from them. Null → folder icon. */
   cardThumb?: string | null
+  hasCustomCover?: boolean
   metadataExtra?: Record<string, unknown> | null
 }
 
@@ -254,7 +256,8 @@ export interface CollectionSummary {
   homedCount?: number
   linkedCount?: number
   coverThumb: string | null
-  /** Pinned cover member id; `null` = first-member fallback. */
+  hasCustomCover?: boolean
+  /** Pinned cover member id, if any. */
   coverImageId: number | null
   /** Explicit "no cover" pick — the tile renders the type-logo placeholder. */
   coverBlank: boolean

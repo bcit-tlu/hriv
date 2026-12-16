@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import CardImagePickerModal from '../../src/components/CardImagePickerModal'
 import type { Category } from '../../src/types'
@@ -148,6 +148,93 @@ const emptyCategory: Category = {
 }
 
 describe('CardImagePickerModal', () => {
+  it('renews an expired saved preview via the category, without replacing a local draft', async () => {
+    const path = '/api/covers/categories/3/0123456789abcdef0123456789abcdef'
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ id: 3, card_thumb: `${path}#token=fresh` }))
+      .mockResolvedValueOnce(new Response('jpeg'))
+    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL = () => 'blob:preview'
+        static revokeObjectURL = vi.fn()
+      },
+    )
+    try {
+      const user = userEvent.setup()
+      render(
+        <CardImagePickerModal
+          open
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+          category={{ ...emptyCategory, hasCustomCover: true, cardThumb: `${path}#token=expired` }}
+          currentImageId={null}
+        />,
+      )
+      await waitFor(() =>
+        expect(screen.getByAltText('Custom cover preview')).toHaveAttribute('src', 'blob:preview'),
+      )
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([path, '/api/categories/3', path])
+      await user.upload(
+        screen.getByLabelText('Custom cover file'),
+        new File(['photo'], 'tile.png', { type: 'image/png' }),
+      )
+      await screen.findByText('New cover')
+      expect(screen.getByAltText('Custom cover preview')).toHaveAttribute(
+        'src',
+        'data:image/png;base64,cGhvdG8=',
+      )
+      expect(fetch).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('previews a standalone cover on an empty category and waits for Save', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    render(
+      <CardImagePickerModal
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        category={emptyCategory}
+        currentImageId={null}
+      />,
+    )
+    await user.upload(
+      screen.getByLabelText('Custom cover file'),
+      new File(['photo'], 'tile.png', { type: 'image/png' }),
+    )
+    const preview = await screen.findByAltText('Custom cover preview')
+    expect(preview).toHaveAttribute('src', 'data:image/png;base64,cGhvdG8=')
+    expect(onSave).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith(null, preview.getAttribute('src'))
+  })
+
+  it('clears an existing upload even without a member pin', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    render(
+      <CardImagePickerModal
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        category={{ ...emptyCategory, hasCustomCover: true, cardThumb: '/cover' }}
+        currentImageId={null}
+      />,
+    )
+    expect(screen.getByRole('radio', { name: 'Use custom cover' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith(null)
+  })
+
   it('renders image list from category and children', () => {
     render(
       <CardImagePickerModal
@@ -237,8 +324,49 @@ describe('CardImagePickerModal', () => {
       const row = screen.getByText(name).closest('tr')!
       expect(row.querySelector('[data-testid="limited-visibility-icon"]')).not.toBeNull()
     }
-    // The helper sentence appears once when any row is flagged.
-    expect(screen.getByText(/Hidden or restricted for some students/)).toBeInTheDocument()
+    expect(screen.queryByText(/Hidden or restricted for some students/)).not.toBeInTheDocument()
+  })
+
+  it('ignores clicks on hidden rows but allows restricted images', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    render(
+      <CardImagePickerModal
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        category={visibilityCategory}
+        currentImageId={20}
+      />,
+    )
+    for (const name of ['inactive-img.jpg', 'hidden-child-img.jpg']) {
+      expect(screen.getByRole('radio', { name })).toBeDisabled()
+      await user.click(screen.getByText(name))
+      expect(screen.getByRole('radio', { name: 'open-img.jpg' })).toBeChecked()
+    }
+    await user.click(screen.getByRole('radio', { name: 'inherited-restriction-img.jpg' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith(40)
+  })
+
+  it('allows clearing a cover hidden by a parent but not saving it again', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    render(
+      <CardImagePickerModal
+        open
+        parentHidden
+        onClose={vi.fn()}
+        onSave={onSave}
+        category={visibilityCategory}
+        currentImageId={20}
+      />,
+    )
+    expect(screen.getByRole('radio', { name: 'open-img.jpg' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith(null)
   })
 
   it('does not flag unrestricted active images', () => {
@@ -255,7 +383,7 @@ describe('CardImagePickerModal', () => {
     expect(openRow.querySelector('[data-testid="limited-visibility-icon"]')).toBeNull()
   })
 
-  it('shows the limited-visibility tooltip on the flag icon', async () => {
+  it('explains cover visibility only in the tooltip on a flagged image', async () => {
     const user = userEvent.setup()
     render(
       <CardImagePickerModal
@@ -266,11 +394,11 @@ describe('CardImagePickerModal', () => {
         currentImageId={null}
       />,
     )
-    await user.hover(screen.getAllByTestId('limited-visibility-icon')[0])
-    const tooltips = await screen.findAllByText(
-      /they will still see this cover as the tile thumbnail/,
-    )
-    expect(tooltips.length).toBeGreaterThan(0)
+    const explanation =
+      'Access to this image is restricted by program or group. Everyone who can view this category can see the cover. This does not change who can open the original image.'
+    expect(screen.queryByText(explanation)).not.toBeInTheDocument()
+    await user.hover(screen.getByRole('img', { name: explanation }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(explanation)
   })
 
   it('cancel calls onClose', async () => {

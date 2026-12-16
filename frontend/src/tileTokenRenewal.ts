@@ -1,7 +1,14 @@
-import { fetchImage, type ApiImage } from './api'
+import { fetchCategory, fetchImage, type ApiImage } from './api'
 import type { ImageItem } from './types'
 
 const inFlightRenewals = new Map<number, Promise<ApiImage>>()
+
+/** Both the tile and picker can outlive a cached Browse credential.
+ * Renew via the category, never the original image (#1609). */
+export async function renewCardThumb(id: number): Promise<{ id: number; thumb: string | null }> {
+  const category = await fetchCategory(id)
+  return { id: category.id, thumb: category.card_thumb ?? null }
+}
 
 interface TileFailureEvent {
   message?: string

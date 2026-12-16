@@ -40,6 +40,7 @@ export function apiTreeToCategory(node: ApiCategoryTree): Category {
     // unresolvable pins for everyone.
     cardImageId: node.card_image_id ?? null,
     cardThumb: node.card_thumb ?? null,
+    hasCustomCover: node.has_custom_cover,
     metadataExtra: meta ?? null,
   }
 }
@@ -237,6 +238,7 @@ function stableApiTreeToCategory(node: ApiCategoryTree, caches: StableCaches): C
       version: node.version,
       cardImageId: node.card_image_id ?? null,
       cardThumb: node.card_thumb ?? null,
+      hasCustomCover: node.has_custom_cover,
       metadataExtra: meta ?? null,
     }
     caches.categoryByKey.set(key, category)

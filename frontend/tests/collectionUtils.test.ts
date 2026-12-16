@@ -262,6 +262,7 @@ describe('collectionUtils mapping', () => {
       categoryPath: 'Anatomy › Histology',
       homeCollectionId: 12,
       homeCollectionName: 'Skull comparison',
+      homeCollectionHidden: true,
     }
     expect(
       apiImageToItem({
@@ -270,6 +271,7 @@ describe('collectionUtils mapping', () => {
           category_path: 'Anatomy › Histology',
           home_collection_id: 12,
           home_collection_name: 'Skull comparison',
+          home_collection_hidden: true,
         },
       }).location,
     ).toEqual(location)

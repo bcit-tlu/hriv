@@ -123,6 +123,26 @@ rebuild it from the tree; per-category tree counts (`child_count`,
 `collection_count`, `image_count`) count direct members only, never rolling
 up sub-category images or images inside collections.
 
+### Standalone Browse covers
+
+Instructors and admins can PATCH an editable category or collection with
+`custom_cover`, a base64 JPEG, PNG or WebP data URL (5 MiB maximum;
+25 million pixels and 16,384 pixels per side). The usual category `If-Match`
+or collection `version` applies. The server stores only a resized JPEG,
+not an Image, source file or membership. Uploading replaces the previous
+cover and clears the member pin. Category **Clear** writes a null
+`metadata_extra.card_image_id` and removes any upload. A non-null pin
+and an upload in the same request are rejected.
+
+Visible tiles with `has_custom_cover: true` receive `card_thumb` or
+`cover_thumb` as `/api/covers/{kind}/{id}/{key}#token=...`. The SPA extracts
+the short-lived token from the fragment, requests the path with
+`Authorization: Bearer <cover token>` and displays the JPEG via a temporary
+blob URL. The HTTP request target contains no credential. The token is
+scoped to `categories` or `collections`, the specific row and the current
+upload. Replacement invalidates the previous reference.
+Renew through the category or collection detail, never an image endpoint.
+
 ### Category card image exemption (#1609)
 
 The category tile "card image" is a **deliberate, narrow exception** to the

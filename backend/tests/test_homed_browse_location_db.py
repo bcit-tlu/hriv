@@ -383,13 +383,16 @@ async def test_collection_detail_member_home_flags_and_counts(
     assert linked.location.home_collection_id is None
 
 
-async def test_unfiled_home_collection_location_has_no_path(session_factory) -> None:
+@pytest.mark.parametrize("hidden", [True, False])
+async def test_unfiled_home_collection_location_has_no_path(session_factory, hidden) -> None:
     async with session_factory() as session:
         fx = await _seed(session)
         owner = await _new_user(session, "instructor")
         personal = await _new_collection(session, owner)  # unfiled
+        personal.hidden = hidden
         img_p = await _new_image(session, home_collection_id=personal.id)
         await _link(session, personal, img_p, 0)
+        await _link(session, fx.coll, img_p, 2)
         await session.commit()
         personal_id, img_p_id = personal.id, img_p.id
     async with session_factory() as session:
@@ -398,6 +401,10 @@ async def test_unfiled_home_collection_location_has_no_path(session_factory) -> 
         assert out.location.category_path is None
         assert out.location.home_collection_id == personal_id
         assert out.location.home_collection_name is not None
+        for collection_id in (personal_id, fx.coll.id):
+            detail = await get_collection(collection_id, admin, session)
+            member = next(item for item in detail.images if item.id == img_p_id)
+            assert member.location.home_collection_hidden is hidden
 
 
 # ---------------------------------------------------------------------------

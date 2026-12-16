@@ -14,8 +14,11 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
+import LockIcon from '@mui/icons-material/Lock'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
+import { renewCardThumb } from '../tileTokenRenewal'
 import type { Category, ImageItem } from '../types'
+import CustomCoverField from './CustomCoverField'
 
 interface FlatImage {
   image: ImageItem
@@ -26,12 +29,10 @@ interface FlatImage {
   restricted: boolean
 }
 
-const LIMITED_VISIBILITY_NOTE =
-  'Hidden or restricted for some students — they will still see this cover as the tile thumbnail.'
+const HIDDEN_NOTE = 'Hidden images cannot be selected as covers.'
+const RESTRICTED_NOTE =
+  'Access to this image is restricted by program or group. Everyone who can view this category can see the cover. This does not change who can open the original image.'
 
-// The walk starts at the picked category, so flags only accumulate over the
-// subtree below it — restrictions on ancestors above it gate the whole tile
-// anyway and need no per-row annotation.
 function collectImages(
   cat: Category,
   parentLabel: string,
@@ -56,8 +57,9 @@ function collectImages(
 interface CardImagePickerModalProps {
   open: boolean
   onClose: () => void
-  onSave: (imageId: number | null) => void
+  onSave: (imageId: number | null, customCover?: string) => void
   category: Category
+  parentHidden?: boolean
   currentImageId: number | null
 }
 
@@ -66,26 +68,41 @@ export default function CardImagePickerModal({
   onClose,
   onSave,
   category,
+  parentHidden = false,
   currentImageId,
 }: CardImagePickerModalProps) {
-  const [selectedId, setSelectedId] = useState<number | null>(currentImageId)
+  const [selectedId, setSelectedId] = useState<number | null | 'custom'>(
+    category.hasCustomCover ? 'custom' : currentImageId,
+  )
+  const [upload, setUpload] = useState<string>()
+  const [reading, setReading] = useState(false)
 
-  const allImages = useMemo(() => collectImages(category, ''), [category])
-  const anyLimited = allImages.some((row) => row.hidden || row.restricted)
+  const allImages = useMemo(
+    () => collectImages(category, '', parentHidden),
+    [category, parentHidden],
+  )
+  const selectedHidden = allImages.some(({ image, hidden }) => image.id === selectedId && hidden)
 
   const handleSave = () => {
-    onSave(selectedId)
+    if (selectedId === 'custom') onSave(null, upload)
+    else onSave(selectedId)
   }
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>Choose Card Image</DialogTitle>
       <DialogContent>
-        {anyLimited && (
-          <Typography variant="body2" color="text.secondary" sx={{ pb: 1 }}>
-            {LIMITED_VISIBILITY_NOTE}
-          </Typography>
-        )}
+        <CustomCoverField
+          canUpload
+          current={category.hasCustomCover ? category.cardThumb : null}
+          renewal={{ id: category.id, renewThumb: renewCardThumb }}
+          selected={selectedId === 'custom'}
+          onSelect={(value) => {
+            setUpload(value)
+            setSelectedId('custom')
+          }}
+          onReading={setReading}
+        />
         {allImages.length === 0 ? (
           <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
             No images available in this category or its sub-categories.
@@ -104,14 +121,16 @@ export default function CardImagePickerModal({
                 {allImages.map(({ image, categoryLabel, hidden, restricted }) => (
                   <TableRow
                     key={image.id}
-                    hover
+                    hover={!hidden}
                     selected={selectedId === image.id}
-                    sx={{ cursor: 'pointer' }}
-                    onClick={() => setSelectedId(image.id)}
+                    sx={{ cursor: hidden ? 'default' : 'pointer' }}
+                    onClick={hidden ? undefined : () => setSelectedId(image.id)}
                   >
                     <TableCell padding="checkbox">
                       <Radio
                         size="small"
+                        disabled={hidden}
+                        inputProps={{ 'aria-label': image.name }}
                         checked={selectedId === image.id}
                         onChange={() => setSelectedId(image.id)}
                       />
@@ -123,12 +142,20 @@ export default function CardImagePickerModal({
                       >
                         {image.name}
                         {(hidden || restricted) && (
-                          <Tooltip title={LIMITED_VISIBILITY_NOTE}>
-                            <VisibilityOff
+                          <Tooltip title={hidden ? HIDDEN_NOTE : RESTRICTED_NOTE}>
+                            <Box
+                              component="span"
+                              role="img"
+                              aria-label={hidden ? HIDDEN_NOTE : RESTRICTED_NOTE}
                               data-testid="limited-visibility-icon"
-                              fontSize="small"
-                              sx={{ color: 'text.secondary' }}
-                            />
+                              sx={{ display: 'inline-flex', color: 'text.secondary' }}
+                            >
+                              {hidden ? (
+                                <VisibilityOff fontSize="small" />
+                              ) : (
+                                <LockIcon sx={{ fontSize: 14 }} />
+                              )}
+                            </Box>
                           </Tooltip>
                         )}
                       </Box>
@@ -155,7 +182,12 @@ export default function CardImagePickerModal({
         <Button size="small" onClick={onClose}>
           Cancel
         </Button>
-        <Button size="small" variant="contained" onClick={handleSave}>
+        <Button
+          size="small"
+          variant="contained"
+          disabled={reading || selectedHidden || (selectedId === 'custom' && !upload)}
+          onClick={handleSave}
+        >
           Save
         </Button>
       </DialogActions>

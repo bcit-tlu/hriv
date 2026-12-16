@@ -1889,6 +1889,31 @@ async def test_update_cover_pin_clears_blank() -> None:
     assert out.cover_thumb.endswith("/thumbs/2.jpg")
 
 
+@pytest.mark.parametrize("role", ["staff", "student"])
+async def test_custom_cover_upload_requires_curator_even_for_owner(role: str) -> None:
+    col = _collection(1, "private", user_id=2)
+    with pytest.raises(HTTPException) as exc:
+        await update_collection(
+            1, _patch(custom_cover="not decoded"), _user(role, id=2), db=_write_db(get=col)
+        )
+    assert exc.value.status_code == 403
+    assert col.version == 3
+
+
+@pytest.mark.parametrize("fields", [{"cover_image_id": 2}, {"cover_image_id": None}, {"cover_blank": True}])
+async def test_member_auto_and_blank_replace_custom_cover(fields: dict) -> None:
+    col = _collection(1, "public", user_id=2, images=[_image(1), _image(2)])
+    col.custom_cover_key = "existing"
+    col.custom_cover_jpeg = b"old"
+    out = await update_collection(
+        1, _patch(**fields), _user("instructor", id=2), db=_write_db(get=col)
+    )
+    assert not out.has_custom_cover
+    assert col.custom_cover_key is None and col.custom_cover_jpeg is None
+    expected_id = fields.get("cover_image_id") or 1
+    assert out.cover_thumb == (None if fields.get("cover_blank") else f"/thumbs/{expected_id}.jpg")
+
+
 async def test_update_cover_nonmember_is_422() -> None:
     col = _collection(1, "private", user_id=2, images=[_image(1)])
     with pytest.raises(HTTPException) as exc:

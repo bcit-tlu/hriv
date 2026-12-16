@@ -395,12 +395,15 @@ images, including history, editing and student visibility.
 **Purpose:** Verify the category tile cover renders for students even when the
 pinned image is not otherwise visible, without granting tile access.
 
-1. As `instructor@example.ca`, open a category's card-image picker (image icon
-   on the tile) and pin an **inactive** image, then an image inside a
-   **hidden** sub-category, then an image inside a **program-restricted**
-   sub-category the student is not in. **Assert:** rows that are inactive or
-   under hidden/restricted categories show a visibility-off icon whose tooltip
-   explains students will still see the cover.
+1. As `instructor@example.ca`, pin an active image, then deactivate it.
+   Repeat with an image in a visible sub-category, hiding the sub-category
+   after pinning. **Assert:** reopening the picker shows the current cover
+   checked but disabled. After selecting another image, clicking the hidden
+   row cannot reselect it. Cancel to keep the previous cover.
+   Finally, pin an active image in a **program-restricted** sub-category
+   the student is not in. The lock tooltip identifies the program or group
+   restriction and explains that category viewers see the cover without
+   gaining access to the original image.
 2. As `student@example.ca`, reload Browse. **Assert:** the category tile shows
    the pinned cover thumbnail in all three cases.
 3. **Assert (API):** the student tree node carries `card_image_id` and a
@@ -435,6 +438,25 @@ pinned image is not otherwise visible, without granting tile access.
    students on hidden images).
 
 ---
+
+## Test Case 6b: Standalone Browse covers
+
+1. As an instructor, open **Set card image** on an empty category and
+   **Set cover image** on an editable empty collection. Upload a PNG and
+   **Save**. Reload as a viewer: both covers render, counts stay zero and
+   the file does not appear in Manage Images.
+2. Choose **Replace cover** with another image. Cancel first, then repeat
+   and save. Only the saved change should persist. The previous signed URL
+   no longer fetches the JPEG. An invalid file must not replace the cover.
+3. Save **Clear** on the category, **None** or **Automatic** on the
+   collection. Check the normal placeholders or fallback. Staff and student
+   owners retain regular member choices but cannot upload.
+4. Check a tile and its picker preview in the Network panel. The cover GET
+   has no query string. The client sends the cover credential in the
+   Authorization header and renders the response as a blob URL.
+5. Check an active original in a hidden, unfiled collection, including
+   when linked from a different collection. Its radio and row must be
+   disabled. An otherwise visible unfiled home does not disable the row.
 
 ## Test Case 7: User Management (Admin Only)
 
@@ -1076,7 +1098,8 @@ usual admin write authority apply (403 for non-admins).
 | POST   | /api/categories/                                                                                          | Yes           | instructor                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | GET    | /api/categories/tree                                                                                      | Yes           | student                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | GET    | /api/categories/{id}                                                                                      | Yes           | student                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| PATCH  | /api/categories/{id}                                                                                      | Yes           | instructor                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| PATCH  | /api/categories/{id}                                                                                      | Yes           | instructor (including `custom_cover`)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| GET    | /api/covers/{kind}/{id}/{key}                                                                             | Cover bearer  | Short-lived cover token issued for the visible category or collection and exact upload version; header only                                                                                                                                                                                                                                                                                                                                                                            |
 | DELETE | /api/categories/{id}                                                                                      | Yes           | instructor (live subtree images are soft-deleted to the bin in the same transaction; 409 `category_has_collections` while the subtree still contains a collection — convert or remove it first, #2096)                                                                                                                                                                                                                                                                                 |
 | GET    | /api/categories/{id}/delete-impact                                                                        | Yes           | instructor (preflight for the delete confirmation: sub-category/image counts, the collections blocking the delete (409), and the linked-elsewhere warning lookup for the images that would bin, #2096)                                                                                                                                                                                                                                                                                 |
 | POST   | /api/categories/{id}/convert-to-collection                                                                | Yes           | instructor (leaf categories only — 422 `category_not_convertible` for root-level categories, sub-categories, collections filed in it, or in-flight uploads/imports targeting it; the images become homed members of the new sequence collection, #2096)                                                                                                                                                                                                                                |
@@ -1160,7 +1183,7 @@ usual admin write authority apply (403 for non-admins).
 | GET    | /api/collections/{id}/graph                                                                               | Yes           | student (404 if not visible; `order=1`, `2` or `3`, other values 422)                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | GET    | /api/collections/{id}/linked-elsewhere                                                                    | Yes           | student (404 if not visible; linking collections the caller may view are named, the rest counted in `hidden_count` — epic #2091)                                                                                                                                                                                                                                                                                                                                                       |
 | POST   | /api/collections                                                                                          | Yes           | student (all roles unfiled; instructor for filed or Restricted with authorized targets; `private`+`category_id`/`hidden` → 422); domains on: Personal defaults Private, Course Public + Visible; slot/seeding fields require `MARKERS_ENABLED` and visible sources                                                                                                                                                                                                                     |
-| PATCH  | /api/collections/{id}                                                                                     | Yes           | student (co-owner for content fields — staff included; scope fields need admin / instructor / sole student-or-staff owner, curator-level rules as POST, and are locked to non-hide-authority callers while `hidden`; `private` on a filed collection → 422 `private_collection_filed`)                                                                                                                                                                                                 |
+| PATCH  | /api/collections/{id}                                                                                     | Yes           | student (co-owner for content fields — staff included; uploading `custom_cover` requires instructor/admin and edit rights; scope fields need admin / instructor / sole student-or-staff owner, curator-level rules as POST, and are locked to non-hide-authority callers while `hidden`; `private` on a filed collection → 422 `private_collection_filed`)                                                                                                                             |
 | DELETE | /api/collections/{id}                                                                                     | Yes           | student (sole user-owner, no program owner — staff follow the same rule / instructor of owning program / admin; 404 if not visible; images the collection holds move to the recycle bin in the same transaction — only in-flight uploads/imports block, 422 `collection_holds_images`, #2096)                                                                                                                                                                                          |
 | GET    | /api/collections/{id}/delete-impact                                                                       | Yes           | student (same delete authority as DELETE; 404 if not visible; homed/linked member counts plus the linked-elsewhere warning for the delete confirmation, #2096)                                                                                                                                                                                                                                                                                                                         |
 | GET    | /api/collections/{id}/convert-to-category-impact                                                          | Yes           | instructor (edit authority; preflight for the conversion confirmation — linked members that would drop, saved views/labels discarded, linked-elsewhere warning, #2096)                                                                                                                                                                                                                                                                                                                 |

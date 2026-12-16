@@ -20,6 +20,17 @@ Two categories inside the same parent can't share a name — pick a slightly
 different one.
 :::
 
+## Choose a tile cover
+
+On Browse, click **Set card image** on the category tile. Pick an image
+from the category or its sub-categories, or choose **Upload cover** to
+use a JPEG, PNG or WebP file up to 5 MB. Check the preview and click
+**Save**. The file is used only for the tile, so even an empty category
+can have a cover. Everyone who can see the tile can see its cover.
+
+Use **Replace cover** to upload another file, or **Clear** and **Save**
+to return to the folder icon. **Cancel** leaves the current cover alone.
+
 ## Reorder categories
 
 Drag a category up or down in the **Manage Categories** list (opened from

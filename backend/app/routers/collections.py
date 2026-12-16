@@ -101,6 +101,7 @@ from ..collection_views import (
     owner_label,
     resolve_image_locations,
 )
+from ..custom_covers import cover_url, prepare_cover, set_cover
 from ..database import get_db, settings
 from ..models import (
     COLLECTION_TYPES,
@@ -1957,6 +1958,12 @@ async def update_collection(
                 ),
             )
 
+    if body.custom_cover is not None:
+        if user.role not in ("admin", "instructor"):
+            raise HTTPException(403, "Only admins and instructors may upload covers")
+        if body.cover_image_id is not None or body.cover_blank:
+            raise HTTPException(422, "Choose only one cover.")
+    jpeg = await prepare_cover(body.custom_cover)
     if "cover_image_id" in fields and body.cover_image_id is not None:
         # The pinned cover must be a member the caller can actually view —
         # a cover the picker could not show would silently fall back to the
@@ -1986,6 +1993,11 @@ async def update_collection(
         collection.programs = new_programs
     if new_groups is not None:
         collection.groups = new_groups
+    if {"custom_cover", "cover_image_id", "cover_blank"} & fields.keys():
+        set_cover(collection, jpeg)
+    if jpeg is not None:
+        collection.cover_image_id = None
+        collection.cover_blank = False
     if "cover_image_id" in fields:
         collection.cover_image_id = body.cover_image_id
         collection.cover_blank = False
@@ -2205,7 +2217,7 @@ async def convert_collection_to_category_endpoint(
     # way ``_attach_card_fields`` would (the helper is router-private to
     # categories.py).
     category._card_image_id = result.cover_image_id
-    category._card_thumb = result.cover_thumb
+    category._card_thumb = cover_url(category) or result.cover_thumb
     return ConvertToCategoryOut(
         category=CategoryOut.model_validate(category),
         dropped_members=[

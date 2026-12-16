@@ -44,6 +44,17 @@ Instructors and admins: open a category on **Home** and choose **Course Collecti
 
 ![The draft footer confirms that students cannot see the collection and offers Create Hidden](images/collection-hidden.png)
 
+## Choose a tile cover
+
+Click **Set cover image** on an editable collection tile. Instructors
+and admins can select **Upload cover** or **Replace cover**, choose a
+JPEG, PNG or WebP up to 5 MB, check the preview and click **Save**.
+This works even with no members. The cover is visible to everyone who
+can see the collection and does not become a library image.
+
+To remove the upload, pick a member, **Automatic** (first visible image)
+or **None** (collection icon), then **Save**.
+
 ## Hide or show a collection
 
 Choose **Hidden → Show collection** beside the name. Check the audience before confirming.

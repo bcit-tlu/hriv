@@ -31,6 +31,7 @@ from opentelemetry import trace
 from opentelemetry.trace import StatusCode
 from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import undefer
 from starlette.background import BackgroundTasks
 
 from .backup_access import (
@@ -44,6 +45,7 @@ from .board_archives import (
     SAVED_VIEW_ID_TABLES, clear_saved_views, export_saved_views, import_saved_views,
 )
 from .component_versions import get_app_version
+from .custom_covers import export_cover, import_cover
 from .database import get_async_session, settings
 from .collection_slots import export_slots, import_slots
 from .models import (
@@ -1252,7 +1254,9 @@ async def run_db_export(task_id: int) -> None:
 
             # Categories
             await _update_task(session, task, log_line="Exporting categories…", progress=20, check_cancelled=True)
-            result = await snapshot.execute(select(Category).order_by(Category.id))
+            result = await snapshot.execute(
+                select(Category).options(undefer(Category.custom_cover_jpeg)).order_by(Category.id)
+            )
             categories = result.scalars().all()
 
             # Images
@@ -1291,7 +1295,9 @@ async def run_db_export(task_id: int) -> None:
             # Collections (image links to rebuild-fixture images are dropped
             # because those images are not part of the export)
             await _update_task(session, task, log_line="Exporting collections…", progress=68, check_cancelled=True)
-            result = await snapshot.execute(select(Collection).order_by(Collection.id))
+            result = await snapshot.execute(
+                select(Collection).options(undefer(Collection.custom_cover_jpeg)).order_by(Collection.id)
+            )
             collections = result.scalars().all()
             exported_image_ids = {image.id for image in images}
 
@@ -1359,6 +1365,7 @@ async def run_db_export(task_id: int) -> None:
                         "status": c.status,
                         "sort_order": c.sort_order,
                         "metadata": c.metadata_,
+                        **export_cover(c),
                         "created_at": dt(c.created_at),
                         "updated_at": dt(c.updated_at),
                     }
@@ -1476,6 +1483,7 @@ async def run_db_export(task_id: int) -> None:
                             else None
                         ),
                         "cover_blank": c.cover_blank,
+                        **export_cover(c),
                         "program_ids": [p.id for p in c.programs],
                         "group_ids": [g.id for g in c.groups],
                         "created_at": dt(c.created_at),
@@ -2054,6 +2062,8 @@ async def run_db_import(task_id: int) -> None:
                                     )
                                 )).scalars().all()
                                 cat.groups = list(grps)
+                            if (cat.metadata_ or {}).get("card_image_id") is None:
+                                import_cover(cat, c)
                             data_session.add(cat)
                             inserted_ids.add(c["id"])
                             progress_made = True
@@ -2248,6 +2258,8 @@ async def run_db_import(task_id: int) -> None:
                     collection.cover_blank = bool(c.get("cover_blank"))
                     if collection.cover_blank:
                         collection.cover_image_id = None
+                    if not collection.cover_blank and collection.cover_image_id is None:
+                        import_cover(collection, c)
                     # Owner rows (#1531): new-format dumps carry owner_ids;
                     # older dumps only have the single-owner user_id, which
                     # backfills one owner row (it also remains the creator).

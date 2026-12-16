@@ -32,6 +32,7 @@ from .authz import (
     collection_scope_locked,
     can_view_collection,
 )
+from .custom_covers import cover_url
 from .database import settings
 from .models import Category, Collection, CollectionImage, Image, User
 from .schemas import (
@@ -160,6 +161,9 @@ async def resolve_image_locations(
                 ),
                 home_collection_name=(
                     None if suppress_home_identity else home.name
+                ),
+                home_collection_hidden=(
+                    home.hidden if viewer is not None and viewer.role != "student" else None
                 ),
             )
         else:
@@ -404,9 +408,10 @@ def _summary_fields(
     # member and the summary reports ``cover_image_id=None``. An explicit
     # ``cover_blank`` suppresses the member cover entirely — the tile
     # renders its type-logo placeholder.
+    custom_thumb = cover_url(collection)
     cover = (
         None
-        if collection.cover_blank
+        if collection.cover_blank or custom_thumb
         else next(
             (img for img in images if img.id == collection.cover_image_id),
             images[0] if images else None,
@@ -429,7 +434,8 @@ def _summary_fields(
         # Visible-only, exactly like ``image_count`` (epic #2091/#2095).
         "homed_count": homed_count,
         "linked_count": len(images) - homed_count,
-        "cover_thumb": cover.thumb if cover is not None else None,
+        "cover_thumb": custom_thumb or (cover.thumb if cover is not None else None),
+        "has_custom_cover": custom_thumb is not None,
         "cover_image_id": (
             collection.cover_image_id
             if cover is not None and cover.id == collection.cover_image_id

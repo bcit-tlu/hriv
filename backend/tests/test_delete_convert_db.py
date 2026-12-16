@@ -18,10 +18,16 @@ course ↔ personal conversion, and the decision-24 category-delete block:
 Gated on ``TEST_DATABASE_URL`` like ``test_collection_home_writes_db.py``.
 """
 
+import asyncio
+import base64
+import json
 import os
+from unittest.mock import Mock
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import pytest
+import pyvips
 from fastapi import HTTPException
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import (
@@ -48,9 +54,11 @@ from app.models import (
     user_programs,
 )
 from app.routers.categories import (
+    _load_tree,
     category_delete_impact,
     convert_category_to_collection_endpoint,
     delete_category,
+    update_category,
 )
 from app.routers.collections import (
     absorb_category_endpoint,
@@ -62,16 +70,21 @@ from app.routers.collections import (
     convert_to_category_impact,
     delete_collection,
     move_collection,
+    update_collection,
 )
-from app.routers.images import delete_image
+from app.routers.covers import get_cover
+from app.routers.images import delete_image, update_image
 from app.routers.recycle_bin import restore_recycle_bin_images
 from app.tile_order import load_scope_tiles
 from app.schemas import (
     AbsorbCategoryRequest,
+    CategoryUpdate,
     CollectionBulkDelete,
     CollectionBulkUpdate,
     CollectionMove,
+    CollectionUpdate,
     ConvertToCategoryRequest,
+    ImageUpdate,
     RecycleBinRestoreRequest,
 )
 from app.visibility import can_student_open_image
@@ -565,6 +578,168 @@ async def test_restore_destination_modes_mutually_exclusive() -> None:
 # ---------------------------------------------------------------------------
 # Convert category to collection (issue §3)
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("from_category", [True, False])
+async def test_conversion_keeps_first_upload_after_initial_read(
+    session_factory, from_category: bool,
+) -> None:
+    png = pyvips.Image.black(16, 16).pngsave_buffer()
+    upload = "data:image/png;base64," + base64.b64encode(png).decode()
+    async with session_factory() as db:
+        user = await _get_user(db, await _new_user(db, "instructor"))
+        parent = await _new_category(db)
+        if from_category:
+            source_id = await _new_category(db, parent_id=parent)
+        else:
+            source_id = await _new_collection(db, user.id, category_id=parent)
+        await db.commit()
+        source = await db.get(Category if from_category else Collection, source_id)
+        async with session_factory() as editor:
+            if from_category:
+                await update_category(
+                    source_id, CategoryUpdate(custom_cover=upload),
+                    Mock(headers={"If-Match": '"1"'}), user, editor,
+                )
+            else:
+                await update_collection(
+                    source_id, CollectionUpdate(version=source.version, custom_cover=upload),
+                    user, editor,
+                )
+        assert source.custom_cover_key is None  # stale identity-map entry
+        if from_category:
+            target = await conversions_mod.convert_category_to_collection(db, source, user)
+        else:
+            result = await conversions_mod.convert_collection_to_category(
+                db, source, user, parent_given=False, parent_category_id=None,
+            )
+            target = result.category
+        await db.commit()
+        await db.refresh(target, ["custom_cover_jpeg"])
+        assert target.custom_cover_jpeg.startswith(b"\xff\xd8\xff")
+
+
+@pytest.mark.parametrize("edit", ["move_to_root", "pin_cover"])
+async def test_member_edit_can_finish_while_conversion_waits(session_factory, edit: str) -> None:
+    async with session_factory() as writer, session_factory() as converter:
+        user = await _get_user(writer, await _new_user(writer, "instructor"))
+        parent = await _new_category(writer)
+        cid = await _new_collection(writer, user.id, category_id=parent)
+        original = await _homed_image(writer, cid)
+        staying = await _homed_image(writer, cid, member_order=1)
+        await writer.commit()
+        # A move locks its image first. A cover PATCH locks the collection
+        # first and then needs a foreign-key reference to the image.
+        if edit == "move_to_root":
+            await writer.get(Image, original, with_for_update=True)
+        else:
+            await writer.get(Collection, cid, with_for_update=True)
+        pid = await converter.scalar(text("SELECT pg_backend_pid()"))
+        editor = await _get_user(converter, user.id)
+        conversion = asyncio.create_task(convert_collection_to_category_endpoint(
+            cid, ConvertToCategoryRequest(), editor, converter,
+        ))
+        try:
+            # Wait for the actual lock conflict, not an arbitrary sleep.
+            async with asyncio.timeout(10):
+                while not await writer.scalar(
+                    text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))"),
+                    {"pid": pid},
+                ):
+                    await asyncio.sleep(0.01)
+                if edit == "move_to_root":
+                    await update_image(
+                        original, ImageUpdate(home_collection_id=None, keep_link=False),
+                        Mock(headers={}), user, writer,
+                    )
+                else:
+                    await update_collection(
+                        cid, CollectionUpdate(version=1, cover_image_id=original), user, writer,
+                    )
+                result = await conversion
+        finally:
+            if not conversion.done():
+                conversion.cancel()
+                await asyncio.gather(conversion, return_exceptions=True)
+        assert not result.dropped_members
+        edited = await writer.get(Image, original, populate_existing=True)
+        assert edited.home_collection_id is None
+        if edit == "move_to_root":
+            assert edited.category_id is None
+        else:
+            assert edited.category_id == result.category.id
+            assert result.category.card_image_id == original
+        remaining = await writer.get(Image, staying, populate_existing=True)
+        assert remaining.category_id == result.category.id
+
+
+async def test_standalone_cover_on_empty_tiles(session_factory) -> None:
+    def upload(value: int) -> str:
+        png = (pyvips.Image.black(1024, 512) + value).cast("uchar").pngsave_buffer()
+        return "data:image/png;base64," + base64.b64encode(png).decode()
+
+    async def fetch(url: str) -> bytes:
+        parsed = urlsplit(url)
+        kind, row_id, key = parsed.path.removeprefix("/api/covers/").split("/")
+        token = parse_qs(parsed.fragment)["token"][0]
+        return (await get_cover(kind, int(row_id), key, f"Bearer {token}", db)).body
+
+    async with session_factory() as db:
+        instructor = await _get_user(db, await _new_user(db, "instructor"))
+        parent = await _new_category(db)
+        cid = await _new_category(db, parent_id=parent)
+        cat = await db.get(Category, cid)
+        cat.metadata_ = {"card_image_id": 999, "other": "keep"}
+        await db.commit()
+        response = await update_category(
+            cid, CategoryUpdate(custom_cover=upload(0)),
+            Mock(headers={"If-Match": '"1"'}), instructor, db,
+        )
+        saved = json.loads(response.body)
+        assert saved["version"] == 2 and saved["has_custom_cover"]
+        assert saved["metadata_extra"] == {"other": "keep"}
+        assert saved["card_image_id"] is None
+        original = saved["card_thumb"]
+        jpeg = await fetch(original)
+        image = pyvips.Image.new_from_buffer(jpeg, "")
+        assert (image.width, image.height) == (512, 256)
+        with pytest.raises(HTTPException) as mismatch:
+            await fetch(original.replace("/categories/", "/collections/"))
+        assert mismatch.value.status_code == 403
+
+    async with session_factory() as db:
+        tree = await _load_tree(db, parent, user_role="student",
+                                user_program_ids=set(), user_group_ids=set())
+        tile = next(row for row in tree if row.id == cid)
+        assert tile.has_custom_cover and not tile.images
+        assert await fetch(tile.card_thumb) == jpeg
+        coll = await convert_category_to_collection_endpoint(cid, instructor, db)
+        assert coll.has_custom_cover and coll.image_count == 0
+        old = coll.cover_thumb
+        assert await fetch(old) == jpeg
+
+    async with session_factory() as db:
+        updated = await update_collection(
+            coll.id, CollectionUpdate(version=coll.version, custom_cover=upload(255)), instructor, db,
+        )
+        assert updated.has_custom_cover and not updated.images and not updated.cover_blank
+        assert updated.cover_image_id is None
+        with pytest.raises(HTTPException) as replaced:
+            await fetch(old)
+        assert replaced.value.status_code == 404
+        new_jpeg = await fetch(updated.cover_thumb)
+        assert new_jpeg != jpeg
+        result = await convert_collection_to_category_endpoint(
+            coll.id, ConvertToCategoryRequest(), instructor, db,
+        )
+        restored = result.category
+        assert restored.has_custom_cover
+        assert await fetch(restored.card_thumb) == new_jpeg
+        clear = await update_category(
+            restored.id, CategoryUpdate(metadata_extra={"card_image_id": None}),
+            Mock(headers={}), instructor, db,
+        )
+        assert json.loads(clear.body)["card_thumb"] is None
 
 
 @pytest.mark.parametrize("domains", [False, True])
