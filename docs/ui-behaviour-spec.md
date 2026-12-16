@@ -1361,7 +1361,7 @@ committed on Save) in the edit modals.
 - **Given** an editor opening the card-image picker, **Then** hidden rows
   carry a `VisibilityOff` icon explaining why they cannot be selected.
   Images restricted only by program or group remain selectable and
-  carry a `Groups` icon with the tooltip
+  carry a lock icon, as in Manage Categories, with the tooltip
   "Cover images are visible to everyone who can view this category.
   Choosing a cover does not change access to the original image."
   This explanation appears only on the relevant rows, not above the list.

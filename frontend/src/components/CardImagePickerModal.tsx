@@ -14,7 +14,7 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import Groups from '@mui/icons-material/Groups'
+import LockIcon from '@mui/icons-material/Lock'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import type { Category, ImageItem } from '../types'
 import CustomCoverField from './CustomCoverField'
@@ -153,7 +153,7 @@ export default function CardImagePickerModal({
                               {hidden ? (
                                 <VisibilityOff fontSize="small" />
                               ) : (
-                                <Groups fontSize="small" />
+                                <LockIcon sx={{ fontSize: 14 }} />
                               )}
                             </Box>
                           </Tooltip>

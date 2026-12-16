@@ -401,7 +401,7 @@ pinned image is not otherwise visible, without granting tile access.
    checked but disabled. After selecting another image, clicking the hidden
    row cannot reselect it. Cancel to keep the previous cover.
    Finally, pin an active image in a **program-restricted** sub-category
-   the student is not in. Its group icon explains that category viewers see
+   the student is not in. Its lock icon explains that category viewers see
    the cover without gaining access to the original image.
 2. As `student@example.ca`, reload Browse. **Assert:** the category tile shows
    the pinned cover thumbnail in all three cases.
