@@ -1332,6 +1332,10 @@ committed on Save) in the edit modals.
 
 #### Custom category and collection covers
 
+- **Given** either cover picker, **Then** the upload control is centered.
+  Inactive images and images under hidden categories have disabled radios.
+  Clicking their rows does not select them. A previously selected hidden
+  cover can be cleared or replaced, but not saved again.
 - **Given** an instructor or admin editing a tile, **When** they choose
   **Upload cover** or **Replace cover**, **Then** the picker previews the
   file even if the tile has no images. **Cancel** discards the draft.
@@ -1354,9 +1358,10 @@ committed on Save) in the edit modals.
   subtree), **Then** `card_image_id`/`card_thumb` are `null` and the tile
   renders the folder icon — the client never searches the filtered tree for
   the pinned image.
-- **Given** an editor opening the card-image picker, **Then** rows whose
-  image is inactive or filed under a hidden/restricted category (or ancestor
-  within the picker walk) carry a `VisibilityOff` icon with the tooltip
+- **Given** an editor opening the card-image picker, **Then** hidden rows
+  carry a `VisibilityOff` icon explaining why they cannot be selected.
+  Images restricted only by program or group remain selectable and
+  carry a `Groups` icon with the tooltip
   "Cover images are visible to everyone who can view this category.
   Choosing a cover does not change access to the original image."
   This explanation appears only on the relevant rows, not above the list.

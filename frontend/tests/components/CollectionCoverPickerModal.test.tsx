@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import CollectionCoverPickerModal from '../../src/components/CollectionCoverPickerModal'
-import { makeImage } from '../helpers/fixtures'
+import { makeCategory, makeImage } from '../helpers/fixtures'
 
 const members = [makeImage({ id: 11, name: 'Frontal' }), makeImage({ id: 12, name: 'Lateral' })]
 
@@ -52,6 +52,27 @@ describe('CollectionCoverPickerModal', () => {
     expect(screen.getByRole('radio', { name: /Frontal/ })).toBeChecked()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(props.onSave).not.toHaveBeenCalled()
+  })
+
+  it('blocks hidden member rows and lets the editor replace a hidden pin', () => {
+    const props = renderPicker({
+      categories: [makeCategory({ id: 7, status: 'hidden' })],
+      images: [
+        makeImage({ id: 13, name: 'Inactive', active: false }),
+        makeImage({ id: 14, name: 'Hidden category member', categoryId: 7 }),
+        ...members,
+      ],
+      currentImageId: 13,
+    })
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.click(screen.getByText('Frontal'))
+    for (const name of ['Inactive', 'Hidden category member']) {
+      expect(screen.getByRole('radio', { name: `Use ${name} as the cover image` })).toBeDisabled()
+      fireEvent.click(screen.getByText(name))
+      expect(screen.getByRole('radio', { name: /Frontal/ })).toBeChecked()
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(props.onSave).toHaveBeenCalledWith(11, false)
   })
 
   it('saves the picked member id and clears the blank flag', () => {

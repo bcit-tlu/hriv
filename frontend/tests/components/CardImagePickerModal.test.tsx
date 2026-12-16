@@ -282,6 +282,48 @@ describe('CardImagePickerModal', () => {
     expect(screen.queryByText(/Hidden or restricted for some students/)).not.toBeInTheDocument()
   })
 
+  it('ignores clicks on hidden rows but allows restricted images', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    render(
+      <CardImagePickerModal
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        category={visibilityCategory}
+        currentImageId={20}
+      />,
+    )
+    for (const name of ['inactive-img.jpg', 'hidden-child-img.jpg']) {
+      expect(screen.getByRole('radio', { name })).toBeDisabled()
+      await user.click(screen.getByText(name))
+      expect(screen.getByRole('radio', { name: 'open-img.jpg' })).toBeChecked()
+    }
+    await user.click(screen.getByRole('radio', { name: 'inherited-restriction-img.jpg' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith(40)
+  })
+
+  it('allows clearing a cover hidden by a parent but not saving it again', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    render(
+      <CardImagePickerModal
+        open
+        parentHidden
+        onClose={vi.fn()}
+        onSave={onSave}
+        category={visibilityCategory}
+        currentImageId={20}
+      />,
+    )
+    expect(screen.getByRole('radio', { name: 'open-img.jpg' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith(null)
+  })
+
   it('does not flag unrestricted active images', () => {
     render(
       <CardImagePickerModal

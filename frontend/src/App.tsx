@@ -4356,6 +4356,7 @@ export default function App() {
           }}
           canUpload={canEditContent}
           currentCustomCover={coverPickerFor.hasCustomCover ? coverPickerFor.coverThumb : null}
+          categories={categories}
           images={coverPickerFor.images}
           currentImageId={coverPickerFor.coverImageId}
           currentBlank={coverPickerFor.coverBlank}

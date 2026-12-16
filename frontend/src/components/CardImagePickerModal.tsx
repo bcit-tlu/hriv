@@ -14,6 +14,7 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
+import Groups from '@mui/icons-material/Groups'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import type { Category, ImageItem } from '../types'
 import CustomCoverField from './CustomCoverField'
@@ -27,12 +28,10 @@ interface FlatImage {
   restricted: boolean
 }
 
-const LIMITED_VISIBILITY_NOTE =
+const HIDDEN_NOTE = 'Hidden images cannot be selected as covers.'
+const RESTRICTED_NOTE =
   'Cover images are visible to everyone who can view this category. Choosing a cover does not change access to the original image.'
 
-// The walk starts at the picked category, so flags only accumulate over the
-// subtree below it — restrictions on ancestors above it gate the whole tile
-// anyway and need no per-row annotation.
 function collectImages(
   cat: Category,
   parentLabel: string,
@@ -59,6 +58,7 @@ interface CardImagePickerModalProps {
   onClose: () => void
   onSave: (imageId: number | null, customCover?: string) => void
   category: Category
+  parentHidden?: boolean
   currentImageId: number | null
 }
 
@@ -67,6 +67,7 @@ export default function CardImagePickerModal({
   onClose,
   onSave,
   category,
+  parentHidden = false,
   currentImageId,
 }: CardImagePickerModalProps) {
   const [selectedId, setSelectedId] = useState<number | null | 'custom'>(
@@ -75,7 +76,11 @@ export default function CardImagePickerModal({
   const [upload, setUpload] = useState<string>()
   const [reading, setReading] = useState(false)
 
-  const allImages = useMemo(() => collectImages(category, ''), [category])
+  const allImages = useMemo(
+    () => collectImages(category, '', parentHidden),
+    [category, parentHidden],
+  )
+  const selectedHidden = allImages.some(({ image, hidden }) => image.id === selectedId && hidden)
 
   const handleSave = () => {
     if (selectedId === 'custom') onSave(null, upload)
@@ -114,14 +119,15 @@ export default function CardImagePickerModal({
                 {allImages.map(({ image, categoryLabel, hidden, restricted }) => (
                   <TableRow
                     key={image.id}
-                    hover
+                    hover={!hidden}
                     selected={selectedId === image.id}
-                    sx={{ cursor: 'pointer' }}
-                    onClick={() => setSelectedId(image.id)}
+                    sx={{ cursor: hidden ? 'default' : 'pointer' }}
+                    onClick={hidden ? undefined : () => setSelectedId(image.id)}
                   >
                     <TableCell padding="checkbox">
                       <Radio
                         size="small"
+                        disabled={hidden}
                         inputProps={{ 'aria-label': image.name }}
                         checked={selectedId === image.id}
                         onChange={() => setSelectedId(image.id)}
@@ -134,15 +140,21 @@ export default function CardImagePickerModal({
                       >
                         {image.name}
                         {(hidden || restricted) && (
-                          <Tooltip title={LIMITED_VISIBILITY_NOTE}>
+                          <Tooltip title={hidden ? HIDDEN_NOTE : RESTRICTED_NOTE}>
                             <Box
                               component="span"
                               role="img"
-                              aria-label={`Limited visibility. ${LIMITED_VISIBILITY_NOTE}`}
+                              aria-label={
+                                hidden ? HIDDEN_NOTE : `Limited visibility. ${RESTRICTED_NOTE}`
+                              }
                               data-testid="limited-visibility-icon"
                               sx={{ display: 'inline-flex', color: 'text.secondary' }}
                             >
-                              <VisibilityOff fontSize="small" />
+                              {hidden ? (
+                                <VisibilityOff fontSize="small" />
+                              ) : (
+                                <Groups fontSize="small" />
+                              )}
                             </Box>
                           </Tooltip>
                         )}
@@ -173,7 +185,7 @@ export default function CardImagePickerModal({
         <Button
           size="small"
           variant="contained"
-          disabled={reading || (selectedId === 'custom' && !upload)}
+          disabled={reading || selectedHidden || (selectedId === 'custom' && !upload)}
           onClick={handleSave}
         >
           Save

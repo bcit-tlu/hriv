@@ -468,6 +468,7 @@ function CategoryTile({
             setPickerOpen(false)
           }}
           category={category}
+          parentHidden={parentHidden}
           currentImageId={category.cardImageId ?? null}
         />
       )}

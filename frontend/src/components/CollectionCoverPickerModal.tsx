@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
@@ -14,7 +14,8 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { visuallyHidden } from '@mui/utils'
-import type { ImageItem } from '../types'
+import { isCategoryHiddenInTree } from '../treeUtils'
+import type { Category, ImageItem } from '../types'
 import CustomCoverField from './CustomCoverField'
 
 /** The picker's staged choice: the blank tile, the first-member
@@ -29,6 +30,7 @@ interface CollectionCoverPickerModalProps {
   onSave: (imageId: number | null, blank: boolean, customCover?: string) => void
   canUpload?: boolean
   currentCustomCover?: string | null
+  categories?: Category[]
   /** Collection members visible to the caller, in member order — the
    *  detail record's `images` (summaries carry none, so the caller loads
    *  the collection before opening this). */
@@ -58,12 +60,24 @@ export default function CollectionCoverPickerModal({
   currentBlank,
   canUpload = false,
   currentCustomCover,
+  categories = [],
 }: CollectionCoverPickerModalProps) {
   const [choice, setChoice] = useState<CoverChoice>(
     currentCustomCover ? 'custom' : currentBlank ? 'blank' : (currentImageId ?? 'auto'),
   )
   const [upload, setUpload] = useState<string>()
   const [reading, setReading] = useState(false)
+  const members = useMemo(
+    () =>
+      images
+        .filter((image, index) => images.findIndex((other) => other.id === image.id) === index)
+        .map((image) => ({
+          image,
+          hidden: !image.active || isCategoryHiddenInTree(categories, image.categoryId),
+        })),
+    [images, categories],
+  )
+  const selectedHidden = members.some(({ image, hidden }) => image.id === choice && hidden)
 
   const handleSave = () => {
     if (choice === 'custom') onSave(null, false, upload)
@@ -134,29 +148,38 @@ export default function CollectionCoverPickerModal({
               {/* "Automatic" clears both states — the tile uses the
                   first member again. */}
               {optionRow('auto', 'Automatic', '— uses the first image')}
-              {images
-                .filter(
-                  (image, index) => images.findIndex((other) => other.id === image.id) === index,
-                )
-                .map((image) => (
-                  <TableRow
-                    key={image.id}
-                    hover
-                    selected={choice === image.id}
-                    sx={{ cursor: 'pointer' }}
-                    onClick={() => setChoice(image.id)}
-                  >
-                    <TableCell padding="checkbox">
-                      <Radio
-                        size="small"
-                        checked={choice === image.id}
-                        onChange={() => setChoice(image.id)}
-                        inputProps={{ 'aria-label': `Use ${image.name} as the cover image` }}
-                      />
-                    </TableCell>
-                    <TableCell>{image.name}</TableCell>
-                  </TableRow>
-                ))}
+              {members.map(({ image, hidden }) => (
+                <TableRow
+                  key={image.id}
+                  hover={!hidden}
+                  selected={choice === image.id}
+                  sx={{ cursor: hidden ? 'default' : 'pointer' }}
+                  onClick={hidden ? undefined : () => setChoice(image.id)}
+                >
+                  <TableCell padding="checkbox">
+                    <Radio
+                      size="small"
+                      disabled={hidden}
+                      checked={choice === image.id}
+                      onChange={() => setChoice(image.id)}
+                      inputProps={{ 'aria-label': `Use ${image.name} as the cover image` }}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    {image.name}
+                    {hidden && (
+                      <Typography
+                        component="span"
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ ml: 1 }}
+                      >
+                        Hidden
+                      </Typography>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
             </TableBody>
           </Table>
         </TableContainer>
@@ -168,7 +191,7 @@ export default function CollectionCoverPickerModal({
         <Button
           size="small"
           variant="contained"
-          disabled={reading || (choice === 'custom' && !upload)}
+          disabled={reading || selectedHidden || (choice === 'custom' && !upload)}
           onClick={handleSave}
         >
           Save

@@ -395,13 +395,14 @@ images, including history, editing and student visibility.
 **Purpose:** Verify the category tile cover renders for students even when the
 pinned image is not otherwise visible, without granting tile access.
 
-1. As `instructor@example.ca`, open a category's card-image picker (image icon
-   on the tile) and pin an **inactive** image, then an image inside a
-   **hidden** sub-category, then an image inside a **program-restricted**
-   sub-category the student is not in. **Assert:** rows that are inactive or
-   under hidden/restricted categories show a visibility-off icon whose tooltip
-   explains that category viewers see the cover without gaining access to
-   the original image. No general warning appears above the list.
+1. As `instructor@example.ca`, pin an active image, then deactivate it.
+   Repeat with an image in a visible sub-category, hiding the sub-category
+   after pinning. **Assert:** reopening the picker shows the current cover
+   checked but disabled. After selecting another image, clicking the hidden
+   row cannot reselect it. Cancel to keep the previous cover.
+   Finally, pin an active image in a **program-restricted** sub-category
+   the student is not in. Its group icon explains that category viewers see
+   the cover without gaining access to the original image.
 2. As `student@example.ca`, reload Browse. **Assert:** the category tile shows
    the pinned cover thumbnail in all three cases.
 3. **Assert (API):** the student tree node carries `card_image_id` and a
