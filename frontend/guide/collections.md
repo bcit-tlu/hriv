@@ -8,7 +8,7 @@
 
 Open **Personal Collections** beside **Search**.
 
-![The Personal Collections icon between Search and Boards & Markers](images/collection-icon.png)
+![The Personal Collections icon between Search and the announcements bell](images/collection-icon.png)
 
 Choose **New personal collection**. Your gallery contains only your own sets.
 They start **Private** and stay out of Browse, even when shared.

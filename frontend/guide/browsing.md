@@ -29,10 +29,10 @@
 Use the left and right arrow keys or the arrows at the edges of the image
 to step through the current category, even in full screen.
 
-Open the top-right panel. **Links** lets you share the view. **Image details**
-shows the image's source, restrictions and **Also in** links to collections.
+Choose **Share View** to copy a link. Open **Image details** at the top right
+of the image for copyright, audience and **Also in** links to collections.
 
-![The info tab shows a link to Italian Cathedrals under Also in](images/viewer-details.png)
+![Image details links to Italian Cathedrals under Also in](images/viewer-details.png)
 
 ### Viewer toolbar (bottom left)
 

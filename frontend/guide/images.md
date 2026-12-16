@@ -72,8 +72,7 @@ A box you draw stays private until you save or share it:
 - **Padlock** — saves your boxes to the image so everyone who views it sees
   them (and can't move them). Unlock to edit again. It only appears when
   there are boxes to lock, or while boxes are locked.
-- **Links → Share View** in the right panel copies a link to the image
-  with your boxes drawn.
+- **Share View** copies a link to the image with your boxes drawn.
 - **X** — clears all boxes. It only appears when there are unlocked boxes to clear.
 
 ## Annotating an image
