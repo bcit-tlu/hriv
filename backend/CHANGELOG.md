@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.1.0](https://github.com/bcit-tlu/hriv/compare/backend-v4.0.0...backend-v4.1.0) (2026-12-16)
+
+
+### Features
+
+* **backend:** enforce Personal and Course collection rules behind a rollout flag ([#2159](https://github.com/bcit-tlu/hriv/issues/2159)) ([0a2394a](https://github.com/bcit-tlu/hriv/commit/0a2394a3b473f1a37676969dcb254db87a275291))
+* **collections:** align Course visibility with categories and link directly to collections ([#2165](https://github.com/bcit-tlu/hriv/issues/2165)) ([625d23e](https://github.com/bcit-tlu/hriv/commit/625d23e7af953008f7e641ab19ae5192e28a62e2))
+* **frontend:** dedicate the app-bar gallery to Personal Collections ([#2162](https://github.com/bcit-tlu/hriv/issues/2162)) ([4396022](https://github.com/bcit-tlu/hriv/commit/43960221e135619c499b357b4af883f0a6c04c4e))
+
 ## [4.0.0](https://github.com/bcit-tlu/hriv/compare/backend-v3.0.0...backend-v4.0.0) (2026-12-13)
 
 
