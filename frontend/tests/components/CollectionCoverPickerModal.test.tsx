@@ -30,6 +30,7 @@ describe('CollectionCoverPickerModal', () => {
       screen.getByLabelText('Custom cover file'),
       new File(['photo'], 'tile.jpg', { type: 'image/jpeg' }),
     )
+    await screen.findByText('New cover')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(props.onSave).toHaveBeenCalledWith(null, false, 'data:image/jpeg;base64,cGhvdG8=')
   })
