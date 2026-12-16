@@ -2107,7 +2107,7 @@ describe('App breadcrumbs', () => {
     expect(screen.getByRole('button', { name: 'Upload Images' })).toBeInTheDocument()
   })
 
-  it('creates a Hidden Course draft in the live Browse category without a structure unfile action', async () => {
+  it('creates a Visible Course collection in the live Browse category without a structure unfile action', async () => {
     apiMocks.fetchFeatures.mockResolvedValue({
       collections: true,
       collection_domains: true,
@@ -2125,10 +2125,15 @@ describe('App breadcrumbs', () => {
     expect(screen.queryByText('Convert to personal collection')).toBeNull()
     expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Slides')
     fireEvent.change(screen.getByLabelText('Collection name'), { target: { value: 'Lab' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create & Show' }))
     await waitFor(() =>
       expect(collectionsDataMocks.create).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'Lab', categoryId: 1, visibility: 'public', hidden: true }),
+        expect.objectContaining({
+          name: 'Lab',
+          categoryId: 1,
+          visibility: 'public',
+          hidden: false,
+        }),
       ),
     )
   })

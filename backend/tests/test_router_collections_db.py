@@ -858,7 +858,9 @@ async def test_domains_course_defaults_and_atomic_moves(session_factory, monkeyp
         other = await _new_category(session, "other")
         user = await _get_user(session, await _new_user(session, "instructor", "lab"))
         draft = CollectionCreate(name=f"{TEST_PREFIX}lab", type="sequence", category_id=first)
-        course = await create_collection(draft, user, session)
+        shown = await create_collection(draft, user, session)
+        assert not shown.hidden and shown.visibility == "public" and shown.category_id == first
+        course = await create_collection(draft.model_copy(update={"hidden": True}), user, session)
         assert course.hidden and course.visibility == "public"
         shown = await create_collection(
             draft.model_copy(update={"visibility": "public", "hidden": False}), user, session,
@@ -872,7 +874,7 @@ async def test_domains_course_defaults_and_atomic_moves(session_factory, monkeyp
         assert exc.value.status_code == 403
         admin = await _get_user(session, await _new_admin(session, "faculty"))
         restricted = await create_collection(scoped, admin, session)
-        assert restricted.hidden and restricted.program_ids == scoped.program_ids
+        assert not restricted.hidden and restricted.program_ids == scoped.program_ids
         with pytest.raises(HTTPException) as exc:
             await update_collection(
                 restricted.id, CollectionUpdate(program_ids=[], version=restricted.version),

@@ -1980,7 +1980,7 @@ it('does not expose collection controls when collections are disabled', async ()
   expect(within(toolbar).getByRole('button', { name: 'Delete' })).toBeEnabled()
 })
 
-it('keeps the Board source and explicit Show when creating a Course sequence', async () => {
+it('keeps the Board source and sends the Visible default when creating a Course sequence', async () => {
   const onCourseCreated = vi.fn()
   vi.mocked(api.createCollection).mockResolvedValue(makeApiCollection({ id: 77, category_id: 10 }))
   await setup(1, {
@@ -1993,9 +1993,7 @@ it('keeps the Board source and explicit Show when creating a Course sequence', a
   fireEvent.change(screen.getByLabelText('Collection name'), { target: { value: 'Study' } })
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Category' }))
   fireEvent.click(await screen.findByRole('option', { name: /Studies/ }))
-  fireEvent.click(screen.getByRole('button', { name: 'Collection visibility: Hidden' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Show collection' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create & Show' }))
   await waitFor(() => expect(onCourseCreated).toHaveBeenCalledOnce())
   expect(api.createCollection).toHaveBeenCalledWith(
     expect.objectContaining({

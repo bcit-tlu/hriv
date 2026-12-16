@@ -58,6 +58,7 @@ import { ROWS_PER_PAGE_OPTIONS, useRowsPerPagePreference } from '../useRowsPerPa
 import { useTableColumnPreferences } from '../useTableColumnPreferences'
 import { useColorMode } from '../useColorMode'
 import BulkEditImagesModal from './BulkEditImagesModal'
+import CollectionLink from './CollectionLink'
 import ColumnVisibilityDialog, { type ColumnVisibilityOption } from './ColumnVisibilityDialog'
 import FailedUploadsDialog from './FailedUploadsDialog'
 import EditImageModal from './EditImageModal'
@@ -244,6 +245,7 @@ interface ManagePageProps {
   /** Drop the matching failure notification when a failed upload is dismissed. */
   onDismissFailedUpload?: (sourceImageId: number) => void
   onViewImage?: (image: ApiImage) => void
+  onOpenCollection?: (id: number) => void
   onImageRenewed?: (image: ApiImage) => void
   onNavigateCategory?: (categoryPath: Category[]) => void
   onCategoriesChanged?: () => void
@@ -293,6 +295,7 @@ export default function ManagePage({
   imagesVersion,
   onDismissFailedUpload,
   onViewImage,
+  onOpenCollection,
   onImageRenewed,
   onNavigateCategory,
   onCategoriesChanged,
@@ -412,22 +415,23 @@ export default function ManagePage({
   )
   // Dialog options follow the persisted column order (#1577) so drag
   // reordering in the chooser matches the rendered table order.
+  const collectionColumnLabel = collectionHomesEnabled ? 'Linked Collections' : 'Collections'
+  const collectionFilterLabel = collectionHomesEnabled ? 'Linked Collection' : 'Collection'
   const orderedColumnOptions = useMemo(() => {
     const byKey = new Map(MANAGE_COLUMN_OPTIONS.map((option) => [option.key, option]))
     return (
       columnOrder
         .map((key) => byKey.get(key))
         .filter((option): option is ColumnVisibilityOption<ManageTableColumn> => option != null)
-        // Under collection homes (#2101) the Category column is Location and
-        // the Collections column is Also in — rename in the chooser too.
+        // Keep the chooser in sync with the Location and Linked Collections headers.
         .map((option) => {
           if (!collectionHomesEnabled) return option
           if (option.key === 'category') return { ...option, label: 'Location' }
-          if (option.key === 'collections') return { ...option, label: 'Also in' }
+          if (option.key === 'collections') return { ...option, label: collectionColumnLabel }
           return option
         })
     )
-  }, [columnOrder, collectionHomesEnabled])
+  }, [columnOrder, collectionHomesEnabled, collectionColumnLabel])
 
   // Pagination state (rows-per-page persists per user via localStorage)
   const [rowsPerPage, setRowsPerPage] = useRowsPerPagePreference('manage-images')
@@ -700,7 +704,7 @@ export default function ManagePage({
     [getGroupNameList],
   )
 
-  // "Also in" (#2101) excludes the image's home — homed membership is the
+  // Linked Collections (#2101) excludes the image's home — homed membership is the
   // Location column's content. Flag-off nothing is homed, so the exclusion
   // is a no-op there.
   const getCollectionNameList = useCallback(
@@ -732,7 +736,7 @@ export default function ManagePage({
 
   // Facet options are the distinct collections present in the table — the
   // map only covers caller-visible memberships, so nothing hidden leaks.
-  // "Also in" semantics (#2101): home memberships are the Location
+  // Linked Collections (#2101): home memberships are the Location
   // column's content, so a collection that only ever appears as a row's
   // home never surfaces as an option. Flag-off nothing is homed, so the
   // exclusion is a no-op there.
@@ -873,7 +877,7 @@ export default function ManagePage({
         if (![...selectedGroups].some((value) => imageGroups.has(value))) return false
       }
       if (selectedCollections.size > 0) {
-        // Match the same non-home memberships the "Also in" cell renders —
+        // Match the same non-home memberships the Linked Collections cell renders —
         // homed rows answer to the Location facet, not this one.
         const memberIds = (imageCollectionsById[img.id] ?? []).filter(
           (ref) => ref.id !== img.home_collection_id,
@@ -1358,8 +1362,8 @@ export default function ManagePage({
   // and row cells are rendered in the user's persisted column order via
   // `orderedVisibleColumns` — visibility filtering happens there, so the
   // map entries themselves render unconditionally.
-  const sortableHeaderCell = (column: SortableColumn, label: string) => (
-    <TableCell sortDirection={sortColumn === column ? sortDirection : false}>
+  const sortableHeaderCell = (column: SortableColumn, label: string, hint?: string) => {
+    const sortLabel = (
       <TableSortLabel
         active={sortColumn === column}
         direction={sortColumn === column ? sortDirection : 'asc'}
@@ -1367,8 +1371,19 @@ export default function ManagePage({
       >
         {label}
       </TableSortLabel>
-    </TableCell>
-  )
+    )
+    return (
+      <TableCell sortDirection={sortColumn === column ? sortDirection : false}>
+        {hint ? (
+          <Tooltip describeChild title={hint}>
+            {sortLabel}
+          </Tooltip>
+        ) : (
+          sortLabel
+        )}
+      </TableCell>
+    )
+  }
 
   const columnHeaderCells: Record<ManageTableColumn, ReactNode> = {
     thumbnail: <TableCell sx={{ width: 48, p: 0.5 }} />,
@@ -1382,7 +1397,10 @@ export default function ManagePage({
     group: sortableHeaderCell('group', 'Groups'),
     collections: sortableHeaderCell(
       'collections',
-      collectionHomesEnabled ? 'Also in' : 'Collections',
+      collectionColumnLabel,
+      collectionHomesEnabled
+        ? 'Collections that link to this image. Location shows where the original lives.'
+        : undefined,
     ),
     active: sortableHeaderCell('active', 'Visibility'),
     updated_at: sortableHeaderCell('updated_at', 'Modified'),
@@ -1553,7 +1571,7 @@ export default function ManagePage({
     ),
     collections: (
       <FilterPopoverButton
-        label={collectionHomesEnabled ? 'Also in' : 'Collection'}
+        label={collectionFilterLabel}
         activeCount={selectedCollections.size}
         panelWidth={260}
       >
@@ -1802,7 +1820,7 @@ export default function ManagePage({
                 <Chip
                   key={`collection:${collection.id}`}
                   data-testid="filter-chip"
-                  label={`${collectionHomesEnabled ? 'Also in' : 'Collection'}: ${collection.name}`}
+                  label={`${collectionFilterLabel}: ${collection.name}`}
                   size="small"
                   onDelete={() => {
                     setSelectedCollections((prev) => {
@@ -2063,28 +2081,17 @@ export default function ManagePage({
                         )
                         if (refs.length === 0) return '—'
                         return (
-                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                            {refs.map((ref) => (
-                              <Chip
-                                key={ref.id}
-                                data-testid="collection-chip"
-                                label={ref.name}
-                                size="small"
-                                color="secondary"
-                                onClick={() => {
-                                  setSelectedCollections((prev) => new Set(prev).add(ref.id))
-                                  setCurrentPage(0)
-                                }}
-                                sx={{
-                                  cursor: 'pointer',
-                                  ...(img.active
-                                    ? {}
-                                    : {
-                                        bgcolor: visColors.inactiveChipBg,
-                                        color: '#fff',
-                                      }),
-                                }}
-                              />
+                          <Box sx={{ minWidth: 140, maxWidth: 320, overflowWrap: 'anywhere' }}>
+                            {refs.map((ref, index) => (
+                              <Fragment key={ref.id}>
+                                {index > 0 && ', '}
+                                <CollectionLink
+                                  id={ref.id}
+                                  name={ref.name}
+                                  onOpenCollection={onOpenCollection}
+                                  underline="always"
+                                />
+                              </Fragment>
                             ))}
                           </Box>
                         )

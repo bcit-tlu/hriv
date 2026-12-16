@@ -2309,9 +2309,22 @@ export default function App() {
     })
   }, [clearImage, pushNavState, loadCategories, loadUncategorizedImages, runCanvasNavigation])
 
+  // Only an explicit Manage Images action should open the member manager
+  // when the detail loads. Commit that intent after any navigation guard.
+  const [manageCollectionRequestId, setManageCollectionRequestId] = useState<number | null>(null)
   const handleOpenCollection = useCallback(
-    (id: number, opts?: { fromBrowse?: boolean; adminAccess?: boolean; fromSearch?: boolean }) => {
+    (
+      id: number,
+      opts?: {
+        fromBrowse?: boolean
+        adminAccess?: boolean
+        fromSearch?: boolean
+        manageImages?: boolean
+      },
+    ) => {
       runCanvasNavigation(() => {
+        setDialogOpen(false)
+        setManageCollectionRequestId(opts?.manageImages ? id : null)
         const fromBrowse = opts?.fromBrowse === true
         if (opts?.fromSearch || fromBrowse) setRequestedDomain(undefined)
         if (opts?.adminAccess === true) {
@@ -2348,14 +2361,8 @@ export default function App() {
 
   // ── Manage structure collection actions (#2099) ──────────
 
-  // One-shot intent carried into CollectionsPage: open the member manager
-  // once the requested collection's detail has loaded.
-  const [manageCollectionRequestId, setManageCollectionRequestId] = useState<number | null>(null)
   const handleCollectionManageNavigate = useCallback(
-    (id: number) => {
-      setManageCollectionRequestId(id)
-      handleOpenCollection(id)
-    },
+    (id: number) => handleOpenCollection(id, { manageImages: true }),
     [handleOpenCollection],
   )
 
@@ -3482,6 +3489,7 @@ export default function App() {
               groups={groups}
               collectionsEnabled={collectionsEnabled}
               collectionHomesEnabled={features?.collectionHomes === true}
+              onOpenCollection={handleOpenCollection}
               imagesVersion={imagesVersion}
               onDismissFailedUpload={dismissJob}
               onEditCategory={editCategoryInline}
@@ -4271,6 +4279,7 @@ export default function App() {
         programs={programs}
         groups={groups}
         collectionHomesEnabled={features?.collectionHomes === true}
+        onCollectionNavigate={handleOpenCollection}
         onCollectionManage={handleCollectionManageNavigate}
         onRequestMoveCollection={canEditContent ? handleRequestMoveCollection : undefined}
         onConvertCategoryToCollection={
