@@ -1338,6 +1338,8 @@ committed on Save) in the edit modals.
 
 - **Given** either cover picker, **Then** the upload control is centered.
   Inactive images and images under hidden categories have disabled radios.
+  For collection-homed images, check the home collection and its filing
+  ancestors, not the collection that merely links to the image.
   Clicking their rows does not select them. A previously selected hidden
   cover can be cleared or replaced, but not saved again.
 - **Given** an instructor or admin editing a tile, **When** they choose

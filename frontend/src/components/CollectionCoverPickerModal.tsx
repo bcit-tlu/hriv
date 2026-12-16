@@ -14,13 +14,24 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { visuallyHidden } from '@mui/utils'
-import { isCategoryHiddenInTree } from '../treeUtils'
+import {
+  findCollectionInTree,
+  getCategoryHiddenStateFromPath,
+  isCategoryHiddenInTree,
+} from '../treeUtils'
 import type { Category, ImageItem } from '../types'
 import CustomCoverField from './CustomCoverField'
 
 /** The picker's staged choice: the blank tile, the first-member
  *  fallback, or a pinned member. */
 type CoverChoice = 'blank' | 'auto' | 'custom' | number
+
+function isHiddenMember(image: ImageItem, categories: Category[]): boolean {
+  if (!image.active) return true
+  if (image.homeCollectionId == null) return isCategoryHiddenInTree(categories, image.categoryId)
+  const home = findCollectionInTree(categories, image.homeCollectionId)
+  return Boolean(home?.collection.hidden) || getCategoryHiddenStateFromPath(home?.path).hidden
+}
 
 interface CollectionCoverPickerModalProps {
   open: boolean
@@ -73,7 +84,7 @@ export default function CollectionCoverPickerModal({
         .filter((image, index) => images.findIndex((other) => other.id === image.id) === index)
         .map((image) => ({
           image,
-          hidden: !image.active || isCategoryHiddenInTree(categories, image.categoryId),
+          hidden: isHiddenMember(image, categories),
         })),
     [images, categories],
   )

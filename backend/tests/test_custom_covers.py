@@ -1,11 +1,14 @@
 import base64
 from unittest.mock import AsyncMock
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import pyvips
 from fastapi import HTTPException
 
-from app.custom_covers import MAX_BYTES, export_cover, import_cover, prepare_cover
+from app.custom_covers import (
+    MAX_BYTES, cover_url, export_cover, import_cover, prepare_cover, validate_cover_token,
+)
 from app.models import Category, Collection
 from app.routers.covers import get_cover
 
@@ -43,6 +46,17 @@ async def test_cover_size_limit() -> None:
 async def test_cover_requires_signed_url() -> None:
     db = AsyncMock()
     with pytest.raises(HTTPException) as exc:
-        await get_cover("categories", 1, db=db)
+        await get_cover("categories", 1, "first", db=db)
     assert exc.value.status_code == 401
+    db.scalar.assert_not_awaited()
+
+
+async def test_cover_path_authorized_before_storage_read() -> None:
+    url = urlsplit(cover_url(Category(id=1, custom_cover_key="first")))
+    token = parse_qs(url.query)["token"][0]
+    validate_cover_token(url.path, token)
+    db = AsyncMock()
+    with pytest.raises(HTTPException) as exc:
+        await get_cover("categories", 1, "second", token, db)
+    assert exc.value.status_code == 403
     db.scalar.assert_not_awaited()

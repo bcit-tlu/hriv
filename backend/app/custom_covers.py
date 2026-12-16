@@ -7,8 +7,7 @@ from uuid import uuid4
 
 import jwt
 import pyvips
-from fastapi import HTTPException, Response
-from sqlalchemy import select
+from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import auth_settings
@@ -78,12 +77,11 @@ def cover_url(owner: CoverOwner) -> str | None:
     key = getattr(owner, "custom_cover_key", None)
     if not key:
         return None
-    path = f"/api/covers/{owner.__tablename__}/{owner.id}"
+    path = f"/api/covers/{owner.__tablename__}/{owner.id}/{key}"
     token = jwt.encode(
         {
             "purpose": "custom_cover",
             "path": path,
-            "key": key,
             "exp": datetime.now(timezone.utc) + timedelta(minutes=auth_settings.tile_token_ttl_minutes),
         },
         auth_settings.jwt_secret, algorithm=auth_settings.jwt_algorithm,
@@ -91,24 +89,14 @@ def cover_url(owner: CoverOwner) -> str | None:
     return f"{path}?token={token}"
 
 
-async def serve_cover(
-    db: AsyncSession, model: type[Category] | type[Collection], owner_id: int, token: str,
-) -> Response:
+def validate_cover_token(path: str, token: str) -> None:
+    """Authorize one versioned JPEG path without consulting storage."""
     try:
         payload = jwt.decode(
             token, auth_settings.jwt_secret, algorithms=[auth_settings.jwt_algorithm],
-            options={"require": ["exp", "key"]},
+            options={"require": ["exp", "path"]},
         )
     except jwt.PyJWTError as exc:
         raise HTTPException(401, "Invalid or expired cover token") from exc
-    path = f"/api/covers/{model.__tablename__}/{owner_id}"
     if payload.get("purpose") != "custom_cover" or payload.get("path") != path:
         raise HTTPException(403, "Token does not match this cover")
-    jpeg = await db.scalar(select(model.custom_cover_jpeg).where(
-        model.id == owner_id, model.custom_cover_key == payload["key"],
-    ))
-    if not jpeg:
-        raise HTTPException(404, "Cover not found")
-    return Response(jpeg, media_type="image/jpeg", headers={
-        "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
-    })

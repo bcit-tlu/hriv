@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import CollectionCoverPickerModal from '../../src/components/CollectionCoverPickerModal'
-import { makeCategory, makeImage } from '../helpers/fixtures'
+import { makeCategory, makeCollectionSummary, makeImage } from '../helpers/fixtures'
 
 const members = [makeImage({ id: 11, name: 'Frontal' }), makeImage({ id: 12, name: 'Lateral' })]
 
@@ -74,6 +74,36 @@ describe('CollectionCoverPickerModal', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(props.onSave).toHaveBeenCalledWith(11, false)
+  })
+
+  it('uses the home collection and its ancestors to flag hidden images', () => {
+    renderPicker({
+      categories: [
+        makeCategory({
+          id: 7,
+          status: 'hidden',
+          children: [
+            makeCategory({
+              id: 8,
+              collections: [makeCollectionSummary({ id: 42, categoryId: 8 })],
+            }),
+          ],
+        }),
+        makeCategory({
+          id: 9,
+          collections: [
+            makeCollectionSummary({ id: 43, categoryId: 9, hidden: true }),
+            makeCollectionSummary({ id: 44, categoryId: 9 }),
+          ],
+        }),
+      ],
+      images: [42, 43, 44].map((id) =>
+        makeImage({ id, name: `Member ${id}`, categoryId: null, homeCollectionId: id }),
+      ),
+    })
+    expect(screen.getByRole('radio', { name: /Member 42/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /Member 43/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /Member 44/ })).toBeEnabled()
   })
 
   it('saves the picked member id and clears the blank flag', () => {

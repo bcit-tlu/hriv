@@ -10,6 +10,15 @@ from typing import Sequence, Union
 from alembic import op
 import sqlalchemy as sa
 
+__all__ = (
+    "revision",
+    "down_revision",
+    "branch_labels",
+    "depends_on",
+    "upgrade",
+    "downgrade",
+)
+
 
 # revision identifiers, used by Alembic.
 revision: str = '0059_custom_covers'
