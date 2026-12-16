@@ -16,6 +16,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import LockIcon from '@mui/icons-material/Lock'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
+import { renewCardThumb } from '../tileTokenRenewal'
 import type { Category, ImageItem } from '../types'
 import CustomCoverField from './CustomCoverField'
 
@@ -94,6 +95,7 @@ export default function CardImagePickerModal({
         <CustomCoverField
           canUpload
           current={category.hasCustomCover ? category.cardThumb : null}
+          renewal={{ id: category.id, renewThumb: renewCardThumb }}
           selected={selectedId === 'custom'}
           onSelect={(value) => {
             setUpload(value)

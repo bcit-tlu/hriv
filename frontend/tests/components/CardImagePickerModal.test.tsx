@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import CardImagePickerModal from '../../src/components/CardImagePickerModal'
 import type { Category } from '../../src/types'
@@ -148,6 +148,51 @@ const emptyCategory: Category = {
 }
 
 describe('CardImagePickerModal', () => {
+  it('renews an expired saved preview via the category, without replacing a local draft', async () => {
+    const path = '/api/covers/categories/3/0123456789abcdef0123456789abcdef'
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ id: 3, card_thumb: `${path}#token=fresh` }))
+      .mockResolvedValueOnce(new Response('jpeg'))
+    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL = () => 'blob:preview'
+        static revokeObjectURL = vi.fn()
+      },
+    )
+    try {
+      const user = userEvent.setup()
+      render(
+        <CardImagePickerModal
+          open
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+          category={{ ...emptyCategory, hasCustomCover: true, cardThumb: `${path}#token=expired` }}
+          currentImageId={null}
+        />,
+      )
+      await waitFor(() =>
+        expect(screen.getByAltText('Custom cover preview')).toHaveAttribute('src', 'blob:preview'),
+      )
+      expect(fetch.mock.calls.map(([url]) => url)).toEqual([path, '/api/categories/3', path])
+      await user.upload(
+        screen.getByLabelText('Custom cover file'),
+        new File(['photo'], 'tile.png', { type: 'image/png' }),
+      )
+      await screen.findByText('New cover')
+      expect(screen.getByAltText('Custom cover preview')).toHaveAttribute(
+        'src',
+        'data:image/png;base64,cGhvdG8=',
+      )
+      expect(fetch).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('previews a standalone cover on an empty category and waits for Save', async () => {
     const user = userEvent.setup()
     const onSave = vi.fn()

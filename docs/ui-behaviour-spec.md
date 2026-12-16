@@ -1348,6 +1348,8 @@ committed on Save) in the edit modals.
   **Upload cover** or **Replace cover**, **Then** the picker previews the
   file even if the tile has no images. **Cancel** discards the draft.
   **Save** replaces the cover without changing membership or image counts.
+  If a cached category cover has expired, the saved preview renews through
+  the category detail. A local upload preview never needs a network call.
 - **Given** an uploaded cover, **When** the editor saves a member,
   category **Clear**, collection **None** or **Automatic**, **Then** the
   new selection replaces the upload. Other collection editors retain their

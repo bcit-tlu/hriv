@@ -5,20 +5,29 @@ import Button from '@mui/material/Button'
 import Radio from '@mui/material/Radio'
 import Typography from '@mui/material/Typography'
 import { useCoverSrc } from '../useCoverSrc'
+import RenewingThumbnail from './RenewingThumbnail'
 
 interface CustomCoverFieldProps {
   canUpload: boolean
   current?: string | null
+  /** Category pickers use the cached Browse tree. Collection pickers
+   * fetch a fresh detail record on open. */
+  renewal?: {
+    id: number
+    renewThumb: (id: number) => Promise<{ id: number; thumb: string | null }>
+  }
   selected: boolean
   onSelect: (upload?: string) => void
   onReading: (reading: boolean) => void
 }
 
 const formats = ['image/jpeg', 'image/png', 'image/webp']
+const previewSx = { width: 100, height: 60, objectFit: 'cover', borderRadius: 1 }
 
 export default function CustomCoverField({
   canUpload,
   current,
+  renewal,
   selected,
   onSelect,
   onReading,
@@ -27,7 +36,7 @@ export default function CustomCoverField({
   const [upload, setUpload] = useState<string>()
   const [error, setError] = useState('')
   const preview = upload ?? current
-  const previewSrc = useCoverSrc(preview)
+  const previewSrc = useCoverSrc(upload ?? (renewal ? null : current))
   if (!canUpload && !preview) return null
 
   const read = (file: File) => {
@@ -72,12 +81,16 @@ export default function CustomCoverField({
               onChange={() => onSelect(upload)}
               inputProps={{ 'aria-label': 'Use custom cover' }}
             />
-            <Box
-              component="img"
-              src={previewSrc}
-              alt="Custom cover preview"
-              sx={{ width: 100, height: 60, objectFit: 'cover', borderRadius: 1 }}
-            />
+            {renewal && !upload ? (
+              <RenewingThumbnail
+                image={{ id: renewal.id, thumb: preview }}
+                renewThumb={renewal.renewThumb}
+                alt="Custom cover preview"
+                sx={previewSx}
+              />
+            ) : (
+              <Box component="img" src={previewSrc} alt="Custom cover preview" sx={previewSx} />
+            )}
             <Typography variant="body2">{upload ? 'New cover' : 'Custom cover'}</Typography>
           </Box>
         )}
