@@ -30,7 +30,6 @@ from .collection_homes import (
     collection_holds_images_detail,
     detach_terminal_home_writes,
     home_eligibility_error,
-    homed_live_images_for_delete,
 )
 from .custom_covers import copy_cover
 from .database import settings
@@ -393,11 +392,16 @@ async def convert_collection_to_category(
         db, collection_scope_keys({source_id}) | {scope_key_for(parent_id)}
     )
     # Move-out updates the image before dropping its membership and
-    # bumping the collection. Take those same locks in the same order.
-    homed = {
-        image.id: image
-        for image in await homed_live_images_for_delete(db, collection.id)
-    }
+    # bumping the collection. FOR NO KEY UPDATE serializes moves but
+    # allows a concurrent cover pin's foreign-key check (FOR KEY SHARE).
+    originals = await db.scalars(
+        select(Image)
+        .where(Image.home_collection_id == collection.id, live_images_clause())
+        .order_by(Image.id)
+        .execution_options(populate_existing=True)
+        .with_for_update(key_share=True)
+    )
+    homed = {image.id: image for image in originals}
     collection = await db.get(
         Collection, collection.id, populate_existing=True, with_for_update=True
     )

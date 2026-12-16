@@ -619,15 +619,21 @@ async def test_conversion_keeps_first_upload_after_initial_read(
         assert target.custom_cover_jpeg.startswith(b"\xff\xd8\xff")
 
 
-async def test_move_to_root_can_finish_while_conversion_waits_for_image(session_factory) -> None:
-    async with session_factory() as mover, session_factory() as converter:
-        user = await _get_user(mover, await _new_user(mover, "instructor"))
-        parent = await _new_category(mover)
-        cid = await _new_collection(mover, user.id, category_id=parent)
-        moving = await _homed_image(mover, cid)
-        staying = await _homed_image(mover, cid, member_order=1)
-        await mover.commit()
-        await mover.get(Image, moving, with_for_update=True)
+@pytest.mark.parametrize("edit", ["move_to_root", "pin_cover"])
+async def test_member_edit_can_finish_while_conversion_waits(session_factory, edit: str) -> None:
+    async with session_factory() as writer, session_factory() as converter:
+        user = await _get_user(writer, await _new_user(writer, "instructor"))
+        parent = await _new_category(writer)
+        cid = await _new_collection(writer, user.id, category_id=parent)
+        original = await _homed_image(writer, cid)
+        staying = await _homed_image(writer, cid, member_order=1)
+        await writer.commit()
+        # A move locks its image first. A cover PATCH locks the collection
+        # first and then needs a foreign-key reference to the image.
+        if edit == "move_to_root":
+            await writer.get(Image, original, with_for_update=True)
+        else:
+            await writer.get(Collection, cid, with_for_update=True)
         pid = await converter.scalar(text("SELECT pg_backend_pid()"))
         editor = await _get_user(converter, user.id)
         conversion = asyncio.create_task(convert_collection_to_category_endpoint(
@@ -636,24 +642,34 @@ async def test_move_to_root_can_finish_while_conversion_waits_for_image(session_
         try:
             # Wait for the actual lock conflict, not an arbitrary sleep.
             async with asyncio.timeout(10):
-                while not await mover.scalar(
+                while not await writer.scalar(
                     text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))"),
                     {"pid": pid},
                 ):
                     await asyncio.sleep(0.01)
-                await update_image(
-                    moving, ImageUpdate(home_collection_id=None, keep_link=False),
-                    Mock(headers={}), user, mover,
-                )
+                if edit == "move_to_root":
+                    await update_image(
+                        original, ImageUpdate(home_collection_id=None, keep_link=False),
+                        Mock(headers={}), user, writer,
+                    )
+                else:
+                    await update_collection(
+                        cid, CollectionUpdate(version=1, cover_image_id=original), user, writer,
+                    )
                 result = await conversion
         finally:
             if not conversion.done():
                 conversion.cancel()
                 await asyncio.gather(conversion, return_exceptions=True)
         assert not result.dropped_members
-        moved = await mover.get(Image, moving, populate_existing=True)
-        assert moved.home_collection_id is None and moved.category_id is None
-        remaining = await mover.get(Image, staying, populate_existing=True)
+        edited = await writer.get(Image, original, populate_existing=True)
+        assert edited.home_collection_id is None
+        if edit == "move_to_root":
+            assert edited.category_id is None
+        else:
+            assert edited.category_id == result.category.id
+            assert result.category.card_image_id == original
+        remaining = await writer.get(Image, staying, populate_existing=True)
         assert remaining.category_id == result.category.id
 
 
