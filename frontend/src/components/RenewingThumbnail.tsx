@@ -4,6 +4,7 @@ import Box from '@mui/material/Box'
 import type { SxProps, Theme } from '@mui/material/styles'
 import type { ApiImage } from '../api'
 import { renewImageRecord } from '../tileTokenRenewal'
+import { useCoverSrc } from '../useCoverSrc'
 
 interface RenewingThumbnailProps extends Omit<
   ImgHTMLAttributes<HTMLImageElement>,
@@ -92,10 +93,11 @@ export default function RenewingThumbnail({
       })
   }, [currentRetryKey, image.id, image.thumb, onImageRenewed, renewThumb, src])
 
+  const imageSrc = useCoverSrc(src, handleError)
   return (
     <Box
       component="img"
-      src={src}
+      src={imageSrc}
       onLoad={handleLoad}
       onError={handleError}
       sx={sx}

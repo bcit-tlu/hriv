@@ -16,20 +16,13 @@ import ImageIcon from '@mui/icons-material/Image'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 
 import type { ApiImage } from '../api'
-import { fetchCategory } from '../api'
+import { renewCardThumb } from '../tileTokenRenewal'
 import type { Category, Group, Program } from '../types'
 import { useColorMode } from '../useColorMode'
 import { getVisibilityColors } from '../theme'
 import { getInheritedRestrictionSx } from '../restrictionStyles'
 import CardImagePickerModal from './CardImagePickerModal'
 import RenewingThumbnail from './RenewingThumbnail'
-
-/** Card-cover thumbs are keyed by category id, so an expired token is
- *  renewed via the category record — never ``GET /api/images/{id}``, which
- *  404s for students on images they cannot see (#1609). */
-function renewCardThumb(id: number): Promise<{ id: number; thumb: string | null }> {
-  return fetchCategory(id).then((c) => ({ id: c.id, thumb: c.card_thumb ?? null }))
-}
 
 /** Count all descendant subcategories recursively. */
 function countAllSubcategories(cat: Category): number {
@@ -62,7 +55,7 @@ interface CategoryTileProps {
   category: Category
   onClick: (category: Category) => void
   onMove?: (category: Category) => void
-  onSetCardImage?: (categoryId: number, imageId: number | null) => void
+  onSetCardImage?: (categoryId: number, imageId: number | null, customCover?: string) => void
   onEditName?: (category: Category) => void
   onImageRenewed?: (image: ApiImage) => void
   programs: Program[]
@@ -463,11 +456,12 @@ function CategoryTile({
         <CardImagePickerModal
           open
           onClose={() => setPickerOpen(false)}
-          onSave={(imageId) => {
-            onSetCardImage(category.id, imageId)
+          onSave={(...args) => {
+            onSetCardImage(category.id, ...args)
             setPickerOpen(false)
           }}
           category={category}
+          parentHidden={parentHidden}
           currentImageId={category.cardImageId ?? null}
         />
       )}

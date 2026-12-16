@@ -24,12 +24,14 @@ from fastapi import HTTPException
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .authz import can_edit_collection
 from .collection_homes import (
     collection_delete_blocker,
     collection_holds_images_detail,
     detach_terminal_home_writes,
     home_eligibility_error,
 )
+from .custom_covers import copy_cover
 from .database import settings
 from .models import (
     BulkImportJob,
@@ -194,6 +196,15 @@ async def convert_category_to_collection(
             "be filed in a category to be a course collection",
             cat.id,
         )
+    # Lock the tile revision first, then reload the source under lock. A
+    # cover-only edit can commit without taking the tile revision lock.
+    parent_id = cat.parent_id
+    await bump_scopes(db, {scope_key_for(parent_id)})
+    cat = await db.get(Category, cat.id, populate_existing=True, with_for_update=True)
+    if cat is None:
+        raise HTTPException(404, "Category not found")
+    if cat.parent_id != parent_id:
+        raise HTTPException(409, "The category moved. Retry the conversion.")
     if await db.scalar(
         select(select(Category.id).where(Category.parent_id == cat.id).exists())
     ):
@@ -213,10 +224,6 @@ async def convert_category_to_collection(
     blocker = await _category_write_blocker(db, cat.id)
     if blocker is not None:
         raise ensure_category_convertible_detail(blocker, cat.id)
-    # The parent scope's tile composition changes (category tile out,
-    # collection tile in at the same position) — revision-then-rows lock
-    # order, matching the entity write endpoints.
-    await bump_scopes(db, {scope_key_for(cat.parent_id)})
     programs, groups = await _category_targets(db, cat.id)
     collection = Collection(
         name=cat.label,
@@ -282,7 +289,9 @@ async def convert_category_to_collection(
     # Carry the cover pin only when it points at an image that becomes a
     # member — a dangling pin would silently fall back to the first member.
     pin = (cat.metadata_ or {}).get("card_image_id")
-    if isinstance(pin, int) and pin in member_ids:
+    if cat.custom_cover_key:
+        await copy_cover(db, cat, collection)
+    elif isinstance(pin, int) and pin in member_ids:
         collection.cover_image_id = pin
     # Substitute the collection tile at the category's index in the parent
     # scope and persist contiguous positions: copying sort_order alone
@@ -347,17 +356,6 @@ async def convert_collection_to_category(
             "Only sequence collections can be converted to a category",
             collection_id=collection.id,
         )
-    blocker = await collection_delete_blocker(db, collection.id)
-    if blocker is not None:
-        raise HTTPException(
-            status_code=422,
-            detail=collection_holds_images_detail(
-                blocker, collection_id=collection.id
-            ),
-        )
-    restricted_or_hidden = (
-        collection.visibility == "restricted" or collection.hidden
-    )
     if collection.category_id is not None:
         if (
             parent_given
@@ -379,18 +377,66 @@ async def convert_collection_to_category(
                 "new category must be filed somewhere",
                 collection_id=collection.id,
             )
-        if parent_category_id is None and restricted_or_hidden:
-            raise _not_convertible(
-                COLLECTION_NOT_CONVERTIBLE,
-                "A Restricted or Hidden collection cannot convert to a "
-                "root-level category — name a parent category",
-                collection_id=collection.id,
-            )
         parent_id = parent_category_id
     if parent_id is not None and await db.get(Category, parent_id) is None:
         raise _not_convertible(
             COLLECTION_NOT_CONVERTIBLE,
             f"Invalid category ID: {parent_id}",
+            collection_id=collection.id,
+        )
+    # Both scopes' tile compositions change. Lock revisions before the
+    # source row and use the latest committed cover through deletion.
+    source_id = collection.category_id
+    visibility = collection.visibility
+    await bump_scopes(
+        db, collection_scope_keys({source_id}) | {scope_key_for(parent_id)}
+    )
+    # Move-out updates the image before dropping its membership and
+    # bumping the collection. FOR NO KEY UPDATE serializes moves but
+    # allows a concurrent cover pin's foreign-key check (FOR KEY SHARE).
+    originals = await db.scalars(
+        select(Image)
+        .where(Image.home_collection_id == collection.id, live_images_clause())
+        .order_by(Image.id)
+        .execution_options(populate_existing=True)
+        .with_for_update(key_share=True)
+    )
+    homed = {image.id: image for image in originals}
+    collection = await db.get(
+        Collection, collection.id, populate_existing=True, with_for_update=True
+    )
+    if collection is None:
+        raise HTTPException(404, "Collection not found")
+    if (
+        collection.category_id != source_id
+        or collection.type != "sequence"
+        or collection.visibility != visibility
+        or not can_edit_collection(user, collection)
+    ):
+        raise HTTPException(409, "The collection changed. Retry the conversion.")
+    # A new home may have committed while we waited for the collection.
+    # Never acquire additional image locks in the opposite order.
+    current_homes = await db.scalars(
+        select(Image.id).where(
+            Image.home_collection_id == collection.id, live_images_clause(),
+        )
+    )
+    if set(current_homes) != homed.keys():
+        raise HTTPException(409, "The collection's images changed. Retry the conversion.")
+    blocker = await collection_delete_blocker(db, collection.id)
+    if blocker is not None:
+        raise HTTPException(
+            status_code=422,
+            detail=collection_holds_images_detail(
+                blocker, collection_id=collection.id
+            ),
+        )
+    restricted_or_hidden = collection.visibility == "restricted" or collection.hidden
+    if parent_id is None and restricted_or_hidden:
+        raise _not_convertible(
+            COLLECTION_NOT_CONVERTIBLE,
+            "A Restricted or Hidden collection cannot convert to a "
+            "root-level category — name a parent category",
             collection_id=collection.id,
         )
     # Categories enforce unique sibling labels (create/update 409) and the
@@ -441,16 +487,6 @@ async def convert_collection_to_category(
                 "before converting",
                 collection_id=collection.id,
             )
-    # Both scopes' tile compositions change: the collection tile leaves the
-    # source scope (when filed) and the new category tile joins the target.
-    # The target scope always exists — a root-aimed conversion rewrites
-    # root tiles — so it must be locked and bumped even when an unfiled
-    # collection contributes no source scope.
-    await bump_scopes(
-        db,
-        collection_scope_keys({collection.category_id})
-        | {scope_key_for(parent_id)},
-    )
     category = Category(
         label=collection.name,
         parent_id=parent_id,
@@ -491,20 +527,6 @@ async def convert_collection_to_category(
         )
     ).all()
     ordered_ids = list(dict.fromkeys(row.image_id for row in member_rows))
-    homed = {
-        img.id: img
-        for img in (
-            await db.execute(
-                select(Image)
-                .where(
-                    Image.home_collection_id == collection.id,
-                    live_images_clause(),
-                )
-                .order_by(Image.id)
-                .with_for_update()
-            )
-        ).scalars()
-    }
     position = 0
     for image_id in ordered_ids:
         img = homed.get(image_id)
@@ -528,7 +550,9 @@ async def convert_collection_to_category(
     # members keep their rows' identity only as images in the new scope.
     cover_image_id: int | None = None
     cover_thumb: str | None = None
-    if collection.cover_image_id in homed:
+    if collection.custom_cover_key:
+        await copy_cover(db, collection, category)
+    elif collection.cover_image_id in homed:
         category.metadata_ = {"card_image_id": collection.cover_image_id}
         cover_image_id = collection.cover_image_id
         cover_thumb = homed[collection.cover_image_id].thumb
@@ -954,7 +978,8 @@ async def absorb_category_into_collection(
     base_version = await db.scalar(
         select(Collection.version).where(Collection.id == collection.id)
     )
-    assert base_version is not None
+    if base_version != collection.version:
+        raise HTTPException(409, "The collection changed. Retry the conversion.")
     member_ids = set(
         (
             await db.execute(
@@ -1052,11 +1077,14 @@ async def absorb_category_into_collection(
     # collection's existing cover wins.
     pin = (cat.metadata_ or {}).get("card_image_id")
     if (
-        collection.cover_image_id is None
-        and isinstance(pin, int)
-        and pin in member_ids
+        not collection.custom_cover_key
+        and collection.cover_image_id is None
+        and not collection.cover_blank
     ):
-        collection.cover_image_id = pin
+        if cat.custom_cover_key:
+            await copy_cover(db, cat, collection)
+        elif isinstance(pin, int) and pin in member_ids:
+            collection.cover_image_id = pin
     await db.flush()
     # Substitute the collection tile at the category's index in the parent
     # scope and persist contiguous positions (copying sort_order alone

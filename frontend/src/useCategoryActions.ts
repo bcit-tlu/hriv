@@ -807,7 +807,7 @@ export function useCategoryActions({
   )
 
   const handleSetCardImage = useCallback(
-    async (categoryId: number, imageId: number | null) => {
+    async (categoryId: number, imageId: number | null, customCover?: string) => {
       try {
         const findCat = (cats: Category[]): Category | null => {
           for (const c of cats) {
@@ -821,9 +821,9 @@ export function useCategoryActions({
         const existing = cat?.metadataExtra ?? {}
         await apiUpdateCategory(
           categoryId,
-          {
-            metadata_extra: { ...existing, card_image_id: imageId },
-          },
+          customCover
+            ? { custom_cover: customCover }
+            : { metadata_extra: { ...existing, card_image_id: imageId } },
           cat?.version,
         )
         await loadCategories()

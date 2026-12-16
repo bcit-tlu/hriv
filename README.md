@@ -59,6 +59,7 @@ API for the [password-management validation flow](docs/password-management.md).
 | Manage any collection (incl. orphaned)‖                  | Yes   | No         | No    | No      |
 | Ownerless-collections notice & summary (Admin page)‖     | Yes   | No         | No    | No      |
 | Create/update categories                                 | Yes   | Yes        | No    | No      |
+| Upload a custom tile cover on an editable item           | Yes   | Yes        | No    | No      |
 | Delete categories                                        | Yes   | Yes        | No    | No      |
 | Manage page (image table)                                | Yes   | Yes        | No    | No      |
 | Bulk import images                                       | Yes   | Yes        | No    | No      |

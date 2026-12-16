@@ -26,6 +26,7 @@ from ..collection_views import (
     linked_elsewhere_entries,
 )
 from ..conversions import convert_category_to_collection
+from ..custom_covers import cover_url, prepare_cover, set_cover
 from ..database import get_db, settings
 from ..models import (
     Category,
@@ -159,7 +160,7 @@ async def _attach_card_fields(
     dict) as private attrs read by ``CategoryOut.extract_program_ids``."""
     card_image = await _resolve_card_image_db(db, cat.id, cat.metadata_)
     cat._card_image_id = card_image.id if card_image else None
-    cat._card_thumb = card_image.thumb if card_image else None
+    cat._card_thumb = cover_url(cat) or (card_image.thumb if card_image else None)
     if user.role == "student":
         cat._metadata_extra_override = _scrub_card_image_id(cat.metadata_)
     return cat
@@ -465,6 +466,7 @@ async def _load_tree(
             # Card cover (#1609): resolves even when the pinned image is
             # inactive or lives in a subtree hidden from this viewer.
             card_image = resolve_card_image(cat, images_by_id, categories_by_id)
+            custom_thumb = cover_url(cat)
             # Students get metadata with ``card_image_id`` scrubbed (the id
             # would disclose an image they cannot list); editors keep the
             # raw pin.
@@ -498,7 +500,8 @@ async def _load_tree(
                 version=cat.version,
                 metadata_extra=metadata_extra,
                 card_image_id=card_image.id if card_image else None,
-                card_thumb=card_image.thumb if card_image else None,
+                card_thumb=custom_thumb or (card_image.thumb if card_image else None),
+                has_custom_cover=custom_thumb is not None,
                 created_at=cat.created_at,
                 updated_at=cat.updated_at,
                 children=children,
@@ -764,6 +767,18 @@ async def update_category(
     # unpins and is always allowed; anything else must resolve to an image in
     # this category or its sub-categories.
     new_metadata = update_data.get("metadata_")
+    custom = update_data.pop("custom_cover", None)
+    writes_pin = isinstance(new_metadata, dict) and "card_image_id" in new_metadata
+    replace_cover = custom is not None or (
+        (writes_pin or "custom_cover" in body.model_fields_set)
+        and bool(getattr(cat, "custom_cover_key", None))
+    )
+    if custom is not None:
+        if writes_pin and new_metadata["card_image_id"] is not None:
+            raise HTTPException(422, "Choose either a custom cover or a card image.")
+        metadata = update_data.get("metadata_", cat.metadata_)
+        update_data["metadata_"] = _scrub_card_image_id(metadata)
+    jpeg = await prepare_cover(custom)
     if isinstance(new_metadata, dict):
         await _validate_card_image_pin(db, category_id, new_metadata)
 
@@ -791,7 +806,7 @@ async def update_category(
 
     is_dirty = any(
         getattr(cat, key) != value for key, value in update_data.items()
-    ) or programs_changed or groups_changed
+    ) or programs_changed or groups_changed or replace_cover
 
     # Optimistic concurrency: if the client sends If-Match, verify the version
     # has not changed since the client last read the resource. The version is
@@ -813,6 +828,8 @@ async def update_category(
         cat.version = cat.version + 1
 
     if is_dirty:
+        if replace_cover:
+            set_cover(cat, jpeg)
         for key, value in update_data.items():
             setattr(cat, key, value)
 

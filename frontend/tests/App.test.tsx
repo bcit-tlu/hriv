@@ -2696,6 +2696,9 @@ describe('App image details drawer', () => {
 
 describe('App shell interactions', () => {
   beforeEach(resetFixtures)
+  afterEach(() => {
+    window.history.replaceState(null, '', '/')
+  })
 
   it('reloads browse data when switching tabs back to browse and on home click', () => {
     render(<App />)
@@ -2929,10 +2932,12 @@ describe('App shell interactions', () => {
     window.history.replaceState(null, '', '/?page=manage-collections&domain=all')
     render(<App />)
     await screen.findByTestId('collections-page')
+    // The page can render before the feature flags settle the URL.
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('page')).toBe('my-collections'),
+    )
     expect(collectionsPageProps.current?.onDomainChange).toBeUndefined()
     expect(screen.queryByText('Shell inventory')).not.toBeInTheDocument()
-    expect(new URLSearchParams(window.location.search).get('page')).toBe('my-collections')
-    window.history.replaceState(null, '', '/')
   })
 
   it('renders PeoplePage editable for admins', () => {

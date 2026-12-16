@@ -829,7 +829,8 @@ orphaned), `student_curated` (`true` when the creator (`user_id`, which
 survives ownership edits) or any user-owner is a student — drives the
 scope-cluster badge (tile, table Scope cell, detail header) and the
 graph legend), `image_count` (visible-to-caller), `cover_thumb`
-(pinned `cover_image_id` thumb when it resolves to a member visible to the
+(standalone thumbnail if `has_custom_cover` is true, otherwise the
+pinned `cover_image_id` thumb when it resolves to a member visible to the
 caller, else the first visible image thumb; `null` while `cover_blank` is
 set), `cover_image_id` (the honored
 pin, or `null` when the stored pin is unset or invisible to the caller),
@@ -908,10 +909,13 @@ is a student with `COLLECTIONS_STUDENT_ACCESS=false`, the field is
 always empty and the collections query is skipped entirely, so flag-off
 deployments neither leak collection data nor grow the tree query count.
 
-Image URLs (`cover_thumb`, `images[].thumb`, `images[].tile_sources`) are
+Member image URLs (`cover_thumb`, `images[].thumb`, `images[].tile_sources`) are
 tokenized at serialization time exactly like `GET /api/images/{id}` (see
 [tile-delivery-boundary.md](tile-delivery-boundary.md)), so the viewer's tile
 token renewal keeps working from collection responses.
+When `has_custom_cover` is true, `cover_thumb` instead carries a
+[standalone cover reference](category-visibility-and-programs.md#standalone-browse-covers).
+The client sends its credential in the Authorization header only.
 
 `GET /api/images/{id}/collections` (#1586) is a cross-router read served by the
 **images** router (`routers/images.py`), not the collections router. It returns
@@ -1444,6 +1448,16 @@ collection's visible members and PATCHes the cover fields: the leading
 **None** row sets `cover_blank` (the tile renders the type-logo placeholder
 like an uncovered category), the **Automatic** row clears both states back
 to the first-member fallback, and a member row pins `cover_image_id`.
+Each of those choices removes a previous custom upload. Instructors and
+admins with edit authority also have **Upload cover** / **Replace cover**.
+The same versioned PATCH accepts `custom_cover` instead of a pin or blank
+flag, including on empty collections. It clears the pin and blank flag;
+membership changes leave it intact. See
+[standalone Browse covers](category-visibility-and-programs.md#standalone-browse-covers).
+For non-students, `images[].location.home_collection_hidden` reports
+the original's home visibility even when that home is unfiled. The
+picker disables hidden originals, including links to them from other sets.
+
 Everywhere the type renders
 as a pill (detail header, edit dialog, manage table) it is the shared
 `CollectionTypeChip`: red (primary) outline and text on a white fill with

@@ -1572,6 +1572,15 @@ describe('useCategoryActions', () => {
   })
 
   describe('handleSetCardImage', () => {
+    it('uploads a standalone cover without rewriting category metadata', async () => {
+      const deps = makeDeps({ categories: [makeCategory({ id: 5, version: 4 })] })
+      const { result } = renderHook(() => useCategoryActions(deps))
+      const cover = 'data:image/png;base64,cGhvdG8='
+      await act(async () => result.current.handleSetCardImage(5, null, cover))
+      expect(mockUpdateCategory).toHaveBeenCalledWith(5, { custom_cover: cover }, 4)
+      expect(deps.loadCategories).toHaveBeenCalled()
+    })
+
     it('sets a card image on a category', async () => {
       const cat = makeCategory({ id: 5, metadataExtra: { foo: 'bar' } })
       const deps = makeDeps({ categories: [cat] })

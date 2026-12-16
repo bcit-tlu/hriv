@@ -1334,6 +1334,27 @@ committed on Save) in the edit modals.
 - Category tile titles expose the full category name in a hover tooltip.
 - Image tiles expose the full image name in a hover tooltip.
 
+#### Custom category and collection covers
+
+- **Given** either cover picker, **Then** the upload control is centered.
+  Inactive images and images under hidden categories have disabled radios.
+  For collection-homed images, check the home collection and its filing
+  ancestors, not the collection that merely links to the image.
+  A hidden home disables its images even when it is unfiled and absent
+  from the Browse tree. Unfiled alone does not mean hidden.
+  Clicking their rows does not select them. A previously selected hidden
+  cover can be cleared or replaced, but not saved again.
+- **Given** an instructor or admin editing a tile, **When** they choose
+  **Upload cover** or **Replace cover**, **Then** the picker previews the
+  file even if the tile has no images. **Cancel** discards the draft.
+  **Save** replaces the cover without changing membership or image counts.
+  If a cached category cover has expired, the saved preview renews through
+  the category detail. A local upload preview never needs a network call.
+- **Given** an uploaded cover, **When** the editor saves a member,
+  category **Clear**, collection **None** or **Automatic**, **Then** the
+  new selection replaces the upload. Other collection editors retain their
+  regular choices but cannot upload files.
+
 #### Category card covers (#1609)
 
 - **Given** a category whose card pin resolves to an **inactive** image, an
@@ -1347,12 +1368,14 @@ committed on Save) in the edit modals.
   subtree), **Then** `card_image_id`/`card_thumb` are `null` and the tile
   renders the folder icon — the client never searches the filtered tree for
   the pinned image.
-- **Given** an editor opening the card-image picker, **Then** rows whose
-  image is inactive or filed under a hidden/restricted category (or ancestor
-  within the picker walk) carry a `VisibilityOff` icon with the tooltip
-  "Hidden or restricted for some students — they will still see this cover
-  as the tile thumbnail.", and the same sentence appears under the dialog
-  title when any row is flagged.
+- **Given** an editor opening the card-image picker, **Then** hidden rows
+  carry a `VisibilityOff` icon explaining why they cannot be selected.
+  Images restricted only by program or group remain selectable and
+  carry a lock icon, as in Manage Categories, with the tooltip
+  "Access to this image is restricted by program or group.
+  Everyone who can view this category can see the cover.
+  This does not change who can open the original image."
+  This explanation appears only on the relevant rows, not above the list.
 - **Given** a rendered cover whose thumbnail token expired, **When** the
   `<img>` errors, **Then** it renews via `GET /api/categories/{id}` (which
   returns a fresh `card_thumb`) — never `GET /api/images/{id}`, which 404s

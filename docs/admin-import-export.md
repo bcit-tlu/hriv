@@ -115,6 +115,10 @@ and defaults missing fields in legacy archives to `null`. An imported
 image with a non-null `deleted_at` is treated as missing on ordinary
 read/write paths (#2106); the archive retains its metadata and related rows.
 
+Categories and collections with uploaded tile covers include `custom_cover`
+(base64 JPEG bytes, not the original file). Import generates fresh cover
+keys. Older dumps without this field retain their existing cover choices.
+
 Each exported **collection** carries `name`, `description`, `type`,
 `visibility`, `user_id` (creator audit — may be `null`),
 `owner_program_id`, `owner_ids` (the user-owner id list; both empty for an

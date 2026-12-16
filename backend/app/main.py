@@ -35,6 +35,7 @@ from .routers import (
     bulk_import,
     categories,
     collections,
+    covers,
     boards,
     markers,
     counts,
@@ -383,6 +384,7 @@ app.include_router(bulk_import.router, prefix="/api")
 app.include_router(announcements.router, prefix="/api")
 app.include_router(media.router, prefix="/api")
 app.include_router(collections.router, prefix="/api")
+app.include_router(covers.router, prefix="/api")
 app.include_router(boards.router, prefix="/api")
 app.include_router(markers.router, prefix="/api")
 app.include_router(counts.router, prefix="/api")

@@ -196,6 +196,7 @@ export function apiCollectionSummaryToSummary(api: ApiCollectionSummary): Collec
     linkedCount: api.linked_count ?? 0,
     coverThumb: api.cover_thumb,
     coverImageId: api.cover_image_id,
+    hasCustomCover: api.has_custom_cover,
     coverBlank: api.cover_blank,
     version: api.version,
     categoryId: api.category_id,
@@ -228,6 +229,7 @@ export function apiImageToItem(img: ApiImage): ImageItem {
             categoryPath: img.location.category_path,
             homeCollectionId: img.location.home_collection_id,
             homeCollectionName: img.location.home_collection_name,
+            homeCollectionHidden: img.location.home_collection_hidden,
           }
         : null,
     copyright: img.copyright,
