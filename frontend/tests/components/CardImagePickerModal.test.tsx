@@ -279,8 +279,7 @@ describe('CardImagePickerModal', () => {
       const row = screen.getByText(name).closest('tr')!
       expect(row.querySelector('[data-testid="limited-visibility-icon"]')).not.toBeNull()
     }
-    // The helper sentence appears once when any row is flagged.
-    expect(screen.getByText(/Hidden or restricted for some students/)).toBeInTheDocument()
+    expect(screen.queryByText(/Hidden or restricted for some students/)).not.toBeInTheDocument()
   })
 
   it('does not flag unrestricted active images', () => {
@@ -297,7 +296,7 @@ describe('CardImagePickerModal', () => {
     expect(openRow.querySelector('[data-testid="limited-visibility-icon"]')).toBeNull()
   })
 
-  it('shows the limited-visibility tooltip on the flag icon', async () => {
+  it('explains cover visibility only in the tooltip on a flagged image', async () => {
     const user = userEvent.setup()
     render(
       <CardImagePickerModal
@@ -308,11 +307,11 @@ describe('CardImagePickerModal', () => {
         currentImageId={null}
       />,
     )
-    await user.hover(screen.getAllByTestId('limited-visibility-icon')[0])
-    const tooltips = await screen.findAllByText(
-      /they will still see this cover as the tile thumbnail/,
-    )
-    expect(tooltips.length).toBeGreaterThan(0)
+    const explanation =
+      'Cover images are visible to everyone who can view this category. Choosing a cover does not change access to the original image.'
+    expect(screen.queryByText(explanation)).not.toBeInTheDocument()
+    await user.hover(screen.getAllByRole('img', { name: /Limited visibility/ })[0])
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(explanation)
   })
 
   it('cancel calls onClose', async () => {

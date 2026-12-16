@@ -28,7 +28,7 @@ interface FlatImage {
 }
 
 const LIMITED_VISIBILITY_NOTE =
-  'Hidden or restricted for some students — they will still see this cover as the tile thumbnail.'
+  'Cover images are visible to everyone who can view this category. Choosing a cover does not change access to the original image.'
 
 // The walk starts at the picked category, so flags only accumulate over the
 // subtree below it — restrictions on ancestors above it gate the whole tile
@@ -76,7 +76,6 @@ export default function CardImagePickerModal({
   const [reading, setReading] = useState(false)
 
   const allImages = useMemo(() => collectImages(category, ''), [category])
-  const anyLimited = allImages.some((row) => row.hidden || row.restricted)
 
   const handleSave = () => {
     if (selectedId === 'custom') onSave(null, upload)
@@ -97,11 +96,6 @@ export default function CardImagePickerModal({
           }}
           onReading={setReading}
         />
-        {anyLimited && (
-          <Typography variant="body2" color="text.secondary" sx={{ pb: 1 }}>
-            {LIMITED_VISIBILITY_NOTE}
-          </Typography>
-        )}
         {allImages.length === 0 ? (
           <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
             No images available in this category or its sub-categories.
@@ -128,6 +122,7 @@ export default function CardImagePickerModal({
                     <TableCell padding="checkbox">
                       <Radio
                         size="small"
+                        inputProps={{ 'aria-label': image.name }}
                         checked={selectedId === image.id}
                         onChange={() => setSelectedId(image.id)}
                       />
@@ -140,11 +135,15 @@ export default function CardImagePickerModal({
                         {image.name}
                         {(hidden || restricted) && (
                           <Tooltip title={LIMITED_VISIBILITY_NOTE}>
-                            <VisibilityOff
+                            <Box
+                              component="span"
+                              role="img"
+                              aria-label={`Limited visibility. ${LIMITED_VISIBILITY_NOTE}`}
                               data-testid="limited-visibility-icon"
-                              fontSize="small"
-                              sx={{ color: 'text.secondary' }}
-                            />
+                              sx={{ display: 'inline-flex', color: 'text.secondary' }}
+                            >
+                              <VisibilityOff fontSize="small" />
+                            </Box>
                           </Tooltip>
                         )}
                       </Box>

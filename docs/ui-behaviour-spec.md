@@ -1357,9 +1357,9 @@ committed on Save) in the edit modals.
 - **Given** an editor opening the card-image picker, **Then** rows whose
   image is inactive or filed under a hidden/restricted category (or ancestor
   within the picker walk) carry a `VisibilityOff` icon with the tooltip
-  "Hidden or restricted for some students — they will still see this cover
-  as the tile thumbnail.", and the same sentence appears under the dialog
-  title when any row is flagged.
+  "Cover images are visible to everyone who can view this category.
+  Choosing a cover does not change access to the original image."
+  This explanation appears only on the relevant rows, not above the list.
 - **Given** a rendered cover whose thumbnail token expired, **When** the
   `<img>` errors, **Then** it renews via `GET /api/categories/{id}` (which
   returns a fresh `card_thumb`) — never `GET /api/images/{id}`, which 404s

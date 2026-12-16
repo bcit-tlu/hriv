@@ -400,7 +400,8 @@ pinned image is not otherwise visible, without granting tile access.
    **hidden** sub-category, then an image inside a **program-restricted**
    sub-category the student is not in. **Assert:** rows that are inactive or
    under hidden/restricted categories show a visibility-off icon whose tooltip
-   explains students will still see the cover.
+   explains that category viewers see the cover without gaining access to
+   the original image. No general warning appears above the list.
 2. As `student@example.ca`, reload Browse. **Assert:** the category tile shows
    the pinned cover thumbnail in all three cases.
 3. **Assert (API):** the student tree node carries `card_image_id` and a
