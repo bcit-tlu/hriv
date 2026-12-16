@@ -937,8 +937,9 @@ export default function CollectionsPage({
         body.home_collection_id = null
       }
       if (keepLink) body.keep_link = true
-      await updateImage(image.id, body)
+      const moved = await updateImage(image.id, body)
       if (detail != null) await loadCollection(detail.id)
+      return moved
     },
     [detail, loadCollection],
   )
@@ -2721,6 +2722,7 @@ export default function CollectionsPage({
         onEditCategory={onEditCategory}
         onToggleVisibility={onToggleCategoryVisibility}
         onImageRenewed={(image) => detail && onCollectionImageRenewed(detail.id, image)}
+        onReloadCollection={detail ? () => loadCollection(detail.id) : undefined}
         onError={onViewerError}
         adminAccess={detail != null && (filters.adminAccess || collectionAccess(detail))}
       />

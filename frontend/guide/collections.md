@@ -78,6 +78,11 @@ Open the collection and choose **Manage Images → Search for images**.
 Select images or a whole category, then **Add to collection**.
 Drag thumbnails into order and choose **Done** to save.
 
+Hidden images are grey with an eye-off badge. Instructors and admins can
+use the **Visible** switch under a thumbnail to hide or show an image for
+students. It saves right away, not on **Done**, and applies everywhere the
+image appears. An image in a hidden category can't be shown from here.
+
 ![Manage Images with two linked thumbnails, Multi-select, Upload Images, Search for images and Done](images/collection-manage.png)
 
 Students can own up to 10 collections of each type and add up to 20
@@ -102,13 +107,17 @@ Choose a thumbnail or use the left and right arrow keys, even in full screen.
 Copy the address to share the current step. **Links → Share View** in the
 right panel shares the individual image at your current zoom instead.
 
+A hidden image's thumbnail is grey with an eye-off badge. While you view
+it, the viewer is dimmed with a crossed-eye icon; you can still pan and zoom.
+
 ![Sequence thumbnails above the selected image, with arrows at the viewer edges](images/collection-sequence.webp)
 
 ## Viewing a synchronized collection
 
 Pan, zoom or rotate one pane to move the others with it. Use the link icon
 to adjust one pane independently, then link it again. On a phone, turn
-the screen sideways.
+the screen sideways. A hidden image's pane is dimmed with a crossed-eye
+icon; you can still pan and zoom it.
 
 ![Two linked images side by side, each with a link control in the upper right](images/collection-sync.webp)
 

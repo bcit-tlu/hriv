@@ -11,7 +11,6 @@ const meta = {
   component: ImageCaptionRow,
   args: {
     name: 'Skull — lateral',
-    active: true,
     onShowNote: fn(),
     end: (
       <>
