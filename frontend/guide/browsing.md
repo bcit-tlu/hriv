@@ -1,7 +1,6 @@
 # Browsing & Viewing
 
-The **Home** tab is the image library — the same view your students get
-(they see less: hidden and restricted content is removed for them).
+**Home** opens the image library. Students see only the material they have access to.
 
 ## Finding images
 
@@ -10,26 +9,14 @@ The **Home** tab is the image library — the same view your students get
 - **Category tiles** group images into folders. Click one to look inside —
   categories can contain more categories.
 - **Image tiles** show a thumbnail. Click to open the viewer.
-- **Collection tiles** appear inside a category only after a curator files
-  the collection there. Unfiled collections do not appear as Browse tiles;
-  use a top-level category such as **Featured** to highlight one near the top.
-- Open **Personal Collections** beside **Search** to create or visit your own
-  sets. In the earlier layout this icon is called **Collections**.
-  Public sets shared by classmates don't appear in your personal gallery.
-  Find them through **Search**, a shared link, or **Also in** under
-  **Image details** on an image you can both see.
+- **Course collections** appear inside categories alongside images.
+- **Personal Collections** beside **Search** opens your own sets.
+  For a classmate's set, use **Search** or follow their link.
 - Use the **breadcrumbs** at the top to jump back up, or **Home** to return
   to the top level.
-- The **search icon** in the top bar searches across images by name,
-  description and other details — plus collections you can see by name and
-  description. Wrap words in `"quotes"` to match an exact phrase instead of
-  each word on its own — `"lung 2"` finds only the string "lung 2", not everything
-  containing "lung" or "2".
-- Search **chips** narrow the results: the type chips (Categories, Images,
-  Collections, and for staff Programs / People / Guide) keep only that kind
-  and its own fields, and the field chips (Description, Copyright,
-  Annotation, …) keep only matches in that field. A collection result opens it on its
-  collections page (Sequence or Synchronized).
+- The magnifying glass in the top bar searches names and descriptions.
+  Use quotes for an exact phrase, such as
+  `"lung 2"`. Choose **Collections** to show only matching sets.
 - To add several images to a collection, click **Select** next to the result
   count, tick the image rows you want (only images can be selected), then
   choose **Add to collection** in the footer to pick a target — see
@@ -39,26 +26,13 @@ The **Home** tab is the image library — the same view your students get
 
 ![The image viewer](images/viewer.png)
 
-Click an image tile to open the full-screen viewer. The image is a "deep
-zoom" — you can zoom in to see fine detail without losing quality.
+Use the left and right arrow keys or the arrows at the edges of the image
+to step through the current category, even in full screen.
 
-When the current category has at least two images, use the **Previous** and
-**Next** chevrons at the viewer edges or the Left and Right arrow keys to step
-through its images in tile order. At Home, these controls step through
-uncategorized images instead. They do not include images inside subcategories
-or collections, and they stop at either end. The controls fade when idle and
-return when you move the pointer or focus them. Fullscreen stays on as you
-step; browser Back returns to the previous image. If you have unsaved canvas
-edits, the usual confirmation appears before leaving the image.
+Open the top-right panel. **Links** lets you share the view. **Image details**
+shows the image's source, restrictions and **Also in** links to collections.
 
-Copyright, programs, groups, dates, dimensions, original file name and type,
-and other image details open from the **i** button in the top-right corner of
-the viewer — it matches the toolbar icons and fades away with them when the
-pointer is idle, and viewer tips are at the bottom of that panel. The image
-name and description ride in a translucent card at the viewer's top-left —
-its corner icon opens and closes it, and it stays put in fullscreen. The
-collections the image belongs to are linked from the side panel's Links tab
-(or, with Markers off, at the bottom of the Image details panel).
+![The info tab shows a link to Italian Cathedrals under Also in](images/viewer-details.png)
 
 ### Viewer toolbar (bottom left)
 

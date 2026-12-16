@@ -10,9 +10,9 @@ publish — you decide what they see and how it's organized.
 
 ## The layout at a glance
 
-- **Home** – browse the image library
+- **Home** – browse categories, images and Course collections
 - **Personal Collections** beside **Search** – your own study sets
-- **Home** categories – Course collections alongside the images you teach with
+- **Boards & Markers** – save and revisit a detail in an image
 - **Images** – a table of every image, with filters and bulk actions
 - **Manage** – categories, collections, programs, and groups
 - **Bell icon** – your announcements stream
@@ -25,15 +25,13 @@ publish — you decide what they see and how it's organized.
 - [Managing Categories](categories) — organize the library into folders
 - [Managing Images](images) — details, annotations, moving, deleting
 - [Managing Groups](groups) — control which students see which categories
-- [Collections](collections) — gather images into synchronized or sequence sets
+- [Collections](collections) — share a study set or prepare a Course collection
 - [Markers & Boards](markers-and-boards) — save precise image views and arrange studies
 - [Announcements](announcements) — notices, events, and release notes in one stream
 - [Getting Help](help) — questions and feedback
 
 ::: tip Helping students
-Students don't need the management menu to make or share a study set.
-Pass along [these steps for students](collections#share-a-study-set-with-classmates)
-rather than a link to this instructor and administrator guide.
-If your site still uses the earlier **Collections** layout, see
-[Collections](collections) for the differences.
+Students can make and share their own collections. Copy
+[these steps](collections#share-a-study-set-with-classmates) into your course.
+Students can't open the instructor guide itself.
 :::
