@@ -30,6 +30,7 @@ from .collection_homes import (
     collection_holds_images_detail,
     detach_terminal_home_writes,
     home_eligibility_error,
+    homed_live_images_for_delete,
 )
 from .custom_covers import copy_cover
 from .database import settings
@@ -391,6 +392,12 @@ async def convert_collection_to_category(
     await bump_scopes(
         db, collection_scope_keys({source_id}) | {scope_key_for(parent_id)}
     )
+    # Move-out updates the image before dropping its membership and
+    # bumping the collection. Take those same locks in the same order.
+    homed = {
+        image.id: image
+        for image in await homed_live_images_for_delete(db, collection.id)
+    }
     collection = await db.get(
         Collection, collection.id, populate_existing=True, with_for_update=True
     )
@@ -403,6 +410,15 @@ async def convert_collection_to_category(
         or not can_edit_collection(user, collection)
     ):
         raise HTTPException(409, "The collection changed. Retry the conversion.")
+    # A new home may have committed while we waited for the collection.
+    # Never acquire additional image locks in the opposite order.
+    current_homes = await db.scalars(
+        select(Image.id).where(
+            Image.home_collection_id == collection.id, live_images_clause(),
+        )
+    )
+    if set(current_homes) != homed.keys():
+        raise HTTPException(409, "The collection's images changed. Retry the conversion.")
     blocker = await collection_delete_blocker(db, collection.id)
     if blocker is not None:
         raise HTTPException(
@@ -507,20 +523,6 @@ async def convert_collection_to_category(
         )
     ).all()
     ordered_ids = list(dict.fromkeys(row.image_id for row in member_rows))
-    homed = {
-        img.id: img
-        for img in (
-            await db.execute(
-                select(Image)
-                .where(
-                    Image.home_collection_id == collection.id,
-                    live_images_clause(),
-                )
-                .order_by(Image.id)
-                .with_for_update()
-            )
-        ).scalars()
-    }
     position = 0
     for image_id in ordered_ids:
         img = homed.get(image_id)

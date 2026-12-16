@@ -18,6 +18,7 @@ course ↔ personal conversion, and the decision-24 category-delete block:
 Gated on ``TEST_DATABASE_URL`` like ``test_collection_home_writes_db.py``.
 """
 
+import asyncio
 import base64
 import json
 import os
@@ -72,7 +73,7 @@ from app.routers.collections import (
     update_collection,
 )
 from app.routers.covers import get_cover
-from app.routers.images import delete_image
+from app.routers.images import delete_image, update_image
 from app.routers.recycle_bin import restore_recycle_bin_images
 from app.tile_order import load_scope_tiles
 from app.schemas import (
@@ -83,6 +84,7 @@ from app.schemas import (
     CollectionMove,
     CollectionUpdate,
     ConvertToCategoryRequest,
+    ImageUpdate,
     RecycleBinRestoreRequest,
 )
 from app.visibility import can_student_open_image
@@ -615,6 +617,44 @@ async def test_conversion_keeps_first_upload_after_initial_read(
         await db.commit()
         await db.refresh(target, ["custom_cover_jpeg"])
         assert target.custom_cover_jpeg.startswith(b"\xff\xd8\xff")
+
+
+async def test_move_to_root_can_finish_while_conversion_waits_for_image(session_factory) -> None:
+    async with session_factory() as mover, session_factory() as converter:
+        user = await _get_user(mover, await _new_user(mover, "instructor"))
+        parent = await _new_category(mover)
+        cid = await _new_collection(mover, user.id, category_id=parent)
+        moving = await _homed_image(mover, cid)
+        staying = await _homed_image(mover, cid, member_order=1)
+        await mover.commit()
+        await mover.get(Image, moving, with_for_update=True)
+        pid = await converter.scalar(text("SELECT pg_backend_pid()"))
+        editor = await _get_user(converter, user.id)
+        conversion = asyncio.create_task(convert_collection_to_category_endpoint(
+            cid, ConvertToCategoryRequest(), editor, converter,
+        ))
+        try:
+            # Wait for the actual lock conflict, not an arbitrary sleep.
+            async with asyncio.timeout(10):
+                while not await mover.scalar(
+                    text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))"),
+                    {"pid": pid},
+                ):
+                    await asyncio.sleep(0.01)
+                await update_image(
+                    moving, ImageUpdate(home_collection_id=None, keep_link=False),
+                    Mock(headers={}), user, mover,
+                )
+                result = await conversion
+        finally:
+            if not conversion.done():
+                conversion.cancel()
+                await asyncio.gather(conversion, return_exceptions=True)
+        assert not result.dropped_members
+        moved = await mover.get(Image, moving, populate_existing=True)
+        assert moved.home_collection_id is None and moved.category_id is None
+        remaining = await mover.get(Image, staying, populate_existing=True)
+        assert remaining.category_id == result.category.id
 
 
 async def test_standalone_cover_on_empty_tiles(session_factory) -> None:
