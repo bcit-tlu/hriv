@@ -1177,24 +1177,25 @@ re-checks).
 
 #### Manage structure with collection leaves (#2099)
 
-The Manage structure dialog
-(renamed from Manage Categories) lists filed collections as leaf rows, in
+The **Manage Categories** dialog
+(opened from Manage → Categories) lists filed collections as leaf rows, in
 tile order among their sibling categories:
 
 - **Leaf rows** render the collection icon, the shared access cue, an
   inherited-restriction cue shown the way a sub-category shows one, and an
   image count. Category count lines gain a collections segment
   (`2 sub-categories · 1 collection · 14 images`). Personal collections are
-  not listed. Clicking a leaf's label opens the collection's member manager
-  on the Collections page.
+  not listed. Clicking a leaf's label closes the tree and opens collection
+  detail without automatically opening Manage Images.
 - **Category row menu:** **Convert to collection** appears only on non-root
   leaf categories with no filed collections; its confirmation states that
   the images become members of a new sequence collection filed where the
   category was, carrying its name, cover, restrictions and visibility.
-- **Collection row menu:** Manage, Move (the Move dialog
+- **Collection row menu:** **Manage Images** opens the member manager;
+  Move (the Move dialog
   files between course categories only — its root row is blank, greyed out,
   and non-selectable; unfiling is structural), **Convert to
-  personal collection** (no confirmation — reversible), **Convert to
+  personal collection** (domains disabled only), **Convert to
   category** (sequence only; confirmation lists the linked images that will
   be dropped and states that saved views and labels are lost), and Delete
   (confirmation states homed images go to Recently deleted and linked
@@ -1284,7 +1285,10 @@ committed on Save) in the edit modals.
   `CollectionEditDialog` in create mode with the current Browse category
   pre-filed (`defaultCategoryId`). With domains enabled the action is
   **Create course collection**. Home requires a category. Default to Public
-  and Hidden; never offer Private or unfiling. Manage follows the domain
+  and Visible, just like a new category. The footer states student access
+  next to **Create & Show**, **Create Hidden**, or **Create** under a
+  hidden category. Inherited hiding does not set a separate collection hold.
+  Never offer Private or unfiling. Manage follows the domain
   tab, with a choice on All for curators. Edit follows the record.
 - **Add/EditCategoryDialog** (#1982, split in #2028) carry the same
   `AccessLevelField` "Visible to" audience radio as the collection dialogs —
@@ -1464,7 +1468,9 @@ committed on Save) in the edit modals.
   a plain-text "(+N more)" tail.
 - **Given** the Manage table, **Then** the Category column relabels to
   **Location** (homed rows show their home collection's filing path) and
-  Collections relabels to **Also in** (excluding the home); the column
+  Collections relabels to **Linked Collections** (excluding the home).
+  Each name is a link to the collection page, not a filter or image action.
+  Its facet and active chip say **Linked Collection**. The Category
   filter becomes a Location filter with a category tree panel plus a
   collections facet, and its chips read the resolved labels.
 - **Given** a delete of a homed image (single or in a bulk selection),

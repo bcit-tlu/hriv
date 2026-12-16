@@ -10,7 +10,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import LockIcon from '@mui/icons-material/Lock'
-import Link from '@mui/material/Link'
+import CollectionLink from './CollectionLink'
 import type { CollectionRef } from '../api'
 import type { ImageItem, ImageLocationRef, ImageSourceInfo } from '../types'
 import { formatFileSize } from '../formatUtils'
@@ -325,37 +325,6 @@ export default function ImageDetailsDrawer({
 
 /** How many "Also in" entries render as links before the "(+N more)" tail. */
 const ALSO_IN_LINK_LIMIT = 3
-
-/**
- * A collection name rendered as a link to `?collection={id}` (#2101) — a
- * plain click navigates in-app via `onOpenCollection` when the caller
- * provides it (otherwise the href loads the SPA at that URL); modifier and
- * middle clicks always follow the real href.
- */
-function CollectionLink({
-  id,
-  name,
-  onOpenCollection,
-}: {
-  id: number
-  name: string
-  onOpenCollection?: (id: number) => void
-}) {
-  return (
-    <Link
-      href={`${window.location.pathname}?collection=${id}`}
-      underline="hover"
-      onClick={(e) => {
-        if (onOpenCollection == null) return
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-        e.preventDefault()
-        onOpenCollection(id)
-      }}
-    >
-      {name}
-    </Link>
-  )
-}
 
 /**
  * Where an image lives (#2101): the filing path for category/Browse-root

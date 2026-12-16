@@ -39,7 +39,7 @@ Categories dialog. Personal (unfiled) collections are never listed here.
   expansion store or drag bookkeeping.
 - **Row menus.** Category rows offer **Convert to collection** only when the category has
   no sub-categories and no filed collections (eligibility is enforced server-side). Leaf
-  rows offer Manage, Move, **Convert to personal collection**, **Convert to category**
+  rows offer **Manage Images**, Move, **Convert to personal collection** (legacy only), **Convert to category**
   (sequence collections only) and Delete, gated on the collection's permissions.
 - **Guarded deletes.** A category cannot be deleted while its subtree contains
   collections — the confirmation lists them and offers no delete (epic decision 24).
@@ -51,8 +51,8 @@ Categories dialog. Personal (unfiled) collections are never listed here.
   action, not a drag target. Refiles persist through `POST /api/collections/{id}/move`
   with the collection's version before the scope orders report to the tile-ordering
   coordinator.
-- **Click-through.** A leaf's label opens the collection's member manager on the
-  Collections page.
+- **Click-through.** In **Manage Categories**, a collection name opens its
+  detail page. Only the row menu's **Manage Images** opens the member manager.
 - **Move dialog wording.** With the flag on, the Move Collection dialog's root destination
   reads _Convert to personal collection_ instead of _None. Access in Collections._
 

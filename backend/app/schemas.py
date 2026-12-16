@@ -1558,7 +1558,7 @@ class CollectionCreate(CollectionSlotSources):
     type: CollectionType
     visibility: CollectionVisibility = "private"
     # None applies the default: with collection domains, filed creations
-    # start Hidden and unfiled creations cannot set the field. Otherwise
+    # start visible and unfiled creations cannot set the field. Otherwise
     # only a curator's visibility-omitted create starts Hidden.
     hidden: bool | None = None
     category_id: int | None = None

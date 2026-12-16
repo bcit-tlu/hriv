@@ -16,6 +16,13 @@ data persists without migration. See `docs/TESTING.md` Test Case 9b.
 
 ### Quick flow
 
+With `COLLECTION_DOMAINS_ENABLED=true`, Course creation defaults to
+**Create & Show** within category and audience limits; staging Hide changes
+it to **Create Hidden**. A hidden parent leaves **Create**. Personal starts
+Private. Check both Manage Categories names and Images → Linked Collections
+links open the collection page without a member dialog or changing filters.
+Use the category tree's **Manage Images** menu item for the dialog instead.
+
 Admin view-all (#1985): with `accessLevels` enabled, the filter-bar button
 named **Admin view** uses `aria-pressed` for its state.
 Check it starts off, reveals others' Private collections when enabled, and

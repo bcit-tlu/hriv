@@ -111,6 +111,7 @@ const meta = {
     programs: [],
     groups: [],
     collectionHomesEnabled: true,
+    onCollectionNavigate: fn(),
     onCollectionManage: fn(),
     onRequestMoveCollection: fn(),
     onConvertCategoryToCollection: fn(async () => undefined),
@@ -182,10 +183,12 @@ type Story = StoryObj<typeof meta>
  * cue and an image count. "Positioning critiques" is Private — grey lock.
  */
 export const Basic: Story = {
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(body.getByText('Manage structure')).toBeVisible())
-    await expect(body.getByText('Lab 2 practical set')).toBeInTheDocument()
+    await waitFor(() => expect(body.getByText('Manage Categories')).toBeVisible())
+    await userEvent.click(body.getByRole('button', { name: 'Lab 2 practical set' }))
+    await expect(args.onCollectionNavigate).toHaveBeenCalledWith(30)
+    await expect(args.onCollectionManage).not.toHaveBeenCalled()
     await expect(body.getByText('(2 sub-categories · 1 collection)')).toBeInTheDocument()
     // The private leaf carries the shared lock cue.
     const leaf = body.getByText('Positioning critiques').closest('li')!
@@ -197,13 +200,13 @@ export const Basic: Story = {
 export const CollectionRowMenu: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(body.getByText('Manage structure')).toBeVisible())
+    await waitFor(() => expect(body.getByText('Manage Categories')).toBeVisible())
     await userEvent.click(
       body.getByRole('button', { name: 'More actions for Lab 2 practical set' }),
     )
     await waitFor(() => expect(body.getByRole('menu')).toBeVisible())
     for (const name of [
-      'Manage',
+      'Manage Images',
       'Move',
       'Convert to personal collection',
       'Convert to category',
@@ -221,7 +224,7 @@ export const CollectionRowMenu: Story = {
 export const ConvertToCollectionConfirmation: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(body.getByText('Manage structure')).toBeVisible())
+    await waitFor(() => expect(body.getByText('Manage Categories')).toBeVisible())
     await userEvent.click(body.getByRole('button', { name: 'More actions for Epithelium' }))
     await waitFor(() => expect(body.getByRole('menu')).toBeVisible())
     await userEvent.click(body.getByRole('menuitem', { name: 'Convert to collection' }))
@@ -242,7 +245,7 @@ export const ConvertToCollectionConfirmation: Story = {
 export const ConvertToCategoryConfirmation: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(body.getByText('Manage structure')).toBeVisible())
+    await waitFor(() => expect(body.getByText('Manage Categories')).toBeVisible())
     await userEvent.click(
       body.getByRole('button', { name: 'More actions for Lab 2 practical set' }),
     )
@@ -263,7 +266,7 @@ export const ConvertToCategoryConfirmation: Story = {
 export const DeleteCategoryBlocked: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(body.getByText('Manage structure')).toBeVisible())
+    await waitFor(() => expect(body.getByText('Manage Categories')).toBeVisible())
     const histologyRow = body.getByText('Histology').closest('li')!
     // The row delete affordance is an unnamed icon button — find it by glyph.
     const deleteButton = within(histologyRow)
@@ -293,7 +296,7 @@ export const CollectionHomesOff: Story = {
   },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(body.getByText('Manage structure')).toBeVisible())
+    await waitFor(() => expect(body.getByText('Manage Categories')).toBeVisible())
     await expect(body.queryByText('Lab 2 practical set')).not.toBeInTheDocument()
     await expect(body.getByText('(2 sub-categories)')).toBeInTheDocument()
   },

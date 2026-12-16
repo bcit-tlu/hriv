@@ -125,25 +125,27 @@ describe('CollectionEditDialog', () => {
       categories: [histology],
     }
 
-    it('requires a real destination from Home and starts Public but Hidden', async () => {
+    it('requires a real destination from Home and starts Public and Visible', async () => {
       const user = userEvent.setup()
       const { onSave } = renderDialog(course)
       await user.type(screen.getByLabelText('Collection name'), 'Lab')
       expect(screen.getByRole('radio', { name: /^Public/ })).toBeChecked()
       expect(screen.queryByRole('radio', { name: /Private/ })).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+      const create = screen.getByRole('button', { name: 'Create & Show' })
+      expect(create).toBeDisabled()
+      expect(create).toHaveAccessibleDescription('Visible to students with access to the category.')
       await user.click(screen.getByRole('combobox', { name: 'Category' }))
       expect(screen.queryByRole('option', { name: /None|No category/ })).not.toBeInTheDocument()
       await user.click(screen.getByRole('option', { name: /Histology/ }))
-      await user.click(screen.getByRole('button', { name: 'Create' }))
+      await user.click(create)
       expect(onSave.mock.calls[0][0]).toMatchObject({
         categoryId: 10,
         visibility: 'public',
-        hidden: true,
+        hidden: false,
       })
     })
 
-    it('keeps category limits independent of Restricted targets and the Show choice', async () => {
+    it('keeps category limits independent of Restricted targets and explicit hiding', async () => {
       const user = userEvent.setup()
       const { onSave } = renderDialog({
         ...course,
@@ -152,20 +154,38 @@ describe('CollectionEditDialog', () => {
       })
       expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Histology')
       expect(screen.getByRole('radiogroup', { name: 'Audience' })).toBeInTheDocument()
-      expect(screen.getByText(/Category restrictions still apply/)).toBeInTheDocument()
       await user.type(screen.getByLabelText('Collection name'), 'Lab')
       await user.click(screen.getByRole('radio', { name: /^Restricted/ }))
-      expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
-      await user.click(screen.getByRole('button', { name: 'Collection visibility: Hidden' }))
-      await user.click(screen.getByRole('menuitem', { name: 'Show collection' }))
-      expect(screen.getByRole('button', { name: 'Collection visibility: Visible' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Create & Show' })).toBeDisabled()
+      expect(screen.getByRole('status')).toHaveTextContent('both the category and audience')
+      await user.click(screen.getByRole('button', { name: 'Collection visibility: Visible' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Hide collection' }))
+      const create = screen.getByRole('button', { name: 'Create Hidden' })
+      expect(create).toBeDisabled()
+      expect(create).toHaveAccessibleDescription(/Hidden from students/)
       await user.click(screen.getByRole('radio', { name: /^Public/ }))
-      await user.click(screen.getByRole('button', { name: 'Create' }))
+      await user.click(create)
       expect(onSave.mock.calls[0][0]).toMatchObject({
         categoryId: 10,
-        hidden: false,
+        hidden: true,
         visibility: 'public',
       })
+    })
+
+    it('does not promise Show or set a separate hold under a hidden ancestor', async () => {
+      const { onSave } = renderDialog({
+        ...course,
+        defaultCategoryId: 10,
+        categories: [
+          makeCategory({ id: 9, status: 'hidden', children: [{ ...histology, parentId: 9 }] }),
+        ],
+      })
+      expect(screen.getByRole('button', { name: /Hidden by Category/ })).toBeDisabled()
+      const create = screen.getByRole('button', { name: 'Create' })
+      expect(create).toHaveAccessibleDescription(/while the category is hidden/)
+      fireEvent.change(screen.getByLabelText('Collection name'), { target: { value: 'Lab' } })
+      fireEvent.click(create)
+      expect(onSave.mock.calls[0][0]).toMatchObject({ categoryId: 10, hidden: false })
     })
 
     it('does not offer Private-as-unfile even when a Course record opens from Personal', () => {

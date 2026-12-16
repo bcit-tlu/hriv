@@ -33,24 +33,25 @@ to return to the folder icon. **Cancel** leaves the current cover alone.
 
 ## Reorder categories
 
-Drag a category up or down in the **Manage structure** list (opened from
+Drag a category up or down in the **Manage Categories** list (opened from
 **Manage → Categories**) to change the
 order students see it. You can also drag tiles on the **Home** page.
 
 ## Collections in the tree
 
-The **Manage structure** window also lists the collections filed in each
+The **Manage Categories** window also lists the collections filed in each
 category, in the same order they appear on Home — with a collection icon,
 a lock or eye-off cue when the collection is Private or Hidden, and its
-image count. Clicking a collection's name opens its member manager.
+image count. Click a collection's name to open its page. To edit the
+images instead, choose **⋮ → Manage Images**.
 
 - Drag a collection to reorder it among its siblings or nest it under a
   different category. A collection is always a leaf: nothing can go inside
-  one, and dragging it to the top level is not possible — use the row menu's
-  **Convert to personal collection** to unfile it instead (the **Move**
-  action only files between course categories).
-- A collection row's **⋮** menu offers **Manage**, **Move**, **Convert to
-  personal collection**, **Convert to category** (sequence collections —
+  one, and dragging it to the top level is not possible. **Move** changes
+  the category, not the collection's ownership or type. Only the legacy
+  layout offers **Convert to personal collection**.
+- Depending on your permissions, the collection's **⋮** menu offers
+  **Manage Images**, **Move**, **Convert to category** (sequence collections —
   linked images are dropped and saved views and labels are lost, so read
   the confirmation), and **Delete** (images that live in it go to
   **Recently deleted**).
@@ -63,7 +64,7 @@ image count. Clicking a collection's name opens its member manager.
 Some collections end up duplicating the category their images live in —
 the same set of images in both places, one as a Browse folder and one as
 a collection. The **One-category duplicates…** button at the bottom of
-the **Manage structure** window opens a report of these pairs: every
+the **Manage Categories** window opens a report of these pairs: every
 collection whose members all live in a single category.
 
 - A pair where the collection is an **exact copy** of the category —

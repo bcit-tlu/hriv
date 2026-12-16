@@ -43,8 +43,8 @@ export async function refileBeforeShow(
   return moved
 }
 
-/** A filed create defaults to Hidden on the server, so Show must send false.
- * Personal creates must omit the key entirely, including for curators. */
+/** Send the Course visibility choice explicitly, including to older servers
+ * that default to Hidden. Personal creates must omit the key entirely. */
 export function collectionCreateFields(values: CollectionFormValues) {
   return {
     name: values.name,
