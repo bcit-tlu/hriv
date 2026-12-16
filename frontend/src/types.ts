@@ -3,6 +3,7 @@ export interface ImageLocationRef {
   categoryPath: string | null
   homeCollectionId: number | null
   homeCollectionName: string | null
+  homeCollectionHidden?: boolean | null
 }
 
 export interface ImageItem {

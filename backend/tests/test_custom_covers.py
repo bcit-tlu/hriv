@@ -4,13 +4,15 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import pyvips
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
 from app.custom_covers import (
     MAX_BYTES, cover_url, export_cover, import_cover, prepare_cover, validate_cover_token,
 )
+from app.database import get_db
 from app.models import Category, Collection
-from app.routers.covers import get_cover
+from app.routers.covers import get_cover, router
 
 
 @pytest.mark.parametrize("format", ["png", "jpeg", "webp"])
@@ -43,7 +45,7 @@ async def test_cover_size_limit() -> None:
     assert exc.value.status_code == 413
 
 
-async def test_cover_requires_signed_url() -> None:
+async def test_cover_requires_authorization_header() -> None:
     db = AsyncMock()
     with pytest.raises(HTTPException) as exc:
         await get_cover("categories", 1, "first", db=db)
@@ -53,10 +55,29 @@ async def test_cover_requires_signed_url() -> None:
 
 async def test_cover_path_authorized_before_storage_read() -> None:
     url = urlsplit(cover_url(Category(id=1, custom_cover_key="first")))
-    token = parse_qs(url.query)["token"][0]
+    assert not url.query
+    token = parse_qs(url.fragment)["token"][0]
     validate_cover_token(url.path, token)
     db = AsyncMock()
     with pytest.raises(HTTPException) as exc:
-        await get_cover("categories", 1, "second", token, db)
+        await get_cover("categories", 1, "second", f"Bearer {token}", db)
     assert exc.value.status_code == 403
     db.scalar.assert_not_awaited()
+
+
+def test_cover_route_only_accepts_header_credentials() -> None:
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+    db = AsyncMock()
+    db.scalar.return_value = b"jpeg"
+    app.dependency_overrides[get_db] = lambda: db
+    url = urlsplit(cover_url(Category(id=1, custom_cover_key="first")))
+    token = parse_qs(url.fragment)["token"][0]
+    with TestClient(app) as client:
+        assert client.get(url.path, params={"token": token}).status_code == 401
+        db.scalar.assert_not_awaited()
+        response = client.get(url.path, headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert response.content == b"jpeg"
+    assert not response.request.url.query
+    assert "no-store" in response.headers["cache-control"]

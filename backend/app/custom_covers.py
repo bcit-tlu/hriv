@@ -86,7 +86,9 @@ def cover_url(owner: CoverOwner) -> str | None:
         },
         auth_settings.jwt_secret, algorithm=auth_settings.jwt_algorithm,
     )
-    return f"{path}?token={token}"
+    # The SPA reads the fragment into an Authorization header. Fragments
+    # never form part of the HTTP request target or its access-log entry.
+    return f"{path}#token={token}"
 
 
 def validate_cover_token(path: str, token: str) -> None:

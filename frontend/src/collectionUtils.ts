@@ -229,6 +229,7 @@ export function apiImageToItem(img: ApiImage): ImageItem {
             categoryPath: img.location.category_path,
             homeCollectionId: img.location.home_collection_id,
             homeCollectionName: img.location.home_collection_name,
+            homeCollectionHidden: img.location.home_collection_hidden,
           }
         : null,
     copyright: img.copyright,

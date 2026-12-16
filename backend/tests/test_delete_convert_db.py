@@ -681,8 +681,8 @@ async def test_standalone_cover_on_empty_tiles(session_factory) -> None:
     async def fetch(url: str) -> bytes:
         parsed = urlsplit(url)
         kind, row_id, key = parsed.path.removeprefix("/api/covers/").split("/")
-        token = parse_qs(parsed.query)["token"][0]
-        return (await get_cover(kind, int(row_id), key, token, db)).body
+        token = parse_qs(parsed.fragment)["token"][0]
+        return (await get_cover(kind, int(row_id), key, f"Bearer {token}", db)).body
 
     async with session_factory() as db:
         instructor = await _get_user(db, await _new_user(db, "instructor"))

@@ -30,7 +30,8 @@ function isHiddenMember(image: ImageItem, categories: Category[]): boolean {
   if (!image.active) return true
   if (image.homeCollectionId == null) return isCategoryHiddenInTree(categories, image.categoryId)
   const home = findCollectionInTree(categories, image.homeCollectionId)
-  return Boolean(home?.collection.hidden) || getCategoryHiddenStateFromPath(home?.path).hidden
+  const hidden = image.location?.homeCollectionHidden ?? home?.collection.hidden
+  return Boolean(hidden) || getCategoryHiddenStateFromPath(home?.path).hidden
 }
 
 interface CollectionCoverPickerModalProps {

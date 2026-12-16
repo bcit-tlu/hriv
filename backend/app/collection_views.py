@@ -162,6 +162,9 @@ async def resolve_image_locations(
                 home_collection_name=(
                     None if suppress_home_identity else home.name
                 ),
+                home_collection_hidden=(
+                    home.hidden if viewer is not None and viewer.role != "student" else None
+                ),
             )
         else:
             locations[img.id] = ImageLocationOut(

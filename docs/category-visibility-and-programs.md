@@ -135,9 +135,12 @@ cover and clears the member pin. Category **Clear** writes a null
 and an upload in the same request are rejected.
 
 Visible tiles with `has_custom_cover: true` receive `card_thumb` or
-`cover_thumb` with a short-lived signed `GET /api/covers/{kind}/{id}/{key}?token=...`
-URL. The token is scoped to `categories` or `collections`, the specific
-row and the current upload. Replacement invalidates the previous URL.
+`cover_thumb` as `/api/covers/{kind}/{id}/{key}#token=...`. The SPA extracts
+the short-lived token from the fragment, requests the path with
+`Authorization: Bearer <cover token>` and displays the JPEG via a temporary
+blob URL. The HTTP request target contains no credential. The token is
+scoped to `categories` or `collections`, the specific row and the current
+upload. Replacement invalidates the previous reference.
 Renew through the category or collection detail, never an image endpoint.
 
 ### Category card image exemption (#1609)

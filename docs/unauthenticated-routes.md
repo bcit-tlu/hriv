@@ -31,9 +31,10 @@ credentials removed as a default).
    blocked at the public edge (frontend nginx and/or ingress) _and_ the
    backend Service must not be otherwise exposed. Documentation alone is not
    an enforcement layer.
-5. **Signed-credential routes** (no bearer header) are permitted when a
-   browser navigation or high-volume delivery path cannot carry an
-   `Authorization` header. Credentials must be short-lived, purpose-scoped,
+5. **Signed-credential routes** (no user session required) are permitted when a
+   browser navigation or high-volume delivery path cannot carry or should
+   not need a user session. Prefer the `Authorization` header when using
+   a scoped credential with `fetch`. Credentials must be short-lived, purpose-scoped,
    and resource-bound (e.g. the admin task-download cookie; the tile token
    designed in #1069). Validation must not require a DB query on hot paths.
    When a browser navigation _can_ carry a cookie, prefer that transport —
@@ -77,7 +78,7 @@ credentials removed as a default).
 | `GET /api/tiles-auth`                     | Same tile token, supplied by query string, `X-Tile-Token`, or `X-Original-URI` from nginx `auth_request`                                                                                                                                            | DB-free validator added by PR [#1159](https://github.com/bcit-tlu/hriv/pull/1159); sidecar enforcement/cache wiring added by PR [#1163](https://github.com/bcit-tlu/hriv/pull/1163).                                                                                                                                                                                                                        |
 | `POST /api/telemetry/synthetic-result`    | `X-Synthetic-Ingest-Token` header — operator-provisioned shared static secret (Vault `synthetic-ingest` path → `SYNTHETIC_INGEST_TOKEN`), validated by constant-time compare with no database access; OR the synthetic monitor account's Bearer JWT | Dual credential added for #1495 so the monitor can publish failure results during auth/DB outages, when a user JWT cannot be obtained. Token is scoped to this endpoint only — it unlocks no user or content surface — and the path carries its own rate limit (`rate:synthetic-ingest`, 30/60 s) independent of the per-IP defaults.                                                                       |
 | `POST /api/auth/password-setup`           | Signed JWT with `purpose=password_setup`, expiry, user subject, and matching persisted invite nonce                                                                                                                                                 | Admin-delivered single-use credential for active, passwordless local guests. The IP Redis budget runs before validation; the subject budget is charged only after signature/claims validation. Setup tokens are rejected as bearer JWTs. See [password setup](password-setup.md).                                                                                                                           |
-| `GET /api/covers/{kind}/{id}/{key}`       | Short-lived query JWT (`purpose=custom_cover`, tile-token TTL) signed for the exact category or collection thumbnail path, including the upload version.                                                                                            | Issued only with visible tiles. `validate_cover_token` checks the signature, expiry, purpose and path without database access. Only then does the route fetch the JPEG from storage; removed or replaced versions return 404.                                                                                                                                                                               |
+| `GET /api/covers/{kind}/{id}/{key}`       | Short-lived cover JWT (`purpose=custom_cover`, tile-token TTL) in `Authorization: Bearer`, not a session JWT. Signed for the exact thumbnail path and upload version.                                                                               | Issued only with visible tiles. The SPA extracts the token from the reference fragment before fetching the JPEG, so request URLs never carry credentials. `validate_cover_token` checks signature, expiry, purpose and path before storage access. Replaced or removed versions return 404.                                                                                                                 |
 
 ### FastAPI — cluster-internal (edge-restricted)
 

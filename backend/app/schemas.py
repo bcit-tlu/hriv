@@ -683,6 +683,8 @@ class ImageLocationOut(BaseModel):
     category_path: str | None = None
     home_collection_id: int | None = None
     home_collection_name: str | None = None
+    # Picker cue for editors, including homes not filed in Browse.
+    home_collection_hidden: bool | None = None
 
 
 class ImageOut(ImageBase):

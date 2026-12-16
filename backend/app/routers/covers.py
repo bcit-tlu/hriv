@@ -1,8 +1,9 @@
-"""Thumbnail-only reads for signed Browse cover URLs used by img elements."""
+"""Thumbnail-only reads using a version-scoped cover credential."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi.security.utils import get_authorization_scheme_param
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,11 +16,15 @@ router = APIRouter(prefix="/covers", tags=["covers"])
 
 @router.get("/{kind}/{owner_id}/{key}", response_class=Response)
 async def get_cover(
-    kind: Literal["categories", "collections"], owner_id: int, key: str, token: str = "",
+    kind: Literal["categories", "collections"], owner_id: int, key: str,
+    authorization: Annotated[str | None, Header()] = None,
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     if kind == "collections" and not settings.collections_enabled:
         raise HTTPException(404, "Not Found")
+    scheme, token = get_authorization_scheme_param(authorization)
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(401, "Cover token required")
     validate_cover_token(f"/api/covers/{kind}/{owner_id}/{key}", token)
     model = Category if kind == "categories" else Collection
     jpeg = await db.scalar(
@@ -30,5 +35,5 @@ async def get_cover(
     if not jpeg:
         raise HTTPException(404, "Cover not found")
     return Response(jpeg, media_type="image/jpeg", headers={
-        "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
     })

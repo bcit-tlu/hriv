@@ -4,6 +4,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Radio from '@mui/material/Radio'
 import Typography from '@mui/material/Typography'
+import { useCoverSrc } from '../useCoverSrc'
 
 interface CustomCoverFieldProps {
   canUpload: boolean
@@ -26,6 +27,7 @@ export default function CustomCoverField({
   const [upload, setUpload] = useState<string>()
   const [error, setError] = useState('')
   const preview = upload ?? current
+  const previewSrc = useCoverSrc(preview)
   if (!canUpload && !preview) return null
 
   const read = (file: File) => {
@@ -72,7 +74,7 @@ export default function CustomCoverField({
             />
             <Box
               component="img"
-              src={preview}
+              src={previewSrc}
               alt="Custom cover preview"
               sx={{ width: 100, height: 60, objectFit: 'cover', borderRadius: 1 }}
             />

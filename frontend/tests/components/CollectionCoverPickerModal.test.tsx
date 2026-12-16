@@ -106,6 +106,32 @@ describe('CollectionCoverPickerModal', () => {
     expect(screen.getByRole('radio', { name: /Member 44/ })).toBeEnabled()
   })
 
+  it('distinguishes hidden and visible unfiled homes, including linked members', () => {
+    renderPicker({
+      currentImageId: 1,
+      images: [1, 2].map((id) =>
+        makeImage({
+          id,
+          name: `Original ${id}`,
+          categoryId: null,
+          homeCollectionId: id,
+          location: {
+            categoryPath: null,
+            homeCollectionId: id,
+            homeCollectionName: `Unfiled ${id}`,
+            homeCollectionHidden: id === 1,
+          },
+        }),
+      ),
+    })
+    expect(screen.getByRole('radio', { name: /Original 1/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.click(screen.getByText('Original 2'))
+    fireEvent.click(screen.getByText('Original 1'))
+    expect(screen.getByRole('radio', { name: /Original 2/ })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
   it('saves the picked member id and clears the blank flag', () => {
     const props = renderPicker()
     const modal = screen.getByRole('dialog')

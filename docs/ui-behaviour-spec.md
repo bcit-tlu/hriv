@@ -1340,6 +1340,8 @@ committed on Save) in the edit modals.
   Inactive images and images under hidden categories have disabled radios.
   For collection-homed images, check the home collection and its filing
   ancestors, not the collection that merely links to the image.
+  A hidden home disables its images even when it is unfiled and absent
+  from the Browse tree. Unfiled alone does not mean hidden.
   Clicking their rows does not select them. A previously selected hidden
   cover can be cleared or replaced, but not saved again.
 - **Given** an instructor or admin editing a tile, **When** they choose

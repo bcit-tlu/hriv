@@ -22,6 +22,24 @@ export type {
 
 const BASE = import.meta.env.VITE_API_URL ?? ''
 
+/** Use only the cover credential, never the session JWT or a query parameter. */
+export async function fetchCustomCover(reference: string, signal: AbortSignal): Promise<Blob> {
+  const match =
+    /^(\/api\/covers\/(?:categories|collections)\/\d+\/[a-f0-9]{32})#token=([\w.-]+)$/.exec(
+      reference,
+    )
+  if (!match) throw new Error('Invalid cover reference')
+  const [, path, token] = match
+  const response = await fetch(`${BASE}${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: 'omit',
+    redirect: 'error',
+    signal,
+  })
+  if (!response.ok) throw new Error(`Cover request failed (${response.status})`)
+  return response.blob()
+}
+
 function getStorage(): Storage | null {
   try {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
@@ -475,6 +493,7 @@ export interface ApiImageLocation {
   category_path: string | null
   home_collection_id: number | null
   home_collection_name: string | null
+  home_collection_hidden?: boolean | null
 }
 
 export interface ApiImage {
