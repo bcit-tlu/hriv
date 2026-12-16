@@ -234,6 +234,8 @@ tasks:
 # the flag with the epic's closing issue (#1419). See docs/collections.md.
 collections:
   enabled: false
+  # Temporary Personal / Course rules (#2151); independent of studentAccess.
+  domainsEnabled: false
   # Allow student access when collections is enabled. Set false to hide all
   # collections surfaces from students (404); non-students retain access.
   studentAccess: true

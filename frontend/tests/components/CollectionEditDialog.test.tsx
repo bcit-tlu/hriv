@@ -82,6 +82,8 @@ function renderDialog(
   const utils = render(
     <AuthContext.Provider value={authValue}>
       <CollectionEditDialog
+        context={props.context}
+        defaultCategoryId={props.defaultCategoryId}
         open={props.open ?? true}
         onClose={onClose}
         onSave={onSave}
@@ -114,6 +116,113 @@ describe('CollectionEditDialog', () => {
     vi.clearAllMocks()
   })
 
+  describe('collection domains', () => {
+    const histology = makeCategory({ id: 10, label: 'Histology' })
+    const course: Partial<CollectionEditDialogProps> = {
+      context: 'course',
+      accessLevelsEnabled: true,
+      collectionHomesEnabled: true,
+      categories: [histology],
+    }
+
+    it('requires a real destination from Home and starts Public and Visible', async () => {
+      const user = userEvent.setup()
+      const { onSave } = renderDialog(course)
+      await user.type(screen.getByLabelText('Collection name'), 'Lab')
+      expect(screen.getByRole('radio', { name: /^Public/ })).toBeChecked()
+      expect(screen.queryByRole('radio', { name: /Private/ })).not.toBeInTheDocument()
+      const create = screen.getByRole('button', { name: 'Create & Show' })
+      expect(create).toBeDisabled()
+      expect(create).toHaveAccessibleDescription('Visible to students with access to the category.')
+      await user.click(screen.getByRole('combobox', { name: 'Category' }))
+      expect(screen.queryByRole('option', { name: /None|No category/ })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('option', { name: /Histology/ }))
+      await user.click(create)
+      expect(onSave.mock.calls[0][0]).toMatchObject({
+        categoryId: 10,
+        visibility: 'public',
+        hidden: false,
+      })
+    })
+
+    it('keeps category limits independent of Restricted targets and explicit hiding', async () => {
+      const user = userEvent.setup()
+      const { onSave } = renderDialog({
+        ...course,
+        defaultCategoryId: 10,
+        categories: [{ ...histology, programIds: [1] }],
+      })
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Histology')
+      expect(screen.getByRole('radiogroup', { name: 'Audience' })).toBeInTheDocument()
+      await user.type(screen.getByLabelText('Collection name'), 'Lab')
+      await user.click(screen.getByRole('radio', { name: /^Restricted/ }))
+      expect(screen.getByRole('button', { name: 'Create & Show' })).toBeDisabled()
+      expect(screen.getByRole('status')).toHaveTextContent('both the category and audience')
+      await user.click(screen.getByRole('button', { name: 'Collection visibility: Visible' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Hide collection' }))
+      const create = screen.getByRole('button', { name: 'Create Hidden' })
+      expect(create).toBeDisabled()
+      expect(create).toHaveAccessibleDescription(/Hidden from students/)
+      await user.click(screen.getByRole('radio', { name: /^Public/ }))
+      await user.click(create)
+      expect(onSave.mock.calls[0][0]).toMatchObject({
+        categoryId: 10,
+        hidden: true,
+        visibility: 'public',
+      })
+    })
+
+    it('does not promise Show or set a separate hold under a hidden ancestor', async () => {
+      const { onSave } = renderDialog({
+        ...course,
+        defaultCategoryId: 10,
+        categories: [
+          makeCategory({ id: 9, status: 'hidden', children: [{ ...histology, parentId: 9 }] }),
+        ],
+      })
+      expect(screen.getByRole('button', { name: /Hidden by Category/ })).toBeDisabled()
+      const create = screen.getByRole('button', { name: 'Create' })
+      expect(create).toHaveAccessibleDescription(/while the category is hidden/)
+      fireEvent.change(screen.getByLabelText('Collection name'), { target: { value: 'Lab' } })
+      fireEvent.click(create)
+      expect(onSave.mock.calls[0][0]).toMatchObject({ categoryId: 10, hidden: false })
+    })
+
+    it('does not offer Private-as-unfile even when a Course record opens from Personal', () => {
+      renderDialog({
+        ...course,
+        context: 'personal',
+        collection: makeCollection({ categoryId: 10, visibility: 'public' }),
+      })
+      expect(screen.getByRole('heading', { name: 'Edit Course Collection' })).toBeInTheDocument()
+      expect(screen.queryByRole('radio', { name: /^Private/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Histology')
+    })
+
+    it('keeps moderation distinct from filing and owner edits on a Public Personal record', async () => {
+      const collection = makeCollection({ categoryId: null, visibility: 'public' })
+      collection.permissions = {
+        ...collection.permissions,
+        canHide: true,
+        canEdit: false,
+        canChangeScope: false,
+      }
+      const { onSave } = renderDialog({ ...course, collection })
+      expect(screen.getByLabelText('Collection name')).toBeDisabled()
+      expect(screen.getByRole('radio', { name: /^Public/ })).toBeDisabled()
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Collection visibility: Visible' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Hide collection' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+      expect(onSave.mock.calls[0][0]).toMatchObject({
+        categoryId: null,
+        visibility: 'public',
+        hidden: true,
+      })
+    })
+  })
+
   describe('create mode', () => {
     it('renders the New Collection title with type radios and defaults', () => {
       renderDialog()
@@ -125,7 +234,7 @@ describe('CollectionEditDialog', () => {
       // Hide/Show control, not the audience radio (#2028). Private is the
       // flag-gated choice, not offered at all to a curator while
       // accessLevels is off.
-      expect(screen.getByRole('button', { name: /show \w+ to students/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Collection visibility: Hidden' })).toBeEnabled()
       expect(screen.queryByRole('radio', { name: /^Hidden/ })).not.toBeInTheDocument()
       expect(screen.queryByRole('radio', { name: /^Private/ })).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
@@ -141,12 +250,7 @@ describe('CollectionEditDialog', () => {
       renderDialog({ accessLevelsEnabled: true })
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeEnabled()
-      // Private × hidden is unreachable (#2028): the Hide button greys while
-      // the Private audience is selected, so there is no Show button to flip.
-      expect(screen.getByRole('button', { name: /hide \w+ from students/i })).toBeDisabled()
-      expect(
-        screen.queryByRole('button', { name: /show \w+ to students/i }),
-      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Collection visibility:/ })).toBeNull()
     })
 
     it('keeps a Private create unfiled — the picker never renders, null categoryId (#1981)', async () => {
@@ -693,7 +797,8 @@ describe('CollectionEditDialog', () => {
         }),
       })
       // Hidden rides the dialog-header Hide control, not the audience radio.
-      await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
+      await user.click(screen.getByRole('button', { name: 'Collection visibility: Visible' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Hide collection' }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(onSave).toHaveBeenCalled())
       expect(onSave.mock.calls[0][0]).toMatchObject({ hidden: true, visibility: 'public' })
@@ -711,7 +816,8 @@ describe('CollectionEditDialog', () => {
           permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: true },
         }),
       })
-      await user.click(screen.getByRole('button', { name: 'Show Collection to students' }))
+      await user.click(screen.getByRole('button', { name: 'Collection visibility: Hidden' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Show collection' }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
       // The save holds while the confirm names the restored audience.
       expect(onSave).not.toHaveBeenCalled()
@@ -734,7 +840,8 @@ describe('CollectionEditDialog', () => {
           permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: true },
         }),
       })
-      await user.click(screen.getByRole('button', { name: 'Show Collection to students' }))
+      await user.click(screen.getByRole('button', { name: 'Collection visibility: Hidden' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Show collection' }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await user.click(
         within(screen.getByRole('dialog', { name: 'Show collection?' })).getByRole('button', {
@@ -745,7 +852,7 @@ describe('CollectionEditDialog', () => {
       // plain Save commits nothing. (The main dialog stays aria-hidden
       // until the confirm's fade-out finishes — wait for it.)
       const showAgain = await screen.findByRole('button', {
-        name: 'Show Collection to students',
+        name: 'Collection visibility: Hidden',
       })
       expect(showAgain).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Save' }))
@@ -775,7 +882,8 @@ describe('CollectionEditDialog', () => {
       })
       // Show first (unstages hidden so Private unlocks), then Private, then
       // Save — no audience is restored to students, so no confirmation.
-      await user.click(screen.getByRole('button', { name: 'Show Collection to students' }))
+      await user.click(screen.getByRole('button', { name: 'Collection visibility: Hidden' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Show collection' }))
       await user.click(screen.getByRole('radio', { name: /^Private/ }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
@@ -783,7 +891,7 @@ describe('CollectionEditDialog', () => {
       expect(screen.queryByRole('dialog', { name: 'Show collection?' })).not.toBeInTheDocument()
     })
 
-    it('greys the Hide button while Private is selected — no auto-flip (#2028)', () => {
+    it('never presents Private as Visible or offers Hide', () => {
       renderDialog({
         collection: makeCollection({
           name: 'Mine',
@@ -791,9 +899,7 @@ describe('CollectionEditDialog', () => {
           permissions: { canEdit: true, canDelete: false, canTransfer: false, canHide: true },
         }),
       })
-      // Private × hidden is unreachable, not auto-corrected: the Hide button
-      // greys while the Private audience is selected.
-      expect(screen.getByRole('button', { name: /hide \w+ from students/i })).toBeDisabled()
+      expect(screen.queryByRole('button', { name: /^Collection visibility:/ })).toBeNull()
       expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
     })
 
@@ -815,7 +921,7 @@ describe('CollectionEditDialog', () => {
       // A student's create has no hide authority — the control isn't offered.
       renderDialog({}, makeAuth('student'))
       expect(
-        screen.queryByRole('button', { name: /hide \w+ from students/i }),
+        screen.queryByRole('button', { name: /^Collection visibility:/ }),
       ).not.toBeInTheDocument()
       // On edit, without canHide the control only renders when the collection
       // is already hidden — this one isn't, so the header stays bare.
@@ -825,7 +931,7 @@ describe('CollectionEditDialog', () => {
         }),
       })
       expect(
-        screen.queryByRole('button', { name: /hide \w+ from students/i }),
+        screen.queryByRole('button', { name: /^Collection visibility:/ }),
       ).not.toBeInTheDocument()
     })
 
@@ -858,7 +964,7 @@ describe('CollectionEditDialog', () => {
       // Hide is curatorial too — the header Hide button stays clickable even
       // though the audience options are disabled without scope authority
       // (#1982/#2028).
-      expect(screen.getByRole('button', { name: /hide \w+ from students/i })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Collection visibility: Visible' })).toBeEnabled()
       expect(screen.getByRole('radio', { name: /^Public/ })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     })

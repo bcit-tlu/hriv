@@ -2,9 +2,10 @@
 
 Grouped-image sets for side-by-side comparison (`synchronized`, max 4
 images) and ordered walkthroughs (`sequence`). `COLLECTIONS_ENABLED=true` in
-local compose; every role gets the **Collections** tab. Full behaviour
-contract: `docs/collections.md`; UI manual scenarios: `docs/TESTING.md`
-Test Case 11 (Collections pages + manage table) and Test Case 12 (Browse hierarchy).
+local compose. With domains on, each eligible role gets the **Personal
+Collections** button beside **Search**. See `docs/collections.md` and
+`docs/TESTING.md` cases 10d–10f for inventory, gallery and creation.
+Case 11 covers the earlier layout; case 12 covers the Browse hierarchy.
 
 Student flows additionally require `COLLECTIONS_STUDENT_ACCESS=true` (default;
 Helm `collections.studentAccess`). With it false, students get 404 on all
@@ -15,6 +16,13 @@ curators may still add active students as co-owners for pre-staging, and their
 data persists without migration. See `docs/TESTING.md` Test Case 9b.
 
 ### Quick flow
+
+With `COLLECTION_DOMAINS_ENABLED=true`, Course creation defaults to
+**Create & Show** within category and audience limits; staging Hide changes
+it to **Create Hidden**. A hidden parent leaves **Create**. Personal starts
+Private. Check both Manage Categories names and Images → Linked Collections
+links open the collection page without a member dialog or changing filters.
+Use the category tree's **Manage Images** menu item for the dialog instead.
 
 Admin view-all (#1985): with `accessLevels` enabled, the filter-bar button
 named **Admin view** uses `aria-pressed` for its state.

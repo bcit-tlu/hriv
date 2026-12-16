@@ -219,6 +219,8 @@ const filedDetail: Collection = {
 
 interface StoryArgs {
   role: Role
+  inventory?: boolean
+  personal?: boolean
   /** Seed for the shared Type filter (was the sub-page before #1629). */
   typeFilter?: 'all' | 'sequence' | 'synchronized'
   categories?: Category[]
@@ -238,6 +240,9 @@ interface StoryArgs {
 }
 
 function CollectionsPageExample(args: StoryArgs) {
+  const [domain, setDomain] = useState<CollectionListFilters['domain']>(
+    args.inventory ? 'course' : undefined,
+  )
   const [filters, setFilters] = useState<CollectionListFilters>({
     type: args.typeFilter ?? 'all',
     mine: false,
@@ -256,7 +261,8 @@ function CollectionsPageExample(args: StoryArgs) {
   const user = makeUser(args.role)
   // The real page receives a server-filtered/sorted/paged list; mirror that
   // here so the filter bar and pagination have effect.
-  const all = args.collections.filter((c) => matchesCollectionFilters(c, filters, user))
+  const scopedFilters = { ...filters, domain }
+  const all = args.collections.filter((c) => matchesCollectionFilters(c, scopedFilters, user))
   // Fixture order stands in for the server's ordering — the sort state is
   // still tracked so header clicks respond, but rows are not reordered.
   void sort
@@ -265,6 +271,12 @@ function CollectionsPageExample(args: StoryArgs) {
     <AuthContext.Provider value={makeAuth(user)}>
       <Box sx={{ p: 3 }}>
         <CollectionsPage
+          domainsEnabled={args.inventory || args.personal}
+          accessLevelsEnabled={args.inventory || args.personal}
+          onDomainChange={(next) => {
+            setDomain(next)
+            setPage(0)
+          }}
           currentUser={user}
           programs={programs}
           groups={[]}
@@ -282,7 +294,7 @@ function CollectionsPageExample(args: StoryArgs) {
           listMode="full"
           loading={args.loading}
           error={args.error}
-          filters={filters}
+          filters={scopedFilters}
           onFiltersChange={(next) => {
             setFilters(next)
             setPage(0)
@@ -383,16 +395,81 @@ export const Filtered: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // Owner popover → "My collections".
+    // Owner popover → "Owned by me".
     await userEvent.click(canvas.getByRole('button', { name: 'Owner' }))
     const body = within(canvasElement.ownerDocument.body)
-    await userEvent.click(await body.findByRole('menuitemradio', { name: 'My collections' }))
-    await expect(canvas.getByText('Owner: My collections')).toBeInTheDocument()
+    await userEvent.click(await body.findByRole('menuitemradio', { name: 'Owned by me' }))
+    await expect(canvas.getByText('Owner: Owned by me')).toBeInTheDocument()
     // Only Ada's collection remains — id 1 (id 4 is Sam Student's since #1698).
     const cards = canvas.getAllByTestId('collection-card')
     await expect(cards).toHaveLength(1)
     await expect(cards[0]).toHaveTextContent('Skull comparison')
     await expect(canvas.getAllByRole('button', { name: /^Edit / })).not.toHaveLength(0)
+  },
+}
+
+export const Inventory: Story = {
+  name: 'Manage Collections',
+  args: {
+    inventory: true,
+    collectionHomes: true,
+    categories: browseTree,
+    collections: [
+      makeSummary({ id: 11, name: 'Revision set' }),
+      makeSummary({
+        id: 12,
+        name: 'Lab 3 slides',
+        type: 'sequence',
+        visibility: 'public',
+        categoryId: 30,
+      }),
+      makeSummary({
+        id: 13,
+        name: 'Fracture healing',
+        visibility: 'public',
+        hidden: true,
+        categoryId: 30,
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('tab', { name: 'Course' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await expect(canvas.queryByText('Revision set')).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('tab', { name: 'All' }))
+    await expect(canvas.getByText('Revision set')).toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('tab', { name: 'Course' }))
+  },
+}
+
+export const Personal: Story = {
+  name: 'Personal Collections',
+  args: {
+    role: 'instructor',
+    personal: true,
+    collectionHomes: true,
+    myCollections: [
+      makeSummary({ id: 11, name: 'Revision set', categoryId: null, visibility: 'private' }),
+      makeSummary({
+        id: 12,
+        name: 'For discussion',
+        categoryId: null,
+        type: 'sequence',
+        visibility: 'public',
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('heading', { name: 'Personal Collections' })).toBeVisible()
+    await expect(canvas.queryByRole('tab')).not.toBeInTheDocument()
+    const search = canvas.getByLabelText('Search personal collections')
+    await userEvent.type(search, 'discussion')
+    await expect(canvas.getAllByTestId('collection-card')).toHaveLength(1)
+    await userEvent.clear(search)
   },
 }
 
@@ -461,7 +538,7 @@ export const LoadError: Story = {
 }
 
 export const Detail: Story = {
-  args: { selectedCollectionId: 1, detail },
+  args: { personal: true, selectedCollectionId: 1, detail },
   parameters: {
     a11y: { test: 'todo' },
     // The synchronized detail mounts real OpenSeadragon viewers whose tile
@@ -470,6 +547,7 @@ export const Detail: Story = {
   },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
+    await expect(canvas.getByText(/owned by/)).toHaveTextContent('Personal Collection owned by You')
     const buttons = canvas.getAllByRole('button', { name: /^Open Skull/ })
     await expect(buttons).toHaveLength(2)
     await userEvent.click(buttons[0])
@@ -484,6 +562,7 @@ export const DetailFiled: Story = {
   // image count as its trailing item) on the left and the action buttons on
   // the right; the type/visibility pills sit above the description.
   args: {
+    inventory: true,
     categories: browseTree,
     selectedCollectionId: 5,
     detail: filedDetail,

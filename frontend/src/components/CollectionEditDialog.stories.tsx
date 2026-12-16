@@ -3,6 +3,7 @@ import { expect, fn, userEvent, within } from 'storybook/test'
 import { AuthContext, type AuthContextValue } from '../authContextValue'
 import type { Category, Collection, CollectionType, Group, Program, Role, User } from '../types'
 import CollectionEditDialog from './CollectionEditDialog'
+import type { CollectionDomain } from '../api'
 
 const FIXED_AT = '2026-09-01T09:00:00Z'
 
@@ -117,6 +118,8 @@ const categories: Category[] = [
 ]
 
 interface StoryArgs {
+  context?: CollectionDomain
+  defaultCategoryId?: number
   role: Role
   collection: Collection | null
   defaultType?: CollectionType
@@ -130,6 +133,8 @@ interface StoryArgs {
 }
 
 function CollectionEditDialogExample({
+  context,
+  defaultCategoryId,
   role,
   collection,
   defaultType,
@@ -144,6 +149,8 @@ function CollectionEditDialogExample({
   return (
     <AuthContext.Provider value={makeAuth(role)}>
       <CollectionEditDialog
+        context={context}
+        defaultCategoryId={defaultCategoryId}
         open
         onClose={onClose}
         onSave={onSave}
@@ -199,6 +206,59 @@ export const Basic: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await expect(body.getByRole('dialog')).toBeInTheDocument()
     await expect(body.getByRole('radio', { name: /Sequence/ })).toBeChecked()
+  },
+}
+
+export const ChooseDestination: Story = {
+  args: { context: 'all', role: 'instructor', categories, accessLevelsEnabled: true },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(body.getByRole('button', { name: 'New course collection' })).toBeEnabled()
+    await expect(body.getByRole('button', { name: 'New personal collection' })).toBeEnabled()
+    await expect(body.queryByLabelText('Collection name')).not.toBeInTheDocument()
+  },
+}
+
+export const CourseDraft: Story = {
+  args: { context: 'course', role: 'instructor', categories, accessLevelsEnabled: true },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.type(body.getByLabelText('Collection name'), 'Histology lab')
+    await expect(body.getByRole('button', { name: 'Create & Show' })).toBeDisabled()
+    await userEvent.click(body.getByRole('combobox', { name: 'Category' }))
+    await userEvent.click(await body.findByRole('option', { name: /Histology/ }))
+    await expect(
+      await body.findByRole('button', { name: 'Collection visibility: Visible' }),
+    ).toBeEnabled()
+    await expect(body.getByRole('radio', { name: /^Public/ })).toBeChecked()
+    await expect(body.getByRole('button', { name: 'Create & Show' })).toBeEnabled()
+  },
+}
+
+export const HiddenCourseDraft: Story = {
+  args: { ...CourseDraft.args, defaultCategoryId: 1 },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(
+      await body.findByRole('button', { name: 'Collection visibility: Visible' }),
+    )
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Hide collection' }))
+    await expect(body.getByRole('button', { name: 'Create Hidden' })).toHaveAccessibleDescription(
+      /Hidden from students/,
+    )
+  },
+}
+
+export const PersonalDraft: Story = {
+  args: { context: 'all', role: 'instructor', categories, accessLevelsEnabled: true },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(body.getByRole('button', { name: 'New personal collection' }))
+    await expect(await body.findByRole('radio', { name: /^Private/ })).toBeChecked()
+    await userEvent.type(body.getByLabelText('Collection name'), 'Revision set')
+    await userEvent.click(body.getByRole('radio', { name: /^Public/ }))
+    await expect(body.queryByRole('combobox')).not.toBeInTheDocument()
+    await expect(body.getByRole('button', { name: 'Create' })).toBeEnabled()
   },
 }
 

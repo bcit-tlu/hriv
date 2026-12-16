@@ -31,6 +31,7 @@ const LEVEL_ICONS: Partial<Record<CollectionVisibility, ReactNode>> = {
 
 export interface AccessLevelFieldProps {
   item: AccessLevelItem
+  audienceLabel?: string
   /**
    * The stored audience (`visibility` on collections and Boards; the
    * picks-presence on categories — 'restricted' when the item carries
@@ -48,6 +49,9 @@ export interface AccessLevelFieldProps {
   onAudienceChange: (audience: CollectionVisibility) => void
   /** Viewer's role — curators (admin/instructor) get Restricted. */
   role?: Role | null
+  /** Personal collections cannot target programs or groups, even for curators. */
+  allowRestricted?: boolean
+  allowPrivate?: boolean
   /** Viewer's user id — drives the instructor managed-group chip rule. */
   userId?: number
   /**
@@ -129,10 +133,13 @@ interface AudienceOption {
  */
 export default function AccessLevelField({
   item,
+  audienceLabel,
   audience,
   hidden,
   onAudienceChange,
   role = null,
+  allowRestricted = true,
+  allowPrivate = true,
   userId,
   accessLevelsEnabled = true,
   canChangeScope = true,
@@ -164,7 +171,7 @@ export default function AccessLevelField({
       : [
           {
             audience: 'private' as CollectionVisibility,
-            offered: !curatorPrivateDenied,
+            offered: allowPrivate && !curatorPrivateDenied,
             // `hidden` greys Private — the other half of the mutual
             // exclusion that keeps private × hidden unreachable (#2028).
             // `unfileOnPrivate` lifts the filed lockout: the pick itself is
@@ -191,7 +198,7 @@ export default function AccessLevelField({
     // directly beneath their option instead of burying Public between them.
     {
       audience: 'restricted',
-      offered: isCurator,
+      offered: isCurator && allowRestricted,
       disabled: disabled || !canChangeScope,
       reason: null,
     },
@@ -199,14 +206,14 @@ export default function AccessLevelField({
   const audienceDescriptions: Record<CollectionVisibility, string> = {
     private: hasCoOwners ? 'only owners' : 'only you',
     restricted: 'specific programs and groups',
-    public: 'everyone',
+    public: allowPrivate ? 'everyone' : 'everyone with access to the category',
   }
 
   // The picks stay editable while hidden — the flag only suppresses the item
   // from students, and preparing a restricted audience while hidden is a
   // real workflow (#2028).
   const picksVisible = audience === 'restricted' && isCurator
-  const pickDisabled = disabled || !canChangeScope
+  const pickDisabled = disabled || !canChangeScope || !allowRestricted
   const isProgramDisabled = (programId: number) =>
     pickDisabled ||
     (inheritedProgramIds.length > 0 && !inheritedProgramIds.includes(programId)) ||
@@ -244,10 +251,10 @@ export default function AccessLevelField({
   return (
     <Box>
       <Typography variant="subtitle2" component="p" gutterBottom>
-        Visible to
+        {audienceLabel ?? 'Visible to'}
       </Typography>
       <RadioGroup
-        aria-label="Visibility"
+        aria-label={audienceLabel ?? 'Visibility'}
         value={audience}
         onChange={(e) => onAudienceChange(e.target.value as CollectionVisibility)}
       >

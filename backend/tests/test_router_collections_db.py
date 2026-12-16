@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from app.database import settings
 from app.models import (
     BrowseState,
     Category,
@@ -820,6 +821,245 @@ async def _new_category(
     session.add(cat)
     await session.commit()
     return cat.id
+
+
+@pytest.mark.parametrize("role", ["student", "staff", "instructor", "admin"])
+async def test_domains_personal_creation_and_sharing(session_factory, monkeypatch, role) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    async with session_factory() as session:
+        owner = await _get_user(session, await _new_user(session, role, "personal"))
+        draft = CollectionCreate(name=f"{TEST_PREFIX}personal", type="sequence")
+        personal = await create_collection(draft, owner, session)
+        assert personal.visibility == "private" and personal.category_id is None
+        assert not personal.permissions.can_hide
+        shared = await update_collection(
+            personal.id, CollectionUpdate(visibility="public", version=personal.version),
+            owner, session,
+        )
+        assert shared.visibility == "public" and not shared.permissions.can_hide
+        public = await create_collection(
+            draft.model_copy(update={"visibility": "public"}), owner, session,
+        )
+        assert public.category_id is None and not public.hidden
+        for fields in ({"visibility": "restricted"}, {"visibility": "public", "hidden": True}):
+            with pytest.raises(HTTPException) as exc:
+                await create_collection(draft.model_copy(update=fields), owner, session)
+            assert exc.value.status_code in (403, 422)
+        if role in ("student", "staff"):
+            with pytest.raises(HTTPException) as exc:
+                await create_collection(draft.model_copy(update={"category_id": 1}), owner, session)
+            assert exc.value.status_code == 403
+
+
+async def test_domains_course_defaults_and_atomic_moves(session_factory, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    async with session_factory() as session:
+        first = await _new_category(session, "first")
+        other = await _new_category(session, "other")
+        user = await _get_user(session, await _new_user(session, "instructor", "lab"))
+        draft = CollectionCreate(name=f"{TEST_PREFIX}lab", type="sequence", category_id=first)
+        shown = await create_collection(draft, user, session)
+        assert not shown.hidden and shown.visibility == "public" and shown.category_id == first
+        course = await create_collection(draft.model_copy(update={"hidden": True}), user, session)
+        assert course.hidden and course.visibility == "public"
+        shown = await create_collection(
+            draft.model_copy(update={"visibility": "public", "hidden": False}), user, session,
+        )
+        assert not shown.hidden and shown.category_id == first
+        scoped = draft.model_copy(update={
+            "visibility": "restricted", "program_ids": [await _new_program(session, "other")],
+        })
+        with pytest.raises(HTTPException) as exc:
+            await create_collection(scoped, user, session)
+        assert exc.value.status_code == 403
+        admin = await _get_user(session, await _new_admin(session, "faculty"))
+        restricted = await create_collection(scoped, admin, session)
+        assert not restricted.hidden and restricted.program_ids == scoped.program_ids
+        with pytest.raises(HTTPException) as exc:
+            await update_collection(
+                restricted.id, CollectionUpdate(program_ids=[], version=restricted.version),
+                admin, session,
+            )
+        assert exc.value.status_code == 422
+        course = await move_collection(
+            course.id, CollectionMove(category_id=other, version=course.version), user, session,
+        )
+        assert course.category_id == other
+        with pytest.raises(HTTPException) as exc:
+            await create_collection(draft.model_copy(update={"visibility": "restricted"}), user, session)
+        assert exc.value.status_code == 422
+        personal = await create_collection(
+            draft.model_copy(update={"category_id": None, "visibility": "public"}), user, session,
+        )
+        for row, dest in ((course, None), (personal, first)):
+            with pytest.raises(HTTPException) as exc:
+                await move_collection(row.id, CollectionMove(category_id=dest, version=row.version), user, session)
+            assert exc.value.status_code == 422
+        for change in ({"category_id": None}, {"category_id": first}, {"hidden": False}):
+            with pytest.raises(HTTPException) as exc:
+                await bulk_update_collections(
+                    CollectionBulkUpdate(collection_ids=[course.id, personal.id], **change),
+                    user, session,
+                )
+            assert exc.value.status_code in (403, 422)
+            await session.rollback()
+            await session.refresh(user)
+            current = await session.get(Collection, course.id)
+            assert current.hidden and current.category_id == other and current.version == course.version
+            assert (await session.get(Collection, personal.id)).category_id is None
+
+
+async def test_personal_peer_discovery_and_withdrawal(session_factory, monkeypatch) -> None:
+    """Search, Also in and shared links follow visibility, not gallery membership."""
+    monkeypatch.setattr(settings, "collections_enabled", True)
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    monkeypatch.setattr(settings, "collections_student_access", True)
+    async with session_factory() as session:
+        author = await _get_user(session, await _new_student(session, "author"))
+        peer = await _get_user(session, await _new_student(session, "peer"))
+        image_id = await _new_image(session, "study")
+        shared = await create_collection(
+            CollectionCreate(
+                name=f"{TEST_PREFIX}study", type="sequence",
+                image_ids=[image_id], visibility="public",
+            ),
+            author, session,
+        )
+        assert shared.category_id is None
+        assert shared.id in {c.id for c in await list_collections(peer, db=session)}
+        assert shared.id in {c.id for c in await list_image_collections(image_id, peer, session)}
+        assert (await get_collection(shared.id, peer, session)).id == shared.id
+        assert not await list_collections(peer, db=session, mine=True, domain="personal")
+
+        await update_collection(
+            shared.id, CollectionUpdate(visibility="private", version=shared.version),
+            author, session,
+        )
+        assert shared.id not in {c.id for c in await list_collections(peer, db=session)}
+        assert shared.id not in {c.id for c in await list_image_collections(image_id, peer, session)}
+        with pytest.raises(HTTPException) as exc:
+            await get_collection(shared.id, peer, session)
+        assert exc.value.status_code == 404
+        mine = await list_collections(author, db=session, mine=True, domain="personal")
+        assert [c.id for c in mine] == [shared.id]
+
+
+async def test_domains_moderation_and_ownership(session_factory, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    async with session_factory() as session:
+        admin = await _get_user(session, await _new_admin(session, "moderator"))
+        student = await _get_user(session, await _new_student(session, "author"))
+        instructor = await _get_user(session, await _new_user(session, "instructor", "teacher"))
+        public = CollectionCreate(name=f"{TEST_PREFIX}set", type="sequence", visibility="public")
+        personal = await create_collection(public, student, session)
+        own = await create_collection(public, instructor, session)
+        with pytest.raises(HTTPException) as exc:
+            await update_collection(
+                own.id, CollectionUpdate(hidden=True, version=own.version), instructor, session,
+            )
+        assert exc.value.status_code == 403
+        with pytest.raises(HTTPException) as exc:
+            await replace_collection_owners(
+                personal.id, CollectionOwnersUpdate(user_ids=[student.id, admin.id], version=personal.version),
+                admin, session,
+            )
+        assert exc.value.status_code == 422
+        program = await _new_program(session, "program")
+        with pytest.raises(HTTPException) as exc:
+            await transfer_collection(
+                personal.id, CollectionTransfer(program_id=program, version=personal.version), admin, session,
+            )
+        assert exc.value.status_code == 422
+        hidden = await update_collection(
+            personal.id, CollectionUpdate(hidden=True, version=personal.version), instructor, session,
+        )
+        assert hidden.hidden and hidden.permissions.can_hide
+        with pytest.raises(HTTPException) as exc:
+            await update_collection(
+                personal.id, CollectionUpdate(visibility="private", version=hidden.version), student, session,
+            )
+        assert exc.value.status_code == 403
+        edited = await update_collection(
+            personal.id, CollectionUpdate(description="draft", version=hidden.version), student, session,
+        )
+        assert edited.hidden and not edited.permissions.can_change_scope
+        shown = await update_collection(
+            personal.id, CollectionUpdate(hidden=False, version=edited.version), instructor, session,
+        )
+        assert not shown.hidden and shown.visibility == "public"
+
+
+async def test_domains_preserve_shared_legacy_set_and_recover_orphan(
+    session_factory, monkeypatch,
+) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    async with session_factory() as session:
+        admin_id = await _new_admin(session, "recovery")
+        admin = await _get_user(session, admin_id)
+        student = await _new_student(session, "legacy")
+        shared = await _new_collection(
+            session, "sequence", [], owner_id=admin.id, co_owner_ids=[student], visibility="public",
+        )
+        renamed = await update_collection(
+            shared, CollectionUpdate(name=f"{TEST_PREFIX}renamed", version=1), admin, session,
+        )
+        assert not renamed.permissions.can_change_scope and not renamed.permissions.can_hide
+        assert {o.user_id for o in renamed.owners} == {admin.id, student}
+        with pytest.raises(HTTPException) as exc:
+            await update_collection(
+                shared, CollectionUpdate(visibility="private", version=renamed.version), admin, session,
+            )
+        assert exc.value.status_code == 403
+        orphan = await _new_collection(session, "sequence", [], owner_id=student)
+        await session.execute(delete(collection_owners).where(collection_owners.c.collection_id == orphan))
+        await session.commit()
+    async with session_factory() as session:
+        admin = await _get_user(session, admin_id)
+        assign = CollectionOwnersUpdate(user_ids=[student], version=1)
+        with pytest.raises(HTTPException) as exc:
+            await replace_collection_owners(orphan, assign, admin, session)
+        assert exc.value.status_code == 404
+        restored = await replace_collection_owners(orphan, assign, admin, session, admin_access=True)
+        assert restored.visibility == "private" and [o.user_id for o in restored.owners] == [student]
+
+
+async def test_inventory_domains_filter_before_paging_and_keep_private_opt_in(
+    session_factory, monkeypatch,
+) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", True)
+    async with session_factory() as session:
+        admin = await _get_user(session, await _new_admin(session, "inventory"))
+        owner = await _get_user(session, await _new_student(session, "inventory"))
+        cat = await _new_category(session, "inventory")
+        image_id = await _new_image(session, "inventory")
+        private_id = await _new_collection(session, "sequence", [image_id], owner_id=owner.id)
+        course = await create_collection(
+            CollectionCreate(name=f"{TEST_PREFIX}inventory", type="sequence",
+                             category_id=cat, image_ids=[image_id]), admin, session,
+        )
+        response = Response()
+        result = await list_collections(
+            admin, domain="course", page=1, page_size=1, response=response, db=session,
+        )
+        assert [c.id for c in result] == [course.id] and response.headers["X-Total-Count"] == "1"
+        assert await _list_etag(session, admin, domain="course") != await _list_etag(
+            session, admin, domain="personal",
+        )
+        for domain, elevated, ids, owners in (
+            ("personal", False, set(), set()),
+            ("course", True, {course.id}, {admin.id}),
+            ("personal", True, {private_id}, {owner.id}),
+            ("all", True, {course.id, private_id}, {admin.id, owner.id}),
+            ("all", False, {course.id}, {admin.id}),
+        ):
+            params = dict(domain=domain, admin_access=elevated, db=session)
+            assert {c.id for c in await list_collections(admin, **params)} == ids
+            assert {o.user_id for o in await list_collection_owners(admin, **params)} == owners
+            graph = await collections_graph(admin, order=3, **params)
+            assert {n.id for n in graph.collections} == ids
+            assert {cid for i in graph.images for cid in i.collection_ids} == ids
+        monkeypatch.setattr(settings, "collection_domains_enabled", False)
+        assert course.id in {c.id for c in await list_collections(admin, domain="personal", db=session)}
 
 
 async def test_create_collection_files_category_and_invalidates_browse(session_factory) -> None:

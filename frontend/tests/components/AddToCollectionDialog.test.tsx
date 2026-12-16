@@ -9,7 +9,7 @@ import AddToCollectionDialog, {
 } from '../../src/components/AddToCollectionDialog'
 import type { Role } from '../../src/types'
 import { ApiError } from '../../src/api'
-import { makeCollectionSummary } from '../helpers/fixtures'
+import { makeCategory, makeCollectionSummary } from '../helpers/fixtures'
 
 function makeAuth(role: Role, id = 7) {
   return {
@@ -78,10 +78,55 @@ function renderDialog(
 }
 
 describe('AddToCollectionDialog', () => {
+  it.each(['instructor', 'admin', 'student', 'staff'] as const)(
+    'groups by filing, not ownership or audience, for %s',
+    async (role) => {
+      const user = userEvent.setup()
+      const course = { ...MINE, categoryId: 20, visibility: 'public' as const, hidden: true }
+      const personal = makeCollectionSummary({ id: 4, name: 'Shared notes', visibility: 'public' })
+      const { props } = renderDialog(
+        {
+          domainsEnabled: true,
+          categories: [
+            makeCategory({
+              id: 10,
+              label: 'Architecture',
+              children: [makeCategory({ id: 20, parentId: 10, label: 'Gothic' })],
+            }),
+          ],
+          collections: [
+            personal,
+            course,
+            { ...PROGRAM_OWNED, categoryId: 10, visibility: 'restricted' },
+            makeCollectionSummary({ id: 5, name: 'Draft' }),
+          ],
+        },
+        makeAuth(role),
+      )
+      const courseList = screen.getByRole('list', { name: 'Course Collections' })
+      const personalList = screen.getByRole('list', { name: 'Personal Collections' })
+      expect(screen.getAllByRole('list')[0]).toBe(
+        role === 'admin' || role === 'instructor' ? courseList : personalList,
+      )
+      expect(within(courseList).getByText('Architecture / Gothic')).toBeVisible()
+      expect(within(courseList).getByText('Chest positioning')).toBeVisible()
+      expect(within(courseList).getByRole('img', { name: 'Hidden' })).toBeVisible()
+      expect(within(personalList).getByRole('img', { name: 'Private' })).toBeVisible()
+      expect(within(personalList).getByText('Shared notes')).toBeVisible()
+      expect(screen.queryByText('My collections')).toBeNull()
+      await user.type(screen.getByLabelText('Filter collections'), 'skull')
+      expect(screen.queryByRole('list', { name: 'Personal Collections' })).toBeNull()
+      await user.click(
+        screen.getByRole('button', { name: 'Add to Skull comparison in Architecture / Gothic' }),
+      )
+      expect(props.onAdd).toHaveBeenCalledWith(course)
+    },
+  )
+
   it('groups editable collections into mine / program / other', () => {
     renderDialog()
     expect(
-      within(screen.getByRole('list', { name: 'My collections' })).getByText('Skull comparison'),
+      within(screen.getByRole('list', { name: 'Owned by me' })).getByText('Skull comparison'),
     ).toBeInTheDocument()
     expect(
       within(screen.getByRole('list', { name: 'Program collections' })).getByText(
@@ -97,7 +142,7 @@ describe('AddToCollectionDialog', () => {
 
   it('omits empty groups', () => {
     renderDialog({ collections: [MINE] })
-    expect(screen.getByRole('list', { name: 'My collections' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Owned by me' })).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Program collections' })).not.toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Other collections' })).not.toBeInTheDocument()
   })
@@ -137,7 +182,7 @@ describe('AddToCollectionDialog', () => {
         'true',
       ),
     )
-    expect(screen.getByRole('button', { name: 'New collection…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'New Collection…' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
     finish?.(true)
     await waitFor(() => expect(props.onClose).toHaveBeenCalled())
@@ -187,7 +232,7 @@ describe('AddToCollectionDialog', () => {
       'aria-disabled',
       'true',
     )
-    expect(screen.getByText('Choose a collection for this 2 images.')).toBeInTheDocument()
+    expect(screen.getByText('Choose a collection for these 2 images.')).toBeInTheDocument()
   })
 
   it('disables a student sequence row at twenty images and explains the cap', async () => {
@@ -244,7 +289,7 @@ describe('AddToCollectionDialog', () => {
       ),
     ]
     renderDialog({ collections }, makeAuth('student'))
-    const button = screen.getByRole('button', { name: 'New collection…' })
+    const button = screen.getByRole('button', { name: 'New Collection…' })
     expect(button).toBeDisabled()
     await user.hover(button.parentElement as HTMLElement)
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
@@ -278,13 +323,38 @@ describe('AddToCollectionDialog', () => {
     rerender(wrap({ loading: false, collections: [], error: null }))
     expect(screen.getByText("You don't have a collection you can add to yet.")).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Filter collections' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'New collection…' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'New Collection…' })).toBeEnabled()
   })
+
+  it('asks a curator only before creation and preserves the picker on cancel', async () => {
+    const user = userEvent.setup()
+    const { props } = renderDialog({ domainsEnabled: true })
+    await user.type(screen.getByRole('textbox', { name: 'Filter collections' }), 'Skull')
+    await user.click(screen.getByRole('button', { name: 'New Collection…' }))
+    expect(screen.queryByLabelText('Collection name')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'New personal collection' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByRole('textbox', { name: 'Filter collections' })).toHaveValue('Skull')
+    expect(props.onCreate).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'New Collection…' }))
+    await user.click(screen.getByRole('button', { name: 'New course collection' }))
+    expect(screen.getByRole('combobox', { name: 'Category' })).toBeInTheDocument()
+  })
+
+  it.each(['staff', 'student'] as const)(
+    'starts %s directly in a Private Personal draft',
+    (role) => {
+      renderDialog({ domainsEnabled: true }, makeAuth(role))
+      fireEvent.click(screen.getByRole('button', { name: 'New Collection…' }))
+      expect(screen.getByRole('heading', { name: 'New Personal Collection' })).toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
+    },
+  )
 
   it('creates a new collection through CollectionEditDialog and closes both', async () => {
     const user = userEvent.setup()
     const { props } = renderDialog({}, makeAuth('student'))
-    await user.click(screen.getByRole('button', { name: 'New collection…' }))
+    await user.click(screen.getByRole('button', { name: 'New Collection…' }))
     const heading = await screen.findByRole('heading', { name: 'New Collection' })
     expect(heading).toBeInTheDocument()
     expect(screen.queryByLabelText('Restricted — specific programs and/or groups')).toBeNull()
@@ -309,7 +379,7 @@ describe('AddToCollectionDialog', () => {
         { onCreate: vi.fn(async () => Promise.reject(error)) },
         makeAuth('student'),
       )
-      await user.click(screen.getByRole('button', { name: 'New collection…' }))
+      await user.click(screen.getByRole('button', { name: 'New Collection…' }))
       await user.type(await screen.findByLabelText('Collection name'), 'Fresh set')
       await user.click(screen.getByRole('button', { name: 'Create' }))
       expect(await screen.findByText(message as string)).toBeInTheDocument()

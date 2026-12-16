@@ -1,480 +1,144 @@
 # Collections
 
-Collections gather a handful of images into a named set — for example, the
-four views of one specimen, or a sequence that tells a story over time.
+- **Personal** — [make a study set](collections#create-a-collection) or [share it with classmates](collections#share-a-study-set-with-classmates).
+- **Course** — [create a teaching collection](collections#prepare-a-course-collection) or [check who can see it](collections#hide-or-show-a-collection).
+- **Both** — [add images](collections#add-an-image-to-a-collection) or [find a collection](collections#find-a-collection).
 
-Open **Collections** from the app bar — the icon immediately right of
-**Search** — to see the collections you own or co-own, filed and unfiled,
-both types together. Everyone who is signed in,
-including students, can open the page; admins, instructors, staff and students
-can all create their own collections (staff see every collection and, like
-students, edit the ones they own or co-own; with access levels enabled,
-Private collections are visible only to user owners by default). (If
-your HRIV instance doesn't show the Collections icon yet, the feature
-hasn't been switched on there — ask your administrator.)
+## Create a collection
 
-With access levels enabled, admins can enable **Admin view**
-in the Collections filter bar to include other owners' Private
-collections. Opened elevated collections show a notice that only their owners
-can see them. Turning the toggle off restores the ordinary list without
-closing access to an already-open item. The toggle is not persisted, and Add
-to Collection destination choices do not gain others' Private collections.
+Open **Personal Collections** beside **Search**.
 
-## Two kinds of collection
+![The Personal Collections icon between Search and the announcements bell](images/collection-icon.png)
 
-- **Synchronized** – up to four images shown together; pan and zoom move
-  all of them together. The four-image limit applies to every role.
-- **Sequence** – images in a fixed order, stepped through one at a time.
-  Students can add up to 20 images; other roles have no sequence limit.
+Choose **New personal collection**. Your gallery contains only your own sets.
+They start **Private** and stay out of Browse, even when shared.
 
-You choose the type when you create a collection and can't change it later —
-create a new collection instead.
+![Personal Collections beside Search, with New personal collection above two private sets](images/collection-gallery.png)
 
-## Viewing a synchronized collection
+Choose [Sequence](collections#viewing-a-sequence-collection) to step through images or [Synchronized](collections#viewing-a-synchronized-collection) to compare up to four at once. You can't change the type after creation.
 
-Open a synchronized collection and you get read-only viewers for every
-image in it — two side by side for a pair, a 2×2 grid for three or four —
-with annotations and measurement markings visible on each.
+### Share a study set with classmates
 
-- Pan, zoom or rotate any pane and the others follow, keeping their
-  relative positions — handy when the views highlight different spots.
-- Each pane's caption shows the image name, its description when it has
-  one (longer text clamps behind an **…more** link that opens it in full
-  over that viewer), and an **Open image** link
-  to the normal image view. A hidden image is dimmed with a crossed-eye
-  icon in the middle of its pane, so you can tell it's hidden from
-  students; you can still pan and zoom it.
-- The **link** icon at the top-right of each pane keeps it synced with the
-  others — panes start linked. Click it to unlink a pane and adjust it on
-  its own (the icon switches to link-off); click again to re-link, which
-  keeps the new relative positions.
-- **Restore default view** returns every pane to the default view. It
-  stays unavailable until someone has set a default view for the
-  collection.
-- On a phone held upright the panes are replaced by a hint to rotate to
-  landscape — your view is still there when you rotate back.
+1. Create a set in **Personal Collections**. Open an image and choose
+   **Add to Collection** to link it to your set.
+2. Click the pencil beside the set's name, choose **Public** and **Save**.
+3. Open the set and copy the address from your browser. Anyone signed in
+   can find it in **Search**, not just the people you send the link to.
+4. To stop sharing, save it as **Private**. The link stops working for classmates.
 
-::: tip Setting the default view
-If you can edit the collection, a **Set as default view** button stores
-every pane's current position as the default for everyone — next time
-the collection opens, it lands exactly there. Anyone can pan and zoom
-freely; only setting the default changes what others see. Use the saved positions to line the images up around
-different highlights.
+![Visible to options in the Personal editor with Public selected and Save at the bottom right](images/collection-share.png)
+
+Sharing a set doesn't unlock its images. Classmates may see fewer images
+than you do if the originals are hidden or restricted.
+
+## Prepare a Course collection
+
+Instructors and admins: open a category on **Home** and choose **Course Collection**. The category is filled in for you.
+
+![New Course Collection with an ordered Sequence, Public audience and Architecture selected](images/collection-course.png)
+
+- The default is **Public** and **Visible**. **Create & Show** lets
+  students with category access see the collection.
+- **Restricted** narrows the audience to selected programs or groups.
+- For a draft, choose **Visible → Hide collection**, then **Create Hidden**.
+
+![The draft footer confirms that students cannot see the collection and offers Create Hidden](images/collection-hidden.png)
+
+## Hide or show a collection
+
+Choose **Hidden → Show collection** beside the name. Check the audience before confirming.
+
+![Show Course Collection lists the programs that give students access to Architecture](images/collection-show.png)
+
+Students must meet the collection's requirements **and** those of every
+parent category. **Hidden by Category** means you must show the category first.
+Hiding doesn't take access away from owners.
+
+## Add an image to a collection
+
+Open an image and choose **Add to Collection**. Filter by name or use
+the category path to find the right set. This adds a link, not a copy.
+
+![Add to Collection groups Course destinations by category path and lists Personal collections separately](images/collection-add.png)
+
+### Add several images or change their order
+
+Open the collection and choose **Manage Images → Search for images**.
+Select images or a whole category, then **Add to collection**.
+Drag thumbnails into order and choose **Done** to save.
+
+Hidden images are grey with an eye-off badge. Instructors and admins can
+use the **Visible** switch under a thumbnail to hide or show an image for
+students. It saves right away, not on **Done**, and applies everywhere the
+image appears. An image in a hidden category can't be shown from here.
+
+![Manage Images with two linked thumbnails, Multi-select, Upload Images, Search for images and Done](images/collection-manage.png)
+
+Students can own up to 10 collections of each type and add up to 20
+images to a Sequence. Synchronized collections hold up to four images.
+
+## Links and originals
+
+**Personal** collections use links. In a **Course** sequence that offers **Upload Images**, you can also store originals. Moving an original can change who sees it. Use **Keep a link** to leave a reference behind.
+
+In [Images](images), **Location** shows the original's home.
+**Linked Collections** lists other sets that use it. Click a name to open the set.
+
+::: warning Before deleting a collection
+Removing a link leaves the original alone. **Delete Collection** in the
+editor sends originals stored in that collection to **Recently deleted**.
+Move them first if you want to keep them in the library.
 :::
 
 ## Viewing a sequence collection
 
-Open a sequence collection and you get a read-only viewer that shows one
-image at a time — annotations and measurement markings on each image are
-visible but can't be changed here.
+Choose a thumbnail or use the left and right arrow keys, even in full screen.
+Copy the address to share the current step. **Links → Share View** in the
+right panel shares the individual image at your current zoom instead.
 
-- Step through with the **‹** and **›** buttons that appear on the viewer's
-  left and right edges when you point at it (they fade away when idle, like
-  the image toolbar), click a thumbnail in the strip above the viewer, or
-  press the ← and → arrow keys — they step the sequence from anywhere on
-  the page, so they keep working after a dialog closes or a button click
-  moves focus elsewhere.
-- In full screen, the **‹** and **›** buttons appear the same way when you
-  move the pointer, and stepping keeps you in full screen.
-- An info card inside the viewer's top-left corner — styled like the
-  viewer's translucent toolbar buttons and fading in and out with them —
-  shows the image name and its full description. Toggle it with the panel
-  icon in the corner, close it with the same panel icon at the card's
-  right edge or Escape. It opens on your
-  first visit and then remembers whether you left it open, staying put
-  without replaying its slide-in as you step through images.
-- A right-hand panel (sidebar icon in the viewer's top-right corner)
-  holds the **Links** tab — **Share View** copies a link to the exact
-  image and view you're on, **Graph View** maps the collection, and a
-  list below links to every other collection this image belongs to — and
-  the **Image details** tab, which lists the image's metadata. The tab's
-  header row carries the **Open** action (jumping to the normal image
-  view where you can edit annotations with the usual permissions) and,
-  for instructors and admins, a pencil opening the image's edit-details
-  dialog. The panel stays open until
-  you close it, across images and visits.
-- The position (`n of N`) sits at the right edge of the thumbnail strip —
-  it's part of the page link, so copying the URL shares the exact image
-  you're looking at. Each thumbnail also carries a small number at its
-  bottom-right corner showing its place in the sequence.
-- The text-only **Show thumbnails** / **Hide thumbnails** toggle in the page
-  header (far right of the "Managed by" row) toggles the strip; your choice
-  is remembered. In full screen the strip always overlays the top of the
-  viewer either way.
-- Thumbnails above the viewer are image-only, without captions. Screen readers
-  identify each thumbnail by its saved-view label or image name.
-- A hidden image's thumbnail turns grey and shows an eye-off badge in its
-  centre, so you can tell which images students can't see.
-  While you view a hidden image, the viewer is dimmed with a crossed-eye
-  icon in the middle; you can still pan and zoom it.
-- When there are more thumbnails than fit, round **‹ ›** arrows appear at the
-  strip's left and right edges; click one to scroll the strip. Each arrow shows
-  only while there are more thumbnails that way. You can also scroll or swipe
-  the strip sideways.
-- If you can edit the collection, a **Manage Images** button in the
-  top-right header opens the **Manage Collection Images** dialog — a
-  miniature
-  Browse view of thumbnails. Drag
-  thumbnails to reorder, or click a thumbnail's corner remove icon to take
-  it out of the collection. To remove several at once,
-  click **Multi-select** in the dialog header: thumbnails gain checkboxes —
-  tick the ones you want gone and click the **Remove N Selected Images**
-  button at the bottom. Click **Choose images** to pick
-  through search — the search opens as a picker with checkboxes already on:
-  tick individual images or a whole category (its images, and its
-  sub-categories' images, are added in their order in the category), or use
-  **Select all** above the results. The footer shows how many images are
-  selected; **Cancel** returns to the dialog and **Add to collection**
-  stages the picks. Changes
-  apply inside the dialog only — **Done** saves them all at once, and
-  closing without Done asks before discarding. This works for synchronized
-  collections too.
-- In the **Manage Collection Images** dialog, hidden images are grey with
-  an eye-off badge in the centre, and every thumbnail shows its
-  number in the order at the bottom-right. Instructors and admins can also
-  hide or show an image for students with the **Visible** switch under its
-  thumbnail (on = students can see it). It saves right
-  away, not on **Done**, and it hides the image everywhere — in Browse and
-  in every collection it belongs to. An image in a hidden category can't be
-  shown from here; its switch is off and greyed out.
+A hidden image's thumbnail is grey with an eye-off badge. While you view
+it, the viewer is dimmed with a crossed-eye icon; you can still pan and zoom.
 
-The breadcrumb at the top of the page shows where the collection lives in
-Browse — for example _Home : Hematology : MLSC-3200 : Lab 3_ — and each
-link jumps to that spot in Browse. An unfiled collection's breadcrumb has no
-category segment; it may show **Home**, but the collection itself is not a
-Browse tile.
+![Sequence thumbnails above the selected image, with arrows at the viewer edges](images/collection-sequence.webp)
 
-## Create a collection
+## Viewing a synchronized collection
 
-1. Click **New collection**.
-2. Give it a name (a description is optional).
-   New collections start **Private**, so widening the audience is a
-   deliberate pick. Admins and instructors also choose a category when
-   they widen the audience; students' and staff collections remain
-   unfiled until a curator files them.
-3. Pick the **type** and who it's **visible to**:
-   - **Private** – only you (the default).
-   - **Restricted** – only students in the programs or groups you pick.
-     Instructors can choose from the programs they belong to and the groups
-     they manage; this option isn't offered to students or staff.
-   - **Public** – everyone who can sign in.
-     Instructors and admins also see a **Hide Collection** button next to the
-     title — hidden collections are visible to admins, staff, and instructors
-     only, not students.
-4. Click **Create**.
+Pan, zoom or rotate one pane to move the others with it. Use the link icon
+to adjust one pane independently, then link it again. On a phone, turn
+the screen sideways. A hidden image's pane is dimmed with a crossed-eye
+icon; you can still pan and zoom it.
 
-Students can own up to 10 collections of each type. Co-owned collections
-count toward the limit. On a Collections type page, **New collection** stays
-available until both type limits are reached. In the create form, a capped type
-is disabled and the other type is selected when the page's default type is
-capped. The 10-collection count and 20-image sequence limits do not apply to
-admins, instructors, or staff, and existing collections are not removed when a
-limit is reached.
+![Two linked images side by side, each with a link control in the upper right](images/collection-sync.webp)
 
-## Add an image to a collection
-
-While viewing an image, click **Add to Collection** and pick one of your collections
-— or one owned by a program you teach in. It sits next to **Share View**
-when the legacy viewer is active. With Markers enabled, Add to Collection stays
-in the header and sharing moves to the right panel's **Links** tab.
-Type in the filter box to narrow a long list.
-
-- The image is added to the end of the collection. If it is already there,
-  nothing changes and a note tells you so.
-- A synchronized collection that already holds four images is greyed out;
-  hover it to see why.
-- For students, a sequence collection holding 20 images is also greyed out.
-  Existing over-cap sequences can still be reordered or have images removed,
-  but students cannot add images while the collection remains over its limit.
-- Use **New collection…** in the dialog to create a collection that starts
-  with this image.
-- After adding, the message at the bottom offers **View collection** to jump
-  straight to it. Your browser's back button returns you to the image.
-
-The button is unavailable while you are editing annotations on the canvas —
-finish or cancel that first.
-
-### Add several images at once (search picker)
-
-From the collection's **Manage Images** dialog, click **Choose images** —
-the search opens
-as a picker with checkboxes already on. Only the **Categories** and
-**Images** filter chips are shown — both on to start; untick a chip to
-narrow further, or untick both to search every kind.
-Tick each image you want, or tick a
-**category** to select every image inside it — including its sub-categories —
-in the order they're registered; unticking removes them again, and images
-you ticked by hand stay picked. **Select all** above the results covers
-every listed row. The footer counts how many images are selected,
-**Cancel** returns you to the dialog, and **Add to
-collection** stages the picks. You can keep selecting across searches —
-images picked under an earlier query still count, and they are added in
-the order they appeared in your results. Collections and other result
-kinds still open when you click them and are never selected.
-
-### Add an image from Browse (drag onto the tile)
-
-On the **Browse** page, an editable collection's tile doubles as a drop
-zone: drag an image tile onto its highlighted half and the image is
-appended. The tile is a drop zone only when you can edit the collection —
-you co-own it or teach in its program — and image dragging itself needs
-admin/instructor rights, so this gesture is for instructors adding to
-collections they manage. The same rules as the dialog above apply (dedupe,
-the four-image cap on synchronized collections). An **Undo** action in the
-message at the bottom removes the image again.
-
-## Images a collection holds (collection homes)
-
-Adding an image to a collection normally creates a **link** — the image
-still lives in its category, and the collection just points at it. A
-sequence collection owned by an instructor, admin, or program can instead
-**hold** its own images: the image's home is the collection itself, so it
-no longer appears under any category or at the Browse root, and everyone
-who can open the collection can view it.
-
-- Upload straight into a collection by picking it as the destination in
-  **Add Images**, or move existing images in with ⋮ → **Move** or **Bulk
-  Edit** — eligible collections appear in the destination picker under
-  their category (your own unfiled ones under **Personal**). While
-  viewing or managing a sequence collection you can skip the picker
-  entirely: the **Upload images** button in the header (and in the
-  Manage Images dialog) files the upload into that collection directly.
-- Moving a held image elsewhere normally removes it from the collection;
-  the Move dialog's **Keep a link** option leaves it behind as an
-  ordinary linked member.
-- A collection that holds images can never become Private, and it can't
-  be deleted without first moving or recycling the images it holds —
-  deleting the collection moves them to **Recently deleted**.
-
-**Telling held from linked.** An image the collection only _points at_
-carries a small share-icon badge at the top-left of its tile — hover it
-to see where the image actually lives. Images the collection holds have
-no badge. The Manage Images dialog counts both kinds in its header
-("5 images live here · 3 images are linked from elsewhere") and treats
-them differently: linked images keep the ordinary remove control (that
-only detaches them from this collection — the image itself is untouched),
-while a held image has no remove control — use its corner menu to **Move
-image…** elsewhere or **Delete image…** (which sends it to Recently
-deleted and detaches it everywhere it is linked).
-
-**Where an image lives.** The image details panel names the home under
-**Location** — the collection (a link) plus the category it is filed in,
-or the ordinary category path for images that live in a category. Below
-it, **Also in** lists the other collections that point at the image, each
-a link you can follow. On the Manage page the same idea becomes columns:
-**Location** replaces Category, and **Also in** replaces Collections, so
-you can filter the table to the images living in — or linked from — one
-collection.
-
-## Collections in Browse
-
-Collections appear on **Browse** only after a curator files them into a
-category. An unfiled collection is not a Browse tile; it remains available on
-the **Collections** page (in the **My Collections** tab) and in
-the collection-management views. Open a filed tile to
-view the collection; its breadcrumb shows the filed location and links back
-into Browse. To feature a collection near the top of Browse, file it into a
-top-level category such as **Featured**.
-
-- Tiles keep a fixed width and can be dragged to reorder them among the
-  images and categories in the same folder; the order is shared for every
-  viewer.
-- Admins and instructors can **file** a collection into a category using the
-  card's **Move** action (the folder icon in the cover's top-right corner),
-  the **Category** picker in the collection's edit dialog, or by dragging a
-  filed tile onto a category tile's _Move here_ zone. Those surfaces only
-  file between course categories — to **unfile** a collection, use
-  **Convert to personal collection** in the manage-structure dialog, or
-  pick **Private** in the collection's Visible to editor; either way it
-  leaves Browse and stays available on the **Collections** page. Filing
-  is curatorial, not ownership-bound — any admin/instructor can file any
-  collection. Unfiling a collection that holds images lands it as
-  **Hidden** — it stays hidden if you file it again until you explicitly
-  show it.
-- A **Private** collection is never a Browse tile — filing one shows a
-  warning that only its owners can see it and it cannot be filed in a
-  category. To file it, first give it a non-private level in the editor.
-- The **Manage structure** window (**Manage → Categories**) lists filed
-  collections where they sit in the tree — see
-  [Managing Categories](categories#collections-in-the-tree) for the
-  row menus, conversions, and drag rules.
-- **Add to Collection** remains available for adding images to unfiled
-  collections. The former top-level tile drag-add path is no longer available to
-  students adding images to their own unfiled collections.
-- A category tile's detail line counts the collections inside its subtree
-  (`N collections`).
-- When `COLLECTIONS_ENABLED` is off, collection tiles disappear from Browse
-  entirely — existing placements are kept and return with the flag.
-
-## Hide or show a collection (instructors and admins)
-
-Curators hide a collection from the edit dialog — click the pencil beside
-the collection name, then the **Hide Collection** button beside the
-dialog's title. A hidden collection:
-
-- disappears from students' lists, Browse tiles, and search results —
-  **except for its owners**, who keep full access to their own work;
-- stays visible to admins, instructors and staff, shown desaturated with an
-  eye-off marker on cards and in the Collections table (the page
-  itself greys its controls — no separate marker);
-- keeps its place in the category structure and tile order — nothing moves.
-
-In the editor the button becomes **Show Collection** — click it to make the
-collection visible again; a confirmation first names the audience it
-returns to ("everyone", or the programs and groups a Restricted collection
-keeps). The Collections table's Visibility switch also hides/shows a row
-directly. Hiding
-is curatorial, not ownership-bound: any admin or instructor can hide any
-collection, and owners can't hide or unhide their own collections.
+Editors can choose **Set as default view** to save the starting positions
+for everyone. **Restore default view** returns to those positions.
 
 ## Find a collection
 
-The **Collections** page lists everything you own or co-own under two
-tabs — **My Collections** (unfiled) and **Course Collections**
-(filed in a course category, each card captioned with its category path) —
-with a **Search my collections** box and a sort picker above them that
-narrow and reorder the tabs as you type. Students see a single flat
-grid instead of the two tabs.
+Use **Search** for a name or description, or follow **Also in** under
+**Image details**. Public sets by other people won't appear in your gallery.
 
-Other roles can switch the page to its **Table** or **Graph** view to work
-with every collection they can see. There, use the filter bar above the
-list — it applies to the Table and Graph views alike:
+Instructors, staff and admins can open **Manage → Collections**.
+Choose **Course**, **Personal** or **All**, then filter by **Owner**.
+Click a row to open it. Staff can create Personal sets only.
 
-- **Name** – matches name, description or owner.
-- **Type** – **Sequence** or **Synchronized** only.
-- **Owner** – **My collections** (just the ones you co-own), or collections
-  co-owned by a particular person or owned by a program (named owners are
-  not shown to students).
-- **Visibility** – private, public or restricted.
-- **Hidden** – **Hidden only** (just the curator-hidden ones) or
-  **Shown only**.
-- **Category** – collections filed in a category or anywhere beneath it.
+![Manage Collections with the Course tab selected and the View, Edit and Manage owners menu open](images/collection-inventory.png)
 
-Filtering, sorting and paging happen on the server in the Table view —
-changing a filter or the sort returns you to the first page, and a
-pagination footer under the list lets you pick the page size and move
-between pages. In the Graph view the same facets only highlight matches.
+Admins can turn on **Admin view** to include other people's Private sets.
+This doesn't add them to **Add to Collection**. Instructors and admins
+can hide a student's Public set from classmates without removing the owner's access.
 
-Each card shows the cover image, how many images it holds, a type icon
-beside the name (carousel for a sequence, columns for a synchronized
-collection), and a visibility chip. Cards for collections you can edit
-also carry a **Manage images** shortcut in the cover overlay.
-
-Collections also appear in the top-bar **Search** — both name and
-description are searched, and the **Collections** chip narrows results to
-just collections. Choosing a result opens it here.
-
-## Edit or delete
-
-If you co-own a collection (or teach in the program that owns it), the card
-shows a **pencil** icon next to its name and the collection page shows a
-**pencil** at the end of its breadcrumb — either one opens the editor. A
-collection can have several user co-owners plus, or instead of, a program
-owner.
-
-- **Edit** lets you change the name, description, visibility, and — for
-  restricted collections — the programs and groups. Admins and instructors
-  also get a **Category** picker that refiles the collection in Browse.
-  Student co-owners can
-  change the name, description and images, but the visibility, category and
-  program / group scope stay locked (they can only change those on a
-  collection they own alone).
-- **Delete Collection** lives inside the edit dialog, at the bottom — click
-  once to arm, then again to confirm. Deleting a collection never deletes
-  the images in it. Co-owned and program-owned collections can't be deleted
-  by a student co-owner — ask an instructor or administrator.
-
-::: tip Changed elsewhere?
-If someone else edited the collection while your dialog was open, saving
-shows a "modified by another user" message with a **Reload** button. Reload
-picks up their changes so you can re-apply yours.
-:::
+To edit a collection, click the pencil beside its name. Moving a Course
+collection to another [category](categories#collections-in-the-tree)
+can change student access. It doesn't turn it into a Personal set.
 
 ## Manage owners
 
-If a collection shows an owners affordance (the **Owners** action in the
-card's cover overlay, the transfer icon beside the "Managed by" line on the
-collection page, or **Manage owners** in its Collections table row
-menu),
-you can manage who owns it — administrators for any
-collection, instructors for collections they co-own or that belong to a
-program they teach:
+Look below the collection name for **Personal Collection owned by** or,
+for a Course Collection, **Managed by**. If you're the only owner, you'll
+see **You** instead of your name. Shared collections list the owners by name.
 
-The dialog starts with a **Program / User** choice:
-
-- **User owners** — a checkbox table of people, the same list used when
-  managing groups. Use the **Role** filter to show **Students** or
-  **Instructors** (administrators also get **Everyone**), plus **Search**
-  and **Program** filters to narrow the list. Current
-  owners start checked. Instructors only ever see students and fellow
-  instructors; administrator and staff accounts can only be added by an
-  administrator. Check the people you want, then click **Change
-  Owner(s)**. A collection can have several co-owners of any role,
-  including students. The last user owner can't be removed unless a
-  program owns the collection.
-- **Program owner** — click a program chip to make that program the owner;
-  click the ✕ on the selected chip to clear it. Administrators can pick
-  any program; instructors only a program they belong to. Assigning a
-  program makes it the sole owner — the user-owner list clears. Clearing
-  a program hands the collection back to its user owners, so there must
-  be at least one first.
-
-Confirm to save — the collection keeps its images and visibility; only who
-manages it changes. If the collection was edited by someone else while the
-dialog was open, you'll see the "modified by another user" message — reopen
-the dialog and try again.
-
-::: tip Orphaned collections
-When a collection's last user owner and its program owner are gone (both
-deleted), the collection becomes _orphaned_. Administrators can find these
-with the **Owner** filter's _No owner (orphaned)_ option and assign owners
-with **Owners** — or review and reassign them one row at a time from the
-orphaned-collections notice on the **Admin** page.
-:::
-
-## Collections table
-
-Switch the **Collections** page to its **Table** view to list every
-collection you can see — both types together — in sortable columns (all
-except Cover, Programs and Groups; sorting and paging are server-side, so
-a column click re-orders the whole list, not just the page shown). The
-filter bar above (name, type, owner, visibility, and category) applies to
-every view. (This replaces the old **Manage → Collections** page.) The **Category** column links into
-Browse at that location; the **Programs** and **Groups** columns show each
-collection's restriction scope (including scope inherited from its filed
-category, shown dimmed), and **Created**/**Updated** show how long ago, with
-the exact date on hover. Admins and instructors also get a **Visibility**
-switch that hides or shows a collection to students. Hidden rows, and rows
-filed under a hidden category, render greyscale, just like the Manage
-Images table. Clicking a row opens the collection itself.
-
-Use **Choose columns** to show or hide columns — the choice is remembered
-between sessions, as on the Manage Images table. Like that table, only a
-compact set shows by default (cover, name, type, category, images, owner,
-updated, plus visibility for admins and instructors); opt the rest in as
-you need them. Rows offer actions through a single **actions** (⋮) menu
-where you have permission: **View**, **Edit**, and **Manage owners**.
-Categorizing lives in the edit dialog's Category picker, and delete stays
-inside the edit dialog. Tick rows to **Bulk Edit** them: admins and
-instructors can categorize or hide any selection; anyone can delete
-collections they could delete one by one.
-
-## Share a link
-
-The address bar shows `?collection=…` while a collection is open. Copy it to
-share; anyone who can see the collection lands straight on it. Your browser's
-back and forward buttons move between the library, images, and collections as
-usual.
-
-### Side panel in Sequence collections
-
-Sequence viewers share the image page's right
-panel. The sidebar toggle opens it; the tab buttons select **Links**
-(Share View, Graph View, and links to the image's other collections) or
-**Image details** (metadata plus Open
-image) — with Markers enabled a third tab lists saved views. The minimap
-and edge arrows stay beside the panel rather than
-under it. Open state and selected tab carry between steps and visits —
-the panel stays open until you close it. On phones the
-panel covers the image until closed. Synchronized panes retain their existing
-independent Details and Markers controls.
+Personal collections have one owner. For Course collections, use
+**⋮ → Manage owners** where available. Select individual co-owners or
+assign a program. Assigning a program replaces the individual owners.
+Review the selection before confirming.

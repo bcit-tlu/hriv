@@ -2,10 +2,10 @@ import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import type { ViewportState, OverlayRect } from './components/imageViewerUtils'
 import { MAX_SHARE_OVERLAYS } from './components/imageViewerUtils'
 import { buildNavHistoryState } from './useNavigationHistory'
-import { collectionsPageUrlParam } from './navigation'
+import { collectionsPageUrlParam, INVENTORY_PAGE } from './navigation'
 import { emitEvent } from './observability'
 import { findImageInTree, resolveCategoryPathByLeaf } from './treeUtils'
-import { fetchImage } from './api'
+import { fetchImage, type CollectionDomain } from './api'
 import { apiImageToItem, parseCollectionIdParam, parseCollectionItemParam } from './collectionUtils'
 import type { Category, ImageItem } from './types'
 import { parseBoardLocation } from './boardUtils'
@@ -28,12 +28,16 @@ export function copyViewLink(
     })
   }
   const fallbackCopy = () => {
+    // Removing a focused node drops keyboard focus on <body> — remember who
+    // had it and hand it back afterwards (devin-review on #2140).
+    const restoreTo = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const input = document.createElement('input')
     input.value = url
     document.body.appendChild(input)
     input.select()
     const copied = document.execCommand('copy')
     document.body.removeChild(input)
+    if (restoreTo?.isConnected) restoreTo.focus({ preventScroll: true })
     if (copied) {
       onCopied()
       emitShareEvent('success')
@@ -191,6 +195,7 @@ export interface UseShareableImageStateDeps {
   /** `collection_homes` flag (#2102): the collections surface's `?page=`
    *  spelling becomes `my-collections` (the internal id stays `collections`). */
   collectionHomesEnabled?: boolean
+  inventoryDomain?: CollectionDomain
   /** Written as `?board=` only while `page === 'boards'`. */
   boardId?: number | null
   /**
@@ -287,6 +292,7 @@ export function useShareableImageState(
     uncategorizedLoaded,
     page,
     collectionHomesEnabled = false,
+    inventoryDomain,
     boardId = null,
     focusedMarker = null,
     path,
@@ -481,11 +487,18 @@ export function useShareableImageState(
         }
       }
     }
+    // Preserve the return destination through detail/sequence history,
+    // never the administrator's in-memory opt-in.
+    if (inventoryDomain) {
+      params.set('page', INVENTORY_PAGE)
+      params.set('domain', inventoryDomain)
+      if (collectionTypeFilter) params.set('type', collectionTypeFilter)
+    }
     const qs = params.toString()
     const newUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname
     window.history.replaceState(
       buildNavHistoryState(
-        page,
+        inventoryDomain ? INVENTORY_PAGE : page,
         path.map((c) => c.id),
         selectedImage?.id ?? null,
         undefined,
@@ -501,6 +514,7 @@ export function useShareableImageState(
   }, [
     enableUrlSync,
     page,
+    inventoryDomain,
     collectionHomesEnabled,
     path,
     selectedImage,

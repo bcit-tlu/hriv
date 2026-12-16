@@ -429,6 +429,7 @@ async def features() -> FeaturesOut:
     """Deployment feature flags (unauthenticated; see docs/collections.md)."""
     return FeaturesOut(
         collections=settings.collections_enabled,
+        collection_domains=settings.collections_enabled and settings.collection_domains_enabled,
         markers=settings.markers_enabled,
         access_levels=True,
         collections_student_access=settings.collections_student_access,

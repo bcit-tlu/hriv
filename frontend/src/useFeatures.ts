@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { createContext, useEffect, useState } from 'react'
 import { fetchFeatures } from './api'
 import { DEFAULT_FEATURES, type Features } from './types'
+
+// Shared by the nested upload, move, bulk edit and restore destination pickers.
+export const CollectionDomainsContext = createContext(false)
 
 /**
  * Deployment feature flags (`GET /api/features`), fetched once per mount —
@@ -23,6 +26,7 @@ export function useFeatures(): Features | null {
             markers: data.markers === true,
             collections: data.collections === true,
             collectionsStudentAccess: data.collections_student_access ?? true,
+            collectionDomains: data.collections === true && data.collection_domains === true,
             collectionsHomeShelf: data.collections === true && data.collections_home_shelf === true,
             accessLevels: data.access_levels === true,
             collectionHomes: data.collection_homes === true,

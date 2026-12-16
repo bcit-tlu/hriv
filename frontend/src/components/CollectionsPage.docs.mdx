@@ -22,6 +22,14 @@ import * as CollectionsPageStories from './CollectionsPage.stories'
   tab and the owner-centric sections organize under My Collections / Course Collections tabs.
 </Subtitle>
 
+## Manage Collections
+
+With `collection_domains` enabled, **Manage → Collections** opens the Course inventory.
+Personal and All change the data requested for Table and Graph. Admin view requires
+an explicit opt-in. The app-bar gallery does not include these management controls.
+
+<Canvas of={CollectionsPageStories.Inventory} />
+
 ## When to use
 
 `App` renders `CollectionsPage` when the active page is `collections`
@@ -114,17 +122,19 @@ with deterministic fixtures.
   **Graph View** (synchronized only; the sequence one lives in the viewer
   panel's Links tab), and **Manage Images** (`canEdit` — a solid contained
   button opening
-  `CollectionManageDialog` for reorder/add/remove, #1566). Hiding/showing a
-  collection lives in the Edit dialog's header (`HideShowButton`, including
-  the locked "Hidden by Category" state) — the page header carries no
-  one-click control.
+  `CollectionManageDialog` for reorder/add/remove, #1566). Eligible uploads
+  live inside that dialog. The current state menu sits beside the breadcrumb
+  and in Edit. It reports "Hidden by Category" when inherited, and is
+  omitted for Private collections.
   **Edit** is a pencil on the final breadcrumb item; the access cue and
-  left-aligned description sit on the second row while the "Managed by …"
-  owner line (with a `canTransfer` transfer affordance) sits right-aligned
+  left-aligned description sit on the second row. Personal details say
+  **Personal Collection owned by …**; Course details retain **Managed by …**
+  with the transfer affordance when permitted. A neutral **You** chip
+  replaces the viewer's name only for sole ownership. The owner line sits right-aligned
   on the second row — sequence details add a text-only **Show/Hide
   thumbnails** toggle (persisted per user) at the row's far right —
-  and hidden collections show through greyscale alone — no
-  `Hidden` chip (#1567); a hidden filing category desaturates the same
+  and hidden collections do not repeat the menu state in a second
+  `Hidden` chip. A hidden filing category desaturates the same
   controls and the sequence filmstrip. Filing a collection into a category moved into the edit dialog's category
   picker — the header no longer carries a separate **Move** button (#1566). `sequence` collections mount
   `SequenceCollectionViewer` and `synchronized` collections mount
@@ -133,7 +143,15 @@ with deterministic fixtures.
 
 ## Examples
 
-### My Collections (collection homes)
+### Personal Collections
+
+With collection domains enabled, the app-bar gallery shows only the viewer's
+own Personal sets. Search and sort affect these cards only. Opening someone
+else's work via Search or a shared link does not add a card.
+
+<Canvas of={CollectionsPageStories.Personal} />
+
+### My Collections (domains disabled)
 
 <Canvas of={CollectionsPageStories.MyCollections} />
 

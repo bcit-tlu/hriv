@@ -153,6 +153,12 @@ or ineligible, and **Empty** purges only the IDs included in its confirmation.
 
 ## Saved-view archive additions
 
+`COLLECTION_DOMAINS_ENABLED` adds a preflight before replacement. Keep
+the API and worker settings aligned. Exercise `test_admin_ops.py` and
+`test_import_collection_homes_db.py` with a disposable migrated database:
+the latter replaces database contents and checks rejected archives leave
+existing images intact. See [archive preflight](../../../docs/admin-import-export.md#collection-domain-preflight).
+
 New database dumps carry top-level `access_model: "access_levels"`.
 `admin_ops.py` detects its absence and calls `apply_legacy_access_model` from
 `access_levels.py` after loading rows and owner/scope junctions. Its shared

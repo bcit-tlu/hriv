@@ -50,11 +50,11 @@ category tree can embed collection summaries without importing this router.
 
 import hashlib
 import time
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from opentelemetry import metrics
-from sqlalchemy import func, select, update as sql_update
+from sqlalchemy import Select, func, select, update as sql_update
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload, selectinload
@@ -69,6 +69,7 @@ from ..authz import (
     can_edit_collection,
     can_hide_collection,
     can_transfer_collection,
+    collection_scope_locked,
 )
 from ..browse_state import bump_browse_revision, get_browse_revision
 from ..collection_homes import (
@@ -162,6 +163,20 @@ from ..visibility import (
     live_images_clause,
     student_visible_images_clause,
 )
+
+CollectionDomain = Literal["all", "personal", "course"]
+
+
+def _inventory(domain: CollectionDomain) -> Select[tuple[Collection]]:
+    """Filing is independent of audience, ownership and the student-curated facet."""
+    stmt = select(Collection)
+    if settings.collection_domains_enabled:
+        if domain == "personal":
+            return stmt.where(Collection.category_id.is_(None))
+        if domain == "course":
+            return stmt.where(Collection.category_id.is_not(None))
+    return stmt
+
 
 _meter = metrics.get_meter(__name__)
 
@@ -407,6 +422,7 @@ async def list_collections(
     response: Response = None,  # type: ignore[assignment]
     db: AsyncSession = Depends(get_db),
     admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+    domain: CollectionDomain = "all",
 ):
     """List collections visible to the caller (server-side filtered).
 
@@ -415,7 +431,9 @@ async def list_collections(
     roles receive 403. ``mine`` / ``owner_user_id`` match
     ``collection_owners`` membership (#1531). ``uncategorized=true`` selects
     the unfiled queue: collections not shown on Browse because their
-    ``category_id`` is null.
+    ``category_id`` is null. With collection domains enabled, ``domain``
+    selects ``personal`` (unfiled), ``course`` (filed) or ``all`` (default)
+    before filtering, counting and paging.
 
     Search / sort / paging (#1631) all run after the visibility gate:
 
@@ -522,6 +540,8 @@ async def list_collections(
             str(page_size),
         ]
     )
+    if settings.collection_domains_enabled:
+        query_fragment += f"|domain={domain}"
     etag = _list_etag(user, browse_revision, query_fragment)
     if response is not None:
         response.headers["ETag"] = etag
@@ -542,7 +562,7 @@ async def list_collections(
             )
 
     build_started = time.monotonic()
-    stmt = select(Collection).options(lazyload(Collection.image_links))
+    stmt = _inventory(domain).options(lazyload(Collection.image_links))
     if type is not None:
         stmt = stmt.where(Collection.type == type)
     if mine:
@@ -730,10 +750,11 @@ async def collections_graph(
     order: Annotated[int, Query(ge=1, le=3)] = 1,
     db: AsyncSession = Depends(get_db),
     admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+    domain: CollectionDomain = "all",
 ):
     """Structural graph for the Collections page.
 
-    Nodes are exactly the collections an unfiltered ``GET /collections``
+    Nodes are exactly the collections a same-domain ``GET /collections``
     would return. At ``order`` ≥ 2 each caller-visible member image is a
     node whose ``collection_ids`` list every visible collection containing
     it — edges are implied. At ``order=3`` every caller-visible category
@@ -744,7 +765,7 @@ async def collections_graph(
     """
     collections = (
         (await db.execute(
-            select(Collection).order_by(
+            _inventory(domain).order_by(
                 Collection.updated_at.desc(), Collection.id.desc()
             )
         ))
@@ -755,6 +776,7 @@ async def collections_graph(
     ctx = await _ViewerContext.build(db, user, admin_access)
     visible = [c for c in collections if ctx.can_view(c)]
 
+    category_ids = None
     images: list[CollectionGraphImageOut] = []
     if order >= 2:
         by_id: dict[int, Image] = {}
@@ -772,12 +794,14 @@ async def collections_graph(
             )
             for image_id, collection_ids in sorted(members.items())
         ]
+        if order == 3 and settings.collection_domains_enabled and domain != "all":
+            category_ids = {i.category_id for i in by_id.values() if i.category_id is not None}
     return CollectionsGraphOut(
         order=order,
         collections=[_graph_node(ctx, c) for c in visible],
         images=images,
         categories=(
-            await _graph_categories(db, ctx) if order == 3 else []
+            await _graph_categories(db, ctx, category_ids) if order == 3 else []
         ),
     )
 
@@ -788,6 +812,7 @@ async def list_collection_owners(
     type: str | None = None,
     db: AsyncSession = Depends(get_db),
     admin_access: Annotated[bool, Depends(admin_access_opt_in)] = False,
+    domain: CollectionDomain = "all",
 ):
     """Distinct owners across the collections the caller may see (#1631).
 
@@ -803,7 +828,7 @@ async def list_collection_owners(
             status_code=422,
             detail=f"type must be one of {', '.join(COLLECTION_TYPES)}",
         )
-    stmt = select(Collection).options(lazyload(Collection.image_links))
+    stmt = _inventory(domain).options(lazyload(Collection.image_links))
     if type is not None:
         stmt = stmt.where(Collection.type == type)
     collections = (await db.execute(stmt)).scalars().unique().all()
@@ -1328,6 +1353,11 @@ async def create_collection(
 ):
     """Create a collection owned by the caller.
 
+    With collection domains, unfiled creates default to Private for all
+    roles, filed creates to Public and visible within their category.
+    Otherwise the legacy rules
+    below apply.
+
     Levels by role (epic #1975 §3): every role may create Private or
     Public collections; ``restricted`` and ``hidden`` stay curator-only
     (#1981). With ``visibility`` omitted a curator's collection is created
@@ -1353,7 +1383,13 @@ async def create_collection(
         )
     visibility = body.visibility
     hidden = bool(body.hidden)
-    if is_curator and "visibility" not in fields:
+    if settings.collection_domains_enabled:
+        if body.category_id is None:
+            if visibility == "restricted" or body.hidden is not None:
+                raise HTTPException(422, "Personal collections only support Private or Public")
+        elif is_curator and "visibility" not in fields:
+            visibility = "public"
+    elif is_curator and "visibility" not in fields:
         # A curator's visibility-omitted collection is created Hidden; the
         # stored audience defaults to public.
         visibility = "public"
@@ -1366,7 +1402,7 @@ async def create_collection(
         if body.category_id is None:
             # A Private collection is never in Browse (epic #1975 §5), so
             # it stays unfiled; every other level requires a category.
-            if visibility != "private":
+            if not settings.collection_domains_enabled and visibility != "private":
                 raise HTTPException(
                     status_code=422,
                     detail="A category is required when creating a collection",
@@ -1486,6 +1522,13 @@ async def create_collection(
 # Registered before ``/{collection_id}`` so "bulk" is never parsed as an id.
 
 
+def _validate_filing(collection: Collection, destination: int | None) -> None:
+    if settings.collection_domains_enabled and (
+        (collection.category_id is None) != (destination is None)
+    ):
+        raise HTTPException(422, "Cannot move between Personal and Course collections")
+
+
 async def _select_collections_or_404(
     db: AsyncSession, collection_ids: list[int]
 ) -> list[Collection]:
@@ -1580,7 +1623,9 @@ async def bulk_update_collections(
             raise HTTPException(404, "One or more collections not found")
     provided = body.model_fields_set
     category_provided = "category_id" in provided
-    hidden_provided = "hidden" in provided
+    hidden_provided = (
+        body.hidden is not None if settings.collection_domains_enabled else "hidden" in provided
+    )
     new_category = body.category_id
 
     if category_provided and new_category is not None:
@@ -1607,6 +1652,13 @@ async def bulk_update_collections(
     locked = await _lock_and_verify_unchanged(
         db, ctx, body.collection_ids, snapshot
     )
+
+    if settings.collection_domains_enabled:
+        for collection in locked:
+            if category_provided:
+                _validate_filing(collection, new_category)
+            if hidden_provided and not can_hide_collection(user, collection):
+                raise HTTPException(403, "You may not hide or show this collection")
 
     # Epic #1975 invariants hold on the bulk path too: a Private collection
     # is never filed in Browse (§5) and never hidden (§4). Validated on the
@@ -1784,7 +1836,11 @@ async def update_collection(
     if hidden_supplied and not can_hide_collection(user, collection):
         raise HTTPException(
             status_code=403,
-            detail="Only admins and instructors may hide collections",
+            detail=(
+                "You may not hide or show this collection"
+                if settings.collection_domains_enabled
+                else "Only admins and instructors may hide collections"
+            ),
         )
     if scope_touched:
         # Scope rights imply content rights for every role (a student sole
@@ -1797,14 +1853,20 @@ async def update_collection(
         # A curator's hide locks the level (epic #1975 §4): while the
         # collection is hidden, callers without hide authority can still
         # edit content but cannot touch scope fields.
-        if collection.hidden and not can_hide_collection(user, collection):
+        if collection_scope_locked(user, collection):
             raise HTTPException(
                 status_code=403,
                 detail=(
-                    "This collection is hidden — only admins and "
-                    "instructors may change its scope"
+                    "This collection is hidden — only admins and instructors may change its scope"
+                    if collection.hidden and not settings.collection_domains_enabled
+                    else "This collection's audience is locked pending review"
                 ),
             )
+        if settings.collection_domains_enabled and collection.category_id is None:
+            if body.visibility == "restricted":
+                raise HTTPException(422, "Only Course collections can be Restricted")
+            if hidden_supplied:
+                raise HTTPException(422, "Moderation cannot change the audience")
     elif not can_edit_collection(user, collection) and not (
         hidden_supplied and hidden_only
     ):
@@ -1874,7 +1936,9 @@ async def update_collection(
                 422,
                 "program_ids/group_ids may only be set when visibility is 'restricted'",
             )
-        new_programs, new_groups = [], []
+        # A rename must not silently strip a legacy record's targets.
+        if scope_touched or not settings.collection_domains_enabled:
+            new_programs, new_groups = [], []
     if visibility == "restricted" and scope_touched:
         # Restricted needs a target (epic #1975 §6): reject a scope write
         # that would leave both dimensions empty.
@@ -2057,6 +2121,8 @@ async def convert_to_category_impact(
         raise HTTPException(
             status_code=403, detail="You may not edit this collection"
         )
+    if settings.collection_domains_enabled and collection.category_id is None:
+        raise HTTPException(422, "Personal collections cannot become categories")
     linked_members: dict[int, DroppedLinkedMemberOut] = {}
     saved_view_count = 0
     label_count = 0
@@ -2394,6 +2460,7 @@ async def move_collection(
                 status_code=422,
                 detail=f"Invalid category ID: {body.category_id}",
             )
+    _validate_filing(collection, body.category_id)
     moved = collection.category_id != body.category_id
     if moved:
         affected = collection_scope_keys(
@@ -2475,6 +2542,11 @@ async def replace_collection_owners(
         raise HTTPException(
             status_code=403, detail="You may not manage this collection's owners"
         )
+    if settings.collection_domains_enabled and collection.category_id is None:
+        if len(body.user_ids) != 1 or collection.owner_program_id is not None:
+            raise HTTPException(422, "Personal collections require one individual owner")
+        if collection.hidden and collection.owners:
+            raise HTTPException(422, "Review the hold before changing ownership")
     owners = await _resolve_owner_users(db, body.user_ids)
     if not owners and collection.owner_program_id is None:
         raise HTTPException(
@@ -2538,6 +2610,9 @@ async def transfer_collection(
         raise HTTPException(
             status_code=403, detail="You may not transfer this collection"
         )
+    if settings.collection_domains_enabled and collection.category_id is None:
+        if body.program_id is not None or len(collection.owners) != 1:
+            raise HTTPException(422, "Personal collections require one individual owner")
     if body.program_id is None:
         if not collection.owners:
             raise HTTPException(
@@ -2548,7 +2623,11 @@ async def transfer_collection(
         # Epic #2091 rule 8 / decision 11: clearing the program owner must
         # not leave a collection holding images student/staff-only-owned.
         if (
-            not any(o.role in ("admin", "instructor") for o in collection.owners)
+            not any(
+                o.role in ("admin", "instructor")
+                and (not settings.collection_domains_enabled or o.active)
+                for o in collection.owners
+            )
             and await collection_holds_images(db, collection.id)
         ):
             raise HTTPException(

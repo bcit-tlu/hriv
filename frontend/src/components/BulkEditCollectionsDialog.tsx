@@ -30,6 +30,7 @@ interface BulkEditCollectionsDialogProps {
   /** Curatorial fields (refile + hidden) — admin/instructor only (#1578).
    *  When false the dialog is delete-only. */
   canCurate?: boolean
+  domainsEnabled?: boolean
   /** False when at least one selected collection fails the caller's
    *  single-delete authority — bulk delete is all-or-nothing. */
   canDeleteAll?: boolean
@@ -71,6 +72,7 @@ export default function BulkEditCollectionsDialog({
   selectedCount,
   privateSelectedCount = 0,
   canCurate = false,
+  domainsEnabled = false,
   canDeleteAll = true,
   allCategoryHidden = false,
   programs,
@@ -168,6 +170,7 @@ export default function BulkEditCollectionsDialog({
           <>
             <Box>
               <CategoryPickerSelect
+                includeRoot={!domainsEnabled}
                 categories={categories}
                 value={categoryId == null ? null : categoryDestination(categoryId)}
                 onChange={(d) => {

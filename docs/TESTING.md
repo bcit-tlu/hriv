@@ -736,9 +736,108 @@ never loses its last eligible owner to a user/program lifecycle write. Requires
 
 ---
 
+## Test Case 10c: Collection domains (#2153, API)
+
+Use a disposable migrated PostgreSQL database. Run `poetry run pytest`
+from `backend/` with `TEST_DATABASE_URL` pointing only at that database;
+archive tests replace its contents. For manual API checks enable collections
+and `COLLECTION_DOMAINS_ENABLED` on the API and worker. Keep the student gate
+independent. The legacy UI cases below assume domains are off.
+
+1. Create unfiled as each role. Expect Private; share publicly without filing.
+   Reject co-ownership, program ownership, Restricted, owner Hide and homing.
+   As an instructor hide a Public student set; the student can rename but
+   cannot release the hold. Verify linked images still obey their own homes.
+2. Create filed as a curator. Expect Public + Visible. Verify an authorized
+   Restricted target works, but no targets or unauthorized targets fail.
+   Refile within Course. Reject either direction of cross-domain moves,
+   including mixed bulk requests, with no version or filing changes.
+3. Compare scoped list counts, pages, owner options and graph edges with
+   and without admin opt-in. Switch domains using the previous ETag; expect
+   a fresh response. Turn the switch off and verify previous behavior.
+
+### Local collection seed
+
+On a disposable, migrated PostgreSQL database, run `db/seed.sql` twice.
+Check for three Course sets (Italian Cathedrals in Italian, Faculty Working
+Set and Digital Design Review in Architecture) and one Private Personal set
+(Student Private Set). Only Faculty Working Set is Hidden. Digital Design
+Review still requires Digital Design membership, not just Photography.
+
+Also try the previous seed followed by the new one. Only the two unfiled
+instructor fixtures should gain filing and advance a version. A second pass
+must not bump collection, Browse or tile revisions. Repeat with an edited
+fixture, a co-owner or a changed audience; the edited row must be skipped.
+Verify that re-seeding never restores a removed owner, link or program
+restriction on an existing collection. Do not test on live data.
+
+## Test Case 10d: Manage Collections (#2154)
+
+1. With domains enabled, open Manage > Collections on desktop and compact
+   layouts. Check staff have no other Manage actions, instructors retain
+   Categories, and students have no inventory even via `?page=manage-collections`.
+2. Expect Course and Table. Select rows, switch to Personal and verify
+   selection, page, count and owners reset. Compare All. Filter by owner,
+   switch to Graph, open a collection and close it. Verify scope and view
+   remain. Check Back, Forward and a reload of the inventory link.
+3. As admin, check another user's Private set is absent until Admin view
+   is selected. Confirm it stays out of search, destination pickers and
+   the app-bar gallery. Reopen Manage and verify elevation is off. Test
+   ownerless recovery independently. Repeat the old URL with domains off.
+
+## Test Case 10e: Personal Collections (#2155)
+
+1. With domains enabled, open the app-bar gallery as each authorized role.
+   Check search, sort, create, edit and Manage Images. No Course tab or
+   inventory controls. A Public sequence has no upload action.
+2. With student access on, share a Public Personal set. As a second student,
+   open it from Search, Also in and a shared link; confirm no card appears
+   in your own gallery. Switch it back to Private as the author. Refresh
+   the discovery surfaces and check that the old link no longer works.
+3. Check that a legacy filed co-ownership counts toward student limits but
+   adds no card. With student access off, check navigation and direct links.
+4. Exercise old `?page=collections` and `?page=my-collections` links, viewer
+   positions, Back, Close and the Manage Images intent from a card.
+
+## Test Case 10f: Contextual collection actions (#2156)
+
+1. Enable domains. As instructor, start at Home, then in a restricted
+   category. Check the required destination, preselection, Visible default,
+   **Create & Show**, explicit **Create Hidden** and Restricted target validation.
+   Under a hidden parent expect **Create** and no independent hold by default.
+   Check as a student
+   inside and outside the category audience.
+   In Manage > Categories, open a collection by name: expect only its page.
+   For an editable row, use the menu's Manage Images to open the dialog.
+   In Manage Images, verify Linked Collections and its Linked Collection
+   filter exclude the original's Location. Image details still say Also in.
+2. Compare Course, Personal and All in Manage, including another owner's
+   filter. From an image, Board and selected Markers, cancel then create
+   both kinds. Check the saved views, order and image homes. Staff and
+   students cannot choose Course. Personal sharing needs no category.
+3. Edit from a direct link. Check refile-only, moderation-only and owner
+   permissions separately. Neither Private nor a blank destination unfiles
+   a Course collection. Try a mixed selection and a legacy Personal holder.
+4. On disposable data, convert a non-root leaf with a pinned cover,
+   restricted audience, Hidden status and ordered images. Expect one
+   sequence in the same position under the same parent. Verify the cover,
+   restrictions, Hidden state and image homes. Click the second thumbnail,
+   reload and check the same member is selected. Repeat with domains off
+   to compare conversion and the legacy creation path.
+5. Open **Add to Collection** from an image. Verify editable Course and
+   Personal destinations share a filter, Course rows show their full path,
+   and only nonempty sections appear. A curator's own filed set belongs
+   under Course, a Public unfiled set under Personal. Repeat as staff or
+   student and check Personal comes first.
+6. Show a Hidden, Public collection under a restricted category from
+   detail, Manage and Edit. Verify program alternatives, group requirements
+   and ancestor restrictions. Cancel without changes. On disposable data,
+   combine refile and Show: check the destination audience, move while
+   Hidden, and only then show. A failed move must not publish.
+
 ## Test Case 11: Collections UI — Create, View, Share, Transfer, Reassign (UI)
 
-**Purpose:** End-to-end walkthrough of the unified Collections page, its
+**Purpose:** With domains off, walk through the unified Collections page, its
 three views, both viewer types, the manage table, and the
 ownership-management UI (#1419, #1554, #1629). Requires `COLLECTIONS_ENABLED=true`
 (default in local dev). See [collections.md](collections.md).
@@ -788,7 +887,7 @@ Use a non-Private level for the program-transfer steps below.
 17. **Conditional GET / ETag (#1619):** `GET /api/collections` returns `ETag` (`W/"collections-{revision}-{hash}"`), `Cache-Control: private, no-cache`, and `X-Browse-Revision` headers. Re-issue the identical request with `curl -H 'If-None-Match: <etag>'` — **Assert:** `304` with the same ETag and no body. Change any list parameter (`?page=2`, `?mine=true`, a different `q`) — **Assert:** a fresh `200` with a different ETag. Create/rename/move an unfiled collection or edit a member image — **Assert:** the previously stored ETag now yields `200`, not `304`.
 18. **Graph View dialog (#1630):** open a sequence collection that shares images with another collection and click **Graph View** in the viewer panel's **Links** tab (on a synchronized collection it sits in the header before **Manage Images**) — **Assert:** it appears for a student viewer (no edit rights needed) and opens a dialog titled "‹name› — graph" with a single-item breadcrumb. **Assert:** 1st order draws the collection as the central hub with member-image spokes; switch the overlay toggle to **2nd** — **Assert:** related collections join with image→collection edges and shared images render accent-filled; **3rd** adds the members' category nodes. Click a related collection node — **Assert:** the title and breadcrumb move to it (`A › B`), the URL/detail do **not** change, and an **Open collection** action appears in the title row. Click the first breadcrumb crumb — **Assert:** the perspective pops back to the original collection. Click an image node — **Assert:** the dialog closes and the image opens in the normal viewer; navigate to a related collection and click **Open collection** — **Assert:** the dialog closes and the detail view jumps to that collection. Close and reopen — **Assert:** the stack resets to the page's collection and the order toggle defaults to 1st.
 19. **Student markers:** open the **Collections** tab where a student-created collection exists (e.g. one from step 11). **Assert:** its Cards tile carries the marble-disc badge at the bottom-right of the cover image, and in **Graph** view the node draws as the badge artwork — paper disc, `#5B7A8A` marbling, slate rim — with a matching "Student collection" row in the legend. Open the collection — **Assert:** the student owner's name in the "Managed by" line is prefixed by the same disc (staff owners stay bare); the Table view's **Owner** column and the Owners dialog caption/picker show the same inline prefix. Also **Assert:** the smaller tile in the **My Collections** drawer shows no badge. In the **Filter by** bar pick **Scope → Student-curated** — **Assert:** only student-owned rows remain and a `Scope: Student-curated` chip shows; switch to **Instructor/admin-curated** — **Assert:** only badge-free rows remain (both selections together match everything).
-20. **Manage images Collections column:** on the **Images** tab (Manage), open **Choose columns** — **Assert:** no `Collections` option while collections are disabled, and with the feature on tick it and **Done** — **Assert:** a **Collections** column lists each image's memberships as chips (empty `—` for unaffiliated rows) and a **Collection** facet appears in the **Filter by** bar. Tick a collection in the facet (or click a row's membership chip) — **Assert:** only that collection's member images remain and a `Collection: <name>` chip shows; hide the column — **Assert:** the facet and its selection clear with it.
+20. **Manage images Collections column:** on the **Images** tab, open **Choose columns**. No collections option appears while collections are disabled. Otherwise enable **Linked Collections** (**Collections** without homes). Memberships are individual links, or `—` when empty. Click a name: its collection page opens without editing the image or changing filters. Check opening another link in a new tab. Select a collection in the **Filter by** bar: only matching members remain and the active filter chip appears. Hide the column and verify that its filter clears.
 21. **Image details in the viewers (#1862):** open a sequence collection whose members are filed in a program/group-restricted category. **Assert:** the viewer's right panel opens via the sidebar toggle in its top-right corner; its **Image details** tab shows the member's Copyright, **Program(s)**/**Group(s)** (the names the browse breadcrumb shows), dates, dimensions and source-file rows plus the **Open** action (and an **Edit image details** pencil for curators, #2051). Step to the next member — **Assert:** the panel stays open and the tab shows the new member's metadata. Open an unfiled member — **Assert:** the Program/Group rows render as '—'. Open a synchronized collection and click a pane's "i" — **Assert:** only that pane's drawer opens; open a second pane's — **Assert:** both stay open independently, each showing its own member's metadata. Reload the page with a drawer or panel left open — **Assert:** it comes back open (open state persists per user until intentionally closed).
 22. **Annotation editing in the sequence viewer (#1863):** as the instructor, open a sequence collection and click the canvas-edit (annotate) action in the member's viewer. **Assert:** the annotation toolbar appears, the drawer toggles disable (the marker edit dock closes if open), and drawing/placing an annotation marks the draft dirty. Click **Save & Exit** — **Assert:** the save completes, the annotation persists after a reload, and the same image in the regular `?image={id}` view (and any other collection containing it) shows the annotation. With unsaved edits, click the next thumbnail or a chevron — **Assert:** the "Discard annotation changes?" dialog appears; **Keep Editing** stays on the member with the draft intact, and a retry → **Discard Changes** switches and drops the draft. While a save is in flight — **Assert:** member navigation instead shows the "Please wait for the annotation save to finish." snack, and reloading the tab prompts the browser's leave confirmation. Draw rectangles and use the lock/unlock/clear overlay controls — **Assert:** they persist via the same member refresh. As a student (even one who can edit the collection itself) — **Assert:** no annotate/lock controls appear anywhere in the viewer.
 23. **Collections page (#2102):** as the instructor, confirm no **Collections** tab in the app bar or compact drawer and no bottom **My collections** drawer on Browse, an open collection, or the viewer. Click the **Collections** icon immediately right of **Search** — **Assert:** the header reads "Collections" and the URL spells `?page=my-collections` (open `?page=collections` directly — **Assert:** it lands on the same page and the URL canonicalizes). The sections sit under **My Collections** / **Course Collections** tabs: My Collections shows unfiled rows whose tiles have **no move action** top-right; Course Collections shows filed rows, each card captioned with its category path and keeping its move action. The **Search my collections** box narrows both tabs live, the sort picker reorders them, and no FilterBar renders. Click a card's **Manage images** overlay action — **Assert:** the collection opens with its member-manager dialog up. Switch the toggle beside the tabs to **Table**/**Graph** — **Assert:** the fleet views and their FilterBar work as in steps 1/12, the tab strip stays visible with nothing selected, and clicking a tab returns to the sections. Edit a filed course collection and pick **Private** in Visible to — **Assert:** the option is enabled with no "- only you" descriptor, captioned "Collection will move from this category to the My Collections page", and the category picker disappears; Save unfiles it (it lands on the My Collections tab), while re-widening the audience before Save restores the original category. Click the app-bar icon again while on the page — **Assert:** the open detail closes and the list resets (the old tab's re-click contract). As `student@example.ca` — **Assert:** no tabs, no view toggle, one flat grid of owned collections, and creating past the per-type cap is refused with the cap notice. As `admin@example.ca` with an orphaned collection present (step 9/10) — **Assert:** the Admin page notice's **Review** button toggles the inline ownerless list and its per-row **Reassign…** flow completes with the row leaving the list. Back as the instructor, open **New collection** and select **Public** in Visible to — **Assert:** the **Category** picker's first row reads **None (top-level) category** as a selectable option with its add-child **+** on the right (no "+ New top-level category" row), the collapsed picker names that label rather than a "Select a category" placeholder, and picking it leaves **Create** disabled until a real category is chosen. Open an empty sequence collection — **Assert:** the "This collection has no images…" notice renders no **Graph View** button (an empty collection has no graph), while the all-members-restricted notice keeps it.
@@ -1054,13 +1153,13 @@ usual admin write authority apply (403 for non-admins).
 | POST   | /api/groups/{id}/instructors/{user_id}                                                                    | Yes           | instructor †                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | DELETE | /api/groups/{id}/instructors/{user_id}                                                                    | Yes           | instructor †                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | GET    | /api/collections                                                                                          | Yes           | student (`orphaned=true`: admin); params `q`, `visibility`, `hidden`, `category_id`, `student_curated`, `sort` (`visibility` orders Private, Hidden, Restricted, Public), `direction`, `page`/`page_size` (#1631, `X-Total-Count` header); all `/api/collections*` routes use the deployment/student gate above                                                                                                                                                                        |
-| GET    | /api/collections/owners                                                                                   | Yes           | student (distinct owners across visible collections, `type` filter)                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| GET    | /api/collections/owners                                                                                   | Yes           | student (distinct visible owners; `type`, plus `domain` on list, owners and inventory graph when enabled)                                                                                                                                                                                                                                                                                                                                                                              |
 | GET    | /api/collections/ownerless-summary                                                                        | Yes           | admin (`{total, holds_images, links_only}` counts of ownerless collections; unflagged — #2097)                                                                                                                                                                                                                                                                                                                                                                                         |
 | GET    | /api/collections/{id}                                                                                     | Yes           | student (404 if not visible)                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | GET    | /api/collections/graph                                                                                    | Yes           | student (server-side visibility-filtered; `order=1`, `2` or `3`, other values 422)                                                                                                                                                                                                                                                                                                                                                                                                     |
 | GET    | /api/collections/{id}/graph                                                                               | Yes           | student (404 if not visible; `order=1`, `2` or `3`, other values 422)                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | GET    | /api/collections/{id}/linked-elsewhere                                                                    | Yes           | student (404 if not visible; linking collections the caller may view are named, the rest counted in `hidden_count` — epic #2091)                                                                                                                                                                                                                                                                                                                                                       |
-| POST   | /api/collections                                                                                          | Yes           | student (all roles; `visibility=restricted`: instructor, with attach authority + ≥1 scope target; curator omitting visibility creates Hidden, unfiled; `private`+`category_id`/`hidden` → 422); slot/seeding fields require `MARKERS_ENABLED` and visible sources                                                                                                                                                                                                                      |
+| POST   | /api/collections                                                                                          | Yes           | student (all roles unfiled; instructor for filed or Restricted with authorized targets; `private`+`category_id`/`hidden` → 422); domains on: Personal defaults Private, Course Public + Visible; slot/seeding fields require `MARKERS_ENABLED` and visible sources                                                                                                                                                                                                                     |
 | PATCH  | /api/collections/{id}                                                                                     | Yes           | student (co-owner for content fields — staff included; scope fields need admin / instructor / sole student-or-staff owner, curator-level rules as POST, and are locked to non-hide-authority callers while `hidden`; `private` on a filed collection → 422 `private_collection_filed`)                                                                                                                                                                                                 |
 | DELETE | /api/collections/{id}                                                                                     | Yes           | student (sole user-owner, no program owner — staff follow the same rule / instructor of owning program / admin; 404 if not visible; images the collection holds move to the recycle bin in the same transaction — only in-flight uploads/imports block, 422 `collection_holds_images`, #2096)                                                                                                                                                                                          |
 | GET    | /api/collections/{id}/delete-impact                                                                       | Yes           | student (same delete authority as DELETE; 404 if not visible; homed/linked member counts plus the linked-elsewhere warning for the delete confirmation, #2096)                                                                                                                                                                                                                                                                                                                         |

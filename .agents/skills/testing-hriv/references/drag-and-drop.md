@@ -36,7 +36,8 @@ location.href = '/'
 #### Root, Architecture, and Italian seed orders
 
 - **Root:** Architecture (cat 1), Panoramas (cat 2)
-- **Architecture scope:** Italian (cat 3), American (cat 4)
+- **Architecture scope:** Italian (cat 3), American (cat 4), Faculty Working
+  Set (collection 3, Hidden), Digital Design Review (collection 4, Restricted)
 - **Italian scope:** Gothic (cat 5), Italian Cathedrals (collection 1), Duomo
   di Milano (image 1) — category/collection/image members interleave in one
   atomic order; `PUT /api/tile-order` takes `{"type":"collection"}` refs

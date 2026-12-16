@@ -11,7 +11,7 @@ import DialogTitle from '@mui/material/DialogTitle'
 import TextField from '@mui/material/TextField'
 import { AuthContext } from '../authContextValue'
 import AccessLevelField from './AccessLevelField'
-import HideShowButton from './HideShowButton'
+import VisibilityStateMenu from './VisibilityStateMenu'
 import type { CollectionVisibility, Group, Program } from '../types'
 import { getAttachableProgramIds } from '../programAttach'
 
@@ -30,6 +30,7 @@ interface AddCategoryDialogProps {
     status?: 'active' | 'hidden',
   ) => void | Promise<void>
   parentLabel?: string
+  ancestorHidden?: boolean
   siblingNames?: string[]
   programs?: Program[]
   /** Effective inherited program IDs from ancestors (narrowing semantics). */
@@ -44,6 +45,7 @@ export default function AddCategoryDialog({
   onClose,
   onAdd,
   parentLabel,
+  ancestorHidden,
   siblingNames = [],
   programs = [],
   inheritedProgramIds = EMPTY_IDS,
@@ -167,13 +169,13 @@ export default function AddCategoryDialog({
       {/* The button sits beside the title, not inside the h2 — a button in
           the heading would leak into the dialog's accessible name. */}
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
-        <DialogTitle sx={{ flex: 1, minWidth: 0 }}>
+        <DialogTitle sx={{ flex: '1 1 max-content', minWidth: 0 }}>
           {parentLabel ? `New Category in ${parentLabel}` : 'New Category'}
         </DialogTitle>
         {/* Hidden rides this header button (#2028) as `status='hidden'`. */}
         <Box sx={{ flexShrink: 0, ml: 'auto' }}>
-          <HideShowButton
-            noun="Category"
+          <VisibilityStateMenu
+            noun="category"
             hidden={statusHidden}
             onToggle={setStatusHidden}
             disabled={saving}
@@ -181,6 +183,11 @@ export default function AddCategoryDialog({
         </Box>
       </Box>
       <DialogContent>
+        {ancestorHidden && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Hidden by parent. This visibility setting applies when the parent is shown.
+          </Alert>
+        )}
         <Autocomplete
           freeSolo
           options={siblingNames}

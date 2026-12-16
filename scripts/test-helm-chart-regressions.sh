@@ -540,6 +540,8 @@ assert_not_contains "$backend_mode_default_deployment" 'name: ACCESS_LEVELS_ENAB
 assert_not_contains "$backend_mode_default_deployment" 'name: COLLECTION_HOMES_ENABLED' \
   "backend deployment should not render COLLECTION_HOMES_ENABLED (flag removed in #2104)"
 backend_default_collections_enabled="$(grep -F -A1 'name: COLLECTIONS_ENABLED' <<<"$backend_mode_default_deployment")"
+assert_contains "$(grep -F -A1 'name: COLLECTION_DOMAINS_ENABLED' <<<"$backend_mode_default_deployment")" 'value: "false"' \
+  "collection domains must default off"
 assert_contains "$backend_default_collections_enabled" 'value: "false"' \
   "backend deployment should default collections to disabled"
 backend_default_student_access="$(grep -F -A1 'name: COLLECTIONS_STUDENT_ACCESS' <<<"$backend_mode_default_deployment")"
@@ -604,6 +606,7 @@ backend_required_manifest="$(helm template test charts/backend \
   --set tasks.rebuild.parallelism=3 \
   --set tasks.rebuild.pumpCadenceSeconds=120 \
   --set collections.enabled=true \
+  --set collections.domainsEnabled=true \
   --set markers.enabled=true \
   --set collections.studentAccess=false \
   --set redis.enabled=true \
@@ -651,6 +654,10 @@ assert_contains "$backend_required_cors" 'value: "https://hriv.example.ca"' \
   "backend deployment should render the configured corsOrigins value"
 
 backend_required_worker="$(extract_top_level_yaml_doc "$backend_required_manifest" "Deployment" "test-hriv-backend-worker")"
+for workload in "$backend_required_api" "$backend_required_worker"; do
+  assert_contains "$(grep -F -A1 'name: COLLECTION_DOMAINS_ENABLED' <<<"$workload")" 'value: "true"' \
+    "API and worker must enforce the same collection domain rules"
+done
 assert_contains "$backend_required_worker" 'name: TASK_EXECUTION_MODE' \
   "worker deployment should render TASK_EXECUTION_MODE"
 assert_contains "$backend_required_worker" 'value: "required"' \

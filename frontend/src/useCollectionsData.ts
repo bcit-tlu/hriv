@@ -18,6 +18,7 @@ import {
   userMessage,
   type ApiImage,
   type ApiCollectionType,
+  type CollectionDomain,
   type CollectionFilters,
 } from './api'
 import {
@@ -25,6 +26,7 @@ import {
   apiCollectionSummaryToSummary,
   apiCollectionToCollection,
   apiImageToItem,
+  collectionCreateFields,
   collectionNeedsAdminAccess,
   collectionScopeKind,
   describeCollectionOwners,
@@ -94,6 +96,8 @@ export function collectionSortDefaultDirection(key: CollectionSortKey): 'asc' | 
 }
 
 export interface CollectionListFilters {
+  /** Present only on the management inventory; not a clearable facet. */
+  domain?: CollectionDomain
   type: CollectionType | 'all'
   mine: boolean
   owner: CollectionOwnerFilter
@@ -206,6 +210,7 @@ export function toCollectionApiFilters(
     options?.accessLevelsEnabled === true,
   )
   const api: CollectionFilters = {}
+  if (filters.domain) api.domain = filters.domain
   if (type !== 'all') api.type = type
   if (mine) api.mine = true
   else if (owner === 'orphaned') api.orphaned = true
@@ -293,6 +298,8 @@ export function matchesCollectionFilters(
   user: Pick<User, 'id'> | null,
 ): boolean {
   if (filters.type !== 'all' && row.type !== filters.type) return false
+  if (filters.domain === 'course' && row.categoryId == null) return false
+  if (filters.domain === 'personal' && row.categoryId != null) return false
   // q/visibility/scope are the server-side facets (#1631). Category is NOT
   // mirrored: the server filter is ancestor-aware and this mirror has no
   // category tree, so checking `row.categoryId` would wrongly reject rows
@@ -321,6 +328,9 @@ export function matchesCollectionFilters(
 }
 
 export interface UseCollectionsDataOptions {
+  /** Skip inventory reads when a separate owned feed supplies the gallery. */
+  listEnabled?: boolean
+  inventoryDomain?: CollectionDomain
   markersEnabled?: boolean
   /** Only fetch while the Collections tab is active. */
   enabled: boolean
@@ -364,6 +374,8 @@ export interface UseCollectionsDataOptions {
 }
 
 export function useCollectionsData({
+  listEnabled = true,
+  inventoryDomain,
   markersEnabled = false,
   enabled,
   currentUser,
@@ -389,6 +401,12 @@ export function useCollectionsData({
   // Stable fallback so a user switch does not produce a fresh filters object
   // (and therefore a fresh `load`) on every render.
   const seededDefaults = useMemo(() => ({ ...DEFAULT_COLLECTION_FILTERS, type }), [type])
+  // Never carry elevated reads or management facets out to ordinary lists.
+  const [wasInventory, setWasInventory] = useState(inventoryDomain != null)
+  if (wasInventory !== (inventoryDomain != null)) {
+    setWasInventory(inventoryDomain != null)
+    if (wasInventory) setFilterState({ userId, filters: seededDefaults })
+  }
   const rawFilters = filterState.userId === userId ? filterState.filters : seededDefaults
   const setFilters = useCallback(
     (next: CollectionListFilters) => setFilterState({ userId, filters: next }),
@@ -478,10 +496,21 @@ export function useCollectionsData({
   // footer from collapsing while an uncached page key is still loading.
   const [lastTotal, setLastTotal] = useState(0)
   const role = currentUser?.role ?? null
-  const filters = useMemo(
-    () => normalizeCollectionFilters(rawFilters, role ? { role } : null, accessLevelsEnabled),
-    [rawFilters, role, accessLevelsEnabled],
-  )
+  const filters = useMemo(() => {
+    const normalized = normalizeCollectionFilters(
+      rawFilters,
+      role ? { role } : null,
+      accessLevelsEnabled,
+    )
+    return inventoryDomain ? { ...normalized, domain: inventoryDomain } : normalized
+  }, [rawFilters, role, accessLevelsEnabled, inventoryDomain])
+  const ownerScope = `${userId}|${filters.adminAccess}|${inventoryDomain}|${filters.type}`
+  const [previousOwnerScope, setPreviousOwnerScope] = useState(ownerScope)
+  if (previousOwnerScope !== ownerScope) {
+    setPreviousOwnerScope(ownerScope)
+    setOwnerOptions([])
+    setLastTotal(0)
+  }
   // Admin opt-in on follow-up calls (#1985): list/detail lookups ride the
   // `adminAccess` toggle; a call that already holds the record adds the
   // flag per-item so an open elevated item (Private + not an owner) keeps
@@ -528,6 +557,7 @@ export function useCollectionsData({
     filters.type === 'all' ? undefined : filters.type
 
   const load = useCallback(async () => {
+    if (!listEnabled) return
     const seq = ++loadSeq.current
     foregroundLoadInFlight.current = seq
     invalidateRef.current?.()
@@ -585,7 +615,7 @@ export function useCollectionsData({
         }
       }
       if (role !== 'student') {
-        void fetchCollectionOwners(ownersType, undefined, filters.adminAccess)
+        void fetchCollectionOwners(ownersType, undefined, filters.adminAccess, inventoryDomain)
           .then((owners) => {
             if (seq !== loadSeq.current) return
             setOwnerOptions(
@@ -610,6 +640,8 @@ export function useCollectionsData({
     page,
     pageSize,
     ownersType,
+    inventoryDomain,
+    listEnabled,
     role,
     userId,
     filters.adminAccess,
@@ -734,7 +766,12 @@ export function useCollectionsData({
       if (user.role !== 'student') {
         const ownerType: ApiCollectionType | undefined =
           latest.current.filters.type === 'all' ? undefined : latest.current.filters.type
-        void fetchCollectionOwners(ownerType, { signal }, latest.current.filters.adminAccess)
+        void fetchCollectionOwners(
+          ownerType,
+          { signal },
+          latest.current.filters.adminAccess,
+          currentApiFilters.domain,
+        )
           .then((owners) => {
             if (signal.aborted || seq !== loadSeq.current || latest.current.key !== key) return
             setOwnerOptions(
@@ -750,7 +787,7 @@ export function useCollectionsData({
 
   const invalidateBackground = useBackgroundRefresh(
     pollRows,
-    enabled && currentUser != null && backgroundRefresh,
+    listEnabled && enabled && currentUser != null && backgroundRefresh,
   )
   useEffect(() => {
     invalidateRef.current = invalidateBackground
@@ -851,19 +888,8 @@ export function useCollectionsData({
     async (values: CollectionFormValues): Promise<Collection> => {
       const created = apiCollectionToCollection(
         await createCollection({
-          name: values.name,
-          description: values.description,
-          type: values.type,
-          visibility: values.visibility,
-          ...(values.categoryId != null ? { category_id: values.categoryId } : {}),
+          ...collectionCreateFields(values),
           image_ids: [],
-          // `hidden` is sent only when the flag is set — the key itself
-          // requires hide authority (403 otherwise), and callers without it
-          // can never produce a true value (#1982).
-          ...(values.hidden ? { hidden: true } : {}),
-          ...(values.visibility === 'restricted'
-            ? { program_ids: values.programIds, group_ids: values.groupIds }
-            : {}),
         }),
       )
       // Reflect the server's response immediately; the refresh below only

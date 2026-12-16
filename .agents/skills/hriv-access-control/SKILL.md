@@ -78,6 +78,12 @@ changes.
 
 ## Validation
 
+For [collection domains](../../../docs/collections.md#collection-domains-2153)
+use both flag states. Run the PostgreSQL-backed collection, home, conversion,
+access matrix and import tests on a disposable database. Distinguish
+curator moderation of Public student sets from an owner's audience choice.
+Board permissions and student access enablement are independent.
+
 For collection/Board access, `access_levels.py` derives `access_level` from
 `visibility` and `hidden`; Private is never hidden and private collections
 cannot be filed. `BoardViewerContext.can_view_board` rejects hidden Boards

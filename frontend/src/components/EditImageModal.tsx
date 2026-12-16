@@ -19,7 +19,7 @@ import type { Category, Group, Program } from '../types'
 import { isCategoryHiddenInTree } from '../treeUtils'
 import CategoryPickerSelect from './CategoryPickerSelect'
 import { categoryDestination, destinationToCategoryId } from './categoryOptionUtils'
-import HideShowButton from './HideShowButton'
+import VisibilityStateMenu from './VisibilityStateMenu'
 import MeasurementScaleFields from './MeasurementScaleFields'
 import MeasurementObjectiveSelect from './MeasurementObjectiveSelect'
 import InstructorNoteField from './InstructorNoteField'
@@ -297,18 +297,22 @@ function EditImageForm({
       {/* The actions sit beside the title, not inside the h2 — a button in
           the heading would leak into the dialog's accessible name. */}
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', pr: 2 }}>
-        <DialogTitle sx={{ flex: 1, minWidth: 0 }}>Edit Details</DialogTitle>
-        <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, ml: 'auto' }}>
-          {image &&
-            (categoryHidden ? (
-              <HideShowButton noun="Image" hidden disabled disabledLabel="Hidden by Category" />
-            ) : (
-              <HideShowButton
-                noun="Image"
-                hidden={!active}
-                onToggle={(nextHidden) => setActive(!nextHidden)}
-              />
-            ))}
+        <DialogTitle sx={{ flex: '1 1 max-content', minWidth: 0 }}>Edit Details</DialogTitle>
+        <Box
+          sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end', ml: 'auto' }}
+        >
+          {image && (
+            <VisibilityStateMenu
+              noun="image"
+              contextKey={image.id}
+              disabled={disableActions}
+              hidden={!active}
+              inheritedHidden={categoryHidden}
+              inheritedLabel="Hidden by Category"
+              inheritedTooltip="This image is hidden because its category is hidden."
+              onToggle={(nextHidden) => setActive(!nextHidden)}
+            />
+          )}
           {onViewImage && (
             <Button
               size="small"

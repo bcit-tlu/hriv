@@ -1554,10 +1554,9 @@ class CollectionCreate(CollectionSlotSources):
     description: str | None = None
     type: CollectionType
     visibility: CollectionVisibility = "private"
-    # Curatorial hide (epic #1975): supplying the field at all needs hide
-    # authority — ``None`` applies the role default (a curator's
-    # ``visibility``-omitted create lands Hidden; everything else lands
-    # unhidden).
+    # None applies the default: with collection domains, filed creations
+    # start visible and unfiled creations cannot set the field. Otherwise
+    # only a curator's visibility-omitted create starts Hidden.
     hidden: bool | None = None
     category_id: int | None = None
     image_ids: list[int] = []
@@ -2226,6 +2225,7 @@ class FeaturesOut(BaseModel):
     collections: bool
     markers: bool
     collections_student_access: bool
+    collection_domains: bool
     # Tracks `collections`; kept for one release so SPAs built before the
     # gate's removal (which hide the My collections Browse shelf unless
     # this is true) keep rendering it. The shelf is now always on (#2104).

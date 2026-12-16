@@ -1,0 +1,43 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+import * as VisibilityStateMenuStories from './VisibilityStateMenu.stories'
+
+<Meta of={VisibilityStateMenuStories} />
+
+# VisibilityStateMenu
+
+The #2150 state-oriented visibility control. A text pill reports the item's
+hidden state and opens a one-action menu — a **state trigger**, not a verb
+button — so the header reads as metadata on the left and actions on the
+right.
+
+## States
+
+- **Visible** — eye glyph + `Visible` + chevron; the menu offers
+  `Hide {noun}`.
+- **Hidden** — eye-off glyph + `Hidden` + chevron in the inactive
+  (desaturated) palette; the menu offers `Show {noun}`.
+- **Ancestor-hidden** — a disabled, reason-labelled pill
+  ("Hidden by parent", "Hidden by Category") with a tooltip naming the
+  source of the lock. No menu: the lock cannot be lifted from here.
+- **Locked, not inherited** — `disabled` keeps the state pill readable but
+  inert and drops the chevron. Private collections omit the trigger:
+  they cannot be hidden and should never read as Visible.
+
+## Where it lives
+
+- **Browse toolbar** — `noun="category"`, after the leaf-name pencil and
+  before the scope chips (the metadata column of the #2150 grid).
+- **Collection-detail header** — `noun="collection"`, same slot.
+- **Image-view header** — `noun="image"`, same slot.
+- **Dialogs** (`AddCategoryDialog`, `EditCategoryDialog`, `CollectionEditDialog`, `EditImageModal`) — the header
+  hide/show slot, replacing the verb-style `HideShowButton` there.
+  `HideShowButton` remains in the Board and Marker dialogs.
+
+## Conventions
+
+- The trigger's accessible name is `"{Noun} visibility: {state}"` — state
+  first, so screen-reader users hear the current value before the control.
+- Menu items are sentence case (`Hide category`, `Show collection`).
+- `contextKey` ties an open menu to the entity it was opened on — a
+  browser-Back navigation that swaps the surfaced item closes the menu
+  instead of retargeting its action.

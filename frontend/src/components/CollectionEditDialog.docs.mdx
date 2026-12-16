@@ -52,6 +52,33 @@ Use the `role` control to see how the visibility options and pickers change per 
 
 ## Examples
 
+With collection domains enabled, the destination determines the form. A
+Board, image or Marker selection supplies members, not a filing decision.
+Only a curator starting without a destination sees this choice.
+
+<Canvas of={CollectionEditDialogStories.ChooseDestination} />
+
+### Course draft
+
+Home requires a category. Starting inside a category preselects it. New
+Course collections start Visible with a Public audience. The footer describes
+student access; a hidden ancestor prevents **Create & Show**.
+
+<Canvas of={CollectionEditDialogStories.CourseDraft} />
+
+Choose **Visible → Hide collection** to create a draft without showing it.
+
+<Canvas of={CollectionEditDialogStories.HiddenCourseDraft} />
+
+### Personal draft
+
+Public sharing needs no category. Editing follows the saved collection
+even if the user opened it from a different area.
+
+<Canvas of={CollectionEditDialogStories.PersonalDraft} />
+
+### Earlier layout (domains disabled)
+
 Admins and instructors must select a category when creating a collection — unless the
 audience is the Private default (Private collections are never filed). Visible to sits
 beneath the description, and the category picker renders only while the audience is
@@ -66,7 +93,7 @@ choice.
 In edit mode, **View Collection** navigates immediately when the form is clean
 and asks for confirmation before discarding dirty changes.
 
-### Private unfiles on save
+### Private unfiles on save (domains disabled)
 
 <Canvas of={CollectionEditDialogStories.PrivateUnfilesOnSave} />
 

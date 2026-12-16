@@ -8,6 +8,16 @@ program/group/hidden-subtree model (see
 [Category visibility & program restriction](category-visibility-and-programs.md));
 this page owns the item-level model and its write rules.
 
+With [collection domains](collections.md#collection-domains-2153) enabled,
+the collection write rules below are narrowed: Personal sets are single-owner,
+Private or Public and links only. Hide is reserved for curator moderation of
+Public student sets, not an owner control. If the owner's role changes,
+only a non-owner admin may release the existing Personal hold after review.
+Course sets require filing and
+start Public and Visible, subject to their category path. Choose Hidden
+explicitly for a draft. Unfiling is rejected rather than converting to Hidden.
+Existing homes retain their read checks. Boards are unchanged.
+
 ## Stored fields and the derived level
 
 Every collection and Board stores:
@@ -114,7 +124,7 @@ See the ownership APIs in [Collections](collections.md) and
 rows remain unreadable by default; admins can recover them
 using the explicit opt-in.
 
-The create dialog defaults the audience to **Private** for every role —
+With collection domains disabled, the create dialog defaults the audience to **Private** for every role —
 a wider audience is a deliberate pick. Omitted `visibility` on an API
 collection create keeps the schema default `private` — **except** a
 curator's collection is created Hidden (`visibility='public'`,

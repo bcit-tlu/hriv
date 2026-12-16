@@ -18,16 +18,14 @@ import MuiBreadcrumbs from '@mui/material/Breadcrumbs'
 import Link from '@mui/material/Link'
 import Snackbar from '@mui/material/Snackbar'
 import Tooltip from '@mui/material/Tooltip'
-import AddIcon from '@mui/icons-material/Add'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
+import AddToPhotosIcon from '@mui/icons-material/AddToPhotos'
 import CloseIcon from '@mui/icons-material/Close'
 import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder'
-import VisibilityOff from '@mui/icons-material/VisibilityOff'
-import Visibility from '@mui/icons-material/Visibility'
 import EditIcon from '@mui/icons-material/Edit'
 import HomeIcon from '@mui/icons-material/Home'
 import LinkIcon from '@mui/icons-material/Link'
-import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd'
+import LibraryAddIcon from '@mui/icons-material/LibraryAdd'
 import ImageViewer from './components/ImageViewer'
 import { useViewerEdgeNav } from './components/ViewerEdgeNav'
 import { getBrowseImageNavigation } from './browseImageNavigation'
@@ -51,6 +49,7 @@ import AppShell from './components/AppShell'
 import type { Page } from './components/AppShell'
 import AddEditPersonModal from './components/AddEditPersonModal'
 import CollectionsPage from './components/CollectionsPage'
+import VisibilityStateMenu from './components/VisibilityStateMenu'
 import type { CollectionsView } from './useCollectionsViewPreference'
 import AddToCollectionDialog from './components/AddToCollectionDialog'
 import CollectionEditDialog, { type CollectionFormValues } from './components/CollectionEditDialog'
@@ -94,6 +93,7 @@ import {
   parseCollectionIdParam,
   parseCollectionItemParam,
   parseCollectionSlotParam,
+  refileBeforeShow,
   studentTypesAtCap,
 } from './collectionUtils'
 import type { StageAddImages } from './components/CollectionManageDialog'
@@ -128,6 +128,7 @@ import {
   updateGroup,
   deleteGroup,
   fetchCollections,
+  type CollectionDomain,
   fetchImageCollections,
   bulkUpdateCollections,
   bulkDeleteCollections,
@@ -168,10 +169,15 @@ import { emitEvent, emitSessionStartedOnce, setTelemetryPage } from './observabi
 import type { FrontendPage, TelemetryNavDirection } from './observability'
 import { formatCategoryItemCountsForCategory } from './components/categoryOptionUtils'
 import { getInheritedRestrictionSx } from './restrictionStyles'
-import { getSurfaceVariant, getVisibilityColors } from './theme'
+import { getSurfaceVariant } from './theme'
 import { useNavigationHistory, buildNavHistoryState } from './useNavigationHistory'
 import { parseShareableUrlParams, useShareableImageState } from './useShareableImageState'
-import { collectionsPageUrlParam, parsePageParam } from './navigation'
+import {
+  collectionsPageUrlParam,
+  parsePageParam,
+  INVENTORY_PAGE,
+  inventoryDomainFromUrl,
+} from './navigation'
 import BoardDialog from './components/BoardDialog'
 import BoardsPopover from './components/BoardsPopover'
 import BoardsPage from './components/BoardsPage'
@@ -193,8 +199,6 @@ import { tileOrderingCoordinator } from './tileOrdering'
 import { logDrag } from './dndInstrumentation'
 
 const EMPTY_COLLECTION_TYPES: ReadonlySet<CollectionType> = new Set()
-/** Retired `?page=` value — Manage → Collections merged into the Collections Table view. */
-const LEGACY_MANAGE_COLLECTIONS_PAGE = 'manage-collections'
 
 /** Stable empty-set identity for the admin-access open intent (#2102) — a
  *  fresh `new Set()` per render would retrigger the detail fetch effect. */
@@ -217,7 +221,6 @@ export default function App() {
   } = useAuth()
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const { mode } = useColorMode()
-  const visColors = getVisibilityColors(mode)
 
   // Deployment flags (`GET /api/features`). Collections are dark-launched:
   // the tab and `?collection=` deep links only exist once the flag is on.
@@ -261,7 +264,9 @@ export default function App() {
   // My collections drawer become the My Collections page opened from the
   // app bar. `?page=` spells it `my-collections`, but the internal page id
   // stays `collections` everywhere (history state, popstate, telemetry).
-  const collectionHomesEnabled = features?.collectionHomes === true
+  const domainsEnabled = collectionsEnabled && features?.collectionDomains === true
+  const collectionHomesEnabled = domainsEnabled || features?.collectionHomes === true
+  const canUseInventory = domainsEnabled && currentUser != null && currentUser.role !== 'student'
 
   // `?collection={id}` implies the Collections page (deep link, #1414);
   // `&item={image_id}` is the sequence viewer position (#1416).
@@ -344,8 +349,7 @@ export default function App() {
     // surface (#2102) — both spellings parse to the one internal page id,
     // so deep links keep working whichever overlay they were copied from.
     const p = raw == null ? null : parsePageParam(raw)
-    // Manage → Collections merged into the Collections Table view.
-    if (p === LEGACY_MANAGE_COLLECTIONS_PAGE) return 'collections'
+    if (p === INVENTORY_PAGE) return 'collections'
     if (
       p === 'collections' ||
       p === 'boards' ||
@@ -656,6 +660,16 @@ export default function App() {
   // data hook because it selects the list fetch mode: Graph needs the full
   // visible set, Cards/Table one server-paged result (#1631).
   const [collectionsListView, setCollectionsListView] = useState<CollectionsView>('cards')
+  // Only a fresh Manage menu entry resets the view, not a scope change
+  // or a round-trip through collection detail.
+  const [inventoryEntry, setInventoryEntry] = useState(0)
+  const [requestedDomain, setRequestedDomain] = useState<CollectionDomain | undefined>(() =>
+    new URLSearchParams(window.location.search).get('page') === INVENTORY_PAGE
+      ? inventoryDomainFromUrl()
+      : undefined,
+  )
+  if (requestedDomain && page !== 'collections') setRequestedDomain(undefined)
+  const inventoryDomain = page === 'collections' && canUseInventory ? requestedDomain : undefined
 
   // Ids whose first detail read must carry the admin-access opt-in (#2102
   // review): rows opened from the Admin page's ownerless list were listed
@@ -677,6 +691,10 @@ export default function App() {
   // active; the `move`/`loadCollection` actions are mounted unconditionally
   // so filed Browse collection moves (#1529) keep list/detail state in sync.
   const collectionsData = useCollectionsData({
+    inventoryDomain,
+    // The gallery uses the owned feed. Detail and mutation handlers still
+    // serve direct links to both domains, without fetching the inventory.
+    listEnabled: !domainsEnabled || inventoryDomain != null,
     markersEnabled: features?.markers === true,
     enabled: collectionsEnabled && page === 'collections' && currentUser != null,
     currentUser,
@@ -702,7 +720,11 @@ export default function App() {
     (page === 'browse' || page === 'collections')
   const myCollectionsFeedEnabled =
     myCollectionsDrawerEnabled ||
-    (collectionHomesEnabled && collectionsEnabled && currentUser != null && page === 'collections')
+    (collectionHomesEnabled &&
+      collectionsEnabled &&
+      !inventoryDomain &&
+      currentUser != null &&
+      page === 'collections')
   const {
     collections: myCollectionsShelf,
     reload: reloadMyCollectionsShelf,
@@ -711,6 +733,8 @@ export default function App() {
     myCollectionsFeedEnabled,
     collectionHomesEnabled ? undefined : 8,
     currentUser?.id ?? null,
+    // Legacy filed co-ownership counts towards the student's per-type caps.
+    domainsEnabled && currentUser?.role !== 'student' ? 'personal' : undefined,
   )
   // Drawer-originated collection opens keep the caller's origin: from Browse
   // or the image viewer Close returns to the Browse scope; from a
@@ -796,25 +820,13 @@ export default function App() {
   // Cards as usual.
   const [collectionsInitialView, setCollectionsInitialView] = useState<CollectionsView | undefined>(
     () =>
-      new URLSearchParams(window.location.search).get('page') === LEGACY_MANAGE_COLLECTIONS_PAGE
+      new URLSearchParams(window.location.search).get('page') === INVENTORY_PAGE
         ? 'table'
         : undefined,
   )
-  if (collectionsInitialView != null && page !== 'collections') {
+  if (collectionsInitialView != null && (page !== 'collections' || domainsEnabled)) {
     setCollectionsInitialView(undefined)
   }
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('page') !== LEGACY_MANAGE_COLLECTIONS_PAGE) return
-    // The continuous URL sync re-spells this `my-collections` once the
-    // collection-homes flag arrives (#2102) — the internal id is what matters here.
-    params.set('page', 'collections')
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${window.location.pathname}?${params.toString()}`,
-    )
-  }, [])
   const onViewerPage =
     (page === 'browse' && selectedImage != null) ||
     (page === 'collections' && (selectedCollectionId != null || collectionsListView === 'graph'))
@@ -903,6 +915,15 @@ export default function App() {
         : undefined,
     [currentCategoryHiddenState.hidden],
   )
+  // The open Browse leaf and its visibility state — shared by the crumb-cell
+  // state trigger and the action cell's gate checks.
+  const browseLeafCategory =
+    liveCategoryPath.length > 0 ? liveCategoryPath[liveCategoryPath.length - 1] : null
+  const browseCategoryDirectlyHidden = currentCategoryHiddenState.directlyHidden
+  const browseCategoryInheritedHidden =
+    browseLeafCategory != null &&
+    !browseCategoryDirectlyHidden &&
+    currentCategoryHiddenState.hiddenByAncestor
   const inactiveViewerActionSx = useMemo(
     () =>
       selectedImage?.active && !imageViewerHiddenByCategory
@@ -1118,6 +1139,7 @@ export default function App() {
     uncategorizedImages,
     uncategorizedLoaded,
     page,
+    inventoryDomain,
     collectionHomesEnabled,
     path,
     collectionId: selectedCollectionId,
@@ -1163,7 +1185,8 @@ export default function App() {
   // Group management modal state (for Manage menu)
   const [groupModalOpen, setGroupModalOpen] = useState(false)
 
-  // Canvas edit mode — tracked here so we can disable conflicting UI (e.g. Edit Details)
+  // Canvas edit mode — tracked here so we can disable conflicting UI (e.g. the
+  // image-view edit pencil and Add to Collection)
   const [canvasEditActive, setCanvasEditActive] = useState(false)
   const canvasDraftDirtyRef = useRef(false)
   const canvasSavingRef = useRef(false)
@@ -1229,7 +1252,7 @@ export default function App() {
       // an image that only direct resolution can find (homed images).
       clearPending()
       const validPage = (
-        popPage === LEGACY_MANAGE_COLLECTIONS_PAGE
+        popPage === INVENTORY_PAGE
           ? 'collections'
           : [
                 'browse',
@@ -1249,7 +1272,8 @@ export default function App() {
       setBoardLocation(
         validPage === 'boards' ? parseBoardLocation(window.location.search) : { boardId: null },
       )
-      if (popPage === LEGACY_MANAGE_COLLECTIONS_PAGE) setCollectionsInitialView('table')
+      setRequestedDomain(popPage === INVENTORY_PAGE ? inventoryDomainFromUrl() : undefined)
+      if (popPage === INVENTORY_PAGE) setCollectionsInitialView('table')
       // The collection id lives in the URL (`?collection=`), which the browser
       // has already restored by the time popstate fires. `?item=` (sequence
       // position) and `?type=` (type page, #1554) are restored the same way.
@@ -2214,10 +2238,15 @@ export default function App() {
   )
 
   const handleTabChange = useCallback(
-    (v: Page) => {
+    (v: Page, domain?: CollectionDomain) => {
       graphImageEpoch.current++
       runCanvasNavigation(() => {
         if (v === 'collections') setCollectionsRefreshToken((n) => n + 1)
+        if (domain) {
+          setInventoryEntry((n) => n + 1)
+          setCollectionsListView('table')
+        }
+        setRequestedDomain(domain)
         setPage(v)
         setBoardLocation({ boardId: null })
         setSelectedCollectionId(null)
@@ -2230,7 +2259,12 @@ export default function App() {
           v === 'collections' && collectionsData.filters.type !== 'all'
             ? { type: collectionsData.filters.type }
             : undefined
-        pushNavState(v, [], null, typeParam)
+        pushNavState(
+          domain ? INVENTORY_PAGE : v,
+          [],
+          null,
+          domain ? { ...typeParam, domain } : typeParam,
+        )
         if (v === 'browse') {
           loadCategories()
           loadUncategorizedImages()
@@ -2260,8 +2294,8 @@ export default function App() {
       owner: 'orphaned',
       adminAccess: collectionsData.filters.adminAccess,
     })
-    handleTabChange('collections')
-  }, [collectionsData, handleTabChange])
+    handleTabChange('collections', canUseInventory ? 'all' : undefined)
+  }, [collectionsData, handleTabChange, canUseInventory])
 
   // Called only when already on browse (AppShell gates the click);
   // reloads data and resets to root.
@@ -2275,10 +2309,24 @@ export default function App() {
     })
   }, [clearImage, pushNavState, loadCategories, loadUncategorizedImages, runCanvasNavigation])
 
+  // Only an explicit Manage Images action should open the member manager
+  // when the detail loads. Commit that intent after any navigation guard.
+  const [manageCollectionRequestId, setManageCollectionRequestId] = useState<number | null>(null)
   const handleOpenCollection = useCallback(
-    (id: number, opts?: { fromBrowse?: boolean; adminAccess?: boolean }) => {
+    (
+      id: number,
+      opts?: {
+        fromBrowse?: boolean
+        adminAccess?: boolean
+        fromSearch?: boolean
+        manageImages?: boolean
+      },
+    ) => {
       runCanvasNavigation(() => {
+        setDialogOpen(false)
+        setManageCollectionRequestId(opts?.manageImages ? id : null)
         const fromBrowse = opts?.fromBrowse === true
+        if (opts?.fromSearch || fromBrowse) setRequestedDomain(undefined)
         if (opts?.adminAccess === true) {
           const uid = currentUser?.id ?? null
           setElevatedCollectionIntent((prev) => {
@@ -2313,14 +2361,8 @@ export default function App() {
 
   // ── Manage structure collection actions (#2099) ──────────
 
-  // One-shot intent carried into CollectionsPage: open the member manager
-  // once the requested collection's detail has loaded.
-  const [manageCollectionRequestId, setManageCollectionRequestId] = useState<number | null>(null)
   const handleCollectionManageNavigate = useCallback(
-    (id: number) => {
-      setManageCollectionRequestId(id)
-      handleOpenCollection(id)
-    },
+    (id: number) => handleOpenCollection(id, { manageImages: true }),
     [handleOpenCollection],
   )
 
@@ -2693,6 +2735,13 @@ export default function App() {
           canEditContent && values.categoryId !== (baseline?.categoryId ?? null)
             ? values.categoryId
             : undefined
+        if (pendingMove != null && record.hidden && !values.hidden) {
+          record = await refileBeforeShow(record, pendingMove, moveCollectionTo)
+          setCollEditing(record)
+          patchBaseline = record
+          patchVersion = record.version
+          pendingMove = undefined
+        }
         // A program-owned-only collection can never be Private — the final
         // PATCH rejects it — so the hide/unfile prequel must not run; skip
         // straight to the PATCH and surface the real error (#2126 review).
@@ -2829,6 +2878,9 @@ export default function App() {
   // shareable and in history, so back steps through viewed items (#1416).
   const handleSelectCollectionItem = useCallback(
     (imageId: number, slotId?: number) => {
+      // No state change means URL sync will not rewrite a redundant push.
+      if (imageId === selectedCollectionItemId && (slotId ?? null) === selectedCollectionSlotId)
+        return
       runCanvasNavigation(() => {
         setSelectedCollectionItemId(imageId)
         setSelectedCollectionSlotId(slotId ?? null)
@@ -2852,6 +2904,8 @@ export default function App() {
       path,
       pushNavState,
       selectedCollectionId,
+      selectedCollectionItemId,
+      selectedCollectionSlotId,
       runCanvasNavigation,
       features?.markers,
     ],
@@ -2881,6 +2935,9 @@ export default function App() {
   // "Add to Collection" from the image view (#1415) and from search
   // multi-select (#1418) — both paths set the target image ids before opening.
   const [addToCollectionOpen, setAddToCollectionOpen] = useState(false)
+  // The viewer header no longer offers a direct Delete (#2150-era
+  // revert) — image deletion lives inside the edit modal, which
+  // confirms internally via handleDeleteViewerImage.
   const [addToCollectionImageIds, setAddToCollectionImageIds] = useState<number[]>([])
   const addToCollectionActive =
     collectionsEnabled &&
@@ -3130,6 +3187,9 @@ export default function App() {
       page={page}
       fillViewport={onViewerPage}
       onTabChange={handleTabChange}
+      onOpenInventory={canUseInventory ? () => handleTabChange('collections', 'course') : undefined}
+      inventoryActive={!!inventoryDomain}
+      personalCollections={domainsEnabled}
       onHomeClick={handleHomeClick}
       canEditContent={canEditContent}
       canManageUsers={canManageUsers}
@@ -3246,6 +3306,8 @@ export default function App() {
         >
           {page === 'boards' ? (
             <BoardsPage
+              domainsEnabled={domainsEnabled}
+              onCourseCreated={refreshCategories}
               key={currentUser.id}
               enabled={features?.markers === true}
               currentUser={currentUser}
@@ -3302,6 +3364,9 @@ export default function App() {
             />
           ) : page === 'collections' && !collectionsEnabled ? null : page === 'collections' ? (
             <CollectionsPage
+              key={inventoryDomain ? `inventory-${inventoryEntry}` : 'collections'}
+              domainsEnabled={domainsEnabled}
+              onDomainChange={inventoryDomain ? setRequestedDomain : undefined}
               markersEnabled={features?.markers === true}
               accessLevelsEnabled={features?.accessLevels === true}
               currentUser={currentUser}
@@ -3397,7 +3462,7 @@ export default function App() {
               onNavigateCategory={handleNavigateBrowseFromCollection}
               onBulkUpdate={handleBulkUpdateCollections}
               onBulkDelete={handleBulkDeleteCollections}
-              initialView={collectionsInitialView}
+              initialView={inventoryDomain ? 'table' : collectionsInitialView}
               onToggleHidden={(collection) =>
                 collectionsData.setHidden(collection.id, !collection.hidden).then((updated) => {
                   // Filed collection tiles live in the category tree, so
@@ -3424,6 +3489,7 @@ export default function App() {
               groups={groups}
               collectionsEnabled={collectionsEnabled}
               collectionHomesEnabled={features?.collectionHomes === true}
+              onOpenCollection={handleOpenCollection}
               imagesVersion={imagesVersion}
               onDismissFailedUpload={dismissJob}
               onEditCategory={editCategoryInline}
@@ -3481,7 +3547,9 @@ export default function App() {
                   justifyContent: 'space-between',
                   flexWrap: 'wrap',
                   mb: 2,
-                  gap: 1,
+                  // gap matches the action cluster's so the chips→buttons
+                  // boundary spacing equals the button→⋮ spacing (#2139).
+                  gap: 2,
                   flexShrink: 0,
                   // Buttons are size="small" (30.75px) — keep the row at the
                   // historical 36.5px so content position doesn't shift.
@@ -3502,7 +3570,7 @@ export default function App() {
                   <MuiBreadcrumbs
                     aria-label="image breadcrumb"
                     sx={{
-                      flex: '1 1 auto',
+                      flex: '0 1 auto',
                       minWidth: 0,
                       maxWidth: '100%',
                       '& .MuiBreadcrumbs-ol': {
@@ -3512,6 +3580,7 @@ export default function App() {
                         display: 'flex',
                         alignItems: 'center',
                         minWidth: 0,
+                        '&:first-of-type': { flexShrink: 0 },
                       },
                       '& .MuiBreadcrumbs-separator': {
                         flexShrink: 0,
@@ -3583,10 +3652,51 @@ export default function App() {
                         </Link>
                       )
                     })}
-                    <Typography variant="body2" color="text.primary" sx={breadcrumbCurrentTextSx}>
-                      {selectedImage.name}
-                    </Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                      <Typography variant="body2" color="text.primary" sx={breadcrumbCurrentTextSx}>
+                        {selectedImage.name}
+                      </Typography>
+                      {/* Edit pencil on the final crumb — the same affordance
+                          the category and collection breadcrumbs carry
+                          (#1567, #2139). Disabled while canvas edit mode owns
+                          the image. */}
+                      {canEditContent && (
+                        <Tooltip title={canvasEditActive ? 'Exit canvas edit mode first' : ''}>
+                          <span>
+                            <IconButton
+                              size="small"
+                              onClick={() => setImageEditOpen(true)}
+                              disabled={canvasEditActive}
+                              aria-label="Edit image details"
+                              sx={{
+                                ml: 0.25,
+                                ...inactiveViewerActionSx,
+                              }}
+                            >
+                              <EditIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      )}
+                    </Box>
                   </MuiBreadcrumbs>
+                  {/* Same state-trigger slot as the browse toolbar (#2150) —
+                      visibility state sits with the image's metadata, before
+                      the scope chips; actions stay on the right. */}
+                  {canEditContent && (
+                    <VisibilityStateMenu
+                      noun="image"
+                      hidden={!selectedImage.active}
+                      inheritedHidden={imageViewerHiddenByCategory}
+                      inheritedLabel="Hidden by Category"
+                      inheritedTooltip="This image is hidden because its category is hidden."
+                      onToggle={() => {
+                        toggleImageVisibility(selectedImage.id).catch(() => {})
+                      }}
+                      contextKey={selectedImage.id}
+                      sx={imageViewerCategoryHiddenSx}
+                    />
+                  )}
                   {renderBreadcrumbChips(
                     breadcrumbProgramItems,
                     'program',
@@ -3602,61 +3712,12 @@ export default function App() {
                   sx={{
                     display: 'flex',
                     gap: 2,
-                    flexShrink: 0,
+                    flexWrap: 'wrap',
+                    ml: 'auto',
+                    justifyContent: 'flex-end',
                     alignItems: 'center',
                   }}
                 >
-                  {canEditContent &&
-                    (() => {
-                      const categoryHidden = imageViewerHiddenByCategory
-                      if (categoryHidden) {
-                        return (
-                          <Button
-                            variant="text"
-                            size="small"
-                            startIcon={<VisibilityOff />}
-                            disabled
-                            aria-label="Visibility: Hidden by category"
-                            sx={{
-                              '&.Mui-disabled': { color: visColors.inactive },
-                              ...imageViewerCategoryHiddenSx,
-                            }}
-                          >
-                            Hidden by Category
-                          </Button>
-                        )
-                      }
-                      if (!selectedImage.active) {
-                        return (
-                          <Button
-                            variant="text"
-                            size="small"
-                            startIcon={<VisibilityOff />}
-                            onClick={() => {
-                              toggleImageVisibility(selectedImage.id).catch(() => {})
-                            }}
-                            aria-label="Visibility: Show to students"
-                            sx={{ color: visColors.inactive, filter: 'grayscale(100%)' }}
-                          >
-                            Show Image
-                          </Button>
-                        )
-                      }
-                      return (
-                        <Button
-                          variant="text"
-                          size="small"
-                          startIcon={<Visibility />}
-                          onClick={() => {
-                            toggleImageVisibility(selectedImage.id).catch(() => {})
-                          }}
-                          aria-label="Visibility: Hide from students"
-                          color="primary"
-                        >
-                          Hide Image
-                        </Button>
-                      )
-                    })()}
                   {collectionsEnabled && (
                     <Tooltip
                       title={
@@ -3669,7 +3730,7 @@ export default function App() {
                         <Button
                           variant="outlined"
                           size="small"
-                          startIcon={<PlaylistAddIcon />}
+                          startIcon={<AddToPhotosIcon />}
                           onClick={() => {
                             setAddToCollectionImageIds([selectedImage.id])
                             setAddToCollectionOpen(true)
@@ -3682,33 +3743,21 @@ export default function App() {
                       </span>
                     </Tooltip>
                   )}
-                  {canEditContent && (
-                    <Tooltip title={canvasEditActive ? 'Exit canvas edit mode first' : ''}>
-                      <span>
-                        <Button
-                          variant="contained"
-                          size="small"
-                          startIcon={<EditIcon />}
-                          onClick={() => setImageEditOpen(true)}
-                          disabled={canvasEditActive}
-                          sx={inactiveViewerActionSx}
-                        >
-                          Edit Details
-                        </Button>
-                      </span>
-                    </Tooltip>
-                  )}
                   {features?.markers !== true && (
                     <Tooltip title="Copy shareable link to clipboard">
-                      <Button
-                        variant="outlined"
-                        size="small"
-                        startIcon={<LinkIcon />}
-                        onClick={copyShareLink}
-                        sx={inactiveViewerActionSx}
-                      >
-                        Share View
-                      </Button>
+                      {/* The span keeps the tooltip's injected aria-label off
+                          the button so its accessible name stays "Share View". */}
+                      <span>
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          startIcon={<LinkIcon />}
+                          onClick={copyShareLink}
+                          sx={inactiveViewerActionSx}
+                        >
+                          Share View
+                        </Button>
+                      </span>
                     </Tooltip>
                   )}
                 </Box>
@@ -3847,15 +3896,21 @@ export default function App() {
                   onMarkSeen={announcementsFeed.markSeen}
                 />
               )}
-              {/* Breadcrumbs + action buttons */}
+              {/* Breadcrumbs + action buttons. CSS grid (#2150): at lg+ the
+                  crumbs and actions share one row; below lg the whole action
+                  area drops to a right-aligned second row instead of the
+                  crumbs and buttons competing for width mid-wrap. */}
               <Box
                 sx={{
-                  display: 'flex',
+                  display: 'grid',
+                  gridTemplateColumns: {
+                    xs: 'minmax(0, 1fr)',
+                    lg: 'minmax(0, 1fr) auto',
+                  },
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
+                  columnGap: 2,
+                  rowGap: 1,
                   mb: 2,
-                  gap: 1,
                   // Buttons are size="small" (30.75px) — keep the row at the
                   // historical 36.5px so content position doesn't shift.
                   minHeight: 36.5,
@@ -3867,7 +3922,6 @@ export default function App() {
                     alignItems: 'center',
                     flexWrap: 'wrap',
                     gap: 1,
-                    flex: '1 1 240px',
                     minWidth: 0,
                     maxWidth: '100%',
                   }}
@@ -3875,7 +3929,9 @@ export default function App() {
                   <MuiBreadcrumbs
                     aria-label="category breadcrumb"
                     sx={{
-                      flex: '1 1 auto',
+                      // Shrink-only — the visibility trigger and scope chips
+                      // hug the leaf name; the slack sits before the actions.
+                      flex: '0 1 auto',
                       minWidth: 0,
                       maxWidth: '100%',
                       '& .MuiBreadcrumbs-ol': {
@@ -3885,6 +3941,7 @@ export default function App() {
                         display: 'flex',
                         alignItems: 'center',
                         minWidth: 0,
+                        '&:first-of-type': { flexShrink: 0 },
                       },
                       '& .MuiBreadcrumbs-separator': {
                         flexShrink: 0,
@@ -3944,7 +4001,14 @@ export default function App() {
                           }}
                         >
                           {isLast ? (
-                            <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                            <Box
+                              sx={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                minWidth: 0,
+                                flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                              }}
+                            >
                               <Typography
                                 variant="body2"
                                 color="text.primary"
@@ -3956,7 +4020,11 @@ export default function App() {
                                 component="span"
                                 variant="body2"
                                 color="text.secondary"
-                                sx={{ ml: 0.5, fontSize: '0.9em' }}
+                                sx={{
+                                  ml: { xs: 0, sm: 0.5 },
+                                  flexBasis: { xs: '100%', sm: 'auto' },
+                                  fontSize: '0.9em',
+                                }}
                               >
                                 ({formatCategoryItemCountsForCategory(cat)})
                               </Typography>
@@ -4002,102 +4070,107 @@ export default function App() {
                     })}
                   </MuiBreadcrumbs>
 
+                  {/* #2150 state trigger lives with the category metadata —
+                      leaf name + pencil, then visibility state, then scope
+                      chips; actions stay on the right. */}
+                  {canEditContent && browseLeafCategory != null && (
+                    <VisibilityStateMenu
+                      noun="category"
+                      hidden={browseCategoryDirectlyHidden}
+                      inheritedHidden={browseCategoryInheritedHidden}
+                      inheritedLabel="Hidden by parent"
+                      inheritedTooltip="This category is hidden because a parent category is hidden."
+                      onToggle={() => toggleCategoryVisibility(browseLeafCategory.id)}
+                      contextKey={browseLeafCategory.id}
+                      sx={categoryPageHiddenSx}
+                    />
+                  )}
+
                   {renderBreadcrumbChips(breadcrumbProgramItems, 'program', categoryPageHiddenSx)}
                   {renderBreadcrumbChips(breadcrumbGroupItems, 'group', categoryPageHiddenSx)}
                 </Box>
                 {canEditContent &&
                   (() => {
+                    // #2150 action hierarchy: a low-emphasis text upload
+                    // action, then the "CREATE:" group where Collection is
+                    // the only contained (primary) action. The state-oriented
+                    // visibility trigger lives left with the crumbs/chips;
+                    // Category Convert/Delete live in Manage structure
+                    // (row ⋮ / per-row trash icon).
+                    const showCreateCategory =
+                      (path.length === 0 || liveCategoryPath.length > 0) &&
+                      liveCategoryPath.length < MAX_DEPTH
+                    const showCreateCollection = collectionsEnabled
                     return (
                       <Box
                         sx={{
                           display: 'flex',
-                          gap: 2,
-                          flexShrink: 0,
                           alignItems: 'center',
+                          justifyContent: 'flex-end',
+                          flexWrap: 'wrap',
+                          // Two children — Upload Images and the CREATE:
+                          // group — so this gap is the single boundary that
+                          // separates intake from creation (#2150).
+                          gap: 2,
+                          justifySelf: 'end',
+                          minWidth: 0,
                         }}
                       >
-                        {liveCategoryPath.length > 0 &&
-                          (() => {
-                            const current = liveCategoryPath[liveCategoryPath.length - 1]
-                            const isDirectlyHidden = currentCategoryHiddenState.directlyHidden
-                            const inheritedHidden =
-                              !isDirectlyHidden && currentCategoryHiddenState.hiddenByAncestor
-                            if (inheritedHidden) {
-                              return (
-                                <Button
-                                  variant="text"
-                                  size="small"
-                                  startIcon={<VisibilityOff />}
-                                  disabled
-                                  aria-label="Visibility: Hidden by parent category"
-                                  sx={{
-                                    '&.Mui-disabled': { color: visColors.inactive },
-                                    ...categoryPageHiddenSx,
-                                  }}
-                                >
-                                  Hidden by Parent
-                                </Button>
-                              )
-                            }
-                            if (isDirectlyHidden) {
-                              return (
-                                <Button
-                                  variant="text"
-                                  size="small"
-                                  startIcon={<VisibilityOff />}
-                                  onClick={() => toggleCategoryVisibility(current.id)}
-                                  aria-label="Visibility: Show category"
-                                  sx={{ color: visColors.inactive, filter: 'grayscale(100%)' }}
-                                >
-                                  Show Category
-                                </Button>
-                              )
-                            }
-                            return (
-                              <Button
-                                variant="text"
-                                size="small"
-                                startIcon={<Visibility />}
-                                onClick={() => toggleCategoryVisibility(current.id)}
-                                aria-label="Visibility: Hide category"
-                                color="primary"
-                              >
-                                Hide Category
-                              </Button>
-                            )
-                          })()}
-                        {collectionsEnabled && (
-                          <Button
-                            variant="outlined"
-                            size="small"
-                            startIcon={<AddIcon />}
-                            onClick={openBrowseCollectionCreate}
-                            sx={categoryPageHiddenSx}
-                          >
-                            New collection
-                          </Button>
-                        )}
-                        {(path.length === 0 || liveCategoryPath.length > 0) &&
-                          liveCategoryPath.length < MAX_DEPTH && (
-                            <Button
-                              variant="outlined"
-                              size="small"
-                              startIcon={<CreateNewFolderIcon />}
-                              onClick={() => setAddCatOpen(true)}
-                              sx={categoryPageHiddenSx}
-                            >
-                              Add Category
-                            </Button>
-                          )}
                         <Button
-                          variant="contained"
+                          variant="text"
                           size="small"
                           startIcon={<AddPhotoAlternateIcon />}
                           onClick={() => setUploadOpen(true)}
                           sx={categoryPageHiddenSx}
                         >
-                          Add Images
+                          Upload Images
                         </Button>
+                        {(showCreateCategory || showCreateCollection) && (
+                          <Box
+                            sx={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                              justifyContent: 'flex-end',
+                              '& .MuiButton-startIcon': { display: { xs: 'none', sm: 'inherit' } },
+                              gap: 1,
+                            }}
+                          >
+                            <Typography
+                              variant="button"
+                              color="text.secondary"
+                              sx={{ fontSize: '0.8125rem' }}
+                            >
+                              CREATE:
+                            </Typography>
+                            {showCreateCategory && (
+                              <Button
+                                variant="outlined"
+                                size="small"
+                                startIcon={<CreateNewFolderIcon />}
+                                onClick={() => setAddCatOpen(true)}
+                                aria-label="Create category"
+                                sx={categoryPageHiddenSx}
+                              >
+                                Category
+                              </Button>
+                            )}
+                            {showCreateCollection && (
+                              <Button
+                                variant="contained"
+                                size="small"
+                                startIcon={<LibraryAddIcon />}
+                                onClick={openBrowseCollectionCreate}
+                                aria-label={
+                                  domainsEnabled ? 'Create course collection' : 'Create collection'
+                                }
+                                sx={categoryPageHiddenSx}
+                              >
+                                {domainsEnabled ? 'Course collection' : 'Collection'}
+                              </Button>
+                            )}
+                          </Box>
+                        )}
                       </Box>
                     )
                   })()}
@@ -4179,7 +4252,7 @@ export default function App() {
                     sx={{ mt: 4, textAlign: 'center' }}
                   >
                     {canEditContent
-                      ? 'This category is empty. Add an image or sub-category to get started.'
+                      ? 'This category is empty. Add a collection, an image, or a sub-category to get started.'
                       : 'This category is empty.'}
                   </Typography>
                 )
@@ -4206,13 +4279,14 @@ export default function App() {
         programs={programs}
         groups={groups}
         collectionHomesEnabled={features?.collectionHomes === true}
+        onCollectionNavigate={handleOpenCollection}
         onCollectionManage={handleCollectionManageNavigate}
         onRequestMoveCollection={canEditContent ? handleRequestMoveCollection : undefined}
         onConvertCategoryToCollection={
           canEditContent ? handleConvertCategoryToCollection : undefined
         }
         onConvertCollectionToPersonal={
-          canEditContent ? handleConvertCollectionToPersonal : undefined
+          canEditContent && !domainsEnabled ? handleConvertCollectionToPersonal : undefined
         }
         onConvertCollectionToCategory={
           canEditContent ? handleConvertCollectionToCategory : undefined
@@ -4252,6 +4326,7 @@ export default function App() {
           the Collections pages' form; filing and hide ride the same
           picker/link conventions (#1566). */}
       <CollectionEditDialog
+        context={domainsEnabled ? 'course' : undefined}
         open={collEditorOpen}
         onClose={() => setCollEditorOpen(false)}
         collection={collEditing}
@@ -4297,6 +4372,7 @@ export default function App() {
       {/* Move collection dialog (#1529) — files a collection into a Browse
           category or removes it from Browse; admin/instructor entry points only. */}
       <MoveCollectionDialog
+        domainsEnabled={domainsEnabled}
         open={moveCollectionOpen}
         onClose={() => {
           setMoveCollectionOpen(false)
@@ -4489,6 +4565,7 @@ export default function App() {
           )
         }}
         parentLabel={path.length > 0 ? path[path.length - 1].label : undefined}
+        ancestorHidden={currentCategoryHiddenState.hidden}
         siblingNames={currentCategories.map((c) => c.label)}
         programs={programs}
         inheritedProgramIds={ancestorProgramIds}
@@ -4576,6 +4653,7 @@ export default function App() {
 
       {collectionsEnabled && currentUser && (
         <AddToCollectionDialog
+          domainsEnabled={domainsEnabled}
           open={addToCollectionOpen}
           onClose={() => setAddToCollectionOpen(false)}
           imageIds={addToCollectionImageIds}
@@ -4652,7 +4730,7 @@ export default function App() {
         users={searchUsers}
         collections={searchableCollections.collections}
         collectionsEnabled={collectionsEnabled}
-        onSelectCollection={handleOpenCollection}
+        onSelectCollection={(id) => handleOpenCollection(id, { fromSearch: true })}
         markersEnabled={features?.markers === true}
         onSelectMarker={handleOpenBoardMarker}
         onSelectBoard={(boardId) =>

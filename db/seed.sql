@@ -5,9 +5,8 @@
 -- development.  It is executed by the ``seed`` compose service after the
 -- ``migrate`` service (``alembic upgrade head``) completes.
 --
--- All INSERTs use ``ON CONFLICT ... DO NOTHING`` so the script is
--- idempotent — re-running it against a DB that already has seed data is
--- a no-op rather than a PK-conflict failure.
+-- Re-runs skip existing collections except for the two untouched legacy
+-- demo fixtures identified below. Never run this seed on a deployed DB.
 
 -- ── Programs ──────────────────────────────────────────────
 -- Insert by ID first (preserves seed IDs on fresh databases), then
@@ -188,51 +187,81 @@ ON CONFLICT (user_id, program_id) DO NOTHING;
 
 
 -- ── Collections ───────────────────────────────────────────
--- A categorized sequence collection filed under Architecture > Italian so
--- the Browse tree shows a collection tile (epic #1525). Owned by the seeded
--- instructor (users.id=2), public so all students can view it.
-
-INSERT INTO collections (id, name, description, type, visibility, user_id, category_id, sort_order, viewport_state, version)
-SELECT 1, 'Italian Cathedrals', 'Seeded sequence tour', 'sequence', 'public', 2, cat.id, 0, '{}', 1
-FROM categories cat
-JOIN categories parent ON parent.id = cat.parent_id
-WHERE cat.label = 'Italian' AND parent.label = 'Architecture'
-ON CONFLICT (id) DO NOTHING;
-
--- One collection per unified access level (epic #1975) for local testing:
--- the derived level is ``private`` when visibility='private', else
--- ``hidden`` when the flag is set, else the visibility value. Private is
--- never hidden and never filed (CHECK constraints).
-INSERT INTO collections (id, name, description, type, visibility, hidden, user_id, category_id, sort_order, viewport_state, version)
-VALUES
-  -- Private: student-owned, unfiled.
-  (2, 'Student Private Set', 'Mira''s private working set', 'sequence', 'private', false, 3, NULL, 0, '{}', 1),
-  -- Hidden: staff-only audience (public + hidden flag), instructor-owned.
-  (3, 'Faculty Working Set', 'Hidden from students while under review', 'sequence', 'public', true, 2, NULL, 0, '{}', 1),
-  -- Restricted: scoped to Digital Design students.
-  (4, 'Digital Design Review', 'Shared with the Digital Design program', 'sequence', 'restricted', false, 2, NULL, 0, '{}', 1)
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO collection_programs (collection_id, program_id)
-SELECT c.id, p.id FROM collections c, programs p
-WHERE c.name = 'Digital Design Review' AND p.name = 'Digital Design'
-ON CONFLICT (collection_id, program_id) DO NOTHING;
-
--- Owner rows: the owning user lives in collection_owners; collections.user_id
--- is creator-only audit (#1531).
-INSERT INTO collection_owners (collection_id, user_id)
-SELECT id, user_id FROM collections WHERE user_id IS NOT NULL
-ON CONFLICT (collection_id, user_id) DO NOTHING;
-
-INSERT INTO collection_images (collection_id, image_id, sort_order)
-SELECT c.id, v.image_id, v.sort_order
-FROM collections c
-CROSS JOIN (VALUES (1, 0), (2, 1)) AS v(image_id, sort_order)
-WHERE c.name = 'Italian Cathedrals' AND c.user_id = 2
-AND NOT EXISTS (
-  SELECT 1 FROM collection_images ci
-  WHERE ci.collection_id = c.id AND ci.image_id = v.image_id
-);
+-- Course resources belong in Browse. Architecture admits Digital Design
+-- and Photography; the review's own restriction still excludes Photography
+-- alone. The student's Private collection stays Personal.
+WITH fixtures(id, name, description, visibility, hidden, owner_email, category_id) AS (
+  VALUES
+    (1, 'Italian Cathedrals', 'Seeded sequence tour', 'public', false, 'instructor@example.ca', 3),
+    (2, 'Student Private Set', 'Mira''s private working set', 'private', false, 'student@example.ca', NULL),
+    (3, 'Faculty Working Set', 'Hidden from students while under review', 'public', true, 'instructor@example.ca', 1),
+    (4, 'Digital Design Review', 'Shared with the Digital Design program', 'restricted', false, 'instructor@example.ca', 1)
+), demo AS (
+  SELECT f.*, u.id AS owner_id, p.id AS program_id
+  FROM fixtures f
+  JOIN users u ON u.email = f.owner_email AND u.active
+    AND u.role = CASE WHEN f.id = 2 THEN 'student' ELSE 'instructor' END
+  JOIN programs p ON p.name = 'Digital Design'
+  WHERE f.category_id IS NULL OR EXISTS (
+    SELECT FROM categories root
+    WHERE root.id = 1 AND root.label = 'Architecture' AND root.parent_id IS NULL
+      AND (f.category_id = root.id OR EXISTS (
+        SELECT FROM categories child WHERE child.id = f.category_id
+          AND child.parent_id = root.id AND child.label = 'Italian'
+      ))
+  )
+), added AS (
+  INSERT INTO collections (id, name, description, type, visibility, hidden, user_id, category_id)
+  SELECT id, name, description, 'sequence', visibility, hidden, owner_id, category_id
+  FROM demo
+  ON CONFLICT (id) DO NOTHING
+  RETURNING id, user_id, category_id
+), new_owners AS (
+  -- Never restore a removed owner from the creator audit column on re-seed.
+  INSERT INTO collection_owners (collection_id, user_id)
+  SELECT id, user_id FROM added
+), new_scope AS (
+  INSERT INTO collection_programs (collection_id, program_id)
+  SELECT a.id, d.program_id FROM added a JOIN demo d USING (id) WHERE a.id = 4
+), new_links AS (
+  INSERT INTO collection_images (collection_id, image_id, sort_order)
+  SELECT a.id, v.image_id, v.sort_order
+  FROM added a CROSS JOIN (VALUES (1, 0), (2, 1)) AS v(image_id, sort_order)
+  WHERE a.id = 1
+), upgraded AS (
+  -- Existing demo volumes: only the original, unedited instructor fixtures.
+  -- Never infer ownership from a name/ID, or rewrite an edited audience.
+  UPDATE collections c
+  SET category_id = d.category_id, version = c.version + 1, updated_at = now()
+  FROM demo d
+  WHERE c.id = d.id AND d.id IN (3, 4) AND c.version = 1 AND c.category_id IS NULL
+    AND c.name = d.name AND c.description = d.description AND c.type = 'sequence'
+    AND c.visibility = d.visibility AND c.hidden = d.hidden
+    AND c.user_id = d.owner_id AND c.owner_program_id IS NULL
+    AND ARRAY(SELECT user_id FROM collection_owners WHERE collection_id = c.id) = ARRAY[d.owner_id]
+    AND ARRAY(SELECT program_id FROM collection_programs WHERE collection_id = c.id)
+        = CASE WHEN d.id = 4 THEN ARRAY[d.program_id] ELSE ARRAY[]::integer[] END
+    AND NOT EXISTS (SELECT FROM collection_groups WHERE collection_id = c.id)
+    AND NOT EXISTS (SELECT FROM images WHERE home_collection_id = c.id)
+    AND NOT EXISTS (SELECT FROM source_images WHERE home_collection_id = c.id
+                    AND status IN ('pending', 'processing'))
+    AND NOT EXISTS (SELECT FROM bulk_import_jobs WHERE home_collection_id = c.id
+                    AND status IN ('pending', 'processing'))
+  RETURNING c.category_id
+), changed_scopes AS (
+  -- Unfiled collections had no tile scope. Invalidate the new scopes once.
+  INSERT INTO tile_order_revisions (scope_key, revision)
+  SELECT category_id, 2 FROM (
+    SELECT category_id FROM added WHERE category_id IS NOT NULL
+    UNION SELECT category_id FROM upgraded
+  ) AS changed
+  ON CONFLICT (scope_key) DO UPDATE
+    SET revision = tile_order_revisions.revision + 1, updated_at = now()
+  RETURNING scope_key
+)
+INSERT INTO browse_state (id, revision)
+SELECT 1, 1 WHERE EXISTS (SELECT FROM changed_scopes)
+ON CONFLICT (id) DO UPDATE SET revision = browse_state.revision + 1, updated_at = now();
 
 SELECT setval('collections_id_seq', GREATEST((SELECT MAX(id) FROM collections), 1));
 

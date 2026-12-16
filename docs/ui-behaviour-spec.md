@@ -45,21 +45,22 @@ Three capability flags in `AuthContext.tsx` drive all gating:
 
 ### Tab / navigation visibility (`AppShell.tsx` — `AppShell.test.tsx`)
 
-| Surface                        | Student | Staff | Instructor | Admin |
-| ------------------------------ | ------- | ----- | ---------- | ----- |
-| Home                           | ✓       | ✓     | ✓          | ✓     |
-| Collections tab                | ✓       | ✓     | ✓          | ✓     |
-| Images tab                     | —       | —     | ✓          | ✓     |
-| Manage dropdown                | —       | —     | ✓          | ✓     |
-| Manage → Categories            | —       | —     | ✓          | ✓     |
-| Manage → Programs              | —       | —     | —          | ✓     |
-| Manage → Groups                | —       | —     | ✓          | ✓     |
-| Manage → Announcement          | —       | —     | ✓          | ✓     |
-| Announcements bell / page¹     | ✓       | ✓     | ✓          | ✓     |
-| Announcements → filters / New¹ | —       | —     | ✓          | ✓     |
-| Manage → Measurement review    | —       | —     | ✓          | ✓     |
-| People tab                     | —       | ✓     | —          | ✓     |
-| Admin tab                      | —       | —     | —          | ✓     |
+| Surface                        | Student | Staff        | Instructor | Admin |
+| ------------------------------ | ------- | ------------ | ---------- | ----- |
+| Home                           | ✓       | ✓            | ✓          | ✓     |
+| Collections tab                | ✓       | ✓            | ✓          | ✓     |
+| Images tab                     | —       | —            | ✓          | ✓     |
+| Manage dropdown                | —       | Domains only | ✓          | ✓     |
+| Manage → Collections (domains) | —       | ✓            | ✓          | ✓     |
+| Manage → Categories            | —       | —            | ✓          | ✓     |
+| Manage → Programs              | —       | —            | —          | ✓     |
+| Manage → Groups                | —       | —            | ✓          | ✓     |
+| Manage → Announcement          | —       | —            | ✓          | ✓     |
+| Announcements bell / page¹     | ✓       | ✓            | ✓          | ✓     |
+| Announcements → filters / New¹ | —       | —            | ✓          | ✓     |
+| Manage → Measurement review    | —       | —            | ✓          | ✓     |
+| People tab                     | —       | ✓            | —          | ✓     |
+| Admin tab                      | —       | —            | —          | ✓     |
 
 ¹ Epic #1832; the filter chips / New announcement follow `canEditContent`.
 
@@ -71,9 +72,11 @@ Three capability flags in `AuthContext.tsx` drive all gating:
   seeds the shared **Type** filter (a missing/invalid `type` means all
   types). Clicking the tab while already on the page clears an open
   collection and refreshes the list.
-- **Given** a staff user or a student, **Then** no Manage surface renders
-  (every Manage item is edit-content-only; the all-collections table lives
-  in the Collections tab's Table view).
+- **Given** collection domains are enabled, **Then** staff see only Collections
+  under Manage, students see no Manage menu, and instructors and admins keep
+  their other actions. The compact drawer follows the same rules. The app-bar
+  icon opens the gallery without inventory controls. With domains off, staff
+  have no Manage menu and the existing Collections views remain in place.
 - **Given** the deployment has `COLLECTIONS_ENABLED=false` (`GET /api/features`
   → `collections: false`), **Then** the Collections tab/drawer entry is absent
   for every role and `?collection=` / `?page=collections` /
@@ -438,7 +441,7 @@ returned by the API (UX only — the backend re-checks).
   above the Cards/Table/Graph views with popover facets: **Name** (debounced
   server-side `q=` text over name/description/owner in Cards/Table — dims
   non-matching graph nodes), **Type** (single-select; `?type=` still seeds
-  it), **Owner** (**My collections**, named owners for non-students from
+  it), **Owner** (**Owned by me**, named owners for non-students from
   `GET /api/collections/owners`, _No owner (orphaned)_ for admins),
   **Visibility** (multi-select
   Private/Public/Restricted, server-side `visibility=`, also dims
@@ -487,12 +490,12 @@ returned by the API (UX only — the backend re-checks).
   **Then** the rebuilt model refits the view (animated); the page-level graph
   keeps its transform on model rebuilds.
 - **Given** the list, **When** the user picks
-  **My collections** or a named owner in the **Owner** popover, **Then** the
+  **Owned by me** or a named owner in the **Owner** popover, **Then** the
   list re-fetches with `mine=true` / `owner_user_id=` or `owner_program_id=`;
-  the facet is single-select, so selecting **My collections** clears any owner
+  the facet is single-select, so selecting **Owned by me** clears any owner
   choice (nothing is disabled).
 - **Given** a student, **Then** the **Owner** popover contains only
-  **My collections** — no named-owner options — and `owner_user_id` /
+  **Owned by me** — no named-owner options — and `owner_user_id` /
   `owner_program_id` are never sent; admin, instructor and staff get the
   named-owner options.
 - **Given** an admin, **Then** the Owner popover also offers _No owner
@@ -670,11 +673,13 @@ returned by the API (UX only — the backend re-checks).
   second row shows the visibility cue on the left — there is no type pill
   on the detail header (tiles and the manage table still carry the shared
   `CollectionTypeChip`) — and — when `restricted` — a chip per
-  attached program and group sits right after the breadcrumb; the owner
-  line ("Managed by program _X_" or "Managed by _A, B_" —
-  `describeCollectionOwners`, `No owner` when orphaned, with the
-  transfer-horizontal owners icon beside it
-  when `canTransfer`) sits right-aligned on the header's second row — the
+  attached program and group sits right after the breadcrumb. With domains
+  enabled, Personal details say "Personal Collection owned by …" (or
+  "Personal Collection · No owner") without an owners icon. Course details
+  retain "Managed by …" or "No owner" and the transfer icon when `canTransfer`.
+  In either domain a sole owner viewing their own set sees a neutral **You**
+  chip instead of their name. Co-owners and programs remain named.
+  The owner line sits right-aligned on the header's second row — the
   sequence-only text **Show/Hide thumbnails** toggle
   (persisted per user) at the far right —
   and the description renders on the left beside the cue. **Edit** is a
@@ -703,12 +708,14 @@ returned by the API (UX only — the backend re-checks).
   a solid contained button — opens `CollectionManageDialog` for
   reorder/add/remove, #1566),
   **Edit** (`canEdit`), and an owners pencil beside the owner name
-  (`canTransfer`). Hiding/showing the collection lives in the Edit
-  dialog's `HideShowButton` (PATCHes `hidden` with the OCC version;
+  (`canTransfer`). The breadcrumb and Edit dialog use `VisibilityStateMenu`.
+  The former applies Hide directly; the latter stages it until Save
+  (PATCHes `hidden` with the OCC version;
   **Show** gates Save on `ShowItemConfirmDialog`, naming the audience the
   show restores — except a Private draft, which restores no student
-  audience and saves directly, #1982) — the header carries no one-click
-  control. The
+  audience and saves directly, #1982). Show lists alternatives within each
+  program or group requirement and requires every row, including those of
+  the destination category and ancestors. The
   table's per-row Visibility switch keeps direct hide/show on the list.
   The header no longer
   carries **Move** — filing happens in the edit dialog's category picker
@@ -928,7 +935,7 @@ image name}` accessible name, including for multiple saved views of one image;
   "Remove image"), a
   **Multi-select** toggle multi-picks members for a staged
   dialog-wide **Remove N Selected Images** button, and a
-  **Choose images** button opens the search picker — all staged in a local
+  **Search for images** button opens the search picker — all staged in a local
   draft that leaves the page behind untouched until **Done** PUTs the whole
   member id list with the collection `version`; **Cancel** closes without
   saving (a dirty draft asks to discard first). Non-editors never see the
@@ -999,16 +1006,17 @@ lists collections the API marks `permissions.can_edit` (UX gate — the backend
 re-checks).
 
 - **Given** the collections flag is on and an image is open, **When** the
-  viewer action bar renders, **Then** an **Add to Collection** button sits
-  between the Hide/Show Image control and **Edit Details** (with **Share
-  View** last) for every role. It is absent when the flag is off, disabled
+  viewer action bar renders, **Then** a single **Add to Collection** button sits on the
+  right before **Share View** (when present). The edit pencil and state
+  menu sit beside the image name. Add is absent when the flag is off, disabled
   with the "Exit canvas edit mode first" tooltip while canvas edit mode is
   active, and desaturated (`grayscale(100%)`) when the image is inactive or
   hidden by category — the same rules as **Edit Details** / **Share View**.
 - **Given** the dialog opens, **When** `GET /api/collections` resolves,
-  **Then** editable collections render grouped as **My collections**,
-  **Program collections** and **Other collections** (empty groups omitted),
-  each row showing name, image count and type chip, with a name filter above;
+  **Then** domains group editable destinations by **Course Collections**
+  and **Personal Collections** (empty groups omitted). Course comes first
+  for curators, Personal otherwise. Show category paths on Course rows,
+  shared access cues, name, image count and type, with one name filter above;
   a spinner, a plain error `Alert`, and an empty state ("You don't have a
   collection you can add to yet.") follow the usual patterns. The filter and
   busy state reset each time the dialog opens.
@@ -1031,8 +1039,11 @@ re-checks).
 - **Given** the collection turns out to be full or the API fails (409 stale
   version, 403, 404), **Then** the message goes to the error snackbar and
   the dialog stays open so another collection can be chosen.
-- **Given** **New collection…** is clicked, **Then** the shared
-  `CollectionEditDialog` opens in create mode; creating posts the image id(s)
+- **Given** **New Collection…** is clicked, **Then** the shared
+  `CollectionEditDialog` opens in create mode. With domains enabled, ask
+  curators for Personal or Course before the form; other roles start
+  Personal. The same rule applies to Boards and Marker selections. Cancel
+  preserves the source selection. Creating posts the image id(s)
   as the initial members, closes both dialogs and shows the same success
   snackbar. Form errors stay inside the create dialog.
 
@@ -1166,24 +1177,25 @@ re-checks).
 
 #### Manage structure with collection leaves (#2099)
 
-The Manage structure dialog
-(renamed from Manage Categories) lists filed collections as leaf rows, in
+The **Manage Categories** dialog
+(opened from Manage → Categories) lists filed collections as leaf rows, in
 tile order among their sibling categories:
 
 - **Leaf rows** render the collection icon, the shared access cue, an
   inherited-restriction cue shown the way a sub-category shows one, and an
   image count. Category count lines gain a collections segment
   (`2 sub-categories · 1 collection · 14 images`). Personal collections are
-  not listed. Clicking a leaf's label opens the collection's member manager
-  on the Collections page.
+  not listed. Clicking a leaf's label closes the tree and opens collection
+  detail without automatically opening Manage Images.
 - **Category row menu:** **Convert to collection** appears only on non-root
   leaf categories with no filed collections; its confirmation states that
   the images become members of a new sequence collection filed where the
   category was, carrying its name, cover, restrictions and visibility.
-- **Collection row menu:** Manage, Move (the Move dialog
+- **Collection row menu:** **Manage Images** opens the member manager;
+  Move (the Move dialog
   files between course categories only — its root row is blank, greyed out,
   and non-selectable; unfiling is structural), **Convert to
-  personal collection** (no confirmation — reversible), **Convert to
+  personal collection** (domains disabled only), **Convert to
   category** (sequence only; confirmation lists the linked images that will
   be dropped and states that saved views and labels are lost), and Delete
   (confirmation states homed images go to Recently deleted and linked
@@ -1255,28 +1267,35 @@ committed on Save) in the edit modals.
 
 #### Category visibility — 3-state button (breadcrumb bar) and the Visible to ladder (dialogs)
 
-| State                 | Button                      | Behaviour                  |
-| --------------------- | --------------------------- | -------------------------- |
-| Visible               | Primary "Hide Category"     | Clickable — toggles status |
-| Directly hidden       | Grey "Show Category"        | Clickable — toggles status |
-| Inherited from parent | Disabled "Hidden by Parent" | Not clickable              |
+| State                 | Button                      | Behaviour           |
+| --------------------- | --------------------------- | ------------------- |
+| Visible               | Visible                     | Menu: Hide category |
+| Directly hidden       | Hidden                      | Menu: Show category |
+| Inherited from parent | Disabled "Hidden by Parent" | Not clickable       |
 
 - **Given** a category whose ancestor is hidden, **When** the breadcrumb bar
   renders, **Then** the visibility button shows "Hidden by Parent" and is
-  disabled; "Add Category" and "Add Images" buttons are desaturated
+  disabled; the creation and upload buttons are desaturated
   (`grayscale(100%)`).
 - **Given** an editor (`canEditContent`) on a Browse category page with the
-  collections feature enabled, **Then** a "New collection" button sits
-  between the Hide/Show Category control and "Add Category" (with "Add
-  Images" last); clicking it opens
+  collections feature enabled, **Then** the breadcrumb carries the edit
+  pencil and visibility menu before the chips. The actions follow in
+  order: **Upload Images**, **Create: Category**, **Course collection**.
+  Only the last is contained; clicking it opens
   `CollectionEditDialog` in create mode with the current Browse category
-  pre-filed (`defaultCategoryId`).
+  pre-filed (`defaultCategoryId`). With domains enabled the action is
+  **Create course collection**. Home requires a category. Default to Public
+  and Visible, just like a new category. The footer states student access
+  next to **Create & Show**, **Create Hidden**, or **Create** under a
+  hidden category. Inherited hiding does not set a separate collection hold.
+  Never offer Private or unfiling. Manage follows the domain
+  tab, with a choice on All for curators. Edit follows the record.
 - **Add/EditCategoryDialog** (#1982, split in #2028) carry the same
   `AccessLevelField` "Visible to" audience radio as the collection dialogs —
   minus **Private**, which categories never offer: **Restricted — specific
   programs and groups** to the program/group picks, **Public — everyone** to
-  neither. The header's **Hide/Show Category** button (the same
-  `HideShowButton` pattern as the breadcrumb bar's 3-state control above)
+  neither. The header's **Visible** / **Hidden** menu (the same
+  `VisibilityStateMenu` as the breadcrumb bar's 3-state control above)
   maps to `status='hidden'`; the radio is curator-only (admin/instructor).
   Picks stay editable while hidden, so a hidden restricted category keeps
   its audience and a show restores it unchanged. The dialogs commit locally —
@@ -1286,11 +1305,11 @@ committed on Save) in the edit modals.
 
 #### Image visibility — 3-state button (EditImageModal, Image Viewer header)
 
-| State           | Button                        | Behaviour                            |
-| --------------- | ----------------------------- | ------------------------------------ |
-| Active          | Primary "Hide Image"          | Clickable — toggles `active` locally |
-| Directly hidden | Grey "Show Image"             | Clickable — toggles `active` locally |
-| Category hidden | Disabled "Hidden by Category" | Not clickable                        |
+| State           | Button                        | Behaviour        |
+| --------------- | ----------------------------- | ---------------- |
+| Active          | Visible                       | Menu: Hide image |
+| Directly hidden | Hidden                        | Menu: Show image |
+| Category hidden | Disabled "Hidden by Category" | Not clickable    |
 
 - `categoryHidden` is computed reactively inside `EditImageForm` via
   `isCategoryHiddenInTree(categories, categoryId)`, so it updates when the
@@ -1413,11 +1432,11 @@ committed on Save) in the edit modals.
   root" — with a generic fallback when nothing resolves. Homed members
   are unmarked.
 - **Given** the member manager of a sequence collection, **Then** the
-  header reads "N images live here · M images are linked from elsewhere"
-  and — when the caller may upload — shows an **Upload images** button
+  footer reads "N originals here · M linked from elsewhere".
+  When the caller may upload, the header shows an **Upload Images** button
   that opens the upload modal fixed to file into this collection (no
-  destination picker renders — #2102 pre-merge refinement); the
-  sequence viewer header carries the same button. Synchronized
+  destination picker renders — #2102 pre-merge refinement). The
+  viewer header links to **Manage Images** instead. Synchronized
   collections never surface it.
 - **Given** a homed member in the member manager, **Then** it has no
   remove control and never joins the staged-removal selection; its
@@ -1432,7 +1451,9 @@ committed on Save) in the edit modals.
   a plain-text "(+N more)" tail.
 - **Given** the Manage table, **Then** the Category column relabels to
   **Location** (homed rows show their home collection's filing path) and
-  Collections relabels to **Also in** (excluding the home); the column
+  Collections relabels to **Linked Collections** (excluding the home).
+  Each name is a link to the collection page, not a filter or image action.
+  Its facet and active chip say **Linked Collection**. The Category
   filter becomes a Location filter with a category tree panel plus a
   collections facet, and its chips read the resolved labels.
 - **Given** a delete of a homed image (single or in a bulk selection),
@@ -1456,7 +1477,18 @@ committed on Save) in the edit modals.
   image there (`collection_id`), while a picked category or the Browse
   root keeps the per-image fallback semantics (`fallback_category_id`).
 
-### My Collections page (#2102)
+### Personal Collections (#2155, domains enabled)
+
+- **Given** collection access, **Then** the app-bar icon opens Personal
+  Collections: one searchable, sortable gallery of the caller's own Personal
+  cards. No Course tab, management filters, Table, Graph or Admin view.
+- **Given** a new Personal collection, **Then** Private is selected. Public
+  requires no filing. Manage Images edits links, not originals.
+- **Given** a permitted deep link, **Then** open the viewer even for a Course
+  collection or another person's Public collection. Preserve item, slot,
+  history and return destination. Opening a link never changes ownership.
+
+### My Collections page (#2102, domains disabled)
 
 - **Given** a signed-in user, **Then** the Collections tab is gone from the app
   bar and the compact drawer, a **Collections** icon button sits in the

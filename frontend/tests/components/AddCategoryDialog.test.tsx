@@ -63,6 +63,7 @@ function renderDialog(
       onClose={onClose}
       onAdd={onAdd}
       parentLabel={props.parentLabel}
+      ancestorHidden={props.ancestorHidden}
       siblingNames={props.siblingNames}
       programs={props.programs}
       inheritedProgramIds={props.inheritedProgramIds}
@@ -373,12 +374,14 @@ describe('AddCategoryDialog', () => {
 
   // --- Hidden state on the header button (#1982/#2028) ---
 
-  it('submits status "hidden" when the header Hide button is clicked', async () => {
+  it('can keep a new child hidden after its parent is shown', async () => {
     const user = userEvent.setup()
-    const { onAdd } = renderDialog()
+    const { onAdd } = renderDialog({ ancestorHidden: true })
 
+    expect(screen.getByText(/Hidden by parent/)).toBeInTheDocument()
     await user.type(getCategoryInput(), 'Staff Only')
-    await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
+    await user.click(screen.getByRole('button', { name: 'Category visibility: Visible' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Hide category' }))
     await user.click(getCreateButton())
 
     expect(onAdd).toHaveBeenCalledWith('Staff Only', [], [], 'hidden')
@@ -391,7 +394,8 @@ describe('AddCategoryDialog', () => {
 
     expect(screen.getByRole('radio', { name: /restricted/i })).toBeChecked()
     await user.type(getCategoryInput(), 'Hidden Child')
-    await user.click(screen.getByRole('button', { name: /hide \w+ from students/i }))
+    await user.click(screen.getByRole('button', { name: 'Category visibility: Visible' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Hide category' }))
     // Hidden only suppresses from students — the stored scope stays editable.
     expect(screen.getByText('Nursing').closest('[data-testid="program-chip"]')).not.toHaveClass(
       'Mui-disabled',

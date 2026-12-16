@@ -1,4 +1,4 @@
-import type { CollectionVisibility, Group, Program, User } from './types'
+import type { Category, CollectionVisibility, Group, Program, User } from './types'
 
 /**
  * Unified access levels (#1975, #1979): every shareable item (categories,
@@ -113,12 +113,6 @@ export function accessCueRenders({
   return true
 }
 
-/** Joins audience names for a sentence: 'A', 'A and B', 'A, B and C'. */
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names.join('')
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-}
-
 export interface RestoredAudienceInput {
   /** Stored audience the show restores (`visibility`). */
   visibility: CollectionVisibility
@@ -127,31 +121,74 @@ export interface RestoredAudienceInput {
   groupIds: number[]
   programs: readonly Program[]
   groups: readonly Group[]
+  categoryPath: readonly Category[] | null
+  item: 'collection' | 'board'
 }
 
-/**
- * The sentence the Show confirmation names the audience with (epic #1975 §4):
- * "Students in all programs will see this" for a Public audience, "Students in
- * X and Y will see this" for a Restricted one — X, Y and Z are the program and
- * group names the flag kept. A Restricted item whose ids no longer resolve
- * (deleted programs/groups) falls back to the Public wording rather than
- * naming nothing.
- */
-export function restoredAudienceSentence({
+export interface AudienceRequirement {
+  source: string
+  kind: 'Program' | 'Group'
+  names: string[]
+}
+
+// Each category and the item impose independent requirements. Intersecting
+// their IDs would miss students who satisfy them via different memberships.
+export function restoredAudience({
+  item,
+  categoryPath,
   visibility,
   programIds,
   groupIds,
   programs,
   groups,
-}: RestoredAudienceInput): string {
-  if (visibility === 'restricted') {
-    const programSet = new Set(programIds)
-    const groupSet = new Set(groupIds)
-    const names = [
-      ...programs.filter((p) => programSet.has(p.id)).map((p) => p.name),
-      ...groups.filter((g) => groupSet.has(g.id)).map((g) => g.name),
-    ]
-    if (names.length > 0) return `Students in ${joinNames(names)} will see this.`
+}: RestoredAudienceInput): { message: string; requirements: AudienceRequirement[] } {
+  const requirements: AudienceRequirement[] = []
+  const hidden = categoryPath?.find((c) => c.status === 'hidden')
+  if (hidden) {
+    return {
+      message: `Students still cannot see this collection while the category "${hidden.label}" is hidden.`,
+      requirements,
+    }
   }
-  return 'Students in all programs will see this.'
+  if (visibility === 'private') return { message: 'Only owners can see this.', requirements }
+  const addScope = (source: string, pids: number[], gids: number[]) => {
+    if (pids.length)
+      requirements.push({
+        source,
+        kind: 'Program',
+        names: pids.map((id) => programs.find((p) => p.id === id)?.name ?? `Program ${id}`),
+      })
+    if (gids.length)
+      requirements.push({
+        source,
+        kind: 'Group',
+        names: gids.map((id) => groups.find((g) => g.id === id)?.name ?? `Group ${id}`),
+      })
+  }
+  for (const category of categoryPath ?? [])
+    addScope(category.label, category.programIds, category.groupIds)
+  if (visibility === 'restricted') {
+    if (!programIds.length && !groupIds.length) {
+      return {
+        message:
+          'No programs or groups are selected. Showing this will not grant access to other students.',
+        requirements: [],
+      }
+    }
+    addScope(item === 'board' ? 'Board' : 'Collection', programIds, groupIds)
+  }
+  if (!categoryPath) {
+    return {
+      message:
+        'Category restrictions still apply. The full student audience could not be determined.',
+      requirements,
+    }
+  }
+  const message =
+    requirements.length === 0
+      ? 'Students in all programs will see this.'
+      : requirements.length === 1
+        ? 'Students must meet this requirement to see it:'
+        : 'Students must meet all of these requirements to see it:'
+  return { message, requirements }
 }

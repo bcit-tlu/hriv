@@ -66,6 +66,39 @@ export const Basic: Story = {
   },
 }
 
+export const FiledCollection: Story = {
+  args: {
+    name: 'Architecture lab',
+    domainsEnabled: true,
+    categoryId: 1,
+    programs: PROGRAMS,
+    groups: GROUPS,
+    categories: [
+      {
+        id: 1,
+        label: 'Architecture',
+        parentId: null,
+        children: [],
+        images: [],
+        collections: [],
+        programIds: [1],
+        groupIds: [],
+        sortOrder: 0,
+        version: 1,
+      },
+    ],
+    visibility: 'restricted',
+    groupIds: [10],
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(
+      await body.findByRole('dialog', { name: 'Show Course Collection?' }),
+    ).toHaveTextContent('Design')
+    await expect(body.getByText('Studio A')).toBeInTheDocument()
+  },
+}
+
 export const RestrictedAudience: Story = {
   args: {
     item: 'board',
@@ -84,8 +117,7 @@ export const RestrictedAudience: Story = {
   },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await expect(
-      await body.findByText('Students in Design and Studio A will see this.'),
-    ).toBeInTheDocument()
+    await expect(await body.findByText('Design')).toBeInTheDocument()
+    await expect(body.getByText('Studio A')).toBeInTheDocument()
   },
 }

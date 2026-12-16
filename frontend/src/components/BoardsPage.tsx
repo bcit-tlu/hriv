@@ -152,6 +152,8 @@ import { resolveReorderedKeys } from './columnVisibilityUtils'
 
 interface BoardsPageProps {
   collectionsEnabled?: boolean
+  domainsEnabled?: boolean
+  onCourseCreated?: () => void
   /** `accessLevels` deployment flag (#1981), threaded to the collection editors. */
   accessLevelsEnabled?: boolean
   categories?: Category[]
@@ -209,6 +211,8 @@ async function saveToBoard(
 export default function BoardsPage({
   enabled,
   collectionsEnabled = true,
+  domainsEnabled,
+  onCourseCreated,
   accessLevelsEnabled,
   categories = [],
   onOpenCollection,
@@ -320,6 +324,7 @@ export default function BoardsPage({
       collectionSource.adminAccess,
     )
     setCollectionSource(null)
+    if (created.categoryId != null) onCourseCreated?.()
     onOpenCollection?.(created.id)
   }
   const toggleSelected = (id: number) =>
@@ -1695,6 +1700,7 @@ export default function BoardsPage({
         </Alert>
       )}
       <CollectionEditDialog
+        context={domainsEnabled ? 'all' : undefined}
         open={!!collectionSource && !collectionSource.add}
         onClose={() => setCollectionSource(null)}
         collection={null}
@@ -1707,6 +1713,7 @@ export default function BoardsPage({
         onSave={createSeededCollection}
       />
       <AddToCollectionDialog
+        domainsEnabled={domainsEnabled}
         slotMode
         open={collectionSource?.add === true}
         onClose={() => setCollectionSource(null)}

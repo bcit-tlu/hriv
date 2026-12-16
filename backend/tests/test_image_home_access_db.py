@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.collection_views import _ViewerContext
+from app.database import settings
 from app.models import (
     Category,
     Collection,
@@ -312,8 +313,10 @@ async def _visible_sets(db, user):
 
 
 @pytest.mark.parametrize("student_key,col", [("a", 0), ("b", 1), ("c", 2)])
-async def test_matrix_all_paths_agree(session_factory, student_key, col) -> None:
+@pytest.mark.parametrize("domains", [False, True])
+async def test_matrix_all_paths_agree(session_factory, student_key, col, domains, monkeypatch) -> None:
     """Every enforcement surface agrees with the matrix, for every cell."""
+    monkeypatch.setattr(settings, "collection_domains_enabled", domains)
     async with session_factory() as session:
         seeded = await _seed_matrix(session)
     async with session_factory() as session:
@@ -368,12 +371,14 @@ async def test_non_students_bypass_the_home_rule(session_factory) -> None:
             await _get_visible_image(session, users["admin"], img.id)
 
 
+@pytest.mark.parametrize("domains", [False, True])
 async def test_linked_public_collection_does_not_leak_restricted_home(
-    session_factory,
+    session_factory, monkeypatch, domains,
 ) -> None:
     """``link_pub`` (Public) lists ``img_home_resta`` whose home ``rest_a``
     is restricted away from students b and c. The collection is visible to
     them; the image must not be."""
+    monkeypatch.setattr(settings, "collection_domains_enabled", domains)
     async with session_factory() as session:
         seeded = await _seed_matrix(session)
     async with session_factory() as session:

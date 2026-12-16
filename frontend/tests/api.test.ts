@@ -66,6 +66,7 @@ import {
   type TileOrderResponse,
   fetchCollections,
   fetchCollectionsPaged,
+  fetchCollectionsGraph,
   fetchCollectionOwners,
   fetchCollection,
   fetchImageCollections,
@@ -1367,6 +1368,20 @@ describe('Collections API', () => {
     await fetchCollectionOwners('sequence')
     const qs = new URL(mockFetch.mock.calls[1][0] as string, 'http://x').searchParams
     expect(qs.get('type')).toBe('sequence')
+  })
+
+  it('scopes inventory list, owner facet and graph without affecting detail links', async () => {
+    for (let i = 0; i < 4; i++) mockFetch.mockReturnValueOnce(jsonResponse([]))
+    await fetchCollectionsPaged({ domain: 'personal', page: 2, page_size: 25 })
+    await fetchCollectionOwners('sequence', undefined, false, 'course')
+    await fetchCollectionsGraph(3, undefined, true, 'all')
+    await fetchCollection(7)
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+      '/api/collections?domain=personal&page=2&page_size=25',
+      '/api/collections/owners?domain=course&type=sequence',
+      '/api/collections/graph?order=3&domain=all&admin_access=true',
+      '/api/collections/7',
+    ])
   })
 
   it('fetchCollection hits /api/collections/{id}', async () => {

@@ -1980,6 +1980,32 @@ it('does not expose collection controls when collections are disabled', async ()
   expect(within(toolbar).getByRole('button', { name: 'Delete' })).toBeEnabled()
 })
 
+it('keeps the Board source and sends the Visible default when creating a Course sequence', async () => {
+  const onCourseCreated = vi.fn()
+  vi.mocked(api.createCollection).mockResolvedValue(makeApiCollection({ id: 77, category_id: 10 }))
+  await setup(1, {
+    domainsEnabled: true,
+    onCourseCreated,
+    categories: [makeCategory({ id: 10, label: 'Studies' })],
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Create Collection' }))
+  fireEvent.click(screen.getByRole('button', { name: 'New course collection' }))
+  fireEvent.change(screen.getByLabelText('Collection name'), { target: { value: 'Study' } })
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Category' }))
+  fireEvent.click(await screen.findByRole('option', { name: /Studies/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create & Show' }))
+  await waitFor(() => expect(onCourseCreated).toHaveBeenCalledOnce())
+  expect(api.createCollection).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source_board_id: 1,
+      category_id: 10,
+      visibility: 'public',
+      hidden: false,
+    }),
+    false,
+  )
+})
+
 it('creates a Sequence from the Board source and navigates to it', async () => {
   const open = vi.fn()
   vi.mocked(api.createCollection).mockResolvedValue(makeApiCollection({ id: 77, type: 'sequence' }))

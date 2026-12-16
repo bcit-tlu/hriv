@@ -16,6 +16,126 @@ Epic: [#1409](https://github.com/bcit-tlu/hriv/issues/1409). This page is
 extended as each child issue lands; sections marked _planned_ are not yet
 implemented.
 
+## Collection domains (#2153)
+
+`COLLECTION_DOMAINS_ENABLED` (Helm `collections.domainsEnabled`, default
+`false`) switches the API and worker to the rules below. They supersede
+the original filing, ownership and home rules on this page **only while
+enabled**. There is no new database column. `GET /api/features` advertises
+`collection_domains` when collections and this switch are both enabled.
+It does not grant student access or change Board permissions.
+
+**Personal Collections (#2155)** is the app-bar gallery, not the Personal
+scope of Manage. It reads `mine=true&domain=personal` without paging. For
+students it reads the complete `mine=true` feed instead: legacy Course
+ownership counts toward the per-type limits even though only unfiled,
+user-owned cards appear. Filter before local search, sorting and empty
+states, but after counting. No inventory, owner facet or elevated list
+request is needed. The gallery creates Private by default and permits
+Public without filing. The legacy two-tab gallery below applies only when
+domains are disabled.
+
+An unfiled legacy collection may still hold originals. Authorized curators
+can move or recycle those images, but cannot upload new ones there. An
+original never offers the link-only Remove action. Destination pickers omit
+unfiled homes. Moving an original out of one requires an explicit choice,
+including when moving to the Browse root.
+
+Detail reads are by ID, independent of the gallery. The server's ordinary
+visibility rules govern Search, **Also in** and shared links. Opening a
+classmate's Public collection never adds it to the gallery or widens access
+to its members. Returning it to Private withdraws those discovery paths for
+other students.
+
+| `POST /api/collections` | Personal: no category            | Course: existing category                                                |
+| ----------------------- | -------------------------------- | ------------------------------------------------------------------------ |
+| Creator                 | All roles with collection access | Instructor or admin                                                      |
+| Audience                | Private by default, or Public    | Public by default, or Restricted with authorized targets                 |
+| Student visibility      | Omit `hidden`; no owner Hide     | Visible within category and audience limits; send `hidden: true` to hide |
+| Owners                  | Exactly one individual           | Existing user, shared and program ownership                              |
+| Images                  | Links only                       | Links and eligible sequence homes                                        |
+
+Public Personal sets never need filing. A curator may hide or release
+a Public set owned by a student with a `hidden`-only PATCH and version.
+This uses current ownership, not the original creator. Moderation locks
+the audience, not content edits. Never treat a Hidden legacy record as
+evidence of moderation. If the owner is no longer a student, a non-owner
+admin can explicitly release an existing hold after review, but cannot
+start a new one. Promotion never releases a hold or lets the owner bypass it.
+Review exceptions before enabling, including
+any pending upload destinations. Preserve access, links, owners and
+holds; do not automatically choose an owner, move originals or republish.
+An authorized `PUT /owners` may explicitly assign one individual, not
+add a co-owner. Program transfer is for Course collections.
+
+**Local demo data only.** `db/seed.sql` files Faculty Working Set (Public,
+Hidden) and Digital Design Review (Restricted to Digital Design) under
+Architecture. Student Private Set remains Personal. Re-seeding upgrades
+only the matching version-1 legacy examples with their original owner and
+scope and no original images or pending home destinations. Edited examples
+need manual review. This is not an Alembic migration or an instruction to
+re-seed a deployment. See [Local collection seed](TESTING.md#local-collection-seed).
+
+`POST /{id}/move` and `PATCH /bulk` reject crossing the filing boundary
+in either direction (422, no partial changes). Convert an eligible leaf
+to a Course sequence in place, keeping its existing restrictions, order
+and Hidden state. Only Course sequences can convert back. Absorbing a
+duplicate category requires an active curator owner or an owning program
+and still disallows student or staff co-owners. Upload, bulk
+import, processing retries and restore must not create Personal homes.
+An ineligible remembered home needs a new restore destination. Linking
+an image never changes access to the original.
+
+**Creation and editing (#2156)** resolve the destination before opening
+the form. Browse starts a Course draft with the current category selected,
+or requires a destination at Home. The gallery starts Personal. Manage uses
+the selected domain, never the owner filter. All, an image, a Board or
+selected Markers let a curator choose; other creators go directly to
+Personal. Creating with sources keeps the original slots and order.
+Course creation sends `hidden: false` by default, even to older servers.
+**Create Hidden** explicitly sets `hidden: true`. Category ancestry
+still limits visibility; it cannot substitute for explicit Restricted targets.
+
+Edit derives the domain from the saved category, not the route. Moving a
+Course collection requires a real category. No structure action converts
+it to Personal. Personal moderation does not grant edit or filing rights.
+Mixed-domain selections never offer bulk filing. The older unfiling flows
+below apply only while domains are disabled.
+
+**Manage > Collections (#2154)** opens on Course in Table view. The compact
+navigation drawer has the same destination. Staff can inspect collections
+without gaining the other Manage actions. Students have no inventory entry.
+Personal includes the **visible inventory**, not just your own work. Use
+Owner to narrow it. All combines both domains. Changing Table/Graph or
+clearing facets keeps the selected domain. Table selections clear when the
+domain changes. The app-bar gallery has no inventory controls.
+
+`?page=manage-collections&domain=personal` restores that scope. Missing or
+invalid domains default to Course. Closing a collection returns to its
+inventory view and filters; Admin view is never encoded in a link and
+resets on leaving management. Admin recovery stays on the Admin page.
+With domains disabled, the old management URL still opens the legacy table.
+
+For inventory, pass `domain=course`, `personal` or `all` to
+`GET /api/collections`, `/api/collections/owners` and `/api/collections/graph`.
+Missing means `all`; the management UI should request `course` explicitly.
+Filtering precedes counting and pagination. The list ETag includes domain.
+The scoped graph only links visible members within that domain; the
+single-collection graph and contextual discovery remain cross-domain.
+`mine`, owner, student-curated and `admin_access` are independent. Private
+records still require ownership or explicit per-request admin opt-in.
+
+**Cutover:** test on staging with disposable collections. Keep production
+off until the instructor walkthrough, exception review, compatible UI and
+an updated read-only audit are complete. Drain queued
+work and coordinate a write pause across old clients, API and workers.
+Refresh clients before resuming: the old form can send separate hide,
+unfile and edit requests; atomicity is per request, not per form.
+For rollback, pause writes and disable the switch on both workloads.
+Recheck Public unfiled curator sets with the previous client; some legacy
+forms may require filing to save. Do not refile or alter the audience
+to make a client happy. No migration or data rewrite is required.
+
 ## Feature flags (`COLLECTIONS_ENABLED`, `COLLECTIONS_STUDENT_ACCESS`)
 
 The independent Markers and Boards dark launch uses `MARKERS_ENABLED`
@@ -622,7 +742,7 @@ The write paths enforce which access level a role may choose; see
 | `restricted` | yes (needs a target — below) | no              |
 | `public`     | yes                          | yes             |
 
-When `visibility`
+With collection domains disabled, when `visibility`
 is omitted on create, a **curator's** collection is created Hidden
 (`visibility='public'`, `hidden=true`) instead of Private — curators file
 what they publish, and every other new collection is Private. The create
@@ -1232,12 +1352,12 @@ deletable summary chips:
 - **Type** — single-select Sequence/Synchronized over the server-side
   `filters.type` (`all` when nothing is picked); still synced with
   `?type=` as before.
-- **Owner** — single-select: **My collections** first (`mine=true`,
+- **Owner** — single-select: **Owned by me** first (`mine=true`,
   clears the owner facet), then — admin, instructor and staff only — the
   distinct owners returned by `GET /api/collections/owners` for the
   active type (#1631; the endpoint replaced deriving options from the
   loaded list once the list became paged), plus _No owner (orphaned)_
-  for admins (`orphaned=true`). Students only ever see My collections.
+  for admins (`orphaned=true`). Students only ever see Owned by me.
 - **Visibility** — multi-select Private/Public/Restricted (never
   persisted): server-side (`visibility=` repeated) in Cards/Table; in
   the graph it joins the search dimming (`filterActive`), so
@@ -1330,7 +1450,7 @@ as a pill (detail header, edit dialog, manage table) it is the shared
 the type's icon (#1567). Filters — the shared `FilterBar` popovers
 described under **Filters** above drive the server-side facets: **Type**
 (the sub-pages of #1554 became this facet; empty means `all`), **Owner →
-My collections** (`mine=true`; clears the owner facet) and — for admin,
+Owned by me** (`mine=true`; clears the owner facet) and — for admin,
 instructor and staff only — the owners from `GET /api/collections/owners`
 (`owner_user_id` / `owner_program_id`). Students never get named-owner
 options and `toCollectionApiFilters` never emits `owner_*` for them. Admins
@@ -1367,16 +1487,15 @@ visible list also polls every 30 seconds; detail views do not.
 
 **Create / edit (`CollectionEditDialog`).** Name (required), description,
 type (radio on create; read-only chip on edit — the API rejects type changes
-with 422), and access split across two controls (#2028): the **Visible to**
-audience radio — `AccessLevelField` (epic #1975 §10, #1982) offering
-**Private** (only you / only owners), **Restricted** (specific programs and
-groups) and **Public** (everyone) — and a **Hide/Show Collection** text
-button beside the dialog title (`HideShowButton`, the Edit Image
-convention). The radio writes `visibility`; the button writes `hidden`.
+with 422), and access split across two controls (#2028). **Audience** on
+Course drafts offers **Public** or **Restricted**. **Visible to** on
+Personal drafts offers **Private** or **Public**. The header menu reports
+the current state (**Visible**, **Hidden**, or **Hidden by Category**)
+for curators. The radio writes `visibility`; the menu stages `hidden`.
 Audience and picks stay editable while hidden — the flag only suppresses
 from students. `private × hidden` is unreachable by mutual exclusion (the
-**Private** radio greys while hidden; the Hide button greys while **Private**
-is selected) — no auto-flip, no captions. `restricted` is only offered to
+**Private** radio greys while hidden; the menu is omitted while **Private**
+is selected). `restricted` is only offered to
 admins and instructors; students/staff see Private / Public. A curator is
 offered Private on a collection only while `access_levels` is on
 (`useFeatures` — fetched once at App mount and threaded into the
@@ -1389,9 +1508,9 @@ required for `restricted`; `program_ids` / `group_ids` are sent as `[]`
 for any other audience. Create from a Collections page posts `image_ids: []`;
 create from
 the image view (#1415, below) posts the selected image id(s); create from
-the Browse toolbar's **New collection** button (between **Add Category**
-and **Add Images**, `canEditContent` + the collections flag — the same
-gate as its neighbours) seeds the current Browse category via
+the Browse toolbar's primary **Create: Course collection** button
+(after **Upload Images** and **Category**, `canEditContent` + the
+collections flag) seeds the current Browse category via
 `defaultCategoryId` and posts it as `category_id`. Every role —
 staff included — gets the **New collection** button and the unfiltered
 empty-state create link (#1531).
@@ -1411,11 +1530,12 @@ On edits the dialog is the wider variant (same width as the Edit Image and
 Manage Categories dialogs) so the **Category** picker fits (#1566 —
 `CategoryPickerSelect`, admins/instructors only — filing stays
 curatorial): a changed filing turns into a move call after the PATCH. The
-title-row **Hide Collection** / **Show Collection** link is back (#2028) —
-`hidden` rides the header `HideShowButton` while the **Visible to** radio
+title-row **Visible** / **Hidden** menu controls the draft state.
+`hidden` rides the header `VisibilityStateMenu` while the audience radio
 carries only audiences, and hide authority shows as the enabled button
 (`can_hide` on edit; the curator roles on create). Visible to sits beneath
-the description, and the picker depends on the audience (#2102 pre-merge
+the description. The following unfiling behavior is **legacy only**, with
+domains disabled. The picker depends on the audience (#2102 pre-merge
 refinement): it renders only while the audience is non-Private — picking
 Private hides the picker and clears the filing, and widening again
 restores the record's own filing (edit) or the Browse scope the dialog
@@ -1476,15 +1596,20 @@ sequence detail it lives in the viewer panel's **Links** tab) and **Manage Image
 manager: drag to
 reorder, the corner remove control (tooltip "Remove image"),
 **Multi-select** + the bottom **Remove N Selected Images** to bulk-remove,
-**Choose images** to
+**Search for images** to
 add via the search flow — all staged locally until **Done** commits the
 staged list once or **Cancel** discards it; #1566/#1567). Hiding/showing
-the collection lives in the Edit dialog's header (`HideShowButton`,
-including the locked **Hidden by Category** state when a filed category or
-ancestor is hidden; unhiding a non-Private draft gates **Save** behind
-`ShowItemConfirmDialog`, naming the audience it restores, while a Private
-draft saves directly without confirmation, #1982, #2051, #2052) — the detail header carries
-no one-click Hide/Show button, while the Collections table's per-row
+the collection uses `VisibilityStateMenu` beside the breadcrumb or in
+the Edit dialog. **Hidden by Category** is locked. On detail, Hide
+applies immediately; in Edit, changes wait for Save. Showing an existing
+hidden collection confirms the restored audience with `ShowItemConfirmDialog`
+unless the draft is Private. The confirmation uses the proposed category
+path and item scope. Each ancestor's program and group requirements are
+independent of the others: show alternatives within each row, require
+every row. An unresolved path must not imply unrestricted access.
+When Show and refile are combined, the move runs first while Hidden;
+the subsequent PATCH uses the moved version. A failed move cannot
+publish under the old category. The Collections table's per-row
 Visibility switch keeps direct hide/show on the list. **Edit** is a pencil on the final
 breadcrumb item — the Edit Category breadcrumb-pencil pattern — gated on
 `canEdit` or filing rights (`canFile`), and the owners affordance is the
@@ -1783,20 +1908,20 @@ collection icon, the shared `AccessCue`, the inherited-restriction cue
 the way a sub-category shows it, and their image count; category rows
 count filed collections in the count line (`2 sub-categories · 1
 collection · 14 images`). Personal (unfiled) collections are never
-listed — they are not part of the Browse structure. Clicking a leaf's
-label navigates to the collection on the Collections page and opens its
-member manager (a one-shot request the page consumes once the detail
-loads).
+listed — they are not part of the Browse structure. In **Manage Categories**,
+clicking a leaf's label closes the tree and opens just the collection page.
+Only **Manage Images** requests the member manager when the detail loads.
+Both routes respect the canvas navigation guard.
 
 **Row menus.** Overflow menus carry the structure actions. Category rows
 offer **Convert to collection** only for non-root leaf categories with
 no filed collections (eligibility is enforced server-side — the menu is
 a courtesy, not the gate), behind a confirmation that states the
-images-to-members conversion. Leaf rows offer **Manage** (member
+images-to-members conversion. Leaf rows offer **Manage Images** (member
 manager), **Move** (the Move Collection dialog — which files between
 course categories only; its root row is blank, greyed out, and
 non-selectable with the flag on, since unfiling is structural),
-**Convert to personal collection** (direct — reversible by re-filing),
+**Convert to personal collection** (legacy only, domains disabled),
 **Convert to category** (sequence only; the confirmation lists the
 linked images that
 will be dropped and states that saved views and labels are lost, backed
@@ -1837,7 +1962,7 @@ badge — the share-glyph disc chosen in #2100), `components/
 CollectionManageDialog.tsx` (member treatment, upload affordance, homed
 corner menu), `components/SequenceThumbnailStrip.tsx` (filmstrip badges),
 `components/ImageDetailsDrawer.tsx` / `ViewerImageDetails.tsx` (Location /
-Also in rows), `components/ManagePage.tsx` (Location / Also in columns,
+Also in rows), `components/ManagePage.tsx` (Location / Linked Collections columns,
 the Location filter, the homed-delete warning), `components/
 AccessLevelField.tsx` (the Private gate), `components/
 RecentlyDeletedSection.tsx` (collection-aware restore picker), and
@@ -1891,8 +2016,10 @@ filtered to collections other than the home.
 
 **Manage table.** With the flag on, the Category column relabels to
 **Location** (homed rows show their home collection's filing path) and
-the Collections column relabels to **Also in**, excluding the home from
-each row's linking list. The column filter becomes a Location filter: a
+the Collections column relabels to **Linked Collections**, excluding the home from
+each row's linking list and the **Linked Collection** filter. Each name
+opens the collection directly, without adding a filter or opening the image.
+The Location filter has a
 category tree panel plus a collections facet, so curators can filter to
 images living in — or linked from — a particular collection. The active
 filter chips read the same resolved labels.
@@ -1932,17 +2059,19 @@ a collection re-homes the image there. See
 `createCollectionWithImages`, `fitsCollectionCapacity`). Reuses the #1414
 API wrappers — no new endpoints.
 
-**Button.** An **Add to Collection** action sits after **Share View** in the
+**Button.** One **Add to Collection** button sits before **Share View** (when present) in the
 image viewer action bar for every authenticated role (students included) and
 only while the deployment flag is on. It shares the viewer-action rules:
 desaturated when the image is inactive or hidden by category, disabled with
 the "Exit canvas edit mode first" tooltip while canvas edit mode is active.
 
 **Dialog.** Opening it loads `GET /api/collections` (unfiltered) and keeps
-rows with `permissions.can_edit`, grouped as _My collections_ (owner is the
-signed-in user), _Program collections_ (program-owned) and _Other
-collections_ (anything else an admin may edit, e.g. orphaned). A client-side
-name filter narrows the list. Rows show name, image count and a type chip.
+rows with `permissions.can_edit`. With domains enabled, filing determines
+the section: **Course Collections** (with category path) or **Personal
+Collections**. Instructors and admins see Course first; staff and students
+see Personal first. Empty sections disappear. Rows show name, image count,
+type and the shared access cue. The legacy layout groups by ownership.
+One client-side name filter narrows all sections.
 The dialog takes `imageIds: number[]` so the multi-select flow (#1418) can
 reuse it; the viewer passes the selected image.
 
@@ -1969,7 +2098,7 @@ whole-replace `PUT /api/collections/{id}/images` with `[...existing,
 **View collection** navigates with `handleOpenCollection` → `?collection={id}`
 (same history entry as opening a card), so back returns to the image.
 
-**New collection…** opens the shared `CollectionEditDialog` in create mode;
+**New Collection…** opens the shared `CollectionEditDialog` in create mode;
 `createCollectionWithImages` posts the form with `image_ids` preset to the
 selected image(s) and the success snackbar offers **View collection**. Form
 errors stay inside the create dialog as on the collections pages.
@@ -2214,7 +2343,7 @@ sequence filmstrip and sequence Manage tiles use — and the
 member's caption. Slots are local `useDraggable` + `useDroppable` pairs
 (`cmi-` sources, `cms-` targets) in the dialog's own `DragDropProvider`; dropping a member on another **swaps** the two
 positions, so the rest of the map never shifts. Removal, Multi-select and
-Choose images work as below (a removal closes the gap; an addition takes
+Search for images work as below (a removal closes the gap; an addition takes
 the next empty position), and Done commits the slot order as the same
 whole-list `PUT …/images`. The dialog uses MUI `maxWidth="sm"` for
 synchronized collections so the two-column map isn't stranded in
@@ -2425,7 +2554,7 @@ and no Collections chip appears.
 
 **Multi-select (image and category results) — picker mode only.** The
 select layer exists only when the modal opens as a collection-image picker
-(`initialSelectMode` — currently the Manage dialog's **Choose images** flow,
+(`initialSelectMode` — currently the Manage dialog's **Search for images** flow,
 `requestCollectionImageSearch`); the normal search never shows a Select
 toggle, checkboxes, or the footer. The picker also narrows the chip row to
 just the two addable kinds — **Categories** and **Images**, pre-applied —
@@ -2524,14 +2653,18 @@ Versions are resolved by `useCollectionsData.saveOwners` / `.transfer`,
 which serialize with reorder/viewport saves through the shared mutation
 queue and fetch the freshest record first when the collection is not the
 open detail (e.g. card-level reassignment). A saved row that no longer
-matches the current filters — reassigned away under **My collections**, or
+matches the current filters — reassigned away under **Owned by me**, or
 adopted out of **No owner (orphaned)** — leaves the list.
 
-**Detail header.** The owner line reads "Managed by …" for both management
-styles (#1567) — "Managed by program _X_" for program-owned collections and
-"Managed by _A, B_" for user-owned ones (names joined via
-`describeCollectionOwners`) — with _No owner_ left bare for orphans. The
-`canTransfer` owners affordance beside it is the transfer-horizontal
+**Detail header.** With domains enabled, unfiled records read "Personal
+Collection owned by …" even when a legacy program restriction is present.
+An orphan reads "Personal Collection · No owner". Course collections and
+the legacy layout retain "Managed by …" or the bare "No owner".
+Both domains use the table's neutral **You** chip instead of the viewer's
+name only when the viewer is the sole individual owner. Otherwise the
+line lists the actual names, including legacy co-owners and programs.
+Personal details omit the owners action. Where available, the
+`canTransfer` owners affordance beside the line is the transfer-horizontal
 (`SwapHoriz`) icon, not a pencil. The line sits right-aligned on the
 header's second row — the sequence-only thumbnails toggle at the far
 right — while the access cue and — for `restricted` — a chip per

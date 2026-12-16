@@ -260,6 +260,13 @@ exposure separately via `collections.studentAccess` below. Only the API pod need
 (no migration: the collections tables are additive and already present). See
 [`docs/collections.md`](../../docs/collections.md).
 
+`collections.domainsEnabled` defaults to `false` and renders
+`COLLECTION_DOMAINS_ENABLED` on **both API and worker**. Keep them in sync:
+image processing retries and database imports also validate destinations.
+It is independent of student access. See the
+[contract and cutover checklist](../../docs/collections.md#collection-domains-2153)
+before changing the value.
+
 `collections.studentAccess` renders `COLLECTIONS_STUDENT_ACCESS` on the API
 pod and defaults to `true`. With collections enabled, setting it to `false`
 hides all collections surfaces from students (404, including owned collections)

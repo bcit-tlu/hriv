@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useState } from 'react'
+import { CollectionDomainsContext } from '../useFeatures'
 import Box from '@mui/material/Box'
 import FormControl from '@mui/material/FormControl'
 import IconButton from '@mui/material/IconButton'
@@ -25,6 +26,7 @@ import { MAX_DEPTH } from '../types'
 import { useColorMode } from '../useColorMode'
 import AccessCue from './AccessCue'
 import AddCategoryDialog from './AddCategoryDialog'
+import { isCategoryHiddenInTree } from '../treeUtils'
 import CategoryRestrictionIcons from './CategoryRestrictionIcons'
 import EditCategoryDialog from './EditCategoryDialog'
 import { fetchCollections } from '../api'
@@ -171,9 +173,10 @@ export default function CategoryPickerSelect({
   // The "Personal" group (#2098): the caller's own unfiled collections that
   // hold images. Fetched once per mount — converts are rare mid-session, and
   // filed leaves ride the always-fresh `categories` prop.
+  const domainsEnabled = useContext(CollectionDomainsContext)
   const [personalHomes, setPersonalHomes] = useState<CollectionSummary[]>([])
   useEffect(() => {
-    if (!includeCollections) return
+    if (!includeCollections || domainsEnabled) return
     let cancelled = false
     fetchCollections({ mine: true, uncategorized: true })
       .then((rows) => {
@@ -191,7 +194,7 @@ export default function CategoryPickerSelect({
     return () => {
       cancelled = true
     }
-  }, [includeCollections])
+  }, [includeCollections, domainsEnabled])
 
   const collectionLabelById = useMemo(() => {
     const map = new Map<number, string>()
@@ -690,12 +693,13 @@ export default function CategoryPickerSelect({
               </MenuItem>
             )
           })}
-          {includeCollections && personalHomes.length > 0 && (
+          {includeCollections && !domainsEnabled && personalHomes.length > 0 && (
             <ListSubheader disableSticky sx={{ lineHeight: '32px' }}>
               Personal
             </ListSubheader>
           )}
           {includeCollections &&
+            !domainsEnabled &&
             personalHomes.map((collection) => (
               <MenuItem
                 key={`personal-${collection.id}`}
@@ -728,6 +732,7 @@ export default function CategoryPickerSelect({
           onClose={() => setAddDialogOpen(false)}
           onAdd={handleAddCategory}
           parentLabel={addParentLabel}
+          ancestorHidden={addDialogOpen && isCategoryHiddenInTree(categories, addParentId)}
           siblingNames={addSiblingNames}
           programs={programs}
           inheritedProgramIds={addInheritedProgramIds}
