@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.1.0](https://github.com/bcit-tlu/hriv/compare/frontend-v3.0.1...frontend-v3.1.0) (2026-12-16)
+
+
+### Features
+
+* **collections:** align Course visibility with categories and link directly to collections ([#2165](https://github.com/bcit-tlu/hriv/issues/2165)) ([625d23e](https://github.com/bcit-tlu/hriv/commit/625d23e7af953008f7e641ab19ae5192e28a62e2))
+* **frontend:** add Manage Collections inventory for Course and Personal collections ([#2161](https://github.com/bcit-tlu/hriv/issues/2161)) ([fe65b98](https://github.com/bcit-tlu/hriv/commit/fe65b98dea731b498b884cbd1707d5b769a686ae))
+* **frontend:** create and edit collections in their destination context ([#2164](https://github.com/bcit-tlu/hriv/issues/2164)) ([b276676](https://github.com/bcit-tlu/hriv/commit/b276676e88836608239a7a6f301fb7495abc93b5))
+* **frontend:** dedicate the app-bar gallery to Personal Collections ([#2162](https://github.com/bcit-tlu/hriv/issues/2162)) ([4396022](https://github.com/bcit-tlu/hriv/commit/43960221e135619c499b357b4af883f0a6c04c4e))
+
 ## [3.0.1](https://github.com/bcit-tlu/hriv/compare/frontend-v3.0.0...frontend-v3.0.1) (2026-12-13)
 
 
