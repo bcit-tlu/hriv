@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.0](https://github.com/bcit-tlu/hriv/compare/frontend-v3.2.0...frontend-v3.3.0) (2026-12-18)
+
+
+### Features
+
+* move linked originals without rebuilding collections ([#2171](https://github.com/bcit-tlu/hriv/issues/2171)) ([84d97d5](https://github.com/bcit-tlu/hriv/commit/84d97d53d39aa84e9e39322b966550a3aaf03f5e))
+
 ## [3.2.0](https://github.com/bcit-tlu/hriv/compare/frontend-v3.1.0...frontend-v3.2.0) (2026-12-16)
 
 
