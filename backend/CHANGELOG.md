@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.0](https://github.com/bcit-tlu/hriv/compare/backend-v4.1.0...backend-v4.2.0) (2026-12-17)
+
+
+### Features
+
+* allow standalone cover uploads for Browse categories and collections ([#2167](https://github.com/bcit-tlu/hriv/issues/2167)) ([396b62c](https://github.com/bcit-tlu/hriv/commit/396b62c6359f887d3aeaa0c10bb75d0f0156666a))
+
 ## [4.1.0](https://github.com/bcit-tlu/hriv/compare/backend-v4.0.0...backend-v4.1.0) (2026-12-16)
 
 

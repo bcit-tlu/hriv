@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.2.0](https://github.com/bcit-tlu/hriv/compare/frontend-v3.1.0...frontend-v3.2.0) (2026-12-16)
+
+
+### Features
+
+* allow standalone cover uploads for Browse categories and collections ([#2167](https://github.com/bcit-tlu/hriv/issues/2167)) ([396b62c](https://github.com/bcit-tlu/hriv/commit/396b62c6359f887d3aeaa0c10bb75d0f0156666a))
+
+
+### Bug Fixes
+
+* **frontend:** mark hidden images in collections ([#2081](https://github.com/bcit-tlu/hriv/issues/2081)) ([4c97e35](https://github.com/bcit-tlu/hriv/commit/4c97e35aa18982ee9f1984c07aa60564d51095bb))
+
 ## [3.1.0](https://github.com/bcit-tlu/hriv/compare/frontend-v3.0.1...frontend-v3.1.0) (2026-12-16)
 
 

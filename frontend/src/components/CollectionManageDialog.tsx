@@ -13,11 +13,13 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
 import Checkbox from '@mui/material/Checkbox'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
 import Menu from '@mui/material/Menu'
+import Switch from '@mui/material/Switch'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate'
@@ -40,19 +42,31 @@ import { move } from '@dnd-kit/helpers'
 import { PointerActivationConstraints } from '@dnd-kit/dom'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
 
-import { userMessage, type ApiImage, type CollectionRef, type LinkedOriginalMove } from '../api'
+import {
+  ApiError,
+  fetchImage,
+  updateImage,
+  userMessage,
+  type ApiImage,
+  type CollectionRef,
+  type LinkedOriginalMove,
+} from '../api'
 import { AuthContext } from '../authContextValue'
 import { fitsCollectionCapacity } from '../useAddToCollection'
+import { apiImageToItem } from '../collectionUtils'
+import { isCategoryHiddenInTree } from '../treeUtils'
 import type { Category, Collection, CollectionMember as ImageItem, Group, Program } from '../types'
+import HiddenImageBadge, { HIDDEN_IMAGE_BADGE_LABEL } from './HiddenImageBadge'
 import RenewingThumbnail from './RenewingThumbnail'
 import LinkedMemberBadge from './LinkedMemberBadge'
+import PositionChip from './PositionChip'
 import MoveImageDialog from './MoveImageDialog'
 import MoveOriginalsDialog, { type OriginalRow } from './MoveOriginalsDialog'
 import type { PickerDestination } from './categoryOptionUtils'
 
 /**
  * Member-management surface for a collection (#1566) — a miniature Browse:
- * the full member list as filmstrip-size tiles (72×72 thumbs) that reorder
+ * the full member list as square-thumb tiles (120×120) that reorder
  * by drag-and-drop, a per-tile remove control, and a Multi-select mode that
  * picks members for a staged bulk remove (#1567). "Search for images" opens
  * the global search modal so picked images join through the standard add flow.
@@ -96,6 +110,12 @@ export interface CollectionManageDialogProps {
   onAddImages?: (stageAdd: StageAddImages) => void
   /** Refresh a member's tokenized URLs after the thumb's renewal. */
   onImageRenewed: (image: ApiImage) => void
+  /**
+   * Re-fetch the open collection and push it into the `collection` prop,
+   * resolving with it. The hide toggle uses it after a version conflict to
+   * learn whether the image is still a member and adopt its current fields.
+   */
+  onReloadCollection?: () => Promise<Collection>
   onError: (message: string) => void
   /** Admin "view all" opt-in (#1985) — rides member-thumbnail renews on
    *  elevated private collections. */
@@ -113,12 +133,13 @@ export interface CollectionManageDialogProps {
    * Homed-member Move (#2101): writes immediately through the destination
    *  picker — never a staged membership edit. Rejects with an ApiError to
    *  surface the message; the dialog stays open so the pick can be retried.
+   *  Resolves with the moved image, whose bumped version the draft adopts.
    */
   onMoveImage?: (
     image: ImageItem,
     destination: PickerDestination,
     keepLink: boolean,
-  ) => Promise<unknown>
+  ) => Promise<ApiImage>
   /** Homed-member Delete — writes immediately; the image is binned. */
   onDeleteImage?: (image: ImageItem) => Promise<unknown>
   /**
@@ -168,34 +189,88 @@ const POSITION_ITEM_TYPE = 'collection-manage-position'
 const SLOT_WIDTH = 200
 const SLOT_THUMB_HEIGHT = 130
 
+/** Screen-reader suffix for a hidden member — the tile face's aria-label
+    masks the badge's own name. */
+const hiddenSuffix = (image: ImageItem) =>
+  image.active ? '' : ` (${HIDDEN_IMAGE_BADGE_LABEL.toLowerCase()})`
+
 /** Shared chrome for the corner remove badge — the sortable tile renders it
     as a real IconButton, the drag overlay as a decorative copy. */
-const removeBadgeSx = {
+/** Corner chrome on a tile's thumb — inside its top-right. */
+const slotCornerSx = {
   position: 'absolute',
-  top: -8,
-  right: 0,
-  bgcolor: 'background.paper',
-  boxShadow: 1,
-  width: 22,
-  height: 22,
-  '& svg': { fontSize: 14 },
+  top: 6,
+  right: 6,
+  zIndex: 1,
 } as const
+
+/** 28px corner chip. The outline keeps
+    the disc visible on a position slot's near-black letterbox, not just on
+    a photo. */
+const removeBadgeSx = {
+  ...slotCornerSx,
+  bgcolor: 'background.paper',
+  border: 1,
+  borderColor: 'divider',
+  boxShadow: 1,
+  width: 28,
+  height: 28,
+  '& svg': { fontSize: 18 },
+} as const
+
+/** The corner ✕ on a Manage tile — one component so the sequence grid and
+    the synchronized position map always draw the same badge. */
+function RemoveBadge({
+  name,
+  tooltip,
+  disabled,
+  onClick,
+}: {
+  name: string
+  tooltip: string
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <Tooltip title={tooltip}>
+      <IconButton
+        size="small"
+        aria-label={`Remove ${name} from collection`}
+        disabled={disabled}
+        onClick={onClick}
+        sx={{
+          ...removeBadgeSx,
+          '&:hover': { bgcolor: 'error.light', color: 'error.contrastText' },
+        }}
+      >
+        <CloseIcon />
+      </IconButton>
+    </Tooltip>
+  )
+}
+
+/** Sequence-grid thumb edge; the tile is exactly this wide so corner chrome
+    sits on the thumb. */
+const MEMBER_THUMB_SIZE = 120
 
 /** Thumb + caption shared by the sortable tile and the drag overlay replica. */
 function MemberTileFace({
   image,
   collectionId,
+  position,
   adminAccess = false,
   onImageRenewed,
 }: {
   image: ImageItem
   collectionId?: number
+  /** 1-based place in the sequence. */
+  position: number
   adminAccess?: boolean
   onImageRenewed: (image: ApiImage) => void
 }) {
   return (
     <>
-      <Box sx={{ width: 72, mx: 'auto' }}>
+      <Box sx={{ position: 'relative', width: MEMBER_THUMB_SIZE }}>
         <RenewingThumbnail
           image={{ ...image, thumb: image.slot?.thumb || image.thumb }}
           renewThumb={
@@ -208,8 +283,17 @@ function MemberTileFace({
           alt=""
           onImageRenewed={onImageRenewed}
           draggable={false}
-          sx={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 1, display: 'block' }}
+          sx={{
+            width: MEMBER_THUMB_SIZE,
+            height: MEMBER_THUMB_SIZE,
+            objectFit: 'cover',
+            borderRadius: 1,
+            display: 'block',
+            ...(image.active ? {} : { filter: 'grayscale(100%)' }),
+          }}
         />
+        <PositionChip position={position} sx={{ right: 6, bottom: 6, zIndex: 1 }} />
+        {!image.active && <HiddenImageBadge size={40} sx={{ zIndex: 1 }} />}
       </Box>
       <Typography
         variant="caption"
@@ -221,35 +305,6 @@ function MemberTileFace({
         {image.slot?.label || image.name}
       </Typography>
     </>
-  )
-}
-
-/** Numbered pane-position badge on a position-map slot (#1614). */
-function PositionBadge({ position }: { position: number }) {
-  return (
-    <Box
-      component="span"
-      aria-hidden
-      sx={{
-        position: 'absolute',
-        top: 8,
-        left: 8,
-        zIndex: 1,
-        width: 24,
-        height: 24,
-        borderRadius: '50%',
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        bgcolor: 'primary.main',
-        color: 'primary.contrastText',
-        typography: 'caption',
-        fontWeight: 600,
-        boxShadow: 1,
-      }}
-    >
-      {position}
-    </Box>
   )
 }
 
@@ -289,9 +344,16 @@ function PositionTileFace({
           alt=""
           onImageRenewed={onImageRenewed}
           draggable={false}
-          sx={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+          sx={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            display: 'block',
+            ...(image.active ? {} : { filter: 'grayscale(100%)' }),
+          }}
         />
-        <PositionBadge position={position} />
+        <PositionChip position={position} sx={{ right: 6, bottom: 6, zIndex: 1 }} />
+        {!image.active && <HiddenImageBadge size={40} sx={{ zIndex: 1 }} />}
       </Box>
       <Typography
         variant="caption"
@@ -305,13 +367,64 @@ function PositionTileFace({
   )
 }
 
-/** Corner chrome on a position-map slot — inside the thumb's top-right. */
-const slotCornerSx = {
-  position: 'absolute',
-  top: 6,
-  right: 6,
-  zIndex: 1,
-} as const
+/** Per-image hide/show control (admins and instructors). Unlike the rest of
+    the dialog it saves immediately: `active` is an image field, not part of
+    the staged member list. */
+interface HideToggleState {
+  /** Image sits in a hidden category — showing it here would change nothing. */
+  categoryHidden: boolean
+  /** A hide/show request for this image is in flight. */
+  pending: boolean
+  onToggle: (image: ImageItem) => void
+}
+
+/** "Visible" switch under a tile's caption — outside the thumb and always
+    shown, so it needs no hover, and its label is part of the tap target on
+    touch. On = visible to students. A locked image (hidden category) is off
+    and disabled. */
+function HideToggleSwitch({
+  image,
+  state,
+  disabled,
+}: {
+  image: ImageItem
+  state: HideToggleState
+  disabled: boolean
+}) {
+  const name = image.slot?.label || image.name
+  const hidden = !image.active
+  const locked = state.categoryHidden
+  const label = hidden || locked ? 'Hidden' : 'Visible'
+  return (
+    <Tooltip
+      title={locked ? 'Hidden by Category' : hidden ? 'Show to students' : 'Hide from students'}
+    >
+      {/* A disabled switch fires no events, so the tooltip needs a host. */}
+      <Box component="span" sx={{ display: 'flex' }}>
+        <FormControlLabel
+          label={label}
+          control={
+            <Switch
+              size="small"
+              checked={!hidden && !locked}
+              disabled={locked || disabled || state.pending}
+              onChange={() => state.onToggle(image)}
+              data-testid={`hide-toggle-${memberKey(image)}`}
+              slotProps={{
+                input: {
+                  // Starts with the visible label (label-in-name).
+                  'aria-label': locked ? `Hidden by category: ${name}` : `${label}: ${name}`,
+                },
+              }}
+            />
+          }
+          slotProps={{ typography: { variant: 'caption', color: 'text.secondary' } }}
+          sx={{ m: 0, ml: -0.75 }}
+        />
+      </Box>
+    </Tooltip>
+  )
+}
 
 interface PositionSlotTileProps {
   image: ImageItem
@@ -325,6 +438,8 @@ interface PositionSlotTileProps {
   onRemove: (image: ImageItem) => void
   onToggleSelect: (image: ImageItem) => void
   onImageRenewed: (image: ApiImage) => void
+  /** Present only for callers with hide authority. */
+  hideToggle?: HideToggleState
 }
 
 /** One synchronized-viewer position (#1614). The slot is both a draggable
@@ -341,6 +456,7 @@ function PositionSlotTile({
   onRemove,
   onToggleSelect,
   onImageRenewed,
+  hideToggle,
 }: PositionSlotTileProps) {
   const { ref, handleRef, isDragSource } = useDraggable({
     id: itemIdFor(memberKey(image)),
@@ -396,8 +512,8 @@ function PositionSlotTile({
           aria-checked={selecting ? selected : undefined}
           aria-label={
             selecting
-              ? `Select ${image.slot?.label || image.name}`
-              : `Drag to swap position ${position}, ${image.slot?.label || image.name}`
+              ? `Select ${image.slot?.label || image.name}${hiddenSuffix(image)}`
+              : `Drag to swap position ${position}, ${image.slot?.label || image.name}${hiddenSuffix(image)}`
           }
           onKeyDown={selecting ? handleSelectKeyDown : undefined}
           sx={{
@@ -448,25 +564,15 @@ function PositionSlotTile({
             }}
           />
         ) : (
-          <Tooltip title="Remove image">
-            <IconButton
-              size="small"
-              aria-label={`Remove ${image.slot?.label || image.name} from collection`}
-              disabled={disabled}
-              onClick={() => onRemove(image)}
-              sx={{
-                ...slotCornerSx,
-                width: 22,
-                height: 22,
-                bgcolor: 'background.paper',
-                boxShadow: 1,
-                '& svg': { fontSize: 14 },
-                '&:hover': { bgcolor: 'error.light', color: 'error.contrastText' },
-              }}
-            >
-              <CloseIcon />
-            </IconButton>
-          </Tooltip>
+          <RemoveBadge
+            name={image.slot?.label || image.name}
+            tooltip="Remove image"
+            disabled={disabled}
+            onClick={() => onRemove(image)}
+          />
+        )}
+        {hideToggle && !selecting && (
+          <HideToggleSwitch image={image} state={hideToggle} disabled={disabled} />
         )}
       </Box>
     </Box>
@@ -494,7 +600,7 @@ function EmptyPositionSlot({ position }: { position: number }) {
         <Typography variant="caption" color="text.secondary">
           Empty
         </Typography>
-        <PositionBadge position={position} />
+        <PositionChip position={position} sx={{ right: 6, bottom: 6, zIndex: 1 }} />
       </Box>
     </Box>
   )
@@ -512,6 +618,8 @@ interface SortableMemberTileProps {
   onRemove: (image: ImageItem) => void
   onToggleSelect: (image: ImageItem) => void
   onImageRenewed: (image: ApiImage) => void
+  /** Present only for callers with hide authority. */
+  hideToggle?: HideToggleState
   /** Collection homes (#2101) — drives the linked badge and the
    *  homed-member Move/Delete corner menu. */
   homesEnabled?: boolean
@@ -523,7 +631,7 @@ interface SortableMemberTileProps {
   onDeleteClick?: (image: ImageItem) => void
 }
 
-/** One member tile — a 72×72 thumb over a one-line caption, like a
+/** One member tile — a square thumb over a one-line caption, like a
     miniature Browse tile. The sortable `ref` rides the outer wrapper so the
     drag transform moves the corner remove badge with the tile; `handleRef`
     scopes the activator (role/tabindex/listeners) to the tile face only, so
@@ -540,6 +648,7 @@ function SortableMemberTile({
   onRemove,
   onToggleSelect,
   onImageRenewed,
+  hideToggle,
   homesEnabled = false,
   homedHere = false,
   onMoveClick,
@@ -581,7 +690,7 @@ function SortableMemberTile({
       onClick={selectable ? toggleSelect : undefined}
       sx={{
         position: 'relative',
-        width: 96,
+        width: MEMBER_THUMB_SIZE,
         // The whole source dims mid-drag — face and corner badge together.
         opacity: isDragSource ? 0.4 : disabled ? 0.6 : 1,
         borderRadius: 1,
@@ -589,6 +698,7 @@ function SortableMemberTile({
         outlineColor: 'primary.main',
         // Air between the selection outline and the caption (#1567).
         p: selecting ? 0.5 : 0,
+        boxSizing: 'content-box',
       }}
     >
       <Box
@@ -600,7 +710,11 @@ function SortableMemberTile({
         tabIndex={0}
         role={selectable ? 'checkbox' : 'button'}
         aria-checked={selectable ? selected : undefined}
-        aria-label={selectable ? `Select ${imageLabel}` : `Drag to reorder ${imageLabel}`}
+        aria-label={
+          selectable
+            ? `Select ${imageLabel}${hiddenSuffix(image)}`
+            : `Drag to reorder ${imageLabel}${hiddenSuffix(image)}`
+        }
         onKeyDown={selectable ? handleSelectKeyDown : undefined}
         sx={{
           cursor: selecting
@@ -618,12 +732,11 @@ function SortableMemberTile({
         <MemberTileFace
           collectionId={collectionId}
           image={image}
+          position={index + 1}
           adminAccess={adminAccess}
           onImageRenewed={onImageRenewed}
         />
       </Box>
-      {/* Design-A linked-member marker (#2100/#2101) — top-left, mirroring
-          the corner control exactly. Homed members carry no mark. */}
       {homesEnabled && !homedHere && (
         <LinkedMemberBadge
           homeLabel={linkedHomeLabel(image)}
@@ -634,22 +747,15 @@ function SortableMemberTile({
       )}
       {selecting ? (
         selectable ? (
-          // A stock MUI checkbox as the visual state cue (#1567) — decorative:
-          // the face carries the checkbox role, so this never needs to be
-          // focusable or clickable itself. It sits ON the thumb's top-left
-          // corner (inside the tile's click bounds — an overhanging checkbox
-          // drops the clicks that land on its protruding half) and stays
-          // medium-sized so the hit target reads as generous, not fiddly.
           <Checkbox
             checked={selected}
             tabIndex={-1}
             inputProps={{ 'aria-hidden': true }}
             data-testid={`select-indicator-${memberKey(image)}`}
             sx={{
-              position: 'absolute',
-              top: 4,
-              left: 14,
-              zIndex: 1,
+              ...slotCornerSx,
+              top: 10,
+              right: 10,
               p: 0,
               pointerEvents: 'none',
               // Native-checkbox look: opaque white inside the outline.
@@ -723,27 +829,20 @@ function SortableMemberTile({
           </Menu>
         </>
       ) : homesEnabled && homedHere ? null : (
-        <Tooltip
-          title={
+        <RemoveBadge
+          name={imageLabel}
+          tooltip={
             homesEnabled
               ? // Linked member (#2101): removal is collection-local only.
                 'Remove from this collection — the image stays where it lives'
               : 'Remove image'
           }
-        >
-          <IconButton
-            size="small"
-            aria-label={`Remove ${imageLabel} from collection`}
-            disabled={disabled}
-            onClick={() => onRemove(image)}
-            sx={{
-              ...removeBadgeSx,
-              '&:hover': { bgcolor: 'error.light', color: 'error.contrastText' },
-            }}
-          >
-            <CloseIcon />
-          </IconButton>
-        </Tooltip>
+          disabled={disabled}
+          onClick={() => onRemove(image)}
+        />
+      )}
+      {hideToggle && !selecting && (
+        <HideToggleSwitch image={image} state={hideToggle} disabled={disabled} />
       )}
     </Box>
   )
@@ -757,6 +856,7 @@ export default function CollectionManageDialog({
   markersEnabled = false,
   onAddImages,
   onImageRenewed,
+  onReloadCollection,
   onError,
   adminAccess = false,
   collectionHomesEnabled = false,
@@ -774,6 +874,8 @@ export default function CollectionManageDialog({
 }: CollectionManageDialogProps) {
   const auth = useContext(AuthContext)
   const currentUser = auth?.currentUser ?? null
+  // Hide authority = admin/instructor, the same rule the image PATCH enforces.
+  const canHide = auth?.canEditContent ?? false
   // Draft member list — seeded from the collection per open session and
   // committed once by Done (#1567). `draftRef` is the synchronous mirror so
   // the stage-add channel (invoked by App while the modal is open) always
@@ -877,9 +979,26 @@ export default function CollectionManageDialog({
     const newSet = new Set(newKeys)
     baselineKeysRef.current = newKeys
     setBaselineIds(newKeys)
-    const draftKeys = draftRef.current.map((img) => memberKey(img))
+    // With Markers a staged whole-image pick carries a draft key, so when a
+    // co-owner saves the same image here (e.g. moves it in) it arrives under
+    // a real slot id the key checks below can't match. Swap the pick for the
+    // saved slot in place so Done can't save the image twice; saved views
+    // and Board views of the same image stay distinct.
+    const isWholeImage = (img: ImageItem) =>
+      img.markerId == null && img.slot?.viewport_state == null && img.slot?.label == null
+    const arrivedWhole = new Map(
+      collection.images
+        .filter((img) => !prevSet.has(memberKey(img)) && isWholeImage(img))
+        .map((img) => [img.id, img]),
+    )
+    const draftNow = draftRef.current.map((img) => {
+      const k = memberKey(img)
+      const stagedPick = !prevSet.has(k) && !newSet.has(k) && isWholeImage(img)
+      return (stagedPick && arrivedWhole.get(img.id)) || img
+    })
+    const draftKeys = draftNow.map((img) => memberKey(img))
     const draftSet = new Set(draftKeys)
-    const stagedAdds = draftRef.current.filter((img) => !prevSet.has(memberKey(img)))
+    const stagedAdds = draftNow.filter((img) => !prevSet.has(memberKey(img)))
     // "Order untouched" = surviving members still in baseline order with
     // additions trailing — the user never reordered. Then adopt the server's
     // fresh order for the survivors: keeping the stale order would make the
@@ -906,9 +1025,7 @@ export default function CollectionManageDialog({
             ...stagedAdds.filter((img) => !newSet.has(memberKey(img))),
           ]
         : [
-            ...draftRef.current.filter(
-              (img) => !prevSet.has(memberKey(img)) || newSet.has(memberKey(img)),
-            ),
+            ...draftNow.filter((img) => !prevSet.has(memberKey(img)) || newSet.has(memberKey(img))),
             ...collection.images.filter(
               (img) => !prevSet.has(memberKey(img)) && !draftSet.has(memberKey(img)),
             ),
@@ -1051,6 +1168,83 @@ export default function CollectionManageDialog({
     [updateDraft],
   )
 
+  // Image ids with a hide/show request in flight.
+  const [pendingHideIds, setPendingHideIds] = useState<ReadonlySet<number>>(new Set())
+  /** Apply `patch` to every draft member backed by `imageId` (Board views
+      of one image share its `active` flag). */
+  const patchImageInDraft = useCallback(
+    (imageId: number, patch: Partial<ImageItem>) => {
+      updateDraft(draftRef.current.map((img) => (img.id === imageId ? { ...img, ...patch } : img)))
+    },
+    [updateDraft],
+  )
+  const toggleHidden = useCallback(
+    async (image: ImageItem) => {
+      const nextActive = !image.active
+      setPendingHideIds((prev) => new Set(prev).add(image.id))
+      patchImageInDraft(image.id, { active: nextActive })
+      try {
+        const updated = await updateImage(image.id, { active: nextActive }, image.version)
+        const fresh = apiImageToItem(updated)
+        patchImageInDraft(image.id, { active: fresh.active, version: fresh.version })
+        // Refreshes the open collection's members behind the dialog.
+        onImageRenewed(updated)
+      } catch (err) {
+        patchImageInDraft(image.id, { active: image.active })
+        // The 409 carries no current image and the draft's version is now
+        // stale. Reload the collection, not just the image: a move out of
+        // this collection also bumps the version, and its tile must go (the
+        // member merge drops it) rather than adopt the new version and let a
+        // retry hide the image at its new home; a move in bumps the
+        // collection's version, which Done needs. Only an unsaved addition
+        // the collection still lacks is re-fetched on its own.
+        const stagedAdd = !baselineKeysRef.current.includes(memberKey(image))
+        if (
+          err instanceof ApiError &&
+          err.status === 409 &&
+          (onReloadCollection != null || stagedAdd)
+        ) {
+          try {
+            let member =
+              onReloadCollection != null
+                ? (await onReloadCollection()).images.find((img) => img.id === image.id)
+                : undefined
+            if (member == null && stagedAdd) member = apiImageToItem(await fetchImage(image.id))
+            if (member == null) {
+              onError('This image was moved out of this collection by someone else.')
+            } else {
+              patchImageInDraft(image.id, {
+                active: member.active,
+                version: member.version,
+                categoryId: member.categoryId,
+              })
+              onError('This image was changed by someone else. It now shows its latest state.')
+            }
+          } catch (refreshErr) {
+            onError(userMessage(refreshErr, 'Failed to reload the image.'))
+          }
+        } else {
+          onError(userMessage(err, `Failed to ${nextActive ? 'show' : 'hide'} the image.`))
+        }
+      } finally {
+        setPendingHideIds((prev) => {
+          const next = new Set(prev)
+          next.delete(image.id)
+          return next
+        })
+      }
+    },
+    [patchImageInDraft, onImageRenewed, onReloadCollection, onError],
+  )
+  const hideToggleFor = (image: ImageItem): HideToggleState | undefined =>
+    canHide
+      ? {
+          categoryHidden: isCategoryHiddenInTree(categories, image.categoryId),
+          pending: pendingHideIds.has(image.id),
+          onToggle: (img) => void toggleHidden(img),
+        }
+      : undefined
+
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const sourceId = String(event.operation.source?.id)
     if (!sourceId.startsWith(ITEM_PREFIX)) return
@@ -1165,8 +1359,9 @@ export default function CollectionManageDialog({
         destination.kind === 'collection' &&
         destination.collectionId === collection.id &&
         movingImage.homeCollectionId === collection.id
+      let moved: ApiImage
       try {
-        await onMoveImage(movingImage, destination, keepLink)
+        moved = await onMoveImage(movingImage, destination, keepLink)
       } catch (err) {
         // Keep the picker open so the destination can be retried.
         onError(userMessage(err, 'Failed to move the image.'))
@@ -1179,11 +1374,20 @@ export default function CollectionManageDialog({
       // Reflect the write in the draft, keyed on the IMAGE rather than the
       // clicked slot — a move acts on every slot the image occupies. With
       // keep-link the image stays as an ordinary linked member (the badge
-      // appears); otherwise it leaves.
+      // appears) and takes the move's category and bumped version: the reload
+      // merge skips unchanged keys, so the eye would miss a hidden destination
+      // category and a later If-Match hide would 409. Otherwise it leaves.
       updateDraft(
         keepLink
           ? draftRef.current.map((img) =>
-              img.id === movingImage.id ? { ...img, homeCollectionId: null } : img,
+              img.id === movingImage.id
+                ? {
+                    ...img,
+                    homeCollectionId: null,
+                    categoryId: moved.category_id,
+                    version: moved.version,
+                  }
+                : img,
             )
           : draftRef.current.filter((img) => img.id !== movingImage.id),
       )
@@ -1303,14 +1507,18 @@ export default function CollectionManageDialog({
         <DialogContent sx={{ position: 'relative', minHeight: 220 }}>
           {draft.length > 0 && (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              {selecting && canMoveHere
-                ? 'Select linked images to move their originals here or remove their links.'
-                : selecting
-                  ? 'Click thumbnails to select them, then use the button below to stage the ' +
+              {selecting
+                ? canMoveHere
+                  ? 'Select linked images to move their originals here or remove their links.'
+                  : 'Click thumbnails to select them, then use the button below to stage the ' +
                     'removal. Choose Multi-select again to go back to reordering.'
-                  : positional
+                : (positional
                     ? 'Drag an image over another to swap positions. Use X to remove a link. Choose Done to apply changes.'
-                    : 'Drag thumbnails to reorder. Use X to remove a link without deleting the image. Choose Done to apply changes.'}
+                    : 'Drag thumbnails to reorder. Use X to remove a link without deleting the image. Choose Done to apply changes.') +
+                  (canHide
+                    ? ' Use the Visible switch under an image to hide or show it for students ' +
+                      'everywhere; it saves right away.'
+                    : '')}
             </Typography>
           )}
           {/* Homed/linked counts render bottom-left in DialogActions
@@ -1359,6 +1567,7 @@ export default function CollectionManageDialog({
                         onRemove={(image) => remove(memberKey(image))}
                         onToggleSelect={toggleSelectImage}
                         onImageRenewed={onImageRenewed}
+                        hideToggle={hideToggleFor(img)}
                       />
                     ) : (
                       <EmptyPositionSlot key={`empty-${index}`} position={index + 1} />
@@ -1380,6 +1589,7 @@ export default function CollectionManageDialog({
                       onRemove={(image) => remove(memberKey(image))}
                       onToggleSelect={toggleSelectImage}
                       onImageRenewed={onImageRenewed}
+                      hideToggle={hideToggleFor(img)}
                       homesEnabled={collectionHomesEnabled}
                       homedHere={isHomedHere(img)}
                       onMoveHere={
@@ -1425,7 +1635,7 @@ export default function CollectionManageDialog({
                   <Box
                     aria-hidden
                     sx={{
-                      width: 96,
+                      width: MEMBER_THUMB_SIZE,
                       opacity: 0.9,
                       pointerEvents: 'none',
                       cursor: 'grabbing',
@@ -1436,6 +1646,9 @@ export default function CollectionManageDialog({
                       collectionId={collection?.id}
                       adminAccess={adminAccess}
                       image={activeImage}
+                      position={
+                        draft.findIndex((img) => memberKey(img) === memberKey(activeImage)) + 1
+                      }
                       onImageRenewed={onImageRenewed}
                     />
                     <Box

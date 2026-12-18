@@ -2343,8 +2343,9 @@ filmstrip, item selection, or navigation behavior.
 
 **Thumbnail strip.** `SequenceThumbnailStrip` renders `RenewingThumbnail`
 buttons _above_ the viewer
-(#1564), each carrying its 1-based sequence position as a small
-translucent chip at the thumbnail's bottom-right corner, with the `n of N`
+(#1564), each carrying its 1-based sequence position at the thumbnail's
+bottom-right corner — an 18px primary-colour pill, a smaller copy of the
+Manage dialog's position badge — with the `n of N`
 live-region position readout right-aligned on
 the strip's edge. The detail header's text-only **Show/Hide thumbnails**
 toggle (far right of the owner-line row) removes
@@ -2357,11 +2358,11 @@ the image container below the band (`viewportTopInset`, measured live) and
 `SequenceInfoDrawer`, and open side panel all sit below the strip rather
 than overlapping it (#2051).
 The
-current item is marked `aria-current` and framed by a 3 px primary ring —
-an `outline` pulled inside the thumbnail box with a negative
-`outline-offset` (an outward outline was clipped asymmetrically by the
-strip's `overflow-x` scroll port, which cropped the highlight before
-#1561). `onTileSourceRenewed` and the
+current item is marked `aria-current` and framed by a 2 px primary ring —
+an inset `::after` border layer inside the thumbnail box (an outward
+outline was clipped asymmetrically by the strip's `overflow-x` scroll port,
+which cropped the highlight before #1561; an inset outline vanished under a
+hidden image's greyscale `filter`, #2054). `onTileSourceRenewed` and the
 thumbnails' renewal callback flow through `onImageRenewed` →
 `useCollectionsData.renewCollectionImage`, which swaps the refreshed
 `ApiImage` into `detail` so short-lived tile/thumb tokens keep working.
@@ -2386,10 +2387,11 @@ image has failed, an error alert replaces the viewer.
 Manage dialog swaps the filmstrip grid for a **position map** that mirrors
 `SynchronizedCollectionViewer`'s pane layout: two members sit side by side,
 three or four fill a 2×2 grid (three leave a dashed **Empty** fourth cell).
-Each 200×130 slot carries a numbered position badge (1–4, the viewer's
-pane order) and the member's caption. Slots are local `useDraggable` +
-`useDroppable` pairs (`cmi-` sources, `cms-` targets) in the dialog's own
-`DragDropProvider`; dropping a member on another **swaps** the two
+Each 200×130 slot carries a position number (1–4, the viewer's pane
+order) in the bottom-right corner — the same minimal `PositionChip` the
+sequence filmstrip and sequence Manage tiles use — and the
+member's caption. Slots are local `useDraggable` + `useDroppable` pairs
+(`cmi-` sources, `cms-` targets) in the dialog's own `DragDropProvider`; dropping a member on another **swaps** the two
 positions, so the rest of the map never shifts. Removal, Multi-select and
 Search for images work as below (a removal closes the gap; an addition takes
 the next empty position), and Done commits the slot order as the same
@@ -2432,6 +2434,57 @@ confirmation. Staged additions dedupe by image id and enforce the
 four-image synchronized cap, reporting already/full outcomes through
 `onError`.
 
+**Hidden images (#2054).** A member whose image is hidden (`active=false`)
+renders a greyscale thumbnail plus `HiddenImageBadge` — an eye-off disc
+labelled "Hidden from students", centred on the thumbnail (28px in the
+filmstrip, 40px on Manage tiles, 24px in the synchronized fallback list) —
+in the sequence filmstrip, the synchronized fallback list and both Manage
+dialog layouts. The badge is a marker only; hiding is done with the Manage
+dialog's Visible switch. A hidden
+synchronized pane, and the sequence viewer while its current image is
+hidden, instead get `HiddenImageOverlay` — a dim scrim with a centred 64px
+eye-off (first in `viewportOverlay`, so drawers and edge arrows paint above
+it; `pointer-events: none` keeps the canvas interactive). The badge, not the greyscale, is
+the cue: a hidden collection already desaturates its whole filmstrip.
+Students never receive inactive members, so only non-students see it. Where
+a parent `aria-label` masks the badge's name (filmstrip thumbnails, Manage
+tile faces), the label gains a "(hidden from students)" suffix.
+
+**Hide toggle (#2054).** Callers with hide authority (`canEditContent`:
+admin/instructor — the same rule `PATCH /api/images/{id}` enforces) get a
+small **Visible** switch (MUI `Switch` in a `FormControlLabel`; on =
+visible to students, label "Visible" / "Hidden") under each Manage tile's
+caption. It sits outside the thumb and is always shown, so it needs no
+hover, and the label widens the tap target on touch; it is outside the drag
+handle, so it never starts a drag, and it unmounts in Multi-select mode
+like the ✕. Its accessible name starts with the visible label ("Visible:
+<name>", "Hidden: <name>"). An image in a hidden category shows the switch
+off and disabled ("Hidden by category: <name>"). Both layouts share the
+thumb corners (the hidden badge sits in the centre): the 28px ✕ (a
+`background.paper` disc with a `divider` outline, so it reads the same over
+a photo or a position slot's dark letterbox; or the Multi-select checkbox)
+top-right, and the position number (pane order, or
+sequence order on sequence tiles) bottom-right. Sequence tiles are 120×120
+squares. Unlike the rest of
+the dialog it is not staged: `active` is an image field, not membership, so a click PATCHes
+`{ active }` with the member's `version` immediately — optimistic in the
+draft, rolled back with an `onError` message on failure. A 409 version
+conflict carries no current image, so the dialog reloads the whole
+collection (`onReloadCollection` → `loadCollection`): a member someone
+moved out meanwhile (a move also bumps the version) drops out through the
+member merge instead of letting a retry hide the image at its new home,
+and a member still here adopts its current `active`, `version` and
+category so the next toggle sends a current If-Match. The reload also
+brings the collection's new version, so **Done** still saves after someone
+made an unsaved addition a member meanwhile; an unsaved addition the
+reloaded collection still lacks is re-fetched on its own (`fetchImage`) — and hands the
+response to `onImageRenewed`, which
+refreshes the open detail and the Browse tree. Hiding applies to the image
+everywhere, not just this collection. The toggle is disabled while its
+request is in flight, absent in Multi-select mode (like the ✕), and
+locked with a "Hidden by Category" tooltip when the image's category is
+hidden (`isCategoryHiddenInTree` over the `categories` prop).
+
 ### Synchronized collection viewer (#1417)
 
 **Where.** `components/SynchronizedCollectionViewer.tsx`, mounted by
@@ -2447,7 +2500,7 @@ render as panes — a side-by-side row for two, a 2×2 grid for three or four
 (#1561) — each a read-only `ImageViewer` with the same prop set as the
 sequence viewer (`canEditContent={false}`; stored annotations, locked
 overlays and measurement metadata pass through from `metadataExtra`). A
-caption under each pane shows the member name (plus an _inactive_ marker),
+caption under each pane shows the member name,
 then — when the image has a description — a **Description:** label plus the
 text clamped to one line, followed for staff by a lock-marked **Instructor
 note:** cell when set, either "…more" opening the description/instructor-note
@@ -2897,7 +2950,10 @@ temporary negative keys and do not allocate persisted slots until Done. Save
 retains existing slot ids; cancelling discards all staged additions.
 Whole-image search picks deduplicate by their source image id, including picks
 already staged in the draft. Board/Marker picks may intentionally add further
-slots for that same image.
+slots for that same image. If a co-owner saves a staged whole-image pick's
+image into the collection mid-edit (e.g. moves it in), the member merge swaps
+the pick for the saved whole-image slot in place, so **Done** can't save the
+image twice; staged Board views and saved views of that image stay distinct.
 
 Sequence filmstrips display slot crops without visible text underneath and open
 the copied viewport, even when consecutive steps use the same slide. Thumbnail

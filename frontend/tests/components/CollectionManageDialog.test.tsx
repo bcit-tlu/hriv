@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import * as api from '../../src/api'
 import { AuthContext } from '../../src/authContextValue'
 import type { AuthContextValue } from '../../src/authContextValue'
 import type { Collection, Role, User } from '../../src/types'
@@ -83,7 +84,10 @@ function makeAuth(role: Role): AuthContextValue {
     group_ids: [],
     group_names: [],
   }
-  return { currentUser } as AuthContextValue
+  return {
+    currentUser,
+    canEditContent: role === 'admin' || role === 'instructor',
+  } as AuthContextValue
 }
 
 function renderDialog(overrides: Partial<CollectionManageDialogProps> = {}, role?: Role) {
@@ -130,18 +134,39 @@ beforeEach(() => {
 })
 
 describe('CollectionManageDialog', () => {
-  it('renders every member as a filmstrip-size tile with its caption', () => {
+  it('renders every member as a square-thumb tile with its caption', () => {
     renderDialog()
     for (const id of [100, 101, 102]) {
       expect(screen.getByTestId(`manage-tile-${id}`)).toBeInTheDocument()
     }
     expect(screen.getByText('Slice 2')).toBeInTheDocument()
-    // Thumbs match the filmstrip's 72×72 box. alt="" keeps the tile's
+    // 120×120 square thumbs. alt="" keeps the tile's
     // aria-label + caption from double-announcing the name (redundant-alt).
     const tile = screen.getByTestId('manage-tile-100')
     const thumb = tile.querySelector('img')
-    expect(thumb).toHaveStyle({ width: '72px', height: '72px' })
+    expect(thumb).toHaveStyle({ width: '120px', height: '120px' })
     expect(thumb).toHaveAttribute('alt', '')
+    // Each tile carries its 1-based sequence number.
+    expect(within(screen.getByTestId('manage-tile-101')).getByText('2')).toBeInTheDocument()
+  })
+
+  it('marks a hidden member with a greyscale thumb and the hidden badge', () => {
+    renderDialog({
+      collection: manageCollection({
+        images: [
+          makeImage({ id: 100, name: 'Slice 1', sortOrder: 0 }),
+          makeImage({ id: 101, name: 'Slice 2', sortOrder: 1, active: false }),
+        ],
+      }),
+    })
+    const hidden = screen.getByTestId('manage-tile-101')
+    expect(within(hidden).getByTestId('hidden-image-badge')).toBeInTheDocument()
+    expect(hidden.querySelector('img')).toHaveStyle({ filter: 'grayscale(1)' })
+    expect(
+      screen.getByRole('button', { name: 'Drag to reorder Slice 2 (hidden from students)' }),
+    ).toBeInTheDocument()
+    const visible = screen.getByTestId('manage-tile-100')
+    expect(within(visible).queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
   })
 
   it('keeps the remove badge inside the sortable node but outside the activator (#1567)', () => {
@@ -364,6 +389,67 @@ describe('CollectionManageDialog', () => {
     // The commit keeps the staged removal AND the externally added member —
     // a stale-draft whole-replace would have silently deleted image 103.
     expect(onSaveMembers).toHaveBeenCalledWith([100, 102, 103])
+  })
+
+  it('swaps a staged whole-image pick for the slot a co-owner saved, so Done saves it once', async () => {
+    const user = userEvent.setup()
+    const onSaveMembers = vi.fn().mockResolvedValue(undefined)
+    const { props, rerender } = renderDialog({ markersEnabled: true, onSaveMembers })
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
+    const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
+    act(() => {
+      stageAdd([
+        makeImage({ id: 200, name: 'Picked' }),
+        makeImage({ id: 201, name: 'Also picked' }),
+      ])
+    })
+    // A co-owner moved image 200 in: it is now saved as slot 70.
+    const saved = {
+      ...makeImage({ id: 200, name: 'Picked', sortOrder: 3 }),
+      slot: { id: 70, viewport_state: null, thumb: null, label: null },
+    }
+    const fresh = manageCollection({ version: 2 })
+    fresh.images = [...fresh.images, saved]
+    rerender(<CollectionManageDialog {...props} collection={fresh} />)
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await vi.waitFor(() => expect(onSaveMembers).toHaveBeenCalled())
+    const [keys, members] = onSaveMembers.mock.calls[0]
+    expect(keys).toEqual([100, 101, 102, 70, -2])
+    expect(members.filter((m: { id: number }) => m.id === 200)).toEqual([saved])
+  })
+
+  it('keeps a staged Board view distinct from a whole-image slot a co-owner saved', async () => {
+    const user = userEvent.setup()
+    const onSaveMembers = vi.fn().mockResolvedValue(undefined)
+    const { props, rerender } = renderDialog({ markersEnabled: true, onSaveMembers })
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
+    const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
+    act(() => {
+      stageAdd([
+        {
+          ...makeImage({ id: 200, name: 'Picked' }),
+          markerId: 9,
+          slot: {
+            id: -9,
+            label: 'Detail',
+            thumb: null,
+            viewport_state: { x: 0.5, y: 0.5, zoom: 2 },
+          },
+        },
+      ])
+    })
+    const saved = {
+      ...makeImage({ id: 200, name: 'Picked', sortOrder: 3 }),
+      slot: { id: 70, viewport_state: null, thumb: null, label: null },
+    }
+    const fresh = manageCollection({ version: 2 })
+    fresh.images = [...fresh.images, saved]
+    rerender(<CollectionManageDialog {...props} collection={fresh} />)
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await vi.waitFor(() => expect(onSaveMembers).toHaveBeenCalled())
+    const [keys, members] = onSaveMembers.mock.calls[0]
+    expect(keys).toEqual([100, 101, 102, 70, -1])
+    expect(members.filter((m: { id: number }) => m.id === 200)).toHaveLength(2)
   })
 
   it('a membership change landing mid-open does not dirty an untouched draft (#1567)', async () => {
@@ -602,6 +688,18 @@ const slotOrder = () =>
   })
 
 describe('CollectionManageDialog — synchronized position map (#1614)', () => {
+  it('marks a hidden member in its position slot', () => {
+    const collection = syncCollection(2)
+    collection.images[1] = { ...collection.images[1], active: false }
+    renderDialog({ collection })
+    expect(
+      within(screen.getByTestId('manage-slot-2')).getByTestId('hidden-image-badge'),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('manage-slot-1')).queryByTestId('hidden-image-badge'),
+    ).toBeNull()
+  })
+
   it('lays a pair out side by side, matching the viewer', () => {
     renderDialog({ collection: syncCollection(2) })
     expect(screen.getByTestId('manage-position-map')).toBeInTheDocument()
@@ -817,6 +915,24 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
   it('renders no badges when the homes flag is off', () => {
     renderDialog({ collection: mixedCollection() })
     expect(screen.queryByTestId('linked-member-badge')).toBeNull()
+  })
+
+  it('keeps hidden linked members selectable and both badges distinct', async () => {
+    const user = userEvent.setup()
+    const collection = mixedCollection()
+    collection.images[1] = { ...collection.images[1], active: false }
+    renderDialog({ collection, collectionHomesEnabled: true })
+
+    const tile = screen.getByTestId('manage-tile-101')
+    expect(within(tile).getByTestId('hidden-image-badge')).toBeInTheDocument()
+    expect(within(tile).getByTestId('linked-member-badge')).toHaveStyle({ left: '0px' })
+    await user.click(screen.getByRole('button', { name: 'Multi-select' }))
+    const checkbox = screen.getByRole('checkbox', {
+      name: 'Select Slice 2 (hidden from students)',
+    })
+    await user.click(checkbox)
+    expect(checkbox).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByRole('checkbox', { name: 'Select Slice 1' })).toBeNull()
   })
 
   it('counts the staged homed/linked split in the footer', () => {
@@ -1094,7 +1210,7 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
       renderDialog({
         collection: twoSlotCollection(),
         collectionHomesEnabled: true,
-        onMoveImage: vi.fn().mockResolvedValue(undefined),
+        onMoveImage: vi.fn().mockResolvedValue(patchedImage(100, true, 2)),
       })
 
       await user.click(
@@ -1111,6 +1227,70 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
         const tile = screen.getByTestId(`manage-tile-${key}`)
         expect(tile.querySelector('[data-testid="linked-member-badge"]')).not.toBeNull()
       }
+    })
+
+    it('a hide after a keep-link move sends the version the move returned', async () => {
+      const user = userEvent.setup()
+      const spy = vi.spyOn(api, 'updateImage').mockResolvedValue(patchedImage(100, false, 3))
+      renderDialog(
+        {
+          collection: twoSlotCollection(),
+          collectionHomesEnabled: true,
+          onMoveImage: vi.fn().mockResolvedValue(patchedImage(100, true, 2)),
+        },
+        'instructor',
+      )
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-1')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Move image…' }))
+      await confirmMove({ kind: 'root' }, true)
+      await act(async () => {
+        fireEvent.click(
+          within(screen.getByTestId('manage-tile-2')).getByRole('switch', {
+            name: 'Visible: Slice 1',
+          }),
+        )
+      })
+
+      expect(spy).toHaveBeenCalledWith(100, { active: false }, 2)
+      expect(screen.getAllByTestId('hidden-image-badge')).toHaveLength(2)
+    })
+
+    it('a keep-link move into a hidden category locks the switch', async () => {
+      const user = userEvent.setup()
+      const spy = vi.spyOn(api, 'updateImage')
+      renderDialog(
+        {
+          collection: twoSlotCollection(),
+          collectionHomesEnabled: true,
+          categories: [makeCategory({ id: 10, status: 'hidden' })],
+          onMoveImage: vi
+            .fn()
+            .mockResolvedValue({ ...patchedImage(100, true, 2), category_id: 10 }),
+        },
+        'instructor',
+      )
+
+      await user.click(
+        within(screen.getByTestId('manage-tile-1')).getByRole('button', {
+          name: 'Actions for Slice 1',
+        }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Move image…' }))
+      await confirmMove({ kind: 'category', categoryId: 10 }, true)
+
+      for (const key of [1, 2]) {
+        const tile = screen.getByTestId(`manage-tile-${key}`)
+        expect(
+          within(tile).getByRole('switch', { name: 'Hidden by category: Slice 1' }),
+        ).toBeDisabled()
+      }
+      expect(screen.queryByRole('switch', { name: 'Visible: Slice 1' })).not.toBeInTheDocument()
+      expect(spy).not.toHaveBeenCalled()
     })
 
     it('confirming the unchanged home is a no-op — the tile stays', async () => {
@@ -1307,5 +1487,261 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
       expect(screen.queryByTestId('manage-tile-2')).toBeNull()
       expect(screen.getByTestId('manage-tile-102')).toBeInTheDocument()
     })
+  })
+})
+
+// ── Quick hide/show toggle ───────────────────────────────────────────────
+/** Server echo of a successful hide/show PATCH. */
+function patchedImage(id: number, active: boolean, version: number): api.ApiImage {
+  return {
+    id,
+    name: `Slice ${id - 99}`,
+    thumb: '/thumbs/test.jpg',
+    tile_sources: '/tiles/test.dzi',
+    category_id: null,
+    active,
+    sort_order: 0,
+    version,
+  } as api.ApiImage
+}
+
+describe('CollectionManageDialog — hide toggle', () => {
+  it.each(['admin', 'instructor'] as const)('offers the toggle to %s', (role) => {
+    renderDialog({}, role)
+    expect(screen.getByRole('switch', { name: 'Visible: Slice 1' })).toBeInTheDocument()
+  })
+
+  it.each(['staff', 'student'] as const)('withholds the toggle from %s', (role) => {
+    renderDialog({}, role)
+    expect(screen.queryByRole('switch', { name: 'Visible: Slice 1' })).not.toBeInTheDocument()
+  })
+
+  it('hides an image immediately and refreshes the collection behind the dialog', async () => {
+    const updated = patchedImage(100, false, 2)
+    const spy = vi.spyOn(api, 'updateImage').mockResolvedValue(updated)
+    const { props } = renderDialog({}, 'instructor')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    })
+    expect(spy).toHaveBeenCalledWith(100, { active: false }, 1)
+    expect(props.onImageRenewed).toHaveBeenCalledWith(updated)
+    expect(
+      within(screen.getByTestId('manage-tile-100')).getByTestId('hidden-image-badge'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Hidden: Slice 1' })).toBeEnabled()
+    // Hiding is not a membership edit: nothing is staged for Done.
+    expect(props.onSaveMembers).not.toHaveBeenCalled()
+  })
+
+  it('shows a hidden image again', async () => {
+    const spy = vi.spyOn(api, 'updateImage').mockResolvedValue(patchedImage(100, true, 3))
+    renderDialog(
+      {
+        collection: manageCollection({
+          images: [makeImage({ id: 100, name: 'Slice 1', active: false, version: 2 })],
+        }),
+      },
+      'admin',
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Hidden: Slice 1' }))
+    })
+    expect(spy).toHaveBeenCalledWith(100, { active: true }, 2)
+    expect(screen.queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
+  })
+
+  it('rolls back and reports when the save fails', async () => {
+    vi.spyOn(api, 'updateImage').mockRejectedValue(new api.ApiError(500, 'Server error'))
+    const { props } = renderDialog({}, 'instructor')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    })
+    expect(props.onError).toHaveBeenCalledTimes(1)
+    expect(props.onImageRenewed).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('hidden-image-badge')).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Visible: Slice 1' })).toBeEnabled()
+  })
+
+  it('adopts the reloaded member after a version conflict so a retry can succeed', async () => {
+    const update = vi
+      .spyOn(api, 'updateImage')
+      .mockRejectedValueOnce(new api.ApiError(409, 'Resource has been modified by another client'))
+      .mockResolvedValueOnce(patchedImage(100, false, 6))
+    // Someone else bumped Slice 1 to version 5; it is still a visible member.
+    const fresh = manageCollection()
+    fresh.images[0] = { ...fresh.images[0], version: 5 }
+    const onReloadCollection = vi.fn().mockResolvedValue(fresh)
+    const { props } = renderDialog({ onReloadCollection }, 'instructor')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    })
+    expect(onReloadCollection).toHaveBeenCalledTimes(1)
+    expect(props.onError).toHaveBeenCalledWith(
+      'This image was changed by someone else. It now shows its latest state.',
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    })
+    expect(update).toHaveBeenLastCalledWith(100, { active: false }, 5)
+    expect(screen.getByRole('switch', { name: 'Hidden: Slice 1' })).toBeEnabled()
+  })
+
+  it('drops a member moved out by someone else instead of retrying at its new home', async () => {
+    const update = vi
+      .spyOn(api, 'updateImage')
+      .mockRejectedValue(new api.ApiError(409, 'Resource has been modified by another client'))
+    // The move bumped the image version and removed it from this collection.
+    const fresh = manageCollection()
+    fresh.images = fresh.images.filter((img) => img.id !== 100)
+    const onReloadCollection = vi.fn().mockResolvedValue(fresh)
+    const { props, rerender } = renderDialog({ onReloadCollection }, 'instructor')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    })
+    expect(props.onError).toHaveBeenCalledWith(
+      'This image was moved out of this collection by someone else.',
+    )
+    // The page pushes the reloaded collection into the prop; the tile goes.
+    rerender(<CollectionManageDialog {...props} collection={fresh} />)
+    expect(screen.queryByTestId('manage-tile-100')).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /Slice 1/ })).not.toBeInTheDocument()
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('re-fetches an unsaved addition the reloaded collection still lacks', async () => {
+    const update = vi
+      .spyOn(api, 'updateImage')
+      .mockRejectedValueOnce(new api.ApiError(409, 'Resource has been modified by another client'))
+      .mockResolvedValueOnce(patchedImage(200, false, 4))
+    // Someone else bumped the picked image to version 3; it is visible.
+    const fetch = vi.spyOn(api, 'fetchImage').mockResolvedValue(patchedImage(200, true, 3))
+    const onReloadCollection = vi.fn().mockResolvedValue(manageCollection())
+    const { props } = renderDialog({ onReloadCollection }, 'instructor')
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
+    const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
+    act(() => {
+      stageAdd([makeImage({ id: 200, name: 'Picked', version: 1 })])
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Picked' }))
+    })
+    expect(onReloadCollection).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledWith(200)
+    expect(props.onError).toHaveBeenCalledWith(
+      'This image was changed by someone else. It now shows its latest state.',
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Picked' }))
+    })
+    expect(update).toHaveBeenLastCalledWith(200, { active: false }, 3)
+  })
+
+  it('adopts an unsaved addition someone made a member, so Done still saves the rest', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'updateImage').mockRejectedValueOnce(
+      new api.ApiError(409, 'Resource has been modified by another client'),
+    )
+    const fetch = vi.spyOn(api, 'fetchImage')
+    // Another editor homed image 200 here: it is now a member, at version 3.
+    const fresh = manageCollection({ version: 2 })
+    fresh.images = [
+      ...fresh.images,
+      makeImage({ id: 200, name: 'Picked', sortOrder: 3, version: 3 }),
+    ]
+    const onReloadCollection = vi.fn().mockResolvedValue(fresh)
+    const onSaveMembers = vi.fn().mockResolvedValue(undefined)
+    const { props, rerender } = renderDialog({ onReloadCollection, onSaveMembers }, 'instructor')
+    fireEvent.click(screen.getByRole('button', { name: 'Search for images' }))
+    const stageAdd = props.onAddImages.mock.calls[0][0] as StageAddImages
+    act(() => {
+      stageAdd([
+        makeImage({ id: 200, name: 'Picked', version: 1 }),
+        makeImage({ id: 201, name: 'Also picked' }),
+      ])
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Picked' }))
+    })
+    expect(onReloadCollection).toHaveBeenCalledTimes(1)
+    expect(fetch).not.toHaveBeenCalled()
+    // The page pushes the reloaded collection into the prop; Done then saves
+    // the other staged addition once, without duplicating image 200.
+    rerender(<CollectionManageDialog {...props} collection={fresh} />)
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await vi.waitFor(() => expect(onSaveMembers).toHaveBeenCalled())
+    expect(onSaveMembers.mock.calls[0][0]).toEqual([100, 101, 102, 200, 201])
+  })
+
+  it('reports when reloading the collection after a version conflict fails', async () => {
+    vi.spyOn(api, 'updateImage').mockRejectedValue(new api.ApiError(409, 'Conflict'))
+    const onReloadCollection = vi.fn().mockRejectedValue(new api.ApiError(500, 'Server error'))
+    const { props } = renderDialog({ onReloadCollection }, 'instructor')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    })
+    expect(props.onError).toHaveBeenCalledTimes(1)
+    expect(props.onImageRenewed).not.toHaveBeenCalled()
+    expect(screen.getByRole('switch', { name: 'Visible: Slice 1' })).toBeEnabled()
+  })
+
+  it('disables the toggle while the save is in flight', async () => {
+    let resolve!: (value: api.ApiImage) => void
+    vi.spyOn(api, 'updateImage').mockReturnValue(new Promise((r) => (resolve = r)))
+    renderDialog({}, 'instructor')
+    fireEvent.click(screen.getByRole('switch', { name: 'Visible: Slice 1' }))
+    expect(screen.getByRole('switch', { name: 'Hidden: Slice 1' })).toBeDisabled()
+    await act(async () => resolve(patchedImage(100, false, 2)))
+    expect(screen.getByRole('switch', { name: 'Hidden: Slice 1' })).toBeEnabled()
+  })
+
+  it('locks the toggle for an image in a hidden category', () => {
+    const spy = vi.spyOn(api, 'updateImage')
+    renderDialog(
+      {
+        collection: manageCollection({
+          images: [makeImage({ id: 100, name: 'Slice 1', categoryId: 10 })],
+        }),
+        categories: [makeCategory({ id: 10, status: 'hidden' })],
+      },
+      'instructor',
+    )
+    const locked = screen.getByRole('switch', { name: 'Hidden by category: Slice 1' })
+    expect(locked).toBeDisabled()
+    expect(screen.queryByRole('switch', { name: 'Visible: Slice 1' })).not.toBeInTheDocument()
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('explains the Visible switch in the help text only to callers who can hide', () => {
+    const { unmount } = renderDialog({}, 'instructor')
+    expect(screen.getByText(/Use the Visible switch under an image/)).toBeInTheDocument()
+    unmount()
+    renderDialog({}, 'student')
+    expect(screen.queryByText(/Visible switch/)).not.toBeInTheDocument()
+  })
+
+  it('steps aside in Select mode, like the remove control', () => {
+    renderDialog({}, 'instructor')
+    fireEvent.click(screen.getByTestId('collection-manage-select-toggle'))
+    expect(screen.queryByRole('switch', { name: 'Visible: Slice 1' })).not.toBeInTheDocument()
+  })
+
+  it('offers the hide toggle on synchronized position slots', async () => {
+    const collection = syncCollection(2)
+    const spy = vi
+      .spyOn(api, 'updateImage')
+      .mockResolvedValue(patchedImage(collection.images[0].id, false, 2))
+    renderDialog({ collection }, 'instructor')
+    expect(screen.getByText(/Use the Visible switch under an image/)).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByTestId('manage-slot-1')).getByRole('switch', {
+          name: 'Visible: Pane 1',
+        }),
+      )
+    })
+    expect(spy).toHaveBeenCalledWith(collection.images[0].id, { active: false }, expect.anything())
+    expect(
+      within(screen.getByTestId('manage-slot-1')).getByRole('switch', { name: 'Hidden: Pane 1' }),
+    ).toBeInTheDocument()
   })
 })
