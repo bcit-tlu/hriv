@@ -53,10 +53,33 @@ function requirements(levels: number[][]) {
   return gates.sort((a, b) => a.join(',').localeCompare(b.join(',')))
 }
 
+function audience(levels: Pick<Category, 'programIds' | 'groupIds'>[]) {
+  return {
+    programs: requirements(levels.map((s) => s.programIds)),
+    groups: requirements(levels.map((s) => s.groupIds)),
+  }
+}
+
 function location(path: Category[] | null, collection?: CollectionSummary, fallback?: string) {
   const scopes = path ?? []
   const restricted = collection?.visibility === 'restricted'
-  const levels = restricted ? [...scopes, collection] : scopes
+  const filing = audience(scopes)
+  const access = restricted ? audience([...scopes, collection]) : filing
+  const hiddenByPath = getCategoryHiddenStateFromPath(path).hidden
+  // Student owners bypass the collection's own gates, never its filing path.
+  const exceptions =
+    collection &&
+    path &&
+    !hiddenByPath &&
+    (collection.hidden || JSON.stringify(filing) !== JSON.stringify(access))
+      ? collection.owners
+          .flatMap((owner) =>
+            owner.kind === 'user' && owner.role === 'student'
+              ? [{ id: owner.userId, name: owner.name }]
+              : [],
+          )
+          .sort((a, b) => a.id - b.id)
+      : []
   // A public collection still inherits its filing path. Keep assignment
   // separate from the effective audience used to compare the two homes.
   const direct = collection ? (restricted ? collection : undefined) : scopes.at(-1)
@@ -65,13 +88,11 @@ function location(path: Category[] | null, collection?: CollectionSummary, fallb
       [...scopes.map((c) => c.label), collection?.name].filter(Boolean).join(' / ') ||
       fallback ||
       (path ? 'Browse root' : 'Category'),
-    hidden: collection?.hidden || getCategoryHiddenStateFromPath(path).hidden,
+    hidden: collection?.hidden || hiddenByPath,
     directPrograms: direct?.programIds ?? [],
     directGroups: direct?.groupIds ?? [],
-    access: path && {
-      programs: requirements(levels.map((s) => s.programIds)),
-      groups: requirements(levels.map((s) => s.groupIds)),
-    },
+    access: path && access,
+    ownerAccess: exceptions.length ? { owners: exceptions, filing } : null,
   }
 }
 
@@ -80,23 +101,57 @@ type Home = ReturnType<typeof location>
 function renderAccess(
   home: Home,
   showAccess: boolean,
+  showOwners: boolean,
   programs: NamedScope[],
   groups: NamedScope[],
 ) {
   if (!home.access) return 'Access unavailable'
-  if (!showAccess) return null
+  const exception = showOwners ? home.ownerAccess : null
+  if (!showAccess && !exception) return null
+  return (
+    <>
+      {showAccess && renderGates(home.access, programs, groups, home)}
+      {exception && (
+        <Box
+          component="span"
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 0.75,
+            flexBasis: '100%',
+            justifyContent: 'inherit',
+          }}
+        >
+          <span>
+            Student {exception.owners.length === 1 ? 'co-owner' : 'co-owners'}{' '}
+            {exception.owners.map((o) => o.name).join(', ')}:
+          </span>
+          {renderGates(exception.filing, programs, groups)}
+        </Box>
+      )}
+    </>
+  )
+}
+
+function renderGates(
+  access: ReturnType<typeof audience>,
+  programs: NamedScope[],
+  groups: NamedScope[],
+  home?: Home,
+) {
   const gates = [
-    ...home.access.programs.map((ids) => ({
+    ...access.programs.map((ids) => ({
       ids,
       kind: 'Program',
       names: programs,
-      direct: home.directPrograms,
+      direct: home?.directPrograms ?? [],
     })),
-    ...home.access.groups.map((ids) => ({
+    ...access.groups.map((ids) => ({
       ids,
       kind: 'Group',
       names: groups,
-      direct: home.directGroups,
+      direct: home?.directGroups ?? [],
     })),
   ]
   if (!gates.length) return 'Unrestricted'
@@ -373,13 +428,15 @@ export default function MoveOriginalsDialog({
         >
           {[...routes].map(([key, { count, from, to, fromCollection }], i) => {
             const changed = JSON.stringify(from.access) !== JSON.stringify(to.access)
+            const ownersChanged =
+              JSON.stringify(from.ownerAccess) !== JSON.stringify(to.ownerAccess)
             return (
               <Box key={key} sx={i ? { borderTop: 1, borderColor: 'divider', pt: 2 } : undefined}>
                 <MoveEndpoint
                   home={from}
                   centered={!fromCategory}
                   isCollection={fromCollection}
-                  access={renderAccess(from, changed, programs, groups)}
+                  access={renderAccess(from, changed, ownersChanged, programs, groups)}
                 />
                 <Typography
                   variant="body2"
@@ -410,7 +467,7 @@ export default function MoveOriginalsDialog({
                   centered={!fromCategory}
                   isCollection
                   destination
-                  access={renderAccess(to, changed, programs, groups)}
+                  access={renderAccess(to, changed, ownersChanged, programs, groups)}
                 />
               </Box>
             )

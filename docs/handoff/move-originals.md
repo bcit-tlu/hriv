@@ -74,3 +74,16 @@ Verified desktop and 320px layouts; all seven move stories still pass.
 ```sh
 nix-shell --run 'cd frontend && npm run test:storybook -- --run src/components/MoveOriginalsDialog.stories.tsx'
 ```
+
+## 2026-12-17 - [PR #2171](https://github.com/bcit-tlu/hriv/pull/2171)
+
+Integrated the visibility switches from main. Check hiding immediately
+after moving. The first review called out inactive curator owners and
+student co-owner access. Check the `StudentCoOwner` story and the
+`home_eligible` hint in both move entry points. Use a fresh migrated
+PostgreSQL fixture for each full backend run (the reorder fixture leaves
+images behind). No operator decisions pending; no merge requested.
+
+```sh
+nix-shell --run 'gh pr checks 2171 --repo bcit-tlu/hriv'
+```

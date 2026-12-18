@@ -33,6 +33,7 @@ from app.collection_homes import (
     ensure_home_membership,
     validate_home_collection,
 )
+from app.collection_views import collection_out, collection_summary_out, get_visible_collection_or_404
 from app.database import settings
 from app.models import (
     BulkImportJob,
@@ -350,6 +351,31 @@ async def test_validate_home_collection_rejects_without_edit_authority(
 # ---------------------------------------------------------------------------
 # Move Image (PATCH /api/images/{id})
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("domains", [False, True])
+async def test_inactive_curator_home_hint_matches_write(session_factory, monkeypatch, domains) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", domains)
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        owner_id = await _new_user(session, "instructor")
+        (await _get_user(session, owner_id)).active = False
+        cid = await _new_collection(session, owner_id, member_image_ids=[await _new_image(session)])
+        (await session.get(Collection, cid)).category_id = await _new_category(session)
+        await session.commit()
+        session.expire_all()
+        admin = await _get_user(session, admin_id)
+        ctx, row = await get_visible_collection_or_404(session, admin, cid)
+        summary = collection_summary_out(ctx, row)
+        assert summary.permissions.can_edit
+        assert summary.home_eligible is not domains
+        assert (await collection_out(ctx, row, session)).home_eligible is not domains
+        if domains:
+            with pytest.raises(HTTPException) as exc:
+                await validate_home_collection(session, admin, cid)
+            assert exc.value.detail["code"] == INVALID_HOME_COLLECTION
+        else:
+            assert (await validate_home_collection(session, admin, cid)).id == cid
 
 
 async def test_domains_unfiled_sequence_cannot_receive_originals(session_factory, monkeypatch) -> None:

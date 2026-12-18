@@ -2403,6 +2403,25 @@ describe('CollectionsPage', () => {
       expect(manageDialogProps.current!.onDeleteImage).toBeDefined()
     })
 
+    it('withholds moves into a filed sequence the server excludes as a home', () => {
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({
+          id: 9,
+          categoryId: 3,
+          type: 'sequence',
+          visibility: 'public',
+          homeEligible: false,
+        }),
+        currentUser: INSTRUCTOR,
+        collectionHomesEnabled: true,
+        domainsEnabled: true,
+        onMoveOriginals: vi.fn(),
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Manage Images' }))
+      expect(manageDialogProps.current!.onMoveOriginals).toBeUndefined()
+    })
+
     it('offers upload/move/delete image actions to instructor owners (#2101)', async () => {
       const user = userEvent.setup()
       const detail = makeCollection({ id: 9, type: 'sequence', visibility: 'public' })

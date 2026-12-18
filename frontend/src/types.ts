@@ -247,6 +247,8 @@ export interface CollectionSummary {
   accessLevel?: 'private' | 'hidden' | 'restricted' | 'public' | null
   /** User co-owners plus the optional program owner; empty means orphaned (#1531). */
   owners: CollectionOwner[]
+  /** Server decision for curators; absent on older cached summaries. */
+  homeEligible?: boolean
   /** Creator or any user-owner is a student — drives the scope-cluster
    *  badge (tile, table Scope cell, detail header) and the graph legend. */
   studentCurated: boolean

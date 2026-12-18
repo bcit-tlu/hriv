@@ -1487,6 +1487,8 @@ committed on Save) in the edit modals.
   and secondary group chips, with inherited fills at 0.6 opacity and
   full-contrast labels.
   Assignment alone does not constitute an audience change.
+  Show a change to student co-owner exceptions independently, even when
+  general restrictions match. Filing category restrictions still apply.
   Save or discard pending membership edits first. Confirming moves immediately;
   cancelling or a rejected batch leaves all links and originals unchanged.
 - **Given** the image details drawer or the viewer side panel, **Then**

@@ -293,6 +293,18 @@ describe('collectionUtils mapping', () => {
     expect(mapped.linkedCount).toBe(0)
   })
 
+  it('honours a server exclusion even when an instructor is listed as owner', () => {
+    const summary = apiCollectionSummaryToSummary(
+      makeApiCollectionSummary({
+        type: 'sequence',
+        visibility: 'public',
+        home_eligible: false,
+        owners: [{ user_id: 7, program_id: null, name: 'Ada', role: 'instructor' }],
+      }),
+    )
+    expect(canCollectionBeHome(summary)).toBe(false)
+  })
+
   it('canCollectionBeHome mirrors the backend eligibility rule (epic #2091 rule 8)', () => {
     const instructorOwned = makeCollectionSummary({
       type: 'sequence',

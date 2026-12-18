@@ -1205,6 +1205,8 @@ class CollectionSummaryOut(BaseModel):
     # header) and the graph legend — computed server-side so every view
     # agrees.
     student_curated: bool = False
+    # Curator picker hint only. Edit authority is checked independently.
+    home_eligible: bool | None = None
     image_count: int = 0
     # Epic #2091: visible-member split by home. ``homed_count`` counts
     # caller-visible members homed in this collection; ``linked_count``

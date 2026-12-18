@@ -191,6 +191,7 @@ export function apiCollectionSummaryToSummary(api: ApiCollectionSummary): Collec
     // `?? false`: the list response is ETag-cached, so a payload written by
     // an older API version may not carry the field.
     studentCurated: api.student_curated ?? false,
+    homeEligible: api.home_eligible ?? undefined,
     imageCount: api.image_count,
     homedCount: api.homed_count ?? 0,
     linkedCount: api.linked_count ?? 0,
@@ -268,10 +269,12 @@ export function apiCollectionToCollection(api: ApiCollection): Collection {
  * should also check `permissions.canEdit`.
  */
 export function canCollectionBeHome(
-  row: Pick<CollectionSummary, 'type' | 'visibility' | 'owners'>,
+  row: Pick<CollectionSummary, 'type' | 'visibility' | 'owners' | 'homeEligible'>,
 ): boolean {
   if (row.type !== 'sequence') return false
   if (row.visibility === 'private') return false
+  // Only the server knows whether a qualifying curator owner is active.
+  if (row.homeEligible != null) return row.homeEligible
   return row.owners.some(
     (owner) =>
       owner.kind === 'program' ||

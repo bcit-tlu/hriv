@@ -536,11 +536,20 @@ to editable sequence collections outside the subtree. A unique destination
 is suggested; ambiguous or ineligible links and unlinked originals stay
 put unless explicitly moved. The move closes the delete prompt.
 
+For admins and instructors, summaries and detail include `home_eligible`,
+computed with the same predicate as the write. With collection domains
+enabled, an inactive instructor cannot qualify a collection as a home.
+Both entry points also require edit permission. Older cached summaries
+fall back to the visible owner roles; the server always rechecks.
+
 Both reviews group originals with the same source and destination. Hidden
 is independent of the program and group requirements. Compare requirements
 across the entire filing path, including the collection's own Restricted
 audience. Show the before and after audiences only when they differ. If the
 home cannot be resolved, do not assume unrestricted access.
+Compare student owner exceptions separately: an owner bypasses a
+collection's Hidden flag and its own restrictions, but not a hidden
+filing category or a program/group requirement on the filing path.
 
 **Deleting a collection with home-write history (#2096).** Deleting a
 collection that holds images **bins them in the same transaction** — each

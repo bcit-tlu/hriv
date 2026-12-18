@@ -65,6 +65,31 @@ type Story = StoryObj<typeof meta>
 
 export const Basic: Story = {}
 
+export const StudentCoOwner: Story = {
+  args: {
+    categories: [category, { ...category, id: 2, label: 'Archive', programIds: [1] }],
+    programs: [{ id: 1, name: 'Radiography' }],
+    rows: [
+      {
+        image: heart,
+        destinations: [
+          {
+            ...lab,
+            visibility: 'restricted',
+            programIds: [1],
+            owners: [...lab.owners, { kind: 'user', userId: 7, name: 'Maya', role: 'student' }],
+          },
+        ],
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
+    await expect(dialog).toHaveTextContent(/Student co-owner Maya:\s*Unrestricted/)
+    await expect(within(dialog).queryByTitle(/^Program:/)).toBeNull()
+  },
+}
+
 const architecture = {
   ...category,
   label: 'Architecture',

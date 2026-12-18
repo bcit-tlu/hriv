@@ -111,6 +111,9 @@ means the location is hidden from students. If program or group restrictions
 change, the review also shows the old and new audiences.
 Solid chips show programs and groups assigned directly to that location.
 Lighter chips show restrictions inherited from a parent category.
+If moving changes access for student co-owners, the review lists them
+separately. They can see past a collection's **Hidden** setting and its
+own restrictions, but the categories above it still limit access.
 
 Review the locations and student access, then confirm. The move takes
 effect immediately. Other collections keep their links, including the

@@ -32,6 +32,7 @@ from .authz import (
     collection_scope_locked,
     can_view_collection,
 )
+from .collection_homes import home_eligibility_error
 from .custom_covers import cover_url
 from .database import settings
 from .models import Category, Collection, CollectionImage, Image, User
@@ -430,6 +431,10 @@ def _summary_fields(
         "access_level": access_level(collection.visibility, collection.hidden),
         "owners": _owners_out(collection),
         "student_curated": is_student_curated(collection),
+        "home_eligible": (
+            home_eligibility_error(collection) is None
+            if ctx.user.role in ("admin", "instructor") else None
+        ),
         "image_count": len(images),
         # Visible-only, exactly like ``image_count`` (epic #2091/#2095).
         "homed_count": homed_count,

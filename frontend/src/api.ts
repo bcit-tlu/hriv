@@ -975,6 +975,7 @@ export interface ApiCollectionSummary {
    *  ETag-cached, so a payload written by an older API may not carry it. */
   access_level?: 'private' | 'hidden' | 'restricted' | 'public' | null
   owners: ApiCollectionOwner[]
+  home_eligible?: boolean | null
   /** True when the creator or any user-owner is a student — drives the
    *  scope-cluster badge (tile, table Scope cell, detail header) and the
    *  graph legend. */

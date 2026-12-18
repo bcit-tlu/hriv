@@ -1960,6 +1960,7 @@ describe('ManageCategoriesDialog — delete-category collections guard', () => {
     const b = { ...a, id: 11, name: 'Lab B', version: 4, hidden: true }
     const sync = { ...a, id: 12, name: 'Sync', type: 'synchronized' as const }
     const other = { ...a, id: 13, name: 'Other', permissions: { ...a.permissions, canEdit: false } }
+    const inactive = { ...a, id: 14, name: 'Inactive owner', homeEligible: false }
     mockFetchDeleteImpact.mockResolvedValue({
       subcategory_count: 1,
       image_count: 4,
@@ -1968,7 +1969,7 @@ describe('ManageCategoriesDialog — delete-category collections guard', () => {
       linked_elsewhere: [
         { image_id: 20, image_name: 'Heart', collections: [a, sync, other], hidden_count: 1 },
         { image_id: 21, image_name: 'Brain', collections: [a, b], hidden_count: 0 },
-        { image_id: 22, image_name: 'Eye', collections: [], hidden_count: 1 },
+        { image_id: 22, image_name: 'Eye', collections: [inactive], hidden_count: 1 },
       ],
     })
     const { onDeleteCategory } = renderDialog({
@@ -1988,7 +1989,7 @@ describe('ManageCategoriesDialog — delete-category collections guard', () => {
             }),
           ],
         }),
-        makeCategory({ id: 3, label: 'Course', collections: [a, b, sync, other] }),
+        makeCategory({ id: 3, label: 'Course', collections: [a, b, sync, other, inactive] }),
       ],
     })
     await clickRowDelete(user)
