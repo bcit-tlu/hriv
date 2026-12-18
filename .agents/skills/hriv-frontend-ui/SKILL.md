@@ -58,6 +58,11 @@ frontend-facing behavior described in docs.
 
 ## Validation
 
+For linked-original moves, run the `MoveOriginalsDialog` stories and the
+`ManageCategoriesDialog`, `CollectionManageDialog` and `CollectionsPage`
+tests. Check a partial category match and a repeated saved view. No move
+should trigger a category delete or a staged membership save.
+
 For recycle-bin surfaces, deletes always bin and the temporary
 `recycleBin` capability check was removed in #2112.
 The restore picker sends

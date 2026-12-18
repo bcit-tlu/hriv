@@ -2191,17 +2191,68 @@ describe('ManagePage — Location and Linked Collections columns (#2101)', () =>
   })
 
   it('renders filing path › home for homed rows and the breadcrumb for the rest', async () => {
-    renderHomes()
+    const open = vi.fn()
+    renderHomes(undefined, open)
     await screen.findByText('Blood Smear')
 
     const homedRow = screen.getByText('Epithelium scan').closest('tr') as HTMLElement
     expect(homedRow).toHaveTextContent('Microscopy › Epithelium atlas')
+    const homeLink = within(homedRow).getByRole('link', { name: 'Epithelium atlas' })
+    expect(homeLink).toHaveAttribute('href', '/?collection=12')
+    expect(within(homeLink).getByTestId('CollectionsIcon')).toBeInTheDocument()
+    await userEvent.click(homeLink)
+    expect(open).toHaveBeenCalledExactlyOnceWith(12)
+    expect(screen.queryByRole('dialog')).toBeNull()
     // Category-homed rows keep the navigable breadcrumb.
     const categoryRow = screen.getByText('Blood Smear').closest('tr') as HTMLElement
-    expect(within(categoryRow).getByRole('button', { name: 'Microscopy' })).toBeInTheDocument()
+    expect(within(categoryRow).getByRole('link', { name: 'Microscopy' })).toHaveAttribute(
+      'href',
+      '/?cat=10',
+    )
     // Browse-root rows show no location.
     const rootRow = screen.getByText('Loose slide').closest('tr') as HTMLElement
     expect(rootRow).not.toHaveTextContent('Microscopy')
+  })
+
+  it('opens each filing category by ID without opening the collection or editing the row', async () => {
+    const user = userEvent.setup()
+    const onNavigateCategory = vi.fn()
+    const onOpenCollection = vi.fn()
+    const child = makeCategory({
+      id: 11,
+      parentId: 10,
+      label: 'Slides',
+      collections: [makeCollectionSummary({ id: 12, categoryId: 11, name: 'Epithelium atlas' })],
+    })
+    const parent = { ...categories[0], children: [child] }
+    vi.mocked(fetchImages).mockResolvedValue([
+      {
+        ...homedImage,
+        location: { ...homedImage.location!, category_path: 'Microscopy › Slides' },
+      },
+    ])
+    vi.mocked(fetchImageCollectionsMap).mockResolvedValue({})
+    render(
+      <ManagePage
+        categories={[makeCategory({ id: 4, label: 'Slides' }), parent]}
+        programs={programs}
+        groups={groups}
+        collectionsEnabled
+        collectionHomesEnabled
+        onNavigateCategory={onNavigateCategory}
+        onOpenCollection={onOpenCollection}
+      />,
+    )
+    const row = within((await screen.findByText('Epithelium scan')).closest('tr')!)
+    const ancestor = row.getByRole('link', { name: 'Microscopy' })
+    const leaf = row.getByRole('link', { name: 'Slides' })
+    expect(ancestor).toHaveAttribute('href', '/?cat=10')
+    expect(leaf).toHaveAttribute('href', '/?cat=10,11')
+    await user.click(ancestor)
+    await user.click(leaf)
+    expect(onNavigateCategory.mock.calls).toEqual([[[parent]], [[parent, child]]])
+    expect(onOpenCollection).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('links each non-home membership without filtering or opening the image row', async () => {
@@ -2224,7 +2275,8 @@ describe('ManagePage — Location and Linked Collections columns (#2101)', () =>
     const second = within(homedRow).getByRole('link', { name: 'Lab practical' })
     expect(first).toHaveAttribute('href', '/?collection=5')
     expect(second).toHaveAttribute('href', '/?collection=15')
-    expect(within(homedRow).queryByText('Epithelium atlas')).not.toBeInTheDocument()
+    expect(within(first.closest('td')!).queryByText('Epithelium atlas')).not.toBeInTheDocument()
+    expect(within(homedRow).getAllByRole('link', { name: 'Epithelium atlas' })).toHaveLength(1)
     await user.click(second)
     expect(open).toHaveBeenCalledExactlyOnceWith(15)
     expect(screen.getByText('Blood Smear')).toBeInTheDocument()

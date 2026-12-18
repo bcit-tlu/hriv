@@ -942,6 +942,160 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
     )
   })
 
+  it.each(['single', 'selected', 'all'])(
+    'moves %s linked originals once per image, not once per view',
+    async (mode) => {
+      const user = userEvent.setup()
+      const onMoveOriginals = vi.fn().mockResolvedValue(undefined)
+      const linked = makeImage({ id: 10, name: 'Heart', categoryId: 5 })
+      const { props } = renderDialog({
+        collectionHomesEnabled: true,
+        onMoveOriginals,
+        collection: manageCollection({
+          id: 6,
+          version: 3,
+          visibility: 'public',
+          images: [
+            linked,
+            { ...linked, slot: { id: 35, label: 'Detail', thumb: null, viewport_state: null } },
+            makeImage({ id: 11, name: 'Brain', homeCollectionId: 6 }),
+            makeImage({ id: 12, name: 'Eye', categoryId: null, homeCollectionId: 7 }),
+          ],
+        }),
+      })
+      if (mode === 'selected') {
+        await user.click(screen.getByRole('button', { name: 'Multi-select' }))
+        await user.click(screen.getByRole('checkbox', { name: 'Select Heart' }))
+        await user.click(screen.getByRole('button', { name: 'Move selected originals here' }))
+      } else {
+        await user.click(
+          screen.getByRole('button', {
+            name:
+              mode === 'single' ? 'Move original here: Heart' : 'Move all linked originals here',
+          }),
+        )
+      }
+      expect(onMoveOriginals).not.toHaveBeenCalled()
+      await user.click(
+        await screen.findByRole('button', {
+          name: mode === 'all' ? 'Move 2 originals' : 'Move 1 original',
+        }),
+      )
+      expect(onMoveOriginals).toHaveBeenCalledWith([
+        {
+          image_id: 10,
+          source_category_id: 5,
+          source_collection_id: null,
+          destination_id: 6,
+          destination_version: 3,
+        },
+        ...(mode === 'all'
+          ? [
+              {
+                image_id: 12,
+                source_category_id: null,
+                source_collection_id: 7,
+                destination_id: 6,
+                destination_version: 3,
+              },
+            ]
+          : []),
+      ])
+      expect(screen.getByTestId('manage-homed-linked-counts')).toHaveTextContent(
+        mode === 'all' ? '3 originals here' : '2 originals here',
+      )
+      expect(props.onSaveMembers).not.toHaveBeenCalled()
+    },
+  )
+
+  it('uses the refreshed version when hiding a newly moved original', async () => {
+    const user = userEvent.setup()
+    const collection = mixedCollection()
+    const refreshed = mixedCollection()
+    refreshed.images[1] = {
+      ...refreshed.images[1],
+      categoryId: null,
+      homeCollectionId: collection.id,
+      version: 8,
+    }
+    const hide = vi.spyOn(api, 'updateImage').mockResolvedValue(patchedImage(101, false, 9))
+    renderDialog(
+      {
+        collection,
+        collectionHomesEnabled: true,
+        onMoveOriginals: vi.fn().mockResolvedValue(refreshed),
+      },
+      'instructor',
+    )
+    await user.click(screen.getByRole('button', { name: 'Move original here: Slice 2' }))
+    await user.click(await screen.findByRole('button', { name: 'Move 1 original' }))
+    await user.click(await screen.findByRole('switch', { name: 'Visible: Slice 2' }))
+    expect(hide).toHaveBeenCalledWith(101, { active: false }, 8)
+  })
+
+  it('keeps links intact on failure and disables moves for an unsaved draft', async () => {
+    const user = userEvent.setup()
+    renderDialog({
+      collectionHomesEnabled: true,
+      onMoveOriginals: vi.fn().mockRejectedValue(new Error('failed')),
+    })
+    await user.click(screen.getByRole('button', { name: 'Move all linked originals here' }))
+    await user.click(screen.getByRole('button', { name: 'Move 3 originals' }))
+    expect(await screen.findByText(/Could not move the originals/)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(await screen.findByRole('button', { name: 'Remove Slice 1 from collection' }))
+    expect(screen.getByRole('button', { name: 'Move all linked originals here' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Move original here:/ })).toBeNull()
+  })
+
+  it('groups by original home and separates inherited visibility from audience changes', async () => {
+    const collection = manageCollection({
+      id: 6,
+      name: 'Working Set',
+      categoryId: 2,
+      visibility: 'restricted',
+      programIds: [1],
+      images: [
+        makeImage({ id: 20, categoryId: 1 }),
+        makeImage({ id: 21, categoryId: 1 }),
+        makeImage({ id: 22, categoryId: null }),
+      ],
+    })
+    renderDialog({
+      collectionHomesEnabled: true,
+      onMoveOriginals: vi.fn(),
+      collection,
+      programs: [{ id: 1, name: 'Architecture', oidc_group: null, created_at: '', updated_at: '' }],
+      categories: [
+        makeCategory({ id: 1, label: 'American', programIds: [1] }),
+        makeCategory({
+          id: 2,
+          label: 'Archive',
+          status: 'hidden',
+          programIds: [2, 1],
+          collections: [collection],
+        }),
+      ],
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Move all linked originals here' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Move 3 originals here?' })
+    const sameAudience = within(dialog).getByText('2 originals').parentElement!
+    expect(sameAudience).toHaveTextContent('American')
+    expect(sameAudience).toHaveTextContent('Archive / Working Set')
+    expect(sameAudience).toHaveTextContent('Hidden')
+    expect(sameAudience).not.toHaveTextContent(/restricted/i)
+    expect(within(sameAudience).queryByTitle(/^Program:/)).toBeNull()
+    const changed = within(dialog).getByText('1 original').parentElement!
+    expect(within(changed).getByRole('group', { name: 'Source' })).toHaveTextContent('Unrestricted')
+    const destination = within(changed).getByRole('group', { name: 'Destination' })
+    expect(destination).toHaveTextContent('Hidden')
+    expect(
+      within(destination).getByTitle('Program: Architecture (assigned directly)'),
+    ).toHaveTextContent('Architecture')
+    expect(within(destination).queryByTitle(/Program 2/)).toBeNull()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+  })
+
   it('renders no counts for synchronized collections or when the flag is off', () => {
     renderDialog({
       collection: manageCollection({ type: 'synchronized' }),

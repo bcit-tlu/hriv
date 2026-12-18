@@ -18,10 +18,14 @@ import type { SxProps, Theme } from '@mui/material/styles'
  */
 export default function LinkedMemberBadge({
   homeLabel,
+  moveLabel,
+  onMove,
   size = 22,
   sx,
 }: {
   homeLabel: string | null
+  moveLabel?: string
+  onMove?: () => void
   /** Disc diameter in px — 22 mirrors the Manage dialog's remove control;
    *  the filmstrip passes 18. */
   size?: number
@@ -32,14 +36,19 @@ export default function LinkedMemberBadge({
       ? `Linked member — the image lives in “${homeLabel}”`
       : 'Linked member — the image lives outside this collection'
   return (
-    <Tooltip title={label}>
+    <Tooltip title={onMove ? `${label}. Move original here` : label}>
       <Box
-        component="span"
-        role="img"
-        aria-label={label}
+        component={onMove ? 'button' : 'span'}
+        type={onMove ? 'button' : undefined}
+        onClick={onMove}
+        role={onMove ? undefined : 'img'}
+        aria-label={onMove ? `Move original here: ${moveLabel}` : label}
         data-testid="linked-member-badge"
         sx={{
           position: 'absolute',
+          border: 0,
+          p: 0,
+          ...(onMove && { cursor: 'pointer', '&:hover': { color: 'primary.main' } }),
           width: size,
           height: size,
           borderRadius: '50%',

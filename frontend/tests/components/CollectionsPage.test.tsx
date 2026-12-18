@@ -2370,10 +2370,12 @@ describe('CollectionsPage', () => {
         collectionHomesEnabled: true,
         domainsEnabled: true,
         onRequestCollectionUpload: vi.fn(),
+        onMoveOriginals: vi.fn(),
       })
       expect(screen.queryByRole('button', { name: 'Upload images' })).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Manage Images' }))
       expect(manageDialogProps.current!.onUploadImages).toBeUndefined()
+      expect(manageDialogProps.current!.onMoveOriginals).toBeUndefined()
       expect(manageDialogProps.current!.onMoveImage).toBeUndefined()
       expect(manageDialogProps.current!.onDeleteImage).toBeUndefined()
     })
@@ -2401,6 +2403,25 @@ describe('CollectionsPage', () => {
       expect(manageDialogProps.current!.onDeleteImage).toBeDefined()
     })
 
+    it('withholds moves into a filed sequence the server excludes as a home', () => {
+      renderPage({
+        selectedCollectionId: 9,
+        detail: makeCollection({
+          id: 9,
+          categoryId: 3,
+          type: 'sequence',
+          visibility: 'public',
+          homeEligible: false,
+        }),
+        currentUser: INSTRUCTOR,
+        collectionHomesEnabled: true,
+        domainsEnabled: true,
+        onMoveOriginals: vi.fn(),
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Manage Images' }))
+      expect(manageDialogProps.current!.onMoveOriginals).toBeUndefined()
+    })
+
     it('offers upload/move/delete image actions to instructor owners (#2101)', async () => {
       const user = userEvent.setup()
       const detail = makeCollection({ id: 9, type: 'sequence', visibility: 'public' })
@@ -2410,6 +2431,7 @@ describe('CollectionsPage', () => {
         currentUser: INSTRUCTOR,
         collectionHomesEnabled: true,
         onRequestCollectionUpload: vi.fn(),
+        onMoveOriginals: vi.fn(),
       })
 
       // Upload lives only inside Manage Images now — the detail header's
@@ -2418,6 +2440,7 @@ describe('CollectionsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeDefined()
+      expect(props.onMoveOriginals).toBeDefined()
       expect(props.onMoveImage).toBeDefined()
       expect(props.onDeleteImage).toBeDefined()
     })

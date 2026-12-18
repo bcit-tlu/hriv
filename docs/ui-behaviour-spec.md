@@ -1174,6 +1174,10 @@ re-checks).
   delete impact and shows the live
   image count when available; a failed fetch
   does not block deletion. See [Recycle bin](recycle-bin.md#deleting-a-category).
+  For originals linked elsewhere, explain that images disappear but the
+  collections remain. Offer **Move linked images** for eligible targets.
+  Suggest only single matches; show remaining counts and flag access
+  differences. A successful move dismisses deletion without confirming it.
 
 #### Manage structure with collection leaves (#2099)
 
@@ -1467,14 +1471,39 @@ committed on Save) in the edit modals.
   keep-a-link option) and **Delete image…** (recycle-bin delete with the
   homed warning). Linked members keep the plain remove control — removal
   is collection-local.
+- **Given** an editable sequence that accepts originals, **Then** a curator
+  can review moves from the link badge, Multi-select, or the all-linked
+  action. Counts and moves use distinct image IDs, not saved-view slots.
+  Both move reviews summarize by source and destination. Show Hidden
+  independently of the audience. Name the old and new restrictions only
+  when they differ, accounting for the filing categories on both sides.
+  Show the total in the heading. Center the heading, paths, chips and arrow
+  for collection confirmations (maximum width 520px). Keep category cleanup
+  left-aligned and action buttons right-aligned in both dialogs.
+  Stack source above destination, with a
+  downward arrow between them. Show counts by the arrows only for multiple routes.
+  Place changed restrictions below each path and Hidden beside its name.
+  Give the arrow a tinted circular background. Use primary program chips
+  and secondary group chips, with inherited fills at 0.6 opacity and
+  full-contrast labels.
+  Assignment alone does not constitute an audience change.
+  Show a change to student co-owner exceptions independently, even when
+  general restrictions match. Filing category restrictions still apply.
+  Save or discard pending membership edits first. Confirming moves immediately;
+  cancelling or a rejected batch leaves all links and originals unchanged.
 - **Given** the image details drawer or the viewer side panel, **Then**
   a **Location** row names where the image lives (home collection as a
   link plus filing path, or the category path / Browse root) and an
   **Also in** row lists the other linking collections as real links with
   a plain-text "(+N more)" tail.
+  Location links each resolved category and the Browse root for root
+  images. Both the drawer and table mark a linked home with a collection
+  icon. Never infer a withheld collection from the filing path.
 - **Given** the Manage table, **Then** the Category column relabels to
   **Location** (homed rows show their home collection's filing path) and
   Collections relabels to **Linked Collections** (excluding the home).
+  Each resolved category in Location links to that level in Browse, including
+  ancestors of the home collection. Following a link never edits the image.
   Each name is a link to the collection page, not a filter or image action.
   Its facet and active chip say **Linked Collection**. The Category
   filter becomes a Location filter with a category tree panel plus a

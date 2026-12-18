@@ -1,8 +1,9 @@
-import { useRef } from 'react'
+import { useContext, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import Box from '@mui/material/Box'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
+import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Slide from '@mui/material/Slide'
 import Stack from '@mui/material/Stack'
@@ -11,6 +12,9 @@ import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import LockIcon from '@mui/icons-material/Lock'
 import CollectionLink from './CollectionLink'
+import { CategoryPathLinks } from './CategoryBreadcrumb'
+import { ImageLocationNavigation } from '../imageLocationNavigation'
+import { findCategoryPath, findCollectionInTree } from '../treeUtils'
 import type { CollectionRef } from '../api'
 import type { ImageItem, ImageLocationRef, ImageSourceInfo } from '../types'
 import { formatFileSize } from '../formatUtils'
@@ -103,6 +107,7 @@ export interface ImageDetailsDrawerProps {
     | 'height'
     | 'fileSize'
     | 'metadataExtra'
+    | 'categoryId'
     | 'location'
   >
   programNames: string[]
@@ -144,6 +149,7 @@ function DetailField({
   valueNode,
   title,
   tooltip,
+  wrap = false,
   dense = false,
 }: {
   label: string
@@ -154,6 +160,7 @@ function DetailField({
   title?: string
   /** Tooltip shown on hover, tap or focus (touch-friendly timestamps). */
   tooltip?: string
+  wrap?: boolean
   dense?: boolean
 }) {
   const text = (
@@ -161,7 +168,8 @@ function DetailField({
       variant={dense ? 'caption' : 'body2'}
       component="p"
       color="text.secondary"
-      noWrap
+      noWrap={!wrap}
+      sx={{ overflowWrap: 'anywhere' }}
       title={tooltip ? undefined : (title ?? `${label} ${value}`)}
       tabIndex={tooltip ? 0 : undefined}
     >
@@ -341,6 +349,55 @@ function imageLocationLabel(loc: ImageLocationRef): string {
   return loc.categoryPath ?? 'Browse root'
 }
 
+function LocationLinks({
+  location,
+  categoryId,
+  onOpenCollection,
+}: {
+  location: ImageLocationRef
+  categoryId?: number | null
+  onOpenCollection?: (id: number) => void
+}) {
+  const navigation = useContext(ImageLocationNavigation)
+  const { homeCollectionId, homeCollectionName, categoryPath } = location
+  const hasHome = homeCollectionId != null && homeCollectionName != null
+  // Never infer a withheld home from labels or from the image's raw home ID.
+  const path = hasHome
+    ? findCollectionInTree(navigation?.categories ?? [], homeCollectionId)?.path
+    : categoryId != null
+      ? findCategoryPath(navigation?.categories ?? [], categoryId)
+      : null
+  let filing: ReactNode = categoryPath
+  if (path) {
+    filing = <CategoryPathLinks path={path} onNavigate={navigation?.onNavigateCategory} />
+  } else if (!hasHome && categoryId != null) {
+    filing = (
+      <Link underline="always" href={`${window.location.pathname}?cat=${categoryId}`}>
+        {categoryPath ?? 'Category'}
+      </Link>
+    )
+  } else if (!hasHome && !categoryPath) {
+    filing = <CategoryPathLinks path={[]} onNavigate={navigation?.onNavigateCategory} />
+  }
+  return (
+    <>
+      {filing}
+      {hasHome && (
+        <>
+          {(path || categoryPath) && ' › '}
+          <CollectionLink
+            home
+            underline="always"
+            id={homeCollectionId}
+            name={homeCollectionName}
+            onOpenCollection={onOpenCollection ?? navigation?.onOpenCollection}
+          />
+        </>
+      )}
+    </>
+  )
+}
+
 export function ImageDetailsContent({
   image,
   programNames,
@@ -374,6 +431,7 @@ export function ImageDetailsContent({
     label: string
     value: string
     valueNode?: ReactNode
+    wrap?: boolean
     title?: string
     tooltip?: string
   }[] = []
@@ -396,18 +454,17 @@ export function ImageDetailsContent({
       // `imageLocationLabel` always resolves (Browse-root fallback), so this
       // never degrades to a "—" row under showAll.
       const loc = image.location
-      const homeId = loc.homeCollectionId
-      const homeName = loc.homeCollectionName
       fields.push({
         label: 'Location:',
         value: imageLocationLabel(loc),
-        valueNode:
-          homeId != null && homeName != null ? (
-            <>
-              {loc.categoryPath != null && `${loc.categoryPath} › `}
-              <CollectionLink id={homeId} name={homeName} onOpenCollection={onOpenCollection} />
-            </>
-          ) : undefined,
+        wrap: true,
+        valueNode: (
+          <LocationLinks
+            location={loc}
+            categoryId={image.categoryId}
+            onOpenCollection={onOpenCollection}
+          />
+        ),
       })
     }
     if (alsoIn != null && alsoIn.length > 0) {
@@ -485,6 +542,7 @@ export function ImageDetailsContent({
             label={field.label}
             value={field.value}
             valueNode={field.valueNode}
+            wrap={field.wrap}
             title={field.title}
             tooltip={field.tooltip}
             dense={dense}

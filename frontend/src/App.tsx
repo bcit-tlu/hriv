@@ -132,6 +132,8 @@ import {
   fetchImageCollections,
   bulkUpdateCollections,
   bulkDeleteCollections,
+  moveLinkedOriginals,
+  type LinkedOriginalMove,
   convertCategoryToCollection,
   convertCollectionToCategory,
   ApiError,
@@ -169,6 +171,7 @@ import { emitEvent, emitSessionStartedOnce, setTelemetryPage } from './observabi
 import type { FrontendPage, TelemetryNavDirection } from './observability'
 import { formatCategoryItemCountsForCategory } from './components/categoryOptionUtils'
 import { getInheritedRestrictionSx } from './restrictionStyles'
+import { ImageLocationNavigation } from './imageLocationNavigation'
 import { getSurfaceVariant } from './theme'
 import { useNavigationHistory, buildNavHistoryState } from './useNavigationHistory'
 import { parseShareableUrlParams, useShareableImageState } from './useShareableImageState'
@@ -2361,6 +2364,32 @@ export default function App() {
 
   // ── Manage structure collection actions (#2099) ──────────
 
+  const handleMoveOriginals = async (moves: LinkedOriginalMove[], remaining?: number) => {
+    await moveLinkedOriginals(moves)
+    const scopes = new Set(moves.map((move) => move.source_category_id))
+    scopes.add(null)
+    for (const id of scopes) tileOrderingCoordinator.invalidateRevision(id)
+    const count = moves.length
+    setSuccessSnack({
+      message:
+        `Moved ${count} ${count === 1 ? 'original' : 'originals'}.` +
+        (remaining == null ? '' : ` ${remaining} left in the category tree. Nothing was deleted.`),
+    })
+    // A failed refresh must never invite a retry of an already committed move.
+    reloadMyCollectionsShelf()
+    const refreshed = await Promise.allSettled([
+      refreshCategories(),
+      refreshUncategorizedImages(),
+      collectionsData.reload(),
+      selectedCollectionId == null ? null : collectionsData.loadCollection(selectedCollectionId),
+    ])
+    if (refreshed.some((result) => result.status === 'rejected')) {
+      setWarnSnack('Originals moved. Refresh the page to see the updated locations.')
+    }
+    const detail = refreshed[3]
+    return detail.status === 'fulfilled' ? (detail.value ?? undefined) : undefined
+  }
+
   const handleCollectionManageNavigate = useCallback(
     (id: number) => handleOpenCollection(id, { manageImages: true }),
     [handleOpenCollection],
@@ -2643,6 +2672,7 @@ export default function App() {
   const handleNavigateBrowseFromCollection = useCallback(
     (categoryPath: Category[]) => {
       runCanvasNavigation(() => {
+        clearImage()
         setSelectedCollectionId(null)
         setSelectedCollectionItemId(null)
         setSelectedCollectionSlotId(null)
@@ -2655,7 +2685,16 @@ export default function App() {
         )
       })
     },
-    [pushNavState, runCanvasNavigation],
+    [clearImage, pushNavState, runCanvasNavigation],
+  )
+
+  const locationNavigation = useMemo(
+    () => ({
+      categories,
+      onNavigateCategory: handleNavigateBrowseFromCollection,
+      onOpenCollection: handleOpenCollection,
+    }),
+    [categories, handleNavigateBrowseFromCollection, handleOpenCollection],
   )
 
   // Keep the move-snackbar refs pointing at the live callbacks.
@@ -3182,7 +3221,7 @@ export default function App() {
   const viewerReplaceUploadProgress = getReplaceUploadProgress('viewer')
   const browseReplaceUploadProgress = getReplaceUploadProgress('browse')
 
-  return (
+  const shell = (
     <AppShell
       page={page}
       fillViewport={onViewerPage}
@@ -3451,6 +3490,7 @@ export default function App() {
               myCollections={collectionHomesEnabled ? myCollectionsShelf : undefined}
               myCollectionsError={collectionHomesEnabled ? myCollectionsError : undefined}
               onManageCollection={handleCollectionManageNavigate}
+              onMoveOriginals={handleMoveOriginals}
               onRequestCollectionUpload={(col) => {
                 setUploadCollectionId(col.id)
                 setUploadOpen(true)
@@ -4271,6 +4311,7 @@ export default function App() {
         onCategoryNavigate={handleManageCategoryNavigate}
         onAddCategory={addCategoryInline}
         onDeleteCategory={deleteCategoryInline}
+        onMoveOriginals={canEditContent && collectionsEnabled ? handleMoveOriginals : undefined}
         onEditCategory={editCategoryInline}
         onToggleVisibility={toggleCategoryVisibility}
         onReorderTiles={reorderTilesFromManage}
@@ -5277,5 +5318,10 @@ export default function App() {
         />
       )}
     </AppShell>
+  )
+  return (
+    <ImageLocationNavigation.Provider value={locationNavigation}>
+      {shell}
+    </ImageLocationNavigation.Provider>
   )
 }

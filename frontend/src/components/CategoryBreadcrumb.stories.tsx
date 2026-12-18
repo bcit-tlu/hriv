@@ -4,6 +4,7 @@ import { expect, fn, userEvent, within } from 'storybook/test'
 import Box from '@mui/material/Box'
 import type { Category } from '../types'
 import CategoryBreadcrumb, { buildCategoryPaths } from './CategoryBreadcrumb'
+import CollectionLink from './CollectionLink'
 
 function makeCategory(overrides: Partial<Category> = {}): Category {
   return {
@@ -96,6 +97,28 @@ export const Basic: Story = {
 export const HiddenSubtree: Story = {
   name: 'Hidden Subtree',
   args: { categoryId: 4 },
+}
+
+export const ImageLocation: Story = {
+  render: (args) => (
+    <Box sx={{ p: 3, typography: 'body2' }}>
+      <CategoryBreadcrumb
+        location
+        categoryId={2}
+        categoryPaths={buildCategoryPaths(tree)}
+        onNavigate={args.onNavigate}
+      />
+      {' › '}
+      <CollectionLink home underline="always" id={12} name="Lab slides" onOpenCollection={fn()} />
+    </Box>
+  ),
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement)
+    const child = canvas.getByRole('link', { name: 'Skeletal' })
+    await expect(child).toHaveAttribute('href', expect.stringMatching(/\?cat=1,2$/))
+    await userEvent.click(child)
+    await expect(args.onNavigate).toHaveBeenCalledWith([tree[0], tree[0].children[0]])
+  },
 }
 
 export const Uncategorized: Story = {

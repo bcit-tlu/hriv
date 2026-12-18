@@ -86,6 +86,10 @@ models, schemas, auth dependencies, migrations, or backend tests.
 
 ## Validation
 
+For `POST /collections/move-linked-originals`, run `test_router_collections.py`
+and `test_collection_home_writes_db.py` against a migrated disposable
+`TEST_DATABASE_URL`. Keep the whole plan atomic and preserve existing slots.
+
 Use `../../../docs/agent-test-matrix.md` to choose targeted tests. Backend-only
 changes normally run:
 

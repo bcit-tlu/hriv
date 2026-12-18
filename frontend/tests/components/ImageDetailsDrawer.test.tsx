@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef, useState } from 'react'
+import { ImageLocationNavigation } from '../../src/imageLocationNavigation'
+import { makeCategory, makeCollectionSummary } from '../helpers/fixtures'
 import ImageDetailsDrawer, {
   ImageDetailsContent,
   ImageDetailsTrigger,
@@ -502,6 +504,7 @@ describe('ImageDetailsDrawer', () => {
       expect(field).toHaveTextContent('Location: Histology › Epithelium')
       const link = within(field).getByRole('link', { name: 'Epithelium' })
       expect(link).toHaveAttribute('href', `${window.location.pathname}?collection=7`)
+      expect(within(link).getByTestId('CollectionsIcon')).toBeInTheDocument()
     })
 
     it('navigates in-app on a plain click of the home link, not on modifier clicks', () => {
@@ -542,12 +545,63 @@ describe('ImageDetailsDrawer', () => {
       expect(row('Location:')).toHaveTextContent('Location: Epithelium')
     })
 
-    it('shows the plain filing path for a category home — no link', () => {
+    it.each([false, true])(
+      'links each category via its ID (collection home: %s)',
+      (inCollection) => {
+        const child = makeCategory({
+          id: 4,
+          label: 'Slides',
+          parentId: 3,
+          collections: [makeCollectionSummary({ id: 7, categoryId: 4, name: 'Epithelium' })],
+        })
+        const parent = makeCategory({ id: 3, label: 'Histology', children: [child] })
+        const navigation = {
+          categories: [parent],
+          onNavigateCategory: vi.fn(),
+          onOpenCollection: vi.fn(),
+        }
+        render(
+          <ImageLocationNavigation.Provider value={navigation}>
+            <ImageDetailsContent
+              {...contentProps({
+                collectionHomesEnabled: true,
+                image: {
+                  categoryId: inCollection ? null : 4,
+                  location: inCollection
+                    ? homedLocation
+                    : {
+                        categoryPath: 'Histology › Slides',
+                        homeCollectionId: null,
+                        homeCollectionName: null,
+                      },
+                },
+              })}
+            />
+          </ImageLocationNavigation.Provider>,
+        )
+        const field = within(row('Location:'))
+        const leaf = field.getByRole('link', { name: 'Slides' })
+        expect(leaf).toHaveAttribute('href', '/?cat=3,4')
+        fireEvent.click(leaf)
+        expect(navigation.onNavigateCategory).toHaveBeenCalledExactlyOnceWith([parent, child])
+        const ancestor = field.getByRole('link', { name: 'Histology' })
+        expect(ancestor).toHaveAttribute('href', '/?cat=3')
+        fireEvent.click(ancestor)
+        expect(navigation.onNavigateCategory).toHaveBeenLastCalledWith([parent])
+        if (inCollection) {
+          fireEvent.click(field.getByRole('link', { name: 'Epithelium' }))
+          expect(navigation.onOpenCollection).toHaveBeenCalledExactlyOnceWith(7)
+        }
+      },
+    )
+
+    it('links the category by leaf ID when the tree has not loaded', () => {
       render(
         <ImageDetailsContent
           {...contentProps({
             collectionHomesEnabled: true,
             image: {
+              categoryId: 4,
               location: {
                 categoryPath: 'Histology › Epithelium',
                 homeCollectionId: null,
@@ -560,7 +614,7 @@ describe('ImageDetailsDrawer', () => {
 
       const field = row('Location:')
       expect(field).toHaveTextContent('Location: Histology › Epithelium')
-      expect(within(field).queryByRole('link')).not.toBeInTheDocument()
+      expect(within(field).getByRole('link')).toHaveAttribute('href', '/?cat=4')
     })
 
     it('shows Browse root for an unfiled category home', () => {
@@ -576,6 +630,7 @@ describe('ImageDetailsDrawer', () => {
       )
 
       expect(row('Location:')).toHaveTextContent('Location: Browse root')
+      expect(within(row('Location:')).getByRole('link')).toHaveAttribute('href', '/')
     })
 
     it('shows only the filing path when the server withholds the home identity', () => {

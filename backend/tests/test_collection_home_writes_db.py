@@ -33,6 +33,7 @@ from app.collection_homes import (
     ensure_home_membership,
     validate_home_collection,
 )
+from app.collection_views import collection_out, collection_summary_out, get_visible_collection_or_404
 from app.database import settings
 from app.models import (
     BulkImportJob,
@@ -53,6 +54,7 @@ from app.routers.bulk_import import (
 from app.routers.collections import (
     bulk_delete_collections,
     delete_collection,
+    move_originals,
     replace_collection_images,
     replace_collection_owners,
     update_collection,
@@ -68,6 +70,8 @@ from app.schemas import (
     CollectionUpdate,
     ImageBulkUpdate,
     ImageUpdate,
+    LinkedOriginalMove,
+    MoveLinkedOriginals,
     TileOrderItemRef,
     TileOrderRequest,
     TileOrderScope,
@@ -347,6 +351,31 @@ async def test_validate_home_collection_rejects_without_edit_authority(
 # ---------------------------------------------------------------------------
 # Move Image (PATCH /api/images/{id})
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("domains", [False, True])
+async def test_inactive_curator_home_hint_matches_write(session_factory, monkeypatch, domains) -> None:
+    monkeypatch.setattr(settings, "collection_domains_enabled", domains)
+    async with session_factory() as session:
+        admin_id = await _new_user(session, "admin")
+        owner_id = await _new_user(session, "instructor")
+        (await _get_user(session, owner_id)).active = False
+        cid = await _new_collection(session, owner_id, member_image_ids=[await _new_image(session)])
+        (await session.get(Collection, cid)).category_id = await _new_category(session)
+        await session.commit()
+        session.expire_all()
+        admin = await _get_user(session, admin_id)
+        ctx, row = await get_visible_collection_or_404(session, admin, cid)
+        summary = collection_summary_out(ctx, row)
+        assert summary.permissions.can_edit
+        assert summary.home_eligible is not domains
+        assert (await collection_out(ctx, row, session)).home_eligible is not domains
+        if domains:
+            with pytest.raises(HTTPException) as exc:
+                await validate_home_collection(session, admin, cid)
+            assert exc.value.detail["code"] == INVALID_HOME_COLLECTION
+        else:
+            assert (await validate_home_collection(session, admin, cid)).id == cid
 
 
 async def test_domains_unfiled_sequence_cannot_receive_originals(session_factory, monkeypatch) -> None:
@@ -1272,6 +1301,73 @@ async def test_move_into_collection_bumps_version_even_when_already_linked(
         # Still exactly one row, still at its original position.
         assert await _member_ids(session, coll_id) == [img_id]
         assert await _collection_version(session, coll_id) > before
+
+
+# ---------------------------------------------------------------------------
+# Moving existing links from the category and collection managers
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("scenario,status", [
+    ("success", 204), ("unlinked", 409), ("moved", 409), ("stale", 409),
+    ("synchronized", 422), ("not_editor", 403),
+])
+async def test_move_linked_originals_atomic(session_factory, scenario, status) -> None:
+    async with session_factory() as session:
+        uid = await _new_user(session, "instructor")
+        category = await _new_category(session)
+        first = await _new_image(session, category_id=category)
+        old = await _new_collection(session, uid, member_image_ids=[first])
+        second = await _new_image(session, home_collection_id=old)
+        session.add(CollectionImage(collection_id=old, image_id=second, sort_order=1))
+        a = await _new_collection(session, uid, member_image_ids=[second, first])
+        b = await _new_collection(
+            session, await _new_user(session, "instructor") if scenario == "not_editor" else uid,
+            type_="synchronized" if scenario == "synchronized" else "sequence",
+            member_image_ids=[] if scenario == "unlinked" else [second],
+        )
+        for cid in (a, b):
+            (await session.get(Collection, cid)).category_id = category
+        slot = CollectionImage(
+            collection_id=a, image_id=first, sort_order=2, label="Detail",
+            viewport_state={"zoom": 4},
+        )
+        session.add(slot)
+        await session.commit()
+        slot_id = slot.id
+        body = MoveLinkedOriginals(moves=[
+            LinkedOriginalMove(
+                image_id=first, source_category_id=category, source_collection_id=None,
+                destination_id=a, destination_version=1,
+            ),
+            LinkedOriginalMove(
+                image_id=second, source_category_id=None,
+                source_collection_id=None if scenario == "moved" else old,
+                destination_id=b, destination_version=2 if scenario == "stale" else 1,
+            ),
+        ])
+        user = await _get_user(session, uid)
+        if scenario != "success":
+            with pytest.raises(HTTPException) as error:
+                await move_originals(body, user, session)
+            assert error.value.status_code == status
+            await session.rollback()
+            assert (await session.get(Image, first)).category_id == category
+            assert await _collection_version(session, a) == 1
+            return
+
+        await move_originals(body, user, session)
+        session.expire_all()
+        for image_id, destination in ((first, a), (second, b)):
+            image = await session.get(Image, image_id)
+            assert image.category_id is None
+            assert image.home_collection_id == destination
+            assert await _collection_version(session, destination) == 2
+        assert await _member_ids(session, old) == [first, second]
+        assert await _member_ids(session, a) == [second, first, first]
+        assert await _member_ids(session, b) == [second]
+        saved = await session.get(CollectionImage, slot_id)
+        assert (saved.label, saved.viewport_state) == ("Detail", {"zoom": 4})
 
 
 # ---------------------------------------------------------------------------

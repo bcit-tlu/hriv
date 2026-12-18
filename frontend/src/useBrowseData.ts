@@ -86,6 +86,8 @@ function imageIdentityKey(img: ApiImage): string {
     img.version,
     img.sort_order,
     img.category_id,
+    img.home_collection_id,
+    img.location,
     img.name,
     img.thumb,
     img.tile_sources,
@@ -135,25 +137,7 @@ function stableApiImageToItem(img: ApiImage, caches: StableCaches): ImageItem {
   const cached = caches.imageByKey.get(key)
   if (cached) return cached
 
-  const item: ImageItem = {
-    id: img.id,
-    name: img.name,
-    thumb: img.thumb,
-    tileSources: img.tile_sources,
-    categoryId: img.category_id,
-    copyright: img.copyright,
-    description: img.description,
-    instructorNote: img.instructor_note,
-    active: img.active,
-    sortOrder: img.sort_order,
-    version: img.version,
-    createdAt: img.created_at,
-    updatedAt: img.updated_at,
-    metadataExtra: img.metadata_extra,
-    width: img.width,
-    height: img.height,
-    fileSize: img.file_size,
-  }
+  const item = apiImageToItem(img)
 
   caches.imageByKey.set(key, item)
   const existing = caches.imageById.get(item.id)

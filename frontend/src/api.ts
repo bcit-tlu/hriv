@@ -922,6 +922,21 @@ export function fetchCategoryDeleteImpact(categoryId: number): Promise<CategoryD
   return request(`/categories/${categoryId}/delete-impact`)
 }
 
+export interface LinkedOriginalMove {
+  image_id: number
+  source_category_id: number | null
+  source_collection_id: number | null
+  destination_id: number
+  destination_version: number
+}
+
+export function moveLinkedOriginals(moves: LinkedOriginalMove[]): Promise<void> {
+  return request('/collections/move-linked-originals', {
+    method: 'POST',
+    body: JSON.stringify({ moves }),
+  })
+}
+
 // ── Collections (docs/collections.md) ────────────────────
 
 export type ApiCollectionType = 'synchronized' | 'sequence'
@@ -960,6 +975,7 @@ export interface ApiCollectionSummary {
    *  ETag-cached, so a payload written by an older API may not carry it. */
   access_level?: 'private' | 'hidden' | 'restricted' | 'public' | null
   owners: ApiCollectionOwner[]
+  home_eligible?: boolean | null
   /** True when the creator or any user-owner is a student — drives the
    *  scope-cluster badge (tile, table Scope cell, detail header) and the
    *  graph legend. */

@@ -91,6 +91,20 @@ directly.
 
 Click the **trash** icon and confirm.
 
+**Keeping images in your collections?** If you delete a category, its
+original images disappear from every collection that links to them.
+The collections themselves stay in place.
+
+Choose **Move linked images** in the warning to review the originals
+before deleting anything. A single eligible collection is suggested
+automatically. If several collections use the same image, pick one to
+hold the original. The others keep their links. Check who will have access.
+
+Confirming the move **does not delete the category**. Review any remaining
+images, including those you never added to a collection. If no linked
+collection can hold an original, [move it to another category](images#move-an-image-to-a-different-category-or-collection)
+before deleting the old one.
+
 If the category or any of its sub-categories contains collections, move
 or remove those collections before deleting the category.
 

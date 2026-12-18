@@ -368,6 +368,13 @@ export default function ManagePage({
     selectedHomeCollections.size > 0
 
   const categoryPaths = useMemo(() => buildCategoryPaths(categories), [categories])
+  const collectionCategoryIds = useMemo(() => {
+    const ids = new Map<number, number>()
+    for (const { category } of categoryPaths.values()) {
+      for (const collection of category.collections) ids.set(collection.id, category.id)
+    }
+    return ids
+  }, [categoryPaths])
 
   // Edit modal state
   const [editOpen, setEditOpen] = useState(false)
@@ -1935,6 +1942,10 @@ export default function ManagePage({
             </TableHead>
             <TableBody>
               {pageImages.map((img) => {
+                const filingId =
+                  img.location?.home_collection_id != null
+                    ? collectionCategoryIds.get(img.location.home_collection_id)
+                    : undefined
                 const categoryHidden = isImageCategoryHidden(img)
                 const dimmed = !img.active || categoryHidden
                 const dimAttr = dimmed ? { 'data-dimmed': true } : undefined
@@ -1972,13 +1983,35 @@ export default function ManagePage({
                   name: <TableCell {...dimAttr}>{img.name}</TableCell>,
                   category: (
                     <TableCell {...dimAttr}>
-                      {img.home_collection_id != null ? (
-                        // Homed row (#2101): filing path › home collection,
-                        // resolved server-side (the home's filing segments
-                        // aren't navigable from the payload, so plain text).
-                        getLocationLabel(img)
+                      {img.location?.home_collection_id != null &&
+                      img.location.home_collection_name != null ? (
+                        <>
+                          {filingId != null ? (
+                            <>
+                              <CategoryBreadcrumb
+                                location
+                                categoryId={filingId}
+                                categoryPaths={categoryPaths}
+                                onNavigate={onNavigateCategory}
+                              />
+                              {' › '}
+                            </>
+                          ) : (
+                            img.location.category_path && `${img.location.category_path} › `
+                          )}
+                          <CollectionLink
+                            home
+                            underline="always"
+                            id={img.location.home_collection_id}
+                            name={img.location.home_collection_name}
+                            onOpenCollection={onOpenCollection}
+                          />
+                        </>
+                      ) : img.home_collection_id != null ? (
+                        (img.location?.category_path ?? '—')
                       ) : (
                         <CategoryBreadcrumb
+                          location={collectionHomesEnabled}
                           categoryId={img.category_id}
                           categoryPaths={categoryPaths}
                           onNavigate={onNavigateCategory}

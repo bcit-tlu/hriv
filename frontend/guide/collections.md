@@ -95,6 +95,31 @@ images to a Sequence. Synchronized collections hold up to four images.
 In [Images](images), **Location** shows the original's home.
 **Linked Collections** lists other sets that use it. Click a name to open the set.
 
+### Move originals here
+
+In an eligible Course sequence, open **Manage Images**. Save any pending
+edits with **Done** and reopen the dialog first.
+
+- For one image, click the link badge at the top left of its thumbnail.
+- For a subset, choose **Multi-select**, select images, then **Move selected originals here**.
+- For the whole set, choose **Move all linked originals here**.
+
+The heading shows how many originals will move. The current location
+appears above the new home. If there are several routes, each arrow
+also shows the number of originals taking that route. **Hidden**
+means the location is hidden from students. If program or group restrictions
+change, the review also shows the old and new audiences.
+Solid chips show programs and groups assigned directly to that location.
+Lighter chips show restrictions inherited from a parent category.
+If moving changes access for student co-owners, the review lists them
+separately. They can see past a collection's **Hidden** setting and its
+own restrictions, but the categories above it still limit access.
+
+Review the locations and student access, then confirm. The move takes
+effect immediately. Other collections keep their links, including the
+former home if it was a collection. Moving one saved view moves the
+underlying image for every view. The order, views and labels stay intact.
+
 ::: warning Before deleting a collection
 Removing a link leaves the original alone. **Delete Collection** in the
 editor sends originals stored in that collection to **Recently deleted**.

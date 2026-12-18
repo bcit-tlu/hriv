@@ -964,6 +964,25 @@ class UserBulkDelete(BaseModel):
 
 # ── Image Bulk Operations ────────────────────────────────
 
+class LinkedOriginalMove(BaseModel):
+    image_id: int = Field(gt=0)
+    source_category_id: int | None = Field(gt=0)
+    source_collection_id: int | None = Field(gt=0)
+    destination_id: int = Field(gt=0)
+    destination_version: int = Field(gt=0)
+
+
+class MoveLinkedOriginals(BaseModel):
+    moves: list[LinkedOriginalMove] = Field(min_length=1)
+
+    @field_validator("moves")
+    @classmethod
+    def unique_originals(cls, moves: list[LinkedOriginalMove]) -> list[LinkedOriginalMove]:
+        if len({move.image_id for move in moves}) != len(moves):
+            raise ValueError("Choose only one destination per original")
+        return moves
+
+
 class ImageBulkUpdate(BaseModel):
     image_ids: list[int]
     category_id: int | None = None
@@ -1186,6 +1205,8 @@ class CollectionSummaryOut(BaseModel):
     # header) and the graph legend — computed server-side so every view
     # agrees.
     student_curated: bool = False
+    # Curator picker hint only. Edit authority is checked independently.
+    home_eligible: bool | None = None
     image_count: int = 0
     # Epic #2091: visible-member split by home. ``homed_count`` counts
     # caller-visible members homed in this collection; ``linked_count``
