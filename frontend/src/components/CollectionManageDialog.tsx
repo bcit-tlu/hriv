@@ -128,7 +128,8 @@ export interface CollectionManageDialogProps {
    *  as the destination. Passed only when the collection can be a home and
    *  the caller may edit it. */
   onUploadImages?: () => void
-  onMoveOriginals?: (moves: LinkedOriginalMove[]) => Promise<void>
+  /** Return refreshed detail when available so the next visibility edit uses the new version. */
+  onMoveOriginals?: (moves: LinkedOriginalMove[]) => Promise<Collection | undefined>
   /**
    * Homed-member Move (#2101): writes immediately through the destination
    *  picker — never a staged membership edit. Rejects with an ApiError to
@@ -1829,13 +1830,19 @@ export default function CollectionManageDialog({
           groups={groups}
           onCancel={() => setReview(null)}
           onMove={async (moves) => {
-            await onMoveOriginals(moves)
+            const refreshed = await onMoveOriginals(moves)
             const moved = new Set(moves.map((m) => m.image_id))
             if (seededFor.current === collection.id) {
+              // A move preserves slot keys, so the membership merge skips these rows.
+              const fresh = new Map(
+                refreshed?.id === collection.id
+                  ? refreshed.images.map((img) => [memberKey(img), img])
+                  : [],
+              )
               updateDraft(
                 draftRef.current.map((img) =>
                   moved.has(img.id)
-                    ? {
+                    ? (fresh.get(memberKey(img)) ?? {
                         ...img,
                         categoryId: null,
                         homeCollectionId: collection.id,
@@ -1844,7 +1851,7 @@ export default function CollectionManageDialog({
                           homeCollectionId: collection.id,
                           homeCollectionName: collection.name,
                         },
-                      }
+                      })
                     : img,
                 ),
               )

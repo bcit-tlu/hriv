@@ -286,7 +286,7 @@ export interface CollectionsPageProps {
    *  collection pre-set as the destination. Invoked only when the open
    *  collection can be a home and the caller may edit it. */
   onRequestCollectionUpload?: (collection: Collection) => void
-  onMoveOriginals?: (moves: LinkedOriginalMove[]) => Promise<void>
+  onMoveOriginals?: (moves: LinkedOriginalMove[]) => Promise<Collection | undefined>
   /** Browse category tree — resolves the detail breadcrumb's location (#1559). */
   categories: Category[]
   /** Edit dialog category picker's inline affordances (#1566). */

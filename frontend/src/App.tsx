@@ -2386,6 +2386,8 @@ export default function App() {
     if (refreshed.some((result) => result.status === 'rejected')) {
       setWarnSnack('Originals moved. Refresh the page to see the updated locations.')
     }
+    const detail = refreshed[3]
+    return detail.status === 'fulfilled' ? (detail.value ?? undefined) : undefined
   }
 
   const handleCollectionManageNavigate = useCallback(

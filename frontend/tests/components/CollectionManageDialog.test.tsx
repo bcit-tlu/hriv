@@ -1008,6 +1008,31 @@ describe('CollectionManageDialog — homed/linked members (#2101)', () => {
     },
   )
 
+  it('uses the refreshed version when hiding a newly moved original', async () => {
+    const user = userEvent.setup()
+    const collection = mixedCollection()
+    const refreshed = mixedCollection()
+    refreshed.images[1] = {
+      ...refreshed.images[1],
+      categoryId: null,
+      homeCollectionId: collection.id,
+      version: 8,
+    }
+    const hide = vi.spyOn(api, 'updateImage').mockResolvedValue(patchedImage(101, false, 9))
+    renderDialog(
+      {
+        collection,
+        collectionHomesEnabled: true,
+        onMoveOriginals: vi.fn().mockResolvedValue(refreshed),
+      },
+      'instructor',
+    )
+    await user.click(screen.getByRole('button', { name: 'Move original here: Slice 2' }))
+    await user.click(await screen.findByRole('button', { name: 'Move 1 original' }))
+    await user.click(await screen.findByRole('switch', { name: 'Visible: Slice 2' }))
+    expect(hide).toHaveBeenCalledWith(101, { active: false }, 8)
+  })
+
   it('keeps links intact on failure and disables moves for an unsaved draft', async () => {
     const user = userEvent.setup()
     renderDialog({

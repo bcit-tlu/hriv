@@ -233,7 +233,7 @@ interface ManageCategoriesDialogProps {
     status?: 'active' | 'hidden',
   ) => Promise<number | void>
   onDeleteCategory: (categoryId: number) => Promise<void>
-  onMoveOriginals?: (moves: LinkedOriginalMove[], remaining: number) => Promise<void>
+  onMoveOriginals?: (moves: LinkedOriginalMove[], remaining: number) => Promise<unknown>
   onEditCategory?: (
     categoryId: number,
     newLabel: string,
